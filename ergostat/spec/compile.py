@@ -138,6 +138,10 @@ KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external
 CLOCK = {"s", "sec", "second", "min", "minute", "d", "day", "week", "wk"}     # times other than the model's hour
 
 
+HOLD_DURATION = re.compile(r"^\s*(<=|>=|==|<|>)\s*(\d+(?:\.\d+)?\s*(?:ms|s|m|h|d|w))\s*$")   # a goal's time: "<= 55s"
+HOUR_WORDS = ("h", "hour", "hours", "hr", "hrs")
+
+
 def _clock_words(text: str | None) -> list[str]:
     """The words of a unit that count time in something other than hours (min, s, d, week): a value
     in them would be read as hours. ``ms`` is left alone: it is how a latency is measured, a quantity."""
@@ -1636,9 +1640,19 @@ class Compiler:
                              m.at(key), "unknown-ref", f"{k}.{target}")
                 of = Ref(k, target)
             hold = Setpoint.parse(m.get("hold"))
+            timed = HOLD_DURATION.match(str(m.get("hold"))) if hold is None and isinstance(m.get("hold"), str) else None
+            if timed and not float(re.match(r"[\d.]+", timed.group(2)).group()):
+                hold, timed = Setpoint(timed.group(1), 0.0), None
+            part = of and {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries}.get(of.kind, {}).get(of.name)
+            unit = (getattr(part, "unit", "") or "").strip()
+            if timed:                                # a time: "<= 55s", read in hours, the model's time (as a parameter's)
+                hold = Setpoint(timed.group(1), parse_duration(timed.group(2), f"{what}.hold") / 3600.0)
+                if unit and unit not in HOUR_WORDS:
+                    self.err(f"{what}.hold: a duration ({timed.group(2)}) is a time, read in hours, and {of.kind} "
+                             f"{of.name} is in {unit}: write the setpoint as a number in {unit}", m.at("hold"), "units")
             if hold is None:
-                self.err(f"{what}.hold: a setpoint like \"<= 20\", \">= 5\" or \"== 50\", quoted", m.at("hold") or m.where,
-                         "bad-setpoint")
+                self.err(f"{what}.hold: a setpoint like \"<= 20\", \">= 5\" or \"== 50\", quoted (a time may be a duration: "
+                         f"\"<= 55s\", read in hours)", m.at("hold") or m.where, "bad-setpoint")
             tol = self.number(m, "tolerance", what) or 0.0
             if tol < 0:
                 self.err(f"{what}.tolerance: 0 or more", m.at("tolerance"), "bad-number")
@@ -1647,7 +1661,7 @@ class Compiler:
             if of and hold:
                 spec.goals[name] = Goal(name, of, hold, tol, bool(m.get("critical")), self.text(m, "owner"),
                                         self.system("goals", name, m), self.text(m, "description"), m.where, process, per,
-                                        on_stale=self.on_stale(m, what))
+                                        on_stale=self.on_stale(m, what), timed=bool(timed) or unit in HOUR_WORDS)
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")

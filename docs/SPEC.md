@@ -4667,7 +4667,7 @@ goals:
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `stock`, `flow`, `auxiliary` or `query` | name, or PromQL for `query` | required, exactly one | What it is about: a stock's level, a flow's rate, an auxiliary's value (`variable:`, its old name, is still read), or a query: PromQL read through `source:` (default the built-in `ergostat`, this project's own series) every `every:` (15s), with its `unit:`. The query is the goal's process variable, made an auxiliary named for the goal, so it is drawn and read by blocks like any other; when another part reads it too, declare it as its own auxiliary and name it here |
-| `hold` | setpoint | required | The setpoint |
+| `hold` | setpoint | required | The setpoint. On a time (a part whose unit is hours, or none) it may be a duration, `"<= 55s"`, read in hours as a parameter's duration is, and drawn as one (`≤ 55s`); a duration on a part in another unit is refused |
 | `tolerance` | number | 0 | Hysteresis for the status: off past the setpoint by more than this; holding again only back within the setpoint (for `==`, within half of it) |
 | `critical` | bool | false | It guards against a cascade or an accumulating failure: watched for decay |
 | `owner` | string | none | Who answers for it |

@@ -49,6 +49,23 @@ def site(tmp_path_factory):
         server.server_close()
 
 
+BOXES = """() => {
+  const r = (el) => { const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height}; };
+  const texts = [...document.querySelectorAll("svg.canvas text")].filter((t) => t.textContent.trim())
+    .map((t) => ({...r(t), t: t.textContent.trim(), node: t.closest("g.node")?.dataset.id || null}));
+  const shapes = [...document.querySelectorAll("svg.canvas g.node")].map((g) => {
+    const s = g.querySelector(":scope > g > circle, :scope > g > rect.bd-line, :scope > circle, :scope > rect.bd-bar");
+    return s ? {...r(s), id: g.dataset.id} : null; }).filter(Boolean);
+  return [texts, shapes];
+}"""
+
+
+def hit(a: dict, b: dict, slack: float = 2.0) -> bool:
+    """Two boxes overlap (by more than ``slack`` px each way: a text's box is its line's, a little more than its ink)."""
+    return (a["x"] + slack < b["x"] + b["w"] and b["x"] + slack < a["x"] + a["w"]
+            and a["y"] + slack < b["y"] + b["h"] and b["y"] + slack < a["y"] + a["h"])
+
+
 def key(raw: dict) -> str:
     g = raw["goal"]
     return (g.get("auxiliary") or {}).get("state") or g["part"]
@@ -80,6 +97,14 @@ def test_the_dynamics_view_draws_the_chain_measured(site, browser):
         assert node.count() == 1, s
         assert "unmeasured" not in (node.get_attribute("class") or ""), s     # read: its readings, not "unmeasured"
     assert pg.locator('svg.canvas g.node.unmeasured[data-id^="stock:instances-"]').count() == 0
+    # read left to right along the flow: each stock after the stock that feeds it, the cycle (running, stopping,
+    # stopped, back to pending) broken at the pipe that returns, its valve after the stock it drains
+    x = {i: pg.locator(f'svg.canvas g.node[data-id="{i}"]').bounding_box()["x"] for i in (
+        "stock:instances-pending", "stock:instances-running", "stock:instances-stopping", "stock:instances-stopped",
+        "flow:instances-stopped-to-pending", "stock:instances-shutting-down")}
+    assert (x["stock:instances-pending"] < x["stock:instances-running"] < x["stock:instances-stopping"]
+            < x["stock:instances-stopped"] < x["flow:instances-stopped-to-pending"]), x
+    assert x["stock:instances-running"] < x["stock:instances-shutting-down"], x
     shot(browser, f"{url}/diagrams?view=dynamics&window=7d", "dynamics")
     assert settled(pg) == []
     pg.close()
@@ -92,6 +117,18 @@ def test_the_blocks_and_process_views_draw(site, browser, view):
     pg.wait_for_selector("#diagram-caption", timeout=WAIT)
     if view == "blocks":
         pg.wait_for_selector("svg.canvas g.node", timeout=WAIT)
+        pg.wait_for_timeout(500)
+        texts, shapes = pg.evaluate(BOXES)
+        # no label overlaps another, nor a junction or block it is not part of
+        over = [(a["t"], b["t"]) for i, a in enumerate(texts) for b in texts[i + 1:] if hit(a, b)]
+        assert over == [], over
+        over = [(a["t"], b["id"]) for a in texts for b in shapes if a["node"] != b["id"] and hit(a, b)]
+        assert over == [], over
+        # each signal named once: the setpoints in time, and no wire's name said twice
+        said = [t["t"] for t in texts]
+        assert not [t for t in said if said.count(t) > 1 and t.startswith(("y", "r", "d"))], said
+        assert any(t.startswith("≤") and t.endswith("s") for t in said), said         # ≤ 55s, not ≤ 0.01528
+        assert not [t for t in said if t.startswith("≤ 0.0")], said
     shot(browser, f"{url}/diagrams?view={view}&window=7d", view)
     assert settled(pg) == []
     pg.close()

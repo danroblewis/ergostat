@@ -385,8 +385,7 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
     def goal(name: str, part: str, hold: str, says: str, suggested: dict, more: list[list[str]] | None = None,
              tolerance: str | None = None, aux: dict | None = None, title: str | None = None) -> None:
         lines = [f"  {name}:", f"    {part.split('.')[0]}: {part.split('.', 1)[1]}",
-                 f'    hold: "{hold}"' + (f"   # hours: {title.removeprefix('<= ')}, suggested from the record"
-                                         if title else "   # suggested from the record: the owner's to set")] + \
+                 f'    hold: "{hold}"   # suggested from the record: the owner\'s to set'] + \
             ([f"    tolerance: {tolerance}"] if tolerance is not None else []) + \
             ([f"    system: {system}"] if system else []) + [f"    description: {says}"]
         sections = {**(more and {"auxiliaries": more} or {}), "goals": [lines]}
@@ -426,7 +425,7 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
                  f"    description: how long the oldest {one} in {s} has been there",
                  f"    driven-by: +stock.{c.stock_of[s]}",
                  f"    sensor: {{projection: {kind}, state: {s}, measure: oldest}}"]]
-        goal(g, f"auxiliary.{aux}", f"<= {ye.number(h['p90_h'])}",
+        goal(g, f"auxiliary.{aux}", f"<= {ye.duration(h['p90_h'])}",            # a time: a duration, read in hours
              f"no {one} waits in {s} longer than 90% of the record's stays there ({ye.duration(h['p90_h'])})",
              {"p90_h": h["p90_h"], "median_h": h["median_h"], "stays": h["n"]}, more=more,
              aux={"name": aux, "state": s}, title=f"<= {ye.duration(h['p90_h'])}")

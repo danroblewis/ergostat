@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { itemHref } from "../../lib/hrefs";
-import { arrowHead, edgePoints, midOf, roundedPath } from "./geom";
+import { arrowHead, edgePoints, roundedPath } from "./geom";
 import { bdCaption, UPKEEP, type Layout } from "./layout";
 import type { Acts } from "./Dynamics";
 
@@ -48,8 +48,9 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
     return (
       <g>
         <rect className="hit bd-ghost" width={w} height={h} />
-        <Sym fn={fn} x={inp ? w - 4 : 4} y={h / 2 + 4} anchor={inp ? "end" : "start"} />
-        {fn.value && <text x={inp ? w - 4 : 4} y={h + 10} className="bd-note" textAnchor={inp ? "end" : "start"}>{fn.value}</text>}
+        {/* with its value: the name above the wire (at the middle), the value under it */}
+        <Sym fn={fn} x={inp ? w - 4 : 4} y={fn.value ? h / 2 - 7 : h / 2 + 4} anchor={inp ? "end" : "start"} />
+        {fn.value && <text x={inp ? w - 4 : 4} y={h / 2 + 15} className="bd-note" textAnchor={inp ? "end" : "start"}>{fn.value}</text>}
       </g>
     );
   }
@@ -65,8 +66,8 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
         {fn.name
           ? <text x={w / 2} y={bh / 2 + 4} className="bd-name bd-main" textAnchor="middle">{fn.name}</text>
           : <>
-              <Sym fn={fn} x={w / 2} y={fn.expr ? bh / 2 - 2 : bh / 2 + 5} />
-              {fn.expr && <text x={w / 2} y={bh / 2 + 14} className="bd-note" textAnchor="middle">{fn.expr}</text>}
+              <Sym fn={fn} x={w / 2} y={fn.expr ? bh / 2 - 4 : bh / 2 + 5} />
+              {fn.expr && <text x={w / 2} y={bh / 2 + 16} className="bd-note" textAnchor="middle">{fn.expr}</text>}
               {n.role === "subsystem" && n.size && <text x={w / 2} y={bh / 2 + 18} className="bd-note" textAnchor="middle">{n.size}</text>}
             </>}
       </g>
@@ -86,13 +87,15 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
         {lay.edges.map((le) => {
           const e = edgeById[le.id], pts = edgePoints(le);
           if (!e || pts.length < 2) return null;
-          const m = midOf(pts), sig = e.signal || {};
+          const sig = e.signal || {}, lb = le.labels?.[0];
+          // its signal named once, where the layout made room for it (bdNamedWires: not on a branch named elsewhere)
+          const at = lb ? { x: lb.x + lb.width / 2, y: lb.y + lb.height - 4 } : null;
           return (
             <g key={le.id} className="edge bd-edge" data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
               <path d={roundedPath(pts, 4)} className="bd-wire" />
               <path d={arrowHead(pts, 8)} className="bd-head" />
-              {(sig.sym || sig.sub) && (
-                <text x={m.vertical ? m.x + 6 : m.x} y={m.vertical ? m.y + 4 : m.y - 6} textAnchor={m.vertical ? "start" : "middle"} className="bd-sym bd-signal" fontSize={12}>
+              {at && (
+                <text x={at.x} y={at.y} textAnchor="middle" className="bd-sym bd-signal" fontSize={12}>
                   <tspan className="bd-mi">{sig.sym}</tspan>
                   {sig.sub && <tspan className="bd-subs" baselineShift="sub" fontSize={9}>{sig.sub}</tspan>}
                 </text>

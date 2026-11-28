@@ -1264,7 +1264,10 @@ def _until(text) -> str:
 
 
 def _hold(g) -> str:
-    """A goal's setpoint, written as the textbooks write it: ≤ 0, ≥ 2, = 0.93."""
+    """A goal's setpoint, written as the textbooks write it: ≤ 0, ≥ 2, = 0.93; a time as one (≤ 55s, not ≤ 0.01528)."""
+    if getattr(g, "timed", False) and g.hold.value > 0:
+        from .durations import human
+        return f"{OPS.get(g.hold.op, g.hold.op)} {human(g.hold.value * 3600.0)}"
     return f"{OPS.get(g.hold.op, g.hold.op)} {_num(g.hold.value)}"
 
 

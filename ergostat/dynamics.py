@@ -31,6 +31,15 @@ from .state import fmt
 SP = {"<=": "≤", ">=": "≥", "==": "=", "<": "<", ">": ">"}
 
 
+def _timed(goal, text: str, hours: float | None = None) -> str:
+    """A goal's value as it reads: a time (its part in hours) as a duration, 55s, not 0.01528."""
+    if goal is None or not getattr(goal, "timed", False):
+        return text
+    from .durations import human
+    h = goal.hold.value if hours is None else hours
+    return ("-" if h < 0 else "") + human(abs(h) * 3600.0) if h else "0"
+
+
 def _sp(text: str) -> str:
     """``<= 20`` as ``≤ 20``."""
     text = (text or "").strip()
@@ -298,7 +307,7 @@ def dynamics(g: dict, model) -> dict:
         where = c.get("systems", [])
         sw = switching(spec, name) if goal else ""
         nodes.append({"id": f"desired:{name}", "kind": "auxiliary", "label": f"desired {of}", "sd": True, "role": "desired",
-                      "goal": name, "of": of, "setpoint": sp, "desired": want, "valueText": want, "switching": sw,
+                      "goal": name, "of": of, "setpoint": sp, "desired": want, "valueText": _timed(goal, want), "switching": sw,
                       "systems": where, "description": goal.description if goal else c.get("description", "")})
         err = lp.get("error", c.get("error"))
         over = excess(spec, name)
@@ -306,7 +315,7 @@ def dynamics(g: dict, model) -> dict:
             err = -err
         nodes.append({"id": f"gap:{name}", "kind": "auxiliary", "label": f"excess {of}" if over else f"{of} gap", "sd": True,
                       "role": "gap", "excess": over, "goal": name, "of": of, "setpoint": sp, "desired": want, "switching": sw,
-                      "value": err, "valueText": fmt(err) if err is not None else "", "offBy": c.get("offBy"), "systems": where})
+                      "value": err, "valueText": (_timed(goal, fmt(err), err) if err is not None else ""), "offBy": c.get("offBy"), "systems": where})
     routes = _routes(spec) if spec is not None else {}
     conns, decide = _connectors(spec, routes) if spec is not None else ({}, set())
     for part in sorted(decide):                            # a decision: a machine block reading several, moving several

@@ -84,6 +84,43 @@ def again(p: Project) -> Project:
     return Project(mdl.load(Path(p.model.path).parent))
 
 
+def test_a_goal_on_a_time_holds_a_duration_read_in_hours(tmp_path):
+    """``hold: "<= 55s"`` on a part in hours is read in hours, as a parameter's duration is, and drawn as a time;
+    on a part in anything else it is refused. The chain drafter writes its time goals so."""
+    import re
+
+    from ergostat import blockdiagram as bd
+    from ergostat.numbers import yamledit as ye
+    text = textwrap.dedent("""\
+        stocks:
+          queue: {unit: items}
+        auxiliaries:
+          oldest: {unit: hours, driven-by: +stock.queue}
+        goals:
+          on-time: {auxiliary: oldest, hold: "<= 55s"}
+          small: {stock: queue, hold: "<= 3"}
+        """)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "ergostat.yaml").write_text(text)
+    m = mdl.load(tmp_path / "a")
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems]
+    g = m.spec.goals["on-time"]
+    assert g.timed and g.hold.op == "<=" and abs(g.hold.value - 55 / 3600) < 1e-9
+    assert bd._hold(g) == "≤ 55s" and bd._hold(m.spec.goals["small"]) == "≤ 3"
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "ergostat.yaml").write_text(text.replace('hold: "<= 3"', 'hold: "<= 3m"'))
+    with pytest.raises(mdl.ModelError, match="a duration .3m. is a time, read in hours, and stock queue is in items"):
+        mdl.load(tmp_path / "b")
+    p = project(tmp_path / "m")
+    fleet_record(p)
+    for f in cd.draft(p, p.model.spec, "instance")["edit"]["files"]:
+        e = ye.Edit.from_dict({k: v for k, v in f.items() if k != "diff"})
+        Path(e.file).write_text(ye.apply(e))
+    p = again(p)
+    timed = [r for r in cd.goals(p, p.model.spec, "instance") if r["goal"]["part"].startswith("auxiliary.oldest-")]
+    assert timed and all(re.fullmatch(r"<= [\d.]+[smhd]", r["goal"]["hold"]) for r in timed), [r["goal"]["hold"] for r in timed]
+
+
 # ---- the derivation: states and moves → stocks, flows, units, names, equations
 
 def test_the_chain_is_drawn_from_the_states_and_the_moves(tmp_path):

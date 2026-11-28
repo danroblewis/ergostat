@@ -105,8 +105,47 @@ function shift(e: any, dx: number, dy: number) {
            labels: (e.labels || []).map((l: any) => ({ ...l, x: l.x + dx, y: l.y + dy })) };
 }
 
+/** The parts in the order the work flows through them, for the Dynamics view's model order: depth first along the
+ *  pipes from where items arrive (a cloud or stock nothing flows into), so each stock comes after the stock that feeds
+ *  it and a cycle is broken at the pipe that returns to an earlier stock (as the state graph does); the rest after,
+ *  each after what drives it (connectors, in topological order), so an auxiliary sits after its stock. */
+export function flowOrder(g: any): string[] {
+  const pipes = g.edges.filter((e: any) => e.kind === "pipe");
+  const outs: Record<string, string[]> = {}, fed = new Set<string>();
+  for (const e of pipes) { (outs[e.source] ||= []).push(e.target); fed.add(e.target); }
+  // depth first, its reverse postorder: each pipe goes forward but the ones that close a cycle (to a part still open)
+  const seen = new Set<string>(), post: string[] = [];
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const t of (outs[id] || []).slice().reverse()) visit(t);
+    post.push(id);
+  };
+  const onPipes = g.nodes.filter((n: any) => outs[n.id] || fed.has(n.id));
+  // where items arrive first: inflow clouds, then the other sources (nothing flows in), then any cycle left (each
+  // their trees reversed with the rest: still each pipe forward but the ones closing a cycle)
+  const roots = [...onPipes.filter((n: any) => !fed.has(n.id) && n.kind === "cloud"), ...onPipes.filter((n: any) => !fed.has(n.id)), ...onPipes];
+  for (const n of roots) visit(n.id);
+  const order = post.reverse();
+  const rest = g.nodes.filter((n: any) => !seen.has(n.id));
+  const ins: Record<string, number> = Object.fromEntries(rest.map((n: any) => [n.id, 0]));
+  const next: Record<string, string[]> = {};
+  for (const e of g.edges) if (e.kind !== "pipe" && e.source in ins && e.target in ins) { ins[e.target]++; (next[e.source] ||= []).push(e.target); }
+  const ready = rest.filter((n: any) => !ins[n.id]).map((n: any) => n.id);
+  while (ready.length) {
+    const id = ready.shift()!;
+    if (seen.has(id)) continue;
+    seen.add(id); order.push(id);
+    for (const t of next[id] || []) if (--ins[t] === 0) ready.push(t);
+  }
+  for (const n of rest) if (!seen.has(n.id)) { seen.add(n.id); order.push(n.id); }
+  return order;
+}
+
 export async function layoutDynamics(g: any): Promise<Layout> {
   const ids = new Set(g.nodes.map((n: any) => n.id));
+  const rank = Object.fromEntries(flowOrder(g).map((id, i) => [id, i]));
+  g = { ...g, nodes: [...g.nodes].sort((a: any, b: any) => rank[a.id] - rank[b.id]) };
   const children = g.nodes.map((n: any) => {
     const [w, h] = sdSize(n);
     const lines = sdLabelLines(n);
@@ -129,7 +168,7 @@ export async function layoutDynamics(g: any): Promise<Layout> {
     ...(e.kind === "connector" ? { layoutOptions: { "elk.layered.priority.direction": "0" } } : {}),
   }));
   const open: string[] = g.open || [];
-  if (!open.length) return run({ id: "root", layoutOptions: { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED" }, children, edges }, g);
+  if (!open.length) return run({ id: "root", layoutOptions: { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED", "elk.layered.cycleBreaking.strategy": "MODEL_ORDER" }, children, edges }, g);
   // each open system laid out in its own box (layouts.js's "separate"), so no two outlines overlap
   const groupOf: Record<string, string> = {};
   for (const n of g.nodes) {
@@ -137,7 +176,7 @@ export async function layoutDynamics(g: any): Promise<Layout> {
     if (mine.length) groupOf[n.id] = mine[mine.length - 1];
   }
   const groups = [...new Set(Object.values(groupOf))];
-  const inner = { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED", "elk.padding": "[top=30,left=16,bottom=16,right=16]" };
+  const inner = { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED", "elk.layered.cycleBreaking.strategy": "MODEL_ORDER", "elk.padding": "[top=30,left=16,bottom=16,right=16]" };
   const nodeById = Object.fromEntries(children.map((c: any) => [c.id, c]));
   const ownerOf = (end: string) => groupOf[end] || groupOf[g.edges.find((e: any) => e.sourcePort === end || e.targetPort === end)?.[g.edges.find((e: any) => e.sourcePort === end) ? "source" : "target"]];
   const rootEdges: any[] = [], groupEdges: Record<string, any[]> = {};
@@ -150,7 +189,7 @@ export async function layoutDynamics(g: any): Promise<Layout> {
     ...groups.map((name) => ({ id: "open:" + name, layoutOptions: inner, children: g.nodes.filter((n: any) => groupOf[n.id] === name).map((n: any) => nodeById[n.id]),
       edges: groupEdges[name] || [] })),
   ];
-  return run({ id: "root", layoutOptions: { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED", "elk.hierarchyHandling": "INCLUDE_CHILDREN" },
+  return run({ id: "root", layoutOptions: { ...BASE, "elk.edgeRouting": "POLYLINE", "elk.portConstraints": "UNDEFINED", "elk.layered.cycleBreaking.strategy": "MODEL_ORDER", "elk.hierarchyHandling": "INCLUDE_CHILDREN" },
     children: top, edges: rootEdges }, g);
 }
 
@@ -167,7 +206,7 @@ export function bdSize(n: any): [number, number] {
   if (n.kind === "sum") return [BD.SUM, BD.SUM];
   const sideN = Math.max(n.ins?.length || 0, n.outs?.length || 0);
   if (n.kind === "mux" || n.kind === "demux") return [7, Math.max(34, (n.n || 2) * 18)];
-  if (n.kind === "input" || n.kind === "output") return [Math.max(26, textWidth(symText(n.fn)) * 0.9 + 14), 22];
+  if (n.kind === "input" || n.kind === "output") return [Math.max(26, textWidth(symText(n.fn)) * 0.9 + 14, textWidth(n.fn?.value) + 10), n.fn?.value ? 42 : 22];
   if (n.kind === "port") return [Math.max(40, textWidth(symText(n.fn)) + 22), 22];
   if (n.kind === "sampler") return [36, 24];
   if (n.role === "sensor" || n.role === "collector") {
@@ -195,10 +234,32 @@ export async function layoutBlocks(g: any): Promise<Layout> {
     }));
     return { id: n.id, width: w, height: h, ports, layoutOptions: { "elk.portConstraints": "FIXED_SIDE" } };
   });
-  const edges = g.edges.filter((e: any) => ids.has(e.source) && ids.has(e.target)).map((e: any) => ({
-    id: e.id, sources: [e.sourcePort || e.source], targets: [e.targetPort || e.target],
-  }));
-  return run({ id: "root", layoutOptions: { ...BASE, "elk.layered.spacing.nodeNodeBetweenLayers": "64", "elk.spacing.nodeNode": "36" }, children, edges }, { ...g, open: [] });
+  const named = bdNamedWires(g);
+  const edges = g.edges.filter((e: any) => ids.has(e.source) && ids.has(e.target)).map((e: any) => {
+    const sig = e.signal || {};
+    return { id: e.id, sources: [e.sourcePort || e.source], targets: [e.targetPort || e.target],
+      labels: named.has(e.id) ? [{ id: e.id + ":label", text: symText(sig), width: Math.round(BD_SIG.SYM + textWidth(sig.sub) * BD_SIG.SUB + 4), height: 16 }] : [] };
+  });
+  return run({ id: "root", layoutOptions: { ...BASE, "elk.layered.spacing.nodeNodeBetweenLayers": "64", "elk.spacing.nodeNode": "36",
+    "elk.edgeLabels.placement": "CENTER", "elk.layered.edgeLabels.sideSelection": "ALWAYS_UP", "elk.spacing.edgeLabel": "4", "elk.layered.spacing.edgeNodeBetweenLayers": "14" }, children, edges }, { ...g, open: [] });
+}
+
+/** A signal's label's sizes: its symbol's width (12px), and its subscript's (9px) against the 6.7px a character. */
+export const BD_SIG = { SYM: 9, SUB: 0.8 };
+
+/** The wires whose signal is written on them: each signal once. Not a wire from an input (its open end names it) or
+ *  into an output (named there), nor a branch of a signal named elsewhere: of the wires leaving one port, only the
+ *  first is named, and none when one of them ends at an output (the output names the signal). */
+export function bdNamedWires(g: any): Set<string> {
+  const kind = Object.fromEntries(g.nodes.map((n: any) => [n.id, n.kind]));
+  const out = new Set<string>(), byPort: Record<string, any[]> = {};
+  for (const e of g.edges) (byPort[e.sourcePort || e.source] ||= []).push(e);
+  for (const ws of Object.values(byPort)) {
+    if (ws.some((e: any) => kind[e.target] === "output")) continue;
+    const e = ws.find((x: any) => kind[x.source] !== "input" && (x.signal?.sym || x.signal?.sub));
+    if (e) out.add(e.id);
+  }
+  return out;
 }
 
 /* ---- the Process view (process.js: each projection's map in its frame, activities left to right in time order) */

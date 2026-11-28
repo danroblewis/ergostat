@@ -1505,7 +1505,9 @@
           "$ref": "#/$defs/name"
         },
         "hold": {
-          "$ref": "#/$defs/setpoint"
+          "type": "string",
+          "description": "The setpoint, \"<= 20\"; on a time (a part in hours) it may be a duration, \"<= 55s\", read in hours",
+          "pattern": "^\\s*(<=|>=|==|<|>)\\s*(-?[0-9]+(\\.[0-9]+)?|[0-9]+(\\.[0-9]+)?\\s*(ms|s|m|h|d|w))\\s*$"
         },
         "tolerance": {
           "type": "number",

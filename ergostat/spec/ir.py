@@ -811,6 +811,7 @@ class Goal:
     process: dict | None = None    # the loop's process, u to y (SPEC §8): form, gain, tau and theta (s), identified
     per: str | None = None         # held by each item (``item``) or each group by a field, of its stock's items (§8)
     on_stale: str | None = None    # what it does while its reading is stale: act, hold or off (SPEC §9.6); None: not watched
+    timed: bool = False            # what it holds is a time, in hours (its unit, or hold: written as a duration): shown so
 
     def status(self, y: float, was_off: bool, r: float | None = None) -> str:
         """Off past the setpoint by more than the tolerance; once off, holding again only back
