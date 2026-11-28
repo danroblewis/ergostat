@@ -537,6 +537,23 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 out[verdict] += 1
                 out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
                 continue
+            if (x.get("chain") or x.get("goal")) and x["state"] in ("checked", "testing"):   # drafted from a projection's
+                from . import chaindraft as cd                                               # record: judged on what
+                try:                                                                         # it is (chaindraft.judged)
+                    verdict, why, ev = cd.judged(p, x, spec)
+                except tr.TrialError as e:
+                    pr.event(p, x["id"], "superseded", {"why": f"its edit no longer applies ({e})"})
+                    out["verdicts"].append({"id": x["id"], "verdict": "superseded", "why": str(e)})
+                    continue
+                if x["state"] == "checked":
+                    pr.event(p, x["id"], "testing", {"testing": now, "judged_by": by})
+                    out["testing"] += 1
+                pr.event(p, x["id"], verdict, {"verdict": {"verdict": verdict, "why": why, "at": now, "by": by,
+                                                           "on": "chain" if x.get("chain") else "goal", "evidence": ev}})
+                _review_next(p, spec, x, verdict)
+                out[verdict] += 1
+                out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
+                continue
             if x["state"] in pr.JUDGED or x.get("kind") not in JUDGED:
                 continue
             since = x.get("made") or x.get("created") or now

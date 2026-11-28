@@ -4236,6 +4236,7 @@ flows:
 | `state` | state or list | any | On a stock: which states count |
 | `measure` | `count`, `oldest` or `age` | `count` | On a stock: how many; the hours the oldest of them has been in its state; or the hours since the oldest of them was first seen, whatever states it passed through (an item taken, given back and taken again keeps its age: a commitment's clock) |
 | `entering`, `leaving` | state | | On a flow (or an auxiliary): exactly one; the move it counts |
+| `from` | state, or `outside` | any | With `entering: S`: only the moves into S from this state (`outside`: the arrivals, items whose first state S is), so one flow of several into S counts its own (`entering: pending, from: stopped`). A projection with a state named `outside` cannot say it (`unknown-state`). A lease's hold between two states records the move as from `leased`: say `entering` or `leaving` there instead |
 | `sum` | field | | On a flow's `items`: the rate per hour of this field summed over the items moving (a number; else 0), not how many moved. `model-mended` sums each written change's `fit_gained`, what Accept measured it took off the error |
 | `changes` | `rises`, `falls`, `net` or `rest` | | On a flow into or out of one stock: its rate from that stock's own successive readings, how much they rose (an inflow), fell (an outflow), or both, net, in the flow's direction (a `two-way` flow), per hour over `over`; `rest` (two-way, one a stock): the net change less what the stock's other measured flows moved, each at its last reading (the residual flow). Every rise or fall is whatever caused it: a flow so measured that is drawn as caused by another flow is the finding `measured-not-caused` |
 | `over` | duration | `1h` | On a flow: the window the rate is taken over; on an auxiliary, the window the moves are counted over |
@@ -8069,7 +8070,9 @@ what is new, answers what is gone and moves each to where its changes say it is.
 block of the template, answer them, the cheapest first:
 
 - **the rule tier** (`fixer`, a program, `ergostat/numbers/rules.py`): mechanical changes that are safe and certain:
-  a stock's unit carried along its flows from the stocks they join, or the plural of the projection it counts. Each change
+  a stock's unit carried along its flows from the stocks they join, or the plural of the projection it counts; a
+  projection's chain drafted from its record (`projection-not-chained`), and the goals suggested on a chain it drafted
+  once that is written (`chain-without-goal`): *The chain from a projection*, below. Each change
   cites every request it answers. A queue's goal with a tolerance and a process nobody identified are control: their
   requests are held for the owner as they are raised (they are in the inbox).
   What it cannot answer it hands to the AI tier, saying why. A projection's chain and the structure tests are answered by
@@ -8113,6 +8116,55 @@ block of the template, answer them, the cheapest first:
 
 Edits may be written `{"part": "stock.x", "set": {"unit": "alerts"}}` (a sensor's: `"sensor": "main"`) or `{"add":
 "parameters", "name": "t", "set": {...}}` besides `replace` and hunks.
+
+### The chain from a projection: stocks, flows and goals drafted from the record
+
+The work a model starts from is often only events: blocks (agents and programs) that emit them, projections (drafted for
+them, *Unexplained events* below, or the owner's) that fold them into items with states. Modelling turns those
+projections into the model (`ergostat/numbers/chaindraft.py`), by the rule tier, a program (invariant 5):
+
+- **Raised.** Coherence's note `projection-not-chained` (§12l: a projection whose items move, and no two of its states
+  counted by stocks) is raised as a request (`requests.TAKEN_NOTES`), its tier `rule`.
+- **The chain** (`chaindraft.draft`), from the item index: a **stock** for each state the record shows items reach
+  that is not where they leave (every state but the projection's `final:`, `lost:` and finished ones, declared or
+  inferred), counting them (`{projection: K, state: S}`), named `<items>-<state>` (`instances-running`: MODELLING-WELL
+  §4's one family), its unit the projection's items (`instances`); a **flow** for each move the items made
+  (`<items>-<from>-to-<to>`), from stock to stock, the arrivals from outside (`<items>-arrived`, or
+  `<items>-arrived-<state>` for each of several) and the moves into a state where items leave as outflows to outside
+  (a count of those is the owner's to add). Each flow is measured by its own move: `entering: S` when every item entering
+  S comes from that state, `leaving: P` when every item leaving P goes there, else `entering: S, from: P` (`from:
+  outside` for the arrivals); a move through a lease's hold is measured only where entering or leaving tells it apart,
+  and said otherwise. All of it in one system named for the items (or the projection's own `system:`), described.
+- **Equations, where they are mechanical**: each flow out of a stock a first-order outflow, `stock.X / X-time`, with
+  `X-time` the mean of the record's stays in the state (a first-order delay's mean residence time; the median is said
+  beside it), and for a state left several ways the record's shares (`share * stock.X / X-time`, the last branch `(1 -
+  the others)`, `range: [0, 1]`). Each value `estimate: true`, and `inferred:` the change (§12e, *Inferred and
+  declared*). With fewer than 5 stays a stock's outflows are left measured only, and the change says so. Arrivals keep
+  no equation: they are the world's, measured.
+- **Judged** (`chaindraft.judged`) on what it is: the model it leaves compiles, check finds nothing new in it, and
+  each new part's sensor reads a value on the record now. The replay is not worse is judged as for any change once its
+  stocks have readings (before it is written they have none, and the fit counts only what is read). It adds a chain
+  (`rewires`): the owner writes it, whatever the policy. The reviewer reads it with its own checklist (reviewer.md's
+  part for it: a stock where items wait and none where they leave, every move a flow, each flow counting its own move,
+  units, the times the record's), and with its evidence: the moves, the stays in each state (how many, mean, median,
+  p90), the items there now and how each flow is measured. It is never sent back for lacking a mechanism beyond the
+  projection's own states, or a goal: those are the owner's.
+- **The goals** (`chaindraft.goals`), once it is written: a chain whose stocks a model change added (`inferred:`) and
+  no goal holds raises `chain-without-goal` (source `chain`, about `projections.K`). The rule tier answers it with a
+  few goals, each a change of its own (kind `control`) for the owner to accept, edit or deny: the stock where the items
+  arrive (the backlog) at most what the record held 90% of the time (at its most, when it is empty most of the time),
+  the oldest item's time in each of the two states most passed through (not the one items live in, where they stay
+  longest) at most the p90 of the record's stays there (an auxiliary, `measure: oldest`, `oldest-<item>-<state>`), and
+  a state that is a loss (`lost:`, or named failed, error, dead, rejected, ...) at none. Each says its suggested setpoint
+  and what it comes from (the p90, the most, the stays). A goal is control: no policy writes it. Nothing acting on it
+  is not a fault here (`missing-feedback` is said in its verdict, not counted against it): it is measured, the Goals
+  page and the Blocks view say nothing acts, and no controller or valve is invented (invariant 12).
+- **Held for more record**, never handed to the AI tier: with no change yet (too few moves, nothing waits), or its
+  change not proposed or turned away by the judge, the request is held (`tier: rule`) and looked at again after 6h,
+  or at once when the model changes or the owner approves it from the inbox.
+
+A projection already chained whose record shows a move or a state the chain lacks is check's chain findings
+(`move-without-flow`, `state-stock-without-inflow`, ...), answered by ergostat's own finders (§12b).
 
 ### Unexplained events: projections drafted for what the blocks emit
 

@@ -100,7 +100,7 @@ def author(spec: Spec, x: dict) -> str | None:
     return None if by in (None, "ergostat", "owner") or (b is not None and b.type not in ("ai", "person")) else by
 
 
-DYNAMICS, PROJECTIONS = "<!-- dynamics", "<!-- projections"
+DYNAMICS, PROJECTIONS, CHAIN = "<!-- dynamics", "<!-- projections", "<!-- chain"
 WELL_PROJECTIONS = "**Reviewing a change to the projections**"
 
 
@@ -125,15 +125,39 @@ def projections_only(p, spec: Spec, x: dict) -> list[str]:
     return names
 
 
-def guide(projections: bool) -> str:
-    """reviewer.md's head, and the part for the change's kind: a change to the projections alone, or any other."""
+def guide(projections: bool, chain: bool = False) -> str:
+    """reviewer.md's head, and the part for the change's kind: a change to the projections alone, a chain drafted from a
+    projection's record (the rule tier's: ``chaindraft.py``), or any other."""
     text = GUIDE.read_text(encoding="utf-8")
-    a, b = text.find(DYNAMICS), text.find(PROJECTIONS)
+    a, b, c = text.find(DYNAMICS), text.find(PROJECTIONS), text.find(CHAIN)
     if a < 0 or b < 0:
         return text
+    c = c if c > b else len(text)
     head = text[:a].rstrip()
-    part = text[b:] if projections else text[a:b]
+    part = text[c:] if chain and c < len(text) else text[b:c] if projections else text[a:b]
     return head + "\n\n" + part.split("\n", 1)[1].strip()
+
+
+def chain_evidence(x: dict) -> list[str]:
+    """What a drafted chain rests on, as prompt lines: the record's moves, the stays in each state, the levels, how each
+    flow is measured, and the judge's readings."""
+    ch = x.get("chain") or {}
+    out = [f"projection {ch.get('projection')}: states {', '.join(ch.get('states') or [])}; where its items leave: "
+           f"{', '.join(ch.get('ends') or []) or 'none'} (finished: {ch.get('finished_from')})", "",
+           "The moves in the record (from, to, how many; from null: arrivals):", "",
+           *(f"- {a or 'outside'} -> {b}: {n}" for a, b, n in ch.get("moves") or []), "",
+           "The stays in each state (hours: how many, mean, median, p90), and the items there now:", ""]
+    for s, h in (ch.get("stays") or {}).items():
+        out.append(f"- {s}: {h.get('n')} stays, mean {h.get('mean_h')}, median {h.get('median_h')}, p90 {h.get('p90_h')}; "
+                   f"now {(ch.get('now') or {}).get(s)}")
+    out += ["", "How each flow is measured:", "", *(f"- {f}: {why}" for f, why in (ch.get("sensors") or {}).items())]
+    for k in ("unmeasured", "notes", "skipped"):
+        if ch.get(k):
+            out += ["", f"{k}:", "", *(f"- {y}" for y in ch[k])]
+    ev = (x.get("verdict") or {}).get("evidence") or {}
+    if ev.get("read"):
+        out += ["", "The judge's readings of its new parts now: " + json.dumps(ev["read"])]
+    return out
 
 
 def checklists(projections: bool) -> str:
@@ -172,15 +196,17 @@ def evidence(x: dict, names: list[str]) -> list[str]:
 
 def prompt(p, spec: Spec, x: dict) -> str:
     from . import modeller as md
-    names = projections_only(p, spec, x)
+    names = [] if x.get("chain") else projections_only(p, spec, x)
     change = {k: x.get(k) for k in ("title", "kind", "made_by", "parts", "reasons", "confidence", "summary", "system",
                                     "predicted", "findings") if x.get(k)}
     change["judged"] = (x.get("verdict") or {}).get("why")
     if x.get("redesign"):
         change["edits"] = [{"edit": e.get("said") or e.get("edit"), "why": e.get("why")} for e in x["redesign"].get("edits") or []]
-    lines = [guide(bool(names)), "", checklists(bool(names)), "", "## The change", "",
+    lines = [guide(bool(names), bool(x.get("chain"))), "", checklists(bool(names)), "", "## The change", "",
              json.dumps(change, ensure_ascii=False, default=str),
              "", "## Its diff", "", "```diff", str((x.get("edit") or {}).get("diff") or "")[:8000], "```", ""]
+    if x.get("chain"):
+        lines += ["## What it rests on (the record, as the rule tier read it)", "", *chain_evidence(x), ""]
     if names:
         lines += ["## Its review (the judge's, over the record)", "", *evidence(x, names), ""]
         for n in names:

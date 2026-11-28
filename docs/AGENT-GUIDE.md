@@ -1503,8 +1503,26 @@ write the projections yourself:
    draft). A draft sent back returns to the drafter with the findings, and its next one is the second round; a group
    tried twice is held for you. `ergostat inbox --requests` lists the modelling requests waiting, held ones first, each
    with why.
-4. **Then the goals**: the projections make stocks and flows (their states counted); write the goals on them, and the
-   blocks that hold them.
+4. **Then the stocks and flows, drafted for you**: once a projection's items move (10 moves of 3 items in a day),
+   coherence notes it is not chained (`projection-not-chained`) and the rule tier, a program, drafts its chain from
+   the record (SPEC §12e, *The chain from a projection*): a stock per state where items wait (`instances-running`,
+   unit `instances`), a flow per move they made (`instances-running-to-stopping`; the arrivals `instances-arrived`,
+   from outside; the moves into a final or finished state outflows), each measured by its own move (`entering:`,
+   `leaving:`, or `entering: S, from: P`), and a first-order equation on each flow out of a stock whose time is the
+   mean of the record's stays (`instances-running-time`, `estimate: true`), all in one system named for the items. The
+   judge passes it when it compiles, adds no finding and its sensors read the record; the reviewer reads it with the
+   moves and the stays; it waits for you in the inbox (it adds a chain: yours to write). Accept it, and look at the
+   Dynamics view: the stocks drawn with their readings, the flows with their rates.
+5. **Then the goals, whose setpoints are yours**: on a chain it drafted and you wrote, the rule tier suggests a few
+   goals, each a change of its own in the inbox with its setpoint from the record: the stock where items arrive at
+   most its p90, the oldest item's time in the states they pass through at most the p90 of their stays, a failed
+   state at none. Accept one as it is, open it and change the setpoint (the YAML, or the workbench), or deny it with
+   why. Nothing is made to act on them: a goal with nothing acting on it is measured, and the Goals page and the
+   Blocks view say nothing acts on it. The blocks that hold them (the controllers and the valves) are yours to add
+   (section 2), and the next round of the refactor path.
+
+So a project starts from its blocks: write the agents and programs, have them emit good events (section 3o's shape);
+modelling drafts the projections that take them, then the stocks and flows of those projections; you set the goals.
 
 ## 4. Common mistakes
 

@@ -18,7 +18,7 @@ reading: |
   is not answered (unanswered-requests) and answered when check no longer finds it. A stock with no unit raises none:
   it is a property of the model, a check finding (no-unit) the Dynamics view marks 'unit ?', so requests-handled never
   counts it; the fixer reads it from check when it runs. The tiers answer them, the
-  cheapest first: the rule tier (fixer, a program: units carried along a flow) and, when asked (ai: true), the AI tier (modeller, an AI agent given
+  cheapest first: the rule tier (fixer, a program: units carried along a flow, a projection's chain of stocks and flows drafted from its record, and goals suggested on it for the owner) and, when asked (ai: true), the AI tier (modeller, an AI agent given
   each request with the model near it and the modelling guides). Both propose ordinary changes; the judge decides.
   Control: two balancing loops that close the long way. The goal model-fits holds model-error at or under `fit`;
   while it is off the improver runs (an AI agent reading the model as a senior modeller would, a program, or a
@@ -254,7 +254,7 @@ stocks:
     sensor:
       projection: ergostat.modelling-request
       state: [open, proposed]
-      where: {source: [check, craft, coherence, fit, redesign, architecture]}   # (the events' requests: unexplained-events)
+      where: {source: [check, craft, coherence, fit, chain, redesign, architecture]}   # (the events' requests: unexplained-events)
       every: ${count-every}
   unexplained-events:
     if: ${ai}

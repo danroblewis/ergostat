@@ -37,7 +37,10 @@ from ..spec.ir import MODELLING_REQUEST, Spec, template_made
 from . import proposals as pr
 from . import version as ver
 
-RULE = {"no-unit"}             # what the rule tier answers (else the ai tier)
+RULE = {"no-unit", "projection-not-chained", "chain-without-goal"}   # what the rule tier answers (else the ai tier)
+RULE_OWN = {"projection-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
+AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a chain, its goals) is looked at again after this
+TAKEN_NOTES = {"projection-not-chained"}   # coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py)
 OWNER = {"queue-goal-tolerance": "a goal's setpoint and tolerance are what decides: the owner's to change",
          "process-not-identified": "a loop's process is the owner's to declare or take out"}   # held for the owner at once
 NOT_MODELLING = {              # said by check, but no change to the model answers it: the owner's
@@ -59,6 +62,7 @@ LIVE = pr.OPEN                 # a change waiting: checked, testing or passed
 ENDED = ("refused", "failed", "rejected", "dismissed", "inconclusive")
 DISMISSAL = ("note", "dismissed_by", "dismissed", "part", "approved_by")   # cleared when it is raised again
 TAKEN_UP = {"check", "craft", "coherence", "fit"}   # the sources the tiers take up (gather's): never a redesign's
+CHAIN = "chain"                # a chain modelling drafted, written with no goal yet: the rule tier suggests them
 TIERS = {"rule", "ai"}
 DRAFTED = ("modelling", "draft")                    # the drafter's run: it takes up the events' requests (unexplained.py)
 
@@ -83,7 +87,7 @@ def item_of(x: str) -> str:
 
 def evidence_of(r: dict) -> str:
     """How a change cites a request: its finding (``finding:CODE@ABOUT``) or its mismatch (``coherence:CODE@ABOUT``)."""
-    if r.get("source") in ("fit", "events"):          # (an event request: its group, by its id)
+    if r.get("source") in ("fit", "events", CHAIN):   # (an event request: its group, by its id)
         return f"request:{r['id']}"
     fid = f"{r['code']}@{r['about']}" if r.get("about") else r["code"]
     return f"{'coherence' if r.get('source') == 'coherence' else 'finding'}:{fid}"
@@ -126,7 +130,8 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True) -> list
             got = {"findings": []}
         said = {f"{x.code}@{x.about}" for x in problems}
         for f in got.get("findings") or []:
-            if f.get("level") != "mismatch" or any(link in said for link in f.get("links") or []):
+            if (f.get("level") != "mismatch" and f.get("code") not in TAKEN_NOTES) or \
+                    any(link in said for link in f.get("links") or []):
                 continue
             if str(f.get("kind") or "").startswith("ergostat."):     # ergostat's own bookkeeping (the modelling loop's)
                 continue
@@ -134,9 +139,22 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True) -> list
                 continue
             k = rid("coherence", f["code"], f["about"])
             out.setdefault(k, {"id": k, "source": "coherence", "code": f["code"], "about": f["about"], "says": f["message"],
-                               "where": f"{Path(f['file']).name}:{f['line']}" if f.get("file") else None, "level": "mismatch",
+                               "where": f"{Path(f['file']).name}:{f['line']}" if f.get("file") else None,
+                               "level": f.get("level") or "mismatch",
                                "pair": f.get("pair"), "fix": f.get("fix") or None,
                                "tier": "rule" if f["code"] in RULE else "ai"})
+    try:                                            # a chain modelling drafted, written: the goals worth holding on it
+        from . import chaindraft as cd
+        for k in cd.chained_by_modelling(spec):
+            x = rid(CHAIN, cd.GOALS, f"projections.{k}")
+            kd = spec.items.get(k)
+            out[x] = {"id": x, "source": CHAIN, "code": cd.GOALS, "about": f"projections.{k}", "level": "note",
+                      "where": _where(getattr(kd, "where", None)), "tier": "rule",
+                      "says": f"projection {k}: its chain of stocks and flows, drafted from its moves, is written with no "
+                              f"goal on it: what level of it is wanted is the owner's to say; the rule tier suggests "
+                              f"goals with setpoints from the record, each waiting for the owner"}
+    except Exception:                               # a record that cannot be read now raises nothing
+        pass
     return list(out.values())
 
 
@@ -227,19 +245,23 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
                 moved["proposed"] += 1
             continue
         if x["state"] == "held":
-            if x.get("version") != v and not x.get("owner"):     # the model has changed since: worth another look
-                event(p, k, "reopened", {"version": v, "why": None, "change": None, "since": now,
-                                         "because": "the model has changed since it was held: worth another look"})
+            again = x.get("tier") == "rule" and x.get("held_at") and now - float(x["held_at"]) >= AGAIN_AFTER
+            if (x.get("version") != v or again) and not x.get("owner"):   # the model has changed since, or (the rule
+                event(p, k, "reopened", {"version": v, "why": None, "change": None, "since": now,   # tier's chain) the
+                                         "held_at": None,                                           # record has grown
+                                         "because": "the model has changed since it was held: worth another look"
+                                         if x.get("version") != v else "more record since it was held: tried again"})
                 moved["reopened"] += 1
             continue
         last = max([*ended, *written], key=lambda c: c.get("decided") or c.get("made") or 0.0, default=None)
         if last is not None and (x["state"] == "proposed" or x.get("change") != last["id"]):
             how = "written, and check still finds it" if last in written else last["state"]
             why = (last.get("why") or (last.get("verdict") or {}).get("why") or last.get("dismissed_because") or "")
-            tier = "ai" if (last.get("made_by") or "") in ("fixer", "ergostat") else x.get("tier")
+            mine = r["code"] in RULE_OWN                  # a chain, its goals: the rule tier's again, with more record
+            tier = "rule" if mine else "ai" if (last.get("made_by") or "") in ("fixer", "ergostat") else x.get("tier")
             event(p, k, "held", {"change": last["id"], "why": f"its change {pr.item_of(last['id'])} was {how}"
                                  + (f": {why}" if why else ""), "version": v, "tier": tier,
-                                 "owner": last["state"] == "dismissed"})
+                                 "owner": last["state"] == "dismissed", **({"held_at": now} if mine else {})})
             moved["held"] += 1
         elif x["state"] == "proposed":                    # its change was let go (superseded): open again
             event(p, k, "reopened", {"change": None, "version": v, "why": None, "since": now,
@@ -274,6 +296,8 @@ def approvable(spec: Spec, r: dict) -> bool:
         return any(tuple(w[i:i + 2]) == run for i in range(len(w)))
     if r.get("source") == "events":                 # an event request: the drafter's, when the model runs one
         return any(ai(b, DRAFTED) for b in spec.blocks.values())
+    if r.get("code") in RULE_OWN:                   # a chain, its goals: the rule tier's, looked at again at once
+        return any(ai(b, ("modelling", "rules")) for b in spec.blocks.values())
     return (r.get("source") in TAKEN_UP and r.get("tier") in TIERS and r.get("code") not in OWNER
             and any(ai(b) for b in spec.blocks.values()))
 
@@ -295,12 +319,14 @@ def _answer(p, spec: Spec, x: str, yes: bool, note: str | None, by: str) -> str:
         if not approvable(spec, r):
             raise RequestError(f"no tier of the modelling loop takes {r.get('code')} up: write the change (citing "
                                f"{evidence_of(r)}), or --deny --note WHY")
-        event(p, x, "reopened", {"why": None, "change": None, "owner": False,
-                                 "tier": "events" if r.get("source") == "events" else "ai", "since": time.time(),
+        event(p, x, "reopened", {"why": None, "change": None, "owner": False, "held_at": None,
+                                 "tier": "events" if r.get("source") == "events" else "rule"
+                                 if r.get("code") in RULE_OWN else "ai", "since": time.time(),
                                  "tried": {**(r.get("tried") or {}), "ai": 0}, "version": ver.version(spec),
                                  "failed": {**(r.get("failed") or {}), "ai": 0}, "error": None,
                                  "approved_by": by, "because": f"approved by {by}: tried again"}, source=by)
-        return "approved: open again, for the " + ("drafter" if r.get("source") == "events" else "ai tier")
+        return "approved: open again, for the " + ("drafter" if r.get("source") == "events" else "rule tier"
+                                                   if r.get("code") in RULE_OWN else "ai tier")
     if not (note or "").strip():
         raise RequestError("a dismissal says why: --note WHY")
     event(p, x, "dismissed", {"note": note, "dismissed_by": by, "dismissed": time.time(),

@@ -4,7 +4,13 @@ block's (checked on a scratch copy, judged, written as the judge's policy allows
 
 - **a stock's unit** (``no-unit``, a check finding it reads itself: ``unitless``), carried along its flows from the
   stocks they join, or, for a stock that counts the items of a projection, that projection's name in the plural, when exactly one
-  unit is said.
+  unit is said;
+- **a projection's chain** (``projection-not-chained``, coherence's note: items that move, and no stock counts their
+  states): its stocks, flows, sensors and first-order equations drafted from the record's moves and stays
+  (``chaindraft.draft``), one change the owner writes (it adds a chain: ``rewires``);
+- **the goals on a chain it drafted** (``chain-without-goal``, once the chain is written): a few goals worth holding,
+  each its own change with its setpoint suggested from the record (``chaindraft.goals``), the owner's to accept, edit
+  or deny (a goal is control).
 
 A queue's goal with a tolerance and a process nobody identified are control: held for the owner (``requests.OWNER``).
 
@@ -22,6 +28,7 @@ from . import yamledit as ye
 from .requests import evidence_of
 
 CONFIDENCE = 0.9
+from .requests import RULE_OWN as OWN   # held for more record, never handed to the ai tier
 
 
 class NoFix(Exception):
@@ -96,11 +103,40 @@ def _answered(p, spec: Spec, raw: dict, requests: list[dict]) -> list[dict]:
     return [r for r in requests if r.get('source') not in ('coherence', 'fit') and f"{r['code']}@{r['about']}" not in left]
 
 
+def chain(p, spec: Spec, r: dict) -> dict:
+    """A projection's chain from its record (``chaindraft.draft``), citing the request."""
+    from . import chaindraft as cd
+    kind = str(r["about"]).removeprefix("projections.")
+    try:
+        raw = cd.draft(p, spec, kind)
+    except cd.NoChain as e:
+        raise NoFix(str(e)) from None
+    raw["reasons"][0]["evidence"] = evidence_of(r)
+    return raw
+
+
+def goals(p, spec: Spec, r: dict) -> list[dict]:
+    """The goals worth holding on a chain modelling drafted (``chaindraft.goals``), each citing the request."""
+    from . import chaindraft as cd
+    kind = str(r["about"]).removeprefix("projections.")
+    try:
+        got = cd.goals(p, spec, kind)
+    except cd.NoChain as e:
+        raise NoFix(str(e)) from None
+    if not got:
+        raise NoFix(f"the record says nothing yet to suggest a setpoint on {kind}'s chain from")
+    for raw in got:
+        raw["reasons"][0]["evidence"] = evidence_of(r)
+    return got
+
+
 def propose(p, requests: list[dict], most: int = 8) -> tuple[list[tuple[dict, dict]], list[tuple[dict, str]]]:
     """What the rule tier proposes for these requests (each ``(request, propose)``), at most ``most``, and the ones it
-    has no change for (``(request, why)``). A proposal that answers several requests cites them all, and is made once."""
+    has no change for (``(request, why)``). A proposal that answers several requests cites them all, and is made once.
+    A rule may answer one request with several changes (the goals on a chain: one each, for the owner to pick)."""
     spec: Spec = p.model.spec
-    rules = {"no-unit": unit}
+    rules = {"no-unit": unit, "projection-not-chained": lambda s, r: chain(p, s, r),
+             "chain-without-goal": lambda s, r: goals(p, s, r)}
     made, none, covered = [], [], set()
     for r in sorted(requests, key=lambda r: r.get("raised") or 0.0):
         if r["id"] in covered:
@@ -118,10 +154,13 @@ def propose(p, requests: list[dict], most: int = 8) -> tuple[list[tuple[dict, di
         except Exception as e:                      # a rule that cannot be applied here says why, and the next goes on
             none.append((r, f"{type(e).__name__}: {e}"))
             continue
+        covered.add(r["id"])
+        if isinstance(raw, list):                   # several changes for one request: each its own, none cross-cited
+            made += [(r, x) for x in raw]
+            continue
         more = [x for x in _answered(p, spec, raw, requests) if x["id"] != r["id"]]
         for x in more:
             raw["reasons"].append({"says": f"it also answers {x['code']} on {x['about']}", "evidence": evidence_of(x)})
             covered.add(x["id"])
-        covered.add(r["id"])
         made.append((r, raw))
     return made, none

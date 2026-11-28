@@ -71,3 +71,40 @@ One JSON line, alone on its line, nothing else in your answer:
 - `reject`: it reads the wrong events, or folds them into the wrong things (the key is no thing's identity).
 - `findings`: each one specific, naming the kind of event, the field or the state, and what is wrong (`check`: exit,
   failed-calls, values, fills, time or key). A revise or a reject with no specific finding is not recorded.
+
+<!-- chain: a projection's stocks and flows, drafted from its record by the rule tier -->
+## This change is a projection's chain, drafted from its record
+
+The rule tier (a program) drew a projection's states as stocks and its items' moves as flows, mechanically, from the
+record: a stock for each state where items wait, a flow for each move the record shows (arrivals from outside,
+outflows where items leave), each measured from the moves, and each flow out of a stock a first-order outflow whose
+time is the mean of the record's stays (its shares, for a state left several ways, the record's). Its causal story is
+the projection's own: items move from state to state as the record shows. **Never send it back for lacking a deeper
+mechanism, a prediction beyond draining at the record's pace, or a goal**: those are the owner's, after it is written.
+Find what is mechanically wrong with it, against the evidence below:
+
+1. **A stock for every state where items wait, and none where they leave.** A state items reach and leave is a stock;
+   a final or finished state is an outflow (the evidence says which states are finished, and whether that was
+   declared or inferred: a state inferred finished only because no item has left it yet, in a short record, may be a
+   wait, which is worth saying).
+2. **Every move the record shows is a flow, and nothing else is.** The moves listed are the flows; one between two
+   stocks is from one to the other, never out to a cloud and back in.
+3. **Each flow counts its own move.** `entering: S` only when every item entering S comes from that state, `leaving: P`
+   only when every item leaving P goes there, else `from:` narrows it (`from: outside`: the arrivals).
+4. **Units.** The stocks count the projection's items, the flows those items per hour, the times are durations, the
+   shares are shares and those of one state sum to one.
+5. **The times are the record's.** Each stock's time is the mean of its stays, from enough of them (a flow with too
+   few is left measured only, and says so).
+
+## Your verdict
+
+One JSON line, alone on its line, nothing else in your answer:
+
+{"review": {"verdict": "revise", "findings": [{"check": "stocks", "says": "state 'stopped' is inferred finished in a two-hour record, but instances are started again from it: it is a wait"}], "summary": "one sentence"}}
+
+- `pass`: you checked each of the five against the evidence and found nothing wrong. Say in `summary` what convinced you.
+- `revise`: worth having, but something above is wrong; say what. It goes to the owner with your findings (a program
+  made it: no author revises it).
+- `reject`: it draws what the record does not show.
+- `findings`: each one specific (`check`: stocks, moves, sensors, units or times). A revise or a reject with no
+  specific finding is not recorded.

@@ -87,9 +87,19 @@ def rules(argv: list[str]) -> int:
         return 0
     made, none = ru.propose(p, mine, most=a.most)
     for r, why in none:
-        if not r.get("check"):                           # a check finding with no change sure: check goes on saying it
+        if r.get("code") in ru.OWN:                      # the chain and its goals: the rule tier's, again with more record
+            rq.mark(p, r, "held", f"the rule tier has no change for it yet: {why}", tier="rule", held_at=now())
+        elif not r.get("check"):                         # a check finding with no change sure: check goes on saying it
             rq.mark(p, r, "held", f"the rule tier has no certain change for it: {why}", tier="ai")
-    got = submitted(p, [raw for _, raw in made], "fixer")
+    got, by = 0, {}
+    for r, raw in made:
+        n = submitted(p, [raw], "fixer")
+        got += n
+        by[r["id"]] = (r, by.get(r["id"], (r, 0))[1] + n)
+    for r, n in by.values():                             # a chain or goals none of whose changes was proposed: held a
+        if not n and r.get("code") in ru.OWN:            # while, not made again each run (SPEC §12e)
+            rq.mark(p, r, "held", "the rule tier's change for it was not proposed (the block's log says why)",
+                    tier="rule", held_at=now())
     note(f"rules: {got} proposed, {len(none)} handed on (of {len(mine)} open)")
     return 0
 

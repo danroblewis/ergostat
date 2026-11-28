@@ -302,7 +302,7 @@ class Evidence:
             except Exception:
                 got = {"findings": []}
             self._mismatches = {f"{f['code']}@{f['about']}": f["message"] for f in got.get("findings") or []
-                                if f.get("level") == "mismatch"}
+                                if f.get("level") == "mismatch" or f.get("code") in rq.TAKEN_NOTES}
         return self._mismatches
 
     def residuals(self) -> dict:
@@ -624,6 +624,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
             raise ProposeError("with it the replay is not valid: " + "; ".join(run_a.invalid[:2]))
     refs = touched_refs(spec, after, said_parts, kind)
     near = gt.neighbourhood(spec, refs) | gt.neighbourhood(after, refs)
+    near |= _projections_counted(after, near | set(refs))      # a request about a projection: the parts counting it
     g = gt.check(spec, fit_b, best_fit, refs)
     if kind in WORDING:
         g["worse"] = None
@@ -713,8 +714,23 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
             raise ProposeError("it cites events no projection takes, and changes no projection")
         bodies = raw.get("drafted") if isinstance(raw.get("drafted"), dict) else {}
         x["drafted"] = {str(n): str(b)[:20000] for n, b in bodies.items() if str(n) in x["projections_changed"]}
+    for k in ("chain", "goal"):                          # what a drafted chain or goal rests on (chaindraft.py)
+        if isinstance(raw.get(k), dict):
+            x[k] = raw[k]
     x["key"] = mem.key(x)
     return x
+
+
+def _projections_counted(spec: Spec, refs) -> set[str]:
+    """``projections.K`` for each projection whose items these parts' sensors count."""
+    out = set()
+    for r in refs:
+        kind, _, name = str(r).partition(".")
+        x = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries}.get(kind, {}).get(name)
+        for s in (x.sensors.values() if x is not None else ()):
+            if s.items and s.items.get("kind"):
+                out.add(f"projections.{s.items['kind']}")
+    return out
 
 
 def _renamed_id(fid: str, renames: dict[str, str]) -> str:
