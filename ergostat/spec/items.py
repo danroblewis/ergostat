@@ -944,6 +944,51 @@ def _listed(i: Item, kinds: dict, where: dict | None = None) -> dict:
 
 
 HISTORY_SHOWN = 100     # each field's latest changes in the item's detail; all of them with history=None
+MOVES_SHOWN = 500       # its latest moves in the item's page's answer (``moves_total``: how many it made)
+PATH_SHOWN = 100        # its latest steps through the model in that answer (``path_total``: how many)
+LOG_PAGE = 25           # an item's history, a page: its newest events, each with what it changed
+LOG_MOST = 100          # the most of its history asked at once
+
+
+def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, offset: int = 0, after: int | None = None,
+        kind: str | None = None) -> dict | None:
+    """An item's history a page at a time (SPEC §5a, History): its own events (not its transcript's lines), newest first,
+    from ``offset``, ``n`` of them; each with the move it made, each field change it made and why it was refused. With
+    ``after`` (a seq), those since it alone: nothing new is answered without folding when the record holds nothing of
+    the id since. ``total``: how many there are (since ``after``); ``newest``: the newest one's seq, to ask after next.
+    None when nothing is recorded about it, or ``kind`` does not match it."""
+    from .runitems import RUN
+    k = projection(spec, id, kind)
+    if kind is not None and k is None:
+        return None
+    n, offset = max(1, min(int(n), LOG_MOST)), max(0, int(offset))
+    if after is not None and (k is None or (k.by_item and k.name != RUN)) \
+            and not events.query(n=1, item=id, after_seq=after, until=until):
+        return {"id": id, "projection": k.name if k else None, "log": [], "total": 0, "offset": 0, "newest": after}
+    evs = events_for(events, k, id, until)
+    if not evs:
+        return None
+    it = fold(id, evs, k, history=True)
+    own = [e for e in evs if not e["type"].startswith("claude.")]
+    newer = [e for e in own if after is None or (e.get("seq") or 0) > after]
+    page = _kinds_named(k, newer[::-1][offset:offset + n])
+    want = {e.get("id") for e in page}
+    moves = {m["event"]: m for m in it.moves if m.get("event") in want}
+    refused = {r["event"]: r.get("why") or "refused" for r in it.refused if r.get("event") in want}
+    changes: dict[str, list[dict]] = {}
+    for c in it.changes:
+        if c.get("event") in want and c.get("op") not in ("rolled up", "refused") \
+                and not (c["event"] in moves and c.get("path") == "/state"):
+            changes.setdefault(c["event"], []).append({"field": field_of(c["path"]), "path": c["path"] or "/", "op": c["op"],
+                                                       "before": c.get("before"), "after": c.get("after")})
+    snap = next((e for e in evs if e["type"] == SNAPSHOT), None)
+    return {"id": id, "projection": it.kind, "total": len(newer), "offset": offset,
+            "newest": max((e.get("seq") or 0 for e in own), default=after or 0),
+            "log": [{"event": e, "move": moves.get(e.get("id")), "changes": changes.get(e.get("id"), []),
+                     "refused": refused.get(e.get("id"))} for e in page],
+            "transcript_events": len(evs) - len(own),
+            "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "projections")}
+            if snap else None}
 
 
 def detail(events, spec, id: str, until: float | None = None, history: int | None = HISTORY_SHOWN,

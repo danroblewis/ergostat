@@ -1122,13 +1122,20 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if name and one("archived"):            # its full history: the events rolled up into its snapshot, a page at a time
             from ..rollup import archived
             return archived(p, name, offset=int(one("offset") or 0), n=min(int(one("n") or 200), EVENTS_MOST))
+        if name and one("log"):                 # its history, a page: newest first, from offset; or those after a seq
+            after = one("after")
+            return its.log(p.events, spec, name, until=snap["at"], n=int(one("log")), offset=int(one("offset") or 0),
+                           after=int(after) if after else None, kind=one("projection"))
         if name:
-            hist = one("history")                 # FIELD, or all, or none at all: the counts always (SPEC §5a, History)
-            d = its.detail(p.events, spec, name, until=snap["at"], history=None if hist else its.HISTORY_SHOWN,
+            hist = one("history")                 # FIELD[,FIELD...], or all, or none at all: the counts always
+            last = one("last")                    # (SPEC §5a, History); last=N: each field's latest N changes alone
+            d = its.detail(p.events, spec, name, until=snap["at"],
+                           history=int(last) if last else None if hist else its.HISTORY_SHOWN,
                            kind=one("projection"))          # (an id several projections see: one's item; else the first)
             if d:
                 if hist != "all":
-                    d = {**d, "history": {hist: d["history"].get(hist, [])}} if hist else \
+                    asked = [f for f in (hist or "").split(",") if f]
+                    d = {**d, "history": {f: d["history"].get(f, []) for f in asked}} if asked else \
                         {k: v for k, v in d.items() if k != "history"}
                 d["file_sizes"] = _sizes(p, d["fields"])
             est = _estimates(p, m, snap, one("whatif"))
@@ -1143,6 +1150,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 from ..process import _done
                 ends = _done(spec, p.events, spec.items[d["projection_of"]["name"]])
                 d["projection_of"]["final"] = [s for s in d["projection_of"]["states"] if s in ends]
+            if d and len(d["moves"]) > its.MOVES_SHOWN:      # its latest moves (what its band draws), how many it made
+                d = {**d, "moves": d["moves"][-its.MOVES_SHOWN:], "moves_total": len(d["moves"])}
+            if d and len(d.get("path") or []) > its.PATH_SHOWN:   # its latest steps (the diagrams draw its path whole)
+                d = {**d, "path": d["path"][-its.PATH_SHOWN:], "path_total": len(d["path"])}
             return {**d, "cost": _item_cost(p, m, d["fields"], snap["at"])} if d else d
         from ..spec import item_sets
         n, offset = max(1, min(int(one("n") or its.LISTED), its.LISTED)), int(one("offset") or 0)

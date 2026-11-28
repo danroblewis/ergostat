@@ -110,8 +110,9 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
     for k in ("item-summary", "item-relations", "item-fields", "item-refused",
               "item-state-timeline", "item-events-histogram"):
         assert by[k]["id"] == "ticket/1" and "history" not in by[k], k
-    assert by["item-history"]["id"] == "ticket/1" and "title" in by["item-history"]["history"]   # every field's
-    assert by["item-field-chart"]["id"] == "ticket/1" and "title" in by["item-field-chart"]["history"]   # every field's
+    assert by["item-history"]["id"] == "ticket/1" and by["item-history"]["log"]          # its newest events, a page
+    assert all({"event", "move", "changes", "refused"} <= set(x) for x in by["item-history"]["log"])
+    assert by["item-field-chart"]["id"] == "ticket/1" and "title" in by["item-field-chart"]["history"]   # (latest 200)
     assert by["item-why"]["known"] and not by["item-why"]["done"]                  # ticket/4 is doing, not done
     # each the very answer its endpoint gives, asked on its own of the same moment (why: only as the record is now)
     at = time.time() - 5

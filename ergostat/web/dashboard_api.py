@@ -51,8 +51,8 @@ PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops":
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention")
 FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["blocks"]},
-         "item-field-chart": {"history": ["all"]},     # (its fields' changes: what it charts)
-         "item-history": {"history": ["all"]},         # (its fields' changes: each beside the event that made it)
+         "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
+         "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
          **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary", "projection-states")}}   # (its frame alone)
 
 

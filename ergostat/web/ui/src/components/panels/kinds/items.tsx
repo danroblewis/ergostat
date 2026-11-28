@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
@@ -11,13 +11,14 @@ import { FinishedNote, Pager } from "../../controls";
 import { Decisions, entryOf, INBOX } from "../../Decisions";
 import { nowS } from "../../../lib/format";
 import {
-  hasRelations, ItemFields, ItemHistory, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
+  hasRelations, HISTORY_PAGE, HistoryPager, ItemFields, ItemHistory, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
 import { hiddenStates, ItemsTable, ProjectionBar, ProjectionGraph } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
 import { Code } from "../../Markdown";
 import { Async, Empty, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
+import { usePanelApi } from "../usePanelApi";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
@@ -250,14 +251,33 @@ function ItemWhyFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-/** Its history: each event, newest first, with the move and the field changes it made (its fields' changes asked for:
- *  `history=all`, the page's answer when it has asked the same). */
+/** Its history: each event, newest first, with the move and the field changes it made, a page at a time, paged by the
+ *  server (`log=25`, `offset`). The newest page is asked once, then only what is new since its newest event (`after`:
+ *  nothing new answers nothing, without folding the item again), every 4 s unless the panel says; an older page is
+ *  asked when turned to, and not asked again. */
 function ItemHistoryFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(pathOf("items", def.item), { ...(def.projection ? { projection: def.projection } : {}), history: "all" },
-    every, refreshKey, (d: any) => !!d?.history);
+  const [at, setAt] = useState(1);
+  const path = pathOf("items", def.item);
+  const of = def.projection ? { projection: def.projection } : {};
+  const newest = usePanelAnswer<any>(path, { ...of, log: HISTORY_PAGE }, null, refreshKey);
+  const [live, setLive] = useState<any>(null);         // the newest page, kept up to date by what is new
+  useEffect(() => { setLive(newest.data ?? null); }, [newest.data]);
+  const since = usePanelApi<any>(path && live ? path : null, { ...of, log: HISTORY_PAGE, after: live?.newest },
+    every === undefined ? 4000 : every, refreshKey);
+  useEffect(() => {
+    const got = since.data;
+    if (!got?.log?.length) return;
+    setLive((l: any) => (!l || got.newest <= l.newest ? l
+      : { ...l, ...got, total: l.total + got.total, log: [...got.log, ...l.log].slice(0, HISTORY_PAGE), offset: 0 }));
+  }, [since.data]);
+  const older = usePanelApi<any>(path && at > 1 ? path : null, { ...of, log: HISTORY_PAGE, offset: (at - 1) * HISTORY_PAGE }, null, refreshKey);
+  const shown = at > 1 ? older : { data: live ?? undefined, error: newest.error };
+  const total = live?.total ?? shown.data?.total ?? 0;
   return (
-    <ItemPart def={def} title="History" note={(d) => `${d.events} events, newest first`} tools={tools} got={got}>
-      {(d) => <ItemHistory d={d} />}
+    <ItemPart def={def} title="History" note={() => `${total} events, newest first`} tools={tools}
+      got={shown.data ? shown : at > 1 ? { data: undefined, error: older.error } : { data: undefined, error: newest.error }}>
+      {(d) => <ItemHistory d={d} log={d.log || []}
+        pager={<HistoryPager total={total} at={at} shown={(d.log || []).length} onPage={setAt} />} />}
     </ItemPart>
   );
 }
@@ -269,6 +289,10 @@ const ofItem = (def: PanelDef, d: any) => {
   return projection ? { projection } : {};
 };
 
+/** The most of a field's latest changes the band (its `state` field's) and the charts (each numeric field's) ask:
+ *  what they draw, never a busy item's whole history (its answer's moves are its latest 500 too). */
+const BAND_MOST = 500, CHART_MOST = 200;
+
 /** Its states over time, a band; from its moves (else its `state` field's changes, asked for). */
 function ItemStateTimelineFrame({ def, every, refreshKey, tools }: FrameProps) {
   const { at } = useTime();
@@ -276,7 +300,7 @@ function ItemStateTimelineFrame({ def, every, refreshKey, tools }: FrameProps) {
   const got = useItem(def, every, refreshKey);
   const byField = !!got.data && !(got.data.moves || []).length && (got.data.changes?.state || 0) > 0;
   const hist = usePanelAnswer<any>(byField ? pathOf("items", def.item) : null,
-    { ...ofItem(def, got.data), history: "state" }, every, refreshKey);
+    { ...ofItem(def, got.data), history: "state", last: BAND_MOST }, every, refreshKey);
   const d = byField ? hist.data : got.data;
   const state = byField ? { data: hist.data, error: hist.error ?? got.error } : got;
   return (
@@ -296,7 +320,7 @@ function ItemFieldChartFrame({ def, every, refreshKey, tools }: FrameProps) {
   const field = typeof def.field === "string" && def.field.trim() ? def.field.trim() : undefined;
   const fields = numericCandidates(got.data, field);
   const hist = usePanelAnswer<any>(fields.length ? pathOf("items", def.item) : null,
-    { ...ofItem(def, got.data), history: field || "all" }, every, refreshKey);
+    { ...ofItem(def, got.data), history: fields, last: CHART_MOST }, every, refreshKey);
   const series = hist.data ? numericSeries(hist.data, fields) : [];
   const state = !got.data || !fields.length ? got : { data: hist.data, error: hist.error };
   return (

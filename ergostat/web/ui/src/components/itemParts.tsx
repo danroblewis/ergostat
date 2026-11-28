@@ -1,14 +1,15 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ago, dur, nowS, stamp } from "../lib/format";
-import { diagramHref, eventsHref, itemHref, projectionHref } from "../lib/hrefs";
-import { projectionsOfId } from "../lib/routes";
+import { dashboardHref, diagramHref, eventsHref, itemHref, projectionHref } from "../lib/hrefs";
+import { knownProjections, projectionsOfId } from "../lib/routes";
+import { usePanelApi } from "./panels/usePanelApi";
 import { eventName } from "./charts/ItemCharts";
 import { Meta, Pager } from "./controls";
 import { useShowEvent } from "./events";
 import { FieldValue, isShort } from "./items";
 import { Table } from "./Table";
-import { Empty, Loading, Note } from "./ui";
+import { AppLink, Empty, Note } from "./ui";
 
 /* An item's parts (pages.js pageItem), each drawn from its answer (GET /api/items/ID, `d`): its projection, state and age
    (with what it belongs to, and its path on the diagrams); why it is not done (GET /api/why); its relations both ways;
@@ -41,13 +42,15 @@ export function belongsTo(d: any): { id: string; projection: string; says: strin
 }
 
 /** Its projection, state, when it is expected done (and why it waits), how many events, its first and latest; first,
- *  what it belongs to (a built-in's owner-facing object); last, its path drawn on the diagrams. */
+ *  what it is beside that (ItemNotes) and what it belongs to (a built-in's owner-facing object); last, its path drawn
+ *  on the diagrams. */
 export function ItemSummary({ d }: { d: any }) {
   const k = d.projection_of;
   const of = belongsTo(d);
   const counted = !!d.path?.some((st: any) => st.stock || st.flow || st.block);
   return (
     <>
+      <ItemNotes d={d} />
       {of && <p className="item-belongs" data-testid="belongs-to">{of.says}:{" "}
         <Link to={itemHref(of.id, undefined, of.projection)}>{of.id}</Link></p>}
       <Meta rows={[
@@ -64,6 +67,108 @@ export function ItemSummary({ d }: { d: any }) {
         </span>],
       ]} />
     </>
+  );
+}
+
+/** What it is, beside its projection and state, when that needs saying: not in the model (no projection matches its
+ *  id), seen by several projections, a model change that drafts projections, a group of unexplained events. */
+export function ItemNotes({ d }: { d: any }) {
+  const f = d.fields || {};
+  return (
+    <>
+      {!d.projection_of && String(d.id).includes("/") && <Unmodelled id={d.id} />}
+      {(d.projections || []).length > 1 && <SeenBy d={d} />}
+      {f.drafted && typeof f.drafted === "object" && <Drafted id={d.id} drafted={f.drafted} />}
+      {d.projection === UNEXPLAINED && <Unexplained f={f} />}
+    </>
+  );
+}
+
+/** A model change that drafts projections (the modelling subsystem's drafter, SPEC §12e): each opened in the workbench
+ *  with the draft loaded (/?workbench=NAME&proposal=ID), to edit before saving, or accepted as it is. */
+function Drafted({ id, drafted }: { id: string; drafted: Record<string, string> }) {
+  const pid = id.slice(id.indexOf("/") + 1);
+  return (
+    <div className="unmodelled-note" role="note" data-testid="drafted">
+      <p>This change drafts {Object.keys(drafted).length === 1 ? "a projection" : "projections"}:{" "}
+        {Object.keys(drafted).map((n, i) => (
+          <span key={n}>{i ? ", " : ""}<AppLink to={`/?workbench=${encodeURIComponent(n)}&proposal=${encodeURIComponent(pid)}`}>
+            open {n} in the workbench</AppLink></span>
+        ))}{" "}(edit it there before saving, or accept the change as it is).</p>
+    </div>
+  );
+}
+
+const UNEXPLAINED = "ergostat.unexplained";
+
+/** A literal of the event query (the workbench's language): quoted as written, or as JSON when it holds a quote. */
+const lit = (v: unknown) => { const t = String(v ?? ""); return /['\\]/.test(t) ? JSON.stringify(t) : `'${t}'`; };
+
+/** The event query of a group of unexplained events: its source and type. */
+export const groupQuery = (f: Record<string, any>) => `source == ${lit(f.source)} and type == ${lit(f.type)}`;
+
+/** A group of the events no projection takes (the built-in ergostat.unexplained, SPEC §12e): its events on the Events
+ *  dashboard (q=: by its source and type; the unexplained ones alone with unexplained()), the change that drafts a
+ *  projection for it (opened in the workbench), and its examples, shown whole. Its modelling request is bookkeeping:
+ *  never linked, the group is the one thing the owner watches. */
+function Unexplained({ f }: { f: Record<string, any> }) {
+  const q = groupQuery(f);
+  const pid = typeof f.change === "string" ? f.change.slice(f.change.indexOf("/") + 1) : "";
+  return (
+    <div className="unmodelled-note" role="note" data-testid="unexplained">
+      <p>
+        <AppLink to={eventsHref("q=" + encodeURIComponent(q))}>all its events</AppLink>
+        {" · "}<AppLink to={eventsHref("q=" + encodeURIComponent(`${q} and unexplained()`))}>the unexplained ones</AppLink>
+        {f.shape ? <span className="muted"> (shaped {"{"}{f.shape}{"}"})</span> : null}
+        {f.change && <>{" · "}<AppLink to={itemHref(f.change)}>its draft{f.round > 1 ? ` (round ${f.round})` : ""}</AppLink></>}
+        {f.state === "waiting" && <>{" · "}<AppLink to={dashboardHref("inbox")}>it waits for you in the Inbox</AppLink></>}
+        {f.state === "waiting" && pid && (f.drafts || []).map((n: string) => (
+          <span key={n}>{" · "}<AppLink to={`/?workbench=${encodeURIComponent(n)}&proposal=${encodeURIComponent(pid)}`}>
+            Open {n} in the workbench</AppLink></span>
+        ))}
+      </p>
+      {(f.why || f.latest) && <p className="muted small">{f.state}: {f.why || f.latest}</p>}
+      {(f.examples || []).length > 0 && (
+        <details open>
+          <summary>Its newest {f.examples.length === 1 ? "event" : `${f.examples.length} events`}, whole</summary>
+          {(f.examples as string[]).map((e) => <Example key={e} id={e} />)}
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Example({ id }: { id: string }) {
+  const got = usePanelApi<any>(`events/${encodeURIComponent(id)}`, {}, null);
+  return <pre className="small" data-testid="unexplained-example">{got.data ? JSON.stringify(got.data, null, 2) : id}</pre>;
+}
+
+/** An id several projections see: an item of each, each at its projection's address; this one is the one its answer
+ *  names (``projection``). */
+function SeenBy({ d }: { d: any }) {
+  return (
+    <div className="unmodelled-note" role="note" data-testid="seen-by">
+      <p>{d.projections.length} projections see {d.id}, each folding its events its own way:{" "}
+        {d.projections.map((k: string, n: number) => (
+          <span key={k}>{n ? ", " : ""}<AppLink to={itemHref(d.id, undefined, k)}>{k}</AppLink>{k === d.projection ? " (shown here)" : ""}</span>
+        ))}.</p>
+    </div>
+  );
+}
+
+/** An id no projection of the model matches: its events are on the record, but the model does not say what they are.
+ *  Says so, and the projection that would take it in (its id's first part, PREFIX/*), as YAML to add. */
+function Unmodelled({ id }: { id: string }) {
+  const prefix = id.includes("/") ? id.slice(0, id.indexOf("/")) : id;
+  const name = prefix.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "thing";
+  const own = knownProjections().filter((p) => p.declared);
+  return (
+    <div className="unmodelled-note" role="note" data-testid="unmodelled">
+      <p><b className="lvl-warn">Not in the model.</b> No projection matches {id}
+        {own.length ? <> (the model's: {own.map((p) => `${p.name} matches ${p.id}`).join(", ")})</> : null}.
+        {" "}Its events are on the record; this page folds them as they are. To model it, add a projection:</p>
+      <pre>{`projections:\n  ${name}:\n    query: key.startswith('${prefix}/')`}</pre>
+    </div>
   );
 }
 
@@ -262,29 +367,20 @@ export function ItemRefused({ d }: { d: any }) {
 // ---- its history: each event, newest first, with what it changed
 
 export interface Change { field: string; path: string; op: string; before: unknown; after: unknown }
+/** An event of its history as the server answers it (GET /api/items/ID?log=N): the event, the move it made, each field
+ *  change it made, why it was refused. */
+export interface LogEntry { event: any; move?: any; changes: Change[]; refused?: string | null }
 export interface Entry { e: any; evs: any[]; move?: any; changes: Change[]; refused?: string }
 
-/** Its history (its record, newest first): each event with the move it made and each field change it made (from its
- *  answer's `moves`, `history` and `refused`); a run of events in a row of one kind that changed nothing, one entry. */
-export function historyOf(d: any): Entry[] {
-  const changes: Record<string, Change[]> = {};
-  for (const [f, cs] of Object.entries<any[]>(d.history || {})) {
-    for (const c of cs) {
-      if (!c.event || c.op === "rolled up" || c.op === "refused") continue;
-      (changes[c.event] ??= []).push({ field: f, path: c.path || `/${f}`, op: c.op, before: c.before, after: c.after });
-    }
-  }
-  const moves: Record<string, any> = {};
-  for (const m of d.moves || []) if (m.event) moves[m.event] = m;
-  const refused: Record<string, string> = {};
-  for (const r of d.refused || []) if (r.event) refused[r.event] = r.why || "refused";
+/** Its history's entries, newest first, as drawn: a run of events in a row of one kind that changed nothing, one
+ *  entry. */
+export function historyOf(log: LogEntry[]): Entry[] {
   const out: Entry[] = [];
-  for (const e of (d.record || []).slice().reverse()) {
-    const move = moves[e.id];
-    const cs = (changes[e.id] || []).filter((c) => !(move && c.path === "/state"));
-    const entry: Entry = { e, evs: [e], move, changes: cs, refused: refused[e.id] };
+  const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused;
+  for (const l of log) {
+    const e = l.event;
+    const entry: Entry = { e, evs: [e], move: l.move || undefined, changes: l.changes || [], refused: l.refused || undefined };
     const last = out[out.length - 1];
-    const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused;
     if (last && nothing(last) && nothing(entry) && last.e.type === e.type && (last.e.kind || "") === (e.kind || "")
       && (last.e.source || "") === (e.source || "")) last.evs.push(e);
     else out.push(entry);
@@ -318,29 +414,23 @@ function ChangeLine({ c }: { c: Change }) {
 
 export const HISTORY_PAGE = 25;
 
-/** Its history, a page at a time: each event newest first, when, its kind, who wrote it, the move it made (from → to)
- *  and each field it changed (old → new); one that changed nothing says so; the event itself, whole, when opened. */
-export function ItemHistory({ d }: { d: any }) {
-  const [at, setAt] = useState(0);
-  if (!d.history) return <Loading />;
-  const all = historyOf(d);
-  const page = all.slice(at, at + HISTORY_PAGE);
+/** Its history, a page of it (`log`, newest first; the server pages it, `pager` its pages): each event, when, its kind,
+ *  who wrote it, the move it made (from → to) and each field it changed (old → new); one that changed nothing says so;
+ *  the event itself, whole, when opened. `d`: the answer's head (id, projection, how many, its transcript's, its
+ *  roll-up). */
+export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?: ReactNode }) {
+  const all = historyOf(log);
   const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused;
   return (
     <>
-      {(d.record_total ?? 0) > (d.record || []).length && (
-        <Note>The latest {(d.record || []).length} of its {d.record_total} events;{" "}
-          <Link to={eventsHref(`item=${encodeURIComponent(d.id)}`)}>all of them in the Events</Link>.</Note>
-      )}
       {d.transcript_events > 0 && (
         <Note>{d.transcript_events} more events are its transcript's lines (claude.*), folded into its fields;{" "}
           <Link to={eventsHref(`item=${encodeURIComponent(d.id)}`)}>all of them in the Events</Link>.</Note>
       )}
-      {all.length > HISTORY_PAGE && <Pager total={all.length} offset={at} shown={page.length} size={HISTORY_PAGE} what="entries"
-        onPage={(n) => setAt((n - 1) * HISTORY_PAGE)} />}
-      {page.length ? (
+      {pager}
+      {all.length ? (
         <ol className="item-history" aria-label="Its history, newest first">
-          {page.map((x) => {
+          {all.map((x) => {
             const e = x.e, n = x.evs.length;
             return (
               <li key={e.id} id={`event-${e.id}`} className={`history-entry${nothing(x) ? " quiet" : ""}`} data-event={e.id}>
@@ -369,4 +459,10 @@ export function ItemHistory({ d }: { d: any }) {
       )}
     </>
   );
+}
+
+/** Its pages of history: page `at` of `total` events, HISTORY_PAGE a page. */
+export function HistoryPager({ total, at, shown, onPage }: { total: number; at: number; shown: number; onPage: (n: number) => void }) {
+  if (total <= HISTORY_PAGE) return null;
+  return <Pager total={total} offset={(at - 1) * HISTORY_PAGE} shown={shown} size={HISTORY_PAGE} what="events" onPage={onPage} />;
 }

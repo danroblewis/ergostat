@@ -77,10 +77,10 @@ KINDS.update({
     #                                                       made (counts: false, the chips and arrows without numbers)
     "item-list": {"projection", "state", "q", "sort", "finished", "n"},   # GET /api/items: one projection's, paged
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM;
-    #                                                       item-history: ?history=all, its events newest first, each
+    #                                                       item-history: ?log=25, its events newest first, each
     #                                                       with the move and the field changes it made)
     "item-state-timeline": _ITEM,                         # GET /api/items/ITEM: its states over time, a band
-    "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=all: a numeric field's values
+    "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
     #                                                       over time (field: that one; else each that changed twice)
     "item-events-histogram": _ITEM,                       # GET /api/items/ITEM: its events per time bucket, by kind
 })

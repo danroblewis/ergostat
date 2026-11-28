@@ -64,3 +64,32 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
     pg.close()
+
+
+def test_a_busy_items_history_is_paged_and_polled_for_what_is_new(browser, tmp_path):
+    """An item of thousands of events: the page asks no field's whole history; its history is a page of 25 newest
+    first, an older page asked when turned to, and a poll asks only after its newest event."""
+    from tests.test_item_history_paged import busy
+    p, _ = busy(tmp_path)
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/item/ticket%2F1")
+        asked: list[str] = []
+        pg.on("request", lambda r: asked.append(r.url) if "/api/items/" in r.url else None)
+        pg.reload(wait_until="load")
+        hist = pg.locator(".panel-kind-item-history .history-entry")
+        hist.first.wait_for(timeout=WAIT)
+        assert 0 < hist.count() <= 25
+        first = hist.first.get_attribute("data-event")
+        pg.locator(".panel-kind-item-history .pager button:has-text('Next')").first.click()
+        pg.wait_for_function("f => document.querySelector('.panel-kind-item-history .history-entry')?.dataset.event !== f",
+                             arg=first, timeout=WAIT)
+        pg.wait_for_timeout(4500)                                 # (a poll after its newest event)
+        assert not [u for u in asked if "history=all" in u], asked
+        assert any("log=25" in u and "after=" in u for u in asked), asked
+        assert any("log=25" in u and "offset=25" in u for u in asked), asked
+        assert settled(pg, 500) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

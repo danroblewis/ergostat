@@ -2096,9 +2096,9 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `item-list` | `GET /api/items`: one projection's items, paged, searched and sorted by the server; `ergostat.inbox`'s waiting items each drawn as its card, answered in place (section 12o), above the rest | `projection` (needed), `state` (one of its states), `q`, `sort` (`FIELD` or `-FIELD`), `finished`, `n` |
 | `item-summary`, `item-relations`, `item-fields`, `item-refused` | `GET /api/items/ITEM`: one part of an item (its summary: what it belongs to, its projection, state, expected done, events, and its path in System dynamics and in Blocks; its fields: nested maps as rows, lists as lists, an id of an item a link to its page, a built-in's bookkeeping folded apart) | `item` (needed: any id) |
 | `item-why` | `GET /api/why`: why it is not done (as the record is now), in a line: what holds it and who is to act; the whole answer behind *why*. Never asked for an item of ergostat's built-in projections | `item` (needed) |
-| `item-history` | `GET /api/items/ITEM?history=all`: its history, one list, newest first, a page at a time: each event (when, its kind, who wrote it) with the move it made (from → to) and each field it changed (old → new); one that changed nothing says so, a run of them one entry; the event whole when opened | `item` (needed) |
+| `item-history` | `GET /api/items/ITEM?log=25` (then `after=SEQ`, and `offset=` a page): its history, one list, newest first, a page at a time: each event (when, its kind, who wrote it) with the move it made (from → to) and each field it changed (old → new); one that changed nothing says so, a run of them one entry; the event whole when opened | `item` (needed) |
 | `item-state-timeline` | `GET /api/items/ITEM`: its states over time as one band (each value a colour, each span from entered to left; from its moves, else its `state` field's changes), and the time spent in each; a span hovered (or clicked) says the event that moved it there and why | `item` (needed) |
-| `item-field-chart` | `GET /api/items/ITEM?history=all`: a line chart of a numeric field's value at each change, as wide as the panel, titled by the field (and its unit) | `item` (needed), `field` (that field; left out, each `number`, `integer` or `duration` field, or one that is a number, that changed at least twice; never a time) |
+| `item-field-chart` | `GET /api/items/ITEM?history=FIELD,...&last=200`: a line chart of a numeric field's value at each change, as wide as the panel, titled by the field (and its unit) | `item` (needed), `field` (that field; left out, each `number`, `integer` or `duration` field, or one that is a number, that changed at least twice; never a time) |
 | `item-events-histogram` | `GET /api/items/ITEM`: its events (the latest 500) per time bucket (a round size, said in its title: *Its events per 10 minutes, by kind*), stacked by kind of event (the projection's kind that took it, else its type); a bucket hovered says its time span and its count of each kind | `item` (needed) |
 | `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents) |
 | `goal-crossings`, `goal-decisions` | `GET /api/loops/GOAL`: its crossings, each a link to the Events; its controller's decisions, alike when only their numbers differ | `goal` (needed) |
@@ -2828,9 +2828,15 @@ document as it stands, so whatever reads fields reads them as before; its histor
 (`ergostat item ID --history [FIELD]`; the item's page, in its one *History*: each event newest
 first, with the move it made and each field it changed, old → new; a snapshot does not hold the
 changes and says so). `/api/items/ID` always sends how many changes
-each field had (`changes`) and sends `history` only when asked: `history=FIELD` that field's
-changes, `history=all` every field's (a field named `all` is read with `all`); the item's page
-asks `history=all`. Its `file_sizes` gives the size of each file a field names (not one in
+each field had (`changes`) and sends `history` only when asked: `history=FIELD[,FIELD...]` those
+fields' changes, `history=all` every field's (a field named `all` is read with `all`), `last=N` each
+field's latest N alone; its `moves` are its latest 500 (`moves_total`, how many it made, when more).
+`?log=N` (at most 100) is its history a page at a time, as the page draws it: its own events newest
+first from `offset`, each with its `move`, its `changes` and why it was `refused`, with `total` and
+`newest` (the newest event's seq); `after=SEQ` answers only those since, and nothing new without
+folding the item again. The item's page asks no field's whole history: its *History* asks `log=25`
+and then polls `after=` its newest, an older page when turned to; its numbers chart asks its numeric
+fields' latest 200 changes, its states band its latest moves. Its `file_sizes` gives the size of each file a field names (not one in
 the state folder). On the page, a short field (a number, a boolean, a string of 60 characters or
 fewer, not `file:`) sits in a flowing grid, its name above its value; every other field is a
 full-width block headed by its name. A list of records is a list of cards, newest first, three
