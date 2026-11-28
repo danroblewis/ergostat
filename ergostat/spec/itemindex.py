@@ -77,6 +77,8 @@ from .relations import links_of
 from .runitems import MARK as RUN_MARK
 from .runitems import RUN
 
+ANY = object()                   # moved(): a move from any state (the default), not only from one
+
 VERSION = 11                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
@@ -1017,9 +1019,10 @@ class Index:
 
     @_healing
     def moved(self, kind: str, key: str, state: str | None, since: float, until: float,
-              until_newest: float | None = None) -> list[tuple[str, float]]:
+              until_newest: float | None = None, came=ANY) -> list[tuple[str, float]]:
         """(item, time) of each move of ``kind``'s items into (``key`` "to") or out of ("from") ``state``,
-        with ``since <= time <= until``; items with an event after ``until_newest`` left out."""
+        with ``since <= time <= until``; items with an event after ``until_newest`` left out. ``came``: only the
+        moves into ``state`` from that state (None: the arrivals, an item's first state)."""
         col = "dst" if key == "to" else "frm"
         k, s = self.known(kind), self.known(state)
         if k == -1 or s == -1:
@@ -1027,8 +1030,14 @@ class Index:
         if not self.changed_after(until_newest):
             until_newest = None
         extra, args = "", [k, s, since, until]
+        if came is not ANY:
+            c = self.known(came) if came is not None else None
+            if c == -1:
+                return []
+            extra += " and m.frm is null" if c is None else " and m.frm = ?"
+            args += [] if c is None else [c]
         if until_newest is not None:
-            extra = " and i.newest <= ?"
+            extra += " and i.newest <= ?"
             args.append(until_newest)
         return self.db.execute(f"select i.id, m.t from moves m join {self.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.{col} = ? "
                                f"and m.t >= ? and m.t <= ?{extra} order by m.t", args).fetchall()

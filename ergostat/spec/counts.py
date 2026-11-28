@@ -30,6 +30,7 @@ import time
 from types import SimpleNamespace
 
 from . import codec
+from .itemindex import ANY
 from .items import TRANSCRIPT_TYPES, asks_transcript, matches
 
 SLACK = 60.0           # seconds of moves kept past the longest window (a reading's "now" is a little behind the clock)
@@ -89,12 +90,28 @@ class Group:
         return None
 
 
+OUTSIDE = "\x00outside"            # a window's key for the arrivals (from: outside): no state has this name
+
+
+def _came(q: dict):
+    """A window's key for ``from:``: None (any state), the state, or OUTSIDE (the arrivals)."""
+    if "from" not in q or not q.get("entering"):
+        return None
+    return OUTSIDE if q["from"] is None else q["from"]
+
+
+def _came_of(key):
+    """The window's ``came`` from its key: ANY, None (the arrivals) or the state."""
+    return ANY if key is None else None if key == OUTSIDE else key
+
+
 class Window:
     """The moves of a projection's items into (``dst``) or out of (``frm``) a state, for the last ``over`` seconds at least:
     ``(time, item)``, in time order. With ``where``: whether each of their items matches it now."""
 
-    def __init__(self, kind: str, col: str, state: str, where: dict, over: float):
+    def __init__(self, kind: str, col: str, state: str, where: dict, over: float, came=ANY):
         self.kind, self.col, self.state, self.where, self.over = kind, col, state, where, over
+        self.came = came                                # entering from this state only (None: arrivals), else ANY
         self.moves: list[tuple[float, int]] = []
         self.rids: dict[int, int] = {}                  # item → its moves kept
         self.match: dict[int, bool] = {}
@@ -152,7 +169,7 @@ class Counts:
                     groups[(q["kind"], tuple(sorted(q.get("state") or ())), _wkey(where))] = where
             else:
                 col, st = ("dst", q["entering"]) if q.get("entering") else ("frm", q.get("leaving"))
-                key = (q["kind"], col, st, _wkey(where))
+                key = (q["kind"], col, st, _wkey(where), _came(q))
                 over = float(q.get("over") or 3600.0)
                 windows[key] = (where, max(over, windows.get(key, (None, 0.0))[1]))
         return groups, windows
@@ -212,13 +229,20 @@ class Counts:
                 for rid, st, entered, first, body in db.execute(sql, args).fetchall():
                     g.put(rid, ix.name(st), entered, first, lambda b=body: codec.unpack(b)["f"])
             self.windows = {}
-            for (kind, col, state, wk), (where, over) in windows.items():
-                w = self.windows[(kind, col, state, wk)] = Window(kind, col, state, where, over)
+            for (kind, col, state, wk, came), (where, over) in windows.items():
+                w = self.windows[(kind, col, state, wk, came)] = Window(kind, col, state, where, over, _came_of(came))
                 k, s = ix.known(kind), ix.known(state)
                 if k == -1 or s == -1:
                     continue
-                for t, rid in db.execute(f"select t, rid from moves where kind = ? and {col} = ? and t > ?",
-                                         (k, s, now - over - SLACK)).fetchall():
+                extra, args = "", [k, s, now - over - SLACK]
+                if came is not None:                    # from one state only, or (OUTSIDE) the arrivals
+                    c = None if came == OUTSIDE else ix.known(came)
+                    if c == -1:
+                        continue
+                    extra = " and frm is null" if c is None else " and frm = ?"
+                    args += [] if c is None else [c]
+                for t, rid in db.execute(f"select t, rid from moves where kind = ? and {col} = ? and t > ?{extra}",
+                                         args).fetchall():
                     w.add(t, rid)
                 if where:
                     self._matched(ix, [w], set(w.rids))
@@ -269,7 +293,8 @@ class Counts:
                     self.n[(kn, fn)] = self.n.get((kn, fn), 0) - 1
                 self.n[(kn, dn)] = self.n.get((kn, dn), 0) + 1
                 for w in win.get((kn, "dst", dn), ()):
-                    w.add(t, rid)
+                    if w.came is ANY or w.came == fn:
+                        w.add(t, rid)
                 if f is not None:
                     for w in win.get((kn, "frm", fn), ()):
                         w.add(t, rid)
@@ -340,5 +365,5 @@ class Counts:
             return float(len(g.members)), ""
         over = float(q.get("over") or 3600.0)
         col, st = ("dst", q["entering"]) if q.get("entering") else ("frm", q.get("leaving"))
-        w = self.windows[(kind, col, st, _wkey(where))]
+        w = self.windows[(kind, col, st, _wkey(where), _came(q))]
         return w.count(now - over, now) * (3600.0 / over if s.of.kind == "flow" else 1.0), ""   # an auxiliary: how many

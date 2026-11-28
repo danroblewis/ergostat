@@ -103,11 +103,12 @@ def _moves(p, flow: str, since: float, until: float, n: int) -> list[float] | No
     q = next((s.items for s in (f.sensors.values() if f else []) if s.items), None)
     if not q or q.get("kind") not in spec.items:
         return None
-    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    key, state, came = its.move_of(q)
     back = max(float(q.get("over") or 3600.0), (until - since) / n)       # the sensor's window: never the page's
     start = since - back
     where = q.get("where") or {}
-    moved = [(t, 1.0) for t in its.moved(p.events, spec, q["kind"], key, state, start, until, where, at=until)]
+    moved = [(t, 1.0) for t in its.moved(p.events, spec, q["kind"], key, state, start, until, where, at=until,
+                                         came=its._arg(came))]
     return _per_hour(moved, since, until, n, back)
 
 

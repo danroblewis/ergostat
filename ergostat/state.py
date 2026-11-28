@@ -138,9 +138,10 @@ def counted(project, flow: str, t0: float, t1: float) -> float | None:
     if not q or q.get("kind") not in spec.items:
         return None
     from .spec import items as its
-    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    key, state, came = its.move_of(q)
     where = q.get("where") or {}
-    return float(sum(1 for t in its.moved(project.events, spec, q["kind"], key, state, t0, t1, where, at=t1) if t > t0))
+    return float(sum(1 for t in its.moved(project.events, spec, q["kind"], key, state, t0, t1, where, at=t1,
+                                          came=its._arg(came)) if t > t0))
 
 
 def moved(project, flow: str, t0: float, t1: float) -> float | None:

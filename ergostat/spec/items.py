@@ -390,11 +390,38 @@ def fold_all(events, spec: Spec, kind: str | None, until: float | None, transcri
     return sorted(out, key=lambda i: -i.last)
 
 
+ARRIVALS = object()             # moved(came=ARRIVALS): only the arrivals (an item's first state), as from: outside says
+
+
+def _arg(came):
+    """``move_of``'s ``came`` as ``moved`` takes it: None (any) for ANY, ARRIVALS for the arrivals, else the state."""
+    from .itemindex import ANY
+    return None if came is ANY else ARRIVALS if came is None else came
+
+
+def move_of(q: dict) -> tuple[str, str | None, object]:
+    """A flow's (or an auxiliary's) item sensor as the move it counts: ``(key, state, came)``, ``key`` "to" for
+    ``entering:``, "from" for ``leaving:``; ``came`` the one state ``from:`` says the items come from (None: the
+    arrivals), else ``ANY``."""
+    from .itemindex import ANY
+    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    return key, state, (q["from"] if "from" in q and key == "to" else ANY)
+
+
+def _came_ok(m: dict, came) -> bool:
+    from .itemindex import ANY
+    return came is ANY or m.get("from") == came
+
+
 def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: float, until: float,
-          where: dict | None = None, at: float | None = None) -> list[float]:
+          where: dict | None = None, at: float | None = None, came=None) -> list[float]:
     """When ``kind``'s items moved into (``key`` "to") or out of ("from") ``state``, between ``since``
     and ``until`` (both included), oldest first: read from the index's moves for the span alone. With
-    ``where``, only items whose fields match it, as they stood at ``at`` (else as they are now)."""
+    ``where``, only items whose fields match it, as they stood at ``at`` (else as they are now). ``came``
+    (``itemindex.ANY`` when None is not meant): only moves into ``state`` from that state (None: arrivals)."""
+    from .itemindex import ANY
+    came = ANY if came is None else came
+    came = None if came is ARRIVALS else came
     where = where or {}
     k = spec.items.get(kind)
     if k is None:
@@ -405,7 +432,7 @@ def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: flo
         with ix.lock:
             late = _late(ix, events, spec, kind, at, transcript, keys=tuple(where)) if where else {}
             if late is not None:                  # (the rest of those changed since ``at``: as they were then, to then)
-                got = ix.moved(kind, key, state, since, until if not where or at is None else min(until, at))
+                got = ix.moved(kind, key, state, since, until if not where or at is None else min(until, at), came=came)
                 if where:
                     got = [(i, t) for i, t in got if (kind, i) not in late]
                     ids = {i for i, _ in got}
@@ -413,10 +440,11 @@ def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: flo
                     got = [(i, t) for i, t in got if i in ok]
                 times = [t for _, t in got]
                 times += [m["time"] for i in late.values() if i.kind == kind and matches(i, where)
-                          for m in i.moves if m[key] == state and since <= m["time"] <= until]
+                          for m in i.moves if m[key] == state and since <= m["time"] <= until and _came_ok(m, came)]
                 return sorted(times)
     its = project(events, spec, kind, until=at if where else None, fields=tuple(where), transcript=transcript)
-    return sorted(m["time"] for i in its if matches(i, where) for m in i.moves if m[key] == state and since <= m["time"] <= until)
+    return sorted(m["time"] for i in its if matches(i, where) for m in i.moves if m[key] == state
+                  and since <= m["time"] <= until and _came_ok(m, came))
 
 
 def in_states(events, spec: Spec, kind: str, states=None, where: dict | None = None, until: float | None = None,
@@ -648,23 +676,23 @@ def measure(events, spec: Spec, s: Sensor, now: float | None = None) -> tuple[fl
         return float(n), ""
     over = q.get("over") or 3600.0
     since = now - over
-    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    key, state, came = move_of(q)
     per = 3600.0 / over if s.of.kind == "flow" else 1.0   # a flow: per hour; an auxiliary: how many over the window
     if q.get("sum"):                                # a field summed over the items moving, not how many moved
         return sum(x for _, x in summed(events, spec, q, since, now)) * per, ""
-    n = sum(1 for t in moved(events, spec, q["kind"], key, state, since, now, where, at=now) if t > since)
+    n = sum(1 for t in moved(events, spec, q["kind"], key, state, since, now, where, at=now, came=_arg(came)) if t > since)
     return n * per, ""
 
 
 def summed(events, spec: Spec, q: dict, since: float, until: float) -> list[tuple[float, float]]:
     """A flow's ``sum:`` sensor: each move of its items into (or out of) its state in the span, with the item's
     field ``q["sum"]`` (a number; else 0), as the item stood at ``until``."""
-    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    key, state, came = move_of(q)
     out = []
     for i in moved_items(events, spec, q["kind"], key, [state], since, until, q.get("where")):
         v = field_at(i.fields, q["sum"])
         v = float(v) if isinstance(v, int | float) and not isinstance(v, bool) else 0.0
-        out += [(m["time"], v) for m in i.moves if m[key] == state and since < m["time"] <= until]
+        out += [(m["time"], v) for m in i.moves if m[key] == state and since < m["time"] <= until and _came_ok(m, came)]
     return sorted(out)
 
 

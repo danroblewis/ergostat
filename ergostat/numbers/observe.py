@@ -151,9 +151,10 @@ def _item_moves(p, spec: Spec, q: dict, since: float, until: float) -> list[tupl
         return None
     if q.get("sum"):                                 # each move with its item's field, not one
         return its.summed(p.events, spec, q, since, until)
-    key, state = ("to", q["entering"]) if q.get("entering") else ("from", q.get("leaving"))
+    key, state, came = its.move_of(q)
     where = q.get("where") or {}
-    return [(t, 1.0) for t in its.moved(p.events, spec, q["kind"], key, state, since, until, where, at=until)]
+    return [(t, 1.0) for t in its.moved(p.events, spec, q["kind"], key, state, since, until, where, at=until,
+                                        came=its._arg(came))]
 
 
 def _changes(p, spec: Spec, name: str, what: str, since: float, until: float) -> list[tuple[float, float]] | None:

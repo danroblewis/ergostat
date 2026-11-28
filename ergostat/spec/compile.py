@@ -73,7 +73,7 @@ from .load import SINGULAR, Document, Map, Problem, Where
 COMMON = {"system", "description"}
 SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
                "unit", "description", "averages", "runs-on"}
-ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "where", "over", "measure", "sum"}
+ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum"}
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
 ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
                       "finished", "lost", "moves-from", "if-unchanged", "attention", "pipeline", "risk-score", "group", "emit",
@@ -675,6 +675,13 @@ class Compiler:
         for k in ("entering", "leaving"):
             if s.get(k) is not None:
                 q[k] = str(s[k])
+        if "from" in s:                                  # entering S from one state only (outside: the arrivals)
+            came = s.get("from")
+            if "entering" not in q or came is None or isinstance(came, (list, dict)):
+                self.err(f"{sw}.from: with entering: S, the one state the items come from (or outside: the items "
+                         f"arriving, their first state S)", s.at("from") or s.where, "items-on-flow")
+            else:
+                q["from"] = None if str(came) == "outside" else str(came)
         if of.kind != "flow" and not (of.kind == "auxiliary" and ("entering" in q or "leaving" in q)):
             for k in ("entering", "leaving", "over", "sum"):   # (an auxiliary may count the moves over a window)
                 if s.get(k) is not None:
@@ -1262,7 +1269,10 @@ class Compiler:
                 self.err(f"{sw}.projection: {q['kind']!r} is not a projection" + self.suggest(q["kind"], spec.items), w,
                          "unknown-ref")
                 continue
-            for st in [*(q.get("state") or []), *[q[x] for x in ("entering", "leaving") if x in q]]:
+            if "from" in q and "outside" in k.states:
+                self.err(f"{sw}.from: outside means the items arriving, and {k.name} has a state named outside", w,
+                         "unknown-state")
+            for st in [*(q.get("state") or []), *[q[x] for x in ("entering", "leaving", "from") if q.get(x)]]:
                 if st not in k.states:
                     self.err(f"{sw}: {st!r} is not a state of {k.name} ({', '.join(k.states) or 'it has none'})", w,
                              "unknown-state")
