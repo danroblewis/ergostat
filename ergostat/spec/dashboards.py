@@ -82,13 +82,29 @@ KINDS.update({
     "item-state-timeline": _ITEM,                         # GET /api/items/ITEM: its states over time, a band
     "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
     #                                                       over time (field: that one; else each that changed twice)
-    "item-events-histogram": _ITEM,                       # GET /api/items/ITEM: its events per time bucket, by kind
+    "item-events-histogram": _ITEM,                       # GET /api/items/ITEM?buckets=30: its events per time
+    #                                                       bucket, by kind (counted by the server)
+})
+# ---- what a projection's objects look like (ergostat/web/ui/src/components/panels/kinds/stats.tsx; spec/itemstats.py)
+_STATS = ("projection-fields", "projection-events", "projection-states-over-time", "projection-arrivals",
+          "projection-stays")
+KINDS.update({
+    "projection-fields": {"projection"},                  # GET /api/projection-fields: each field, and what its newest
+    #                                                       objects hold (how many have it, its distribution)
+    "projection-events": {"projection", "points"},        # GET /api/projection-events: its events per bucket, by kind
+    "projection-states-over-time": {"projection", "points"},   # GET /api/items-flow: its items in each state not
+    #                                                       finished, stacked over the window
+    "projection-arrivals": {"projection", "points"},      # GET /api/items-flow: arrived and finished per bucket
+    "projection-stays": {"projection"},                   # GET /api/projection-stays: per state, p50 and p90 of the stays
+    "item-compare": _ITEM | {"projection"},               # GET /api/item-compare: its time in each state against the
+    #                                                       projection's p50 and p90, its fields among its peers'
 })
 NEEDS_ITEMS: dict[str, str] = {"projection-now": "projection", "projection-model": "projection",
                                "projection-definition": "projection", "item-list": "projection",
                                "projection-summary": "projection", "projection-states": "projection",
                                **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
-                               "item-field-chart": "item", "item-events-histogram": "item"}
+                               "item-field-chart": "item", "item-events-histogram": "item",
+                               **{k: "projection" for k in _STATS}, "item-compare": "item"}
 
 
 def _one_of(*words):
@@ -122,6 +138,7 @@ CHECKS_ITEMS = {
     "item-state-timeline": {"item": _text},
     "item-field-chart": {"item": _text, "field": _text},
     "item-events-histogram": {"item": _text},
+    "item-compare": {"item": _text},
 }
 
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters

@@ -132,7 +132,7 @@ def test_the_engine_reads_item_counts_and_the_api_lists_them(tmp_path):
     d = api(live, "items", {"projection": ["pr"], "state": ["review"]})
     assert d["total"] == 1 and d["items"][0]["state"] == "review" and d["projections"][0]["show"] == ["title"]
     one = api(live, "items/github%2Fpull_request%2F9", {})
-    assert one["projection_of"]["name"] == "pr" and len(one["moves"]) == 2 and len(one["record"]) == 2 and one["events"] == 2
+    assert one["projection_of"]["name"] == "pr" and len(one["moves"]) == 2 and one["record_total"] == 2 and one["events"] == 2
 
 
 def test_an_items_kind_names_its_endings_as_the_process_map_counts_them(tmp_path):

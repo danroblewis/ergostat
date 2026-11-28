@@ -4,7 +4,8 @@ import { Chart } from "./Chart";
 
 /* One item's own history as charts (the item-state-timeline, item-field-chart and item-events-histogram panels): its
    states as a band over time, each numeric field's values at each change, and its events per time bucket by kind. Each
-   is worked out from the item's answer (GET /api/items/ID: its moves, its record, its fields' history) and draws
+   is worked out from the item's answers (GET /api/items/ID: its moves, its fields' history; ?buckets=30: its events
+   counted) and draws
    nothing when there is nothing to show (`stateSpans`, `numericSeries`, `eventBuckets` say whether there is). */
 
 const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)",
@@ -13,14 +14,14 @@ const colour = (i: number) => COLOURS[((i % COLOURS.length) + COLOURS.length) % 
 const NUMERIC = new Set(["number", "integer", "duration"]);
 const TIMES = new Set(["time", "timestamp", "date", "datetime"]);   // (a time is not a number to chart)
 
-export interface Span { state: string; from: number; to: number; event?: string; type?: string }
+export interface Span { state: string; from: number; to: number; event?: string; type?: string; kind?: string; source?: string; why?: string }
 
 /** Its states' spans, oldest first, from entered to left (the last to `now`, or to its last event when it is in a final
  *  state), each with the event that moved it there; from its moves, else from its `state` field's changes. Empty: it
  *  has no states over time to show. */
 export function stateSpans(d: any, now: number): Span[] {
-  const steps: { time: number; to: string; event?: string; type?: string }[] = (d?.moves || []).length
-    ? d.moves.map((m: any) => ({ time: m.time, to: String(m.to), event: m.event, type: m.type }))
+  const steps: { time: number; to: string; event?: string; type?: string; kind?: string; source?: string; why?: string }[] = (d?.moves || []).length
+    ? d.moves.map((m: any) => ({ time: m.time, to: String(m.to), event: m.event, type: m.type, kind: m.kind, source: m.source, why: m.why }))
     : (d?.history?.state || []).filter((c: any) => c.after != null && c.op !== "refused")
       .map((c: any) => ({ time: c.time, to: typeof c.after === "string" ? c.after : JSON.stringify(c.after), event: c.event, type: c.type }));
   if (!steps.length) return [];
@@ -28,7 +29,7 @@ export function stateSpans(d: any, now: number): Span[] {
   const last = steps[steps.length - 1];
   const end = final.includes(last.to) ? Math.max(last.time, d.last ?? last.time) : Math.max(now, last.time);
   return steps.map((s, i) => ({ state: s.to, from: s.time, to: i + 1 < steps.length ? steps[i + 1].time : end,
-    event: s.event, type: s.type }));
+    event: s.event, type: s.type, kind: s.kind, source: s.source, why: s.why }));
 }
 
 /** Its states in the projection's order (any it reached that is not declared, after them). */
@@ -53,12 +54,10 @@ export function eventWhy(e: any): string {
   return w ? String(w) : "";
 }
 
-/** How a span was entered: the event that moved it there and why. */
+/** How a span was entered: the event that moved it there (its move says the event's kind, source and why). */
 function moved(d: any, s: Span): string {
-  const e = (d?.record || []).find((x: any) => x.id === s.event);
-  const by = e ? eventName(e, d?.projection) : s.type ? eventName({ type: s.type }, d?.projection) : "";
-  const why = e ? eventWhy(e) : "";
-  return [by && `by ${by}${e?.source ? ` (from ${e.source})` : ""}`, why].filter(Boolean).join(": ");
+  const by = s.kind || s.type ? eventName({ kind: s.kind, type: s.type }, d?.projection) : "";
+  return [by && `by ${by}${s.source ? ` (from ${s.source})` : ""}`, s.why || ""].filter(Boolean).join(": ");
 }
 
 /** Its states as one band over time, each value its colour, and the time spent in each. A span hovered says its state,
@@ -162,27 +161,18 @@ const SIZES: [number, string][] = [[1, "second"], [5, "5 seconds"], [15, "15 sec
 /** A bucket's size in words: "10 minutes", "hour". */
 export const bucketWords = (size: number) => SIZES.find(([s]) => s === size)?.[1] ?? dur(size);
 
-/** Its events (its record, the latest 500) counted per time bucket (a round size: 30 or fewer from its first to its
- *  last, each starting on a multiple of its size), by kind of event: the projection's kind that took it, else its
- *  type. Null: no events. */
-export function eventBuckets(d: any, n = 30): Buckets | null {
-  const evs: any[] = (d?.record || []).filter((e: any) => typeof e.time === "number");
-  if (!evs.length) return null;
-  const lo = Math.min(...evs.map((e) => e.time)), hi = Math.max(...evs.map((e) => e.time));
-  const size = (SIZES.find(([s]) => s * (n - 1) >= hi - lo) ?? SIZES[SIZES.length - 1])[0];
-  const start = Math.floor(lo / size) * size, m = Math.max(1, Math.floor((hi - start) / size) + 1);
-  const kindOf = (e: any) => eventName(e, d?.projection);
-  const total: Record<string, number> = {};
-  evs.forEach((e) => { total[kindOf(e)] = (total[kindOf(e)] || 0) + 1; });
-  const kinds = Object.keys(total).sort((a, b) => total[b] - total[a] || a.localeCompare(b));
-  const counts = kinds.map(() => new Array(m).fill(0));
-  evs.forEach((e) => { counts[kinds.indexOf(kindOf(e))][Math.min(m - 1, Math.floor((e.time - start) / size))] += 1; });
-  return { start, size, kinds, counts };
+/** Events per round time bucket by kind, as the server counts them (GET /api/items/ID?buckets=30, GET
+ *  /api/projection-events): each kind of event (the projection's kind that took it, else its type) named as an item's
+ *  page names it. Null: no events. */
+export function eventBuckets(d: any, projection?: string | null): Buckets | null {
+  if (!d?.kinds?.length || !d.counts?.length || !d.counts[0]?.length) return null;
+  return { start: d.start, size: d.size, kinds: d.kinds.map((k: string) => eventName({ kind: null, type: k }, projection ?? d.projection)),
+    counts: d.counts };
 }
 
 /** Its events per time bucket as stacked bars, a colour each kind, with each kind's count. A bucket hovered says its
  *  time span and its count of each kind. */
-export function EventsHistogram({ b }: { b: Buckets | null }) {
+export function EventsHistogram({ b, whose = "Its" }: { b: Buckets | null; whose?: string }) {
   const [on, setOn] = useState<number | null>(null);
   if (!b) return null;
   const m = b.counts[0].length;
@@ -192,7 +182,7 @@ export function EventsHistogram({ b }: { b: Buckets | null }) {
   return (
     <div className="item-histogram" onMouseLeave={() => setOn(null)}>
       <div className="item-histogram-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Its events per ${bucketWords(b.size)}, by kind`}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${whose} events per ${bucketWords(b.size)}, by kind`}>
           {Array.from({ length: m }, (_, i) => {
             let y = H;
             return b.kinds.map((k, j) => {
@@ -221,7 +211,7 @@ export function EventsHistogram({ b }: { b: Buckets | null }) {
       </div>
       <div className="item-timeline-axis muted small"><span>{stamp(b.start)}</span><span>at most {top} in a {bucketWords(b.size)}</span>
         <span>{stamp(b.start + m * b.size)}</span></div>
-      <ul className="item-histogram-kinds" aria-label="Its events by kind">
+      <ul className="item-histogram-kinds" aria-label={`${whose} events by kind`}>
         {b.kinds.map((k, j) => (
           <li key={k} data-kind={k}><span className="item-swatch" style={{ background: colour(j) }} />{k}{" "}
             <span className="muted">{b.counts[j].reduce((a, x) => a + x, 0)}</span></li>

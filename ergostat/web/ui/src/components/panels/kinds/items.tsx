@@ -337,13 +337,15 @@ const ItemRelationsFrame = part("Relations", (d) => <ItemRelations d={d} />, (d)
 const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
 const ItemRefusedFrame = part("Refused", (d) => <ItemRefused d={d} />, (d) => !d.refused?.length);
 
-/** Its events per time bucket, by kind: its title says the bucket's size ("Its events per 10 minutes, by kind"). */
+/** Its events per time bucket, by kind, as the server counts them (GET /api/items/ID?buckets=30: never its events
+ *  whole): its title says the bucket's size ("Its events per 10 minutes, by kind"). */
 function ItemEventsHistogramFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = useItem(def, every, refreshKey);
+  const got = usePanelAnswer<any>(pathOf("items", def.item), { ...(def.projection ? { projection: def.projection } : {}), buckets: 30 },
+    every, refreshKey);
   const b = eventBuckets(got.data);
   return (
     <ItemPart def={def} title={b ? `Its events per ${bucketWords(b.size)}, by kind` : "Its events over time"} tools={tools} got={got}
-      nothing={() => !b} note={(d) => (d.record?.length < d.record_total ? `the latest ${d.record.length} of ${d.record_total}` : "")}>
+      nothing={() => !b} note={(d) => (d.total ? `${d.total.toLocaleString()} events` : "")}>
       {() => (b ? <EventsHistogram b={b} /> : <p className="muted">No events.</p>)}
     </ItemPart>
   );

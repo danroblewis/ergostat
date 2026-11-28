@@ -21,7 +21,8 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "projection-states", "projection-now", "projection-model", "projection-definition", "item-list", "item-summary", "item-why",
-         "item-relations", "item-fields", "item-refused", "item-history")
+         "item-relations", "item-fields", "item-refused", "item-history", "projection-fields", "projection-events",
+         "projection-states-over-time", "projection-arrivals", "projection-stays", "item-compare", "item-events-histogram")
 BOARD = """
 dashboards:
   tickets:
@@ -41,6 +42,13 @@ dashboards:
       - {panel: item-fields, item: ticket/1}
       - {panel: item-refused, item: ticket/1}
       - {panel: item-history, item: ticket/1}
+      - {panel: projection-fields, projection: ticket}
+      - {panel: projection-events, projection: ticket}
+      - {panel: projection-states-over-time, projection: ticket}
+      - {panel: projection-arrivals, projection: ticket}
+      - {panel: projection-stays, projection: ticket}
+      - {panel: item-compare, item: ticket/1}
+      - {panel: item-events-histogram, item: ticket/1}
 """
 COUNTED = {"stocks:\n": "stocks:\n  open-tickets:\n    sensor: {projection: ticket, state: [opened, working]}\n",
            "goals:\n": "goals:\n  few-tickets: {stock: open-tickets, hold: \"< 10\"}\n",   # a stock that counts tickets
@@ -78,6 +86,11 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     pg.locator(".panel-kind-item-history .history-entry").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projection-definition pre, .panel-kind-projection-definition code").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-history .history-move").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-projection-fields .projection-field[data-field=title]").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-projection-events .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-projection-stays table.stays tr[data-state]").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-item-events-histogram .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-item-compare .item-compare").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-why .why, .panel-kind-item-why p.muted").first.wait_for(timeout=WAIT)   # ticket/1 is working
     assert "Nothing is recorded" not in pg.locator("#main").inner_text()
     assert settled(pg, 2500) == []
@@ -113,8 +126,11 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "projection-states", "projection-now", "projection-model", "item-list"):
+    for kind in ("projection-summary", "projection-states", "projection-fields", "projection-events", "projection-stays",
+                 "projection-states-over-time", "projection-arrivals", "projection-now", "projection-model", "item-list"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-projection-fields .projection-field[data-field=state] .bars").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-projection-arrivals .panel-plot canvas").wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-projection-definition").count() == 0           # the YAML shows it: not drawn by default
     pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-item-list table tbody tr").count() == 2          # ticket/3 is done: hidden
@@ -155,6 +171,8 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     for kind in ("item-summary", "item-fields", "item-history"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
+    pg.locator(".panel-kind-item-compare tr[data-state=working]").wait_for(timeout=WAIT)   # how it compares: so far
+    pg.locator(".panel-kind-item-events-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)   # counted by the server
     assert pg.locator(".panel-kind-item-refused").count() == 0                     # nothing refused: not drawn
     assert pg.locator(".panel-kind-item-relations").count() == 0                   # no relations: not drawn
     went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more

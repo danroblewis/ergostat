@@ -94,3 +94,24 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .item-belongs { margin: 0 0 var(--sp-2); }
 .why-line { margin: 0; }
 .why-more summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
+
+/* what a projection's objects look like (components/panels/kinds/stats.tsx): its fields, its stays, an item's place */
+.projection-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--sp-3); }
+.projection-field { min-width: 0; }
+.projection-field h4 { margin: 0 0 var(--sp-0); font-size: var(--text-sm); }
+.projection-field p { margin: 0 0 var(--sp-0); }
+.field-hist { display: block; width: 100%; height: 2.25rem; background: var(--fill); border-radius: var(--radius); }
+.field-hist rect { fill: var(--accent-2); }
+.field-hist rect:hover { fill: var(--accent); }
+.stats-plot { height: 10rem; flex: none; }
+.stays { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+.stays th { text-align: left; font-weight: normal; padding: 0 var(--sp-2) 0 0; white-space: nowrap; }
+.stays td { padding: 0 var(--sp-1); }
+.stays th.num, .stays td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stays-bar { width: 50%; }
+.stay-bar { position: relative; display: block; height: 0.9em; background: var(--fill); border-radius: var(--radius); }
+.stay-p90, .stay-p50 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius); }
+.stay-p90 { background: var(--accent-wash); }
+.stay-p50 { background: var(--accent-2); }
+.stay-mark { position: absolute; top: -0.15em; bottom: -0.15em; width: 0.2em; margin-left: -0.1em; background: var(--ink); }
+.item-compare-fields { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); font-size: var(--text-sm); }

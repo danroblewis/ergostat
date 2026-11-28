@@ -2099,7 +2099,13 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `item-history` | `GET /api/items/ITEM?log=25` (then `after=SEQ`, and `offset=` a page): its history, one list, newest first, a page at a time: each event (when, its kind, who wrote it) with the move it made (from → to) and each field it changed (old → new); one that changed nothing says so, a run of them one entry; the event whole when opened | `item` (needed) |
 | `item-state-timeline` | `GET /api/items/ITEM`: its states over time as one band (each value a colour, each span from entered to left; from its moves, else its `state` field's changes), and the time spent in each; a span hovered (or clicked) says the event that moved it there and why | `item` (needed) |
 | `item-field-chart` | `GET /api/items/ITEM?history=FIELD,...&last=200`: a line chart of a numeric field's value at each change, as wide as the panel, titled by the field (and its unit) | `item` (needed), `field` (that field; left out, each `number`, `integer` or `duration` field, or one that is a number, that changed at least twice; never a time) |
-| `item-events-histogram` | `GET /api/items/ITEM`: its events (the latest 500) per time bucket (a round size, said in its title: *Its events per 10 minutes, by kind*), stacked by kind of event (the projection's kind that took it, else its type); a bucket hovered says its time span and its count of each kind | `item` (needed) |
+| `item-events-histogram` | `GET /api/items/ITEM?buckets=30`: its events counted by the server per round time bucket (30 at most from its first to its last, a size said in its title: *Its events per 10 minutes, by kind*), stacked by kind of event (the projection's kind that took it, else its type); a bucket hovered says its time span and its count of each kind. The item's own answer carries no events whole (2026-11-28: only those its latest refused changesets cite, and each move says its event's kind, source and why; `record=all` asks the latest 500) | `item` (needed) |
+| `projection-fields` | `GET /api/projection-fields`: each field of the projection (`state` first, then its declared ones, then any its objects hold): its type (`values:` listed), its fold, its description, marked key field or computed (and its `from:`); and what its folded objects hold: how many have it filled, and its distribution: a text's commonest values with their counts and a share bar, a number's small histogram with its min, median and max, a time's earliest and latest (and a histogram), true and false counted, a map's commonest keys, a list's lengths. Read from the item index's table of folded objects, the newest 2,000 when there are more (said in its note: *the newest 2,000 of 12,345 objects*), and kept until the index folds something new (`spec/itemstats.py`) | `projection` (needed) |
+| `projection-events` | `GET /api/projection-events`: the projection's events in the window per round time bucket (60 at most, a minute at least; said in its title), stacked by kind of event as `item-events-histogram`'s, a bucket hovered saying its span and counts. Counted from the item index's per-minute counts of each projection's events by kind (`kind_events`, kept as events are folded), so only the window's minutes are read | `projection` (needed), `points` (buckets, at most) |
+| `projection-states-over-time` | `GET /api/items-flow`: its items in each state not finished (a band each, stacked) over the window; hovered, each state's count | `projection` (needed), `points` |
+| `projection-arrivals` | `GET /api/items-flow` (its `arrived` and `done`, per bucket of `bucket` seconds): arrived and finished per bucket, two lines, with the window's totals in its note | `projection` (needed), `points` |
+| `projection-stays` | `GET /api/projection-stays`: time in each state: per state its items left, the median (p50) and 90th percentile (p90) of the time spent there and how many stays, a bar each (p50 solid, p90 lighter; hovered: the numbers and the longest), over the moves of its newest 2,000 items (the index's `stays`) | `projection` (needed) |
+| `item-compare` | `GET /api/item-compare`: how it compares with its projection's items: its time in each state it has been in that is not finished (the one it is in so far) as a bar with markers against the projection's p50 and p90 there (past the p90 marked); and each field whose place says something: a number placed among its peers' (*cost 96: above 96% of them, the median 49.5*), a text's or a boolean's share among them and its rank (*team web: as 33% of them, the 2nd commonest of 3 values*); never a key field, a map or list, a value its own (an id, a title), or a field every peer has alike or too few have. Over the same newest objects as `projection-fields`; quiet on the item's page when it says nothing | `item` (needed), `projection` |
 | `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents) |
 | `goal-crossings`, `goal-decisions` | `GET /api/loops/GOAL`: its crossings, each a link to the Events; its controller's decisions, alike when only their numbers differ | `goal` (needed) |
 | `attention` | `GET /api/status`: what asks for the owner | `show` (any of `waiting`, `off`, `housekeeping`, `suggestions`; all when left out), `system` (what is about a goal, agent or item it contains) |
@@ -2836,7 +2842,12 @@ first from `offset`, each with its `move`, its `changes` and why it was `refused
 `newest` (the newest event's seq); `after=SEQ` answers only those since, and nothing new without
 folding the item again. The item's page asks no field's whole history: its *History* asks `log=25`
 and then polls `after=` its newest, an older page when turned to; its numbers chart asks its numeric
-fields' latest 200 changes, its states band its latest moves. Its `file_sizes` gives the size of each file a field names (not one in
+fields' latest 200 changes, its states band its latest moves, its events histogram `?buckets=30` (its events
+counted per round bucket by kind, never sent whole). The answer carries none of its events whole (`record`: only those
+its latest 50 refused changesets cite; `record_total`, how many it has; `record=all` the latest 500, for a reader that
+wants them): each move says its event's `kind`, `source` and `why`. Under its states band, *How it compares*
+(`item-compare`, section 4f): its time in each state against the projection's p50 and p90, and the fields where it
+stands out among its peers. Its `file_sizes` gives the size of each file a field names (not one in
 the state folder). On the page, a short field (a number, a boolean, a string of 60 characters or
 fewer, not `file:`) sits in a flowing grid, its name above its value; every other field is a
 full-width block headed by its name. A list of records is a list of cards, newest first, three
@@ -3679,7 +3690,9 @@ kept (`/items?projection=K&state=S` becomes `/K?projection=K&state=S`), and ever
 bar titles, the process map's projection names, a side panel's set when it is a whole projection (a set with a state or a move
 keeps its `/items?projection=K&…` address and ends on the same page). It asks for that projection's items alone. Its sections, in
 order, every one a panel (section 4f: its default list dashboard is `projection-summary`, `projection-states`,
-`projection-now`, `projection-model`, `item-list`; nothing on it is drawn outside its panels, 2026-11-28, the owner):
+`projection-fields`, `projection-events`, `projection-stays`, `projection-states-over-time`, `projection-arrivals`,
+`projection-now`, `projection-model`, `item-list`; 2026-11-28, the owner: the list page shows the fields its kind of
+projection has, what its objects look like, and its charts; nothing on it is drawn outside its panels, 2026-11-28, the owner):
 
 1. *What it is* (`projection-summary`), drawn by the one `ProjectionBar` (`web/ui/src/components/items.tsx`) that
    draws each projection's bar on the Items page, with the same markup apart from its heading's level (the page's `h1`
@@ -3704,6 +3717,11 @@ order, every one a panel (section 4f: its default list dashboard is `projection-
    filters the list in place (`/K?state=S` in the address, a second click clears it), the same on both pages (a
    `projection-states` panel on another dashboard leads to `/K?state=S`);
    the title links to the projection's page; in every projection's list the disclosure hides or shows that projection's list in place.
+   *What its objects hold* (`projection-fields`): each field, its declaration and its distribution across the newest
+   objects (section 4f). Then, side by side: its events over time by kind (`projection-events`), its time in each
+   state (`projection-stays`), its items in each state not finished over time (`projection-states-over-time`) and its
+   arrivals and finishes per bucket (`projection-arrivals`). Each is read bounded (`spec/itemstats.py`, the item index),
+   so a long record never slows the page.
 2. *Now*: the projection's cumulative flow chart, drawn as the overview's: its state groups by default (from
    `/api/projections/K`'s `group`, the overview's rule), its legend at its right, and the overview's one switch, *State
    groups* or *Every state*, kept in the address (`/K?states=all`); then its cycle times.

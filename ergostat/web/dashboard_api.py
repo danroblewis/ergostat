@@ -43,7 +43,9 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               "item-relations": "items/{item}", "item-fields": "items/{item}",
               "item-refused": "items/{item}", "item-history": "items/{item}",
               "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
-              "item-events-histogram": "items/{item}"})   # items
+              "item-events-histogram": "items/{item}",
+              **{k: k for k in ("projection-fields", "projection-events", "projection-stays", "item-compare")},
+              "projection-states-over-time": "items-flow", "projection-arrivals": "items-flow"})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
 PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "quiet-systems": "systems",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control"})   # attention
@@ -53,6 +55,7 @@ SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention")
 FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["blocks"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
+         "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
          **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary", "projection-states")}}   # (its frame alone)
 
 

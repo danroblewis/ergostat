@@ -389,15 +389,26 @@ def items_flow(p, snap: dict, kind: str, n: int = POINTS) -> dict | None:
     got = _flow_indexed(p, spec, k, since, until, ts)
     if got is None:
         got = _flow_folded(p, spec, k, since, until, ts)
-    counts, now, done, finished = got
+    counts, now, done, finished, came = got
     finished.sort(key=lambda x: x["time"])
+    w = (until - since) / n
+    per = lambda ts_: [sum(1 for _ in g) for g in _buckets(ts_, since, w, n)]   # noqa: E731
     median = statistics.median([f["took"] for f in finished]) if finished else None
-    total = len(finished)
+    total, finished_all = len(finished), finished
     if total > MAX_POINTS:                    # thinned evenly: the chart shows a thousand dots at most
         finished = finished[::-(-total // MAX_POINTS)]
     return {"projection": kind, "states": k.states, "since": since, "until": until, "points": n, "times": [round(t, 3) for t in ts],
             "counts": counts, "now": now, "finished_states": done, "finished": finished, "finished_total": total,
-            "median": median}
+            "median": median, "bucket": w, "arrived": per(came), "done": per([f["time"] for f in finished_all])}
+
+
+def _buckets(ts: list[float], since: float, w: float, n: int):
+    """``ts`` (in any order) into ``n`` buckets of ``w`` seconds from ``since``: each bucket's times."""
+    out: list[list[float]] = [[] for _ in range(n)]
+    for t in ts:
+        if w > 0 and since <= t:
+            out[min(n - 1, int((t - since) / w))].append(t)
+    return out
 
 
 def _flow_indexed(p, spec, k, since: float, until: float, ts: list[float]):
@@ -433,11 +444,13 @@ def _flow_indexed(p, spec, k, since: float, until: float, ts: list[float]):
         done = finish_of(spec, k.name, ix.left(k.name) | {mv["from"] for it in late for mv in it.moves if mv["from"]})["finished"]
         finished = [{"id": id, "time": round(end, 3), "took": round(end - (arrived if arrived is not None else end), 3)}
                     for id, end, arrived in ix.finished(k.name, done, since, until, until_newest=until)]
+        came = ix.arrivals(k.name, since, until, until_newest=until)
+    came += [mv["time"] for it in late for mv in it.moves if mv["from"] is None and since <= mv["time"] <= until]
     for it in late:
         end = next((mv["time"] for mv in it.moves if mv["to"] in done), None)
         if it.moves and end is not None and since <= end <= until:
             finished.append({"id": it.id, "time": round(end, 3), "took": round(end - it.moves[0]["time"], 3)})
-    return counts, now, done, finished
+    return counts, now, done, finished, came
 
 
 def _flow_folded(p, spec, k, since: float, until: float, ts: list[float]):
@@ -462,4 +475,5 @@ def _flow_folded(p, spec, k, since: float, until: float, ts: list[float]):
         end = next((mv["time"] for mv in it.moves if mv["to"] in done), None)
         if end is not None and since <= end <= until:
             finished.append({"id": it.id, "time": round(end, 3), "took": round(end - it.moves[0]["time"], 3)})
-    return counts, {s: sum(1 for it in items if it.state == s) for s in k.states}, done, finished
+    came = [mv["time"] for it in items for mv in it.moves if mv["from"] is None and since <= mv["time"] <= until]
+    return counts, {s: sum(1 for it in items if it.state == s) for s in k.states}, done, finished, came

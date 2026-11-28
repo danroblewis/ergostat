@@ -59,6 +59,7 @@ export const ITEM_PANELS: PanelDef[] = [
   { panel: "item-why", id: "why", quiet: true },
   { panel: "item-summary", id: "summary" },
   { panel: "item-state-timeline", id: "state-timeline", quiet: true },
+  { panel: "item-compare", id: "compare", quiet: true },
   { panel: "item-field-chart", id: "numbers", quiet: true },
   { panel: "item-events-histogram", id: "events-over-time", quiet: true },
   { panel: "item-relations", id: "relations", quiet: true },
@@ -66,11 +67,18 @@ export const ITEM_PANELS: PanelDef[] = [
   { panel: "item-history", id: "history" },
 ].map((d) => full({ ...d, item: "$item" }));
 
-/** A projection's page: what it is (its name, count, description, system), its graph of states, its state now, its
- *  place in the model, then its items. */
+/** A projection's page: what it is (its name, count, description, system), its graph of states, what its objects
+ *  hold (each field's distribution), its events over time, its items in each state over time, its arrivals and
+ *  finishes, its time in each state, its state now, its place in the model, then its items. */
+const half = (d: PanelDef): PanelDef => ({ size: "m", fit: true, projection: "$projection", ...d });
 export const PROJECTION_PANELS: PanelDef[] = [
   full({ panel: "projection-summary", id: "summary", projection: "$projection" }),
   full({ panel: "projection-states", id: "states", projection: "$projection" }),
+  full({ panel: "projection-fields", id: "fields", projection: "$projection" }),
+  half({ panel: "projection-events", id: "events-over-time" }),
+  half({ panel: "projection-stays", id: "time-in-state" }),
+  half({ panel: "projection-states-over-time", id: "states-over-time" }),
+  half({ panel: "projection-arrivals", id: "arrivals" }),
   { panel: "projection-now", id: "now", title: "Now", size: "m", fit: true, projection: "$projection" },
   { panel: "projection-model", id: "model", title: "In the model", size: "m", fit: true, projection: "$projection" },
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),

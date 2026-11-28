@@ -27,6 +27,9 @@ folds only what is newer than it.
   item's value now (``itemnumbers.py``), so a chart of a field reads its kind, field and window and decodes no body.
 - ``records``, ``marks``, ``voids``, ``asks``: what the status answer reads from the record (``projections.py``),
   followed in the same transactions.
+- ``kind_events``: per projection, how many of its objects' events of each kind (its kind of event, else the type)
+  were folded in each minute, kept when events are taken out: a projection's events over time read only its window's
+  minutes (``itemstats.py``), never the record.
 - ``event_counts`` and ``carried``, for the item metrics (``itemmetrics.py``): how many events of each type and
   source were folded in each minute (kept when events are taken out), and what the items a prune forgot had counted.
 
@@ -79,12 +82,12 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 11                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 12                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
 #                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
-#                             an id folded by every projection that matches it)
+#                             an id folded by every projection that matches it; 12: kind_events)
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
 CHUNK = 50_000              # events folded per transaction: other processes read and write between them
 CACHED = 4096               # open items kept folded in memory, the latest touched
@@ -118,6 +121,7 @@ create index if not exists numbers_kind on numbers(kind, field, value);
 create table if not exists event_counts (type text not null, source text not null, at real not null, n integer,
     primary key (type, source, at)) without rowid;
 create table if not exists carried (t real, name text, labels text, value real);
+create table if not exists kind_events (kind integer, ev integer, at real, n integer, primary key (kind, at, ev)) without rowid;
 create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
 """
 UNPROJECTED = "unprojected"    # the table of the ids no projection matches
@@ -606,7 +610,7 @@ class Index:
 
     def _reset(self) -> None:
         for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "number_log", "numbers", "names", "meta", "event_counts",
-                  "carried", "emits", *projections.TABLES):
+                  "carried", "kind_events", "emits", *projections.TABLES):
             self.db.execute(f"delete from {t}")
         self.names, self.rnames = {None: None}, {None: None}
         self.cache.clear()
@@ -679,6 +683,7 @@ class Index:
                 per[k] = per.get(k, 0) + 1
         self.db.executemany("insert into event_counts(type, source, at, n) values (?,?,?,?) "
                             "on conflict(type, source, at) do update set n = n + excluded.n", [(*k, n) for k, n in per.items()])
+        self._count_kinds(by)
         keys = list(by)
         published: list[dict] = []
         have = {key: x for key in keys if (x := self.cache.pop(key, None)) is not None}
@@ -762,6 +767,47 @@ class Index:
         if published:                                       # its outbox, in this transaction: the engine records them
             self.db.executemany("insert into emits(projection, ev) values (?, ?)",
                                 [(x["data"]["projection"], json.dumps(x, default=str)) for x in published])
+
+    def _count_kinds(self, by: dict) -> None:
+        """``kind_events``: each projection's events of each kind per minute (a snapshot and ergostat's own lease
+        bookkeeping not counted)."""
+        per: dict[tuple, int] = {}
+        for (kn, _), evs in by.items():
+            k = self.kinds.get(kn) if kn else None
+            if k is None:
+                continue
+            kid = self.nid(kn)
+            for e in evs:
+                if e["type"] == SNAPSHOT:
+                    continue
+                name = None
+                if k.handlers is not None and not str(e.get("type") or "").startswith("ergostat."):
+                    try:
+                        ek = k.kind_of(e)
+                    except Exception:                    # (an expression that fails on one event: its type)
+                        ek = None
+                    name = ek.name if ek is not None else None
+                key = (kid, math.floor(e["time"] / 60) * 60.0, self.nid(name or str(e.get("type") or "event")))
+                per[key] = per.get(key, 0) + 1
+        if per:
+            self.db.executemany("insert into kind_events(kind, at, ev, n) values (?,?,?,?) "
+                                "on conflict(kind, at, ev) do update set n = n + excluded.n", [(*k, n) for k, n in per.items()])
+
+    @_healing
+    def kind_events(self, kind: str, since: float, until: float, size: float) -> tuple[list[str], dict[str, dict[int, int]]]:
+        """``kind``'s events of each kind in ``[since, until]``, per bucket of ``size`` seconds from ``since`` (as
+        minutes are counted: a minute's events in the bucket it starts in): the kinds, the most first, and each one's
+        count per bucket. Reads the window's minutes only."""
+        k = self.known(kind)
+        if k == -1:
+            return [], {}
+        rows = self.db.execute("select ev, cast((at - ?) / ? as integer), sum(n) from kind_events where kind = ? and at >= ? "
+                               "and at <= ? group by 1, 2", (since, size, k, math.floor(since / 60) * 60.0, until)).fetchall()
+        out: dict[str, dict[int, int]] = {}
+        for ev, b, n in rows:
+            out.setdefault(self.name(ev) or "event", {})[max(0, int(b))] = int(n)
+        order = sorted(out, key=lambda x: (-sum(out[x].values()), x))
+        return order, out
 
     def _count_moves(self, rid: int, kn: int | None, pairs: list[tuple], sign: int = 1, back: int | None = -1) -> None:
         """The kind's count of each move from one state to another, kept as moves are folded (``steps``: read per page
@@ -1041,6 +1087,22 @@ class Index:
             args.append(until_newest)
         return self.db.execute(f"select i.id, m.t from moves m join {self.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.{col} = ? "
                                f"and m.t >= ? and m.t <= ?{extra} order by m.t", args).fetchall()
+
+    @_healing
+    def arrivals(self, kind: str, since: float, until: float, until_newest: float | None = None) -> list[float]:
+        """The time of each arrival of ``kind``'s items (a move from no state) with ``since <= time <= until``, in
+        order; items with an event after ``until_newest`` left out."""
+        k = self.known(kind)
+        if k == -1:
+            return []
+        if not self.changed_after(until_newest):
+            until_newest = None
+        extra, args = "", [k, since, until]
+        if until_newest is not None:
+            extra = f" and m.rid in (select rid from {self.rows(kind)} where newest <= ?)"
+            args.append(until_newest)
+        return [t for (t,) in self.db.execute(f"select m.t from moves m where m.kind = ? and m.frm is null and m.t >= ? "
+                                              f"and m.t <= ?{extra} order by m.t", args)]
 
     @_healing
     def transitions(self, kind: str, at_once: bool = False) -> dict:

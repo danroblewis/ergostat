@@ -734,6 +734,12 @@
             "item-state-timeline",
             "item-field-chart",
             "item-events-histogram",
+            "projection-fields",
+            "projection-events",
+            "projection-states-over-time",
+            "projection-arrivals",
+            "projection-stays",
+            "item-compare",
             "events",
             "goal-crossings",
             "goal-decisions",
@@ -1070,6 +1076,48 @@
         {
           "if": {"properties": {"panel": {"const": "item-events-histogram"}}},
           "then": {"required": ["item"], "propertyNames": {"enum": ["panel", "fit", "item", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "projection-fields"}}},
+          "then": {
+            "required": ["projection"],
+            "propertyNames": {"enum": ["panel", "fit", "note", "projection", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "projection-events"}}},
+          "then": {
+            "required": ["projection"],
+            "propertyNames": {"enum": ["panel", "fit", "note", "points", "projection", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "projection-states-over-time"}}},
+          "then": {
+            "required": ["projection"],
+            "propertyNames": {"enum": ["panel", "fit", "note", "points", "projection", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "projection-arrivals"}}},
+          "then": {
+            "required": ["projection"],
+            "propertyNames": {"enum": ["panel", "fit", "note", "points", "projection", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "projection-stays"}}},
+          "then": {
+            "required": ["projection"],
+            "propertyNames": {"enum": ["panel", "fit", "note", "projection", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "item-compare"}}},
+          "then": {
+            "required": ["item"],
+            "propertyNames": {"enum": ["panel", "fit", "item", "note", "projection", "quiet", "size", "title"]}
+          }
         },
         {
           "if": {"properties": {"panel": {"const": "events"}}},

@@ -732,6 +732,28 @@ def _suggest(p, q: dict, reader: bool) -> dict:
         return {"suggestions": [], "error": f"{one('source')}: could not be read ({type(e).__name__})"}
 
 
+REFUSED_SHOWN = 50      # the refused events an item's answer carries whole (its refused panel opens each)
+
+
+def _item_record(d: dict) -> dict:
+    """An item's answer without its record (its history asks a page of its events: ``log=N``): the events its latest
+    refused changesets cite, whole, and each move with its event's kind, source and why (the states band says them)."""
+    rec = d.get("record") or []
+    by = {e.get("id"): e for e in rec}
+    cited = {r.get("event") for r in (d.get("refused") or [])[-REFUSED_SHOWN:]}
+    moves = []
+    for mv in d.get("moves") or []:
+        e = by.get(mv.get("event"))
+        if e is not None:
+            x = e.get("data") if isinstance(e.get("data"), dict) else {}
+            why = next((v for v in (x.get("because"), x.get("why"), x.get("note"), x.get("says"))
+                        if isinstance(v, str) and v.strip()), None)
+            mv = {**mv, **({"kind": e["kind"]} if e.get("kind") else {}), **({"source": e["source"]} if e.get("source") else {}),
+                  **({"why": why[:500]} if why else {})}
+        moves.append(mv)
+    return {**d, "moves": moves, "record": [e for e in rec if e.get("id") in cited]}
+
+
 def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     """``pinned``: the snapshot to answer from (a dashboard's panels, all of one moment), else the moment's own."""
     p = project or live.get()
@@ -1122,6 +1144,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if name and one("archived"):            # its full history: the events rolled up into its snapshot, a page at a time
             from ..rollup import archived
             return archived(p, name, offset=int(one("offset") or 0), n=min(int(one("n") or 200), EVENTS_MOST))
+        if name and one("buckets"):             # its events per round time bucket, by kind (the events histogram)
+            from ..spec import itemstats
+            return itemstats.item_events(p.events, spec, name, one("projection"), until=snap["at"],
+                                         n=max(2, min(int(one("buckets")), 200)))
         if name and one("log"):                 # its history, a page: newest first, from offset; or those after a seq
             after = one("after")
             return its.log(p.events, spec, name, until=snap["at"], n=int(one("log")), offset=int(one("offset") or 0),
@@ -1150,6 +1176,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 from ..process import _done
                 ends = _done(spec, p.events, spec.items[d["projection_of"]["name"]])
                 d["projection_of"]["final"] = [s for s in d["projection_of"]["states"] if s in ends]
+            if d and one("record") != "all":          # its events whole are its history's (log=N): only those its
+                d = _item_record(d)                       # refused cite, and each move says the event that made it
             if d and len(d["moves"]) > its.MOVES_SHOWN:      # its latest moves (what its band draws), how many it made
                 d = {**d, "moves": d["moves"][-its.MOVES_SHOWN:], "moves_total": len(d["moves"])}
             if d and len(d.get("path") or []) > its.PATH_SHOWN:   # its latest steps (the diagrams draw its path whole)
@@ -1292,6 +1320,22 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                         snap["at"] - snap["window"], one("points") or 60)
     if head == "items-flow":
         return series.items_flow(p, snap, one("projection") or "", int(one("points") or series.POINTS))
+    if head in ("projection-fields", "projection-events", "projection-stays", "item-compare"):   # a projection's
+        from ..spec import itemstats                  # objects as its pages' panels read them (SPEC §4f): each bounded
+        spec = getattr(m, "spec", None)
+        if head == "item-compare":
+            if not one("item"):
+                raise BadSet("item-compare: item=ID")
+            return itemstats.compare(p, spec, one("item"), one("projection"), now=snap["at"])
+        if not one("projection"):
+            raise BadSet(f"{head}: projection=NAME")
+        if head == "projection-fields":
+            return itemstats.fields(p, spec, one("projection"))
+        if head == "projection-stays":
+            return itemstats.stays(p, spec, one("projection"), until=snap["at"] if one("at") else None)
+        since, until = series.span(p, snap)
+        return itemstats.projection_events(p, spec, one("projection"), since, until,
+                                           max(2, min(int(one("points") or 60), 200)))
     if head == "residuals":
         return snap["residuals"]
     if head == "parts":
