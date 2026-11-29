@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { projectionHref } from "../lib/hrefs";
 
@@ -96,6 +97,34 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
   };
 }
 
+/** A graph wider than its box scrolls sideways, and says so: a fade at the edge with more past it, and "more →".
+ *  Never cut off unseen. */
+function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const look = () => {
+      const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    look();
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener("scroll", look, { passive: true });
+    return () => { ro.disconnect(); el.removeEventListener("scroll", look); };
+  }, []);
+  return (
+    <div className={`sg-scroll${more.left ? " more-left" : ""}${more.right ? " more-right" : ""}`} data-overflows={more.left || more.right ? 1 : 0}>
+      <div ref={box} className="state-graph" data-moves={moves} tabIndex={more.left || more.right ? 0 : undefined}>{children}</div>
+      {more.right && <button type="button" className="sg-more" aria-label="Scroll to see more of the graph"
+        onClick={() => box.current?.scrollBy({ left: box.current.clientWidth * 0.8, behavior: "smooth" })}>more →</button>}
+    </div>
+  );
+}
+
 /** `onState`: a chip chosen filters the page's list (none: it leads to the projection's list in that state); `counts`
  *  false: the chips and arrows without their numbers; `reached`: only the states its items have been in (a card's
  *  small graph: none faded in waiting). */
@@ -129,7 +158,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   const mid = (n: { y: number }) => n.y + ROW_H / 2;
   const bottom = L.height - (L.edges.some((e) => e.back) ? 4 : 0);
   return (
-    <div className="state-graph" data-moves={moves.length}>
+    <Scrolled moves={moves.length}>
       {L.nodes.length > 0 && (
         <div className="sg-canvas" style={{ width: L.width, height: L.height }}>
           <svg width={L.width} height={L.height} aria-hidden="true">
@@ -171,6 +200,6 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
           {L.nodes.map((n) => chip(n.st, { left: n.x, top: n.y, width: n.w, height: ROW_H }, !n.reached))}
         </div>
       )}
-    </div>
+    </Scrolled>
   );
 }

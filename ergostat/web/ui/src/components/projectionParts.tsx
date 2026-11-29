@@ -102,7 +102,7 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
       )}
       {k.states?.length > 0 && k.now && <ProjectionGraph k={{ ...k, counts: k.now }} counts reached />}
       {k.counts && (
-        <FlowChart times={d.times} states={states} counts={all ? k.counts : k.by_group} height={64} xAxis={false} />
+        <FlowChart times={d.times} states={states} counts={all ? k.counts : k.by_group} height={64} xAxis={false} legend />
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import { Diagram } from "./Diagram";
    `$system`) is the system drawn, over the address's. With `controls: true` its controls are its own and drawn over it
    (the view's tabs, the system drawn, the Process view's choices, zoom, Fit and Export SVG), every choice kept in the
    page's address (AddressDiagram.tsx): the Diagrams page's diagram. With `compact: true` it is drawn small and
-   simplified (CompactDiagram.tsx: a system's Overview's three), its head a link to the full one. */
+   summarised (CompactDiagram.tsx: a system's Overview's three), its head a link to the full one. */
 export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode }) {
   const d = diagramOf(def.address || "/diagram");
   const system = typeof def.system === "string" && !def.system.startsWith("$") ? def.system : d.system;

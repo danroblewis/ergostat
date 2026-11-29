@@ -1278,7 +1278,10 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .wait-card .wait-box { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
 .wait-card .wait-box input { width: 100%; box-sizing: border-box; }
 .decisions { display: flex; flex-direction: column; }
-.nav-count { color: var(--muted); }
+.nav-count { color: var(--muted); margin-left: var(--sp-1); }
+/* the Inbox's count in the nav: a small badge, spaced from its word */
+.nav-count.nav-badge { display: inline-block; min-width: 1.4em; padding: 0 var(--sp-1); border-radius: var(--radius-menu); text-align: center;
+  font-size: var(--text-sm); line-height: 1.5; background: var(--warn-wash); color: var(--warn); font-weight: 600; vertical-align: 1px; }
 
 /* a projection's graph of states (StateGraph.tsx): chips placed over an SVG of the moves made between them */
 .state-graph { margin: var(--sp-1) 0 0; max-width: 100%; overflow-x: auto; }
@@ -1294,3 +1297,15 @@ svg .node.unmeasurable text { fill: var(--muted); }
   paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .state-graph .stbox.unreached { opacity: 0.45; border-style: dashed; }   /* a state no item has reached yet, in its place */
 .state-graph.states { margin: var(--sp-1) 0 0; }
+/* a projection card's small chart of its states over the window: what it plots said, its states as its colours */
+.flow-chart-fig { margin: 0; }
+.flow-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); align-items: center; line-height: 1.4; }
+.flow-key { display: inline-flex; align-items: center; gap: var(--sp-0); }
+.flow-key i { display: inline-block; width: var(--sp-2); height: var(--sp-2); border-radius: var(--radius); }
+/* a graph of states wider than its box: it scrolls sideways, a fade and "more →" at the edge with more past it */
+.sg-scroll { position: relative; max-width: 100%; }
+.sg-scroll.more-right::after, .sg-scroll.more-left::before { content: ""; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; }
+.sg-scroll.more-right::after { right: 0; background: linear-gradient(to right, transparent, var(--bg)); }
+.sg-scroll.more-left::before { left: 0; z-index: 1; background: linear-gradient(to left, transparent, var(--bg)); }
+.sg-scroll .sg-more { position: absolute; right: 0; bottom: 0; z-index: 2; font-size: var(--text-sm); color: var(--accent);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-menu); padding: 0 var(--sp-1); cursor: pointer; }

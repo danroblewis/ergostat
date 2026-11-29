@@ -25,6 +25,8 @@ interface ChartProps {
   /** Extra uPlot options, merged over the defaults (axes, scales, hooks). */
   options?: Partial<uPlot.Options>;
   className?: string;
+  /** what the hover readout says for a value (series i, at index idx): its own number, say, of a stacked series */
+  hover?: (v: number | null, i: number, idx: number) => string;
 }
 
 const PALETTE = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)"];
@@ -34,7 +36,7 @@ const colour = (i: number) => {
   return named || ["#3b6fd4", "#d4823b", "#3ba86b", "#a03bd4", "#d43b5c"][i % 5];
 };
 
-export function Chart({ times, series, height = 180, title, options, className }: ChartProps) {
+export function Chart({ times, series, height = 180, title, options, className, hover }: ChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const scheme = useScheme();
@@ -50,7 +52,7 @@ export function Chart({ times, series, height = 180, title, options, className }
       series: [{}, ...series.map((s, i) => ({ label: s.label, stroke: s.stroke ?? colour(i), dash: s.dash, fill: s.fill, width: 1.5, spanGaps: false,
         ...(s.points != null ? { points: { show: s.points } } : {}) }))],
       ...options,
-      plugins: [hoverPlugin(), ...(options?.plugins || [])],   // the hover readout: names and values at the cursor
+      plugins: [hoverPlugin(hover), ...(options?.plugins || [])],   // the hover readout: names and values at the cursor
       axes: (options?.axes || [{}, { size: 50 }]).map((a) => themedAxis(a)),   // the caller's axes, in the theme
     };
     const data = [times, ...series.map((s) => s.values)] as uPlot.AlignedData;

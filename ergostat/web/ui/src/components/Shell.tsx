@@ -306,7 +306,7 @@ function Waits() {
 function InboxCount() {
   const { status } = useStatus();
   const n = decisionsWaiting(status);
-  return n > 0 ? <span className="nav-count" data-inbox-count> {n}</span> : null;
+  return n > 0 ? <span className="nav-count nav-badge" data-inbox-count aria-label={`${n} waiting`}>{n}</span> : null;
 }
 
 /* the window the page looks over, and the moment it shows: the slider's right end is now (live) */

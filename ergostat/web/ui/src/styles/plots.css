@@ -148,9 +148,33 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .runs-cost { display: flex; align-items: center; gap: var(--sp-1); }
 .runs-cost .bars-bar { width: var(--sp-7); }
 .panel.panel-diagram-compact { --panel-h: calc(var(--sp-7) * 6); }
-.diagram-compact { position: relative; flex: 1 1 auto; min-height: 0; height: 100%; }
-.diagram-compact > .canvas-wrap { height: 100%; }
-.diagram-compact .zoom { display: none; }
+.diagram-compact { position: relative; flex: 1 1 auto; min-height: 0; height: 100%; overflow: auto; }
+/* the compact diagrams (CompactDiagram.tsx): summaries at the page's own text size, never a drawing shrunk */
+.compact-sum { position: relative; font-size: var(--canvas); line-height: 1.3; }
+.compact-empty { margin: var(--sp-2) 0; }
+.cs-more { display: inline-block; margin-top: var(--sp-2); }
+.compact-stocks { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-4); }
+.compact-stocks .cs-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.compact-stocks .cs-lines path { fill: none; stroke: var(--muted); stroke-width: 1.2; pointer-events: stroke; }
+.compact-stocks .cs-lines path.cs-stub { stroke-dasharray: 2 2; }
+.compact-stocks .cs-lines marker path { fill: var(--muted); stroke: none; }
+.cs-rank { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3) var(--sp-4); position: relative; }
+.cs-box { display: inline-flex; align-items: baseline; gap: var(--sp-1); max-width: 13rem; min-width: 0; padding: var(--sp-0) var(--sp-2);
+  border: 1.5px solid var(--stock-line); border-radius: var(--radius); background: var(--bg); color: var(--ink); text-decoration: none; position: relative; z-index: 1; }
+.cs-box:hover { border-color: var(--accent); }
+.cs-box.cs-system { border: 1px solid var(--system-line); background: var(--system); border-radius: var(--radius); }
+.cs-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cs-val { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cs-val.muted { font-weight: normal; }
+.cl-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cl-rows > li + li { border-top: 1px solid var(--line); }
+.cl-row { display: flex; flex-direction: column; gap: 1px; padding: var(--sp-1) 0; color: var(--ink); text-decoration: none; }
+.cl-row:hover .cl-goal { color: var(--accent); }
+.cl-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-chain { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-stock { color: var(--ink); }
+.compact-process .cp-name { display: block; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact-process .cp-name .muted { font-weight: normal; }
 .diagram-open { white-space: nowrap; }
 .chart-groups { gap: var(--sp-1); }
 .chart-group { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }

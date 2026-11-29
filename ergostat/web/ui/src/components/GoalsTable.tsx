@@ -8,12 +8,12 @@ import { Table } from "./Table";
 /* Goals as a table (/api/loops rows), those that need someone first: on the Goals page with every column, in a
    dashboard's goals panel with fewer. A row's click opens the goal (``onOpen``). */
 
-export const ALL_COLUMNS: GoalColumn[] = ["goal", "status", "measure", "value", "bound", "far", "timeOff", "backIn", "spark", "performance", "acted", "card"];
-export const PANEL_COLUMNS: GoalColumn[] = ["goal", "status", "measure", "value", "bound", "far", "spark", "card"];
+export const ALL_COLUMNS: GoalColumn[] = ["goal", "status", "measure", "value", "far", "timeOff", "backIn", "spark", "performance", "acted", "card"];
+export const PANEL_COLUMNS: GoalColumn[] = ["goal", "status", "measure", "value", "far", "spark", "card"];
 
 const HEADS: Partial<Record<GoalColumn, [string, boolean?]>> = {
-  goal: ["goal"], status: ["status"], measure: ["holds"], value: ["now", true], bound: ["r", true], far: ["how far", true],
-  timeOff: ["time off", true], backIn: ["back in", true], spark: ["trend"], performance: ["behaviour"], acted: ["acted"],
+  goal: ["goal"], status: ["status"], measure: ["keeps"], value: ["now", true], bound: ["setpoint", true], far: ["how far", true],
+  timeOff: ["time off", true], backIn: ["back in", true], spark: ["over the window"], performance: ["behaviour"], acted: ["acted"],
 };
 
 export function GoalsTable({ loops, only, columns = ALL_COLUMNS, selected, onOpen, caption = "Goals", mark, label }: {

@@ -49,6 +49,8 @@ def test_the_inbox_lists_what_ergostat_inbox_lists_and_the_header_links_there(si
     assert pg.locator("#sensors-failing").inner_text() == "1 sensor failing"
     assert "around=" in pg.locator("#sensors-failing").get_attribute("href")     # the diagram around it, not the side list
     assert pg.locator("#nav [data-inbox-count]").inner_text().strip() == str(len(ids))
+    badge = pg.locator("#nav [data-inbox-count]")                                   # a badge spaced from its word, never "Inbox3"
+    assert "nav-badge" in badge.get_attribute("class") and badge.evaluate("e => parseFloat(getComputedStyle(e).marginLeft)") > 0
     pg.locator("#waits").click()
     pg.wait_for_selector(".panel-kind-item-list .wait-card", timeout=WAIT)          # the cards: the list's waiting items
     assert pg.locator(".wait-card").evaluate_all("xs => xs.map(x => x.dataset.row)") == ids

@@ -50,10 +50,10 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     tile.wait_for(timeout=WAIT)
     assert tile.get_attribute("href").endswith("/ticket")
     pg.locator(".panel-kind-glance [data-tile='runs']").wait_for(timeout=WAIT)
-    # the three diagrams small: each drawn, each with a way into the full one
-    for view in ("dynamics", "blocks", "process"):
-        d = pg.locator(f".diagram-compact[data-view='{view}']")
-        d.locator("svg .viewport rect").first.wait_for(timeout=WAIT)
+    # the three diagrams small: each a summary drawn, each with a way into the full one
+    pg.locator(".diagram-compact[data-view='dynamics'] .cs-box[data-part='stock:inbox']").wait_for(timeout=WAIT)
+    pg.locator(".diagram-compact[data-view='blocks'] .cl-rows li[data-goal]").first.wait_for(timeout=WAIT)
+    pg.locator(".diagram-compact[data-view='process'] .state-graph [data-state]").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-diagram-compact a.diagram-open").count() == 3
     assert pg.locator(".diagram-compact[data-view='dynamics'] .sd-aux").count() == 0      # no auxiliaries drawn small
     # the stocks as steps, held between readings; the flows a chart of their own
@@ -71,4 +71,59 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     chips = set(card.locator(".state-graph [data-state]").evaluate_all("els => els.map(e => e.dataset.state)"))
     assert chips == {"opened", "working", "done"}, chips                         # the chart's states, the map's alike
     assert settled(pg) == []
+    pg.close()
+
+
+def readable(pg, sel):
+    """Each text-bearing element under SEL: its rendered font size in px (getComputedStyle times any scale it is drawn
+    at), the smallest first."""
+    return pg.locator(sel).evaluate_all("""els => els.flatMap(el => [el, ...el.querySelectorAll('*')])
+      .filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+      .map(e => { const r = e.getBoundingClientRect(), w = e.offsetWidth || r.width;
+                  const scale = w && r.width ? r.width / w : 1;
+                  return parseFloat(getComputedStyle(e).fontSize) * scale; })
+      .sort((a, b) => a - b)""")
+
+
+def test_the_compact_diagrams_read_at_panel_size(browser, overview):  # noqa: F811
+    pg = opened(browser, overview + "/overview")
+    for view, part in (("dynamics", ".cs-box"), ("blocks", ".cl-row"), ("process", ".stbox")):
+        d = f".diagram-compact[data-view='{view}']"
+        pg.locator(f"{d} {part}").first.wait_for(timeout=WAIT)
+        sizes = readable(pg, d)
+        assert sizes and sizes[0] >= 11, (view, sizes[:5])                     # text a person can read, 11 px or more
+    # the stocks' flows between them drawn as arrows, a flow from outside a stub
+    assert pg.locator(".diagram-compact[data-view='dynamics'] .cs-lines path").count() > 0
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_the_goals_say_what_they_keep_in_words(browser, overview):  # noqa: F811
+    pg = opened(browser, overview + "/overview")
+    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
+    heads = pg.locator(".panel-kind-goals table.loops thead th").all_inner_texts()
+    assert "keeps" in heads and "holds" not in heads and "r" not in heads, heads
+    text = pg.locator(".panel-kind-goals table.loops").inner_text()
+    assert "limit" not in text and "keeps " in text, text
+    words = pg.locator(".panel-kind-goals td.goal-status").evaluate_all("els => els.map(e => e.dataset.word)")
+    assert words and set(words) <= {"met", "correcting", "stuck", "unmeasured"}, words
+    pg.close()
+
+
+def test_a_cards_state_graph_stays_within_it_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
+    pg = opened(browser, overview + "/overview")
+    card = pg.locator(".panel-kind-projections .projection-card[data-projection='ticket']")
+    card.locator(".state-graph [data-state]").first.wait_for(timeout=WAIT)
+    box = card.bounding_box()
+    g = card.locator(".sg-scroll").bounding_box()
+    assert g["x"] >= box["x"] - 1 and g["x"] + g["width"] <= box["x"] + box["width"] + 1, (g, box)
+    # its little chart says what it plots, its states named in their colours
+    card.locator(".flow-legend .flow-key").first.wait_for(timeout=WAIT)
+    # the narrowest card: a graph wider than it scrolls and says so
+    pg.set_viewport_size({"width": 420, "height": 900})
+    pg.wait_for_timeout(300)
+    over = card.locator(".sg-scroll").get_attribute("data-overflows")
+    sg = card.locator(".state-graph")
+    if sg.evaluate("e => e.scrollWidth > e.clientWidth + 1"):
+        assert over == "1" and card.locator(".sg-more").count() == 1
     pg.close()
