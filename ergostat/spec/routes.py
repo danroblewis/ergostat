@@ -55,6 +55,9 @@ from .scope import TOP, scope
 RESERVED = ("api", "static")
 DEFAULTS = ("overview", "diagrams", "goals", "agents", "events", "inbox")
 SHOWS = {"goals": "goal", "agents": "agent"}        # a default dashboard whose next segment names one thing
+# the built-in projections whose list is a default dashboard and whose objects are the things under it (modelitems.py):
+# the projection is at its system's Goals or Agents, an object at its goal's or agent's own address
+PAGED = {"ergostat.goal": ("goals", "goal"), "ergostat.agent": ("agents", "agent")}
 RANK = {"server": 0, "dashboard": 1, "default": 2, "system": 3, "projection": 4}
 
 
@@ -423,9 +426,17 @@ def href(t: dict, thing: dict, scope_: str | None = None) -> str | None:
         s = scope_ or TOP
         return _at(t, s, _enc(name)) if name in t["defaults"] and s in t["scopes"] else None
     if kind == "item":
-        name = thing.get("projection") or projection_of(t, thing["id"])
+        name = thing.get("projection") or projection_of(t, thing["id"]) or \
+            next((n for n in PAGED if str(thing["id"]).startswith(n + "/")), None)
         if name is None:
             return None
+    paged = PAGED.get(name)                         # a goal's or agent's object: its own page, the list its Goals/Agents
+    if paged and kind == "projection":
+        return href(t, {"kind": "dashboard", "name": paged[0]}, scope_ or TOP)
+    if paged and kind == "item" and str(thing.get("id") or "").startswith(name + "/"):
+        own = href(t, {"kind": paged[1], "name": thing["id"][len(name) + 1:]}, scope_)
+        if own:
+            return own
     got = t["projections" if kind in ("projection", "item") else kind + "s"].get(name)
     if got is None:
         return None
@@ -474,7 +485,10 @@ def link(spec, path: str | None) -> str | None:
     tail = f"?{q}" if q else ""
     if base.startswith("/item/"):
         id_ = unquote(base[len("/item/"):])
-        seen = [n for n, k in t["projections"].items() if _glob_re(k["id"]).match(id_)]
+        own = next((href(t, {"kind": "item", "id": id_, "projection": n}) for n in PAGED if id_.startswith(n + "/")), None)
+        if own:                                     # a goal's or agent's object: at the goal's or agent's address
+            return own + tail
+        seen =[n for n, k in t["projections"].items() if _glob_re(k["id"]).match(id_)]
         got = href(t, {"kind": "item", "id": id_, "projection": seen[0]}) if len(seen) == 1 else None
         return got + tail if got else path
     if base.startswith("/agent/"):

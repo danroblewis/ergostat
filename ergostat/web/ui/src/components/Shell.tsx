@@ -3,10 +3,11 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
 import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hrefs";
-import { DEFAULTS } from "../lib/pages";
+import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
+import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
-import { nameAt, resolve, type RouteTable } from "../lib/systemRoutes";
+import { nameAt, PAGED, resolve, type RouteTable } from "../lib/systemRoutes";
 import { useAddress, useDashboards, type DashboardListed } from "../state/dashboards";
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
 import { WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
@@ -14,21 +15,33 @@ import { Menu } from "./Menu";
 
 /* The app's frame: the header (brand, the System tree, run state, what waits for the owner, the chosen system's nav
    bar, the window) and the page beneath it. The system is the address's (useAddress: the scope it is read in), never
-   kept anywhere else (cascading control: the nav bar is the chosen system's). The nav bar: that system's dashboards
-   (its defaults, then the model's with `nav:`, then the hover +), a bar, then the projections it contains (an
-   ancillary one greyer), those with one `group:` one menu labelled by the group. */
+   kept anywhere else (cascading control: the nav bar is the chosen system's). The nav bar, in three sections between
+   two bars: ergostat's irreducible pages (Overview, Diagrams, Events); the list pages of its own projections the owner
+   works in (Inbox with its waiting count, Goals, Agents) and "ergostat ▾", its other built-in projections; then the
+   owner's own: the model's dashboards with `nav:` (and the hover +), the projections the system contains (an ancillary
+   one greyer; those with one `group:` one menu labelled by the group) and the hover + for a new one. */
 
 export function Shell({ children }: { children: ReactNode }) {
   const { since } = useTime();
   const carried = since === "1h" ? "" : `?window=${since}`;   // the window chosen, carried to the page gone to
   const { list, projections, table } = useDashboards();
-  const { scope } = useAddress();
+  const { scope, at } = useAddress();
   const s = scopedBy(table, scope);
   const segs = table?.scopes[scope]?.segments || {};
-  const defaults = DEFAULTS.filter(([d]) => !table || segs[d]);
+  const present = ([d]: [string, string]) => !table || !!segs[d];
+  const fixed = NAV_FIXED.filter(present), own = NAV_OWN.filter(present);
   const navDashboards: [string, string][] = (list || []).filter((d) => d.nav != null && isScopes(d, scope, table))
     .map((d) => [dashboardHref(d.name), d.nav || d.title || d.name]);
-  const shown = (projections || []).filter((p) => (s ? s.has("projections", p.name) : p.declared));
+  const builtIn = (p: ProjectionRoute) => p.name.startsWith("ergostat.");
+  const shown = (projections || []).filter((p) => !builtIn(p) && (s ? s.has("projections", p.name) : p.declared));
+  // ergostat's other built-in projections, as the model compiled them: the top level's every one, a system's its own
+  const others = (projections || []).filter((p) => builtIn(p) && !PAGED_PROJECTIONS.includes(p.name)
+    && (!scope || !s || s.has("projections", p.name)));
+  const link = ([d, label]: [string, string]) => (
+    <NavLink key={d} to={scopeHref(scope, d) + carried} className={({ isActive }) => (isActive || ownPage(d) ? "on" : undefined)}>
+      {label}{d === "inbox" && <InboxCount />}</NavLink>
+  );
+  const ownPage = (d: string) => (d === "goals" && at?.kind === "goal") || (d === "agents" && at?.kind === "agent");
   return (
     <>
       <header className="bar">
@@ -41,17 +54,21 @@ export function Shell({ children }: { children: ReactNode }) {
           <Waits />
         </span>
         <nav id="nav" aria-label={`${scope || "The top level"}: its dashboards and projections`}>
-          {defaults.map(([d, label]) => (
-            <NavLink key={d} to={scopeHref(scope, d) + carried} className={({ isActive }) => (isActive ? "on" : undefined)}>
-              {label}{d === "inbox" && <InboxCount />}</NavLink>
-          ))}
+          <span className="nav-section" data-nav-section="ergostat">{fixed.map(link)}</span>
+          <span className="nav-bar-sep" aria-hidden="true" />
+          <span className="nav-section" data-nav-section="own">
+            {own.map(link)}
+            {others.length > 0 && <ErgostatMenu projections={others} carried={carried} scoped={s} />}
+          </span>
+          <span className="nav-bar-sep" aria-hidden="true" />
+          <span className="nav-section" data-nav-section="owner">
           {navDashboards.map(([to, label]) => (
             <NavLink key={to} to={to + carried} className={({ isActive }) => (isActive ? "on" : undefined)}>{label}</NavLink>
           ))}
           <NewDashboard />
-          {shown.length > 0 && <span className="nav-bar-sep" aria-hidden="true" />}
           <ProjectionNav projections={shown} carried={carried} scoped={s} />
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
+          </span>
         </nav>
         <span id="when"><WindowMenu /></span>
       </header>
@@ -77,6 +94,8 @@ export function samePage(t: RouteTable, pathname: string): string {
   if (!r) return "overview";
   if (r.kind === "goal") return "goals";
   if (r.kind === "agent") return "agents";
+  if ((r.kind === "projection" || r.kind === "item") && PAGED[r.name]) return PAGED[r.name][0];   // (their objects' own)
+  if ((r.kind === "projection" || r.kind === "item") && r.name === "ergostat.inbox") return "inbox";
   if (r.kind !== "dashboard" || r.projection) return "overview";
   const local = r.scope && r.name.startsWith(r.scope + ".") ? r.name.slice(r.scope.length + 1) : r.name;
   return DEFAULTS.some(([x]) => x === local) ? local : "overview";
@@ -191,6 +210,28 @@ function ProjectionNav({ projections, carried, scoped }: { projections: Projecti
   return <>{out}</>;
 }
 
+/** "ergostat ▾": the model's other built-in projections (ergostat.*, but the Inbox's, the Goals' and the Agents', which
+ *  are pages of their own), each by its plain title with how many objects it has now (GET /api/projection-counts),
+ *  leading to its list page; as the model compiles them, so a new built-in is here by itself. */
+function ErgostatMenu({ projections, carried, scoped }: { projections: ProjectionRoute[]; carried: string; scoped: Scoped | null }) {
+  const navigate = useNavigate();
+  const { at } = useAddress();
+  const counts = useApi<Record<string, number>>("projection-counts", {}, { every: 15000, window: false });
+  const here = at && (at.kind === "projection" || at.kind === "item") ? at.name : null;
+  const words = (p: ProjectionRoute) => p.title || title(p.name.slice("ergostat.".length));
+  return (
+    <Menu label="ergostat" className="nav-ergostat" title="ergostat's own projections: what it keeps as objects"
+      buttonClassName={projections.some((p) => p.name === here) ? "on" : ""}>
+      {[...projections].sort((a, b) => words(a).localeCompare(words(b))).map((p) => (
+        <Menu.Item key={p.name} checked={p.name === here} onSelect={() => navigate(projectionHref(p.name, "", scoped?.system) + carried)}>
+          <span data-projection={p.name} title={p.name}>{words(p)}</span>
+          {counts.data?.[p.name] != null && <span className="nav-count"> {counts.data[p.name]}</span>}
+        </Menu.Item>
+      ))}
+    </Menu>
+  );
+}
+
 /** A name as a link's words: ready-for-review → Ready for review. */
 const title = (n: string) => { const w = n.replace(/[-_]+/g, " "); return w.charAt(0).toUpperCase() + w.slice(1); };
 
@@ -238,12 +279,13 @@ function Failing() {
 }
 
 /** The engine's own faults open now (/api/status's faults, faults.py): a part of its loop failing, beside the failing
- *  sensors; linked to the (first) one's history on the Events page. A fault, not a decision: never in "for you". */
+ *  sensors; linked to the list of the built-in projection ergostat.fault, those open first. A fault, not a decision:
+ *  never in "for you". */
 function EngineFaults() {
   const { status } = useStatus();
   const xs: { fault: string; says: string; link: string }[] = status?.faults || [];
   if (!xs.length) return null;
-  return <Link id="engine-faults" className="runstate bad" to={xs[0].link} title={xs.map((x) => x.says).join("\n")}>
+  return <Link id="engine-faults" className="runstate bad" to={projectionHref("ergostat.fault", "state=open")} title={xs.map((x) => x.says).join("\n")}>
     {xs.length} engine fault{xs.length === 1 ? "" : "s"}</Link>;
 }
 

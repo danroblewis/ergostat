@@ -74,17 +74,19 @@ def test_the_agents_page_draws_the_ladder_and_the_table(browser, crew):  # noqa:
     pg.close()
 
 
-def test_an_agent_page_draws_each_section_under_its_anchor(browser, crew):  # noqa: F811
-    pg = opened(browser, crew + "/agent/worker#its-place")        # the old address: at /agents/worker, its anchor kept
-    pg.wait_for_url("**/agents/worker#its-place", timeout=WAIT)
+def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, crew):  # noqa: F811
+    pg = opened(browser, crew + "/agent/worker")                  # the old address: at /agents/worker
+    pg.wait_for_url("**/agents/worker", timeout=WAIT)
     assert heading(pg) == "worker"
-    for anchor, kind in (("what-it-is", "agent-what"), ("its-definition", "agent-definition"), ("its-place", "agent-place"),
-                         ("what-it-did", "agent-runs")):
-        pg.locator(f"section#{anchor} .panel-kind-{kind}").wait_for(timeout=WAIT)
-    pg.locator("#what-it-did .runs-table tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
-    assert "Kind" in pg.locator("#main").inner_text()                     # the page's own Meta row
+    for kind in ("agent-summary", "item-summary", "agent-what", "agent-definition", "agent-place", "agent-runs",
+                 "item-fields", "item-history"):                  # a dashboard: no section placed by hand
+        pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-agent-runs .runs-table tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
+    assert "Kind" in pg.locator(".panel-kind-agent-summary").inner_text()   # its rung, always (invariant 4)
+    assert "ergostat.agent/worker" in pg.locator(".panel-kind-item-summary").inner_text() or \
+        "idle" in pg.locator(".panel-kind-item-summary").inner_text()
     assert settled(pg) == []
-    run = pg.locator("#what-it-did .runs-table tbody tr a[title^='run ']").first   # each run: its object (SPEC §9.1)
+    run = pg.locator(".panel-kind-agent-runs .runs-table tbody tr a[title^='run ']").first   # each run: its object (§9.1)
     assert "ergostat.run" in (run.get_attribute("href") or "")
     run.click()
     pg.wait_for_url("**/ergostat.run/**", timeout=WAIT)

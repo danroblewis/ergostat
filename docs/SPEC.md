@@ -2163,8 +2163,8 @@ system, and the top level, has the default dashboards, drawn by ergostat's own p
 |---|---|---|
 | Overview | `/overview`, `/SYSTEM/overview` | `attention`, `goals`, `chart` (its stocks and flows), `projections`, each with `system: $system` |
 | Diagrams | `/diagrams`, `/SYSTEM/diagrams` | `diagram` (`address: /diagrams`, `system: $system`, `controls: true`: its view's tabs and the system drawn its own, kept in the address), `legend` (the address's view), `feedback-loops` (`views: [dynamics]`), `control-loops` (`views: [blocks]`), `diagram-projections` (`views: [process]`), each `system: $system`: the top level's draws everything |
-| Goals | `/goals`, `/SYSTEM/goals` | `attention` (`show: [off, housekeeping, suggestions]`), `quiet-systems`, `goals` (every column, `system: $system`) |
-| Agents | `/agents`, `/SYSTEM/agents` | `ladder`, `agents` (each `system: $system`), `daemons` |
+| Goals | `/goals`, `/SYSTEM/goals` | `ergostat.goal`'s list page (its `projection-summary`, `projection-states`, `projection-fields`, its events, stays, states over time and arrivals, `item-list`) with the goals' own: `attention` (`show: [off, housekeeping, suggestions]`: each goal off with where its loop stops), `quiet-systems`, `goals` (every column, `system: $system`) |
+| Agents | `/agents`, `/SYSTEM/agents` | `ergostat.agent`'s list page (as Goals') with the agents' own: `ladder`, `agents` (each `system: $system`), `daemons` |
 | Events | `/events`, `/SYSTEM/events` | `events` (`system: $system`, `filter: true`: its filter bar its own, kept in the address): the events behind what it contains; the top level's, every event |
 | Inbox | `/inbox`, `/SYSTEM/inbox` | `ergostat.inbox`'s list page: `projection-summary`, `projection-states` and `item-list` (`finished: show`), each `projection: ergostat.inbox`: each decision waiting on a person a card, then everything asked, newest first (section 12o) |
 
@@ -2177,10 +2177,24 @@ top-level systems. What it contains and does not define (defined in another syst
 agents and projections panel). A dashboard the model writes with one of these names in a system replaces that default
 there, and Reset to ergostat's takes it out again. There is no Record dashboard: Events is what it was.
 
-`nav: true` (or the link's words, at most 40 characters) puts a dashboard in its system's nav bar, after the
-defaults. `page: agent`, `page: item` or `page: projection` draws a dashboard on every agent's, item's or projection's
-page instead; its panels may write their parameter `$agent`, `$item` or `$projection` (`{panel: agent-runs, agent:
-$agent}`), taken from the address and checked there rather than against the model. `check` refuses a dashboard named
+**The nav bar** is the chosen system's, in three sections between two bars: ergostat's irreducible pages (*Overview ·
+Diagrams · Events*: the drawing and the record, which are no projection's); the list pages of ergostat's own
+projections the owner works in (*Inbox*, with how many decisions wait, *Goals*, *Agents*: `ergostat.inbox`'s,
+`ergostat.goal`'s and `ergostat.agent`'s) and **ergostat ▾**, a menu of its other built-in projections as the model
+compiled them (*Runs*, *Model changes*, *Engine faults*, *Model reloads*, *Alarms*, *Daemons*, *Unexplained events*,
+...: a system's, those it contains), each by its plain title with how many objects it has now
+(`GET /api/projection-counts`, from the item index) and leading to its list page; then the owner's own: the model's
+dashboards with `nav:` (and the hover **+**), the projections the system contains, and the hover **+** for a new one.
+`ergostat.goal`'s list is the system's Goals and an object of it is at its goal's address (`/goals/NAME`), as
+`ergostat.agent`'s at Agents and `/agents/NAME` (`/ergostat.goal`, `/item/ergostat.goal/NAME` lead there); one of
+ergostat's own projections that no scope holds has its pages at `/NAME` and `/NAME/REST`.
+
+`nav: true` (or the link's words, at most 40 characters) puts a dashboard in its system's nav bar, in the owner's
+section. `page: agent`, `page: goal`, `page: item` or `page: projection` draws a dashboard on every agent's, goal's,
+item's or projection's page instead; its panels may write their parameter `$agent`, `$goal`, `$item` or `$projection`
+(`{panel: agent-runs, agent: $agent}`; a goal's and an agent's page bind `$item` too, its object's id, and a diagram's
+`address` may write `$goal` inside it: `/diagram?around=loop/$goal`), taken from the address and checked there rather
+than against the model. `check` refuses a dashboard named
 `api`, `static` or `remote` (**bad-name**); a `page:` not one of those three (naming one of ergostat's own pages says
 to name the dashboard so instead), `nav:` and `page:` together, and a `$WORD` the dashboard does not take
 (**bad-dashboard**); and a second dashboard for one `page:` (**defined-twice**). A projection named `api`, `static` or
@@ -4291,11 +4305,14 @@ emit outbox, the triggers, the schedules, the messages', workspaces' and actions
 after a block's run (its costs, its claims check, its failure triage, its swallowed-error check, its workspace's
 release) is never only logged: it is recorded on change, never every pass: `ergostat.fault.started` (its `part`,
 `what`, `why`, `since`) when it begins, `ergostat.fault.changed` when its why changes, `ergostat.fault.cleared` (with
-`lasted`) when the part next succeeds, each about `ergostat.fault/PART` (`emit`, `joins`, `block/NAME/costs`, ...), its
-history on the Events page (`?item=`). What is open now is in `<state>/faults.json`, read back by an engine that starts
-(a fault open when it stopped clears on its first good pass): `/api/status`'s `faults`, the attention list (a fault,
-in *Model housekeeping*: "emit for projection deploy failing since 10:02: why", linked to its history) and the page's
-header beside the failing sensors (*1 engine fault*).
+`lasted`) when the part next succeeds, each about `ergostat.fault/PART` (`emit`, `joins`, `block/NAME/costs`, ...): one
+object per part of the loop, of the built-in projection **`ergostat.fault`** (*Engine faults*), `open` while it fails
+and `cleared` when it next succeeds, each time it failed in its history. What is open now is also kept in
+`<state>/faults.json`, a cache written beside each of those events (never anything they do not say), so the status
+reads no index for it; an engine that starts reads it back (a fault open when it stopped clears on its first good
+pass): `/api/status`'s `faults`, the attention list (a fault, in *Model housekeeping*: "emit for projection deploy
+failing since 10:02: why", linked to its object) and the page's header beside the failing sensors (*1 engine fault*,
+linked to `ergostat.fault`'s list of those open).
 
 **Every attention row links to where its thing is.** A row about an item links to the item; an alarm to its raising's
 object (`/ergostat.alarm/BLOCK/ID`, section 9.2; one raised before alarms were objects: its block on the diagram); a
@@ -5048,7 +5065,10 @@ ergostat takes the new model **in place, at run boundaries**: it never restarts 
   are not read again until they change. Each refusal is in the record too (`reload.noted`): `model.refused` (its
   `errors`, `where`, `running`: the version still running), when the files are refused or refused with other errors
   than before, and `model.taken` (the `version` now, `refused_since`, the `errors` it had, `refused_for`) when files
-  refused before load again: the history of broken YAML, while `reload.json` is the page's mark of the refusal now. `run --stop` and `run --service --uninstall` work while they do not load
+  refused before load again: the history of broken YAML, while `reload.json` is the page's mark of the refusal now.
+  Both are about the refusal's object, `ergostat.reload/WHEN` (WHEN: when it began, UTC to the millisecond,
+  `20261128T101503.123Z`), of the built-in projection **`ergostat.reload`** (*Model reloads*): `refused` (its errors as
+  they last were, `where`, `banner`, the version still running) until `taken` (`refused_for`), one object per refusal. `run --stop` and `run --service --uninstall` work while they do not load
   (the state folder found without the model).
 - **The command line on the last good model.** Every file the model's loading reads goes through one place
   (`ergostat/spec/files.py`): the main file, its includes and what each glob matched, prompt files, the library's
@@ -5243,6 +5263,22 @@ moved, its outward actions, cost, CPU, memory, what it said), each linking to it
 log while kept, its sessions, its events); the Agents list's "last run" links to the run; a goal stuck on a block whose
 runs produced nothing (section 8) says the last run's `said` and links to that run; `ergostat block NAME --now` prints
 its `said:` and `its run: ergostat.run/NAME/RUN`; and `ergostat item ergostat.run/NAME/RUN` shows it.
+
+**A goal and an agent are objects** (`ergostat.goal`, `ergostat.agent`, built in, in every project;
+`ergostat/spec/modelitems.py`). Each goal of the model is `ergostat.goal/NAME` and each agent `ergostat.agent/NAME`,
+folded, as the runs are, from events the engine writes already, read as the object's own (never an event more):
+
+| Projection | States | From | Fields |
+|---|---|---|---|
+| `ergostat.goal` | `unmeasured` (in the model, no crossing yet), `holding`, `off`, `removed` (finished) | `model.changed` (`controller:NAME` added or removed: read as `ergostat.goal.added`, `.removed`), each crossing (`loop.off`, `loop.holding`) | `of`, `holds` (its setpoint as written), `system`, `controllers`, `valves` (as the model says when read); `value`, `setpoint`, `error`, `off_by` and `breaking` at its last crossing; how long it was off: its history's moves |
+| `ergostat.agent` | `idle`, `running`, `failing` (its last run failed), `retired` (finished, a success: the work designed out, invariant 4) | `model.changed` (`agent:NAME` added or removed: `ergostat.agent.added`, `.retired`; its `rung` from `rungs`), each run's `agent.started`, `agent.ran`, `agent.failed` | `rung` (always), `type`, `schedule`, `serves`, `goals`, `system`, `daemon` (a collector's); its last run's `last_run` (its `ergostat.run` object), `outcome`, `trigger`, `seconds`, `cost_usd`, `error` |
+
+A goal's readings are its crossings (on change only); an agent's are two per run, folded by the index beside the
+run's own reading of the same events (each reading once), and its page folds its newest 200 runs' events (its fields
+are its last run's, never a sum over the record: what its runs cost in the window is the Agents panel's). Where a goal
+off is stuck (section 8) is read with its loop as it is now, on its page (`goal-stuck`), never folded. The Goals and
+Agents pages are these projections' list pages, a goal's and an agent's page their objects' item pages with the
+thing's own panels (section 4f).
 
 ### 9.2 Built-in block types
 

@@ -37,6 +37,11 @@ export type Named =
 
 const TOP = "";
 const SHOWS: Record<string, "goal" | "agent"> = { goals: "goal", agents: "agent" };
+/** The built-in projections whose list is a default dashboard and whose items are the things under it: the
+ *  projection at its system's Goals or Agents, an object at its goal's or agent's own address (routes.py PAGED). */
+export const PAGED: Record<string, ["goals" | "agents", "goal" | "agent"]> = {
+  "ergostat.goal": ["goals", "goal"], "ergostat.agent": ["agents", "agent"],
+};
 
 /** encodeURIComponent: Python's quote(s, safe="!*'()") writes the same. */
 const enc = (s: string) => encodeURIComponent(s);
@@ -199,10 +204,16 @@ export function href(t: RouteTable, thing: Named, scope?: string | null): string
   let name: string | null;
   let id: string | undefined;
   if (thing.kind === "item") {
-    name = thing.projection ?? projectionOf(t, thing.id);
+    name = thing.projection ?? projectionOf(t, thing.id) ?? (Object.keys(PAGED).find((n) => thing.id.startsWith(n + "/")) || null);
     id = thing.id;
   } else name = thing.name;
   if (name === null) return null;
+  const paged = PAGED[name];                       // a goal's or agent's object: its own page, the list its Goals/Agents
+  if (paged && thing.kind === "projection") return href(t, { kind: "dashboard", name: paged[0] }, scope ?? TOP);
+  if (paged && id && id.startsWith(name + "/")) {
+    const own = href(t, { kind: paged[1], name: id.slice(name.length + 1) }, scope);
+    if (own) return own;
+  }
   const got = table(t, thing.kind)[name];
   if (!got) return null;
   let s = scope !== undefined && scope !== null ? top(t, got, scope) : null;

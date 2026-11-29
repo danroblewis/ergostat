@@ -102,7 +102,7 @@ def words_of(p, d: Dashboard, one) -> dict:
         out["projection"] = d.projection
     elif d.page is None and spec is not None and local in spec.items:
         out["projection"] = local
-    for word in {PAGES.get(d.page or ""), "item" if d.role == "show" else None, "projection"} - {None}:
+    for word in {*PAGES.get(d.page or "", ()), "item" if d.role == "show" else None, "projection"} - {None}:
         if word not in out and one(word):
             out[word] = one(word)
     return out

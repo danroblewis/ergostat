@@ -19,12 +19,13 @@ DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "sy
 RESERVED = ("api", "static")
 # ergostat's own pages: each system's default dashboards (spec/routes.py DEFAULTS: at /SYSTEM/NAME, and at /NAME for
 # the top level), replaced there by the model's dashboard of that name, and an agent's and an item's page
-BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "item")
+BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
 # dashboard named as a projection is that projection's page and binds ``$projection`` too. Every dashboard binds
 # ``$system``: the system whose address it is drawn at ("" the top level: everything)
-PAGES = {"agent": "agent", "item": "item", "projection": "projection"}
+PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",), "projection": ("projection",)}   # (a goal's and an
+#                                                      agent's page are its object's item page: $item, ergostat.goal/NAME)
 # a projection's own dashboards (``projections: P: dashboards:``), each drawn where the projection is: ``list`` at /P,
 # ``show`` for each of its items at /P/REST → the address's words its panels may write ``$WORD`` for
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
@@ -54,13 +55,14 @@ KINDS.update({
     "ladder": {"system"},                                 # GET /api/agents: how many on each rung, and the exceptions
     "agents": {"system"},                                 # GET /api/agents: every agent by rung (a system's), their cost
     "daemons": set(),                                     # GET /api/daemons
+    "agent-summary": {"agent"},                           # GET /api/agents/AGENT: its kind by rung, where it serves
     "agent-what": {"agent"},                              # GET /api/agents/AGENT (and its files): what it is, by rung
     "agent-definition": {"agent"},                        # GET /api/agents/AGENT: its block as written
     "agent-place": {"agent"},                             # GET /api/agents/AGENT: its place in the model
     "agent-runs": {"agent"},                              # GET /api/agents/AGENT: its runs' tally, cost, recent runs
     "agent-log": {"agent"},                               # GET /api/agents/AGENT: the end of its log
 })
-NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-what", "agent-definition", "agent-place", "agent-runs",
+NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-what", "agent-definition", "agent-place", "agent-runs",
                                                      "agent-log")}      # KIND → the parameter it cannot do without
 
 # ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
@@ -212,9 +214,10 @@ KINDS.update({
     "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
     "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
+    "goal-stuck": {"goal"},                               # GET /api/loops/GOAL: where its loop stops, while it is off
 })
 NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
-                                   "goal-control": "goal"}
+                                   "goal-control": "goal", "goal-stuck": "goal"}
 CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a parameter → the words it may be
                      "views": ("dynamics", "blocks", "process"),
                      "show": ("waiting", "off", "housekeeping", "suggestions")}
@@ -291,14 +294,14 @@ def check(c, spec, exists) -> None:
                   f"/{page}", m.at("page"), "bad-dashboard")
             page = None
         elif page is not None and (not isinstance(page, str) or page not in PAGES):
-            c.err(f"{what}.page: one of {', '.join(PAGES)} (every agent's, item's or projection's page)", m.at("page"),
+            c.err(f"{what}.page: one of {', '.join(PAGES)} (every agent's, goal's, item's or projection's page)", m.at("page"),
                   "bad-dashboard")
             page = None
         elif page is not None and nav is not None:
             c.err(f"{what}.nav: a dashboard in place of a page is reached by that page's own link", m.at("nav"),
                   "bad-dashboard")
             nav = None
-        binds = (PAGES[page],) if page in PAGES else ()  # its panels read as that page's, though the page is taken
+        binds = PAGES[page] if page in PAGES else ()  # its panels read as that page's, though the page is taken
         if not binds and name.rsplit(".", 1)[-1] in spec.items:   # named as a projection: its page, its $projection it
             binds = ("projection",)
         binds = (*binds, "system")                        # every dashboard: the system it is drawn in

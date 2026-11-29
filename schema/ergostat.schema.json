@@ -712,6 +712,7 @@
             "ladder",
             "agents",
             "daemons",
+            "agent-summary",
             "agent-what",
             "agent-definition",
             "agent-place",
@@ -751,7 +752,8 @@
             "quiet-systems",
             "goal-runbook",
             "goal-parts",
-            "goal-control"
+            "goal-control",
+            "goal-stuck"
           ]
         },
         "title": {"type": "string"},
@@ -957,6 +959,13 @@
         {
           "if": {"properties": {"panel": {"const": "daemons"}}},
           "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "agent-summary"}}},
+          "then": {
+            "required": ["agent"],
+            "propertyNames": {"enum": ["panel", "agent", "fit", "note", "quiet", "size", "title"]}
+          }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-what"}}},
@@ -1198,6 +1207,10 @@
         },
         {
           "if": {"properties": {"panel": {"const": "goal-control"}}},
+          "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "goal-stuck"}}},
           "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
         }
       ]

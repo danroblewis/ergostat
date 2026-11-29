@@ -3,7 +3,9 @@
    Addresses), read over GET /api/route-table; until that table is here, an item's link is /item/ID or /PROJECTION/REST,
    which the page leads to the same place (Resolve.tsx). */
 
-export type ProjectionRoute = { name: string; id: string; declared?: boolean; group?: string | null; system?: string };
+export type ProjectionRoute = { name: string; id: string; declared?: boolean; group?: string | null; system?: string;
+  /** a built-in's plain title (spec/item_systems.py TITLES) */
+  title?: string };
 
 let projections: ProjectionRoute[] = [];
 const globs = new Map<string, RegExp>();

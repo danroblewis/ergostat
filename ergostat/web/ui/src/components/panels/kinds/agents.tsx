@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../../lib/api";
 import { AgentsTable, CostNote, DaemonsNote, DaemonsTable, LadderLine } from "../../agents/AgentsLists";
-import { Definition, LogTail, logFile, Place, RUNG_SECTION, Runs, rungOf, WhatItIs } from "../../agents/AgentSections";
+import { Definition, LogTail, logFile, noSpec, Place, RUNG_SECTION, Runs, rungOf, Serves, WhatItIs } from "../../agents/AgentSections";
+import { engagedText } from "../../agents/agentParts";
+import { Meta } from "../../controls";
 import { PanelFrame } from "../../charts/PanelView";
 import { ancillaryMark, scopedBy, type Scoped } from "../../../lib/scoped";
 import { scopeHref } from "../../../lib/hrefs";
 import { useDashboards } from "../../../state/dashboards";
-import { AppLink, Async, ErrorNote, Loading } from "../../ui";
+import { AppLink, Async, ErrorNote, Loading, Rung } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 import { asQueryPanel } from "./core";
@@ -75,10 +77,32 @@ function PlacePart({ a, name, every, refreshKey }: Part) {
   return <Place a={a} name={name} loops={loops.data} />;
 }
 
+/** An agent's head: its kind, always by its rung (a retired one's said as a success), its machine, system, what it
+ *  serves, how it is set going, its mode, where it is defined; then what it is for. */
+function SummaryPart({ a, every, refreshKey }: Part) {
+  const loops = usePanelApi<any>("loops", {}, every, refreshKey);
+  const sp = a.spec, r = a.rung ?? a.agent?.rung, pl = a.place || {};
+  return (
+    <>
+      <Meta rows={[
+        ["Kind", <span title={sp?.rung_why || ""}><Rung rung={r} retired={r == null || r > 5} /></span>],
+        ["Machine", sp?.machine ? `${sp.machine.name}${sp.machine.model ? `, ${sp.machine.model}` : ""}` : null],
+        ["System", pl.system],
+        ["Serves", loops.data ? <Serves a={a} loops={loops.data} /> : null],
+        ["Engaged", engagedText(a)],
+        ["Mode", pl.mode],
+        ["Defined at", sp?.where ? `${sp.where.file}:${sp.where.line}` : sp?.implied ? "not written" : null],
+      ]} />
+      {a.agent?.description && <p className="muted">{noSpec(a.agent.description)}</p>}
+    </>
+  );
+}
+
 export const AGENTS: Record<string, PanelKind> = {
   ladder: { label: "The ladder: agents on each rung", Body: LadderBody },
   agents: { label: "Agents, by rung, with what their runs cost", Body: AgentsBody },
   daemons: { label: "Daemons", Body: DaemonsBody },
+  "agent-summary": agentKind("An agent: its kind, by its rung, and where it serves", () => "The agent", SummaryPart),
   "agent-what": agentKind("What an agent is", (a) => RUNG_SECTION[rungOf(a) ?? 5] || "Its law", WhatPart),
   "agent-definition": agentKind("An agent's definition", () => "Its definition", ({ a }) => <Definition a={a} />),
   "agent-place": agentKind("An agent's place", () => "Its place", PlacePart),

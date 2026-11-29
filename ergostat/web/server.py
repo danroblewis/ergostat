@@ -812,11 +812,17 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     if head == "routes":                           # what the page's addresses name (SPEC §4f): the model's dashboards,
         from . import dashboard_api                # its projections with the globs their ids match, in order (the first
         from ..spec.dashboards import BUILTIN       # that matches an id is its projection), and ergostat's own pages
+        from ..spec.item_systems import TITLES      # (a built-in's plain title: the nav bar's ergostat menu)
         spec = getattr(m, "spec", None)
         return {"dashboards": dashboard_api.listing(p), "reserved": list(RESERVED), "builtin": list(BUILTIN),
                 "projections": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
-                                 "group": k.group, "system": k.system or ""}
+                                 "group": k.group, "system": k.system or "",
+                                 **({"title": TITLES[k.name]} if k.name in TITLES else {})}
                           for k in (spec.items.values() if spec else [])]}      # declared: the model's, not ergostat's own
+    if head == "projection-counts":                # the nav bar's: how many objects each of ergostat's own projections
+        from ..spec import items as its            # has now, from the item index (never the record, never a snapshot)
+        spec = getattr(m, "spec", None)
+        return {n: its.in_states(p.events, spec, n)[0] for n in (spec.items if spec else {}) if n.startswith("ergostat.")}
     if head == "route-table":                      # the page's addresses per system (SPEC §4f, Addresses): read by
         from ..spec.routes import kept_table               # web/ui/src/lib/systemRoutes.ts, by the same rules as Python's
         return kept_table(getattr(m, "spec", None))

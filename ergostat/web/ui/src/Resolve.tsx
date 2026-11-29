@@ -1,9 +1,10 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AppLink, ErrorNote, Loading, Page } from "./components";
-import { agentHref, dashboardHref, diagramHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
-import { idOf, projectionsOfId } from "./lib/routes";
-import { resolve, type RouteTable } from "./lib/systemRoutes";
+import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
+import { AGENT, GOAL } from "./lib/pages";
+import { idOf, isProjection, projectionsOfId } from "./lib/routes";
+import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
 import { keptDrop, keptGet, keptSet, newProjectionKey } from "./lib/kept";
 import { ownOf, useDashboards, type DashboardListed } from "./state/dashboards";
 
@@ -116,6 +117,7 @@ export default function Resolve() {
     }
     case "projection": {
       const name = at.name;
+      if (PAGED[name]) return go(scopeHref(system, PAGED[name][0]));   // ergostat.goal's list: Goals; ergostat.agent's: Agents
       const mine = !builtin && ownOf(list, name, "list");
       if (mine) return declared(mine.name, { projection: name });
       const t = !builtin && template("projection");
@@ -123,16 +125,23 @@ export default function Resolve() {
     }
     case "item": {
       const name = at.name, id = at.id!;
+      if (PAGED[name] && id.startsWith(name + "/")) {               // a goal's or agent's object: its own page
+        const rest = id.slice(name.length + 1);
+        const to = PAGED[name][1] === "goal" ? goalHref(rest, system) : agentHref(rest, system);
+        if (to !== pathname) return go(to);
+      }
       const mine = !builtin && ownOf(list, name, "show");
       if (mine) return declared(mine.name, { item: id, projection: name });
       const t = !builtin && template("item");
       return t ? declared(t.name, { item: id, projection: name }) : <Item key={`${name}:${id}`} id={id} projection={name} />;
     }
-    case "goal":
-      return <Goal key={at.name} name={at.name} />;
+    case "goal": {
+      const t = !builtin && template("goal");
+      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }) : <Goal key={at.name} name={at.name} />;
+    }
     case "agent": {
       const t = !builtin && template("agent");
-      return t ? declared(t.name, { agent: at.name }) : <Agent key={at.name} name={at.name} />;
+      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }) : <Agent key={at.name} name={at.name} />;
     }
   }
   return <NothingHere pathname={pathname} />;
@@ -169,6 +178,10 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
   if (head in t.projections) {                     // a projection's old top-level address: the scope that holds it
     const to = rest.length ? itemHref(idOf(head, rest.join("/")), undefined, head) : projectionHref(head);
     if (to !== pathname) return go(to);
+  }
+  if (isProjection(head)) {                        // one of ergostat's own that no scope holds: its pages here
+    return rest.length ? <Item key={pathname} id={idOf(head, rest.join("/"))} projection={head} />
+      : <Projection key={head} projection={head} />;
   }
   return null;
 }

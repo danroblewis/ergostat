@@ -90,6 +90,7 @@
 #nav:hover .nav-new, #nav .nav-new:focus-visible { opacity: 1; }
 @media (pointer: coarse) { #nav .nav-new { opacity: 1; } }
 #nav .nav-ask { display: inline-flex; gap: var(--sp-1); align-items: center; }
+#nav .nav-section { display: contents; }          /* its three sections, between their bars (Shell.tsx) */
 #nav .nav-ask input { width: 14em; font: inherit; }
 /* a projection's definition, edited on its list page: the YAML beside the try's report (pages/items/DefinitionEditor.tsx) */
 .proj-def-edit { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); margin: 0 0 var(--sp-3);

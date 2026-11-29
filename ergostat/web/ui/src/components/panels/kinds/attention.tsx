@@ -9,7 +9,7 @@ import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
 import { Attention, ControlLoops, FeedbackLoops, feedbackCount, Legend, LEGEND_TYPE, QuietSystems, type AttentionPart } from "../../Attention";
 import { useDetail } from "../../Detail";
-import { GoalDetail } from "../../GoalDetail";
+import { GoalDetail, GoalStuck } from "../../GoalDetail";
 import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
 import { Async } from "../../ui";
 import { scopedBy } from "../../../lib/scoped";
@@ -138,6 +138,22 @@ function GoalRunbookBody({ def, every, refreshKey }: PanelBodyProps) {
   return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalRunbook name={def.goal} lp={d} />}</Async></div>;
 }
 
+/** Where a goal's loop stops, while it is off (stuck.py: kept current, read with its loop); `quiet`: not drawn while
+ *  the goal is not off. */
+function GoalStuckFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
+  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
+  const says = lp.data?.stuck?.says;
+  if (def.quiet && !says) return null;
+  return (
+    <PanelFrame panel={asQueryPanel({ ...def, title: def.title || "Where its loop stops" })} tools={tools} className="panel-kind-goal-stuck">
+      <div className="panel-table">
+        <Async state={lp} what="Goal">{(d) => (d.stuck?.says ? <GoalStuck stuck={d.stuck} />
+          : <p className="muted">{d.status === "off" ? "Nothing known holds it." : "It is not off: its loop is not stuck."}</p>)}</Async>
+      </div>
+    </PanelFrame>
+  );
+}
+
 function GoalPartsBody({ def, every, refreshKey }: PanelBodyProps) {
   const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
   return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalParts name={def.goal} lp={d} />}</Async></div>;
@@ -159,4 +175,5 @@ export const ATTENTION: Record<string, PanelKind> = {
   "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
   "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },
   "goal-control": { label: "A goal's control loop", needs: "goal", Body: GoalControlBody },
+  "goal-stuck": { label: "Where a goal's loop stops, while it is off", needs: "goal", Frame: GoalStuckFrame },
 };

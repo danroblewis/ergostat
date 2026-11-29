@@ -1,12 +1,14 @@
-import { Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
+import type { PanelDef } from "../../components/panels/types";
 import { useApi } from "../../hooks/useApi";
-import { pageDashboard } from "../../lib/pages";
+import { AGENT, pageDashboard } from "../../lib/pages";
 
-/* Agents (pages.js pageAgents): a built-in dashboard of the agents group's panels: the ladder, one list by rung from
-   the most general agent to none with what each costs in the window, and the daemons (when there are any). Each
-   system has one (/agents, /SYSTEM/agents): the agents it contains. Edited in place, it is saved as the dashboard
-   named agents of that system, drawn here in place of this page. */
+/* Agents (/agents, /SYSTEM/agents), a dashboard made in advance (lib/pages.ts): the list page of the built-in projection
+   ergostat.agent (each agent of the model an object, always with its rung, folded from its runs: its summary, the
+   page's heading; its graph of states; what its objects hold; its objects), with the agents' own panels: the ladder,
+   every agent by rung from the most general to none with what each costs in the window, and the daemons (when there
+   are any). An agent's own page is its object's (pages/agents/AgentPage.tsx). Edited in place, it is saved as the
+   dashboard named agents of that system, drawn here in place of this page. */
 
 const BASE = pageDashboard("agents");
 
@@ -16,10 +18,11 @@ export default function AgentsPage({ system = "" }: { system?: string }) {
   const daemons = useApi<Record<string, any>>("daemons", {}, { every: EVERY });
   const some = Object.keys(daemons.data || {}).length > 0;
   const ed = useEditing({ base: BASE, target: { name: "agents", system }, bind: { system } });
+  const heading = (d: PanelDef): PanelDef => (d.panel === "projection-summary" && d.projection === AGENT ? { ...d, heading: 1 } : d);
   return (
-    <Page title="Agents">
-      <div className="page-edit">{ed.bar}</div>
-      <EditableDashboard ed={ed} every={EVERY} only={(d) => d.panel !== "daemons" || some} />
-    </Page>
+    <div className="page agents-page">
+      {ed.bar && <div className="page-edit">{ed.bar}</div>}
+      <EditableDashboard ed={ed} every={EVERY} decorate={heading} only={(d) => d.panel !== "daemons" || some} />
+    </div>
   );
 }

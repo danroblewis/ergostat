@@ -18,20 +18,42 @@ export const OVERVIEW_PANELS: PanelDef[] = [
   { panel: "projections", id: "projections", title: "Its projections", system: "$system" },
 ].map(full);
 
-/** A system's Goals: at the top, the goals off (each saying where its loop is stuck), the model's housekeeping and the
- *  suggestions (one attention panel, its own headings: housekeeping and suggestions folded); then the quiet systems
- *  and every goal. */
-export const GOALS_PANELS: PanelDef[] = [
-  { panel: "attention", id: "attention", show: ["off", "housekeeping", "suggestions"], system: "$system" },
-  { panel: "quiet-systems", id: "quiet", title: "Quiet systems", quiet: true },
-  { panel: "goals", id: "goals", title: "Every goal", columns: "all", system: "$system" },
-].map(full);
+/** A built-in projection's list page's panels, for `projection`: what it is (the page's heading), `own` (its own
+ *  panels at the top), its graph of states, `after` (its own panels after it), what its objects hold, its events,
+ *  stays, states over time and arrivals, then its objects (`items`, the list's title). */
+const listOf = (projection: string, items: string, own: PanelDef[] = [], after: PanelDef[] = []): PanelDef[] => [
+  full({ panel: "projection-summary", id: "summary", projection }),
+  ...own,
+  full({ panel: "projection-states", id: "states", projection }),
+  ...after,
+  full({ panel: "projection-fields", id: "fields", projection }),
+  ...["projection-events", "projection-stays", "projection-states-over-time", "projection-arrivals"]
+    .map((panel): PanelDef => ({ panel, id: panel.replace("projection-", ""), size: "m", fit: true, projection })),
+  full({ panel: "item-list", id: "items", title: items, projection }),
+];
 
-export const AGENTS_PANELS: PanelDef[] = [
-  { panel: "ladder", id: "ladder", title: "The ladder", system: "$system" },
-  { panel: "agents", id: "agents", title: "Agents, by rung", system: "$system" },
-  { panel: "daemons", id: "daemons", title: "Daemons" },
-].map(full);
+/** A system's Goals: the list page of the built-in projection ergostat.goal (each goal an object: unmeasured, holding,
+ *  off, removed), with the goals' own panels: at the top, the goals off (each saying where its loop is stuck), the
+ *  model's housekeeping and the suggestions; after its states, the quiet systems and every goal as the loops read
+ *  now. */
+export const GOAL = "ergostat.goal";
+export const GOALS_PANELS: PanelDef[] = listOf(GOAL, "Each goal's object", [
+  full({ panel: "attention", id: "attention", show: ["off", "housekeeping", "suggestions"], system: "$system" }),
+], [
+  full({ panel: "quiet-systems", id: "quiet", title: "Quiet systems", quiet: true }),
+  full({ panel: "goals", id: "goals", title: "Every goal", columns: "all", system: "$system" }),
+]);
+
+/** A system's Agents: the list page of the built-in projection ergostat.agent (each agent an object, always with its
+ *  rung: idle, running, failing, retired), with the agents' own panels: the ladder, every agent by rung with what its
+ *  runs cost in the window, and the daemons (drawn when there are any). */
+export const AGENT = "ergostat.agent";
+export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [
+  full({ panel: "ladder", id: "ladder", title: "The ladder", system: "$system" }),
+], [
+  full({ panel: "agents", id: "agents", title: "Agents, by rung", system: "$system" }),
+  full({ panel: "daemons", id: "daemons", title: "Daemons" }),
+]);
 
 /** A system's Inbox: the built-in projection ergostat.inbox's list page (what it is, its graph of states, its items):
  *  each decision waiting on a person (what `ergostat inbox` lists) a card answered in place, then everything it asked
@@ -60,14 +82,36 @@ export const DIAGRAMS_PANELS: PanelDef[] = [
   beside({ panel: "diagram-projections", id: "projections", title: "Projections", views: ["process"] }),
 ];
 
-/** An agent's page, by the anchor each panel is drawn under. */
+/** An agent's page: its object's item page (ergostat.agent/NAME: its state, its states over time, its fields, its
+ *  history) with the agent's own panels, each for the agent the address names: its head (its kind, by its rung, and
+ *  where it serves), what it is, its definition as written, its place in the model, what it did (its runs), the end
+ *  of its log. */
 export const AGENT_PANELS: PanelDef[] = [
-  { panel: "agent-what", id: "what-it-is" },
-  { panel: "agent-definition", id: "its-definition" },
-  { panel: "agent-place", id: "its-place" },
-  { panel: "agent-runs", id: "what-it-did" },
-  { panel: "agent-log", id: "its-log" },
-].map((d) => full({ ...d, agent: "$agent" }));
+  full({ panel: "agent-summary", id: "agent", agent: "$agent" }),
+  full({ panel: "item-summary", id: "summary", item: "$item" }),
+  full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
+  ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"], ["agent-place", "its-place"],
+    ["agent-runs", "what-it-did"], ["agent-log", "its-log"]].map(([panel, id]) => full({ panel, id, agent: "$agent" })),
+  full({ panel: "item-fields", id: "fields", item: "$item" }),
+  full({ panel: "item-history", id: "history", item: "$item" }),
+];
+
+/** A goal's page: its object's item page (ergostat.goal/NAME: its state, its time off and holding over time, its
+ *  fields, each crossing in its history) with the goal's own panels: where its loop stops while it is off, its
+ *  runbook, its loop alone on the diagram, its parts along the loop, its control loop, its crossings and decisions. */
+export const GOAL_PANELS: PanelDef[] = [
+  full({ panel: "item-summary", id: "summary", item: "$item" }),
+  full({ panel: "goal-stuck", id: "stuck", goal: "$goal", quiet: true }),
+  full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
+  full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
+  { panel: "diagram", id: "loop", title: "Its loop alone", address: "/diagram?around=loop/$goal", size: "l" },
+  full({ panel: "goal-parts", id: "parts", goal: "$goal" }),
+  full({ panel: "goal-control", id: "control", goal: "$goal" }),
+  full({ panel: "goal-crossings", id: "crossings", goal: "$goal" }),
+  full({ panel: "goal-decisions", id: "decisions", goal: "$goal" }),
+  full({ panel: "item-fields", id: "fields", item: "$item" }),
+  full({ panel: "item-history", id: "history", item: "$item" }),
+];
 
 /** An item's page: a part with nothing to say (quiet) is not drawn. */
 export const ITEM_PANELS: PanelDef[] = [
@@ -99,10 +143,11 @@ export const PROJECTION_PANELS: PanelDef[] = [
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
 ];
 
-export type PageName = "overview" | "diagrams" | "goals" | "agents" | "events" | "inbox" | "agent" | "item" | "projection";
+export type PageName = "overview" | "diagrams" | "goals" | "agents" | "events" | "inbox" | "agent" | "goal" | "item"
+  | "projection";
 
 /** ergostat's own pages made of panels, and the address's word one of one thing takes (`page:` names those). */
-export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?: "agent" | "item" | "projection" }> = {
+export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?: "agent" | "goal" | "item" | "projection" }> = {
   overview: { title: "Overview", panels: OVERVIEW_PANELS },
   diagrams: { title: "Diagrams", panels: DIAGRAMS_PANELS },
   goals: { title: "Goals", panels: GOALS_PANELS },
@@ -110,6 +155,7 @@ export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?
   events: { title: "Events", panels: EVENTS_PANELS },
   inbox: { title: "Inbox", panels: INBOX_PANELS },
   agent: { title: "An agent", panels: AGENT_PANELS, binds: "agent" },
+  goal: { title: "A goal", panels: GOAL_PANELS, binds: "goal" },
   item: { title: "An item", panels: ITEM_PANELS, binds: "item" },
   projection: { title: "A projection", panels: PROJECTION_PANELS, binds: "projection" },
 };
@@ -121,9 +167,11 @@ export function pageDashboard(page: PageName, bind: Record<string, string> = {})
   return { title: p.title, panels: p.panels.map((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, fill(v)])) as PanelDef) };
 }
 
-/** The default dashboards every system has, in the nav bar's order, with their links' words (spec/routes.py
- *  DEFAULTS). */
-export const DEFAULTS: [string, string][] = [
-  ["overview", "Overview"], ["diagrams", "Diagrams"], ["goals", "Goals"], ["agents", "Agents"], ["events", "Events"],
-  ["inbox", "Inbox"],
-];
+/** The default dashboards every system has, with their links' words (spec/routes.py DEFAULTS), by the nav bar's
+ *  section: ergostat's own irreducible pages (the drawing and the record), then the list pages of its own projections
+ *  the owner works in (the Inbox, Goals and Agents: ergostat.inbox's, ergostat.goal's and ergostat.agent's). */
+export const NAV_FIXED: [string, string][] = [["overview", "Overview"], ["diagrams", "Diagrams"], ["events", "Events"]];
+export const NAV_OWN: [string, string][] = [["inbox", "Inbox"], ["goals", "Goals"], ["agents", "Agents"]];
+export const DEFAULTS: [string, string][] = [...NAV_FIXED, ...NAV_OWN];
+/** The built-in projections that are pages of the nav bar's own section (never again in its ergostat menu). */
+export const PAGED_PROJECTIONS = ["ergostat.inbox", GOAL, AGENT];
