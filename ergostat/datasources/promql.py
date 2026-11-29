@@ -22,6 +22,7 @@ TYPE = "promql"
 LANGUAGE = "PromQL"
 _PATH = "/api/v1/query_range"
 _LABELS = "/api/v1/label/{}/values"     # a dashboard variable's label_values
+NAMES_SPAN = 7 * 86400.0                  # how far back the editor's names, labels and values are looked for
 _MOST_BYTES = 8 * 1024 * 1024     # of one answer
 _MOST_NAME_BYTES = 256 * 1024     # of one metadata answer: past it, only the names read before it are kept
 _LINE_COL = re.compile(r"\b(\d+):(\d+): parse error")
@@ -244,7 +245,11 @@ def suggest(src, what: str, prefix: str, metric: str, label: str, seconds: float
         path, sel = "/api/v1/labels", metric
     else:
         path, sel = f"/api/v1/label/{label}/values", metric + (f"{{{label}=~{_starting(prefix)}}}" if prefix else "")
-    params = [("limit", str(most + 1))] + ([("match[]", sel)] if sel else [])
+    # the last week's names, not only today's: with no start VictoriaMetrics lists only the current (UTC) day's, so
+    # just after midnight a metric last written yesterday was missing from the editor's completion
+    now = time.time()
+    params = [("limit", str(most + 1)), ("start", f"{now - NAMES_SPAN:.0f}"), ("end", f"{now:.0f}")] + \
+             ([("match[]", sel)] if sel else [])
     status, body = _ask(src, path, params, seconds, _MOST_NAME_BYTES)
     if status != 200:
         raise SourceError("unreachable", f"source {src.name!r} answered {status}")
