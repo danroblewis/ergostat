@@ -155,7 +155,7 @@ def test_a_result_the_session_never_got_goes_to_the_blocks_next_run(tmp_path, mo
     f = tmp_path / "given.txt"
     monkeypatch.setattr(eng, "AI_COMMAND", f"{PY} -c \"import sys; open({str(f)!r}, 'w').write(sys.stdin.read())\"")
     Engine(p, say=lambda s: None).run_block(spec.blocks["dev"], "schedule")
-    given = json.loads(f.read_text().split("\n---\n", 1)[1].split("\n", 1)[1].split("\n", 12)[-1])
+    given = json.loads(f.read_text().split(eng.AI_FOOTER, 1)[1])         # (the input, after the footer)
     assert given["actions"][0]["id"] == a["id"] and given["actions"][0]["output"] == "done"
     d = record.get(p, a["id"])["deliveries"]
     assert d[0]["how"] == "context" and d[0]["block"] == "dev"

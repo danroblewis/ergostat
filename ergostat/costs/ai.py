@@ -22,6 +22,7 @@ import shlex
 from . import prices
 
 TOKENS = ("input", "output", "cache_read", "cache_write")
+DENIED_KEPT = 20                       # the refused tools' names kept on a run's end
 ALL = (*TOKENS, "cache_write_1h")      # (of the cache writes, those kept an hour: priced higher)
 
 
@@ -91,15 +92,36 @@ class Usage:
         self.model = model                    # the model the block asked for: for tokens that name none
         self.parts: list[dict] = []
         self.items: list[str] = []            # the session items its sessions said they were (``session/ROLE-RUN``)
+        self.denials = 0                      # the tool calls its sessions were refused (``permission_denials``)
+        self.denied: list[str] = []           # which tools, each once (at most DENIED_KEPT)
+        self.limit: str | None = None         # what a session said that is the provider's usage limit (aihold.py)
+
+    def refused(self, n: int, tools) -> None:
+        self.denials += n
+        for t in tools:
+            if isinstance(t, str) and t and t not in self.denied and len(self.denied) < DENIED_KEPT:
+                self.denied.append(t)
+
+    def limited(self, said) -> None:
+        from .. import aihold
+        if self.limit is None and aihold.limited(said):
+            self.limit = str(said)[:500]
 
     def add_result(self, d: dict, model: str | None = None) -> None:
         self.parts.append(part_of_result(d, model or self.model))
+        den = d.get("permission_denials")
+        if isinstance(den, list) and den:
+            self.refused(len(den), [x.get("tool_name") for x in den if isinstance(x, dict)])
+        self.limited(d.get("result"))
 
     def add_session(self, data: dict) -> None:
         """A ``session.ran`` / ``session.failed`` line's data: its ``ai`` record, or (an older helper) its cost alone."""
         if not isinstance(data, dict):
             return
         a = data.get("ai")
+        if isinstance(a, dict) and isinstance(a.get("denials"), int) and a["denials"] > 0:
+            self.refused(a["denials"], a.get("denied") or [])
+        self.limited(a["usage_limit"] if isinstance(a, dict) and a.get("usage_limit") else data.get("said"))
         if isinstance(a, dict):
             toks = {k: int((a.get("tokens") or {}).get(k) or 0) for k in ALL}
             models = a.get("models") if isinstance(a.get("models"), dict) else {}
@@ -140,6 +162,8 @@ class Usage:
                 **({"models": models} if models else {}), "sessions": len(self.parts),
                 "turns": sum(int(p.get("turns") or 0) for p in self.parts),
                 **({"items": list(self.items)} if self.items else {}),
+                **({"denials": self.denials, "denied": list(self.denied)} if self.denials else {}),
+                **({"usage_limit": self.limit} if self.limit else {}),
                 **({"unpriced": True} if "unpriced" in {p["how"] for p in self.parts} and how != "unpriced" else {})}
 
 

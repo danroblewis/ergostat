@@ -101,6 +101,15 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
 BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale"}
+def spend_fails_closed(part) -> str | None:
+    """A goal on what the AI spends (a part read from a built-in ``ergostat.cost.*`` measure) with no ``on-stale:``
+    counts a spend not read as over: ``off``, so the gates on it close (fail closed, as the factory's budget goal)."""
+    sensors = getattr(part, "sensors", None) or {}
+    return "off" if any(str(getattr(s, "builtin", None) or "").startswith("ergostat.cost.") for s in sensors.values()) \
+        else None
+
+
+AI_TIMEOUT = 3600.0    # an ai block's timeout when none is written: a real session outlasts the others' 300 s
 MACHINE_COMMON = {"agent", "max", "min", "timeout", "every", "cron", "mode", "takes", "pool", "lease", "on", "runs-on"}
 LAW_KEYS = {"gain", "integral-time", "deadband", "resolution", "limits"}   # a machine block's law, when it says it (its params)
 TYPE_KEYS = {
@@ -1678,7 +1687,8 @@ class Compiler:
             if of and hold:
                 spec.goals[name] = Goal(name, of, hold, tol, bool(m.get("critical")), self.text(m, "owner"),
                                         self.system("goals", name, m), self.text(m, "description"), m.where, process, per,
-                                        on_stale=self.on_stale(m, what), timed=bool(timed) or unit in HOUR_WORDS)
+                                        on_stale=self.on_stale(m, what) or spend_fails_closed(part),
+                                        timed=bool(timed) or unit in HOUR_WORDS)
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")
@@ -2212,7 +2222,7 @@ class Compiler:
                      **lease_keys,
                      system=self.system("blocks", name, m), description=self.text(m, "description"),
                      every=self.duration(m, "every", what), cron=self.cron(m, "cron", what),
-                     timeout=self.duration(m, "timeout", what, 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
+                     timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
                      on_stale=self.on_stale(m, what), law=known)
 

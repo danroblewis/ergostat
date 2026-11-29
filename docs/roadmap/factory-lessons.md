@@ -2,6 +2,12 @@
 
 Status: research note, 2026-11-29. No code is changed by it.
 
+Applied since, at the owner's ask (2026-11-29): lessons 4 (an hour's timeout), 6 (the usage limit a hold), 8 and 9
+(refused tool calls counted, and the session told what to do), 12 (kept session copies pruned; 11 was done by
+8f11521ca), 16 and 17 (`ai-unbounded`, and a spend goal fails closed); §3.14 (the page rule in the factory's
+knowledge), §3.17 (the guide's line on the modeller and `budget:`) and §3.19 (the `per:` what-if crash).
+AGENT-GUIDE §3b, *What every `ai` block gets without asking*, says them.
+
 The owner asked: "I wonder if there were other learnings we still haven't applied from our ergostat-on-ergostat
 experiment." This note answers that question. It is built from everything the factory wrote down:
 

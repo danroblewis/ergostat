@@ -96,6 +96,9 @@ def status(args) -> int:
                   "errors": lines}
     if edited:
         att.insert(0, {"level": "bad", "what": "the model", "says": edited["banner"]})
+    from .. import aihold
+    if not getattr(args, "at", None) and (h := aihold.held(p.dir)):   # a hold, not a fault: the AI waits for its reset
+        att.insert(0, {"level": "warn", "what": "the AI", "says": aihold.words(h)})
     spec = getattr(m, "spec", None)
     if spec is not None and not getattr(args, "at", None):   # the YAML model's findings: from the record, and missing loops
         from ..spec import watch

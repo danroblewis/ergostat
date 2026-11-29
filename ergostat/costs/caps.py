@@ -78,7 +78,7 @@ def held(p, scope: str, reserve: float, daily: float, by: str, lock: Path, cappe
     """One call within a scope's cap: under ``lock``, the day's spend read, the call refused (``budget.refused``, then
     ``capped(why)`` raised) if it plus ``reserve`` would pass ``daily``, else reserved, made (the body; it appends the
     call's cost dict, ``{"usd", "estimated"?}``, to the list it is given) and settled, and only then the lock let go. A
-    body that raises leaves its whole reservation charged. ``said(spent, daily, reserve)``: the refusal's words;
+    body that raises leaves its whole reservation charged, but for the AI hold's (``held``: settled at its ``usd``). ``said(spent, daily, reserve)``: the refusal's words;
     ``legacy``: ``(path, rows)`` of a ledger kept before (``_imported``). ``capped(why, unreadable=True)`` when the
     record (or that ledger) cannot be read."""
     if not amount(reserve) or reserve <= 0:
@@ -108,7 +108,14 @@ def held(p, scope: str, reserve: float, daily: float, by: str, lock: Path, cappe
             raise capped(f"the {scope} spend cannot be recorded ({type(e).__name__}: {e}): no AI call",
                          True) from None
         box: list[dict] = []
-        yield box
+        try:
+            yield box
+        except Exception as e:                            # the AI hold (aihold.py): settled at what the call cost
+            if not getattr(e, "held", False):
+                raise
+            p.events.add(SPENT, item=by, source=SOURCE, data={"scope": scope, "id": i, "by": by,
+                                                              "usd": float(getattr(e, "usd", 0.0) or 0.0)})
+            raise
         got = box[0] if box else {"usd": reserve, "estimated": True}
         usd = got.get("usd")
         p.events.add(SPENT, item=by, source=SOURCE, data={

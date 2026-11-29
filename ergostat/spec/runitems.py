@@ -69,8 +69,12 @@ def moved_text(d: dict) -> str:
 
 
 def outcome_of(e: dict) -> str:
-    """How a run ended, in a word: ran, failed, timed-out, or stopped (by the owner, or with ergostat: not a failure)."""
-    note = str((e.get("data") or {}).get("note") or "")
+    """How a run ended, in a word: ran, failed, timed-out, stopped (by the owner, or with ergostat: not a failure), or
+    held (it met the provider's usage limit: neither done nor failed, aihold.py)."""
+    d = e.get("data") or {}
+    note = str(d.get("note") or "")
+    if d.get("held"):
+        return "held"
     if e["type"] == "agent.failed":
         return "timed-out" if note.startswith(TIMEOUT) else "failed"
     return "stopped" if note in STOPPED else "ran"

@@ -667,6 +667,10 @@ def prune_once(p, say) -> None:
     from .storage import rotate, trim
     rotate(p.dir / "run.log", p.storage.logs["run"])         # (storage: logs:)
     trim(p.dir / "threads.txt", p.storage.logs["threads"])
+    from .sessionlog import prune as prune_sessions
+    gone = prune_sessions(p.dir, p.storage.logs["sessions"], p.storage.logs["sessions-size"])
+    if gone:
+        say(f"removed {len(gone)} kept AI session copies (storage: logs: sessions:, sessions-size:)")
     if upkept(getattr(p.model, "spec", None)):
         return
     try:

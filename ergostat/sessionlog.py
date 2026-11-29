@@ -97,6 +97,34 @@ class Copy:
         return stop
 
 
+BUSY = 3600.0                      # a copy written to within this long may be a session still going: never pruned
+
+
+def prune(state_dir, age: float, most: float, now: float | None = None) -> list[str]:
+    """The kept copies in ``<state>/sessions/`` (ergostat's own ``*.jsonl``, one directory listing: never the record)
+    older than ``age`` seconds removed, then the oldest until they hold at most ``most`` bytes; none written to within
+    ``BUSY``. Their conversations stay in the record as ``claude.*`` events. Returns the names removed."""
+    now = time.time() if now is None else now
+    d = Path(state_dir) / "sessions"
+    try:
+        found = [(e.stat().st_mtime, e.stat().st_size, e.name) for e in os.scandir(d)
+                 if e.name.endswith(".jsonl") and e.is_file(follow_symlinks=False)]
+    except OSError:
+        return []
+    gone: list[str] = []
+    total = sum(s for _, s, _ in found)
+    for mtime, size, name in sorted(found):
+        if now - mtime < BUSY or (now - mtime <= age and total <= most):
+            continue
+        try:
+            os.unlink(d / name)
+        except OSError:
+            continue
+        total -= size
+        gone.append(name)
+    return gone
+
+
 def tag_of(run: str | None) -> str:
     return (run or f"{time.time_ns():x}")[:8]
 

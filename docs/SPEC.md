@@ -1022,7 +1022,16 @@ storage:
     run: 5MB                       # run.log past this is copied to run.log.1 and emptied, at each start and each roll-up
     threads: 1MB                   # threads.txt (kill -USR1's stacks) past this is cut to its last fifth
     transcripts: 30d               # a transcript unchanged this long is forgotten by transcripts.json, not read again
+    sessions: 30d                  # a kept AI session's copy (sessions/) older than this is removed, each roll-up
+    sessions-size: 2GB             # then the oldest copies past this many bytes in all
 ```
+
+**Kept session copies.** Each AI session's copy (`sessions/<item>.jsonl`, section 12h: scrubbed of the credentials
+the session was given, at most 20 MB, a last line saying where it was cut) is removed once it is older than
+`sessions:`, and then the oldest are removed until the copies hold at most `sessions-size:`, at each roll-up pass
+(hourly), `use: upkeep` or not. It is one listing of that folder, never a read of the record; a copy written to in
+the last hour is never removed (its session may still be going). The conversation stays in the record as its
+`claude.*` events.
 
 **Each run's own log.** Each run of a `program` or `ai` block (a daemon's run too) writes to a file of its own,
 `logs/runs/<block>/<seq>-<id>.log` (`<seq>` the seq of its `agent.started`, `<id>` the first 12 characters of the run's
@@ -5246,6 +5255,26 @@ that to its own, so a session in a program is the program's run's cost. Any othe
 Claude Code result message (`{"type": "result", ..., "total_cost_usd": ...}`, what `claude -p --output-format json`
 prints) counts the same way; a run whose AI says nothing has no `ai`.
 
+*Refused tool calls.* The tool calls a session was refused (Claude Code's `permission_denials` in its result) are
+counted on the run's end: `ai.denials` (how many) and `ai.denied` (which tools, each once, at most 20), and kept as
+the series `run/BLOCK/denials`. Every `ai` block's prompt ends with what to do then: say which tool or command was
+refused and stop that path, never work round it; take the most reversible option where nobody can answer; and say
+where it stopped when it cannot finish.
+
+*The provider's usage limit.* A session that ends on the provider's usage-limit message ("You've hit your weekly
+limit · resets Nov 25, 3pm (UTC)", which Claude Code sends as `subtype: success`), in its result or, for a run that
+failed, in what it printed, is neither done nor failed. The run ends `agent.ran` with `held` (`until`, `why`) and a
+note `held: the AI is held till ...`; its outcome is `held`. The AI hold is written to `<state>/ai_hold.json` and
+recorded as `ergostat.ai.held` about `ergostat.ai`, till the reset the message names (one that cannot be read: an
+hour, and said so; a hold is never shortened, and a hold file that cannot be read holds). While it stands no `ai`
+block (nor a block whose agent is `kind: ai`) starts a run: it is said once, and nothing is spent. A block that takes
+items takes none (`ergostat.queue.held`, cause `usage-limit`, then `ergostat.queue.resumed` at the reset); an item
+its run held is given back uncounted and put off till the reset, so no attempt is spent and no dead letter made. The
+modelling tiers' calls (`numbers/modeller.call`) stop the same way: none is made while the hold stands, and one that
+meets the limit records it; the tier stops as at its cap, its request left open, charged what the call said it cost.
+`/api/status` carries `ai_hold` (`until`, `why`, `says`) while it stands, and `ergostat` (the status) says it. It
+lifts by itself at the reset.
+
 *How CPU and memory are measured.* One sampler thread serves every run at once (never a thread per run): every second
 it lists the processes once (`/proc` on Linux, one `ps` elsewhere), finds each run's tree (its process group: each run
 is a session of its own, and every descendant by parent), and keeps each process's last CPU time, the tree's summed
@@ -5424,7 +5453,8 @@ contract as written here; an item-taking decision's answers are its `takes.to` (
 words are free text, and its `out` ports are what it may command, not an answer set.
 
 Common to machine blocks: `agent` (optional: the shared machine it runs on, section 10), `max`
-and `min` (limits on one run's amount), `timeout`, `every`/`cron` (its schedule when nothing commands it; when something does, `every`
+and `min` (limits on one run's amount), `timeout` (how long a run may take before its process group is stopped:
+300 s when none is written, an `ai` block's 1 h), `every`/`cron` (its schedule when nothing commands it; when something does, `every`
 is the least time between runs), `takes`, `pool` and `lease` (the items it works, a run for each, and its leases' terms:
 section 9.5), `on` (the event types that start it, a run for each: *Started by an event*, below), `runs-on` (a
 `program` block's compute pool, or `local`: section 12k, *Compute pools*; it runs here still),
@@ -6788,6 +6818,11 @@ where the error is 0.
   (section 2a);
 - **no-modelling-loop**: a model with stocks and no judge, so nothing improves it: add `use: modelling`
   (section 12e);
+- **ai-unbounded**: an `ai` block nothing bounds by money: no `budget:` in the model (section 9.9), no gate on a
+  goal on a part read from `ergostat.cost.*` (read by it, by its `takes: faults: healthy:`, or by a block that
+  commands it), and not ergostat's own capped program (a `run:` of `-m ergostat ... --daily`, as the modelling and
+  repair templates' tiers, or the free stand-in). A goal on such a part with no `on-stale:` is `on-stale: off`: a
+  spend not read counts as over, so its gates close (fail closed);
 - **template-library**: a template in a `library:` folder that does not read, or one used in place of
   ergostat's own; in an untrusted folder, also a template whose name or a parameter's name is refused, or one not
   used because a trusted one has its name (its text marked, section 2a, *Untrusted libraries*);

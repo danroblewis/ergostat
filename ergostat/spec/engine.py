@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import mirror, store
+from .. import aihold, mirror, store
 from .. import runner as old
 from ..compute.worker import keeper
 from ..costs import ai as costs_ai
@@ -85,6 +85,10 @@ the JSON below. Answer with JSON lines only, one per output, for example:
 {"answer": {"message": "ergostat.message/<id>", "says": "..."}}   your answer to a message the owner sent (SPEC §12h)
 Messages the owner sent about this work while it waited are in the JSON under "messages": take them into it.
 Gated actions an earlier session of yours asked for, and what became of them, are under "actions" (SPEC §12k).
+Nobody will answer questions while you run: where a choice is open, take the most reversible option and say so.
+If a tool or command is refused, say which one (as you gave it) in a {"decision": ..., "why": ...} line and stop
+that path: never work round a refusal (each is counted, and a missing permission is the owner's to grant).
+If you cannot finish, say where you stopped: what is done, what is left, and why.
 """
 
 
@@ -121,6 +125,7 @@ class Engine:
         self.status: dict[str, str] = {}               # goal → holding / off
         self.setpoint: dict[str, float] = {}           # goal → a setpoint a block set (a cascade)
         self.per: dict[str, tuple] = {}                # goal held per item or group → (worst, breaking, how many)
+        self.held_said: dict[str, float] = {}          # block → the AI hold (its end) it was last said held by
         self.per_rows: dict[str, tuple] = {}           # its items as last read, and the record's version then
         self.outputs: dict[str, dict[str, float]] = {}   # machine block → port → its last command (held)
         self.commands: dict[str, dict] = {}            # machine block → its last command's detail
@@ -1030,6 +1035,18 @@ class Engine:
         if b.takes and item is None:                             # a block that takes items runs on one, leased (SPEC §9.5)
             return self.dispatch.once(b, why, outcome)
         spec, version = spec or self.spec, version or self.version
+        if aihold.rung_held(spec, b) and (h := aihold.held(self.p.dir)):   # the provider's usage limit: no AI run
+            words = aihold.words(h)                                          # till its reset (aihold.py)
+            if outcome is not None:
+                outcome["refused"] = words
+                if item is not None:                                         # (taken in the hold's first moment:
+                    outcome["nack"] = {"why": words, "after": aihold.after(h), "count": False}   # given back uncounted)
+            if run_id in budget.OPEN:                                        # (nothing ran: its reserve given back)
+                budget.close(self.p, b.name, run_id, 0.0, f"not run: {words}")
+            if self.held_said.get(b.name) != h["until"]:
+                self.held_said[b.name] = h["until"]
+                self.say(f"{b.name}: not run: {words}")
+            return []
         ctx = {**self.context(b, why), **(extra or {})}
         ev = self.p.events
         commander = (ctx.get("command") or {}).get("from")          # caused by the decision or run that commanded it
@@ -1285,6 +1302,14 @@ class Engine:
                     self.say(f"{b.name}: its run logs: {type(e).__name__}: {e}")
         if trip and (not note or note.startswith(("exited", f"killed: {budget.T1}"))):   # (ended past its cap, either way)
             note = budget.T1
+        hold = None                                             # it stopped on the provider's usage limit (aihold.py):
+        limit = usage.limit or (aihold.found(tail, anywhere=True) if note and aihold.rung_held(spec, b) else None)
+        if limit:                                               # neither done nor failed; its item given back uncounted
+            try:
+                hold = aihold.record(self.p.dir, limit, ev, block=b.name, run=begun["id"])
+                note = f"held: {aihold.words(hold)}"
+            except Exception as e:
+                self.say(f"{b.name}: the AI hold: {type(e).__name__}: {e}")
         if session is not None:                                  # its end, before the run's: the run names it
             usage.items.append(session.item)
             try:
@@ -1299,6 +1324,7 @@ class Engine:
                 **({"log": rl.rel} if rl else {}),
                 **({"item": item} if item else {}), **({"said": says} if says else {}),
                 **({"note": note} if note else {}), **({"moved": said.moved} if said.moved else {}),
+                **({"held": {"until": hold["until"], "why": hold["why"]}} if hold else {}),
                 **({"commanded": ctx["command"]["amount"]} if "command" in ctx else {}), "model": version,
                 **({"model_now": self.version} if self.version != version else {}),   # it ran across a change
                 **({"resources": resources} if resources else {}), **({"ai": ai} if (ai := usage.record()) else {})}
@@ -1310,13 +1336,15 @@ class Engine:
                 self.faults.ok(f"block/{b.name}/workspace")
             except Exception as e:
                 self.faults.failed(f"block/{b.name}/workspace", e, f"{b.name}'s workspace release")
-        failed = bool(note) and note not in (old.STOPPED_WITH_US, STOPPED_BY_OWNER) and not ready.full
+        failed = bool(note) and note not in (old.STOPPED_WITH_US, STOPPED_BY_OWNER) and not ready.full and not hold
         if outcome is not None:
             outcome.update({"exit": code, "note": note, "nack": said.nack, "stopped": note in (old.STOPPED_WITH_US, STOPPED_BY_OWNER)})
             if back:                                             # its daemon restarted for another's fault, or gave up
                 outcome["nack"] = {**back, "why": back.get("why") or note}
             if ready.full:                                       # no workspace free: given back, put off, not counted
                 outcome["nack"] = {"why": note, "after": POOL_FULL_AFTER, "count": False}
+            if hold:                                             # the usage limit: given back till its reset, uncounted
+                outcome["nack"] = {"why": note, "after": aihold.after(hold), "count": False}
         ended = ev.add("agent.failed" if failed else "agent.ran", item=b.name, source=SOURCE, causedby=begun["id"], data=data,
                        id=adopt.end_id(begun["id"]) if kept_end or b.params.get("daemon") else None)   # (a kept run's,
         if b.params.get("daemon"):                               # a daemon's: one end, SPEC §9.1, §9.7)

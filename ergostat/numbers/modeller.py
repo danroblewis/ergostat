@@ -172,7 +172,16 @@ def call(text: str, model: str, timeout: float = 600.0, tools: list[str] | None 
     """One ``claude -p`` call, tools off: ``{"result", "usd", "tokens_in", "tokens_out", "seconds"}`` (``ERGOSTAT_AI`` names
     another command that answers the same way, as the tests' stand-in does). One that fails (times out, exits non-zero,
     says ``is_error``, or says no cost that is a number) has an ``error`` saying what it said, and is charged its
-    reservation (``unsaid``), or what it said if more. Kept as a session when ``keep_sessions`` asked for it."""
+    reservation (``unsaid``), or what it said if more. Kept as a session when ``keep_sessions`` asked for it.
+
+    The provider's usage limit (aihold.py): while the AI hold stands no call is made, and a call that meets the limit
+    records the hold; either raises ``Capped`` (``held``, with what the call cost as ``usd``), so its caller stops as it
+    does at a cap, its request left open, and the call is never counted as an answer or a failure."""
+    from .. import aihold
+    from .modeller_spend import Capped
+    state = getattr(KEEP.get("p"), "dir", None) or os.environ.get("ERGOSTAT_STATE_DIR") or None
+    if state and (h := aihold.held(state)):
+        raise _held(Capped(aihold.words(h)), 0.0)
     kept = _kept(model, cwd)
     got = _call(text, model, timeout, tools, budget, cwd, kept.flags() if kept else [])
     if kept is not None:
@@ -181,7 +190,19 @@ def call(text: str, model: str, timeout: float = 600.0, tools: list[str] | None 
                         "is_error": bool(got.get("error"))}, got.get("error"))
         except Exception:
             pass
+    limit = aihold.found(got.get("result")) or aihold.found(got.get("error"), anywhere=True)
+    if limit:
+        p = KEEP.get("p")
+        h = aihold.record(state, limit, getattr(p, "events", None), block=os.environ.get("ERGOSTAT_BLOCK"),
+                          run=os.environ.get("ERGOSTAT_RUN")) if state else {"until": time.time(), "why": limit}
+        raise _held(Capped(aihold.words(h)), float(got.get("usd") or 0.0) if not got.get("error") else 0.0)
     return got
+
+
+def _held(e, usd: float):
+    """A ``Capped`` for the AI hold: ``held``, and what the call that met it cost (charged as that, never its reserve)."""
+    e.held, e.usd = True, usd
+    return e
 
 
 def _call(text: str, model: str, timeout: float, tools: list[str] | None, budget: float | None, cwd: str | None,
@@ -243,8 +264,8 @@ def asked(p, text: str, model: str, timeout: float = 600.0, fn=None, permit=None
     try:
         got = (fn or call)(text, model, timeout)
         cost = None if got.get("error") and got.get("usd") == r else got.get("usd")
-    except Capped:                                  # (its own cap refused it: no process started, nothing spent)
-        cost = 0.0
+    except Capped as e:                             # (its own cap refused it: no process started, nothing spent;
+        cost = float(getattr(e, "usd", 0.0))        # or the AI hold: what the call that met the limit cost)
         raise
     finally:
         bg.done(permit, cost)

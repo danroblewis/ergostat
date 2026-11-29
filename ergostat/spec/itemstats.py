@@ -370,7 +370,7 @@ def _runs(p, spec, k, since: float, until: float, n: int) -> dict:
             "outcomes": {o: outcomes[o] for o in order}, "blocks": rows}
 
 
-OUTCOMES = ("ran", "running", "stopped", "timed-out", "failed")
+OUTCOMES = ("ran", "running", "stopped", "held", "timed-out", "failed")
 
 
 def runs(p, spec, since: float, until: float, n: int = 30) -> dict | None:

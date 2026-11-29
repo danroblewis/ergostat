@@ -39,9 +39,12 @@ def numbers(e: dict) -> dict:
 def write_series(p, block: str, data: dict, at: float | None = None) -> None:
     """The run's numbers as series of its block, so they are metrics like any other."""
     n = numbers({"type": "agent.ran", "time": at or time.time(), "data": data})
+    ai = data.get("ai") if isinstance(data.get("ai"), dict) else None
     rows = [(f"run/{block}/{k}", n["time"], float(v)) for k, v in
-            (("cost_usd", n["cost_usd"]), ("tokens", n["tokens"] if data.get("ai") else None), ("cpu", n["cpu"]),
-             ("memory", n["memory"] / 1e6 if n["memory"] else None), ("seconds", n["seconds"])) if v is not None]
+            (("cost_usd", n["cost_usd"]), ("tokens", n["tokens"] if ai else None), ("cpu", n["cpu"]),
+             ("memory", n["memory"] / 1e6 if n["memory"] else None), ("seconds", n["seconds"]),
+             ("denials", int(ai.get("denials") or 0) if ai else None))   # the tool calls its sessions were refused
+            if v is not None]
     if rows:
         p.measurements.add_many(rows)
 

@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import graph, history, series
+from .. import aihold, graph, history, series
 from .. import model as mdl
 from .. import state as st
 from ..eventquery import QueryError
@@ -880,6 +880,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 + st.attention(snap, running and snap["live"], m), "loops": snap["loops"], "goals_off": st.goals_off(snap),
                 "sensors_failing": snap.get("sensors_failing", []),
                 "faults": fault_rows(snap.get("faults") or {}),          # the engine's own, open now (faults.py)
+                **({"ai_hold": {**h, "says": aihold.words(h)}}            # the provider's usage limit: a hold, not a
+                   if at is None and (h := aihold.held(p.dir)) else {}),  # fault (aihold.py)
                 "sensors_unmeasurable": snap.get("sensors_unmeasurable", []),
                 **({"edited": edited} if edited else {}),
                 **({"held_up": _held_up(p)} if at is None and spec is not None else {}),   # the header's first line

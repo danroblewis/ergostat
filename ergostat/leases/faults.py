@@ -27,7 +27,8 @@ HELD, RESUMED = "ergostat.queue.held", "ergostat.queue.resumed"
 SENSOR = re.compile(r"^sensor\.([a-z][a-z0-9-]*)$")
 PARTS = ("stock", "flow", "auxiliary")
 SOURCE = "ergostat"
-QUIET = 30.0          # seconds after the engine starts (or wakes) that an unknown holds unsaid: its first reading due
+USAGE_LIMIT = "usage-limit"   # a hold's cause while the AI hold stands (aihold.py)
+QUIET = 30.0         # seconds after the engine starts (or wakes) that an unknown holds unsaid: its first reading due
 
 
 # ---- the model: compiled and checked
@@ -127,7 +128,28 @@ class Holds:
 
     def open(self, b) -> bool:
         """Whether the block may take now; a hold begun or ended is recorded. Before the engine's first pass has loaded
-        the readings, and while an unknown is within ``QUIET`` of the engine's start, it takes nothing, records nothing."""
+        the readings, and while an unknown is within ``QUIET`` of the engine's start, it takes nothing, records nothing.
+        An AI block takes nothing while the AI hold stands (the provider's usage limit, aihold.py): held, ``cause``
+        ``usage-limit``, till its reset, then it takes again."""
+        from .. import aihold
+        if aihold.rung_held(self.e.spec, b) and (h := aihold.held(self.e.p.dir)):
+            self.take_up(b.name)
+            was = self.on.get(b.name)
+            ai_was = was is not None and was["data"].get("cause") == USAGE_LIMIT
+            if not (ai_was and was["data"].get("until") == h["until"]):     # begun, or extended: recorded
+                if was is not None and not ai_was:
+                    self.resume(b.name, was, "held by the AI hold now")
+                self.on[b.name] = self.e.p.events.add(HELD, item=b.name, source=SOURCE, data={
+                    "block": b.name, "healthy": aihold.ITEM, "cause": USAGE_LIMIT, "why": aihold.words(h),
+                    "since": float(was["data"].get("since") or was["time"]) if ai_was else time.time(),
+                    "until": h["until"]})
+                if not ai_was:
+                    self.e.say(f"{b.name}: {aihold.words(h)}: it takes nothing new until then")
+            return False
+        was = self.on.get(b.name)
+        if was is not None and was["data"].get("cause") == USAGE_LIMIT:   # the hold lifted at its reset
+            self.resume(b.name, was, "the AI hold lifted")
+            self.on.pop(b.name, None)
         r = b.takes.healthy if b.takes else None
         if r is None:
             if b.name in self.on:                              # (its faults: taken out of the model while it held)

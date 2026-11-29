@@ -95,6 +95,7 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
             "measurement-retainer roll up and retain instead of the engine; set how often with the use's rollup-every "
             "and retain-every (with: {rollup-every: 1h}), and drop storage.rollup.every",
             Where(spec.files[0], 1) if spec.files else None, "model")
+    unbounded(spec, say)
     unsigned(spec, say)
     structure(spec, say)
     # a projection's state stocks, chained (the record's moves, when there is a record)
@@ -125,6 +126,47 @@ def late(spec: Spec, wait: float | None = None) -> list[Problem]:
     if said(status):
         out.append(Problem("note", said(status), None, "extremes-running" if status.get("running") else "extremes-skipped"))
     return out
+
+
+def own_capped(b) -> bool:
+    """An ``ai`` block whose ``run:`` is ergostat's own program under its own day's cap (``-m ergostat ... --daily``:
+    the modelling and repair templates' tiers, each call reserved against it, numbers/modeller.py), or its free
+    stand-in (``-m ergostat.library.run standin``: no AI at all)."""
+    run = str(b.params.get("run") or "")
+    return " -m ergostat" in run and ("--daily" in run or " standin " in f"{run} ")
+
+
+def cost_gated(spec: Spec, b) -> bool:
+    """Whether ``b`` is gated on a goal on what the AI spends (a part read from ``ergostat.cost.*``): read by it, by its
+    ``takes: faults: healthy:``, or by a block that commands it, at any remove."""
+    from .compile import spend_fails_closed
+    seen, todo = set(), [b]
+    while todo:
+        x = todo.pop()
+        if x.name in seen:
+            continue
+        seen.add(x.name)
+        refs = list(x.reads()) + ([x.takes.healthy] if x.takes and x.takes.healthy else [])
+        for r in refs:
+            g = spec.goals.get(r.name) if r.kind == "goal" else None
+            if g is not None and g.of.kind in ("stock", "flow", "auxiliary") and \
+                    spend_fails_closed(spec.measured(g.of.kind).get(g.of.name)):
+                return True
+        todo += [c for c in spec.commanders_of(x.name) if c.name not in seen]
+    return False
+
+
+def unbounded(spec: Spec, say) -> None:
+    """``ai-unbounded``: an ``ai`` block nothing bounds by money (no ``budget:``, no gate on a spend goal, not ergostat's
+    own capped program): its sessions run uncapped and nothing would say so (factory-lessons.md, lesson 16)."""
+    if getattr(spec, "budget", None) is not None:
+        return
+    for name, b in spec.blocks.items():
+        if b.type == "ai" and not own_capped(b) and not cost_gated(spec, b):
+            say("ai-unbounded", f"block {name}: an AI block with nothing bounding what it spends: its sessions run "
+                f"uncapped. Add budget: {{daily: 5, max-cost: 0.5}} to the model (a day's money, each run's reserve "
+                f"and cap), or gate it on a goal on ergostat.cost.usd (docs/AGENT-GUIDE.md §3b)", b.where,
+                f"block.{name}")
 
 
 def unsigned(spec: Spec, say) -> None:

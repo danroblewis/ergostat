@@ -629,11 +629,16 @@ blocks:
 - Spend is an auxiliary, not a stock: it is a sum over a moving window, with no memory of its own.
 - `ergostat check` should say both goals are closed by a loop. Without the gate, the budget goal is "missing
   feedback": a number watched, not held.
+- A goal on `ergostat.cost.*` with no `on-stale:` is `on-stale: off`: when the spend cannot be read, it counts as
+  over, so the gate closes. Write `on-stale: act` only if the work must go on when the spend is not known.
+- An `ai` block that nothing bounds by money is a `check` finding, `ai-unbounded`: no `budget:` (below) and no gate
+  like this one. The modelling and repair templates' AI tiers are not flagged: each has its own day's cap
+  (`ai-daily`, `daily`).
 
 The goal above is a loop the model holds. When the person also wants the model's runs held to a day's budget before
 they start, whatever the wiring, add `budget:` to `ergostat.yaml` (SPEC §9.9). It is a check at each start, and a
 run is stopped (T1) once its reported cost reaches its reserve, but a run can still end somewhat past it. The
-modeller's calls (the redesigner, the modelling reviewer and ai tier) are outside it:
+modeller's calls reserve from it too (below):
 
 ```yaml
 budget: {daily: 5, max-cost: 0.5}        # $5 over the trailing day; each charged run reserves $0.50 to start
@@ -666,6 +671,24 @@ budget: {daily: 5, max-cost: 0.5}        # $5 over the trailing day; each charge
   uncapped while still charged its reserve. There is no `ERGOSTAT_MAX_COST` and no T1 kill for these runs.
 - A new place that starts `claude` or `$ERGOSTAT_AI` fails
   `tests/test_modeller_budget.py::test_only_listed_ai_starts`. Route the call through `decisions/ai.call` or `numbers/modeller.asked`; don't add the place to the allowlist.
+
+### What every `ai` block gets without asking
+
+- **An hour to run.** An `ai` block's `timeout:` is 1 h when none is written (other blocks: 300 s). Write `timeout:`
+  to change it; yours wins.
+- **The provider's usage limit is a pause.** When a session ends on "You've hit your weekly limit · resets ...",
+  the run is neither done nor failed: its outcome is `held`, and every AI block waits till the reset it names. No
+  attempt is spent and nothing becomes a dead letter; an item it held is given back and taken again after the
+  reset. `ergostat` (the status) says "the AI is held till ..."; the hold is recorded as `ergostat.ai.held`. The
+  modelling subsystem's AI calls wait the same way. You write nothing for this.
+- **Refused tool calls are counted.** Each run's end says how many tool calls its session was refused
+  (`ai.denials`, and which tools in `ai.denied`); `run/BLOCK/denials` is the series. Each refusal is a permission
+  the session lacked: grant it (`tools:`) or change the prompt, and aim for none. The session is told to name a
+  refused command and stop rather than work round it, to take the most reversible option since nobody answers, and
+  to say where it stopped.
+- **Kept conversations are bounded.** Each session's copy is scrubbed of its credentials and capped at 20 MB;
+  copies older than 30 days, then the oldest past 2 GB in all, are removed (`storage: logs: sessions:`,
+  `sessions-size:`). The conversation stays in the record.
 
 ## 3c. Stale readings and estimates
 

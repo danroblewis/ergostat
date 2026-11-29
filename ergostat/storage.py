@@ -22,6 +22,8 @@ the SQLite one in ``store.py`` (``Events``), and one conformance suite holds eve
         run: 5MB                       # run.log past this is moved to run.log.1, at each start and every hour
         threads: 1MB                   # threads.txt (kill -USR1's stacks) past this is cut to its last fifth
         transcripts: 30d               # a transcript unchanged this long is forgotten by transcripts.json, never read again
+        sessions: 30d                  # a kept AI session's copy (sessions/) older than this is removed, every hour
+        sessions-size: 2GB             # and the oldest past this many bytes of them (its conversation stays as events)
 
 The readings need a VictoriaMetrics answering (``brew install victoriametrics``, or ``run:``); none answering is
 said, never covered by another store (NOTES.md, 2026-11-25)."""
@@ -43,7 +45,9 @@ ROLLUP_AFTER = 7 * 86400.0
 EVERY = 3600.0
 ITEM_IDLE = 86400.0
 MB = 2**20
-LOGS = {"block": 5 * MB, "runs": 50, "run": 5 * MB, "threads": MB, "transcripts": 30 * 86400.0}
+LOGS = {"block": 5 * MB, "runs": 50, "run": 5 * MB, "threads": MB, "transcripts": 30 * 86400.0,
+        "sessions": 30 * 86400.0, "sessions-size": 2048 * MB}
+DURATIONS = ("transcripts", "sessions")            # (the logs' caps that are ages, not sizes)
 RUNS_MOST = 1000                                   # (runs: a count of files, held to 1 to this)
 
 
@@ -148,8 +152,8 @@ def parse(raw, problems: list[str]) -> Storage:
     for k, v in (lg.items() if isinstance(lg, dict) else ()):
         if k not in LOGS:
             problems.append(f"storage.logs: unknown key {k!r} (known: {', '.join(LOGS)})")
-        elif k == "transcripts":
-            s.logs[k] = _dur(v, "storage.logs.transcripts", problems) or LOGS[k]
+        elif k in DURATIONS:
+            s.logs[k] = _dur(v, f"storage.logs.{k}", problems) or LOGS[k]
         elif k == "runs":
             if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= RUNS_MOST:
                 s.logs[k] = v
@@ -162,7 +166,7 @@ def parse(raw, problems: list[str]) -> Storage:
             else:
                 problems.append(f"storage.logs.{k}: a size, as 500KB, 5MB or 1GB")
     if lg is not None and not isinstance(lg, dict):
-        problems.append("storage.logs: a map (block:, runs:, run:, threads:, transcripts:)")
+        problems.append("storage.logs: a map (block:, runs:, run:, threads:, transcripts:, sessions:, sessions-size:)")
     return s
 
 
