@@ -310,9 +310,12 @@ class Compiler:
         out = Improve()
         acc = m.get("accept")
         ways = ("owner", "auto")
-        if isinstance(acc, str):
+        if acc == "all":                         # every change the judge (and reviewer) passes, whatever it touches
+            out.accept = dict.fromkeys(out.accept, "auto")
+            out.everything = True
+        elif isinstance(acc, str):
             if acc not in ways:
-                self.err(f"{what}.accept: owner or auto (or by kind: parameter:, equation:, structure:)", m.at("accept"),
+                self.err(f"{what}.accept: owner, auto or all (or by kind: parameter:, equation:, structure:)", m.at("accept"),
                          "bad-accept")
             else:
                 out.accept = {k: (acc if k not in NAMED_ONLY else "owner") for k in out.accept}

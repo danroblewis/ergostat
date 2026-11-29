@@ -652,16 +652,16 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
     from . import reviewer as rv
     if rd.running(p, now, rd.HOLD_FOR):          # a redesign being made: the model it reads held still, for a while
         return out
-    first = [y for y in sets if y["state"] == "passed" and pol.accept.get(REDESIGN) == "auto" and not owners(y)][:1]
+    first = [y for y in sets if y["state"] == "passed" and pol.accept.get(REDESIGN) == "auto" and not owners(y, everything=pol.everything)][:1]
     held = [y for y in sets if not rv.read_for_owner(spec, y)] if pol.accept.get(REDESIGN) == "auto" else []
     # a redesign the judge may write holds its lines (not one the reviewer left to the owner); one
     # only the owner writes holds nothing (it is carried, or superseded, as the model moves)
     todo = first + [y for y in sorted(pr.pending(p, spec), key=lambda x: x.get("created") or 0) if y not in first]
     for x in todo:                                   # a redesign the owner promoted and the judge passed is written first,
-        if x["state"] != "passed" or pol.accept.get(x.get("kind")) != "auto" or \
-                (x.get("kind") not in (*JUDGED, *WORDING, REDESIGN) and not drafted(x)):
+        if x["state"] != "passed" or (pol.accept.get(x.get("kind")) != "auto" and not pol.everything) or \
+                (x.get("kind") not in (*JUDGED, *WORDING, REDESIGN) and not drafted(x) and not pol.everything):
             continue                                 # alone; else one a pass, the oldest first (words as many as passed)
-        if owners(x, pol.accept):                    # a removal, a chain rewired, a redesign's control: the owner's
+        if owners(x, pol.accept, pol.everything):                    # a removal, a chain rewired, a redesign's control: the owner's
             continue
         if rv.awaiting(spec, x):                     # a reviewed kind: written only after the reviewer's pass
             continue
@@ -680,7 +680,7 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                     continue
             else:
                 pr.accept(p, x["id"], snap, by=by, why=f"the judge passed it: {(x.get('verdict') or {}).get('why')}",
-                          policy=policy(by, x["kind"]))
+                          policy=policy(by, x["kind"], pol.everything))
         except pr.ProposalError as e:
             if x.get("kind") == REDESIGN:            # a promoted redesign that cannot be written never blocks the rest
                 pr.event(p, x["id"], "superseded", {"why": f"it could not be written: {e}"})
@@ -758,7 +758,7 @@ def write_redesign(p, x: dict, snap: dict, by: str, now: float, out: dict) -> bo
     with pr.locked(p):
         y = pr.stored(p).get(x["id"])
         spec = p.model.spec                      # the reviewer's verdict as it is now, not as read before the lock
-        if y is None or y["state"] != "passed" or owners(y) or rv.awaiting(spec, y) or rv.read_for_owner(spec, y):
+        if y is None or y["state"] != "passed" or owners(y, everything=spec.improve.everything) or rv.awaiting(spec, y) or rv.read_for_owner(spec, y):
             return False
         try:
             if y.get("rescoring") or (y.get("scored") or {}).get("mark") != rr.read(p, spec):
@@ -771,7 +771,7 @@ def write_redesign(p, x: dict, snap: dict, by: str, now: float, out: dict) -> bo
             unreadable(p, [y], e)
             return None
         pr._accept(p, x["id"], snap, by=by, why=f"the judge passed it: {(y.get('verdict') or {}).get('why')}",
-                   policy=policy(by, x["kind"]))
+                   policy=policy(by, x["kind"], spec.improve.everything))
         return True
 
 
@@ -801,13 +801,15 @@ def pause(got: dict, every: float, idle: int) -> float:
     return min(longest, every * 2 ** (idle + 1))
 
 
-def owners(x: dict, accept: dict | None = None) -> bool:
+def owners(x: dict, accept: dict | None = None, everything: bool = False) -> bool:
     """A change only the owner writes, whatever the policy (SPEC §12e, ``accept``): one that takes structure away or
     rewires a kind's chain, a redesign that changes control, and one passed on structure alone (its replay the model's,
     so the record vouches for nothing). A drafted one (``drafted``) under an explicit ``auto`` for its kind (``accept``)
     is the policy's: a projection drafted (passed on structure alone or on the events it takes), a chain drafted of
     its own new stocks (``new_chain``), a goal suggested on it. A removal, or a rewiring of what the model already
-    chains, stays the owner's."""
+    chains, stays the owner's; unless ``everything`` (``accept: all``): then nothing is the owner's alone."""
+    if everything:
+        return False
     if removes(x) or (x.get("kind") == REDESIGN and bool(x.get("control"))):
         return True
     mine = drafted(x) and (accept or {}).get(x.get("kind")) == "auto"
@@ -824,9 +826,9 @@ def drafted(x: dict) -> bool:
         (x.get("kind") == "control" and bool(x.get("goal")))
 
 
-def policy(by: str, kind: str) -> str:
+def policy(by: str, kind: str, everything: bool = False) -> str:
     """Who decided a change the judge wrote: the owner's policy, named, never the owner (invariant 11)."""
-    return f"by policy (accept: {kind}: auto), written by {by}"
+    return f"by policy (accept: {'all' if everything else kind + ': auto'}), written by {by}"
 
 
 def removes(x: dict) -> bool:

@@ -49,6 +49,11 @@ a disturbance is added to the model.
   so only under `accept: {control: auto}`, never by plain `accept: auto` (a setpoint is the owner's unless they say
   otherwise). Removals and rewirings of what the model already chains always wait for the owner. Each such write is
   recorded as by policy (`applied.policy`: "by policy (accept: KIND: auto)"), never as the owner's.
+- **Accept everything** (2026-11-29, the owner's decision: "isnt there a way i can tell it to just auto-approve
+  everything?"). `accept: all` writes every change the judge (and, when on, the reviewer) passes, of every kind:
+  goals, renames, redesigns, removals and rewires too, nothing held as the owner's alone. Each is recorded as "by
+  policy (accept: all)". The judge's verdict and the reviewer still decide; the requests modelling cannot decide
+  still come to the owner (they are questions, not changes).
 
 ## Goals
 

@@ -349,6 +349,7 @@ class Improve:
     warm_up: float = 6 * 3600.0     # each window replayed from this long before it, its stocks and delays warm
     block: str | None = None
     reviewed: list[str] = field(default_factory=list)   # kinds written only after the reviewer's pass (numbers/reviewer.py)
+    everything: bool = False        # accept: all, the owner's ask (2026-11-29): every kind, removals and rewires too
 
 
 def template_made(x) -> bool:
