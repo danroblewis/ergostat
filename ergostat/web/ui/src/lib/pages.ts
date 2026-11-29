@@ -45,7 +45,7 @@ export const GOALS_PANELS: PanelDef[] = listOf(GOAL, "Each goal's object", [
 ]);
 
 /** A system's Agents: the list page of the built-in projection ergostat.agent (each agent an object, always with its
- *  rung: idle, running, failing, retired), with the agents' own panels: the ladder, every agent by rung with what its
+ *  rung: idle, failing, retired), with the agents' own panels: the ladder, every agent by rung with what its
  *  runs cost in the window, and the daemons (drawn when there are any). */
 export const AGENT = "ergostat.agent";
 export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [

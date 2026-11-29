@@ -64,7 +64,7 @@ def test_a_goal_moves_at_its_crossings_and_its_history_says_how_long_it_was_off(
 def test_an_agent_runs_fails_and_retires_with_its_rung_shown(p):
     history.note(p)
     s = p.events.add("agent.started", item="worker", source="ergostat", data={"trigger": "goal"})
-    assert objects(p, modelitems.AGENT)["worker"].state == "running"
+    assert objects(p, modelitems.AGENT)["worker"].state == "idle"      # a run under way: its run's, not a move of the agent's
     p.events.add("agent.failed", item="worker", source="ergostat", causedby=s["id"], data={"note": "exit 1", "seconds": 2})
     a = objects(p, modelitems.AGENT)["worker"]
     assert a.state == "failing" and a.fields["last_run"] == f"ergostat.run/worker/{s['id']}" and a.fields["rung"] == "program"

@@ -5271,9 +5271,9 @@ folded, as the runs are, from events the engine writes already, read as the obje
 | Projection | States | From | Fields |
 |---|---|---|---|
 | `ergostat.goal` | `unmeasured` (in the model, no crossing yet), `holding`, `off`, `removed` (finished) | `model.changed` (`controller:NAME` added or removed: read as `ergostat.goal.added`, `.removed`), each crossing (`loop.off`, `loop.holding`) | `of`, `holds` (its setpoint as written), `system`, `controllers`, `valves` (as the model says when read); `value`, `setpoint`, `error`, `off_by` and `breaking` at its last crossing; how long it was off: its history's moves |
-| `ergostat.agent` | `idle`, `running`, `failing` (its last run failed), `retired` (finished, a success: the work designed out, invariant 4) | `model.changed` (`agent:NAME` added or removed: `ergostat.agent.added`, `.retired`; its `rung` from `rungs`), each run's `agent.started`, `agent.ran`, `agent.failed` | `rung` (always), `type`, `schedule`, `serves`, `goals`, `system`, `daemon` (a collector's); its last run's `last_run` (its `ergostat.run` object), `outcome`, `trigger`, `seconds`, `cost_usd`, `error` |
+| `ergostat.agent` | `idle`, `failing` (its last run failed), `retired` (finished, a success: the work designed out, invariant 4) | `model.changed` (`agent:NAME` added or removed: `ergostat.agent.added`, `.retired`; its `rung` from `rungs`), each run's end, `agent.ran` or `agent.failed` (a run under way is its run's object's, `running`: a move of the agent's per run would grow the index with the record) | `rung` (always), `type`, `schedule`, `serves`, `goals`, `system`, `daemon` (a collector's); its last run's `last_run` (its `ergostat.run` object), `outcome`, `trigger`, `seconds`, `cost_usd`, `error` |
 
-A goal's readings are its crossings (on change only); an agent's are two per run, folded by the index beside the
+A goal's readings are its crossings (on change only); an agent's are one per run (a move only when its outcome changes), folded by the index beside the
 run's own reading of the same events (each reading once), and its page folds its newest 200 runs' events (its fields
 are its last run's, never a sum over the record: what its runs cost in the window is the Agents panel's). Where a goal
 off is stuck (section 8) is read with its loop as it is now, on its page (`goal-stuck`), never folded. The Goals and

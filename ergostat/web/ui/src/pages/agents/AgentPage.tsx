@@ -5,7 +5,7 @@ import { AGENT, AGENT_PANELS } from "../../lib/pages";
 import { ObjectPage } from "../items/ObjectPage";
 
 /* An agent's own page (/agents/NAME; the old /agent/NAME leads here): its object's item page (ergostat.agent/NAME:
-   idle, running, failing or retired, always with its rung; its last run, its states over time, its history) with the
+   idle, failing or retired, always with its rung; its last run, its states over time, its history) with the
    agents group's panels, a dashboard made in advance (lib/pages.ts AGENT_PANELS): its head (its kind by its rung, what
    it serves), what it is, its definition as written, its place in the model, what it did (its runs, each an object of
    ergostat.run), the end of its log (drawn while it has one). Edited in place, it is saved as the `page: agent`
