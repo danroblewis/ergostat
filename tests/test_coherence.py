@@ -119,7 +119,8 @@ def test_too_little_record_says_how_much_more_it_needs(tmp_path):
     work(p, n=2)
     got, _ = found(p)
     k = got["projections"]["ticket"]
-    assert k["needs"].startswith("2 more moves and 1 more item of ticket in the window (has 8 moves of 2 items")
+    # both tickets are first seen as the record begins (within START_MARGIN): there already, so not arrivals (2 moves fewer)
+    assert k["needs"].startswith("4 more moves and 1 more item of ticket in the window (has 6 moves of 2 items")
     assert k["pairs"]["process-dynamics"]["compared"] == 0 and k["pairs"]["blocks-process"]["compared"] == 0
     assert k["pairs"]["dynamics-blocks"]["compared"] > 0                # the model alone is always compared
     assert "needs" in co.score_line("ticket", k)
@@ -321,3 +322,121 @@ def test_the_coherent_examples_agree_after_a_short_run_on_their_stand_ins(tmp_pa
         assert mismatches(got) == [], (d.name, [f["message"] for f in got["findings"] if f["level"] == "mismatch"])
         compared += sum(x["compared"] for x in got["projections"].values() if not x["needs"])
     assert compared > 20                                  # the record was compared, not only waited for
+
+
+def _seeded(p: Project, t: float) -> None:
+    """One ticket long before the rest, so the record began well before them: they arrive, they were not there."""
+    p.events.add("ticket.opened", item="ticket/seed", source="person", at=t)
+
+
+def test_an_arrival_its_first_event_moves_on_is_carried_by_the_first_state_s_arrival(tmp_path):
+    # their first event is ticket.started: the fold (and every sensor) counts each arriving in new and moving on to
+    # doing on that one event; the chain's arrival into new and its flow from new to doing carry them
+    p = project(tmp_path)
+    _seeded(p, time.time() - 7200)
+    work(p, first="")
+    got, by = found(p)
+    assert "arrival-not-modelled@stock.doing" not in by
+    assert got["projections"]["ticket"]["initial"] == 1                 # the seed, there as the record began
+    assert "arriving" not in by.get("flow-not-seen@projections.ticket", {}).get("message", "")
+
+
+def test_items_there_when_the_record_began_are_initial_stock_not_arrivals(tmp_path):
+    # a record that begins with tickets already in doing, review: no flow from outside needs to bring them in
+    text = BASE.replace("  arriving: {to: new, sensor: {projection: ticket, entering: new}}\n", "")
+    p = project(tmp_path, text)
+    t0 = time.time() - 3600
+    for i in range(12):
+        p.events.add("ticket.submitted" if i % 2 else "ticket.started", item=f"ticket/{i}", source="person", at=t0 + i)
+    for i in range(12):
+        run = p.events.add("agent.started", item="merger", source="ergostat", at=t0 + 600 + i * 60)
+        if i % 2:
+            p.events.add("ticket.merged", item=f"ticket/{i}", source="merger", causedby=run["id"], at=t0 + 601 + i * 60)
+    got, by = found(p)
+    assert got["projections"]["ticket"]["initial"] == 12
+    assert not [x for x in by if x.startswith("arrival-not-modelled@")]
+
+
+def test_an_arrival_later_in_the_record_with_no_flow_in_is_still_said(tmp_path):
+    text = BASE.replace("  arriving: {to: new, sensor: {projection: ticket, entering: new}}\n", "")
+    p = project(tmp_path, text)
+    _seeded(p, time.time() - 7200)
+    work(p, first="")
+    got, by = found(p)
+    a = by["arrival-not-modelled@stock.doing"]
+    assert "arriving in new and moving on to doing on that one event" in a["message"]
+    # the arrival goes where the sensors count it: into new (one measured entering doing would count every start again)
+    assert a["fix"] == "flow new-arriving from outside to new, measured as items of ticket entering new"
+
+
+DRAFTED = """
+name: coh
+projections:
+  ticket:
+    query: key.startswith('ticket/')
+    fields:
+      state:
+        values: [new, doing, done]
+    events:
+      ticket-started:
+        when: type == 'ticket.started'
+        '...': data
+        state: set('doing')
+      ticket-merged:
+        when: type == 'ticket.merged'
+        '...': data
+        state: set('done')
+      other:
+        when: true
+        '...': data
+stocks:
+  tickets-new: {unit: tickets, inferred: true, sensor: {projection: ticket, state: new}}
+  tickets-doing: {unit: tickets, inferred: true, sensor: {projection: ticket, state: doing}}
+flows:
+  tickets-doing-to-done: {from: tickets-doing, inferred: true, sensor: {projection: ticket, entering: done}}
+"""
+
+
+def _rule_on(p: Project, code: str, about: str) -> tuple[dict, dict]:
+    from ergostat.numbers import requests as rq
+    from ergostat.numbers import rules as ru
+    got, by = found(p)
+    assert f"{code}@{about}" in by
+    rs = {x["about"]: x for x in rq.gather(p, p.model.spec, extremes=False) if x["code"] == code}
+    if about in rs:                                             # raised (not linked to a finding check says already):
+        assert rs[about]["tier"] == "rule" and rq.rule_own(rs[about])   # a chain modelling drafted: never the ai tier's
+    assert rq._drafted(p.model.spec, about)
+    r = rs.get(about) or {"id": "x", "source": "coherence", "code": code, "about": about, "tier": "rule", "own": "rule"}
+    return r, ru.arrival(p, p.model.spec, r)
+
+
+def _flows(raw: dict) -> str:
+    return "\n".join(line for f in raw["edit"]["files"] for h in f["hunks"] for line in h["new"])
+
+
+def test_the_rule_tier_draws_an_arrival_a_drafted_chain_lacks_measured_from_first_events(tmp_path):
+    p = project(tmp_path, DRAFTED)
+    _seeded(p, time.time() - 7200)
+    t0 = time.time() - 3600
+    for i in range(12):
+        p.events.add("ticket.opened", item=f"ticket/{i}", source="person", at=t0 + i * 60)
+        p.events.add("ticket.started", item=f"ticket/{i}", source="person", at=t0 + i * 60 + 5)
+    r, raw = _rule_on(p, "arrival-not-modelled", "stock.tickets-new")
+    said = _flows(raw)
+    assert "tickets-arrived-new:" in said and "to: tickets-new" in said
+    assert "sensor: {projection: ticket, entering: new, from: outside}" in said
+    assert "equation" not in said                               # arrivals are the world's: measured, no guessed rate
+    assert raw["reasons"][0]["evidence"] == "coherence:arrival-not-modelled@stock.tickets-new"
+
+
+def test_an_arrival_moved_on_at_once_draws_the_path_the_sensors_count_not_a_second_arrival(tmp_path):
+    p = project(tmp_path, DRAFTED)
+    _seeded(p, time.time() - 7200)
+    t0 = time.time() - 3600
+    for i in range(12):                                         # first seen in doing: arrived in new and moved on at once
+        p.events.add("ticket.started", item=f"ticket/{i}", source="person", at=t0 + i * 60)
+    r, raw = _rule_on(p, "arrival-not-modelled", "stock.tickets-doing")
+    said = _flows(raw)
+    assert "sensor: {projection: ticket, entering: new, from: outside}" in said
+    assert "from: tickets-new" in said and "sensor: {projection: ticket, entering: doing, from: new}" in said
+    assert "entering: doing}" not in said                      # never every move into doing counted again

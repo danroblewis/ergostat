@@ -8,6 +8,10 @@ block's (checked on a scratch copy, judged, written as the judge's policy allows
 - **a projection's chain** (``projection-not-chained``, coherence's note: items that move, and no stock counts their
   states): its stocks, flows, sensors and first-order equations drafted from the record's moves and stays
   (``chaindraft.draft``), one change the owner writes (it adds a chain: ``rewires``), or `accept: auto` does (``judge.owners``);
+- **an arrival a chain it drafted does not carry** (``arrival-not-modelled``, coherence's, on a stock a model change
+  wrote: ``requests.ON_DRAFTED``, the rule tier's alone): a flow from outside measured from the record's first events
+  into the state (``entering: S, from: outside``), as ``chaindraft`` measures its own arrivals, with no equation; for
+  items whose first event moved them on at once, the path the sensors count them on (``arrival``);
 - **the goals on a chain it drafted** (``chain-without-goal``, once the chain is written): a few goals worth holding,
   each its own change with its setpoint suggested from the record (``chaindraft.goals``), the owner's to accept, edit
   or deny (a goal is control).
@@ -115,6 +119,69 @@ def chain(p, spec: Spec, r: dict) -> dict:
     return raw
 
 
+def arrival(p, spec: Spec, r: dict) -> dict:
+    """An arrival the chain modelling drafted does not carry (``arrival-not-modelled`` on one of its stocks), drawn as
+    ``chaindraft`` draws its own: a flow from outside into the stock, measured by the record's first events into its
+    state (``entering: S, from: outside``, so no move into S from another state is counted again), with no equation
+    (arrivals are the world's). An item whose first event moved it on at once is counted by every sensor arriving in
+    the projection's first state and moving on: then what the chain lacks of that path is drawn (the arrival into the
+    first state's stock, the flow from it), never a second arrival counting every move into S."""
+    from ..spec import chains as ch
+    from . import chaindraft as cd
+    name = str(r["about"]).removeprefix("stock.")
+    c = next((c for c in ch._kinds(spec).values() if name in c.stock_of.values()), None)
+    if c is None or name not in spec.stocks:
+        raise NoFix(f"stock {name} counts no projection's state")
+    kind = c.kind
+    s = next(x for x, st in c.stock_of.items() if st == name)
+    try:
+        rec = cd.record_of(p, spec, kind)
+    except cd.NoChain as e:
+        raise NoFix(str(e)) from None
+    raw = rec["raw"]
+    word = cd.items_word(kind)
+    taken = cd._taken(spec)
+    system = getattr(spec.stocks[name], "system", None)
+    so = c.stock_of
+    flows: list[list[str]] = []
+    said: list[str] = []
+
+    def into(a: str | None, b: str) -> bool:          # a flow of the chain already counts the move a → b
+        return any(f.target == so.get(b) and f.source == (so.get(a) if a else None) for f in spec.flows.values())
+
+    def flow(a: str | None, b: str, n: int) -> None:
+        fname = cd._free(f"{word}-arrived-{b}" if a is None else f"{word}-{a}-to-{b}", taken)
+        lines = [f"  {fname}:"] + ([f"    from: {so[a]}"] if a else []) + [f"    to: {so[b]}"] + \
+            ([f"    system: {system}"] if system else []) + \
+            ["    description: " + (f"{word} arriving in {b}, from outside the boundary" if a is None
+                                    else f"{word} moving from {a} to {b}")] + \
+            ([f"    driven-by: +stock.{so[a]}"] if a else []) + \
+            [f"    sensor: {{projection: {kind}, entering: {b}, from: {a or 'outside'}}}"]
+        flows.append(lines)
+        said.append(f"flow {fname} " + (f"from outside to {so[b]}: {n} item{'s' if n != 1 else ''} of {kind} whose first "
+                                        f"event puts {'it' if n == 1 else 'them'} in {b}" if a is None else
+                                        f"from {so[a]} to {so[b]}: {n} move{'s' if n != 1 else ''} of {kind} from {a} to {b}"))
+    if raw.get((None, s)):
+        flow(None, s, raw[(None, s)])
+    else:
+        first = next((x for x in c.order if x in so), None)
+        if first is None or first == s or not raw.get((None, first)):
+            raise NoFix(f"the record has no item of {kind} whose first event puts it in {s}, nor one arriving in "
+                        f"{first or 'a state with a stock'} and moving on: nothing to measure an arrival by")
+        if not into(None, first):
+            flow(None, first, raw[(None, first)])
+        if not into(first, s) and raw.get((first, s)):
+            flow(first, s, raw[(first, s)])
+        if not flows:
+            raise NoFix(f"the chain already carries {kind}'s items arriving in {first} and moving on to {s}: the "
+                        f"record's first events into {s} are those moves")
+    edits = cd._section_edits(cd._file(spec, spec.items[kind]), {"flows": flows})
+    parts = [f"flow.{x[0].strip().rstrip(':')}" for x in flows]
+    return _raw("structure", f"{name}: arrivals from outside, measured from the record's first events",
+                parts, edits, r, f"stock {name}: the chain modelling drafted does not start where the record does: "
+                + "; ".join(said))
+
+
 def goals(p, spec: Spec, r: dict) -> list[dict]:
     """The goals worth holding on a chain modelling drafted (``chaindraft.goals``), each citing the request."""
     from . import chaindraft as cd
@@ -136,7 +203,8 @@ def propose(p, requests: list[dict], most: int = 8) -> tuple[list[tuple[dict, di
     A rule may answer one request with several changes (the goals on a chain: one each, for the owner to pick)."""
     spec: Spec = p.model.spec
     rules = {"no-unit": unit, "projection-not-chained": lambda s, r: chain(p, s, r),
-             "chain-without-goal": lambda s, r: goals(p, s, r)}
+             "chain-without-goal": lambda s, r: goals(p, s, r),
+             "arrival-not-modelled": lambda s, r: arrival(p, s, r)}
     made, none, covered = [], [], set()
     for r in sorted(requests, key=lambda r: r.get("raised") or 0.0):
         if r["id"] in covered:

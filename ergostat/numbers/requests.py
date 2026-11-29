@@ -44,6 +44,7 @@ from . import version as ver
 
 RULE = {"no-unit", "projection-not-chained", "chain-without-goal"}   # what the rule tier answers (else the ai tier)
 RULE_OWN = {"projection-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
+ON_DRAFTED = {"arrival-not-modelled"}   # a coherence mismatch on a chain modelling drafted: the rule tier's alone too
 AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a chain, its goals) is looked at again after this
 TAKEN_NOTES = {"projection-not-chained"}   # coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py)
 OWNER = {"queue-goal-tolerance": "a goal's setpoint and tolerance are what decides: the owner's to change",
@@ -70,6 +71,22 @@ TAKEN_UP = {"check", "craft", "coherence", "fit"}   # the sources the tiers take
 CHAIN = "chain"                # a chain modelling drafted, written with no goal yet: the rule tier suggests them
 TIERS = {"rule", "ai"}
 DRAFTED = ("modelling", "draft")                    # the drafter's run: it takes up the events' requests (unexplained.py)
+
+
+def rule_own(r: dict) -> bool:
+    """Whether a request is the rule tier's alone (never handed to the ai tier): a chain, its goals, or a mismatch on a
+    chain modelling drafted (``own: rule``, stamped as it is raised), whose answer is as mechanical as the chain was."""
+    return r.get("code") in RULE_OWN or r.get("own") == "rule"
+
+
+def _drafted(spec: Spec, about: str) -> bool:
+    """Whether the part is a stock a model change wrote (``inferred:``) in a chain of a projection's states."""
+    kind, _, name = str(about or "").partition(".")
+    st = spec.stocks.get(name) if kind == "stock" else None
+    if st is None or not getattr(st, "inferred", None):
+        return False
+    from ..spec import chains as ch
+    return any(name in c.stock_of.values() for c in ch._kinds(spec).values())
 
 
 def fresh() -> dict:
@@ -145,11 +162,13 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True, problem
             if f"{f['code']}@{f['about']}" in said:
                 continue
             k = rid("coherence", f["code"], f["about"])
+            own = f["code"] in ON_DRAFTED and _drafted(spec, f["about"])
             out.setdefault(k, {"id": k, "source": "coherence", "code": f["code"], "about": f["about"], "says": f["message"],
                                "where": f"{Path(f['file']).name}:{f['line']}" if f.get("file") else None,
                                "level": f.get("level") or "mismatch",
                                "pair": f.get("pair"), "fix": f.get("fix") or None,
-                               "tier": "rule" if f["code"] in RULE else "ai"})
+                               "tier": "rule" if f["code"] in RULE or own else "ai", **({"own": "rule"} if own else {}),
+                               **({"facts": f["facts"]} if f.get("facts") else {})})
     try:                                            # a chain modelling drafted, written: the goals worth holding on it
         from . import chaindraft as cd
         for k in cd.chained_by_modelling(spec):
@@ -245,7 +264,11 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
                 moved["held"] += 1
                 continue
         elif x.get("says") != r["says"]:                  # check says it otherwise now (its counts, its fix): kept current
-            event(p, k, x["state"], {"says": r["says"], "where": r.get("where"), "fix": r.get("fix")})
+            event(p, k, x["state"], {"says": r["says"], "where": r.get("where"), "fix": r.get("fix"),
+                                     **({"facts": r["facts"]} if r.get("facts") else {})})
+        if rule_own(r) and not rule_own(x) and not x.get("owner"):   # its chain is modelling's now: the rule tier's
+            event(p, k, x["state"], {"own": "rule", "tier": "rule"})
+            x = {**x, "own": "rule", "tier": "rule"}
         since = float(x.get("since") or x.get("raised") or 0.0)
         mine = [c for c in cites.get(evidence_of(r), []) if (c.get("made") or c.get("created") or 0.0) >= since - 1]
         live = [c for c in mine if c["state"] in LIVE]
@@ -271,7 +294,7 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
         if last is not None and (x["state"] == "proposed" or x.get("change") != last["id"]):
             how = "written, and check still finds it" if last in written else last["state"]
             why = (last.get("why") or (last.get("verdict") or {}).get("why") or last.get("dismissed_because") or "")
-            mine = r["code"] in RULE_OWN                  # a chain, its goals: the rule tier's again, with more record
+            mine = rule_own(r)                  # a chain, its goals: the rule tier's again, with more record
             tier = "rule" if mine else "ai" if (last.get("made_by") or "") in ("fixer", "ergostat") else x.get("tier")
             event(p, k, "held", {"change": last["id"], "why": f"its change {pr.item_of(last['id'])} was {how}"
                                  + (f": {why}" if why else ""), "version": v, "tier": tier,
@@ -310,7 +333,7 @@ def approvable(spec: Spec, r: dict) -> bool:
         return any(tuple(w[i:i + 2]) == run for i in range(len(w)))
     if r.get("source") == "events":                 # an event request: the drafter's, when the model runs one
         return any(ai(b, DRAFTED) for b in spec.blocks.values())
-    if r.get("code") in RULE_OWN:                   # a chain, its goals: the rule tier's, looked at again at once
+    if rule_own(r):                                 # a chain, its goals: the rule tier's, looked at again at once
         return any(ai(b, ("modelling", "rules")) for b in spec.blocks.values())
     return (r.get("source") in TAKEN_UP and r.get("tier") in TIERS and r.get("code") not in OWNER
             and any(ai(b) for b in spec.blocks.values()))
@@ -335,12 +358,12 @@ def _answer(p, spec: Spec, x: str, yes: bool, note: str | None, by: str) -> str:
                                f"{evidence_of(r)}), or --deny --note WHY")
         event(p, x, "reopened", {"why": None, "change": None, "owner": False, "held_at": None,
                                  "tier": "events" if r.get("source") == "events" else "rule"
-                                 if r.get("code") in RULE_OWN else "ai", "since": time.time(),
+                                 if rule_own(r) else "ai", "since": time.time(),
                                  "tried": {**(r.get("tried") or {}), "ai": 0}, "version": ver.version(spec),
                                  "failed": {**(r.get("failed") or {}), "ai": 0}, "error": None,
                                  "approved_by": by, "because": f"approved by {by}: tried again"}, source=by)
         return "approved: open again, for the " + ("drafter" if r.get("source") == "events" else "rule tier"
-                                                   if r.get("code") in RULE_OWN else "ai tier")
+                                                   if rule_own(r) else "ai tier")
     if not (note or "").strip():
         raise RequestError("a dismissal says why: --note WHY")
     event(p, x, "dismissed", {"note": note, "dismissed_by": by, "dismissed": time.time(),

@@ -34,6 +34,7 @@ PAIRS = {"process-dynamics": "Process ↔ Dynamics", "dynamics-blocks": "Dynamic
 WINDOW = 86400.0               # the record compared, by default: the last day
 MIN_MOVES = 10                 # a kind's moves in the window before the record is compared with the model
 MIN_ITEMS = 3                  # and its items
+START_MARGIN = 300.0           # an item first seen this soon after its kind's first event was there already (initial stock)
 CAUSE_HOPS = 4                 # a move's cause followed up through events about no item (a block's run) this far
 LEASE_STATES = ("leased", "dead")
 ACTED = ("agent.started", "agent.ran", "person.asked", "valve.opened")   # a block's own events: it ran, or was asked
@@ -50,9 +51,10 @@ class Finding:
     fix: str = ""
     links: list[str] = field(default_factory=list)   # findings check already reports about the same thing (their ids)
     level: str = "mismatch"                          # mismatch (counted against) or note (said, not counted)
+    facts: dict = field(default_factory=dict)        # what it found, as values (the Inbox says it in plain words)
 
     def as_dict(self) -> dict:
-        return {"pair": self.pair, "code": self.code, "projection": self.kind, "about": self.about, "id": f"{self.code}@{self.about}",
+        return {**({"facts": self.facts} if self.facts else {}), "pair": self.pair, "code": self.code, "projection": self.kind, "about": self.about, "id": f"{self.code}@{self.about}",
                 "message": self.message, "fix": self.fix, "links": self.links, "level": self.level,
                 "file": str(self.where.file) if self.where else None, "line": self.where.line if self.where else None}
 
@@ -202,6 +204,24 @@ class Chain:
         return None
 
 
+def _record_start(events, spec, kind: str) -> float | None:
+    """When the record first saw any item of ``kind`` (its first move in the item index); None when it cannot say."""
+    try:
+        from .spec.itemindex import index_for
+        ix = index_for(events, spec, False)
+        if ix is None:
+            return None
+        with ix.lock:                                 # each state's earliest move in by the index (kind, dst, t): bounded
+            k = ix.known(kind)                        # however long the record grows
+            ss = [x for x in (ix.known(s) for s in spec.items[kind].states) if x != -1]
+            if k == -1 or not ss:
+                return None
+            ts = [ix.db.execute("select min(t) from moves where kind = ? and dst = ?", (k, s)).fetchone()[0] for s in ss]
+            return min((t for t in ts if t is not None), default=None)
+    except Exception:                                 # a record that cannot be read now says nothing either way
+        return None
+
+
 def _fix_flow(spec, chains, k: str, a: str | None, b: str | None, state: str, why: str) -> str:
     taken = set(spec.flows)
     name = f"{a or b}-{'arriving' if a is None else 'done' if b is None else 'to-' + b}"
@@ -250,20 +270,34 @@ def compare(spec, events, since: float | None = None, until: float | None = None
     moves: dict[str, Counter] = {k: Counter() for k in state_kinds}
     by: dict[str, dict[tuple, Counter]] = {k: {} for k in state_kinds}
     items: dict[str, set] = {k: set() for k in state_kinds}
+    # an arrival whose first event moved it on at once: the states it passed through on the way (the item index and
+    # every sensor count it arriving in the projection's first state and moving on, on that one event)
+    via: dict[str, dict[str, set]] = {k: {} for k in state_kinds}
+    initial: dict[str, Counter] = {k: Counter() for k in state_kinds}   # there when the record began: not arrivals
+    starts = {k: _record_start(events, spec, k) for k in state_kinds} if w is not None else {}
     if w is not None:
         for id, steps in w.steps.items():
             k = w.kind_of.get(id)
             if k not in moves:
                 continue
-            pairs = []
+            pairs, passed = [], []
             for (_t0, a, _, _), (_t1, b, eid, _) in w._pairs(id, steps):
                 if b == pm.END:
                     continue
                 p = None if a == pm.START else a
                 if pairs and pairs[-1][0] is None and pairs[-1][1] == p and pairs[-1][2] == eid:
                     pairs[-1] = (None, b, eid)        # its first event moved it at once: it arrived in that state
+                    passed.append(p)
                     continue
                 pairs.append((p, b, eid))
+            if pairs and pairs[0][0] is None and w.started.get(id):
+                t0, s0 = starts.get(k), steps[0][0]
+                if t0 is not None and s0 <= t0 + START_MARGIN:
+                    initial[k][pairs[0][1]] += 1      # first seen as the record began: it was there, it did not arrive
+                    items[k].add(id)
+                    pairs = pairs[1:]
+                elif passed:
+                    via[k].setdefault(pairs[0][1], set()).update(passed)
             for p, b, eid in pairs:
                 moves[k][(p, b)] += 1
                 items[k].add(id)
@@ -292,6 +326,7 @@ def compare(spec, events, since: float | None = None, until: float | None = None
             need = f"{' and '.join(parts)} of {k} in the window (has {n_moves} move{'s' if n_moves != 1 else ''} of " \
                    f"{n_items} item{'s' if n_items != 1 else ''}; needs {MIN_MOVES} moves of {MIN_ITEMS} items)"
         kinds_info[k] = {"moves": n_moves, "items": n_items, "needs": need, "chained": k in built,
+                         "initial": sum(initial.get(k, Counter()).values()),
                          "moved": {f"{a or 'arrived'} -> {b}": n for (a, b), n in window_moves.get(k, Counter()).most_common(24)}}
         if k not in built:
             if need is None and n_moves:
@@ -398,6 +433,9 @@ def compare(spec, events, since: float | None = None, until: float | None = None
         wm = window_moves[k]
         for p, s in moves[k]:
             seen_flows |= ch.carrying(p, s)
+        for s, vs in via[k].items():
+            for v in vs:
+                seen_flows |= ch.carrying(None, v) | ch.carrying(v, s)
         for (p, s), n in sorted(wm.items(), key=lambda m: (rank.get(m[0][0], -1), rank.get(m[0][1], 99))):
             ts = "time" if n == 1 else "times"
             a, b = (so.get(p) if p else None), so.get(s)
@@ -405,16 +443,31 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                 if b is None:
                     continue
                 ok = any(f.source is None and f.target == b for f in spec.flows.values()) or bool(ch.carrying(None, s))
+                vs = via[k].get(s) or set()
+                if not ok and vs and all(ch.carrying(None, v) and ch.carrying(v, s) for v in vs):
+                    ok = True                         # its first event moved it on from where the chain's arrivals come
                 sc.add("process-dynamics", ok)
                 if not ok:
                     cf = next((x for x in mine if (None, s) in x.moves), None)
+                    # arrived on an event that moved them on at once: the sensors count them arriving in the first
+                    # state and moving on (an arrival flow measured entering s would count every move into s again)
+                    vs = sorted(v for v in (via[k].get(s) or ()) if so.get(v) and so.get(v) != b)
+                    fixes = []
+                    for v in vs:
+                        if not ch.carrying(None, v):
+                            fixes.append(_fix_flow(spec, chains, k, None, so[v], v, f"items of {k} arriving (in {v})"))
+                        if not ch.carrying(v, s):
+                            fixes.append(_fix_flow(spec, chains, k, so[v], b, s, f"items of {k} moving from {v} to {s}"))
+                    passing = (f"; the record counts each arriving in {', '.join(vs)} and moving on to {s} on that one "
+                               f"event, so the chain starts there" if vs else "")
                     found.append(Finding("process-dynamics", "arrival-not-modelled", k, f"stock.{b}",
                                          f"stock {b}: {n} item{'s' if n != 1 else ''} of {k} arrived in {s} in the window "
                                          f"(their first event), but no flow brings them into {b} from outside: the chain "
-                                         f"does not start where the record does", spec.stocks[b].where,
-                                         fix=cf.fixes[0].said() if cf else _fix_flow(spec, chains, k, None, b, s,
-                                                                                    f"items of {k} arriving in {s}"),
-                                         links=link(cf.code, cf.about) if cf else []))
+                                         f"does not start where the record does{passing}", spec.stocks[b].where,
+                                         fix=cf.fixes[0].said() if cf else "; ".join(fixes) if fixes else
+                                         _fix_flow(spec, chains, k, None, b, s, f"items of {k} arriving in {s}"),
+                                         links=link(cf.code, cf.about) if cf else [],
+                                         facts={"items": n, "projection": k, "state": s, "stock": b, "via": vs}))
                 continue
             if b is None and a is not None and s in finished:
                 ok = bool(ch.path(a, None)) or bool(ch.carrying(p, s))

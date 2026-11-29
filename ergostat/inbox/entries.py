@@ -230,13 +230,17 @@ def _requests(p, spec, now: float) -> list[dict]:
         return []
     # ``fold``: alike requests (one code, one asker) answered together on the page; ``system``: their part's
     out = []
-    for r in rq.stored(p).values():
-        if r["state"] != "held":
-            continue
+    held = [r for r in rq.stored(p).values() if r["state"] == "held"]
+    try:                                                # the changes modelling tried for them, read once
+        from ..numbers import proposals as pr
+        cs = pr.changes(p) if any(r.get("change") for r in held) else {}
+    except Exception:                                   # a record that cannot be read now: said as each was held
+        cs = {}
+    for r in held:
         e = {"id": f"request/{r['id']}", "kind": "request", "time": r.get("raised") or now, "link": _request_link(r),
              "class": f"request:{r.get('code')}", "why": "", "fold": f"{r.get('code')}|{r.get('source')}",
              "about": r.get("about"), "system": spec.owner(ref) if (ref := Ref.parse(r.get("about"))) else None,
-             **(_events_card(p, spec, r) if r.get("source") == "events" else _request_card(spec, r))}
+             **(_events_card(p, spec, r) if r.get("source") == "events" else _request_card(cs, spec, r))}
         out.append({**e, "summary": e["title"]})
     return out
 
@@ -264,19 +268,58 @@ def _events_card(p, spec, r: dict) -> dict:
             "links": links, "verbs": verbs, "buttons": [{"verb": v, "label": words[v]} for v in verbs]}
 
 
-def _request_card(spec, r: dict) -> dict:
-    """A held finding of check's (or a craft note, a mismatch): what it is about, why modelling cannot decide it (the
-    first clause of why it was held), and the finding and the rest of why, whole."""
+def _found(r: dict) -> str | None:
+    """What a request found, in plain words, from its facts (``coherence``'s, as values); None when it has none."""
+    from ..spec import craft
+    f = r.get("facts") or {}
+    if r.get("code") == "arrival-not-modelled" and f.get("state") and f.get("stock"):
+        n, one = int(f.get("items") or 0), str(f.get("projection") or "item").split(".")[-1]
+        return (f"{n} {one if n == 1 else craft.plural(one)} first seen in {f['state']}, but the diagram has no flow "
+                f"into {f['stock']}")
+    return None
+
+
+def _tried(cs: dict, r: dict) -> str | None:
+    """What modelling tried for a request and what became of it, in plain words: its change (``change``) and the
+    judge's verdict on it (the scaled error before and after, when the replay judged it); None when nothing was tried."""
+    got = cs.get(str(r.get("change") or "")) if r.get("change") else None
+    if got is None:
+        return None
+    state, c = got
+    new = [x.split(".", 1) for x in c.get("new_parts") or [] if "." in x]
+    kinds = sorted({k for k, _ in new})
+    what = (f"changed {c.get('target') or 'the model'}" if not new else
+            f"added {'a' if len(new) == 1 else len(new)} {kinds[0]}{'s' if len(new) > 1 else ''}" if len(kinds) == 1
+            else f"added {', '.join(f'{k} {n}' for k, n in new)}")
+    s = (c.get("verdict") or {}).get("pooled") or {}
+    b, a = s.get("before"), s.get("after")
+    if state == "failed" and isinstance(b, (int, float)) and isinstance(a, (int, float)) and a > b:
+        return f"modelling {what}; the model got worse (error {b:.2g} → {a:.2g}), so the judge refused it"
+    if state == "failed":
+        return f"modelling {what}; the judge refused it"
+    if state in ("rejected", "dismissed"):
+        return f"modelling {what}; it was turned away"
+    return f"modelling {what}; the change was {state}"
+
+
+def _request_card(cs: dict, spec, r: dict) -> dict:
+    """A held finding of check's (or a craft note, a mismatch): what was found (in plain words, when its facts say it),
+    what modelling tried and what became of it (else why modelling cannot decide it: the first clause of why it was
+    held), the finding and the rest of why, whole, and buttons that say what they do."""
     from ..numbers import requests as rq
     why = str(r.get("why") or "")
     head, _, rest = why.partition(": ")
     details = [{"check": str(r.get("code") or ""), "part": str(r.get("about") or ""), "says": str(r.get("says") or "")}]
     if rest:
         details.append({"check": "why held", "part": "", "says": rest})
+    tried = _tried(cs, r)
     verbs = ["approve", "deny"] if rq.approvable(spec, r) else ["deny"]
-    words = {"approve": "Hand it back to modelling's AI tier", "deny": f"Stop asking until {r.get('about')} changes"}
-    return {"title": f"{r.get('about') or 'model'}: {r.get('code')}",
-            "waits": f"modelling cannot decide it: {head}" if head else "modelling cannot decide it",
+    again = ("modelling's rule tier drafts it again from the record" if rq.rule_own(r)
+             else "modelling's AI tier tries another change")
+    words = {"approve": f"Try again: {again}",
+             "deny": f"Stop asking: dismissed until {r.get('about') or 'the model'} changes"}
+    return {"title": _found(r) or f"{r.get('about') or 'model'}: {r.get('code')}",
+            "waits": tried or (f"modelling cannot decide it: {head}" if head else "modelling cannot decide it"),
             "details": [x for x in details if x["says"]], "verbs": verbs,
             "buttons": [{"verb": v, "label": words[v]} for v in verbs]}
 

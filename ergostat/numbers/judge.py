@@ -379,8 +379,11 @@ def _more(s: dict, held: float, needs: float, gap: float) -> float:
     return t - held if gap > 0 else horizon(needs)
 
 
-def _says(s: dict) -> str:
-    return f"{_pct(s['est'])} (bound {_pct(s['lo'])} to {_pct(s['hi'])}; {s['before']:.3g} → {s['after']:.3g})"
+def _says(s: dict, rise: bool = False) -> str:
+    """The estimate, its bound and the errors it rests on: as a fall (the share the change lowers the error by), or with
+    ``rise`` as a rise, the estimate and both ends of its bound turned around together, so they read the same way."""
+    est, lo, hi = (-s["est"], -s["hi"], -s["lo"]) if rise else (s["est"], s["lo"], s["hi"])
+    return f"{_pct(est)} (bound {_pct(lo)} to {_pct(hi)}; {s['before']:.3g} → {s['after']:.3g})"
 
 
 def _harm(s: dict | None, threshold: float) -> bool:
@@ -412,11 +415,11 @@ def decide(ev: dict, threshold: float, answers: int, new: int, held: float, need
              if any(r.values())]
     a_fail = ALPHA / (1 + len(worse))                     # it can fail on any of these: the error split (Bonferroni)
     if _harm(pooled(ev["near"], units, least, a_fail, walk), threshold):
-        return "dropped", f"worse {near_}: the scaled error rises by {_says(near)[1:]} {span}", None
+        return "dropped", f"worse {near_}: the scaled error rises by {_says(near, rise=True)} {span}", None
     others = [(n, pooled(r, units, least, a_fail, walk)) for n, r in worse]
     for name, s in others:
         if _harm(s, threshold):
-            return "dropped", (f"worse elsewhere: {name} by {_says(s)[1:]} {span}, though {near_} it falls by "
+            return "dropped", (f"worse elsewhere: {name} by {_says(s, rise=True)} {span}, though {near_} it falls by "
                                f"{_says(near)}"), None
     fine = all(s is None or s["est"] > -threshold for _, s in others)
     tiny = abs(near["before"] - near["after"]) + near["half"] * (near["before"] or 1.0) <= FLOOR   # below any noise
