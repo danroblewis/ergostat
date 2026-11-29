@@ -64,6 +64,10 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   placed on a default dashboard, editable in place. A new page is new panel kinds plus a default dashboard of them.
   Never hand-build a page, a header or a page section outside the panel system (owner, 2026-11-28: said twice).
   Brief every agent that touches the page with this rule.
+- **A panel is a query and a rendering.** The query (PromQL or SQL) makes the data set; a small set of general
+  renderings (table, stat, time series, bars/histogram, state graph, ...) draws it, configured by options. Most work
+  is choosing a panel and configuring it, not writing React. A new panel kind (a custom one, or a composition) is a
+  hard, deliberate decision: reuse and configure first (owner, 2026-11-29).
 - **What the owner cares about is an object**: a projection folded from events, with a page, a history, and a query on
   the Events page. Not a JSON file, a log line, an in-memory table, or a view stitched from several stores; not one
   thing split across several projections the owner must cross-reference.
