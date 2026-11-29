@@ -60,10 +60,13 @@ projections:
         state: set('done')
   bulk:
     query: key.startswith('bulk/')
+    fields:
+      state: {values: [seen]}
     events:
       bulk-seen:
         when: true
         '...': data
+        state: set('seen')
 """
 
 

@@ -88,13 +88,15 @@ def _frame(cols: list[str], rows: list[tuple]) -> dict:
     leading columns are names and the rest numbers, each name of a row once, its ``dims`` and ``measures`` (the
     profile a bar or a line of a dimension reads)."""
     numeric = [all(_number(r[i]) for r in rows) for i in range(len(cols))]
+    if cols[0] == "time" and len(cols) > 1 and not rows:  # (none: wide or long, nothing to draw either way)
+        return {"shape": "series", "time": [], "series": []}
     if cols[0] == "time" and len(cols) > 1 and all(numeric):
         return {"shape": "series", "time": [r[0] for r in rows],
                 "series": [{"key": c, "values": [r[i] for r in rows]} for i, c in enumerate(cols) if i]}
     if cols[0] == "time" and len(cols) == 3 and numeric[0] and not numeric[1] and numeric[2]:
         return _long(rows)
     n = next((i for i, x in enumerate(numeric) if x), len(cols))
-    if not n and cols:                          # numbers only: each row is named by its place
+    if not n and rows and all(numeric):         # numbers only: each row is named by its place
         cols, rows, numeric = ["row", *cols], [(str(i + 1), *r) for i, r in enumerate(rows)], [False, *numeric]
         n = 1
     columns = [{"name": c, "type": "number" if x else "text"} for c, x in zip(cols, numeric, strict=True)]

@@ -17,7 +17,7 @@ from ..spec.ir import INBOX
 ASKED = ("class", "kind", "summary", "why", "link")
 # what its card is drawn from while it waits (the Inbox's list, SPEC §12o): how it is answered and what it says
 CARD = ("verbs", "warn", "run", "suggest", "flow", "unit", "block", "system", "title", "waits", "details", "links",
-        "buttons")
+        "buttons", "fold", "type", "subject", "verb", "change", "evidence", "from")   # (entries.py ``structured``)
 
 
 def item_of(eid: str) -> str:

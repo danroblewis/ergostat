@@ -128,11 +128,16 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "projection-states", "projection-fields", "projection-events", "projection-stays",
-                 "projection-states-over-time", "projection-arrivals", "projection-now", "projection-model", "item-list"):
+    for kind in ("projection-summary", "projection-states", "projection-states-over-time", "projection-now",
+                 "projection-model", "item-list"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-fields .projection-field[data-field=state] .bars").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-arrivals .panel-plot canvas").wait_for(timeout=WAIT)
+    schema = pg.locator(".panel-kind-table[data-panel=schema]")                   # its schema: a table, first
+    schema.locator("tr[data-row=state] .mini-hist").wait_for(timeout=WAIT)        # each field's spread, small
+    assert "KEY" in schema.locator("[data-key]").inner_text().upper()
+    for panel in ("events", "arrivals"):                                          # charts of the presets' SQL
+        pg.locator(f".panel[data-panel={panel}] .panel-body canvas, .panel[data-panel={panel}] .panel-body svg").first.wait_for(timeout=WAIT)
+    assert pg.locator(".panel[data-panel=events] .panel-title").inner_text() == "Events per minute, by type of event"
+    pg.locator(".panel-kind-bars[data-panel=stays] tr[data-state]").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-projection-definition").count() == 0           # the YAML shows it: not drawn by default
     pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-item-list table tbody tr").count() == 2          # ticket/3 is done: hidden

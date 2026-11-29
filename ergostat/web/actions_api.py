@@ -56,6 +56,6 @@ def answer(live, path: str, q: dict) -> tuple[int, dict]:
     one = lambda k: (q.get(k) or [None])[0]               # noqa: E731
     try:
         n = float(one("n")) if one("n") not in (None, "") else None
-        return 200, give(p, p.model.spec, eid, verb, n, one("note"), by=who())
+        return 200, give(p, p.model.spec, eid, verb, n, one("note"), by=who(), expect=one("expect"))
     except (AnswerError, ValueError, AttributeError) as e:
         return 400, {"error": str(e)}

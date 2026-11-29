@@ -25,7 +25,10 @@ export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
   const inner = (v: unknown) => (typeof v === "string"
     ? v.replace(/\$([a-z]+)/g, (m, w: string) => (bind[w] != null ? encodeURIComponent(bind[w]) : m)) : v);
-  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v) : fill(v)])) as PanelDef;
+  const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)
+    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, fill(v)])) : e);
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v)
+    : k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
 }
 
 export function normalizeDashboard(d: any): DashboardDef {

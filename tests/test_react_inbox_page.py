@@ -52,7 +52,7 @@ def test_the_inbox_lists_what_ergostat_inbox_lists_and_the_header_links_there(si
     badge = pg.locator("#nav [data-inbox-count]")                                   # a badge spaced from its word, never "Inbox3"
     assert "nav-badge" in badge.get_attribute("class") and badge.evaluate("e => parseFloat(getComputedStyle(e).marginLeft)") > 0
     pg.locator("#waits").click()
-    pg.wait_for_selector(".panel-kind-item-list .wait-card", timeout=WAIT)          # the cards: the list's waiting items
+    pg.wait_for_selector(".panel-kind-decisions .wait-card", timeout=WAIT)          # the decisions: one a waiting item
     assert pg.locator(".wait-card").evaluate_all("xs => xs.map(x => x.dataset.row)") == ids
     summary = pg.locator(".panel-kind-projection-summary .projection-bar[data-projection='ergostat.inbox']")
     assert summary.locator("h1").inner_text().startswith("Inbox")                 # the page's heading: a panel
@@ -72,9 +72,18 @@ def test_each_is_answered_on_the_page(site, browser):
     pg.wait_for_selector(".wait-card", timeout=WAIT)
 
     change = pg.locator(f'[data-row="{es["change"]["id"]}"]')                    # approve a change: written
+    assert change.locator("[data-type-word]").inner_text().lower() == "change"   # its fields: type, subject, from
+    assert change.locator("[data-subject]").inner_text() == "parameter.k"
+    assert change.locator("[data-from]").inner_text() == "owner"
+    assert "error" in change.locator("[data-fit]").inner_text()                  # the fit before and after
+    change.locator(".wait-diff summary").click()                                  # the diff, a click away
+    assert "+" in change.locator(".wait-diff pre").inner_text() and "k" in change.locator(".wait-diff pre").inner_text()
+    assert change.locator('button[data-answer="approve"]').inner_text() == "Accept the change"
+    action = pg.locator(f'[data-row="{es["action"]["id"]}"]')
+    assert action.locator('button[data-answer="approve"]').inner_text() == "Approve the push"   # names its object
     change.locator('button[data-answer="approve"]').click()
     change.locator("[data-answered]").wait_for(timeout=WAIT)
-    assert "Approved" in change.locator("[data-answered]").inner_text()
+    assert "Approved by you at" in change.locator("[data-answered]").inner_text()
     assert p.events.query(type="ergostat.model-change.accepted")
 
     action = pg.locator(f'[data-row="{es["action"]["id"]}"]')                    # deny an action, with why

@@ -8,8 +8,6 @@ import {
 } from "../../charts/ItemCharts";
 import { PanelFrame } from "../../charts/PanelView";
 import { FinishedNote, Pager } from "../../controls";
-import { Decisions, entryOf, INBOX } from "../../Decisions";
-import { nowS } from "../../../lib/format";
 import {
   hasRelations, HISTORY_PAGE, HistoryPager, ItemFields, ItemHistory, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
@@ -166,12 +164,7 @@ function ItemListFrame({ def, every, refreshKey, tools }: FrameProps) {
         {(d) => {
           const k = d.projections?.find((x: any) => x.name === projection);
           const listed = d.items.filter((i: any) => i.projection === projection);
-          // ergostat.inbox's: each one waiting a card answered in place (oldest first, as `ergostat inbox` lists them),
-          // the rest its rows
-          const inbox = projection === INBOX && (!state || state === "waiting") && !needle;
-          const waits = inbox ? listed.filter((i: any) => i.state === "waiting").sort((a: any, b: any) => (a.fields?.asked ?? a.first) - (b.fields?.asked ?? b.first)) : [];
-          const its = inbox ? listed.filter((i: any) => i.state !== "waiting") : listed;
-          const now = nowS();
+          const its = listed;
           const left = hiddenStates(k).filter((s) => k?.counts?.[s]);
           const nLeft = left.reduce((a, s) => a + k.counts[s], 0);
           const pager = (where: "top" | "foot") => (
@@ -180,7 +173,6 @@ function ItemListFrame({ def, every, refreshKey, tools }: FrameProps) {
           );
           return (
             <section className="sys-group projection-items">
-              {inbox && <Decisions entries={waits.map((i: any) => entryOf(i, now))} />}
               {its.length ? (
                 <>
                   {pager("top")}
@@ -190,7 +182,7 @@ function ItemListFrame({ def, every, refreshKey, tools }: FrameProps) {
                   </div>
                   {pager("foot")}
                 </>
-              ) : inbox ? null : (
+              ) : (
                 <Empty>{needle ? "Nothing matches." : state ? `No ${projection} items in ${state}.` : "No items to show."}</Empty>
               )}
               {!showFin && !state && !needle && <FinishedNote n={nLeft} states={left} onShow={() => set({ finished: "show", page: null })} />}

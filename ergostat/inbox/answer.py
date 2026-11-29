@@ -28,9 +28,11 @@ def person_done(p, spec, b, n: float, note: str | None = None, ask: int | None =
     return f"recorded: {b.name} moved {n:g}" + (f" along flow.{flows[0]}" if flows else "")
 
 
-def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | None = None, by: str = "owner") -> dict:
+def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | None = None, by: str = "owner",
+           expect: str | None = None) -> dict:
     """``verb``: approve, deny, done (with ``n``) or accept (a held request's draft). Returns the entry answered and
-    what became of it."""
+    what became of it. ``expect``: a model change's diff as the owner was shown it (its hash: ``review.diff_of``),
+    approved only if that is exactly what would be written."""
     from ..actions import gate
     from ..control import proposals as cp
     from ..numbers import proposals as pr
@@ -66,10 +68,11 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
             said = rq.answer(p, spec if spec is not None else p.model.spec, key, yes, note, by=by)
         elif kind == "steptest" or e.get("control"):
             x = {k: v for k, v in en.offers(p)[key].items() if k != "time"} if kind == "steptest" else None
-            said = (cp.accept(p, key, by=by, offer=x) if yes else cp.dismiss(p, key, note, offer=x, by=by))["status"]
+            said = (cp.accept(p, key, by=by, expect=expect, offer=x) if yes
+                    else cp.dismiss(p, key, note, offer=x, by=by))["status"]
         else:
             snap = {"at": time.time(), "window": 3600.0, "starts": p.events.first_time()}
-            said = (pr.accept(p, key, snap, by=by) if yes else pr.dismiss(p, key, note, by=by))["status"]
+            said = (pr.accept(p, key, snap, by=by, expect=expect) if yes else pr.dismiss(p, key, note, by=by))["status"]
     except (gate.GateError, cp.ProposalError, pr.ProposalError, rq.RequestError, KeyError) as x:
         raise AnswerError(str(x)) from None
     from . import history

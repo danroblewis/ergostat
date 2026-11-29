@@ -257,8 +257,55 @@ CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a 
                      "show": ("waiting", "off", "housekeeping", "suggestions")}
 LISTS_ATTENTION = {"show", "views"}
 
+# ---- the Design Bible's general components (docs/DESIGN-BIBLE.md section 3; web/ui/src/components/panels/kinds/
+# general.tsx): each draws the answer of its query (SQL or PromQL text, or a preset: ergostat/web/presets.yaml), as its
+# options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
+DRAW: dict[str, dict[str, tuple[str, str]]] = {
+    "table": {
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to}: formats text, number, "
+                            "duration, time, ago, share, bar, histogram, list, link (to item, projection, agent or "
+                            "goal), chip, rung, code, json"),
+        "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
+        "caption": ("text", "words above it, filled from the head query's one row: {column}"),
+        "key": ("text", "the head's column naming the key fields, said first and large"),
+        "emphasis": ("text", "a column: rows where it is true are marked"),
+        "empty": ("text", "the words when there are no rows"),
+    },
+    "stat": {
+        "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
+        "unit": ("text", "the numbers' unit"), "format": ("text", "number, duration, share or ago"),
+        "href": ("text", "the column of each tile's link"), "empty": ("text", "the words when there are no rows"),
+    },
+    "bars": {
+        "category": ("text", "the column each bar is named by"), "value": ("text", "the column of each bar's length"),
+        "range": ("list", "two columns: the bar solid to the first, lighter to the second (the median, the 90th)"),
+        "format": ("text", "how the numbers are said: number, duration or share"),
+        "columns": ("list", "the columns said beside each bar"), "hover": ("text", "what a bar says when hovered: {column}"),
+        "empty": ("text", "the words when there are no rows"),
+    },
+    "spans": {
+        "lane": ("text", "the column each lane is named by (none: one band)"), "label": ("text", "the column a span says"),
+        "start": ("text", "the column of its start (a time)"), "end": ("text", "the column of its end (null: still open)"),
+        "colour": ("text", "the column its colour is by"), "empty": ("text", "the words when there are no rows"),
+    },
+    "document": {
+        "format": ("text", "markdown, yaml, json, code or fields (each column a name and its value)"),
+        "column": ("text", "the column holding the text (none: the first)"),
+        "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
+    },
+    "decisions": {
+        "repeat": ("text", "row: drawn once per row of the answer, a decision each"),
+        "answer": ("text", "the action set its buttons answer through: inbox"),
+        "empty": ("text", "the words when nothing waits"),
+    },
+}
+COMPONENTS = tuple(DRAW)
+KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
+ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
+# (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
+
 NEEDS = {"query": "queries", "diagram": "address", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
-         "items": "projection", "note": "text"}
+         "items": "projection", "note": "text", **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
@@ -341,6 +388,17 @@ ABOUT = {
     "goal-error": "One goal's value over the window, the region it should be in shaded, and its trend.",
     "goal-acting": "What acts on one goal, each with its rung and its runs.",
     "goal-measure": "What measures one goal: its sensor, and what its stock is measured from.",
+    "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
+             "link, a state's chip, a rung...): the Design Bible's C1.",
+    "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",
+    "bars": "A bar a row of a query's answer, its length a measure, or a range (the median solid, the 90th "
+            "percentile lighter), with the numbers said beside it.",
+    "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open), in lanes "
+             "or one band, coloured by a column.",
+    "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON or code, or a row as "
+                "its fields.",
+    "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
+                 "evidence, who asks, how long it waited and buttons that say exactly what they do.",
 }
 # every option a kind may take (KINDS, and PANEL_KEYS every kind takes): its type for the editor's form, and what it
 # does. Types: text, number, flag, list (comma-separated names), choice (one of CHOICES, or of the kind's own check's
@@ -409,6 +467,17 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "view": ("choice", "the diagram it is about (none: the address's)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
 }
+# a kind's own meaning of an option another kind takes too (an events panel's query is the event query's text; a
+# component's, its SQL, PromQL or preset)
+KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
+    "query": ("data", "its query: {sql: TEXT}, {promql: TEXT} or {preset: NAME, ...its words}, or a list of them, each "
+                      "with an id"),
+    "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
+
+
+def option_of(kind: str, k: str) -> tuple[str, str]:
+    """An option's type and what it does, for this kind (its own meaning first)."""
+    return KIND_OPTIONS.get(kind, {}).get(k) or OPTIONS[k]
 # the chart families (the Design Bible's renderings: web/ui/src/lib/forms.ts FAMILIES, in its order; the old area,
 # stacked and step are line's options), checked against the page's own list by tests/test_plot_forms.py
 FORMS = ("line", "bar", "stat", "table", "scatter", "phase", "histogram", "box", "heatmap", "candlestick", "bode", "nyquist",
@@ -595,7 +664,8 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
     for k in sorted(KINDS[kind] & set(x)):
         v, w = x[k], at(k)
         if isinstance(v, str) and v.startswith("$"):      # taken from the page's address (page:)
-            if v[1:] not in binds or k != v[1:]:
+            if v[1:] not in binds or (k != v[1:] and not (k == "sessions" and v[1:] in ("item", "agent"))):
+                #                 (an events panel's sessions: of the address's item or agent: its or its run's)
                 c.err(f"{what}.{k}: {v!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else
                       " (only $system, or in place of the agent, item or projection page its word)"), w,
@@ -632,7 +702,11 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
                 ok = False
                 continue
         elif k == "queries":
-            ok = _queries(c, spec, v, what, w) and ok
+            ok = _queries(c, spec, v, what, w, binds) and ok
+        elif k == "query" and kind in COMPONENTS:
+            ok = _component_query(c, spec, v, what, w, binds) and ok
+        elif k == "draw" and kind in COMPONENTS:
+            ok = _draw(c, kind, v, what, w) and ok
         elif k in ("display", "layout", "options") and not isinstance(v, dict):
             c.err(f"{what}.{k}: a map", w, "bad-dashboard")
             ok = False
@@ -713,14 +787,75 @@ def sent(v) -> tuple[list, list]:
     return list(asked.values()), wanted
 
 
-def _queries(c, spec, v, what: str, w) -> bool:
+def _words_bound(c, entries: list, what: str, w, binds: tuple) -> bool:
+    """Each query entry's ``$WORD`` (``projection: $projection``) one its page's address gives."""
+    ok = True
+    for e in entries:
+        for k, x in (e.items() if isinstance(e, dict) else ()):
+            if isinstance(x, str) and x.startswith("$") and (x[1:] not in binds or k != x[1:]):
+                c.err(f"{what}.{k}: {x!r} is taken from no address" + (
+                      f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
+                ok = False
+    return ok
+
+
+def _component_query(c, spec, v, what: str, w, binds: tuple) -> bool:
+    """A component's ``query:``: SQL or PromQL text, or a preset with the words it takes, each asked as written."""
+    from ..query.parse import MOST_QUERIES
+    from ..query.presets import BadPreset, entries, expand
+    got = entries(v)
+    if not 1 <= len(got) <= MOST_QUERIES:
+        c.err(f"{what}.query: {{sql: TEXT}}, {{promql: TEXT}} or {{preset: NAME, ...its words}}, or a list of at most "
+              f"{MOST_QUERIES}", w, "bad-dashboard")
+        return False
+    if not _words_bound(c, got, f"{what}.query", w, binds):
+        return False
+    try:
+        flat = expand(got)
+    except BadPreset as e:
+        c.err(f"{what}.{e}", w, "bad-dashboard")
+        return False
+    return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w)
+
+
+def _draw(c, kind: str, v, what: str, w) -> bool:
+    """A component's ``draw:``: a map of the options it takes (DRAW), its answer set one of ANSWERS."""
+    if not isinstance(v, dict):
+        c.err(f"{what}.draw: a map of its options ({', '.join(DRAW[kind])})", w, "bad-dashboard")
+        return False
+    if extra := sorted(set(v) - set(DRAW[kind])):
+        c.err(f"{what}.draw: {extra[0]!r} is not an option of a {kind} (its options: {', '.join(DRAW[kind])})", w,
+              "bad-dashboard")
+        return False
+    if v.get("answer") is not None and v["answer"] not in ANSWERS:
+        c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
+        return False
+    return True
+
+
+def _queries(c, spec, v, what: str, w, binds: tuple = ()) -> bool:
     """A query panel's queries, as the query engine reads them (``query.parse``): each must be asked as written, and
-    the projection each reads the model's."""
-    from ..query.parse import MOST_QUERIES, BadQuery, Refused, parse
+    the projection each reads the model's; one naming a preset written out first (``presets.charted``)."""
+    from ..query.parse import MOST_QUERIES
+    from ..query.presets import BadPreset, charted
     if not isinstance(v, list) or not 1 <= len(v) <= MOST_QUERIES:
         c.err(f"{what}.queries: a list of 1 to {MOST_QUERIES} queries", w, "bad-dashboard")
         return False
+    if not _words_bound(c, v, f"{what}.queries", w, binds):
+        return False
+    try:
+        v = charted(v)
+    except BadPreset as e:
+        c.err(f"{what}.queries: {e}", w, "bad-dashboard")
+        return False
     flat, wanted = sent(v)
+    return _asked(c, spec, flat, wanted, what, w, v)
+
+
+def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None) -> bool:
+    """Queries as sent, each asked as the engine reads it (``query.parse``), the projection each names the model's."""
+    from ..query.parse import BadQuery, Refused, parse
+    v = flat if v is None else v
     try:
         got = parse({"queries": flat}).queries
     except BadQuery as e:
@@ -733,8 +868,8 @@ def _queries(c, spec, v, what: str, w) -> bool:
             c.err(f"{what}.queries: {whose}: {q.error}", w, "bad-dashboard")
             ok = False
     for x in v:
-        k = x.get("projection") if isinstance(x, dict) else None
-        if k is not None and k not in spec.items:
+        k = (x.get("projection") or (x.get("params") or {}).get("projection")) if isinstance(x, dict) else None
+        if k is not None and not str(k).startswith("$") and k not in spec.items:
             c.err(f"{what}.queries: {k!r} is not a projection" + c.suggest(str(k), spec.items), w, "unknown-ref",
                   f"projections.{k}")
             ok = False
@@ -812,8 +947,13 @@ def plain(d: Dashboard) -> dict:
 def bound(p: Panel, address: dict) -> Panel:
     """A panel with each ``$WORD`` parameter taken from the page's address (``address``: WORD → its value); one the
     address does not give is left as written (its endpoint says it is not there)."""
-    if not any(isinstance(v, str) and v.startswith("$") for v in p.params.values()):
+    def one(v):
+        return (address[v[1:]] if address.get(v[1:]) is not None else v) if isinstance(v, str) and v.startswith("$") else v
+
+    def entry(e):                                 # (a query's words: inside each of its entries)
+        return {k: one(x) for k, x in e.items()} if isinstance(e, dict) else e
+    params = {k: [entry(e) for e in v] if k in ("query", "queries") and isinstance(v, list)
+              else entry(v) if k == "query" else one(v) for k, v in p.params.items()}
+    if params == p.params:
         return p
-    params = {k: (address[v[1:]] if address.get(v[1:]) is not None else v) if isinstance(v, str) and v.startswith("$")
-              else v for k, v in p.params.items()}
     return Panel(p.panel, p.title, p.size, p.note, params, p.where)

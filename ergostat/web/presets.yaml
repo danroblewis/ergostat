@@ -1,0 +1,172 @@
+# The presets (the Design Bible, appendix B; docs/DESIGN-BIBLE.md 4.3, 5.1): each a named, shipped configuration of
+# a component (panel:), the query it is drawn from, in SQL or PromQL text over the views (datasources/_itemviews.py),
+# and the component's options (draw:). A panel names one as its query (query: {preset: NAME, projection: $projection})
+# and may override any option; the editor copies one into a panel, never linked (D5). params: the page's words it is
+# asked with (query/parse.py PARAMS), bound as SQL parameters (:projection), never written into the text. A query of
+# several parts gives each an id (a table's rows and its caption's head).
+#
+# Each preset is checked against the answer of the endpoint it replaced (tests/test_panel_presets.py), and is bounded
+# by what the projection holds now (its newest objects), never by the record.
+
+projection-schema:
+  about: What a projection's objects are, field by field, its key first; each field's declared type and values, how
+    many distinct values it takes, its share of nulls and how they spread (over its newest 2,000 objects).
+  panel: table
+  params: [projection]
+  title: Its schema
+  query:
+    - id: rows
+      sql: |
+        with recent as (select id, state from item_list where projection = :projection order by last desc limit 2000),
+        objs as (select count(*) as n from recent),
+        f as (select x.field, x.value, typeof(x.value) as t from recent r join item_fields x on x.id = r.id
+              where x.projection = :projection
+              union all select 'state', r.state, typeof(r.state) from recent r
+              where exists (select 1 from model_states s where s.projection = :projection)),
+        names as (select field from model_fields where projection = :projection union select field from f),
+        st as (select n.field, count(f.value) as filled, count(distinct f.value) as arity,
+                      sum(f.t in ('integer', 'real')) as numeric,
+                      min(case when f.t in ('integer', 'real') then f.value end) as lo,
+                      max(case when f.t in ('integer', 'real') then f.value end) as hi
+               from names n left join f on f.field = n.field group by n.field),
+        cats as (select field, value, count(*) as c, row_number() over (partition by field order by count(*) desc,
+                 value) as k from f where value is not null group by field, value),
+        bins as (select f.field, min(9, cast(10 * (f.value - st.lo) / (st.hi - st.lo) as int)) as b, count(*) as c
+                 from f join st using (field) where f.t in ('integer', 'real') and st.hi > st.lo group by 1, 2),
+        hist as (select st.field, case
+                   when st.arity > 8 and st.numeric = st.filled and st.hi > st.lo then
+                     json_object('kind', 'buckets', 'lo', st.lo, 'hi', st.hi, 'n', st.filled,
+                       'rows', (select json_group_array(json_array(b, c)) from bins where bins.field = st.field))
+                   when st.filled > 0 then
+                     json_object('kind', 'categories', 'distinct', st.arity, 'n', st.filled,
+                       'rows', (select json_group_array(json_array(value, c)) from cats
+                                where cats.field = st.field and k <= 8))
+                 end as spread from st)
+        select st.field, coalesce(m.type, 'not declared') as type, m."values" as declared, h.spread,
+               coalesce(m.is_key, 0) as is_key, st.arity,
+               round(1.0 * st.filled / nullif(objs.n, 0), 3) as filled,
+               round(1.0 - 1.0 * st.filled / nullif(objs.n, 0), 3) as nulls
+        from st join hist h using (field) cross join objs
+        left join model_fields m on m.projection = :projection and m.field = st.field
+        order by coalesce(m.is_key, 0) desc, st.field = 'state' desc, m.field is null, st.field
+    - id: head
+      sql: |
+        select m.key, m.id, coalesce(m.description, '') as description,
+               (select count(*) from item_list where projection = :projection) as objects
+        from model_projections m where m.projection = :projection
+  draw:
+    caption: "{objects} objects, id {id}"
+    key: key
+    rows: rows
+    columns:
+      - {name: field, format: code}
+      - {name: type, format: chip}
+      - {name: declared, title: values, format: list}
+      - {name: arity, title: distinct, format: number}
+      - {name: nulls, title: empty, format: bar, unit: share}
+      - {name: spread, title: how they spread, format: histogram}
+    emphasis: is_key
+    empty: Nothing is folded into its objects yet.
+
+projection-stays:
+  about: How long a projection's items stay in each state they left, the median solid and the 90th percentile lighter
+    (over the moves of its newest 2,000 items).
+  panel: bars
+  params: [projection]
+  title: Time in each state
+  note: over the moves of its newest 2,000 items
+  query:
+    sql: |
+      with recent as (select id from item_list where projection = :projection order by last desc limit 2000),
+      moved as (select t.to_state as state, t.at, lead(t.at) over (partition by t.id order by t.at) as next
+                from recent r join transitions t on t.id = r.id where t.projection = :projection),
+      stays as (select state, next - at as took from moved where next is not null and state is not null)
+      select s.state, percentile(s.took, 50) as p50, percentile(s.took, 90) as p90, max(s.took) as longest,
+             count(*) as stays
+      from stays s left join model_states m on m.projection = :projection and m.state = s.state
+      group by s.state order by coalesce(min(m.ord), 1e9), s.state
+  draw:
+    category: state
+    range: [p50, p90]
+    format: duration
+    columns: [p50, p90, stays]
+    hover: "{state}: median {p50}, 90th percentile {p90}, longest {longest}, over {stays} stays"
+    empty: No item has left a state yet.
+
+projection-events:
+  about: A projection's events per minute over the window, stacked by its type of event (the kind of event that took
+    each, as its events say).
+  panel: query
+  params: [projection]
+  title: Events per minute, by type of event
+  form: bar
+  options: {stack: stacked}
+  query:
+    sql: |
+      select cast(at / :step as int) * :step as time, kind, round(sum(n) * 60.0 / :step, 3) as per_minute
+      from projection_events where projection = :projection and at >= :since - 60 and at < :until
+      group by 1, 2 order by 1
+
+projection-arrivals:
+  about: How many of a projection's items arrived and how many finished in each bucket of the window, side by side.
+  panel: query
+  params: [projection]
+  title: Arrived and finished
+  form: bar
+  query:
+    sql: |
+      select cast(at / :step as int) * :step as time,
+             sum(from_state is null) as arrived,
+             sum(to_state in (select state from model_states where projection = :projection and finished)) as finished
+      from transitions where projection = :projection and at >= :since and at < :until
+      group by 1 order by 1
+
+projection-definition:
+  about: A projection's definition, as the model reads it (its query, key, fields and kinds of event), in YAML.
+  panel: document
+  params: [projection]
+  title: Its definition
+  query:
+    sql: select source from model_projections where projection = :projection
+  draw: {format: yaml, column: source, fold: As the model defines it}
+
+item-relations:
+  about: One item's relations to other items, each a link to the item it names.
+  panel: table
+  params: [item]
+  title: Its relations
+  query:
+    sql: select relation, target from item_links where id = :item order by relation, target
+  draw:
+    columns:
+      - {name: relation, format: text}
+      - {name: target, title: item, format: link, to: item}
+    empty: It names no other item.
+
+item-state-timeline:
+  about: One item's states over time, a span each, from when it entered one to when it left (the last to now).
+  panel: spans
+  params: [item]
+  title: Its states over time
+  query:
+    sql: |
+      select to_state as label, at as start, lead(at) over (order by at) as "end"
+      from transitions where id = :item order by at
+  draw: {label: label, start: start, end: end, colour: label}
+
+inbox-decisions:
+  about: What waits on the owner, a decision each, drawn once per entry with what it would change, the evidence, who
+    asks and buttons that say what they do.
+  panel: decisions
+  params: []
+  title: Waiting for you
+  query:
+    sql: |
+      select l.id, (select json_group_object(field, json(case when json_valid(value) then value
+                                                               else json_quote(value) end))
+                    from item_fields f where f.id = l.id and f.projection = 'ergostat.inbox') as fields,
+             coalesce((select f.value from item_fields f where f.id = l.id and f.projection = 'ergostat.inbox'
+                       and f.field = 'asked'), l.first) as asked
+      from item_list l where l.projection = 'ergostat.inbox' and l.state = 'waiting'
+      order by asked, l.id
+  draw: {repeat: row, answer: inbox, empty: Nothing waits for you.}

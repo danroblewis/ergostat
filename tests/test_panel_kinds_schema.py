@@ -23,8 +23,9 @@ def test_every_kind_says_what_it_shows():
 def test_every_option_has_a_type_and_a_purpose():
     for kind, params in sd.KINDS.items():
         for k in params | (sd.PANEL_KEYS - {"panel"}):
-            assert k in sd.OPTIONS, f"{kind}.{k}: no type for the editor (spec/dashboards.py OPTIONS)"
-            ty, about = sd.OPTIONS[k]
+            assert k in sd.OPTIONS or k in sd.KIND_OPTIONS.get(kind, {}), \
+                f"{kind}.{k}: no type for the editor (spec/dashboards.py OPTIONS)"
+            ty, about = sd.option_of(kind, k)
             assert ty in TYPES and about.strip(), (kind, k)
 
 

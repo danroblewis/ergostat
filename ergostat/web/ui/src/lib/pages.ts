@@ -31,17 +31,29 @@ export const OVERVIEW_PANELS: PanelDef[] = [
   full({ panel: "projections", id: "projections", title: "Its projections", system: "$system" }),
 ];
 
+/** A projection's schema (the presets' projection-schema: its key first, then each field's type, declared values,
+ *  how many distinct values, its share of nulls and a small histogram): first on every projection's list page. */
+const schema = (projection: string): PanelDef =>
+  full({ panel: "table", id: "schema", query: { preset: "projection-schema", projection } });
+/** What its objects look like over time: its events by type of event, its time in each state, its items in each
+ *  state, its arrivals and finishes. */
+const looks = (projection: string): PanelDef[] => [
+  { panel: "query", id: "events", size: "m", queries: [{ preset: "projection-events", projection }] },
+  { panel: "bars", id: "stays", size: "m", fit: true, query: { preset: "projection-stays", projection } },
+  { panel: "projection-states-over-time", id: "states-over-time", size: "m", fit: true, projection },
+  { panel: "query", id: "arrivals", size: "m", queries: [{ preset: "projection-arrivals", projection }] },
+];
+
 /** A built-in projection's list page's panels, for `projection`: what it is (the page's heading), `own` (its own
  *  panels at the top), its graph of states, `after` (its own panels after it), what its objects hold, its events,
  *  stays, states over time and arrivals, then its objects (`items`, the list's title). */
 const listOf = (projection: string, items: string, own: PanelDef[] = [], after: PanelDef[] = []): PanelDef[] => [
   full({ panel: "projection-summary", id: "summary", projection }),
+  schema(projection),
   ...own,
   full({ panel: "projection-states", id: "states", projection }),
   ...after,
-  full({ panel: "projection-fields", id: "fields", projection }),
-  ...["projection-events", "projection-stays", "projection-states-over-time", "projection-arrivals"]
-    .map((panel): PanelDef => ({ panel, id: panel.replace("projection-", ""), size: "m", fit: true, projection })),
+  ...looks(projection),
   full({ panel: "item-list", id: "items", title: items, projection }),
 ];
 
@@ -74,8 +86,9 @@ export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [
  *  before, answered or not. */
 export const INBOX_PANELS: PanelDef[] = [
   { panel: "projection-summary", id: "summary", projection: "ergostat.inbox" },
+  { panel: "decisions", id: "decisions", title: "Waiting for you", query: { preset: "inbox-decisions" } },
   { panel: "projection-states", id: "states", projection: "ergostat.inbox" },
-  { panel: "item-list", id: "items", title: "Waiting for you, then everything asked", projection: "ergostat.inbox", finished: "show" },
+  { panel: "item-list", id: "items", title: "Everything asked, answered or not", projection: "ergostat.inbox", finished: "show" },
 ].map(full);
 
 /** A system's Events: those behind what it contains (its projections' items, its blocks' and agents' own), its filter
@@ -100,10 +113,14 @@ export const DIAGRAMS_PANELS: PanelDef[] = [
  *  history) with the agent's own panels, each for the agent the address names: its head (its kind, by its rung, and
  *  where it serves), what it is, its definition as written, its place in the model, what it did (its runs), the end
  *  of its log. */
+/** An item's states over time (the presets' item-state-timeline, spans): not drawn while it has none. */
+const timeline = (): PanelDef => full({ panel: "spans", id: "state-timeline", quiet: true,
+  query: { preset: "item-state-timeline", item: "$item" } });
+
 export const AGENT_PANELS: PanelDef[] = [
   full({ panel: "agent-summary", id: "agent", agent: "$agent" }),
   full({ panel: "item-summary", id: "summary", item: "$item" }),
-  full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
+  timeline(),
   ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"], ["agent-place", "its-place"],
     ["agent-runs", "what-it-did"], ["agent-log", "its-log"]].map(([panel, id]) => full({ panel, id, agent: "$agent" })),
   full({ panel: "events", id: "conversation", title: "Its latest AI session's conversation", sessions: "$agent",
@@ -124,7 +141,7 @@ export const GOAL_PANELS: PanelDef[] = [
   full({ panel: "goal-acting", id: "acting", title: "What acts on it", goal: "$goal" }),
   full({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
-  full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
+  timeline(),
   { panel: "diagram", id: "loop", title: "Its loop alone", address: "/diagram?around=loop/$goal", size: "l" },
   full({ panel: "goal-parts", id: "parts", goal: "$goal" }),
   full({ panel: "goal-control", id: "control", goal: "$goal" }),
@@ -138,11 +155,11 @@ export const GOAL_PANELS: PanelDef[] = [
 export const ITEM_PANELS: PanelDef[] = [
   { panel: "item-why", id: "why", quiet: true },
   { panel: "item-summary", id: "summary" },
-  { panel: "item-state-timeline", id: "state-timeline", quiet: true },
+  { panel: "spans", id: "state-timeline", quiet: true, query: { preset: "item-state-timeline", item: "$item" } },
   { panel: "item-compare", id: "compare", quiet: true },
   { panel: "item-field-chart", id: "numbers", quiet: true },
   { panel: "item-events-histogram", id: "events-over-time", quiet: true },
-  { panel: "item-relations", id: "relations", quiet: true },
+  { panel: "table", id: "relations", quiet: true, query: { preset: "item-relations", item: "$item" } },
   { panel: "item-fields", id: "fields" },
   { panel: "item-history", id: "history" },
 ].map((d) => full({ ...d, item: "$item" })).concat(
@@ -151,15 +168,11 @@ export const ITEM_PANELS: PanelDef[] = [
 /** A projection's page: what it is (its name, count, description, system), its graph of states, what its objects
  *  hold (each field's distribution), its events over time, its items in each state over time, its arrivals and
  *  finishes, its time in each state, its state now, its place in the model, then its items. */
-const half = (d: PanelDef): PanelDef => ({ size: "m", fit: true, projection: "$projection", ...d });
 export const PROJECTION_PANELS: PanelDef[] = [
   full({ panel: "projection-summary", id: "summary", projection: "$projection" }),
+  schema("$projection"),
   full({ panel: "projection-states", id: "states", projection: "$projection" }),
-  full({ panel: "projection-fields", id: "fields", projection: "$projection" }),
-  half({ panel: "projection-events", id: "events-over-time" }),
-  half({ panel: "projection-stays", id: "time-in-state" }),
-  half({ panel: "projection-states-over-time", id: "states-over-time" }),
-  half({ panel: "projection-arrivals", id: "arrivals" }),
+  ...looks("$projection"),
   { panel: "projection-now", id: "now", title: "Now", size: "m", fit: true, projection: "$projection" },
   { panel: "projection-model", id: "model", title: "In the model", size: "m", fit: true, projection: "$projection" },
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
@@ -186,7 +199,10 @@ export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?
 export function pageDashboard(page: PageName, bind: Record<string, string> = {}): DashboardDef {
   const p = PAGES[page];
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  return { title: p.title, panels: p.panels.map((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, fill(v)])) as PanelDef) };
+  const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)     // (a query's words: in each entry)
+    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, fill(v)])) : e);
+  const one = (k: string, v: unknown) => (k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v));
+  return { title: p.title, panels: p.panels.map((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, one(k, v)])) as PanelDef) };
 }
 
 /** The default dashboards every system has, with their links' words (spec/routes.py DEFAULTS), by the nav bar's

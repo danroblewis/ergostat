@@ -1282,6 +1282,34 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .wait-card .wait-box { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
 .wait-card .wait-box input { width: 100%; box-sizing: border-box; }
 .decisions { display: flex; flex-direction: column; }
+/* a decision's fields (components/Decisions.tsx): its type and subject first, a field a row, its name in the margin */
+.wait-card .wait-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+.wait-card .wait-head .wait-meta { margin-left: auto; }
+.wait-card .wait-type { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--text-xs, 0.75rem); }
+.wait-card .wait-title { margin-top: var(--sp-1); }
+.wait-card .wait-field { display: grid; grid-template-columns: 5.5rem 1fr; gap: var(--sp-2); margin-top: var(--sp-1); font-size: var(--text-sm); }
+.wait-card .wait-field-name { color: var(--muted); }
+.wait-card .wait-field-value { min-width: 0; }
+.wait-card .wait-field pre { max-height: 24rem; overflow: auto; margin: var(--sp-1) 0 0; }
+.wait-fold { border: 1px dashed var(--line); border-radius: var(--radius-menu); padding: var(--sp-2); margin: var(--sp-2) 0; }
+.wait-held { color: var(--muted); font-size: var(--text-sm); margin: var(--sp-1) 0; }
+/* the general components (components/general.tsx) */
+.general-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.general-table th, .general-table td { text-align: left; padding: var(--sp-0) var(--sp-2); vertical-align: top; border-bottom: 1px solid var(--line); }
+.general-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.general-table tr.row-emphasis td { font-weight: 600; }
+.general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; }
+.table-key { font-size: var(--text-lg, 1.15rem); margin: 0 0 var(--sp-1); }
+.table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }
+.table-key-field { margin-right: var(--sp-1); font-weight: 600; }
+.table-caption { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
+.cell-bar { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 6rem; }
+.cell-bar-track { flex: 1; height: 0.6em; background: var(--fill); border-radius: var(--radius); position: relative; min-width: 3rem; }
+.cell-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-2); border-radius: var(--radius); }
+.cell-bar-n { font-variant-numeric: tabular-nums; }
+.mini-hist { display: inline-flex; flex-direction: column; min-width: 8rem; max-width: 12rem; }
+.mini-hist .field-hist { height: 1.5rem; }
+.cell-list .chip { margin-bottom: 0; }
 .nav-count { color: var(--muted); margin-left: var(--sp-1); }
 /* the Inbox's count in the nav: a small badge, spaced from its word */
 .nav-count.nav-badge { display: inline-block; min-width: 1.4em; padding: 0 var(--sp-1); border-radius: var(--radius-menu); text-align: center;

@@ -54,9 +54,65 @@ LABELS = {                                       # what each verb does, by kind:
 def shaped(e: dict) -> dict:
     """An entry with its card's fields (see the module's words): those its kind did not give, from what it has."""
     words = LABELS.get(e["kind"], {})
-    return {**e, "title": e.get("title") or e["summary"], "waits": e.get("waits") or "",
-            "details": e.get("details") or [], "links": e.get("links") or [],
-            "buttons": e.get("buttons") or [{"verb": v, "label": words.get(v) or v.capitalize()} for v in e["verbs"]]}
+    return structured({**e, "title": e.get("title") or e["summary"], "waits": e.get("waits") or "",
+                       "details": e.get("details") or [], "links": e.get("links") or [],
+                       "buttons": e.get("buttons") or [{"verb": v, "label": words.get(v) or v.capitalize()}
+                                                       for v in e["verbs"]]})
+
+
+# what kind of decision each entry is, in the owner's words (2026-11-29): a change to the model, an action to let
+# through, a question only a person answers, a step of a loop's identification
+TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "person": "question",
+        "request": "question", "steptest": "step"}
+MOST_DIFF = 20_000              # characters of a change's diff kept on its entry (the rest: on its item's page)
+
+
+def structured(e: dict) -> dict:
+    """The decision as the owner reads it (the Design Bible C12; the owner, 2026-11-29: "what am I approving? what is
+    the change that's being suggested? is there a diff?"): ``type`` (TYPE), ``subject`` (the part it is about),
+    ``verb`` (exactly what its first button does), ``change`` (``summary``, and a model change's ``diff`` or an
+    action's ``command``), ``evidence`` (the judge's verdict and the fit before and after, the reviewer's verdict,
+    the findings) and ``from`` (who asks, ``name`` and ``rung``), each kind's own where it gave them."""
+    return {**e, "type": e.get("type") or TYPE.get(e["kind"], e["kind"]),
+            "subject": e.get("subject") or e.get("block") or e.get("about") or "",
+            "verb": e.get("verb") or (e["buttons"][0]["label"] if e.get("buttons") else ""),
+            "change": e.get("change") or {"summary": e["summary"], **({"command": e["run"]} if e.get("run") else {})},
+            "evidence": e.get("evidence") or {"why": e.get("why") or "", "findings": e.get("details") or []},
+            "from": e.get("from") or {"name": e.get("block") or "ergostat", "rung": None}}
+
+
+def _change_evidence(x: dict) -> dict:
+    """What decided a model change: the judge's verdict and why, the fit before and after (review._benefit's words),
+    the reviewer's verdict and summary, and the findings (each ``{check, part, says}``)."""
+    from ..numbers.review import _benefit
+    v = x.get("verdict") or {}
+    r = x.get("review") or {}
+    try:
+        fit = _benefit(x)
+    except Exception:                                   # (a change whose fits cannot be read: none said)
+        fit = {}
+    return {"judge": {"verdict": v.get("verdict"), "why": str(v.get("why") or "")} if v else None,
+            "fit": {"said": fit.get("said"), "before": fit.get("nmse_before"), "after": fit.get("nmse_after"),
+                    "better": fit.get("better")} if fit.get("said") else None,
+            "reviewer": {"verdict": r.get("verdict"), "summary": str(r.get("summary") or ""), "by": r.get("by")}
+            if r.get("verdict") else None,
+            "why": str(x.get("reason") or ""), "findings": _change_details(x)}
+
+
+def _diff(p, x: dict) -> dict:
+    """Exactly what accepting the change writes, as a unified diff (``review.diff_of``), cut at MOST_DIFF, and the
+    hash of the whole (Approve sends it back: what is written is exactly what was shown, or nothing)."""
+    from ..numbers.review import diff_of
+    try:
+        root = p.model.path.parent if getattr(p.model, "path", None) else None
+        d = diff_of(x, root)
+    except Exception:                                   # (an edit that cannot be tried now: none shown)
+        return {}
+    text = d.get("unified")
+    if not text:
+        return {}
+    return {"diff": text if len(text) <= MOST_DIFF else text[:MOST_DIFF] + "\n… (cut: the whole on its page)\n",
+            "hash": d.get("hash")}
 
 
 def sentence(a: dict) -> str:
@@ -93,8 +149,14 @@ def _actions(p, spec, now: float) -> list[dict]:
         got = its.current(p.events, spec, [a.get("item") for a in held if a.get("action") != "revert-fix"], WHY)
     except Exception:
         got = None
+    from ..claims.record import rung_of
     return [{"id": f"action/{record.short(a['id'])}", "kind": "action", "time": a["time"], "link": f"/item/{a['id']}",
              "verbs": ["approve", "deny"], "class": a.get("class") or a.get("action"), "action": a.get("action"),
+             "subject": a.get("item") or a.get("action") or "",
+             "buttons": [{"verb": "approve", "label": f"Approve the {a.get('action') or 'action'}"},
+                         {"verb": "deny", "label": f"Deny the {a.get('action') or 'action'}"}],
+             "change": {"summary": sentence(a), **({"command": a["command"]} if a.get("command") else {})},
+             "from": {"name": a.get("block") or "a session", "rung": rung_of(spec, a["block"]) if a.get("block") else None},
              **({"warn": w} if (w := warning(p, spec, a)) else {}), "run": a.get("command"),
              "summary": sentence(a), "why": w if a.get("action") == "revert-fix" else _why(a.get("item"), got)}
             for a in held]
@@ -121,7 +183,9 @@ def _blocks(p, spec, now: float) -> list[dict]:
         kind, cmd = ("person" if person else "advise"), f"command {x['data'].get('command') or 0:g}"
         if x["data"].get("event_type"):                   # started by an event: asked about it (SPEC §9.3)
             cmd = f"run on {x['data']['event_type']} {str(x['data'].get('event'))[:8]}"
+        from ..claims.record import rung_of
         out.append({"id": f"{kind}/{b.name}@{x['seq']}", "kind": kind, "block": b.name, "seq": x["seq"],
+                    "from": {"name": b.name, "rung": "person" if person else rung_of(spec, b.name)},
                     "time": x["time"], "link": f"/diagram?view=blocks&around=block/{b.name}",
                     "verbs": ["done"] if person else ["approve", "deny"], "class": f"{kind}:{b.name}", "why": "",
                     **(_done_in(spec, b) if person else {}),
@@ -146,6 +210,7 @@ def _breakers(p, spec, now: float) -> list[dict]:
         if last and last[0]["type"] == "trigger.tripped":
             x = last[0]
             out.append({"id": f"breaker/{b.name}@{x['seq']}", "kind": "breaker", "block": b.name, "seq": x["seq"],
+                        "from": {"name": "its breaker", "rung": "rule"},
                         "time": x["time"], "link": f"/diagram?view=blocks&around=block/{b.name}", "verbs": ["approve"],
                         "class": f"breaker:{b.name}", "why": "",
                         "summary": f"{b.name}'s runs from events stopped: {x['data'].get('runs')} in a minute (the most "
@@ -181,6 +246,8 @@ def _steptests(p, spec, now: float) -> list[dict]:
         except Exception:
             continue
         out.append({"id": f"steptest/{pid}", "kind": "steptest", "time": x["time"], "verbs": ["approve", "deny"],
+                    "subject": f"goal.{x['goal']}", "from": {"name": f"goal {x['goal']}'s loop analysis", "rung": "program"},
+                    "buttons": [{"verb": "approve", "label": "Run the step test"}, {"verb": "deny", "label": "Dismiss it"}],
                     "link": f"/item/{STEPTEST}/{pid}" if "state" in x else f"/diagram?around=loop/{x['goal']}",
                     "class": "steptest", "summary": x.get("title") or pid, "why": x.get("reason") or ""})
     return out
@@ -203,6 +270,9 @@ def _changes(p, spec, now: float) -> list[dict]:
              "link": f"/item/ergostat.model-change/{x['id']}", "class": f"change:{x.get('kind')}",
              "summary": f"model change: {x.get('title') or x['id']}", "why": x.get("reason") or "",
              "title": x.get("title") or x["id"], "details": _change_details(x),
+             "subject": x.get("target") or ", ".join(x.get("parts") or []) or (f"goal.{x['goal']}" if x.get("goal") else ""),
+             "change": {"summary": x.get("title") or x["id"], **_diff(p, x)}, "evidence": _change_evidence(x),
+             "from": {"name": x.get("made_by") or "ergostat", "rung": x.get("made_by_rung")},
              **({"control": True} if x.get("kind") in ("process", "tuning") else {}),
              **({"links": [{"label": f"Open {n} in the workbench", "link": workbench_link(n, x["id"]), "projection": n}
                            for n in x["drafted"]]} if x.get("drafted") else {})}
@@ -238,6 +308,8 @@ def _requests(p, spec, now: float) -> list[dict]:
         cs = {}
     for r in held:
         e = {"id": f"request/{r['id']}", "kind": "request", "time": r.get("raised") or now, "link": _request_link(r),
+             "subject": str(r.get("about") or ""),
+             "from": {"name": f"modelling ({r['source']})" if r.get("source") else "modelling", "rung": None},
              "class": f"request:{r.get('code')}", "why": "", "fold": f"{r.get('code')}|{r.get('source')}",
              "about": r.get("about"), "system": spec.owner(ref) if (ref := Ref.parse(r.get("about"))) else None,
              **(_events_card(p, spec, r) if r.get("source") == "events" else _request_card(cs, spec, r))}

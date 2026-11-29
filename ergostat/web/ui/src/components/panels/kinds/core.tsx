@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
+import { charted, presetOf, usePresets } from "../../../lib/presets";
 import { dur } from "../../../lib/format";
 import type { Panel } from "../../../lib/query";
 import { Chart } from "../../charts/Chart";
@@ -35,6 +36,22 @@ export const asQueryPanel = (def: PanelDef): Panel => ({
   id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: def.form || "line",
   queries: def.queries || [], display: def.display, options: def.options, layout: def.layout,
 });
+
+/** A chart of queries: an entry naming a preset written out (lib/presets.ts `charted`), its title, chart family and
+ *  options the preset's unless the panel says its own. */
+function QueryFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
+  const presets = usePresets();
+  const named = (def.queries || []).some((q: any) => q?.preset != null);
+  const preset = named ? presetOf(def.queries, presets) : undefined;
+  const panel = useMemo(() => {
+    const p = asQueryPanel(def);
+    if (!named || !presets) return p;
+    return { ...p, title: def.title ?? preset?.title ?? "", note: def.note ?? preset?.note, form: def.form || preset?.form || "line",
+      options: { ...(preset?.options || {}), ...(def.options || {}) }, queries: charted(p.queries, presets) };
+  }, [def, presets]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (named && !presets) return <PanelFrame panel={asQueryPanel(def)} tools={tools}><Loading /></PanelFrame>;
+  return <QueryPanel panel={panel} every={every} refreshKey={refreshKey} tools={tools} />;
+}
 
 function NoteBody({ def }: PanelBodyProps) {
   return <div className="panel-text"><Markdown source={String(def.text || "")} /></div>;
@@ -167,8 +184,7 @@ function NotDrawn({ def }: PanelBodyProps) {
 
 /** Every kind of panel, by its name in `dashboards:`. */
 export const CORE: Record<string, PanelKind> = {
-  query: { label: "Query (PromQL or SQL)", needs: "queries", Frame: ({ def, every, refreshKey, tools }) => (
-    <QueryPanel panel={asQueryPanel(def)} every={every} refreshKey={refreshKey} tools={tools} />) },
+  query: { label: "Query (PromQL or SQL)", needs: "queries", Frame: QueryFrame },
   diagram: { label: "Diagram", needs: "address", Frame: ({ def, tools }) => (
     <Suspense fallback={<PanelFrame panel={asQueryPanel(def)} tools={tools} className="panel-form-diagram"><Loading /></PanelFrame>}>
       <DiagramPanel def={def} tools={tools} />

@@ -18,7 +18,7 @@
   in cells: declared on the old page, not yet drawn here); the old page's reshaping steps (pivot, join, group); the
   editor's choice of a family's `field` options from the answer's fields; a panel's legend placement.
 
-## Phase 2: the query layer (no page change)
+## Phase 2: the query layer (done, 2026-11-29: d1f58f50f)
 
 - SQL bound parameters: a SQL query's `params` (`:system`, `:projection`, `:item`, `:agent`, `:goal`, `:n`,
   `:offset`, `:q`, `:sort`), from a fixed list of names (query/parse.py `SourceQuery`, datasources/sql.py `rows`).
@@ -30,7 +30,16 @@
   refused writes, bounded in time and size); a test that no view's cost grows with the record (made per model
   version, never per event).
 
-## Phase 3: the general components
+## Phase 3: the general components (begun, 2026-11-29)
+
+**Built:** `table` (C1, with the cell formats text, number, duration, time, ago, share, bar, histogram, list, link,
+chip, rung, code, json; a caption and the key from a `head` query), `stat` (C2), `bars` (C4, `range`), `spans` (C5),
+`document` (C8) and `decisions` (C12, a decision a row: type, subject, the change with its diff, the evidence, who
+asks with its rung, its age, buttons naming their object; alike requests folded with Deny all; the list holds still
+while read), each `query:` + `draw:` (spec/dashboards.py DRAW; web/ui/src/components/panels/kinds/general.tsx). A
+chart panel's `queries` may name a preset too. **Left:** C3's own options (split by role, band, marks, coarsen), C6
+and C7 as components (today's `projection-states` and `events` kinds), sparkline and actions cells, `group`, `page`,
+`search`.
 
 - C1 to C8 (and C12, Decisions with *repeat by*) as panel kinds taking `query:` and `draw:` (C9 to C11 are today's `diagram`, C12 today's Decisions),
   built from the existing pieces each names (Plot, FlowChart, StateGraph, Bars, ItemsTable, EventsTable, Markdown),
@@ -40,7 +49,13 @@
   every component drawn by the page); the browser smoke suite (tests/test_react_pages.py) with one dashboard of
   every component.
 
-## Phase 4: the presets, page by page
+## Phase 4: the presets, page by page (begun, 2026-11-29)
+
+**Done:** `ergostat/web/presets.yaml` (served at GET /api/presets, written out by query/presets.py and
+web/ui/src/lib/presets.ts), each checked against its old endpoint in tests/test_panel_presets.py: projection-schema
+(for projection-fields: first on every projection's list page), projection-stays, projection-events ("Events per
+minute, by type of event"), projection-arrivals, projection-definition, item-relations, item-state-timeline,
+inbox-decisions (the Inbox). `pages.yaml` is not made yet: the built-in pages are still lib/pages.ts.
 
 - `ergostat/web/presets.yaml` (each preset: its query and its component with options) and
   `ergostat/web/pages.yaml` (the built-in pages' panels, out of `lib/pages.ts`), served by the server.

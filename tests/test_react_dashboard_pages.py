@@ -183,7 +183,7 @@ def test_an_item_s_page_is_saved_as_its_projection_s_show_dashboard(browser, pla
     assert heading(pg) == "ticket/1"
     pg.locator(".panel.panel-kind-item-fields").wait_for(timeout=WAIT)
     _edit(pg)
-    for t in ("item-why", "item-relations", "item-history"):
+    for t in ("item-why", "table", "item-history"):                               # (table: its relations)
         pg.locator(f".panel.panel-kind-{t}").first.wait_for(timeout=WAIT)
         n = pg.locator(f".panel.panel-kind-{t}").count()
         pg.locator(f".panel.panel-kind-{t} button[aria-label^='Remove']").first.click()

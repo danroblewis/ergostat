@@ -166,6 +166,7 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
             f"from {t} i join json_each(_fields(i.body)) j"),
             "select null as id, null as projection, null as field, null as value where 0"),
         "item_spans": each(lambda k, q, t: (
+            # (a window over the projection's moves: a query of one item reads them all; of one item, transitions)
             f"select i.id as id, {q} as projection, d.name as state, s.t as entered, s.nxt as \"left\", "
             f"s.entry as entry, {ended(k)} as reason from (select m.rid as rid, m.dst as dst, m.t as t, "
             "lead(m.t) over (partition by m.rid order by m.rowid) as nxt, "

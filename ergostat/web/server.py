@@ -833,6 +833,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     if head == "panel-kinds":                       # every kind of panel and its parameters: the panel editor's
         from . import dashboard_api
         return dashboard_api.kinds()
+    if head == "presets":                           # the shipped configurations a panel's query may name (presets.yaml)
+        from ..query.presets import presets
+        return presets()
     if head in ("dashboards", "dashboard"):         # the declared dashboards; one's every panel in one answer (SPEC §4f)
         from . import dashboard_api
         return dashboard_api.listing(p) if head == "dashboards" else dashboard_api.answer(live, p, name, q)
