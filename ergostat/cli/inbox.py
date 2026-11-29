@@ -18,6 +18,8 @@ def register(sub, common) -> None:
     ib.add_argument("name", nargs="?", metavar="ID", help="one entry (its id, or the start of its key)")
     ib.add_argument("--approve", action="store_true", help="approve it (an action, an advised command, a step test, a "
                     "change to the model; a held modelling request: back to the modelling loop)")
+    ib.add_argument("--accept", action="store_true", help="a held group of events: accept its latest drafted "
+                    "projection as written (the judge passed it; you overrule the reviewer)")
     ib.add_argument("--deny", action="store_true", help="deny it (a change or a step test: dismissed; a held modelling "
                     "request, with --note WHY: dismissed until its part changes)")
     ib.add_argument("--done", type=float, metavar="N", help="a person's request: how much they moved")
@@ -44,9 +46,10 @@ def cmd_inbox(args) -> int:
         return 2
     if args.requests or args.invest:
         return _loop(p, spec, args)
-    verbs = [v for v, on in (("approve", args.approve), ("deny", args.deny), ("done", args.done is not None)) if on]
+    verbs = [v for v, on in (("approve", args.approve), ("accept", args.accept), ("deny", args.deny),
+                             ("done", args.done is not None)) if on]
     if len(verbs) > 1 or (verbs and not args.name):
-        print("one of --approve, --deny or --done N, with the entry's ID", file=sys.stderr)
+        print("one of --approve, --accept, --deny or --done N, with the entry's ID", file=sys.stderr)
         return 2
     if verbs:
         from ..inbox import entries
@@ -98,15 +101,26 @@ def cmd_inbox(args) -> int:
         print(c("nothing waits on you", "ok") if not args.name else f"nothing waiting is {args.name!r}")
         return 0 if not args.name else 2
     for e in es:
-        print(f"{c(e['id'], 'accent')}  {e['summary']}  " + c(f"waiting {human(e['age'])}", "dim"))
-        for line in (e["why"] and f"why: {e['why']}", e.get("run") and f"runs: {e['run']}", e["link"], e.get("record"), e.get("suggest")):
-            if line:
-                print(c(f"    {line}", "dim"))
-        for w in e.get("workbench") or []:               # a drafted projection: opened in the workbench, to edit first
-            print(c(f"    open {w['projection']} in the workbench: {w['link']}", "dim"))
-        if e["verbs"]:                                   # a kind with none is not shown as answerable
-            print(c(f"    {entries.command(e)}", "dim"))
+        print(lines(e))
     return 0
+
+
+def lines(e: dict) -> str:
+    """An entry as the Inbox draws it, in indented lines: its title, why it waits, what was found (each whole), where
+    to look, and each answer with the command that gives it."""
+    out = [f"{c(e['id'], 'accent')}  {e['title']}  " + c(f"waiting {human(e['age'])}", "dim")]
+    out += [f"    {x}" for x in (e.get("waits"), e["why"] and f"why: {e['why']}", e.get("run") and f"runs: {e['run']}")
+            if x]
+    if e.get("details"):
+        out.append("    found:")
+        out += [f"      - {d['check']}" + (f" ({d['part']})" if d.get("part") else "") + f": {d['says']}"
+                for d in e["details"]]
+    out += [c(f"    {x}", "dim") for x in (e["link"], e.get("record"), e.get("suggest")) if x]
+    out += [c(f"    {x['label']}: {x['link']}", "dim") for x in e.get("links") or []]
+    flags = {"done": "--done N", "deny": "--deny --note WHY" if e["kind"] == "request" else "--deny"}
+    out += [f"    {b['label']}: " + c(f"ergostat inbox {e['id']} {flags.get(b['verb'], '--' + b['verb'])}", "dim")
+            for b in e.get("buttons") or []]
+    return "\n".join(out)
 
 
 def _loop(p, spec, args) -> int:

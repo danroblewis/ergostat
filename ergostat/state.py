@@ -1189,7 +1189,7 @@ def attention(snap: dict, running: bool = True, model=None) -> list[dict]:
                         f"{fmt(r['explained'])}: {fmt(r['unexplained'])} unexplained" + (f" ({r['why']})" if r.get("why") else "")})
     from .inbox import entries as en
     asks = [{"level": "warn", "what": e["id"], "link": e["link"], "answer": e["verbs"], "kind": e["kind"],   # waiting on a person
-             **{k: e[k] for k in ("fold", "about", "system", "workbench") if e.get(k)},
+             **{k: e[k] for k in ("fold", "about", "system", "links") if e.get(k)},
              "object": e.get("action") or e.get("block") or "",                         # what the answer is about
              **{k: e[k] for k in ("flow", "unit") if k in e},                    # what a number answered means
              "says": f"{e['summary']}, waiting {human(e['age'])}" + (f" (why: {e['why']})" if e.get("why") else "")
@@ -1197,7 +1197,8 @@ def attention(snap: dict, running: bool = True, model=None) -> list[dict]:
              + (f". runs: {e['run']}" if e.get("run") else "") + (f". {en.command(e)}" if e["verbs"] else ""),
              "first": e["summary"] + (f" because {by}" if by else ""), "age": human(e["age"]), "run": e.get("run"),
              "entry": {k: e[k] for k in ("id", "kind", "summary", "age", "link", "verbs", "why", "warn", "record",
-                                         "suggest", "flow", "unit", "workbench", "run", "block", "system") if k in e},
+                                         "suggest", "flow", "unit", "run", "block", "system", "title", "waits",
+                                         "details", "links", "buttons") if k in e},
              "cli": en.command(e), "record": e.get("record"), "suggest": e.get("suggest"),
              "more": None if by else e.get("why") or None}         # an action's reason ends its sentence, said once
             for e in snap.get("inbox", []) for by in [e["kind"] == "action" and not e.get("warn") and e.get("why")]]

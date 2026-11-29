@@ -94,6 +94,31 @@ def seconds(v) -> float | None:
     return d.timestamp()
 
 
+def narrowest(values) -> str | None:
+    """The narrowest type every one of these values fits, as ``type:`` says it (``projection try`` and ``review`` say it
+    of a field with none, the judge asks for it): integer before number; boolean; time for ISO 8601 text; text; map;
+    ``list of T`` (T its members' narrowest, ``list`` when they have none or mix). None when there are no values, or
+    they mix kinds no type holds (left ``any``)."""
+    vs = [v for v in values if v is not None]
+    if not vs:
+        return None
+    if all(isinstance(v, bool) for v in vs):
+        return "boolean"
+    if all(type(v) is int for v in vs):
+        return "integer"
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vs):
+        return "number"
+    if all(isinstance(v, str) for v in vs):
+        iso = all(("-" in v or ":" in v) and seconds(v) is not None for v in vs)
+        return "time" if iso else "text"
+    if all(isinstance(v, dict) for v in vs):
+        return "map"
+    if all(isinstance(v, list) for v in vs):
+        of = narrowest([x for v in vs for x in v])
+        return f"list of {of}" if of else "list"
+    return None
+
+
 def parse_type(raw) -> Type:
     if raw is None:
         return Type(None)

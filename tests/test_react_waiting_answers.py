@@ -39,3 +39,30 @@ def test_a_draft_waiting_is_linked_opened_and_approved_from_the_page(tmp_path, m
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_held_group_is_drawn_as_fields_and_its_draft_accepted_from_the_page(tmp_path, monkeypatch, browser):
+    from tests.test_held_drafts import held
+    p, x, r, says = held(tmp_path, monkeypatch)
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/inbox")
+        row = pg.locator(f'[data-row="request/{r["id"]}"]')
+        row.wait_for(timeout=WAIT)
+        assert "deployer: 3 deploy.finished events no projection takes" in row.inner_text()
+        assert row.locator("[data-waits]").inner_text() == "the reviewer rejected the drafter's deploy, 2 tries"
+        assert row.locator("[data-finding]").count() == 2                 # the first two, the rest behind "more"
+        row.locator("button[data-more]").click()
+        assert row.locator("[data-finding]").count() >= 4
+        assert says in row.locator("[data-findings]").inner_text()
+        assert row.locator('a[data-workbench="deploy"]').count() == 1
+        labels = [b.inner_text() for b in row.locator("button[data-answer]").all()]
+        assert labels == ["Accept deploy", "Try again", "Ignore"]
+        row.locator('button[data-answer="accept"]').click()
+        row.locator("[data-answered]").wait_for(timeout=WAIT)
+        assert "Accepted" in row.locator("[data-answered]").inner_text()
+        assert "  deploy:" in p.model.path.read_text()
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -20,6 +20,10 @@ that moves nothing).
 | answered | ``.answered`` | check no longer finds it (a change written, or anything else) |
 | dismissed | ``.dismissed`` | the owner denied it from the inbox, with why: not raised again until its part changes |
 
+A held events request whose drafter's latest draft passed the judge's mechanical checks may instead be accepted by the
+owner as written (``accept_draft``: the owner overruling the reviewer), through the path any change takes when it is
+accepted; it is then ``.answered``.
+
 A held request approved from the inbox is ``.reopened`` (open again, for the ai tier, its tries given back), only
 when the tiers take it up (``approvable``: check's, not a redesign's; not the owner's alone) and the model has the ai
 tier; else only a dismissal is offered. Every write of a request's state is made under ``locked``, read again first.
@@ -342,6 +346,59 @@ def _answer(p, spec: Spec, x: str, yes: bool, note: str | None, by: str) -> str:
     event(p, x, "dismissed", {"note": note, "dismissed_by": by, "dismissed": time.time(),
                               "part": ver.part(spec, r.get("about") or "model")}, source=by)
     return f"dismissed: not raised again until {r.get('about') or 'the model'} changes"
+
+
+def latest_draft(p, r: dict) -> dict | None:
+    """The drafter's latest draft for this events request that did not get through (``drafter.sent_back``): its
+    change's ``id``, ``name`` and ``drafted`` YAML, ``said`` (why, in a few words), ``found`` (the findings, as fields)
+    and ``judged`` (the judge's mechanical checks passed it). None when it has none."""
+    if r.get("source") != "events":
+        return None
+    from . import drafter as dr
+    got = dr.sent_back(p, [r])
+    if not got:
+        return None
+    return {**got[0], "name": next(iter(got[0].get("drafted") or {}), None)}
+
+
+def acceptable(p, r: dict) -> dict | None:
+    """The latest draft the owner may accept as written for a held events request: one the judge's mechanical checks
+    passed, its YAML kept. None otherwise."""
+    d = latest_draft(p, r) if r.get("state") == "held" else None
+    return d if d is not None and d["judged"] and d["name"] and d["drafted"].get(d["name"]) else None
+
+
+def accept_draft(p, spec: Spec, x: str, by: str = "owner") -> str:
+    """The owner overrules the reviewer: the latest draft of a held events request, the judge's checks passed, accepted
+    as written. Proposed again by the owner (its YAML as drafted, citing the same requests, ``overrules`` the change
+    turned away) and accepted through ``proposals.accept``, as any accepted change is (a projection with no chain is
+    found by check next, and the rule tier drafts its chain); the request is then answered."""
+    r = stored(p).get(x)
+    if r is None or r["state"] != "held":
+        raise RequestError(f"request {x} is not held (it is {r and r['state']})")
+    d = acceptable(p, r)
+    if d is None:
+        raise RequestError(f"request {x} has no drafted projection the judge passed to accept: --approve to try "
+                           f"again, or --deny --note WHY")
+    from . import improve as im
+    from . import unexplained as ux
+    name = d["name"]
+    raw = ux.proposal_of(p, spec, {"name": name, "yaml": d["drafted"][name], "requests": d["requests"] or [x],
+                                   "title": d["title"], "says": f"the owner accepts the drafted projection {name} as "
+                                   f"written, overruling the reviewer ({d['said']})"})
+    got = im.submit(p, by, raw, overrules=d["id"])
+    if got["status"] != "proposed":
+        raise RequestError(f"its draft cannot be proposed as it is now: {got['why']}")
+    snap = {"at": time.time(), "window": 3600.0, "starts": p.events.first_time()}
+    try:
+        pr.accept(p, got["id"], snap, by=by, why=f"the owner overruled the reviewer: {d['said']}")
+    except pr.ProposalError as e:
+        raise RequestError(f"its draft cannot be written: {e}") from None
+    with locked(p):
+        if (stored(p).get(x) or {}).get("state") == "held":
+            event(p, x, "answered", {"answered": time.time(), "approved_by": by, "change": got["id"],
+                                     "why": f"the owner accepted the drafted projection {name} as written"}, source=by)
+    return f"accepted: projection {name} written as drafted ({pr.item_of(got['id'])})"
 
 
 def waiting(p, states=("open",)) -> list[dict]:

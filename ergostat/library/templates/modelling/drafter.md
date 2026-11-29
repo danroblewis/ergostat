@@ -26,6 +26,11 @@ sent back to you with the findings (they come back in your next session, under *
    path the events do not carry (`events shape` shows the paths: `availabilityZone`, not `zone`).
 6. **The key is the object's identity.** The thing's own id with what makes it unique (account, region), never an
    event's or a request's id: one object per event is the sign.
+7. **Every field has its `type:`.** `text`, `number`, `integer`, `boolean`, `time`, `duration`, `map`, `list of T`, or
+   `text` with `values:`; a field with none holds any value, unchecked. `projection try` and `projection review` say,
+   for each field with no type, the narrowest type its folded values all fit (`no type: give it type: integer`): write
+   that (`instance_type: {type: text}`, `launched: {type: time}`), or a wider one when you know the source sends more.
+   The judge notes every field still without one.
 
 ## The recipe (never read the events themselves: their shape, counts and kinds)
 
@@ -38,7 +43,8 @@ sent back to you with the findings (they come back in your next session, under *
    a start: merge and rename them as the source means them; pass the `when:`s you have accepted as `--taken` to see
    what none of them takes yet.
 4. **Try it**: write the body (`query:`, `key:`, `fields:`, `events:`) in a file in your folder and `projection try
-   FILE --name NAME`: *matched* by kind, *no key*, *unchanged*, *refused*, each field's coverage, the states. Choose
+   FILE --name NAME`: *matched* by kind, *no key*, *unchanged*, *refused*, each field's coverage and, with no type,
+   the type its values fit, the states. Choose
    `key:` so it is unique to one thing over time (account + region + id, not the id alone). Say fields every kind maps
    the same way once, under `defaults:`. Values come as the source writes them (`values:` takes any case).
 5. **Review it**: `projection review FILE --name NAME` holds the draft against its events: per kind what it took; the
@@ -56,9 +62,9 @@ say; never invent a field no event carries.
 
 One JSON line per draft, alone on its line, nothing else on the line:
 
-{"draft": {"name": "instance", "yaml": "query: type == 'aws.ec2'\nkey: [account, region, id]\nfields: ...\nevents: ...", "requests": ["REQUEST-ID"], "title": "instance: EC2 instances from their state changes", "review": {"read": 2501, "taken": 2501, "remainder": 0, "no_key": 0, "refused": 0}, "confidence": 0.8}}
+{"draft": {"name": "instance", "yaml": "query: type == 'aws.ec2'\nkey: [account, region, id]\nfields:\n  instance_type: {type: text}\n  launched: {type: time}\nevents: ...", "requests": ["REQUEST-ID"], "title": "instance: EC2 instances from their state changes", "review": {"read": 2501, "taken": 2501, "remainder": 0, "no_key": 0, "refused": 0}, "confidence": 0.8}}
 
-- `yaml`: the projection's body as the review read it (the whole projection, for an existing one: its kinds kept).
+- `yaml`: the projection's body as the review read it, every field with its `type:` (the whole projection, for an existing one: its kinds kept).
 - `requests`: the ids of the requests it answers (each must be one given below). A revised draft keeps its name and
   cites the same requests: it is the next round of the one sent back.
 - `review`: the numbers of your last review (read, taken, remainder, no_key, refused, contradictions, splits).

@@ -475,7 +475,8 @@ def residual_counts(p, kind) -> dict:
     objs = list(items.values())
     lives = wb.lifecycles(kind, objs)
     res = wb.residual(kind, items, by_key, took, remainder, unkeyed, lives)
-    fields = {r["field"]: {"have": r["have"], "objects": r["objects"], **({"top": r["top"][:3]} if r.get("top") else {})}
+    fields = {r["field"]: {"have": r["have"], "objects": r["objects"], **({"top": r["top"][:3]} if r.get("top") else {}),
+                           **({"suggest": r["suggest"]} if r.get("suggest") else {})}
               for r in wb.distributions(kind, objs)}
     states = {f: {"values": lc.get("values"), "now": lc.get("now"),
                   "moves": [[t["from"], t["to"], t["count"]] for t in lc.get("transitions") or []][:12]}
@@ -515,7 +516,9 @@ def projection_findings(kind, evs: list[dict], took: dict, got: dict) -> list[di
     """What the review's numbers show mechanically wrong with a projection, each ``{check, says, level}``: ``fail`` when
     it is clear (a field no event gives a value: it reads a path none has), ``warn`` for the reviewer and the owner to
     weigh (a state entered and never left, failed calls moving state, a state with no ``values:``, two writers of one
-    field with no ``time:``, a key that looks like an event's id). Cheap: over the events the review already read."""
+    field with no ``time:``, a key that looks like an event's id), ``note`` for its author alone (a field with no
+    ``type:``, with the type its values all fit: the drafter's to write, never a reason for the reviewer to send it
+    back). Cheap: over the events the review already read."""
     from ..spec.handlers import env_of, evaluate
     out: list[dict] = []
     if not got.get("objects"):
@@ -543,6 +546,13 @@ def projection_findings(kind, evs: list[dict], took: dict, got: dict) -> list[di
                    {"check": "fills", "level": "warn",
                     "says": f"{f} is null on every one of {got['objects']} objects, though {fills} events give it a "
                             f"value: what follows them clears it"})
+    # every field says its type: the narrowest its folded values all fit (fields.narrowest), for its author to write
+    for f, row in (got.get("fields") or {}).items():
+        d = declared.get(f)
+        if d is not None and d.type.base is None and not d.expr and row.get("suggest"):
+            out.append({"check": "type", "level": "note", "part": f,
+                        "says": f"{f} has no type: (any value); its values on {row['have']} objects all fit "
+                                f"{row['suggest']}: give it type: {row['suggest']}"})
     # every state but a final one has a way out
     final = set(getattr(kind, "final", None) or {}) | set(getattr(kind, "finished", None) or []) \
         | set(getattr(kind, "lost", None) or [])
@@ -664,7 +674,7 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
         return "failed", f"{said}; but it adds " + "; ".join(worse[:4]), ev
     if fell <= 0:
         return "failed", f"{said}: it explains none of them", ev
-    warns = [g for g in ev["findings"] if g["level"] != "fail"]
+    warns = [g for g in ev["findings"] if g["level"] == "warn"]
     return "passed", f"{said}: it explains {fell}, and adds no event with no key, no refusal, contradiction, split " \
                      f"or finding" + (f"; {len(warns)} for the reviewer: " + "; ".join(
                          f"{g['projection']}: {g['says']}" for g in warns[:2]) if warns else ""), ev

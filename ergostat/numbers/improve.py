@@ -848,9 +848,12 @@ def _rung(spec: Spec, by: str) -> str | None:
     return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
 
 
-def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None, at: float | None = None) -> dict:
+def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None, at: float | None = None,
+           overrules: str | None = None) -> dict:
     """A block's proposal: recorded as made (``ergostat.model-change.made``, from the block, caused by its run), then
-    checked, or refused with why. Returns ``{"status": "proposed" | "not-proposed", "id", "title", "why"}``."""
+    checked, or refused with why. Returns ``{"status": "proposed" | "not-proposed", "id", "title", "why"}``.
+    ``overrules``: the change the owner overrules (a draft the reviewer turned away, accepted as written:
+    ``requests.accept_draft``), never counted as the same change already decided."""
     from . import reviewer as rv
     spec: Spec = p.model.spec
     now = at or time.time()
@@ -858,6 +861,7 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
     pid = _id("made", by, run, now, json.dumps(raw, sort_keys=True, default=str))
     made = {"title": title, "made_by": by, "made_by_rung": _rung(spec, by), "made": now, "created": now,
             "version": ver.version(spec), "structure": ver.structure(spec), "run": run,
+            **({"overrules": overrules} if overrules else {}),
             **({k: raw.get(k) for k in ("kind", "parts", "edit", "reasons", "confidence") if k in raw} if isinstance(raw, dict) else {})}
     with pr.locked(p):
         x, err = None, None
@@ -866,7 +870,8 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
             x.update(rv.asked(p, by, x.get("parts"), explains=x.get("explains")))   # sent back by the reviewer: its next round
             if x.get("review_held"):
                 raise ProposeError(x["review_held"])
-            same = next((y for y in pr.stored(p).values() if y["id"] != pid and y.get("version") == made["version"] and
+            same = next((y for y in pr.stored(p).values() if y["id"] not in (pid, overrules)
+                         and y.get("version") == made["version"] and
                          unstamped((y.get("edit") or {}).get("diff")) == unstamped(x["edit"]["diff"])
                          and y["state"] not in ("refused", "sent-back")), None)
             if same is not None:

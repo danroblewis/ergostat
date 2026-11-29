@@ -385,7 +385,7 @@ def _iso(t: float) -> str:
 
 def distributions(kind, items: list) -> list[dict]:
     """Per field (the declared ones first, then any a spread brought), its value distribution across the objects."""
-    from .fields import Type, seconds
+    from .fields import Type, narrowest, seconds
     names = list(kind.declared) + sorted({f for it in items for f in it.fields} - set(kind.declared))
     if kind.states and "state" not in names:
         names.insert(0, "state")
@@ -418,6 +418,8 @@ def distributions(kind, items: list) -> list[dict]:
             bad = sum(1 for v in have if not t.fits(v))
             if bad:
                 row["not_its_type"] = bad
+        elif f != "state" and (got := narrowest(have)):    # no type: the narrowest its values all fit
+            row["suggest"] = got
         out.append(row)
     return out
 

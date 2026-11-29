@@ -2,8 +2,9 @@
 gated action's ``gate.approve`` / ``deny``; a person's report (``agent.ran``, and what they moved); an advised
 command's ``block.approved`` or ``block.denied``; a step test's or a loop's process or gain's ``accept`` / ``dismiss``
 (``control.proposals``); a change to the model's ``accept`` / ``dismiss`` (``numbers.proposals``); a held modelling
-request's ``reopened`` (back to the modelling loop) or ``dismissed`` (with why: ``numbers.requests.answer``). Each is
-an event from whoever answered, as before."""
+request's ``reopened`` (back to the modelling loop) or ``dismissed`` (with why: ``numbers.requests.answer``), or, for a
+held group of events whose latest draft the judge passed, ``accept``: that draft written as drafted, the owner
+overruling the reviewer (``numbers.requests.accept_draft``). Each is an event from whoever answered, as before."""
 
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ def person_done(p, spec, b, n: float, note: str | None = None, ask: int | None =
 
 
 def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | None = None, by: str = "owner") -> dict:
-    """``verb``: approve, deny or done (with ``n``). Returns the entry answered and what became of it."""
+    """``verb``: approve, deny, done (with ``n``) or accept (a held request's draft). Returns the entry answered and
+    what became of it."""
     from ..actions import gate
     from ..control import proposals as cp
     from ..numbers import proposals as pr
@@ -58,6 +60,8 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
         elif kind == "breaker":                          # a block started by events, reset (SPEC §9.3)
             p.events.add("trigger.reset", item=e["block"], source=by, data={"note": note or "", "tripped": e["seq"]})
             said = "reset: its events start it again"
+        elif kind == "request" and verb == "accept":
+            said = rq.accept_draft(p, spec if spec is not None else p.model.spec, key, by=by)
         elif kind == "request":
             said = rq.answer(p, spec if spec is not None else p.model.spec, key, yes, note, by=by)
         elif kind == "steptest" or e.get("control"):

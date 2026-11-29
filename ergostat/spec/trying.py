@@ -409,12 +409,17 @@ def _type_name(v) -> str:
         type(v).__name__
 
 
-def fields_of(items: list) -> dict:
+def fields_of(items: list, kind=None) -> dict:
+    """Each field's coverage, its values' types and commonest values; a field the projection gives no type (``kind``'s
+    declared fields) also ``suggest``: the narrowest type every folded value fits (``fields.narrowest``)."""
+    from .fields import narrowest
+    declared = getattr(kind, "declared", None) or {}
     n = len(items) or 1
     stats: dict[str, dict] = {}
     for it in items:
         for f, v in it.fields.items():
-            s = stats.setdefault(f, {"have": 0, "types": Counter(), "values": Counter(), "nums": []})
+            s = stats.setdefault(f, {"have": 0, "types": Counter(), "values": Counter(), "nums": [], "all": []})
+            s["all"].append(v)
             s["have"] += 1
             s["types"][_type_name(v)] += 1
             if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -425,6 +430,9 @@ def fields_of(items: list) -> dict:
     out = []
     for f, s in sorted(stats.items(), key=lambda x: (-x[1]["have"], x[0]))[:FIELDS]:
         d = {"field": f, "pct": round(100 * s["have"] / n, 1), "types": dict(s["types"])}
+        t = getattr(declared.get(f), "type", None)
+        if (t is None or t.base is None) and (got := narrowest(s["all"])):
+            d["suggest"] = got
         if s["nums"]:
             d["min"], d["max"] = min(s["nums"]), max(s["nums"])
         if s["values"]:
@@ -575,7 +583,7 @@ def run(p, name: str | None, text: str, since: float | None = None, until: float
                                for w, x in sorted(refusals.items(), key=lambda kv: -len(kv[1]))[:GROUPS]]},
         "items": {"count": len(items), "key": list(kind.key) if kind.key else ["key (the events' item)"],
                   "sample": list(items)[:3], "one_event": sum(1 for it in items.values() if it.n == 1)},
-        **fields_of(list(items.values())),
+        **fields_of(list(items.values()), kind),
         "states": dict(states.most_common()) if kind.states else None,
         "duplicates": _dups(read),
     })
@@ -795,7 +803,8 @@ def text_of(r: dict) -> str:
         out.append("  states     " + ", ".join(f"{s} {_n(c)}" for s, c in r["states"].items()))
     for f in r["fields"]:
         vals = f"{f['min']}..{f['max']}" if "min" in f else ", ".join(f"{json.dumps(v)} {c}" for v, c in f.get("top", [])[:3])
-        out.append(f"    {f['field']:<18} {f['pct']:>5}%  {'/'.join(f['types'])}  {vals}"[:140])
+        out.append(f"    {f['field']:<18} {f['pct']:>5}%  {'/'.join(f['types'])}  {vals}"[:140]
+                   + (f"  (no type: give it type: {f['suggest']})" if f.get("suggest") else ""))
     d = r["duplicates"]
     if d.get("says"):
         out.append(f"  duplicates {d['says']}")

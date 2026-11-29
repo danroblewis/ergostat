@@ -114,9 +114,11 @@ TOOLS = [
      "age, link, why it waits, its answer verbs and its class's record this week. stats: true gives each class's record "
      "and what could move up the ladder instead.", "inputSchema": _obj({"stats": {"type": "boolean"}})},
     {"name": "answer", "description": "Answer an entry of the inbox, on the owner's behalf: only when the owner told you "
-     "to, and as they said. id: the entry's id (or the start of its key); verb: approve, deny or done (with n, how much "
-     "a person moved); note: why. The same as `ergostat inbox ID --approve | --deny | --done N`.",
-     "inputSchema": _obj({"id": {"type": "string"}, "verb": {"type": "string", "enum": ["approve", "deny", "done"]},
+     "to, and as they said. id: the entry's id (or the start of its key); verb: approve, deny, done (with n, how much "
+     "a person moved) or accept (a held group of events: its drafted projection as written); note: why. The same as "
+     "`ergostat inbox ID --approve | --accept | --deny | --done N`.",
+     "inputSchema": _obj({"id": {"type": "string"}, "verb": {"type": "string",
+                                                             "enum": ["approve", "accept", "deny", "done"]},
                           "n": {"type": "number"}, "note": {"type": "string"}}, ["id", "verb"])},
     {"name": "read_sensor", "description": "Record a reading of a manual sensor (manual: true), named as its stock and sensor: "
      "inbox.eyes. The same as `ergostat sensor inbox.eyes --read V`.",

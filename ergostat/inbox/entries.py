@@ -3,7 +3,12 @@ request not yet reported, an advised command not yet approved or denied, a step 
 model changes awaiting the owner, and what check finds that modelling holds (no tier has a change for it). Each entry:
 ``id`` (``KIND/KEY``), ``kind``, ``summary``, ``time`` (asked) and ``age``, ``link`` (its item's or block's page),
 ``verbs`` (how it is answered), ``class`` (what it is counted with toward graduation) and ``why`` (an action about an
-item: the item's impact sentence and tests, when it has them)."""
+item: the item's impact sentence and tests, when it has them).
+
+And its card, as fields, never one run-on sentence (``shaped``): ``title`` (one short line), ``waits`` (why it waits,
+one short line), ``details`` (each ``{check, part, says}``, ``says`` whole), ``links`` (each ``{label, link}``; a
+drafted projection's also its ``projection``) and ``buttons`` (each verb ``{verb, label}``, labelled with what it
+does). The CLI prints them as indented lines and the Inbox draws them; neither cuts what is stored."""
 
 from __future__ import annotations
 
@@ -36,6 +41,22 @@ def command(e: dict) -> str | None:
     has no verb."""
     flags = {"done": "--done N", "deny": "--deny --note WHY" if e["kind"] == "request" else "--deny"}
     return f"ergostat inbox {e['id']} " + " | ".join(flags.get(v, f"--{v}") for v in e["verbs"]) if e["verbs"] else None
+
+
+LABELS = {                                       # what each verb does, by kind: its button's words (and the CLI's)
+    "breaker": {"approve": "Reset its breaker"},
+    "change": {"approve": "Accept the change", "deny": "Dismiss it"},
+    "request": {"approve": "Hand it back to modelling", "deny": "Stop asking"},
+    "person": {"done": "Done"},
+}
+
+
+def shaped(e: dict) -> dict:
+    """An entry with its card's fields (see the module's words): those its kind did not give, from what it has."""
+    words = LABELS.get(e["kind"], {})
+    return {**e, "title": e.get("title") or e["summary"], "waits": e.get("waits") or "",
+            "details": e.get("details") or [], "links": e.get("links") or [],
+            "buttons": e.get("buttons") or [{"verb": v, "label": words.get(v) or v.capitalize()} for v in e["verbs"]]}
 
 
 def sentence(a: dict) -> str:
@@ -181,10 +202,22 @@ def _changes(p, spec, now: float) -> list[dict]:
     return [{"id": f"change/{x['id']}", "kind": "change", "time": x.get("created") or now, "verbs": ["approve", "deny"],
              "link": f"/item/ergostat.model-change/{x['id']}", "class": f"change:{x.get('kind')}",
              "summary": f"model change: {x.get('title') or x['id']}", "why": x.get("reason") or "",
+             "title": x.get("title") or x["id"], "details": _change_details(x),
              **({"control": True} if x.get("kind") in ("process", "tuning") else {}),
-             **({"workbench": [{"projection": n, "link": workbench_link(n, x["id"])} for n in x["drafted"]]}
-                if x.get("drafted") else {})}
+             **({"links": [{"label": f"Open {n} in the workbench", "link": workbench_link(n, x["id"]), "projection": n}
+                           for n in x["drafted"]]} if x.get("drafted") else {})}
             for x in xs + control_pending(p, spec)]
+
+
+def _change_details(x: dict) -> list[dict]:
+    """What the reviewer and the judge found of a change (each ``{check, part, says}``, whole)."""
+    v = x.get("verdict") or {}
+    gs = [{"check": g.get("check") or "", "part": g.get("part") or "", "says": str(g.get("says") or "")}
+          for g in (x.get("review") or {}).get("findings") or []]
+    gs += [{"check": g.get("check") or "", "part": g.get("part") or g.get("projection") or "",
+            "says": str(g.get("says") or "")}
+           for g in ((v.get("judged") or v).get("evidence") or {}).get("findings") or [] if g.get("level") != "note"]
+    return [g for g in gs if g["says"]]
 
 
 def _requests(p, spec, now: float) -> list[dict]:
@@ -196,20 +229,56 @@ def _requests(p, spec, now: float) -> list[dict]:
     if MODELLING_REQUEST not in spec.items:
         return []
     # ``fold``: alike requests (one code, one asker) answered together on the page; ``system``: their part's
-    return [{"id": f"request/{r['id']}", "kind": "request", "time": r.get("raised") or now,
-             "verbs": ["approve", "deny"] if rq.approvable(spec, r) else ["deny"],
-             "link": _request_link(r), "class": f"request:{r.get('code')}",
-             "summary": f"{str(r.get('says') or r.get('code')).rstrip('.')}. Modelling cannot decide it"
-                        + (f": {r['why']}" if r.get("why") else "") + "."
-                        + ((" Approve hands it back to the drafter." if r.get("source") == "events" else
-                            " Approve hands it back to modelling's AI tier.") if rq.approvable(spec, r) else "")
-                        + (" Deny dismisses it until the model changes; to leave these events unexplained for good, add"
-                           " them to the modelling template's ignore-events." if r.get("source") == "events" else
-                           f" Deny tells it to stop asking until {r.get('about')} changes; the change is yours to make"
-                           " through the Supervisor."), "why": "",
-             "fold": f"{r.get('code')}|{r.get('source')}", "about": r.get("about"),
-             "system": spec.owner(ref) if (ref := Ref.parse(r.get("about"))) else None}
-            for r in rq.stored(p).values() if r["state"] == "held"]
+    out = []
+    for r in rq.stored(p).values():
+        if r["state"] != "held":
+            continue
+        e = {"id": f"request/{r['id']}", "kind": "request", "time": r.get("raised") or now, "link": _request_link(r),
+             "class": f"request:{r.get('code')}", "why": "", "fold": f"{r.get('code')}|{r.get('source')}",
+             "about": r.get("about"), "system": spec.owner(ref) if (ref := Ref.parse(r.get("about"))) else None,
+             **(_events_card(p, spec, r) if r.get("source") == "events" else _request_card(spec, r))}
+        out.append({**e, "summary": e["title"]})
+    return out
+
+
+def _events_card(p, spec, r: dict) -> dict:
+    """A held group of events no projection takes: what it is, why it waits (who turned the drafter's draft away, and
+    how often it tried), what was found (stored on the request; else its latest draft's), where to look (its draft in
+    the workbench, the group's events) and the answers: accept the draft as written (the owner overruling the
+    reviewer: only one the judge's checks passed), try again, ignore."""
+    from ..numbers import requests as rq
+    g, n = r.get("group") or {}, int((r.get("unexplained") or {}).get("count") or 0)
+    title = (f"{g['source']}: " if g.get("source") else "") + f"{n:,} {g.get('type') or '?'} events no projection takes"
+    d = rq.latest_draft(p, r)
+    ok = rq.acceptable(p, r)
+    found = r.get("findings") or (d or {}).get("found") or []
+    verbs = (["accept"] if ok else []) + (["approve"] if rq.approvable(spec, r) else []) + ["deny"]
+    words = {"accept": f"Accept {ok['name']}" if ok else "", "approve": "Try again", "deny": "Ignore"}
+    links = ([{"label": f"Open {d['name']} in the workbench", "link": workbench_link(d["name"], d["id"]),
+               "projection": d["name"]}] if d and d.get("name") else []) + [
+        {"label": "The group's events", "link": _request_link(r)}]
+    return {"title": title, "waits": str(r.get("why") or "held for the owner"),
+            "details": [{"check": str(x.get("check") or ""), "part": str(x.get("part") or ""),
+                         "says": str(x.get("says") or ""), **({"by": x["by"]} if x.get("by") else {})}
+                        for x in found if isinstance(x, dict) and x.get("says")],
+            "links": links, "verbs": verbs, "buttons": [{"verb": v, "label": words[v]} for v in verbs]}
+
+
+def _request_card(spec, r: dict) -> dict:
+    """A held finding of check's (or a craft note, a mismatch): what it is about, why modelling cannot decide it (the
+    first clause of why it was held), and the finding and the rest of why, whole."""
+    from ..numbers import requests as rq
+    why = str(r.get("why") or "")
+    head, _, rest = why.partition(": ")
+    details = [{"check": str(r.get("code") or ""), "part": str(r.get("about") or ""), "says": str(r.get("says") or "")}]
+    if rest:
+        details.append({"check": "why held", "part": "", "says": rest})
+    verbs = ["approve", "deny"] if rq.approvable(spec, r) else ["deny"]
+    words = {"approve": "Hand it back to modelling's AI tier", "deny": f"Stop asking until {r.get('about')} changes"}
+    return {"title": f"{r.get('about') or 'model'}: {r.get('code')}",
+            "waits": f"modelling cannot decide it: {head}" if head else "modelling cannot decide it",
+            "details": [x for x in details if x["says"]], "verbs": verbs,
+            "buttons": [{"verb": v, "label": words[v]} for v in verbs]}
 
 
 def _request_link(r: dict) -> str:
@@ -241,6 +310,7 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others
                 continue
+        got = [shaped(e) for e in got]
         got.sort(key=lambda e: e["time"])
         from ..spec.routes import relinked
         try:

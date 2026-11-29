@@ -74,8 +74,11 @@ def prompt(p, spec, reqs: list[dict], scratch: Path) -> str:
 
 def sent_back(p, reqs: list[dict]) -> list[dict]:
     """The latest change citing each of these requests that did not get through, when the reviewer sent it back or
-    rejected it, or the judge failed it, or passed it with findings: ``{title, requests, how, findings, drafted}``. What
-    the drafter's next draft answers."""
+    rejected it, or the judge failed it, or passed it with findings: ``{id, title, requests, how, findings, drafted,
+    found, judged, said}``. What the drafter's next draft answers. ``found``: the same findings as fields (``by``: the
+    reviewer or the judge; ``check``; ``part``: the kind of event, field or projection it is about; ``says``, whole);
+    ``judged``: the judge's mechanical checks passed it (the owner may accept it as written); ``said``: why it did
+    not get through, in a few words."""
     from . import proposals as pr
     ids = {r["id"] for r in reqs}
     latest: dict[str, tuple[str, str, dict]] = {}
@@ -90,21 +93,34 @@ def sent_back(p, reqs: list[dict]) -> list[dict]:
             continue
         review = f.get("review") or {}
         v = f.get("verdict") or {}
-        judged = [f"{g.get('projection')}: {g.get('check')}: {g.get('says')}"
-                  for g in ((v.get("judged") or v).get("evidence") or {}).get("findings") or []]
+        jv = v.get("judged") or v
+        gs = (jv.get("evidence") or {}).get("findings") or []
+        judged = [f"{g.get('projection')}: {g.get('check')}: {g.get('says')}" for g in gs]
+        found = [{"by": "judge", "check": g.get("check") or "", "part": g.get("part") or g.get("projection") or "",
+                  "says": str(g.get("says") or "")} for g in gs]
+        name = next(iter(f.get("drafted") or {}), None) or (f.get("title") or pid)
         if review.get("verdict") in ("revise", "reject"):
             how = f"the reviewer said {review['verdict']}" + (f" ({review['summary']})" if review.get("summary") else "")
             findings = [f"{g.get('check')}: {g.get('says')}" for g in review.get("findings") or []] + \
                 [f"(the judge's) {x}" for x in judged]
+            found = [{"by": "reviewer", "check": g.get("check") or "", "part": g.get("part") or "",
+                      "says": str(g.get("says") or "")} for g in review.get("findings") or []] + found
+            said = f"the reviewer {'rejected' if review['verdict'] == 'reject' else 'sent back'} the drafter's {name}"
         elif st in ("failed", "rejected"):
             how, findings = "the judge failed it", [str(v.get("why") or "")] + judged
+            found = [{"by": "judge", "check": "verdict", "part": name, "says": str(v.get("why") or "")}] + found
+            said = f"the judge failed the drafter's {name}"
         elif st in ("refused", "superseded", "sent-back") and (f.get("why") or v.get("why")):
             how, findings = st, [str(f.get("why") or v.get("why"))]
+            found = [{"by": "ergostat", "check": st, "part": name, "says": findings[0]}]
+            said = f"the drafter's {name} was {st}"
         else:
             continue
         seen.add(pid)
         out.append({"id": pid, "title": f.get("title") or pid, "requests": sorted(set(f.get("explains") or []) & ids),
-                    "how": how, "findings": [x for x in findings if x][:10], "drafted": f.get("drafted") or {}})
+                    "how": how, "findings": [x for x in findings if x][:10], "drafted": f.get("drafted") or {},
+                    "found": [g for g in found if g["says"]], "said": said, "state": st,
+                    "judged": jv.get("verdict") == "passed" and bool(f.get("drafted"))})
     return out
 
 
@@ -174,10 +190,9 @@ def run(p, model: str = "haiku", budget: float = 0.5, daily: float = 1.0, most: 
     for r in ux.open_requests(p):                       # tried out: the owner's, said so in the inbox
         n = int((r.get("tried") or {}).get("ai") or 0)
         if n >= TRIES and (r["state"] != "held" or not r.get("owner")):
-            last = sent_back(p, [r])
-            rq.mark(p, r, "held", f"the drafter tried it {n} times" + (
-                f"; its last draft: {last[0]['how']}: " + "; ".join(last[0]["findings"][:2]) if last else "")[:400],
-                owner=True)
+            last = sent_back(p, [r])                    # why, in a few words; what was found, whole, as fields
+            rq.mark(p, r, "held", (f"{last[0]['said']}, {n} tries" if last else f"the drafter tried it {n} times"),
+                    owner=True, findings=last[0]["found"] if last else [], draft=last[0]["id"] if last else None)
     reqs = [r for r in ux.open_requests(p) if int((r.get("tried") or {}).get("ai") or 0) < TRIES]
     reqs = sorted(reqs, key=lambda r: -int((r.get("unexplained") or {}).get("count") or 0))[:most]
     out = {"proposed": [], "not_proposed": [], "cannot": [], "cost": {"usd": 0.0, "calls": 0}, "requests": len(reqs)}
@@ -230,10 +245,16 @@ def run(p, model: str = "haiku", budget: float = 0.5, daily: float = 1.0, most: 
         if r["id"] in answered:
             rq.mark(p, r, r["state"], tried=tried, error=None, cost_usd=cost)
             continue
-        why = gone.get(r["id"]) or ("its drafts were not proposed: " + "; ".join(
-            f"{x['title']}: {x['why']}" for x in out["not_proposed"])[:400] if out["not_proposed"]
-            else "the drafter drafted nothing for it")
-        rq.mark(p, r, "held", f"the drafter ({model}): {why}", tried=tried, cost_usd=cost)
+        if r["id"] in gone:
+            why, found = "the drafter cannot answer it", [{"by": "drafter", "check": "cannot", "part": "",
+                                                           "says": gone[r["id"]]}]
+        elif out["not_proposed"]:
+            why, found = "its drafts were not proposed", [{"by": "ergostat", "check": "not-proposed",
+                                                           "part": str(x["title"] or ""), "says": str(x["why"] or "")}
+                                                          for x in out["not_proposed"]]
+        else:
+            why, found = "the drafter drafted nothing for it", []
+        rq.mark(p, r, "held", f"{why} ({model})", tried=tried, cost_usd=cost, findings=found, draft=None)
     out["said"] = (f"drafter ({model}): {len(out['proposed'])} proposed for {len(reqs)} requests, "
                    f"{len(out['not_proposed'])} not proposed, {len(gone)} it cannot; ${out['cost']['usd']:.4f}")
     return out

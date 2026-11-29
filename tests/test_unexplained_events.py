@@ -251,7 +251,8 @@ def test_the_inbox_offers_the_draft_in_the_workbench(tmp_path, monkeypatch):
     (pid,) = dr.run(p, daily=1.0)["proposed"]
     jd.run(p, "judge")
     (e,) = [e for e in entries._changes(p, p.model.spec, time.time()) if e["id"] == f"change/{pid}"]
-    assert e["workbench"] == [{"projection": "deploy", "link": f"/?workbench=deploy&proposal={pid}"}]
+    assert e["links"] == [{"label": "Open deploy in the workbench", "link": f"/?workbench=deploy&proposal={pid}",
+                           "projection": "deploy"}]
 
 
 def test_the_sensor_prints_the_unexplained_events(tmp_path, monkeypatch, capsys):

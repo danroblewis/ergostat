@@ -265,6 +265,10 @@ h2 .status { font-size: var(--text); margin-left: var(--sp-2); }
 .wait-card .wait-why { margin-top: var(--sp-1); font-size: var(--text-sm); color: var(--ink-2); }
 .wait-card .wait-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
 .wait-card .wait-said { margin-top: var(--sp-2); color: var(--muted); }
+.wait-card .wait-waits { margin-top: var(--sp-1); }
+.wait-card .wait-found { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); font-size: var(--text-sm); color: var(--ink-2); }
+.wait-card .wait-found li + li { margin-top: var(--sp-0); }
+.wait-card .wait-links { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-1); font-size: var(--text-sm); }
 .att .att-word + .ask-first { display: inline; }
 .att hr.att-rule { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 details.housekeeping > summary h3 { display: inline; }

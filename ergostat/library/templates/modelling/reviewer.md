@@ -62,7 +62,7 @@ findings. Read the YAML against them, and check these:
 
 One JSON line, alone on its line, nothing else in your answer:
 
-{"review": {"verdict": "revise", "findings": [{"check": "exit", "says": "state 'modifying' has no exit: no kind of event moves a volume on from it, and it is not final:"}], "summary": "one sentence"}}
+{"review": {"verdict": "revise", "findings": [{"check": "exit", "part": "state", "says": "state 'modifying' has no exit: no kind of event moves a volume on from it, and it is not final:"}], "summary": "one sentence"}}
 
 - `pass`: you looked for each of the six and found nothing that should stop it (the judge's warnings included: say
   why one does not matter). Say in `summary` what convinced you.
@@ -70,7 +70,7 @@ One JSON line, alone on its line, nothing else in your answer:
   findings; its next version comes back to you, and a second revise is a reject.
 - `reject`: it reads the wrong events, or folds them into the wrong things (the key is no thing's identity).
 - `findings`: each one specific, naming the kind of event, the field or the state, and what is wrong (`check`: exit,
-  failed-calls, values, fills, time or key). A revise or a reject with no specific finding is not recorded.
+  failed-calls, values, fills, time or key; `part`: that kind of event, field or state, by its name). A revise or a reject with no specific finding is not recorded.
 
 <!-- chain: a projection's stocks and flows, drafted from its record by the rule tier -->
 ## This change is a projection's chain, drafted from its record

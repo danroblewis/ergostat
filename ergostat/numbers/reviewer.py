@@ -181,16 +181,20 @@ def evidence(x: dict, names: list[str]) -> list[str]:
     out = []
     if ev.get("targeted"):
         out.append("targeted: " + json.dumps(ev["targeted"]))
+    def theirs(gs) -> list:                         # a note is its author's to answer, never a reason to send it back
+        return [g for g in gs or [] if g.get("level") != "note"]
     for n in names:
         got = (ev.get("projections") or {}).get(n) or {}
         if got.get("after"):
-            out += [f"### {n}", "", "```json", json.dumps(got["after"], ensure_ascii=False, default=str)[:6000], "```"]
+            after = {**got["after"], "findings": theirs(got["after"].get("findings"))}
+            out += [f"### {n}", "", "```json", json.dumps(after, ensure_ascii=False, default=str)[:6000], "```"]
             if got.get("before"):
                 out.append("before the change: " + json.dumps({k: v for k, v in got["before"].items()
                                                                 if not isinstance(v, (dict, list))}))
-    if ev.get("findings"):
+    if theirs(ev.get("findings")):
         out += ["", "The judge's findings (mechanical, from the numbers above):", ""]
-        out += [f"- {g.get('projection')}: {g.get('level')} {g.get('check')}: {g.get('says')}" for g in ev["findings"]]
+        out += [f"- {g.get('projection')}: {g.get('level')} {g.get('check')}: {g.get('says')}"
+                for g in theirs(ev["findings"])]
     return out or ["(the judge's review of it is not recorded)"]
 
 
@@ -233,7 +237,8 @@ def parse(text: str) -> dict | None:
             continue
         if not isinstance(got, dict) or got.get("verdict") not in VERDICTS:
             continue
-        fs = [{"check": str(f.get("check") or "")[:40], "says": str(f["says"])[:400]}
+        fs = [{"check": str(f.get("check") or "")[:40], "says": str(f["says"])[:2000],
+               **({"part": str(f["part"])[:120]} if f.get("part") else {})}
               for f in got.get("findings") or [] if isinstance(f, dict) and str(f.get("says") or "").strip()]
         if got["verdict"] != "pass" and not fs:
             return None

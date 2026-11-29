@@ -299,6 +299,7 @@ def review_text(r: dict, width: int | None = None) -> str:
         else:
             vals = ""
         bad = f"  {f['not_its_type']} not its type" if f.get("not_its_type") else ""
+        bad += f"  (no type: give it type: {f['suggest']})" if f.get("suggest") else ""
         out.append(cut(f"    {f['field']:<20} {_n(f['have']):>6}/{_n(f['objects'])}  {f['type']:<10} {vals}{bad}", 170))
     for f, lc in r["lifecycles"].items():
         tr = ", ".join(f"{t['from'] or '(new)'}->{t['to']} {t['count']}" for t in lc["transitions"][:8])
