@@ -68,6 +68,15 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   renderings (table, stat, time series, bars/histogram, state graph, ...) draws it, configured by options. Most work
   is choosing a panel and configuring it, not writing React. A new panel kind (a custom one, or a composition) is a
   hard, deliberate decision: reuse and configure first (owner, 2026-11-29).
+- **The Design Bible** ([docs/DESIGN-BIBLE.md](docs/DESIGN-BIBLE.md); proposed 2026-11-29, its lists awaiting the
+  owner) is the list of components the page is built from, and the data shapes they take. A component draws one
+  shape, configured by options; it never fetches its own data. For an agent:
+  - **Before any UI change, read it** and find the component that draws what you need.
+  - **Configure, don't code:** a use is a query (SQL or PromQL), a component and its options, in YAML. A new option
+    on a component is ordinary reviewed code; a new `.tsx` under `components/`, or an endpoint a panel would call,
+    means stop (its section 4.2).
+  - **Never add a component or a shape yourself.** Stop and ask; an addition is written up, reviewed by someone else
+    and decided by the owner (its section 4.4).
 - **What the owner cares about is an object**: a projection folded from events, with a page, a history, and a query on
   the Events page. Not a JSON file, a log line, an in-memory table, or a view stitched from several stores; not one
   thing split across several projections the owner must cross-reference.

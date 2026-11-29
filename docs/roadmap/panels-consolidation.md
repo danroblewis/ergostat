@@ -1,0 +1,59 @@
+# Panels consolidation: the migration to the Design Bible
+
+> **Status: PROPOSED (2026-11-29).** The design is [../DESIGN-BIBLE.md](../DESIGN-BIBLE.md): its shapes, components,
+> the mapping of today's 62 panel kinds (appendix B) and the two worked examples (appendix C). Nothing here starts
+> before the owner has decided its open decisions (D1 to D6). Each phase leaves main working.
+
+## Phase 1: the query layer (no page change)
+
+- SQL bound parameters: a SQL query's `params` (`:system`, `:projection`, `:item`, `:agent`, `:goal`, `:n`,
+  `:offset`, `:q`, `:sort`), from a fixed list of names (query/parse.py `SourceQuery`, datasources/sql.py `rows`).
+- PromQL derived words: `$projection_metric`, `$system_stocks`, `$system_flows`, `$system_blocks`, `$window`.
+- The index views `item_links`, `projection_steps`, `projection_events`; the model views (`model_*`), made once per
+  model version as temp tables (the precedent: `_forecast_tables`); in `views()` so the editor completes them.
+- `_frame`: long-form series (`time, label, value`) and nested JSON cells a panel declares.
+- **Guards:** tests/test_sql_views.py and tests/test_sql_source.py (each new view's columns stable, read only,
+  refused writes, bounded in time and size); a test that no view's cost grows with the record (made per model
+  version, never per event).
+
+## Phase 2: the components
+
+- C1 to C8 as panel kinds taking `query:` and `draw:` (C9 to C11 are today's `diagram`, C12 today's Decisions),
+  built from the existing pieces each names (Plot, FlowChart, StateGraph, Bars, ItemsTable, EventsTable, Markdown),
+  none fetching its own data: the panel asks `/api/query` and hands the answer down.
+- Each component's options declared for the editor (spec/dashboards.py, as `OPTIONS` is now), and its shapes.
+- **Guards:** tests/test_panel_kinds_schema.py extended (every component says its shapes and every option its type;
+  every component drawn by the page); the browser smoke suite (tests/test_react_pages.py) with one dashboard of
+  every component.
+
+## Phase 3: the presets, page by page
+
+- `ergostat/web/presets.yaml` (each preset: its query and its component with options) and
+  `ergostat/web/pages.yaml` (the built-in pages' panels, out of `lib/pages.ts`), served by the server.
+- One page at a time, each its own commit: a projection's page and an item's page first (most kinds, all SQL),
+  then the agent's and the goal's pages, the Overview, the Diagrams page's lists, the Events page last (D3).
+- **Guards:** a parity test per preset (tests/test_panel_presets.py): on a fixture record, the preset's answer
+  against the old endpoint's (the same rows; percentiles within D6's tolerance); the browser smoke test of each page
+  converted; `scripts/demo_check.py` over `~/ergostat-demos/`.
+
+## Phase 4: saved dashboards in owners' YAML
+
+**A one-time migration, not a rewrite on load** (no shim: the old names stop being kinds when it lands).
+`ergostat migrate dashboards` rewrites every `dashboards:` and `projections: P: dashboards:` panel that names an old
+kind as its preset, expanded (D5), through the same path as the page's Save (numbers/display.py: written where it
+belongs, comments kept, a display change that must pass `check`, recorded as accepted). `ergostat check` says
+"`panel: projection-stays` is not a kind of panel: `ergostat migrate dashboards` rewrites it as `bars` with the
+`projection-stays` preset" at the line, so an owner who has not migrated sees exactly what to do and nothing is
+silently read as something else. A rewrite on load was rejected: it would change files behind the owner's back on
+every start, and keep the old names alive in the loader forever.
+
+- **Guards:** a test that every old kind (spec/dashboards.py `KINDS` as of this phase) has a migration and that the
+  migrated YAML passes `check`; a round trip of the demos' YAML.
+
+## Phase 5: removal
+
+- The old kinds' React (panels/kinds/*.tsx), their `KINDS`, `ABOUT` and `CHECKS` entries, and the endpoints only
+  they called (`projection-stays`, `projection-fields`, `projection-events`, `item-compare`, `items-flow`, `runs`,
+  `costs`, `items-overview`, ...), each checked unused by any other page first.
+- **Guards:** the unit and browser suites; tests/test_panel_kinds_schema.py now asserts `KINDS` is exactly the
+  Bible's components.
