@@ -70,7 +70,18 @@ def _readings(p, flow: str, since: float, until: float, n: int) -> list[float | 
             counts[b] += 1
     if not any(counts):
         return None
-    return [sums[i] / counts[i] if counts[i] else None for i in range(n)]
+    return held_between([sums[i] / counts[i] if counts[i] else None for i in range(n)])
+
+
+def held_between(xs: list[float | None]) -> list[float | None]:
+    """A rate read now and then, as a line: a bucket with no reading between two readings holds the one before (a
+    rate stands until it is read again); before the first reading and after the last, none."""
+    known = [i for i, v in enumerate(xs) if v is not None]
+    out = list(xs)
+    for a, b in zip(known, known[1:]):
+        for i in range(a + 1, b):
+            out[i] = xs[a]
+    return out
 
 
 def over(since: float, until: float, n: int) -> float:
@@ -146,8 +157,9 @@ def _changes(p, flow: str, since: float, until: float, n: int) -> tuple[list[flo
         if lv[i] is None:
             continue
         net = (lv[i] - prev[1]) * 3600.0 / (ts[i] - ts[prev[0]])
-        known = sum(sg * (r[i] or 0.0) for sg, r in others)
-        out[i] = sign * (net - known)
+        for j in range(prev[0] + 1, i + 1):      # the change between two readings, its rate over every bucket between
+            known = sum(sg * (r[j] or 0.0) for sg, r in others)
+            out[j] = sign * (net - known)
         prev = (i, lv[i])
     return out, f"changes of {stock}"
 

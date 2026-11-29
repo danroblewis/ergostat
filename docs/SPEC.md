@@ -291,7 +291,10 @@ control theory and in system dynamics), `params:` (each with `type`, `descriptio
 `stand-in:` says what stands in when it is left out; `choices:`; `min:` and `max:` on a
 `number` or `integer`, a value outside them an error naming the bound; type `any` takes a value as given, checked
 where it is used), `example:` (a `uses:` entry), `once: true` when it is used once a model
-(above), `exports:` (above), then the sections it makes (`items`, `systems`, `parameters`, `auxiliaries`, `stocks`, `flows`,
+(above), `internal: true` on ergostat's own bookkeeping (`modelling`, `upkeep`; read only on ergostat's built-in
+templates: its instance is drawn as the model's upkeep, left out of the Overview's diagrams and summaries of a system
+that contains it, drawn whole on its own Overview, and shown as its own line in that system's costs), `exports:`
+(above), then the sections it makes (`items`, `systems`, `parameters`, `auxiliaries`, `stocks`, `flows`,
 `goals`, `blocks`, `agents`, `uses`). In them:
 
 - `${param}` is a parameter's value; a whole value that is one `${param}` takes it as it is (a number, a list).
@@ -2163,7 +2166,10 @@ system, and the top level, has the default dashboards, drawn by ergostat's own p
 
 | Default | At | Its panels |
 |---|---|---|
-| Overview | `/overview`, `/SYSTEM/overview` | a summary of the system, about a screen long, each panel `system: $system`: `goals` first (each one's status, value against its setpoint, and its trend with the region its setpoint allows shaded), `glance`, three `diagram`s with `compact: true` (Dynamics, Blocks, Process), `chart` with `parts: stocks` and with `parts: flows`, `runs`, `projections`. Nothing of the attention list: what waits for the owner is the Inbox's count in the nav bar, the goals off, faults and the model's housekeeping the Goals page's |
+| Overview | `/overview`, `/SYSTEM/overview` | a summary of the system, about a screen long, each panel `system: $system`: `goals` first (each one's status, value against its setpoint, and its trend with the region its setpoint allows shaded), `costs` (AI spend in $ per hour with the day's total against its cap, CPU in cores, peak memory in MB, each with its
+top consumers; an internal subsystem its own line, a daemon's CPU and memory counted with the runs'), `glance`, three
+`diagram`s with `compact: true` (Dynamics, Blocks, Process: the real drawings reduced, flows or signals alone, no
+information links or wire names, ergostat's own subsystems left out, panned and zoomed like the whole one), `chart` with `parts: stocks` and with `parts: flows`, `runs`, `projections`. Nothing of the attention list: what waits for the owner is the Inbox's count in the nav bar, the goals off, faults and the model's housekeeping the Goals page's |
 | Diagrams | `/diagrams`, `/SYSTEM/diagrams` | `diagram` (`address: /diagrams`, `system: $system`, `controls: true`: its view's tabs and the system drawn its own, kept in the address), `legend` (the address's view), `feedback-loops` (`views: [dynamics]`), `control-loops` (`views: [blocks]`), `diagram-projections` (`views: [process]`), each `system: $system`: the top level's draws everything |
 | Goals | `/goals`, `/SYSTEM/goals` | `ergostat.goal`'s list page (its `projection-summary`, `projection-states`, `projection-fields`, its events, stays, states over time and arrivals, `item-list`) with the goals' own: `attention` (`show: [off, housekeeping, suggestions]`: each goal off with where its loop stops), `quiet-systems`, `goals` (every column, `system: $system`) |
 | Agents | `/agents`, `/SYSTEM/agents` | `ergostat.agent`'s list page (as Goals') with the agents' own: `ladder`, `agents` (each `system: $system`), `daemons` |
@@ -2214,9 +2220,13 @@ and written only by the owner's Accept unless the judge's policy names `display:
 
 **Editing in place.** Every page that is a dashboard is edited where it is drawn: a projection's list and show, a
 declared dashboard, each system's Overview, Diagrams, Goals, Agents and Events, and ergostat's agent pages. **Edit** in the page's heading; then a
-panel's own buttons move it earlier or later, remove it, or edit its settings (a chart of queries or a diagram in the
-query editor; any other kind its title, note, size, `tall`, `fit`, `quiet` and the parameters its kind takes, as
-`GET /api/panel-kinds` lists them from `check`'s own table); **Add panel** adds one of any kind; **Save** writes it;
+panel's own buttons move it earlier or later, remove it, or edit its settings. Every kind's editor says what it is:
+its kind's name, a select of every kind to change it, one sentence on what that kind shows and how, and a form of its
+options (its title, note, size, `fit`, `quiet` and the parameters its kind takes), each drawn from the kind's
+declared schema (`GET /api/panel-kinds`: spec/dashboards.py `KINDS`, `ABOUT`, `OPTIONS`; a kind with no description
+or an option with no type is a test failure); a chart of queries keeps the query editor's form. Under the form the
+panel is drawn from that same declaration, as the page draws it, and its YAML is the advanced view, editable too;
+**Add panel** adds one of any kind; **Save** writes it;
 **Cancel** forgets the edit; **Reset to ergostat's**, on a saved one drawn in place of one of ergostat's pages, takes it
 out of the YAML (with a `dashboards:` it leaves empty), so ergostat's own is drawn there again. While editing, a
 `quiet` panel is drawn too. Where it is saved:

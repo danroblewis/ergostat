@@ -30,6 +30,7 @@ from .work import Hands
 SOURCE = "ergostat"
 TICK = 0.2
 WRITE_EVERY = 2.0
+MEASURE_EVERY = 60.0               # seconds between recordings of each daemon's CPU and memory (Supervisor.measure)
 SAMPLER = Sampler(30.0, "ergostat-daemon-sampler", floor=1.0)   # the daemons' CPU and memory: about 1 s after a
                                                                 # start, then at doubling gaps to every 30 s; one ps
 
@@ -118,7 +119,8 @@ class Supervisor(Hands):
         self.put_off: dict[str, str] = {}                # item → the daemon given up that gave it back, put off
         self.thread: threading.Thread | None = None
         self.written = 0.0
-        self.looked: set[str] = set()                # kept daemons looked for, as an engine before left them (kept.py)
+        self.measured = 0.0                          # when each daemon's CPU and memory were last recorded (costs)
+        self.looked: set[str] = set()               # kept daemons looked for, as an engine before left them (kept.py)
         self.swept = False                           # kept processes no kept daemon claims, looked for (kept.sweep)
 
     # ---- the model's daemons
@@ -462,6 +464,29 @@ class Supervisor(Hands):
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps({"at": time.time(), "pid": os.getpid(), "daemons": got}))
         os.replace(tmp, f)
+        self.measure(got, final)
+
+    def measure(self, got: dict, final: bool = False) -> None:
+        """Each daemon's CPU so far (its processes' summed) and peak memory (MB, the largest), as the series
+        ``daemon/NAME/cpu`` and ``daemon/NAME/memory``, every MEASURE_EVERY: what a system's costs read (costs/overview.py)."""
+        now = time.time()
+        if not final and now - self.measured < MEASURE_EVERY:
+            return
+        self.measured = now
+        cpu: dict[str, float] = {}
+        mem: dict[str, float] = {}
+        for n, x in got.items():
+            name = n.split("#")[0]
+            if isinstance(x.get("cpu"), int | float):
+                cpu[name] = cpu.get(name, 0.0) + float(x["cpu"])
+            if isinstance(x.get("memory"), int | float) and x["memory"]:
+                mem[name] = max(mem.get(name, 0.0), float(x["memory"]) / 1e6)
+        rows = [(f"daemon/{k}/cpu", now, v) for k, v in cpu.items()] + [(f"daemon/{k}/memory", now, v) for k, v in mem.items()]
+        if rows:
+            try:
+                self.e.p.measurements.add_many(rows)
+            except Exception as e:                    # a store that cannot be written: said, and the daemons go on
+                self.e.say(f"daemons: their CPU and memory not recorded: {e}")
 
     def close(self) -> None:
         """Ergostat stopping: each daemon asked to stop, its group killed if it has not ended within the grace."""

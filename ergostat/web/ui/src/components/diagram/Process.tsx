@@ -6,7 +6,7 @@ import type { Acts } from "./Dynamics";
 /* The Process view: how items moved, from the record (process.js's pmNode, pmEdgeContent), each projection in its frame. */
 
 export const pmLabel = (e: any, show: string) =>
-  e.kind === "related" ? (show === "times" ? e.relation : `${e.relation} ${e.count}`)
+  show === "none" ? "" : e.kind === "related" ? (show === "times" ? e.relation : `${e.relation} ${e.count}`)
     : show === "times" ? (e.median != null ? dur(e.median) : "") : String(e.count);
 
 function PmNode({ n, w, h, most }: { n: any; w: number; h: number; most: number }) {

@@ -238,7 +238,7 @@ export async function layoutBlocks(g: any): Promise<Layout> {
   const edges = g.edges.filter((e: any) => ids.has(e.source) && ids.has(e.target)).map((e: any) => {
     const sig = e.signal || {};
     return { id: e.id, sources: [e.sourcePort || e.source], targets: [e.targetPort || e.target],
-      labels: named.has(e.id) ? [{ id: e.id + ":label", text: symText(sig), width: Math.round(BD_SIG.SYM + textWidth(sig.sub) * BD_SIG.SUB + 4), height: 16 }] : [] };
+      labels: named.has(e.id) && symText(sig) ? [{ id: e.id + ":label", text: symText(sig), width: Math.round(BD_SIG.SYM + textWidth(sig.sub) * BD_SIG.SUB + 4), height: 16 }] : [] };
   });
   return run({ id: "root", layoutOptions: { ...BASE, "elk.layered.spacing.nodeNodeBetweenLayers": "64", "elk.spacing.nodeNode": "36",
     "elk.edgeLabels.placement": "CENTER", "elk.layered.edgeLabels.sideSelection": "ALWAYS_UP", "elk.spacing.edgeLabel": "4", "elk.layered.spacing.edgeNodeBetweenLayers": "14" }, children, edges }, { ...g, open: [] });

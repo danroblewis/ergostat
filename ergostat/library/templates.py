@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent / "templates"
 ENV = "ERGOSTAT_LIBRARY"
 BODY = ("projections", "systems", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks", "agents", "workspaces", "actions",
         "uses")
-HEAD = {"template", "description", "reading", "params", "example", "standins", "once", "exports"}
+HEAD = {"template", "description", "reading", "params", "example", "standins", "once", "internal", "exports"}
 EXPORT = re.compile(r"^(stock|flow|goal|auxiliary|block)\.([a-z][a-z0-9-]*)$")      # what an exports: entry may name
 EXPORT_SECTIONS = {"stock": "stocks", "flow": "flows", "goal": "goals", "auxiliary": "auxiliaries", "block": "blocks"}
 TYPES = ("string", "number", "integer", "duration", "setpoint", "command", "url", "cron", "bool", "name", "names",
@@ -58,6 +58,8 @@ class Template:
     reading: str = ""
     example: str = ""
     once: bool = False                  # used at most once a model; its parts keep the names written in it, unprefixed
+    internal: bool = False              # ergostat's own bookkeeping (modelling, upkeep): its instance is left out of the
+    #                                     Overview of a system that contains it, and drawn on its own Overview
     params: dict[str, Param] = field(default_factory=dict)
     body: dict = field(default_factory=dict)
     trust: str = "untrusted"            # ergostat, owner or untrusted (SPEC §2a): anything not known counts as untrusted
@@ -71,6 +73,7 @@ class Template:
 
     def summary(self) -> dict:
         return {"template": self.name, "description": self.description, **({"once": True} if self.once else {}),
+                **({"internal": True} if self.internal else {}),
                 **({"library": self.library} if self.library else {}),
                 "from": "ergostat" if self.builtin else str(self.path), "trust": self.trust,
                 **({"exports": list(self.exports)} if self.exports is not None else {}),
@@ -111,7 +114,7 @@ def read(path: Path, builtin: bool, trust: str = "untrusted", text: str | None =
                             f"{', '.join(sorted(HEAD | set(BODY)))})")
     t = Template(data["template"], path, builtin, str(data.get("description") or "").strip(),
                  str(data.get("reading") or "").strip(), str(data.get("example") or "").strip(),
-                 data.get("once") is True)
+                 data.get("once") is True, internal=data.get("internal") is True and builtin)
     for n, spec in (data.get("params") or {}).items():
         spec = spec if isinstance(spec, dict) else {"default": spec}
         ty = str(spec.get("type") or "string")

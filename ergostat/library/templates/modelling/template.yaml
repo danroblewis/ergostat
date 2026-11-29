@@ -1,5 +1,6 @@
 template: modelling
 once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
 description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, and ergostat's judge that tests each change and writes what the policy allows.
 reading: |
   System dynamics: the model's error is a stock (model-error, read by ergostat's built-in measure

@@ -2,23 +2,22 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Button, ErrorNote, Select } from "../../ui";
 import { useApi } from "../../../hooks/useApi";
 import { type Panel, type Query } from "../../../lib/query";
-import { useStatus } from "../../../state/status";
 import { LivePreview, QueryEditor } from "../../query";
 
-/* The panel editor for a chart of queries or a diagram (panel-editor.js, in part; PanelEditor.tsx chooses it): a panel's title, note, form and size, and its queries. ergostat has two
+/* The panel editor's form for a chart of queries (panel-editor.js, in part; PanelEditor.tsx chooses it, its kind's
+   head over it): a panel's title, note, form and size, and its queries. ergostat has two
    data sources, promql (every metric) and sql (all item data), and /api/query/fields lists exactly those two under
    datasources, each saying whether it can be asked now and, when not, why: an unavailable one is shown, disabled, with
    that reason. A query is written in its source's language, or made from one of the shortcuts that write it (item
    fields, moves, items per state and events write SQL; a metric series writes PromQL); a shortcut's answer says what
    it asked (``compiled``), shown under the preview, so it is plainly just SQL or PromQL. The preview is always drawn,
-   asked again a moment after each change (components/query, LivePreview). A diagram panel has no queries: it names a view, and the system, item or projection drawn. */
+   asked again a moment after each change (components/query, LivePreview). A diagram is a kind of its own (PanelEditor). */
 
 /* Each shortcut, the source it writes its query for, and its words. */
 const SHORTCUTS: [string, string, string][] = [["items", "sql", "Item fields"], ["moves", "sql", "Item moves"],
   ["counts", "sql", "Items per state"], ["events", "sql", "Events"], ["series", "promql", "Metric series"]];
 const sourceOf = (q: Query): string => SHORTCUTS.find(([k]) => k === q.source)?.[1] ?? (q.source === "ergostat" ? "promql" : q.source);
-const FORMS: [string, string][] = [["line", "Line"], ["area", "Area"], ["stacked", "Stacked area"], ["step", "Step"], ["bar", "Bar"], ["stat", "Stat"], ["table", "Table"], ["diagram", "Diagram"]];
-const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
+const FORMS: [string, string][] = [["line", "Line"], ["area", "Area"], ["stacked", "Stacked area"], ["step", "Step"], ["bar", "Bar"], ["stat", "Stat"], ["table", "Table"]];
 const AGGS = ["count", "sum", "avg", "min", "max", "last", "p50", "p90", "p95", "p99"];
 const TRANSFORMS: [string, string][] = [["none", "None"], ["rate", "Rate"], ["delta", "Change per step"], ["cumulative", "Running total"], ["moving_avg", "Moving average"]];
 const MEASURES: [string, string][] = [["entries", "Entries"], ["exits", "Exits"], ["time_in_state", "Time in state"]];
@@ -41,15 +40,14 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
   );
 }
 
-export function Editor({ panel, adding, kindPicker, onSave, onCancel }: {
-  panel: Panel; adding?: boolean; kindPicker?: ReactNode; onSave: (p: Panel) => void; onCancel: () => void;
+export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
+  panel: Panel; adding?: boolean; kindPicker?: ReactNode; after?: ReactNode; onSave: (p: Panel) => void; onCancel: () => void;
 }) {
   const [p, setP] = useState<Panel>(() => JSON.parse(JSON.stringify(panel)));
   const fields = useApi<any>("query/fields", {}, { window: false });
   const listed: DataSource[] | undefined = fields.data?.datasources;
 
   const set = (patch: Partial<Panel>) => setP((x) => ({ ...x, ...patch }));
-  const isDiagram = p.form === "diagram";
   const setQuery = (i: number, q: Query) => set({ queries: p.queries.map((x, n) => (n === i ? q : x)) });
   const addQuery = () => {
     const id = "abcdefghijkl"[p.queries.length] || `q${p.queries.length}`;
@@ -72,57 +70,34 @@ export function Editor({ panel, adding, kindPicker, onSave, onCancel }: {
           <label>Note<br /><input value={p.note || ""} onChange={(e) => set({ note: e.target.value })} style={{ width: "100%" }} /></label>
           <label>Chart<br /><Select value={p.form} onChange={(e) => set({ form: e.target.value })} options={FORMS.map(([value, label]) => ({ value, label }))} /></label>
           <label>Size<br /><Select value={p.size || "m"} onChange={(e) => set({ size: e.target.value as Panel["size"] })} options={SIZES.map(([value, label]) => ({ value, label }))} /></label>
-          {!isDiagram && <label>Unit<br /><input value={p.display?.unit ?? ""} onChange={(e) => set({ display: { ...(p.display || {}), unit: e.target.value } })} placeholder="from the answer" /></label>}
+          <label>Unit<br /><input value={p.display?.unit ?? ""} onChange={(e) => set({ display: { ...(p.display || {}), unit: e.target.value } })} placeholder="from the answer" /></label>
         </div>
         <ErrorNote error={fields.error} />
-        {isDiagram ? <DiagramFields p={p} set={set} /> : (
-          <>
-            {unavailable.map((d) => (
-              <p key={d.name} className="note" role="status">
-                <strong>{d.name} ({d.language}) is unavailable here.</strong> {d.reason}
-              </p>
-            ))}
-            <h3 style={{ margin: 0 }}>Queries</h3>
-            {p.queries.map((q, i) => (
-              <QueryRow key={i} q={q} fields={fields.data} sources={sourceOptions} listed={listed || []}
-                onChange={(x) => setQuery(i, x)} onRemove={() => set({ queries: p.queries.filter((_, n) => n !== i) })} />
-            ))}
-            <div><Button onClick={addQuery} disabled={p.queries.length >= 12}>Add query</Button></div>
-          </>
-        )}
+        {unavailable.map((d) => (
+          <p key={d.name} className="note" role="status">
+            <strong>{d.name} ({d.language}) is unavailable here.</strong> {d.reason}
+          </p>
+        ))}
+        <h3 style={{ margin: 0 }}>Queries</h3>
+        {p.queries.map((q, i) => (
+          <QueryRow key={i} q={q} fields={fields.data} sources={sourceOptions} listed={listed || []}
+            onChange={(x) => setQuery(i, x)} onRemove={() => set({ queries: p.queries.filter((_, n) => n !== i) })} />
+        ))}
+        <div><Button onClick={addQuery} disabled={p.queries.length >= 12}>Add query</Button></div>
         <LivePreview panel={p} />
+        {after}
         <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button className="primary" onClick={() => onSave(saved(p))} disabled={!isDiagram && !p.queries.length}>Save panel</Button>
+          <Button className="primary" onClick={() => onSave(saved(p))} disabled={!p.queries.length}>Save panel</Button>
         </div>
     </EditorFrame>
   );
 }
 
-/** A panel as saved: titled, and only what its form reads (a diagram keeps no queries, a chart no diagram). */
+/** A panel as saved: titled, and only what a chart of queries reads. */
 function saved(p: Panel): Panel {
-  const title = p.title.trim() || (p.form === "diagram" ? "Diagram" : "Untitled");
-  if (p.form === "diagram") return { ...p, title, queries: [], diagram: { view: "dynamics", ...(p.diagram || {}) } };
   const { diagram: _d, ...rest } = p;
-  return { ...rest, title };
-}
-
-/** A diagram panel's own fields: the view, and what is drawn (a system, or what an item or a projection passed through). */
-function DiagramFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>) => void }) {
-  const { status } = useStatus();
-  const d = p.diagram || {};
-  const put = (patch: Partial<NonNullable<Panel["diagram"]>>) => set({ diagram: { ...d, ...patch } });
-  const systems: string[] = status?.systems || [];
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))", gap: "var(--sp-2) var(--sp-3)" }}>
-      <label>View<br /><Select aria-label="View" value={d.view || "dynamics"} onChange={(e) => put({ view: e.target.value as "dynamics" })}
-        options={VIEWS.map(([value, label]) => ({ value, label }))} /></label>
-      <label>System<br /><Select aria-label="System" value={d.system || ""} onChange={(e) => put({ system: e.target.value })}
-        options={[{ value: "", label: "Everything" }, ...systems.map((x) => ({ value: x, label: x }))]} /></label>
-      <label>Only what an item passed through<br /><input value={d.item || ""} onChange={(e) => put({ item: e.target.value })} placeholder="an item's id" /></label>
-      <label>Only what a projection touches<br /><input value={d.projection || ""} onChange={(e) => put({ projection: e.target.value })} placeholder="a projection's name" /></label>
-    </div>
-  );
+  return { ...rest, title: p.title.trim() || "Untitled" };
 }
 
 function QueryRow({ q, fields, sources, listed, onChange, onRemove }: {

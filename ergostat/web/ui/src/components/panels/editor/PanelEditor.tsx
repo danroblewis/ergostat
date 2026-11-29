@@ -1,99 +1,182 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { parse, stringify } from "yaml";
 import { useApi } from "../../../hooks/useApi";
-import { diagramOf } from "../../../lib/hrefs";
-import type { Panel } from "../../../lib/query";
+import { diagramHref, diagramOf } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
 import { asQueryPanel, KINDS } from "../kinds/index";
-import { normalizePanel } from "../normalize";
+import { filled, normalizePanel } from "../normalize";
+import { PanelBox } from "../PanelBox";
 import type { PanelDef } from "../types";
 import { Editor, EditorFrame, SIZES } from "./Editor";
 
-/* A panel's settings, whatever its kind: a chart of queries or a diagram in the query editor (Editor.tsx); any other
-   kind its words, its size, and the parameters its kind takes, as the model checks them (GET /api/panel-kinds, from
-   spec/dashboards.py KINDS): text, a number, a flag, a list (comma-separated, as the address writes it) or one of its
-   words. A parameter written `$projection`, `$item` or `$agent` is taken from the page's address. */
+/* A panel's settings, whatever its kind (SPEC §4f, *Editing in place*). Every kind's editor says what it is: its
+   kind's name, a select of every kind to change it, one sentence on what that kind shows and how, then a form of its
+   own options, each drawn from the kind's declared schema (GET /api/panel-kinds, from spec/dashboards.py KINDS, ABOUT
+   and OPTIONS; tests/test_panel_kinds_schema.py checks every kind has both): text, a number, a flag, a duration, a
+   name (`$system`, `$projection`, `$item`, `$agent` or `$goal` take it from the page's address), a list
+   (comma-separated, as the address writes it) or one of its words. Under the form, the panel drawn from that same
+   declaration, as the page draws it (its `$WORD`s filled from the page's address): what is seen here is what is
+   saved. Its YAML, as the model will hold it, is the advanced view, editable too. A chart of queries keeps the query
+   editor's form (Editor.tsx) under the same head. */
 
-type Param = { type: "text" | "number" | "flag" | "list" | "choice" | "data"; words?: string[]; many?: boolean };
-type Kinds = Record<string, { needs: string | null; params: Record<string, Param> }>;
+type Option = { type: "text" | "number" | "flag" | "list" | "choice" | "duration" | "name" | "data"; about: string; words?: string[]; many?: boolean };
+type KindSchema = { about: string; needs: string | null; params: Record<string, Option>; shared: Record<string, Option> };
+type Kinds = Record<string, KindSchema>;
 
-/** A panel as the query editor edits it (the query engine's Panel; a diagram as form "diagram"). */
-const forEditor = (def: PanelDef): Panel =>
-  def.panel === "diagram" ? { ...asQueryPanel(def), form: "diagram", diagram: diagramOf(def.address || "/diagram") } : asQueryPanel(def);
-const QUERY = new Set(["query", "diagram"]);
-
-export function PanelEditor({ def, adding, onSave, onCancel }: {
-  def: PanelDef; adding?: boolean; onSave: (d: PanelDef) => void; onCancel: () => void;
-}) {
-  const [kind, setKind] = useState(def.panel || "query");
-  const picked = kind === def.panel || (QUERY.has(kind) && QUERY.has(def.panel)) ? def : { id: def.id, panel: kind, title: def.title, size: def.size };
-  const picker = (
-    <label>Panel<br /><Select aria-label="Panel" value={QUERY.has(kind) ? "query" : kind} onChange={(e) => setKind(e.target.value)}
-      options={[{ value: "query", label: "A chart of queries, or a diagram" },
-        ...Object.entries(KINDS).filter(([k]) => !QUERY.has(k)).map(([k, x]) => ({ value: k, label: x.label }))]} /></label>
-  );
-  if (QUERY.has(kind)) {
-    return <Editor key="query" panel={forEditor(picked)} adding={adding} kindPicker={picker} onCancel={onCancel}
-      onSave={(x) => onSave({ ...normalizePanel(x), id: def.id, fit: def.fit, quiet: def.quiet })} />;
-  }
-  return <KindEditor key={kind} def={picked} adding={adding} picker={picker} onSave={onSave} onCancel={onCancel} />;
-}
-
+const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
+const SHARED_WORDS: Record<string, string> = { title: "Title", note: "Note", size: "Size", fit: "As tall as what it shows", quiet: "Not drawn while it has nothing to say" };
+/** What a kind starts with when it is chosen: what it cannot do without, where there is a plain first choice. */
+const STARTS: Record<string, Partial<PanelDef>> = { diagram: { address: "/diagrams" }, query: { form: "line", queries: [] } };
 const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 
-function KindEditor({ def, adding, picker, onSave, onCancel }: {
-  def: PanelDef; adding?: boolean; picker: ReactNode; onSave: (d: PanelDef) => void; onCancel: () => void;
+/** The kind's head: its name, a select of every kind, and what it shows. */
+function KindHead({ kind, schema, onKind }: { kind: string; schema?: KindSchema; onKind: (k: string) => void }) {
+  const known = Object.keys(KINDS);
+  return (
+    <div className="pe-kind" data-kind={kind}>
+      <label>Kind of panel<br />
+        <Select aria-label="Kind of panel" value={kind} onChange={(e) => onKind(e.target.value)}
+          options={[...(known.includes(kind) ? [] : [{ value: kind, label: `${kind} (not a kind this page draws)` }]),
+            ...known.map((k) => ({ value: k, label: `${k}: ${KINDS[k].label}` }))]} />
+      </label>
+      <p className="pe-kind-about"><code className="pe-kind-name">{kind}</code>{" "}
+        <span>{schema?.about || KINDS[kind]?.label || "Not a kind of panel this page knows."}</span></p>
+    </div>
+  );
+}
+
+/** A panel's own form, from its kind's schema: its shared options (title, note, size...) and its own. */
+function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void }) {
+  const typed = (k: string, o: Option, raw: string): unknown => {
+    if (raw.trim() === "") return undefined;
+    if (o.type === "number") return Number.isFinite(+raw) ? +raw : raw;
+    if (o.type === "list" || (o.type === "choice" && o.many)) return raw.includes(",") || Array.isArray(d[k]) ? raw.split(",").map((x) => x.trim()).filter(Boolean) : raw;
+    return raw;
+  };
+  const field = (k: string, o: Option, label: string) => {
+    const words = <>{label}{k === schema.needs ? " (needed)" : ""}</>;
+    if (o.type === "flag") {
+      return (
+        <span key={k} className="pe-flag">
+          <Check label={words} title={o.about} aria-label={label} checked={d[k] === true} onChange={(e) => set(k, e.target.checked || undefined)} />
+          {k in SHARED_WORDS ? null : <span className="pe-help muted small">{o.about}</span>}
+        </span>
+      );
+    }
+    if (k === "size") {
+      return <label key={k} title={o.about}>{words}<br /><Select aria-label={label} value={d.size || "m"} onChange={(e) => set("size", e.target.value)}
+        options={SIZES.map(([value, l]) => ({ value, label: l }))} /></label>;
+    }
+    if (o.type === "choice" && o.many && (o.words || []).length <= 6) {     // a few words, any of them: a box each
+      const on = new Set(Array.isArray(d[k]) ? d[k] : d[k] ? String(d[k]).split(",").map((x) => x.trim()) : []);
+      return (
+        <fieldset key={k} className="pe-many" title={o.about}>
+          <legend>{words}</legend>
+          {(o.words || []).map((w) => (
+            <Check key={w} label={w} checked={on.has(w)} onChange={(e) => {
+              const next = (o.words || []).filter((x) => (x === w ? e.target.checked : on.has(x)));
+              set(k, next.length ? next : undefined);
+            }} />
+          ))}
+          <span className="pe-help muted small">{o.about}</span>
+        </fieldset>
+      );
+    }
+    if (o.type === "choice" && !o.many) {
+      return <label key={k} title={o.about}>{words}<br /><Select aria-label={label} value={asText(d[k])} onChange={(e) => set(k, e.target.value || undefined)}
+        options={[{ value: "", label: "(as the panel chooses)" }, ...(o.words || [])]} /></label>;
+    }
+    if (k === "address") {                  // a diagram's: its view chosen here, the rest of the address as written
+      const a = diagramOf(String(d.address || "/diagrams"));
+      return (
+        <span key={k} className="pe-address">
+          <label title="the diagram drawn">View<br /><Select aria-label="View" value={a.view} options={VIEWS.map(([value, l]) => ({ value, label: l }))}
+            onChange={(e) => set("address", diagramHref({ ...a, view: e.target.value as typeof a.view }).replace(/^\/diagram(?=[?]|$)/, "/diagrams"))} /></label>
+          <label title={o.about}>{words}<br /><input aria-label={label} value={asText(d[k])} onChange={(e) => set(k, typed(k, o, e.target.value))} /></label>
+        </span>
+      );
+    }
+    return (
+      <label key={k} title={o.about}>{words}<br />
+        <input aria-label={label} value={asText(d[k])} type={o.type === "number" ? "number" : "text"}
+          placeholder={o.type === "choice" ? (o.words || []).join(", ") : o.type === "list" ? "names, comma-separated"
+            : o.type === "duration" ? "like 24h or 7d" : o.type === "name" ? `$${k}: the page's` : ""}
+          onChange={(e) => set(k, typed(k, o, e.target.value))} />
+        <span className="pe-help muted small">{o.about}</span>
+      </label>
+    );
+  };
+  const own = Object.entries(schema.params).filter(([, o]) => o.type !== "data");
+  return (
+    <>
+      <div className="pe-fields">{Object.entries(schema.shared).map(([k, o]) => field(k, o, SHARED_WORDS[k] || k))}</div>
+      {own.length > 0 && <h3 className="pe-sub">Its options</h3>}
+      {own.length > 0 && <div className="pe-fields pe-own">{own.map(([k, o]) => field(k, o, k))}</div>}
+      {!own.length && <p className="muted small">This kind takes no options of its own: only those above.</p>}
+    </>
+  );
+}
+
+/** Its declaration as YAML, as the model will hold it: the advanced view, edited in place. */
+function YamlView({ d, onChange }: { d: PanelDef; onChange: (d: PanelDef) => void }) {
+  const plain = Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== "id" && v !== undefined));
+  const [text, setText] = useState(() => stringify(plain));
+  const [bad, setBad] = useState<string | null>(null);
+  return (
+    <details className="pe-yaml">
+      <summary>As YAML (advanced)</summary>
+      <textarea aria-label="The panel as YAML" rows={Math.min(16, text.split("\n").length + 1)} value={text} spellCheck={false}
+        onChange={(e) => {
+          setText(e.target.value);
+          try {
+            const x = parse(e.target.value);
+            if (!x || typeof x !== "object" || typeof x.panel !== "string") throw new Error("a map, with panel: KIND");
+            setBad(null);
+            onChange({ ...x, id: d.id });
+          } catch (err) { setBad(String((err as Error).message || err)); }
+        }} />
+      {bad && <p className="note lvl-error small">{bad}</p>}
+    </details>
+  );
+}
+
+export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
+  def: PanelDef; adding?: boolean; bind?: Record<string, string>; onSave: (d: PanelDef) => void; onCancel: () => void;
 }) {
   const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
   const [d, setD] = useState<PanelDef>(() => ({ ...def }));
-  const set = (k: string, v: unknown) => setD((x) => {
-    const n = { ...x, [k]: v };
-    if (v === undefined || v === "") delete n[k];
-    return n;
-  });
-  const kind = kinds.data?.[d.panel];
-  const params = Object.entries(kind?.params || {}).filter(([, p]) => p.type !== "data");
-  const needs = kind?.needs;
-  const missing = !!needs && (d[needs] == null || d[needs] === "");
-  const typed = (k: string, p: Param, raw: string): unknown => {
-    if (raw.trim() === "") return undefined;
-    if (p.type === "number") return Number.isFinite(+raw) ? +raw : raw;
-    if (p.type === "list" || (p.type === "choice" && p.many)) {
-      return Array.isArray(def[k]) ? raw.split(",").map((x) => x.trim()).filter(Boolean) : raw;
-    }
-    return raw;
+  const [yamlKey, setYamlKey] = useState(0);
+  const schema = kinds.data?.[d.panel];
+  const onKind = (k: string) => {
+    // a new kind keeps the panel's words and place, and its system when that kind takes one
+    const keep = ["id", "title", "note", "size", "tall", "fit", "quiet", ...(kinds.data?.[k]?.params.system ? ["system"] : [])];
+    setD({ ...STARTS[k], ...Object.fromEntries([["panel", k], ...keep.filter((x) => d[x] !== undefined).map((x) => [x, d[x]])]) } as PanelDef);
+    setYamlKey((n) => n + 1);
   };
+  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} />;
+  if (d.panel === "query") {
+    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel}
+      onSave={(x) => onSave({ ...normalizePanel(x), id: def.id, fit: d.fit, quiet: d.quiet })} />;
+  }
+  const set = (k: string, v: unknown) => {
+    setD((x) => {
+      const n = { ...x, [k]: v };
+      if (v === undefined || v === "") delete n[k];
+      return n;
+    });
+    setYamlKey((n) => n + 1);
+  };
+  const needs = schema?.needs;
+  const missing = !!needs && (d[needs] == null || d[needs] === "");
   return (
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
-      {picker}
-      <div className="pe-fields">
-        <label>Title<br /><input value={d.title || ""} onChange={(e) => set("title", e.target.value)} autoFocus /></label>
-        <label>Note<br /><input value={d.note || ""} onChange={(e) => set("note", e.target.value)} /></label>
-        <label>Size<br /><Select value={d.size || "m"} onChange={(e) => set("size", e.target.value)}
-          options={SIZES.map(([value, label]) => ({ value, label }))} /></label>
-        <Check label="Tall" checked={!!d.tall} onChange={(e) => set("tall", e.target.checked || undefined)} />
-        <Check label="As tall as what it shows" checked={!!d.fit} onChange={(e) => set("fit", e.target.checked || undefined)} />
-        <Check label="Not drawn while it has nothing to say" checked={!!d.quiet} onChange={(e) => set("quiet", e.target.checked || undefined)} />
-      </div>
+      {head}
       <ErrorNote error={kinds.error} />
-      {params.length > 0 && (
-        <div className="pe-fields">
-          {params.map(([k, p]) => {
-            const label = <>{k}{k === needs ? " (needed)" : ""}</>;
-            if (p.type === "flag") return <Check key={k} label={label} checked={d[k] === true} onChange={(e) => set(k, e.target.checked || undefined)} />;
-            if (p.type === "choice" && !p.many) {
-              return <label key={k}>{label}<br /><Select aria-label={k} value={asText(d[k])} onChange={(e) => set(k, e.target.value || undefined)}
-                options={[{ value: "", label: "(as the panel chooses)" }, ...(p.words || [])]} /></label>;
-            }
-            return (
-              <label key={k}>{label}<br />
-                <input aria-label={k} value={asText(d[k])} type={p.type === "number" ? "number" : "text"}
-                  placeholder={p.words ? p.words.join(", ") : p.type === "list" ? "names, comma-separated" : k === "projection" || k === "item" || k === "agent" ? `$${k}: this page's` : ""}
-                  onChange={(e) => set(k, typed(k, p, e.target.value))} />
-              </label>
-            );
-          })}
-        </div>
-      )}
+      {schema ? <KindForm d={d} schema={schema} set={set} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      <YamlView key={yamlKey} d={d} onChange={setD} />
+      <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
+        <PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} />
+      </section>
       <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>
         <Button className="primary" disabled={missing} title={missing ? `A ${d.panel} panel needs ${needs}` : undefined}

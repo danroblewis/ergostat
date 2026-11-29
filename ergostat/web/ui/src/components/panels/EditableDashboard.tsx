@@ -6,6 +6,7 @@ import { useDashboards } from "../../state/dashboards";
 import { Button, ErrorNote, Note } from "../ui";
 import { DashboardView } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
+import { filled } from "./normalize";
 import type { DashboardDef, PanelDef } from "./types";
 
 /* Every page that is a dashboard is edited where it is drawn (SPEC §4f, *Editing in place*): Edit, then move, remove,
@@ -27,14 +28,7 @@ export type SaveTarget =
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
-/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it; a diagram's address may
- *  write one inside it (`/diagram?around=loop/$goal`). */
-export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
-  const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  const inner = (v: unknown) => (typeof v === "string"
-    ? v.replace(/\$([a-z]+)/g, (m, w: string) => (bind[w] != null ? encodeURIComponent(bind[w]) : m)) : v);
-  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v) : fill(v)])) as PanelDef;
-}
+export { filled };
 
 /** A panel as it is saved: its declaration alone (the page's id, its handlers and what it chose are the page's). */
 const plainOf = (d: PanelDef) => Object.fromEntries(Object.entries(d)
@@ -173,7 +167,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bind)),
     bar: <>{bar}{error && <ErrorNote error={error} />}</>,
     tools,
-    dialog: open && <PanelEditor def={open.def} adding={open.adding} onSave={put} onCancel={() => setOpen(null)} />,
+    dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bind} onSave={put} onCancel={() => setOpen(null)} />,
     begin,
   };
 }

@@ -11,18 +11,20 @@ import type { DashboardDef, PanelDef } from "../components/panels/types";
 export const full = (d: PanelDef): PanelDef => ({ size: "full", fit: true, ...d });
 
 /** A system's Overview, a summary of it about a screen long: its goals first (each one's status, value against its
- *  setpoint, and a trend with the allowed region shaded); the system at a glance (small tiles of its work, modelling
- *  and health, each linking its list); its three diagrams small and simplified, each a way into the full one; its
- *  stocks (levels, as steps) and its flows (rates), each its own chart; its runs; its projections, each with its graph
- *  of states. What waits for the owner is the Inbox's (its count in the nav bar); faults and the model's housekeeping
- *  are the Goals page's. */
-const small = (d: PanelDef): PanelDef => ({ size: "s", system: "$system", ...d });
+ *  setpoint, and a trend with the allowed region shaded); what its work costs (AI spend, CPU, memory: capacity
+ *  planning); the system at a glance (small tiles of its work, modelling and health, each linking its list); its three
+ *  diagrams reduced (the real drawings, flows or signals alone, ergostat's own subsystems left out), each a way into
+ *  the whole one; its stocks (levels, as steps) and its flows (rates), each its own chart; its runs; its projections,
+ *  each with its graph of states. What waits for the owner is the Inbox's (its count in the nav bar); faults and the
+ *  model's housekeeping are the Goals page's. */
+const sys = (d: PanelDef): PanelDef => ({ size: "m", system: "$system", ...d });
 export const OVERVIEW_PANELS: PanelDef[] = [
   full({ panel: "goals", id: "goals", title: "Goals", system: "$system" }),
+  full({ panel: "costs", id: "costs", title: "What it costs", system: "$system" }),
   full({ panel: "glance", id: "glance", title: "At a glance", system: "$system" }),
-  small({ panel: "diagram", id: "dynamics", title: "Stocks and flows", address: "/diagrams", compact: true }),
-  small({ panel: "diagram", id: "blocks", title: "Control loops", address: "/diagrams?view=blocks", compact: true }),
-  small({ panel: "diagram", id: "process", title: "Process map", address: "/diagrams?view=process", compact: true }),
+  sys({ panel: "diagram", id: "dynamics", title: "Stocks and flows", address: "/diagrams", compact: true }),
+  sys({ panel: "diagram", id: "blocks", title: "Control loops", address: "/diagrams?view=blocks", compact: true }),
+  sys({ panel: "diagram", id: "process", title: "Process map", address: "/diagrams?view=process", compact: true, size: "full" }),
   { panel: "chart", id: "stocks", title: "Its stocks: levels over the window", system: "$system", parts: "stocks", size: "m" },
   { panel: "chart", id: "flows", title: "Its flows: rates over the window", system: "$system", parts: "flows", size: "m" },
   full({ panel: "runs", id: "runs", system: "$system" }),

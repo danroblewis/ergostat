@@ -50,12 +50,15 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     tile.wait_for(timeout=WAIT)
     assert tile.get_attribute("href").endswith("/ticket")
     pg.locator(".panel-kind-glance [data-tile='runs']").wait_for(timeout=WAIT)
-    # the three diagrams small: each a summary drawn, each with a way into the full one
-    pg.locator(".diagram-compact[data-view='dynamics'] .cs-box[data-part='stock:inbox']").wait_for(timeout=WAIT)
-    pg.locator(".diagram-compact[data-view='blocks'] .cl-rows li[data-goal]").first.wait_for(timeout=WAIT)
-    pg.locator(".diagram-compact[data-view='process'] .state-graph [data-state]").first.wait_for(timeout=WAIT)
+    # what it costs, right after the goals: AI spend, CPU and memory, each its own chart
+    assert kinds[1] == "panel-kind-costs", kinds
+    for r in ("usd", "cpu", "memory"):
+        pg.locator(f".panel-kind-costs .costs-col[data-resource='{r}']").wait_for(timeout=WAIT)
+    # the three diagrams reduced: each the real drawing, each with a way into the whole one
+    pg.locator("[data-panel='dynamics'] .diagram-reduced svg.canvas .node[data-id='stock:inbox']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='blocks'] .diagram-reduced svg.canvas .bd-node").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel='process'] .diagram-reduced svg.canvas .pm-node").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-diagram-compact a.diagram-open").count() == 3
-    assert pg.locator(".diagram-compact[data-view='dynamics'] .sd-aux").count() == 0      # no auxiliaries drawn small
     # the stocks as steps, held between readings; the flows a chart of their own
     pg.locator("[data-panel='stocks'] .chart-group[data-plots='levels'][data-step='1'] canvas").first.wait_for(timeout=WAIT)
     assert pg.locator("[data-panel='stocks'] .chart-group[data-plots='rates']").count() == 0
@@ -74,26 +77,44 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     pg.close()
 
 
-def readable(pg, sel):
-    """Each text-bearing element under SEL: its rendered font size in px (getComputedStyle times any scale it is drawn
-    at), the smallest first."""
-    return pg.locator(sel).evaluate_all("""els => els.flatMap(el => [el, ...el.querySelectorAll('*')])
-      .filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
-      .map(e => { const r = e.getBoundingClientRect(), w = e.offsetWidth || r.width;
-                  const scale = w && r.width ? r.width / w : 1;
-                  return parseFloat(getComputedStyle(e).fontSize) * scale; })
-      .sort((a, b) => a - b)""")
-
-
-def test_the_compact_diagrams_read_at_panel_size(browser, overview):  # noqa: F811
+def test_the_reduced_diagrams_are_the_real_drawings_with_less_on_them(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    for view, part in (("dynamics", ".cs-box"), ("blocks", ".cl-row"), ("process", ".stbox")):
-        d = f".diagram-compact[data-view='{view}']"
-        pg.locator(f"{d} {part}").first.wait_for(timeout=WAIT)
-        sizes = readable(pg, d)
-        assert sizes and sizes[0] >= 11, (view, sizes[:5])                     # text a person can read, 11 px or more
-    # the stocks' flows between them drawn as arrows, a flow from outside a stub
-    assert pg.locator(".diagram-compact[data-view='dynamics'] .cs-lines path").count() > 0
+    sd = "[data-panel='dynamics'] .diagram-reduced"
+    pg.locator(f"{sd} .node.k-stock").first.wait_for(timeout=WAIT)
+    assert pg.locator(f"{sd} .edge.pipe").count() > 0                          # its flows, as pipes
+    assert pg.locator(f"{sd} .node.k-auxiliary, {sd} .sd-connector").count() == 0   # no auxiliaries, no information links
+    bd = "[data-panel='blocks'] .diagram-reduced"
+    pg.locator(f"{bd} .bd-node").first.wait_for(timeout=WAIT)
+    assert pg.locator(f"{bd} .bd-signal").count() == 0                         # no signals' names on the wires
+    pm = "[data-panel='process'] .diagram-reduced"
+    pg.locator(f"{pm} .pm-node").first.wait_for(timeout=WAIT)
+    assert pg.locator(f"{pm} .elabel").count() == 0                            # no numbers on the moves
+    for p in ("dynamics", "blocks", "process"):                                # panned and zoomed like the whole one
+        assert pg.locator(f"[data-panel='{p}'] .diagram-reduced .zoom button").count() == 3, p
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_every_overview_panels_editor_says_what_it_is_and_previews_the_page(browser, overview):  # noqa: F811
+    pg = opened(browser, overview + "/overview")
+    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator("button.dash-edit").click()
+    names = pg.locator("button[aria-label^='Edit ']").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")
+    assert len(names) >= 10, names
+    for i, name in enumerate(names):
+        pg.locator("button[aria-label^='Edit ']").nth(i).click()
+        dlg = pg.locator(".pe-overlay")
+        kind = dlg.locator(".pe-kind").get_attribute("data-kind")
+        assert dlg.locator(".pe-kind-name").inner_text() == kind, name               # its kind's name
+        assert dlg.get_by_label("Kind of panel").input_value() == kind, name         # the kinds, to change it
+        dlg.locator(".pe-kind-about span").filter(has_text=".").wait_for(timeout=WAIT)   # what it shows, a sentence
+        if kind != "query":
+            assert dlg.locator(".pe-fields input, .pe-fields select").count() >= 3, name   # its options, editable
+            dlg.locator(".pe-kind-preview .panel").first.wait_for(timeout=WAIT)     # drawn as the page draws it
+        if kind == "diagram":                                                       # reduced, as on the page
+            dlg.locator(".pe-kind-preview .diagram-reduced").wait_for(timeout=WAIT)
+        dlg.get_by_role("button", name="Cancel").last.click()
+        dlg.wait_for(state="detached", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 

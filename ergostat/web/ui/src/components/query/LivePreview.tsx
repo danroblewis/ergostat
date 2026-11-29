@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { PanelView } from "../charts";
-import { PanelBox, normalizePanel } from "../panels";
 import { useApi } from "../../hooks/useApi";
 import { useTime } from "../../state/time";
 import { encodeQuery, type Answer, type Panel, type Query } from "../../lib/query";
@@ -29,9 +28,7 @@ export function LivePreview({ panel }: { panel: Panel }) {
   const shown: Panel = { ...settled, id: `${settled.id}-preview`, size: "full" };
   return (
     <section className="qe-preview" aria-label="The panel as it will draw">
-      {shown.form === "diagram"
-        ? <PanelBox def={normalizePanel({ ...shown, queries: [], diagram: { view: "dynamics", ...(shown.diagram || {}) } })} />
-        : <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} />}
+      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} />
     </section>
   );
 }

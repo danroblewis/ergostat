@@ -910,6 +910,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     if head == "graph":
         system = one("system") or None
         around = one("around") or None
+        hide = None                                  # internal=hide: ergostat's own systems inside it left out (an Overview's)
+        if one("internal") == "hide" and getattr(m, "spec", None) is not None:
+            from ..fold import internal_below
+            hide = internal_below(m.spec, system) or None
         from ..runner import running_pid
         att = st.attention(snap, bool(running_pid(p)) and snap["live"], m)
         if one("view") in ("process", "wiring"):    # the process map (the wiring it replaced still reaches it)
@@ -930,7 +934,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             opened = q.get("open")
             want = None if opened is None else {x for x in (opened[0] or "").split(",") if x}
             laws = _laws(p, getattr(m, "spec", None))   # external blocks' identified laws, once fitted (SPEC §12d)
-            g = diagram(m, {**snap, "laws": laws or {}}, want, system, sub and sub["parts"])
+            g = diagram(m, {**snap, "laws": laws or {}}, want, system, sub and sub["parts"], hide)
             if sub and not g["nodes"]:
                 sub["about"]["says"] += ": in no control loop"
             return {**g, "attention": att, **({"subset": sub["about"]} if sub else {})}
@@ -949,7 +953,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             if getattr(m.spec, "remotes", None):     # when what remotes' boxes show last read (SPEC §4c)
                 from ..remote.measures import read_times
                 reads = read_times(p, m.spec, snap["at"])
-            g = finish(fold(dynamics(g, m), m, want, system, reads)) if sd else fold(g, m, want, system, reads)
+            g = finish(fold(dynamics(g, m), m, want, system, reads, hide)) if sd else fold(g, m, want, system, reads, hide)
+            if hide:                                 # a goal of a system left out: not this drawing's
+                g["loops"] = {k: lp for k, lp in (g.get("loops") or {}).items()
+                              if not (k in m.spec.goals and hide & set(m.spec.chain(m.spec.goals[k].system)))}
             for n in g.get("nodes", []):             # a closed system's sentence when every goal of it holds (state.quiet)
                 if n.get("kind") == "system":
                     n["quiet"] = st.quiet(p, snap, n["label"])
@@ -1335,6 +1342,17 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from ..spec import itemstats
         since, until = series.span(p, snap)
         return itemstats.runs(p, getattr(m, "spec", None), since, until, max(2, min(int(one("points") or 30), 120)))
+    if head == "costs":                           # what a system's work consumes: AI spend, CPU, memory (costs/overview.py)
+        from ..costs.overview import costs
+        since, until = series.span(p, snap)
+        if one("span"):                           # the panel's own span, ending at the page's moment
+            from ..durations import DurationError, parse_duration
+            try:
+                since = until - parse_duration(one("span"), "span")
+            except DurationError as e:
+                raise BadSet(f"costs: {e}") from None
+        return costs(p, getattr(m, "spec", None), one("system") or None, since, until, int(one("points") or 24),
+                     now=snap["at"])
     if head in ("projection-fields", "projection-events", "projection-stays", "item-compare"):   # a projection's
         from ..spec import itemstats                  # objects as its pages' panels read them (SPEC §4f): each bounded
         spec = getattr(m, "spec", None)

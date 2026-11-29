@@ -52,7 +52,7 @@ PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops":
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
               "goal-stuck": "loops/{goal}", "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
               "goal-measure": "loops/{goal}"})   # attention
-PATHS.update({"glance": "items-overview", "runs": "runs"})   # overview
+PATHS.update({"glance": "items-overview", "runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "glance", "runs")
@@ -116,23 +116,22 @@ def kinds() -> dict:
     what it is (``text``, ``number``, ``flag``, ``list``, or ``choice`` with its words) and the one it cannot do
     without: what the page's panel editor offers for a panel's settings."""
     from ..spec import dashboards as sd
-
-    def of(kind: str, k: str) -> dict:
-        own = sd.CHECKS.get(kind, {}).get(k)
-        words = getattr(own, "words", None)
-        if k in sd.CHOICES or words:
-            return {"type": "choice", "words": list(sd.CHOICES.get(k) or words), "many": k in sd.LISTS}
-        if k in ("fit", "quiet", "replay", "fan", "runs", "window"):
-            return {"type": "flag"}
-        if k in ("points", "n", "per_projection", "from", "to"):
-            return {"type": "number"}
-        if k in sd.LISTS:
-            return {"type": "list"}
-        if k in ("queries", "display", "layout"):
-            return {"type": "data"}
-        return {"type": "text"}
-    return {kind: {"needs": sd.NEEDS.get(kind), "params": {k: of(kind, k) for k in sorted(params)}}
+    return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind),
+                   "params": {k: option(kind, k) for k in sorted(params)},
+                   "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet")}}
             for kind, params in sd.KINDS.items()}
+
+
+def option(kind: str, k: str) -> dict:
+    """One option of a kind, as the editor's form draws it: its type (spec/dashboards.py OPTIONS), what it does, and
+    for a choice its words (one, or many when it is a list)."""
+    from ..spec import dashboards as sd
+    ty, about = sd.OPTIONS[k]
+    words = sd.CHOICES.get(k) or getattr(sd.CHECKS.get(kind, {}).get(k), "words", None) or sd.WORDS.get(k) or \
+        (tuple(sd.KINDS) if k == "panel" else None)
+    if ty == "choice" and not words:
+        raise KeyError(f"{kind}.{k}: a choice with no words")
+    return {"type": ty, "about": about, **({"words": list(words), "many": k in sd.LISTS} if ty == "choice" else {})}
 
 
 class _Job:

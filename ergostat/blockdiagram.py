@@ -1346,8 +1346,10 @@ def _classes(d: _Diagram) -> dict[str, dict]:
     return out
 
 
-def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] | None = None) -> dict:
-    """``keep``: the only nodes drawn (the loops an item or a kind touches); a wire from any other ends at a port."""
+def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] | None = None,
+         hide: set[str] | None = None) -> dict:
+    """``keep``: the only nodes drawn (the loops an item or a kind touches); a wire from any other ends at a port.
+    ``hide``: the systems left out, their parts and every wire to them (ergostat's own, on an Overview)."""
     from .fold import default_open, upkeep
     from .remote import box as remote_box
     spec = d.s
@@ -1361,6 +1363,8 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
         if keep is not None and nid not in keep:
             return "ext"
         ch = _chain(spec, nodes[nid].get("system"))
+        if hide and hide & set(ch):
+            return "hide"
         if focus:
             if focus not in ch:
                 return "ext"
@@ -1431,7 +1435,7 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
 
     for w in d.wires:
         s0, t0 = reps[w["source"]], reps[w["target"]]
-        if s0 == t0 or (s0 == "ext" and t0 == "ext"):
+        if s0 == t0 or (s0 == "ext" and t0 == "ext") or "hide" in (s0, t0):
             continue
         e = {**w}
         if s0 == "ext":
@@ -1700,7 +1704,7 @@ def loop_parts(spec: Spec, goal: str) -> set[str]:
 
 
 def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focus: str | None = None,
-            parts: set[str] | None = None) -> dict:
+            parts: set[str] | None = None, hide: set[str] | None = None) -> dict:
     """The control system of a model as a block diagram, folded by its systems; given ``parts`` (what an item passed
     through, or what a kind touches), only the control loops those meet, each whole, in its systems' frames."""
     spec = spec_of(model)
@@ -1716,7 +1720,7 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
         fed = {w["target"] for w in d.wires if w["source"] in keep}       # (a stock's sum: between its flows and it)
         keep |= fed & {w["source"] for w in d.wires if w["target"] in keep}
         open_, focus = {s for nid in keep for s in spec.chain(d.nodes[nid].get("system"))}, None
-    g = fold(d, open_, focus, keep)
+    g = fold(d, open_, focus, keep, hide)
     loops = {}
     for name, lp in (snap or {}).get("loops", {}).items():
         if name in spec.goals:
@@ -1724,6 +1728,8 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
             loops[name] = {"status": lp.get("status"), "word": lp.get("word"), "stock": gl.of.name, "setpoint": _hold(gl),
                            "value": lp.get("value"), "error": lp.get("error"), "band": lp.get("band", ""),
                            "nodes": sorted(n["id"] for n in g["nodes"] if name in n.get("loops", []))}
+            if hide and not loops[name]["nodes"]:          # a goal of a system left out: not this drawing's
+                del loops[name]
     g["loops"] = loops
     return g
 

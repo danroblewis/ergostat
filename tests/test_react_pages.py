@@ -185,8 +185,9 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
     pg.get_by_role("button", name="Add panel").click()
     editor = pg.locator("[aria-label='Edit panel']")
     editor.wait_for(timeout=WAIT)
+    editor.get_by_label("Kind of panel").select_option("diagram")
+    assert "diagrams" in editor.locator(".pe-kind-about").inner_text()           # what the kind shows, in a sentence
     editor.get_by_label("Title").fill("Control")
-    editor.get_by_label("Chart").select_option("diagram")
     editor.get_by_label("View").select_option("blocks")
     assert editor.get_by_role("button", name="Add query").count() == 0           # a diagram asks no query
     editor.get_by_role("button", name="Save panel").click()

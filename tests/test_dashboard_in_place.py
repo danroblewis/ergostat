@@ -12,6 +12,7 @@ import pytest
 from ergostat import model as mdl
 from ergostat.numbers import display
 from ergostat.numbers import proposals as pr
+from ergostat.spec import dashboards as sd
 from ergostat.spec import read
 from ergostat.spec.ir import MODEL_CHANGE
 from ergostat.store import Project
@@ -180,7 +181,8 @@ def test_the_page_saves_over_http_as_whoever_it_admits(tmp_path):
         assert "ticket.list" in [d["name"] for d in listed["dashboards"]]
         kinds = json.loads(urllib.request.urlopen(url + "/api/panel-kinds").read())
         assert kinds["item-list"]["params"]["finished"] == {"type": "choice", "words": ["hide", "waits", "show"],
-                                                             "many": False}
+                                                             "many": False, "about": sd.OPTIONS["finished"][1]}
+        assert kinds["item-list"]["about"] == sd.ABOUT["item-list"]
     finally:
         server.shutdown()
         server.server_close()

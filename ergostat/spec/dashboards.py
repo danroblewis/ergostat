@@ -48,7 +48,8 @@ KINDS = {
     "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET /api/query)
     "diagram": {"address", "system", "controls", "compact"},   # a Diagram address, drawn by the page (GET /api/graph);
-    #                                                       compact: small, simplified to read at a cell's size;
+    #                                                       compact: the same diagram reduced (flows or signals
+    #                                                       alone, ergostat's own subsystems left out: internal=hide);
     #                                                       system: the system drawn, over the address's; controls: its
     #                                                       view's tabs and the system drawn its own, kept in the address
 }
@@ -153,9 +154,24 @@ KINDS.update({
     #                                                       (its work, modelling, health), each linking its list
     "runs": {"system", "points", "n"},                    # GET /api/runs: runs started per bucket by outcome, each
     #                                                       block's durations (a histogram), p50, p90 and cost
+    "costs": {"system", "points", "span", "resources"},   # GET /api/costs: AI spend ($/h, the day's against its cap),
+    #                                                       CPU (cores) and peak memory, each with its top consumers;
+    #                                                       span: its own window (24h); resources: those drawn
 })
+RESOURCES = ("usd", "cpu", "memory")
+
+
+def _span(v):
+    from ..durations import DurationError, parse_duration
+    try:
+        parse_duration(v)
+    except DurationError:
+        return "a duration, like 24h or 7d"
+    return None
+
+
 CHECKS_OVERVIEW = {"chart": {"parts": _one_of("stocks", "flows")}, "diagram": {"compact": _flag},
-                   "runs": {"n": _whole(1, 50)}}
+                   "runs": {"n": _whole(1, 50)}, "costs": {"span": _span}}
 
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
@@ -245,11 +261,149 @@ NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text", "address", "moved", "moved_since", "moved_until", "through", "followed", "search"}
 LISTS = {"refs", "goals", "projections", "state", "where"}     # a list, or one string (comma-separated as the address writes it)
-LISTS |= LISTS_ATTENTION | {"columns"}
+LISTS |= LISTS_ATTENTION | {"columns", "resources"}
 # a goals panel's columns (web/ui/src/components/GoalsTable.tsx ALL_COLUMNS), or all of them
 GOAL_COLUMNS = ("goal", "status", "measure", "value", "bound", "far", "timeOff", "backIn", "spark", "performance", "acted",
                 "card", "all")
-CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION, "columns": GOAL_COLUMNS}   # a parameter whose every word is one of these
+CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION, "columns": GOAL_COLUMNS,   # a parameter whose every word is one of these
+                             "resources": RESOURCES}
+
+# ---- what each kind is, for the page's panel editor (GET /api/panel-kinds): one sentence on what it shows and how,
+# and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
+ABOUT = {
+    "note": "A note in Markdown, written in the panel itself.",
+    "goals": "A table of goals, a row each: its status in words, its measure against its setpoint, and the columns chosen.",
+    "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
+             "over regular buckets, each its own plot.",
+    "items": "A list of items of one projection, filtered like the Items page's address (state, where, moved...).",
+    "states": "How many of a projection's items were in each state over the window, stacked.",
+    "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
+    "scope": "A goal's value over the window against its setpoint, as an oscilloscope trace.",
+    "items-graph": "The items of some projections and their relations, as a graph.",
+    "timeline": "The items of some projections along time, a lane each.",
+    "query": "A chart of PromQL or SQL queries (a line, area, bar, stat or table), asked of the metrics or the items.",
+    "diagram": "One of the three diagrams (Dynamics, Blocks or Process) as the Diagrams page draws it; reduced: its "
+               "flows and signals alone, with ergostat's own subsystems left out, to read at a cell's size.",
+    "ladder": "How many agents are on each rung of the ladder, from AI agent down to rule, and which are retired.",
+    "agents": "Every agent by its rung, with how many runs it made and what they cost.",
+    "daemons": "The warm daemons: each one's state, its processes, the runs it served and its restarts.",
+    "agent-summary": "One agent's kind by its rung, and where it serves.",
+    "agent-what": "What one agent is: its prompt, its program or its rule, by its rung.",
+    "agent-definition": "One agent's block as written in the model.",
+    "agent-place": "One agent's place in the model: the roles it fills and the goals they serve.",
+    "agent-runs": "One agent's runs: their tally by outcome, what they cost, and the latest few.",
+    "agent-log": "The end of one agent's log.",
+    "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
+    "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
+    "projection-now": "One projection's items in each state now, with their trend over the window.",
+    "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
+    "projection-definition": "One projection's definition, as written in the model.",
+    "projection-summary": "One projection's name, how many items it has, its description and its system.",
+    "projection-states": "One projection's graph of states: a chip per state, an arrow per move its items made.",
+    "item-list": "One projection's items, a page at a time, sortable and searchable.",
+    "item-summary": "One item: its projection, its state and its age.",
+    "item-why": "Why one item is not done: where it waits and on what.",
+    "item-relations": "One item's relations to other items.",
+    "item-fields": "One item's fields, as its events folded them.",
+    "item-refused": "The events one item's projection refused, with why.",
+    "item-history": "One item's events, newest first, each with the move and the field changes it made.",
+    "item-state-timeline": "One item's states over time, as a band.",
+    "item-field-chart": "One item's numeric fields over time, a line each.",
+    "item-events-histogram": "One item's events over time, counted per bucket by kind.",
+    "projection-fields": "Each field of one projection's items, and how its values are spread over the newest items.",
+    "projection-events": "One projection's events per bucket over the window, stacked by kind.",
+    "projection-states-over-time": "One projection's unfinished items in each state over the window, stacked.",
+    "projection-arrivals": "How many of one projection's items arrived and finished per bucket, two lines.",
+    "projection-stays": "How long one projection's items stay in each state: the median and the 90th percentile.",
+    "item-compare": "One item's time in each state against its projection's median and 90th percentile, and its fields "
+                    "among its peers'.",
+    "glance": "Small tiles of a system's work, modelling and health now, each a link to its list.",
+    "runs": "Runs started per bucket by how they ended (stacked bars), and a row a block: its durations and cost.",
+    "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
+             "peak memory in MB, each over the window with its top consumers.",
+    "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
+    "goal-crossings": "When one goal's value crossed its setpoint in the window.",
+    "goal-decisions": "One goal's controller's decisions in the window.",
+    "attention": "What asks for the owner: goals stuck (and where each loop stops), housekeeping and suggestions.",
+    "legend": "How to read one of the three diagrams: its shapes, lines and colours.",
+    "feedback-loops": "The feedback loops the Dynamics diagram finds, each with its polarity and its parts.",
+    "control-loops": "The control loops the Blocks diagram draws, each with its goal and what acts for it.",
+    "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
+    "quiet-systems": "The systems whose every goal holds, each in one sentence.",
+    "goal-runbook": "One goal's runbook: what to do when it misses, its remedy and its numbers.",
+    "goal-parts": "One goal's parts along its loop: its sensor, controller, valves and stock.",
+    "goal-control": "One goal's control loop as a block diagram, and the changes proposed for it.",
+    "goal-stuck": "One goal's correction step by step while it misses, and where it stops.",
+    "goal-error": "One goal's value over the window, the region it should be in shaded, and its trend.",
+    "goal-acting": "What acts on one goal, each with its rung and its runs.",
+    "goal-measure": "What measures one goal: its sensor, and what its stock is measured from.",
+}
+# every option a kind may take (KINDS, and PANEL_KEYS every kind takes): its type for the editor's form, and what it
+# does. Types: text, number, flag, list (comma-separated names), choice (one of CHOICES, or of the kind's own check's
+# words; many when it is in LISTS), duration, name (of a part of the model: `$WORD` takes it from the page's address),
+# data (edited by the kind's own editor: a query's queries).
+OPTIONS: dict[str, tuple[str, str]] = {
+    "panel": ("choice", "the kind of panel"),
+    "title": ("text", "its heading"),
+    "note": ("text", "a line under its heading"),
+    "size": ("choice", "its width: a third, half, two thirds or the whole row"),
+    "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
+    "quiet": ("flag", "not drawn while it has nothing to say"),
+    "text": ("text", "the note's Markdown"),
+    "goals": ("list", "only these goals (none: every goal of the system)"),
+    "columns": ("choice", "the columns shown, in order (all: every one)"),
+    "system": ("name", "the system it is about, and its subsystems ($system: the page's)"),
+    "refs": ("list", "the stocks and flows charted, as stock.NAME or flow.NAME"),
+    "points": ("number", "how many buckets the window is cut into"),
+    "replay": ("flag", "with the model's replay of each over the window"),
+    "fan": ("flag", "with the forecast's fan"),
+    "parts": ("choice", "its stocks alone, or its flows alone"),
+    "projection": ("name", "the projection ($projection: the page's)"),
+    "state": ("list", "only items in these states"),
+    "where": ("list", "only items whose fields match these conditions"),
+    "moved": ("text", "only items that made this move (FROM>TO)"),
+    "moved_since": ("text", "moved after this time"),
+    "moved_until": ("text", "moved before this time"),
+    "through": ("text", "only items that passed through this state"),
+    "followed": ("text", "only items related to this item"),
+    "search": ("text", "only items whose text matches these words"),
+    "n": ("number", "how many rows at most"),
+    "goal": ("name", "the goal ($goal: the page's)"),
+    "projections": ("list", "only these projections (none: every one)"),
+    "form": ("choice", "how its answer is drawn: line, area, stacked, step, bar, stat or table"),
+    "queries": ("data", "its queries, each in PromQL or SQL"),
+    "display": ("data", "its unit and display options"),
+    "layout": ("data", "where it sits on the grid"),
+    "address": ("text", "the diagram drawn: a Diagrams address, like /diagrams?view=blocks"),
+    "controls": ("flag", "with the Diagrams page's controls of its own (views, the system drawn, zoom, export)"),
+    "compact": ("flag", "reduced: the same diagram with its flows or signals alone, without information links or "
+                        "labels, and ergostat's own subsystems left out; pans and zooms like the whole one"),
+    "agent": ("name", "the agent ($agent: the page's)"),
+    "states": ("choice", "every state, or its groups"),
+    "q": ("text", "only items matching these words"),
+    "finished": ("choice", "finished items: hidden, only those that wait, or shown"),
+    "per_projection": ("number", "items listed for each projection"),
+    "counts": ("flag", "with the number of items on each state and move"),
+    "sort": ("text", "the field sorted by (-FIELD: descending)"),
+    "item": ("name", "the item, by its id ($item: the page's)"),
+    "field": ("text", "only this numeric field"),
+    "span": ("duration", "its own window, ending at the page's moment, like 24h or 7d (none: the page's window)"),
+    "resources": ("choice", "the resources drawn: usd (AI spend), cpu, memory (none: all three)"),
+    "match": ("text", "only events whose type matches (a glob: valve.*)"),
+    "query": ("text", "the event query: plain words a search, else an expression"),
+    "about": ("name", "only events about this goal"),
+    "machine": ("text", "only events from this machine"),
+    "runs": ("flag", "with each run's start and end events"),
+    "window": ("flag", "only events in the page's window"),
+    "from": ("number", "from this time (seconds since 1970)"),
+    "to": ("number", "until this time (seconds since 1970)"),
+    "remote": ("name", "a remote's events, read there"),
+    "filter": ("flag", "with its filter box"),
+    "show": ("choice", "which parts are shown (none: all)"),
+    "view": ("choice", "the diagram it is about (none: the address's)"),
+    "views": ("choice", "drawn only beside these diagrams of the address"),
+}
+WORDS = {"size": ("s", "m", "l", "full"), "form": ("line", "area", "stacked", "step", "bar", "stat", "table")}
 
 
 def take(doc, data: Map, defaults: dict) -> None:

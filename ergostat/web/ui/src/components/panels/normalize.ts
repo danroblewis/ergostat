@@ -19,6 +19,15 @@ export function normalizePanel(x: any, i = 0): PanelDef {
   return p;
 }
 
+/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it; a diagram's address may
+ *  write one inside it (`/diagram?around=loop/$goal`). */
+export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
+  const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
+  const inner = (v: unknown) => (typeof v === "string"
+    ? v.replace(/\$([a-z]+)/g, (m, w: string) => (bind[w] != null ? encodeURIComponent(bind[w]) : m)) : v);
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v) : fill(v)])) as PanelDef;
+}
+
 export function normalizeDashboard(d: any): DashboardDef {
   return { title: d?.title || "", description: d?.description, since: d?.since ?? d?.window ?? null,
     panels: (Array.isArray(d?.panels) ? d.panels : []).map(normalizePanel),

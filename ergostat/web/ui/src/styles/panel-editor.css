@@ -119,5 +119,19 @@
   .pe-preview { position: static; }
 }
 /* a panel of any other kind: its words, size and parameters, in a grid of fields */
-.pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2) var(--sp-3); align-items: end; }
+.pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2) var(--sp-3); align-items: start; }
 .pe-fields input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+/* every kind's head (PanelEditor.tsx KindHead): its name, the kinds to change it to, and what it shows */
+.pe-kind { display: grid; gap: var(--sp-1); }
+.pe-kind select { max-width: 100%; }
+.pe-kind-about { margin: 0; }
+.pe-kind-name { margin-right: var(--sp-1); font-weight: 600; }
+.pe-sub { margin: 0; font-size: var(--text); }
+.pe-help { display: block; margin-top: 2px; }
+.pe-flag { display: flex; flex-direction: column; }
+.pe-address { display: contents; }
+.pe-many { border: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.pe-many legend { padding: 0; }
+.pe-many .pe-help { flex-basis: 100%; }
+.pe-yaml textarea { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: var(--text-sm); }
+.pe-kind-preview .panel { min-height: calc(var(--sp-7) * 4); }

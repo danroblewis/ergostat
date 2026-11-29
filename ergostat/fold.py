@@ -30,8 +30,25 @@ def value_of(n: dict) -> str:
 
 
 def upkeep(spec, name: str) -> bool:
-    """The system is ergostat's upkeep of the model (the modelling template's), not part of the system modelled."""
-    return ((getattr(spec, "uses", None) or {}).get(name) or {}).get("template") == "modelling"
+    """The system is ergostat's upkeep of the model (a library template marked ``internal: true``: modelling, upkeep),
+    not part of the system modelled."""
+    return bool(((getattr(spec, "uses", None) or {}).get(name) or {}).get("internal"))
+
+
+def internal_below(spec, focus: str | None) -> set[str]:
+    """The systems inside ``focus`` (None: the top level) that are ergostat's own upkeep, or inside one: what a
+    system's Overview leaves out of its diagrams (``internal=hide``). ``focus`` itself is never among them: an internal
+    system's own Overview draws it whole."""
+    out: set[str] = set()
+    for s in getattr(spec, "systems", None) or {}:
+        ch = spec.chain(s)                                    # innermost first
+        if focus is not None:
+            if focus not in ch or s == focus:
+                continue
+            ch = ch[:ch.index(focus)]
+        if any(upkeep(spec, x) for x in ch):
+            out.add(s)
+    return out
 
 
 def default_open(spec, focus: str | None) -> set[str]:
@@ -66,8 +83,10 @@ def chain_of(spec, model, node_id: str) -> list[str]:
     return list(reversed(tags))
 
 
-def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads: dict | None = None) -> dict:
-    """``reads``: when the sensors of what remotes' boxes show last read (``remote.measures.read_times``)."""
+def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads: dict | None = None,
+         hide: set[str] | None = None) -> dict:
+    """``reads``: when the sensors of what remotes' boxes show last read (``remote.measures.read_times``); ``hide``: the
+    systems left out, their parts and what joins them (``internal_below``: ergostat's own, on an Overview)."""
     spec = getattr(model, "spec", None)
     if spec is None or not spec.systems or g.get("kind") not in ("control", "dynamics"):
         return g
@@ -80,6 +99,8 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
 
     def rep(i: str) -> str:
         ch = chains[i]
+        if hide and hide & set(ch):
+            return "hide"
         if focus:
             if focus not in ch:
                 return f"term:{i}"
@@ -133,7 +154,7 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
     used_terms: set[str] = set()
     for e in g["edges"]:
         s, t = reps.get(e["source"], e["source"]), reps.get(e["target"], e["target"])
-        if s == t or (s.startswith("term:") and t.startswith("term:")):
+        if s == t or (s.startswith("term:") and t.startswith("term:")) or "hide" in (s, t):
             continue
         if s.startswith("term:") or t.startswith("term:"):
             used_terms.add(s if s.startswith("term:") else t)
@@ -155,7 +176,9 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
         if r.startswith("system:"):
             st = lp.get("word") or "unmeasured"
             boxes[r]["loops"][st] = boxes[r]["loops"].get(st, 0) + 1
-        lp["nodes"] = sorted({reps.get(x, x) for x in lp.get("nodes", [])})
+        lp["nodes"] = sorted({reps.get(x, x) for x in lp.get("nodes", [])} - {"hide"})
+    if hide:                                             # a feedback loop through a part left out: not drawn here
+        g["causalLoops"] = [c for c in g.get("causalLoops") or [] if not any(reps.get(x) == "hide" for x in c.get("nodes", []))]
     for c in g.get("causalLoops") or []:                 # each feedback loop's members, as drawn here
         ns = [reps.get(x, x) for x in c.get("nodes", [])]
         ns = [x for i, x in enumerate(ns) if not i or ns[i - 1] != x]

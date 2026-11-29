@@ -209,6 +209,7 @@ def plan(doc, chain: Chain, inst: str, entry, w: Where | None, defaults: dict, d
             pw = own(via, inst, short) if short else via        # the instance's own name: it belongs to the instance
             chain.steps.append(("put", section, name, as_map(got, pw), pw))
     chain.steps.append(("use", inst, {"template": t.name, "path": str(t.path), "owners": not t.builtin, "once": t.once,
+                                      "internal": t.internal,
                                       "values": made.values, "standins": made.standins, "where": via, "within": parent,
                                       "depth": depth, "trust": t.trust, "untrusted": untrusted, "outer": within,
                                       "above": above, "parameters": sorted(made.sections.get("parameters") or {}),

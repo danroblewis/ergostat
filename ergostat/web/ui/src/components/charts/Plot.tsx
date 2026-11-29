@@ -22,7 +22,7 @@ export interface PlotProps {
 }
 
 const FALLBACK = ["#3b6fd4", "#d4823b", "#3ba86b", "#a03bd4", "#d43b5c", "#2a9db0", "#8a8a2a", "#b04a8a"];
-function colour(i: number): string {
+export function colour(i: number): string {
   const css = getComputedStyle(document.documentElement);
   return css.getPropertyValue(`--c${(i % 8) + 1}`).trim() || FALLBACK[i % FALLBACK.length];
 }
