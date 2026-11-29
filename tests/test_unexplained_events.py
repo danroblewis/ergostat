@@ -261,3 +261,81 @@ def test_the_sensor_prints_the_unexplained_events(tmp_path, monkeypatch, capsys)
     monkeypatch.chdir(tmp_path)
     assert ml.events([]) == 0
     assert capsys.readouterr().out.strip() == "4"
+
+
+# ---- accept: auto (the owner's decision, NOTES.md 2026-11-29): what modelling drafts, written by the policy
+
+def _reviewed_pass(text, model, timeout=None):
+    return {"result": json.dumps({"review": {"verdict": "pass", "findings": [], "summary": "it takes them, keyed"}}),
+            "usd": 0.001}
+
+
+def _with(**more) -> str:
+    return MODEL.replace("      ai: true\n", "      ai: true\n" + "".join(f"      {k}: {v}\n" for k, v in more.items()))
+
+
+def test_with_accept_auto_the_drafted_projection_is_written_by_policy_not_the_owner(tmp_path, monkeypatch):
+    from ergostat.inbox import history
+    p = project(tmp_path, _with(review="{when: off}", accept="auto"))
+    emit(p)
+    ux.sync(p)
+    monkeypatch.setenv("ERGOSTAT_AI", stand_in(tmp_path, DEPLOY))
+    (pid,) = dr.run(p, daily=1.0)["proposed"]
+    got = jd.run(p, "judge")
+    x = pr.stored(p)[pid]
+    assert got["accepted"] == 1 and x["state"] == "accepted", (x["state"], got["verdicts"])
+    assert "  deploy:" in p.model.path.read_text()                              # written with no owner
+    assert x["by"] == "judge" and x["applied"]["policy"] == "by policy (accept: structure: auto), written by judge"
+    (e,) = [e for e in p.events.query(n=None, type="ergostat.model-change.accepted") if e["item"].endswith(pid)]
+    assert e["source"] == "judge" and e["data"]["applied"]["policy"].startswith("by policy")   # who decided: the policy
+    verdict, by, note, _, _ = history.how(p, p.model.spec, f"change/{pid}")
+    assert verdict == "approved" and by == "judge" and note.startswith("by policy (accept: structure: auto)")
+
+
+def test_without_accept_auto_the_drafted_projection_waits_for_the_owner(tmp_path, monkeypatch):
+    p = project(tmp_path, _with(review="{when: off}"))
+    emit(p)
+    ux.sync(p)
+    monkeypatch.setenv("ERGOSTAT_AI", stand_in(tmp_path, DEPLOY))
+    (pid,) = dr.run(p, daily=1.0)["proposed"]
+    got = jd.run(p, "judge")
+    assert got["accepted"] == 0 and pr.stored(p)[pid]["state"] == "passed"
+    assert "deploy:" not in p.model.path.read_text()
+
+
+def test_with_accept_auto_and_the_reviewer_on_it_is_written_only_after_the_reviewers_pass(tmp_path, monkeypatch):
+    from ergostat.numbers import reviewer as rv
+    p = project(tmp_path, _with(accept="auto"))
+    emit(p)
+    ux.sync(p)
+    monkeypatch.setenv("ERGOSTAT_AI", stand_in(tmp_path, DEPLOY))
+    (pid,) = dr.run(p, daily=1.0)["proposed"]
+    got = jd.run(p, "judge")
+    assert got["accepted"] == 0 and pr.stored(p)[pid]["state"] == "reviewing"   # the reviewer reads it first
+    assert "deploy:" not in p.model.path.read_text()
+    rv.run(p, call=_reviewed_pass)
+    assert jd.run(p, "judge")["accepted"] == 1 and "  deploy:" in p.model.path.read_text()
+    assert pr.stored(p)[pid]["applied"]["policy"].startswith("by policy (accept: structure: auto)")
+
+
+def test_auto_lifts_the_owners_hold_only_for_what_modelling_drafted():
+    auto = {"structure": "auto", "control": "auto"}
+    projection = {"kind": "structure", "drafted": {"deploy": "query: x"}, "verdict": {"on": "structure"}}
+    assert jd.owners(projection) and not jd.owners(projection, auto)            # on structure alone: lifted by auto
+    assert jd.owners(projection, {"structure": "owner"})
+    hand = {"kind": "structure", "verdict": {"on": "structure"}}
+    assert jd.owners(hand, auto)                                               # not drafted: still the owner's
+    chain = {"kind": "structure", "chain": {"projection": "x"}, "rewires": True, "new_chain": True}
+    assert jd.owners(chain) and not jd.owners(chain, auto)                     # a chain of its own new stocks
+    assert jd.owners({**chain, "new_chain": False}, auto)                      # one rewiring a chain there: the owner's
+    assert jd.owners({**projection, "gone_parts": ["items.alert"]}, auto)      # a removal: always the owner's
+    goal = {"kind": "control", "goal": {"part": "stock.x"}, "verdict": {"on": "goal"}}
+    assert not jd.owners(goal, auto) and jd.drafted(goal) and not jd.drafted({"kind": "control"})
+
+
+def test_plain_accept_auto_leaves_suggested_goals_to_the_owner(tmp_path):
+    p = project(tmp_path, _with(accept="auto"))
+    assert p.model.spec.improve.accept["structure"] == "auto" and p.model.spec.improve.accept["control"] == "owner"
+    (tmp_path / "c").mkdir()
+    p = project(tmp_path / "c", _with(accept="{control: auto}"))
+    assert p.model.spec.improve.accept["control"] == "auto" and p.model.spec.improve.accept["structure"] == "owner"

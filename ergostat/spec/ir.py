@@ -332,8 +332,9 @@ def is_measure(name: str) -> bool:
 
 
 CHANGE_CLASSES = ("parameter", "equation", "structure", "description", "unit", "rename", "redesign",
-                  "display")   # what accept: names (SPEC §12e)
-NAMED_ONLY = ("rename", "redesign", "display")   # promoted only by name (accept: {rename: auto}), never by accept: auto for every kind
+                  "display", "control")   # what accept: names (SPEC §12e)
+NAMED_ONLY = ("rename", "redesign", "display", "control")   # promoted only by name (accept: {rename: auto}), never by
+# accept: auto for every kind; control: auto writes only a goal the rule tier suggested (a setpoint is the owner's)
 
 
 @dataclass

@@ -57,7 +57,11 @@ pass, recorded as ``ergostat.model-change.accepted`` from the judge, naming the 
 ``ergostat.model.changed``), one a pass. Only a value, an equation or the structure is judged or written so: a
 change to a goal, a block or a sensor waits for the owner, and so does any change that removes structure
 (``removes``) or chains a kind's state stocks (``rewires``: a flow re-pointed or added between them), or that was
-passed on structure alone, whatever the policy. The owner commits what was written.
+passed on structure alone, whatever the policy. One exception, the owner's (NOTES.md, 2026-11-29): what modelling
+drafted from the record (``drafted``: a projection, a chain of its own new stocks, a goal suggested on it) under an
+explicit ``auto`` for its kind (``structure``; ``control`` for a goal, never by plain ``auto``) is written once passed,
+and by the reviewer too when it reads that kind, even when passed on structure alone or adding a chain; it is
+recorded as by policy (``policy``). The owner commits what was written.
 
 It is cheap when there is nothing new to judge: a change is looked at again only once its next look is due
 (``due``: the record it needs, or a quarter more, past the last look) and what it touches has been read since (a
@@ -651,9 +655,10 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
     # only the owner writes holds nothing (it is carried, or superseded, as the model moves)
     todo = first + [y for y in sorted(pr.pending(p, spec), key=lambda x: x.get("created") or 0) if y not in first]
     for x in todo:                                   # a redesign the owner promoted and the judge passed is written first,
-        if x["state"] != "passed" or x.get("kind") not in (*JUDGED, *WORDING, REDESIGN) or pol.accept.get(x.get("kind")) != "auto":
+        if x["state"] != "passed" or pol.accept.get(x.get("kind")) != "auto" or \
+                (x.get("kind") not in (*JUDGED, *WORDING, REDESIGN) and not drafted(x)):
             continue                                 # alone; else one a pass, the oldest first (words as many as passed)
-        if owners(x):                                # a removal, a chain rewired, a redesign's control: the owner's
+        if owners(x, pol.accept):                    # a removal, a chain rewired, a redesign's control: the owner's
             continue
         if rv.awaiting(spec, x):                     # a reviewed kind: written only after the reviewer's pass
             continue
@@ -672,7 +677,7 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                     continue
             else:
                 pr.accept(p, x["id"], snap, by=by, why=f"the judge passed it: {(x.get('verdict') or {}).get('why')}",
-                          policy=f"judge {by}: accept {x['kind']}: auto")
+                          policy=policy(by, x["kind"]))
         except pr.ProposalError as e:
             if x.get("kind") == REDESIGN:            # a promoted redesign that cannot be written never blocks the rest
                 pr.event(p, x["id"], "superseded", {"why": f"it could not be written: {e}"})
@@ -763,7 +768,7 @@ def write_redesign(p, x: dict, snap: dict, by: str, now: float, out: dict) -> bo
             unreadable(p, [y], e)
             return None
         pr._accept(p, x["id"], snap, by=by, why=f"the judge passed it: {(y.get('verdict') or {}).get('why')}",
-                   policy=f"judge {by}: accept {x['kind']}: auto")
+                   policy=policy(by, x["kind"]))
         return True
 
 
@@ -793,11 +798,32 @@ def pause(got: dict, every: float, idle: int) -> float:
     return min(longest, every * 2 ** (idle + 1))
 
 
-def owners(x: dict) -> bool:
+def owners(x: dict, accept: dict | None = None) -> bool:
     """A change only the owner writes, whatever the policy (SPEC §12e, ``accept``): one that takes structure away or
-    rewires a kind's chain, a redesign that changes control, and one passed on structure alone (its replay the model's)."""
-    return removes(x) or bool(x.get("rewires")) or (x.get("kind") == REDESIGN and bool(x.get("control"))) or \
-        (x.get("verdict") or {}).get("on") == "structure"
+    rewires a kind's chain, a redesign that changes control, and one passed on structure alone (its replay the model's,
+    so the record vouches for nothing). A drafted one (``drafted``) under an explicit ``auto`` for its kind (``accept``)
+    is the policy's: a projection drafted (passed on structure alone or on the events it takes), a chain drafted of
+    its own new stocks (``new_chain``), a goal suggested on it. A removal, or a rewiring of what the model already
+    chains, stays the owner's."""
+    if removes(x) or (x.get("kind") == REDESIGN and bool(x.get("control"))):
+        return True
+    mine = drafted(x) and (accept or {}).get(x.get("kind")) == "auto"
+    if x.get("rewires") and not (mine and x.get("new_chain")):
+        return True
+    return (x.get("verdict") or {}).get("on") == "structure" and not mine
+
+
+def drafted(x: dict) -> bool:
+    """A change drafted by modelling from the record, of a kind auto may write once passed: a projection
+    (``unexplained.proposal_of``) or a chain (``chaindraft.draft``), structure; a goal suggested on a chain
+    (``chaindraft.goals``), control."""
+    return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain"))) or \
+        (x.get("kind") == "control" and bool(x.get("goal")))
+
+
+def policy(by: str, kind: str) -> str:
+    """Who decided a change the judge wrote: the owner's policy, named, never the owner (invariant 11)."""
+    return f"by policy (accept: {kind}: auto), written by {by}"
 
 
 def removes(x: dict) -> bool:

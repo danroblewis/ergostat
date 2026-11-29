@@ -8212,9 +8212,14 @@ alone is the owner's to write, whatever `accept` says, and waits in the review q
 Each verdict keeps its windows (each one's span, and the scaled error
 before and after), its pooled estimate and bound, as its evidence, shown with the item in the review queue. Then, where `accept` says `auto` for a
 passed change's kind, it writes the oldest, one a pass, so each is measured alone (never one that removes
-structure, nor one passed on structure alone: those wait for the owner, whatever the policy): Accept's way (section 12b), the
+structure, nor one passed on structure alone: those wait for the owner, whatever the policy; the one exception, the
+owner's (NOTES.md, 2026-11-29), is what modelling drafted from the record under an explicit `auto` for its kind: a
+projection the drafter drafted or a chain the rule tier drafted of its own new stocks (`structure`), a goal it
+suggested on one (`control`, written only by `accept: {control: auto}`, never by plain `auto`), each written once the
+judge, and the reviewer when it reads that kind, passed it, even passed on structure alone or adding a chain; a
+removal, or a rewiring of a chain the model already has, still waits): Accept's way (section 12b), the
 smallest edit, refused and put back if `check` would then find an error, recorded as `.accepted` from the judge
-with its policy named, and `ergostat.model.changed`. Accepting writes the YAML at once; ergostat never commits it:
+with its policy named (`applied.policy`: "by policy (accept: KIND: auto)", shown in the Inbox's history), and `ergostat.model.changed`. Accepting writes the YAML at once; ergostat never commits it:
 the owner does.
 
 ### Requests: what check finds is modelling's work

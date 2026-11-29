@@ -56,6 +56,9 @@ example: |
           description: auto           # so is a description, a unit and an equation; the structure waits for the owner
           unit: auto
           equation: auto
+        # accept: auto                # or: write every change the judge and reviewer pass, the projections and
+        #                             # chains modelling drafts too, except removals and rewires (and goals:
+        #                             # those only with accept: {control: auto})
 params:
   rung:
     type: rung
@@ -195,7 +198,7 @@ params:
     description: 'the longest before each window its replay starts (the judge''s own default: 6h)'
   accept:
     type: any
-    description: 'who writes a change the judge passed: owner or auto, or a map of kind (parameter, equation, structure, description, unit, rename, redesign) to either (the judge''s own default: owner for every kind; accept: auto promotes parameter, equation, structure, description and unit; a rename and a redesign only when named, rename: auto, redesign: auto; a change that rewires a chain or removes a part, and a redesign that changes control, always wait for the owner; a redesign is judged on the record it has, its fit allowed 10% worse)'
+    description: 'who writes a change the judge passed: owner or auto, or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the projections and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
 projections:
   session:
     if: ${sessions}

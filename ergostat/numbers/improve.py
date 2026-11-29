@@ -691,6 +691,8 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import structural as stc
         if stc.rewired(spec, after):                     # whoever made it: a chain rewired is the owner's to write
             x["rewires"] = True
+            if isinstance(raw.get("chain"), dict) and stc.adds_chain_only(spec, after):
+                x["new_chain"] = True                    # a drafted chain of its own stocks: auto may write it
         if kind == "rename":
             x["renames"] = renames
         if kind in ("description", "unit"):
@@ -712,8 +714,10 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         x["projections_changed"] = ux.changed_projections(spec, after)
         if not x["projections_changed"]:
             raise ProposeError("it cites events no projection takes, and changes no projection")
-        bodies = raw.get("drafted") if isinstance(raw.get("drafted"), dict) else {}
-        x["drafted"] = {str(n): str(b)[:20000] for n, b in bodies.items() if str(n) in x["projections_changed"]}
+    if isinstance(raw.get("drafted"), dict):            # a drafted projection (unexplained.proposal_of): its body
+        from . import unexplained as ux
+        changed = x.get("projections_changed") or ux.changed_projections(spec, after)
+        x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
     for k in ("chain", "goal"):                          # what a drafted chain or goal rests on (chaindraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]

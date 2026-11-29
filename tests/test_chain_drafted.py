@@ -216,7 +216,7 @@ def test_modelling_drafts_the_chain_and_suggests_its_goals(tmp_path):
     (pid,) = rule_tier(p)                                                  # the rule tier: one change, the chain
     x = pr.stored(p)[pid]
     assert x["kind"] == "structure" and x["made_by"] == "fixer" and x["chain"]["projection"] == "instance"
-    assert x.get("rewires")                                                # it adds a chain: the owner's to write
+    assert x.get("rewires") and x.get("new_chain")                         # it adds a chain: the owner's, or auto's
     assert rq.sync(p)["proposed"] == 1
     got = jd.run(p, "judge")
     x = pr.stored(p)[pid]
@@ -306,3 +306,25 @@ def readings(p, hours: float, every: float = 900.0) -> None:
                 rows.append((s.series, t, float(v)))
             t += every
     p.measurements.add_many(rows)
+
+
+@pytest.mark.slow
+def test_with_accept_auto_the_drafted_chain_and_with_control_auto_its_goals_are_written_by_policy(tmp_path):
+    p = project(tmp_path / "m", INSTANCE + MODELLING + "      review: {when: off}\n"
+                "      accept: {structure: auto, control: auto}\n")
+    fleet_record(p)
+    rq.sync(p)
+    (pid,) = rule_tier(p)
+    got = jd.run(p, "judge")
+    x = pr.stored(p)[pid]
+    assert got["accepted"] == 1 and x["state"] == "accepted", got["verdicts"]
+    assert x["applied"]["policy"] == "by policy (accept: structure: auto), written by judge"
+    assert "  instances-running:" in p.model.path.read_text()
+    p = again(p)
+    rq.sync(p)
+    ids = rule_tier(p)
+    assert ids and all(pr.stored(p)[i]["kind"] == "control" for i in ids)
+    jd.run(p, "judge")                                                      # one written a pass, each measured alone
+    (y,) = [pr.stored(p)[i] for i in ids if pr.stored(p)[i]["state"] == "accepted"]
+    assert y["applied"]["policy"] == "by policy (accept: control: auto), written by judge"
+    assert "goals:" in p.model.path.read_text()

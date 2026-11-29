@@ -298,7 +298,7 @@ def test_the_policy_is_the_judge_blocks(tmp_path):
         return read(tmp_path / "ergostat.yaml")
     spec, _ = policy("")
     assert set(spec.improve.accept.values()) == {"owner"} and set(spec.improve.accept) == {   # nothing automatic
-        "parameter", "equation", "structure", "description", "unit", "rename", "redesign", "display"}
+        "parameter", "equation", "structure", "description", "unit", "rename", "redesign", "display", "control"}
     assert spec.improve.block is None
     spec, probs = policy(judge_block(accept="{parameter: auto}", threshold="5%", **{"hold-out": "3m"}, windows="[1, 3]"))
     assert not [x for x in probs if x.level == "error"], probs
@@ -306,7 +306,7 @@ def test_the_policy_is_the_judge_blocks(tmp_path):
     assert spec.improve.accept["parameter"] == "auto" and spec.improve.accept["structure"] == "owner"
     assert spec.improve.threshold == pytest.approx(0.05) and spec.improve.hold_out == 180 and spec.improve.windows == [1, 3]
     every = policy(judge_block(accept="auto"))[0].improve.accept
-    assert {k for k, v in every.items() if v != "auto"} == {"rename", "redesign", "display"}   # promoted only by name
+    assert {k for k, v in every.items() if v != "auto"} == {"rename", "redesign", "display", "control"}   # only by name
     for bad in (judge_block(accept="always"), judge_block(accept="{loops: auto}"), judge_block(threshold="150%"),
                 judge_block(windows="[0]"), judge_block(run="echo"), judge_block(out="{kept: flow.arrivals}"),
                 judge_block() + "  judge-2:\n    type: judge\n"):
@@ -363,7 +363,7 @@ def test_a_passed_parameter_change_is_written_when_the_judge_says_auto(tmp_path)
     assert "    value: 3          # what we believe" in (tmp_path / "ergostat.yaml").read_text()   # the smallest edit
     acc = p.events.query(type=f"{KIND}.accepted")[-1]
     assert acc["item"] == f"{KIND}/{got['id']}" and acc["source"] == "judge"      # who decided: the judge's policy
-    assert acc["data"]["applied"]["policy"] == "judge judge: accept parameter: auto"
+    assert acc["data"]["applied"]["policy"] == "by policy (accept: parameter: auto), written by judge"
     ch = p.events.query(type="ergostat.model.changed")[-1]
     assert ch["source"] == "ergostat" and ch["data"]["change"] == got["id"] and ch["data"]["made_by"] == "improver"
     assert ch["data"]["version_before"] != ch["data"]["version_after"] and "value: 3" in ch["data"]["diff"]

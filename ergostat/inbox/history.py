@@ -107,7 +107,9 @@ def how(p, spec, eid: str) -> tuple | None:
         x, what = x[0], x[0]["type"].rsplit(".", 1)[1]
         d = x.get("data") or {}
         if kind == "change" and what in ("accepted", "dismissed"):
-            return ("approved" if what == "accepted" else "denied"), x["source"], d.get("dismissed_because"), None, x["time"]
+            policy = (d.get("applied") or {}).get("policy")        # written by the judge's policy: said so, not the owner
+            return ("approved" if what == "accepted" else "denied"), x["source"], d.get("dismissed_because") or policy, \
+                None, x["time"]
         if kind == "request" and (what == "dismissed" or d.get("approved_by")):
             return ("denied" if what == "dismissed" else "approved"), x["source"], d.get("note"), None, x["time"]
     return None

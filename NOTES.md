@@ -42,6 +42,13 @@ a disturbance is added to the model.
 - **Proposal**: a change to the model the record supports, with its reason, the fit before and
   after, and its edit. The owner accepts or dismisses it; nothing estimated changes the model by
   itself (2026-11-16).
+- **Auto-approving modelling changes** (2026-11-29, the owner's decision: "an option to just auto-approve modeling
+  changes"). With the modelling template's `accept: auto` (or `accept: {structure: auto}`), a projection or a chain
+  modelling drafted from the record is written as soon as the judge passes it and, with the reviewer on, the
+  reviewer passed it, even when it was passed on structure alone. A goal suggested on a chain is control: written
+  so only under `accept: {control: auto}`, never by plain `accept: auto` (a setpoint is the owner's unless they say
+  otherwise). Removals and rewirings of what the model already chains always wait for the owner. Each such write is
+  recorded as by policy (`applied.policy`: "by policy (accept: KIND: auto)"), never as the owner's.
 
 ## Goals
 

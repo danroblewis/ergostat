@@ -7,7 +7,7 @@ block's (checked on a scratch copy, judged, written as the judge's policy allows
   unit is said;
 - **a projection's chain** (``projection-not-chained``, coherence's note: items that move, and no stock counts their
   states): its stocks, flows, sensors and first-order equations drafted from the record's moves and stays
-  (``chaindraft.draft``), one change the owner writes (it adds a chain: ``rewires``);
+  (``chaindraft.draft``), one change the owner writes (it adds a chain: ``rewires``), or `accept: auto` does (``judge.owners``);
 - **the goals on a chain it drafted** (``chain-without-goal``, once the chain is written): a few goals worth holding,
   each its own change with its setpoint suggested from the record (``chaindraft.goals``), the owner's to accept, edit
   or deny (a goal is control).

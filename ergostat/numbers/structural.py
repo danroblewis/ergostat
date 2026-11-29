@@ -229,6 +229,15 @@ def rewired(before: Spec, after: Spec) -> bool:
     return _chain_edges(before, renamed) != _chain_edges(after)
 
 
+def adds_chain_only(before: Spec, after: Spec) -> bool:
+    """Whether a change that rewires only adds a chain of its own: every chain edge before is still there, and each
+    new one joins two stocks the model did not have (a drafted chain, ``chaindraft.draft``). Nothing the model already
+    chains is re-pointed, joined or taken away; that stays the owner's, whatever the policy (``judge.owners``)."""
+    renamed = {w: n for n, st in after.stocks.items() for w in (getattr(st, "formerly", None) or [])}
+    old, new = _chain_edges(before, renamed), _chain_edges(after)
+    return old <= new and all(a not in before.stocks and b not in before.stocks for a, b in new - old)
+
+
 def chain_edits(spec: Spec, fixes) -> list[ye.Edit]:
     """The edits that carry a kind's moves (``spec/chains.py``): a flow re-pointed at the next state's stock, a flow
     that counts them twice taken out, and the flows and stocks added (each file's at once, so they go in together)."""
