@@ -747,6 +747,7 @@
             "legend",
             "feedback-loops",
             "control-loops",
+            "diagram-projections",
             "quiet-systems",
             "goal-runbook",
             "goal-parts",
@@ -859,7 +860,15 @@
         "field": {"type": "string", "minLength": 1},
         "query": {"type": "string", "minLength": 1},
         "header": {"type": "boolean"},
-        "counts": {"type": "boolean"}
+        "counts": {"type": "boolean"},
+        "filter": {"type": "boolean"},
+        "controls": {"type": "boolean"},
+        "views": {
+          "oneOf": [
+            {"enum": ["dynamics", "blocks", "process"]},
+            {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}
+          ]
+        }
       },
       "allOf": [
         {
@@ -934,7 +943,7 @@
           "if": {"properties": {"panel": {"const": "diagram"}}},
           "then": {
             "required": ["address"],
-            "propertyNames": {"enum": ["panel", "address", "fit", "note", "quiet", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "address", "controls", "fit", "note", "quiet", "size", "system", "title"]}
           }
         },
         {
@@ -1126,6 +1135,7 @@
               "enum": [
                 "panel",
                 "about",
+                "filter",
                 "fit",
                 "from",
                 "item",
@@ -1160,15 +1170,19 @@
         },
         {
           "if": {"properties": {"panel": {"const": "legend"}}},
-          "then": {"required": ["view"], "propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "title", "view"]}}
+          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "title", "view", "views"]}}
         },
         {
           "if": {"properties": {"panel": {"const": "feedback-loops"}}},
-          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title"]}}
+          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title", "views"]}}
         },
         {
           "if": {"properties": {"panel": {"const": "control-loops"}}},
-          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title"]}}
+          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title", "views"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "diagram-projections"}}},
+          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title", "views"]}}
         },
         {
           "if": {"properties": {"panel": {"const": "quiet-systems"}}},

@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { RecordEvent } from "../../events";
 import { crossingsTitle, decisionsTitle, GoalCrossings, GoalDecisions } from "../../goalRecord";
 import { RecordEvents, RemoteEvents } from "../../recordEvents";
@@ -5,13 +7,16 @@ import { Async } from "../../ui";
 import type { PanelBodyProps, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 import { paramsOf } from "./core";
+import { EventsFilter, filteredDef } from "./eventsFilter";
 
 /* The record group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its record block):
    - events: the record's events (GET /api/events), newest first, a run of identical ones folded, a click showing an
      event in the side panel; `system` only those behind what that system contains ("" every one); `remote` names a
      remote whose events are shown instead, read there (SPEC §4c); `query` the event query (plain words a full-text
      search, else an expression of the event, unexplained() the events no projection takes: SPEC §5a), read through
-     its index, its count and how it was read said above the events;
+     its index, its count and how it was read said above the events; `filter: true` draws its filter bar above them
+     (the query box, "Unexplained only", the scope's words, the remotes' links, "Show runs": eventsFilter.tsx), what
+     is chosen kept in the page's address (q=, runs=, the scope) over its own parameters;
    - goal-crossings, goal-decisions: what a goal's loop recorded in the window (GET /api/loops/{goal}). */
 
 /** What an events panel asks GET /api/events, by the endpoint's own names (none: its newest 80). */
@@ -57,8 +62,25 @@ function RemoteEventsBody({ def, every, refreshKey }: PanelBodyProps) {
   return <div className={wrap(def)}><RemoteEvents remote={String(def.remote)} got={got} match={def.match} /></div>;
 }
 
-function EventsBody(p: PanelBodyProps) {
+function ListBody(p: PanelBodyProps) {
   return p.def.remote ? <RemoteEventsBody {...p} /> : <LocalEventsBody {...p} />;
+}
+
+/** With `filter: true`, its filter bar above its events, what is chosen kept in the address (eventsFilter.tsx). */
+function FilteredBody(p: PanelBodyProps) {
+  const [q] = useSearchParams();
+  const key = q.toString();
+  const def = useMemo(() => filteredDef(p.def, q), [p.def, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <EventsFilter def={def} own={p.def} />
+      <ListBody {...p} def={def} />
+    </>
+  );
+}
+
+function EventsBody(p: PanelBodyProps) {
+  return p.def.filter ? <FilteredBody {...p} /> : <ListBody {...p} />;
 }
 
 function useLoop({ def, every, refreshKey }: PanelBodyProps) {

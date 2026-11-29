@@ -98,10 +98,9 @@ def test_the_record_page_is_an_events_panel_and_filters_by_its_address(browser, 
     panel = pg.locator(".panel.panel-kind-events.panel-fit")
     panel.locator("tbody tr").first.wait_for(timeout=WAIT)
     assert "ticket/1" in panel.inner_text()
-    box = pg.get_by_label("Event type, item or source")
-    box.fill("ticket.done")
-    box.press("Enter")
-    pg.wait_for_url(re.compile(r".*match=ticket\.done"), timeout=WAIT)
+    pg.goto(url + "/events?match=ticket.done", wait_until="load")                      # the old filter, by its address
+    pg.wait_for_function("() => document.querySelector('.panel-kind-events .filters')?.innerText.includes('matching ticket.done')",
+                         timeout=WAIT)
     pg.wait_for_function("() => [...document.querySelectorAll('.panel-kind-events tbody tr td:nth-child(2)')]"
                          ".every(td => td.innerText === 'ticket.done')", timeout=WAIT)
     pg.get_by_label(re.compile("Show runs")).check()
@@ -128,6 +127,6 @@ def test_the_record_page_is_an_events_panel_and_filters_by_its_address(browser, 
     old = opened(browser, url + "/record?type=ticket.opened")                             # an old link's filter=/type=
     old.wait_for_function("() => [...document.querySelectorAll('.panel-kind-events tbody tr td:nth-child(2)')]"
                           ".map(td => td.innerText).join() === 'ticket.opened,ticket.opened,ticket.opened'", timeout=WAIT)
-    assert old.get_by_label("Event type, item or source").input_value() == "ticket.opened"
+    assert "matching ticket.opened" in old.locator(".panel-kind-events .filters").inner_text()
     assert settled(old) == []
     old.close()

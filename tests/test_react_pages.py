@@ -135,6 +135,49 @@ def test_the_dashboard_editor_page_is_gone(browser, site):
     pg.close()
 
 
+def _only_panels(pg) -> list[str]:
+    """What the page draws outside its panels: nothing but its editing bar (and its heading)."""
+    return pg.evaluate("""() => [...document.querySelector('#main .page').children]
+        .filter((x) => !x.matches('.page-edit, .panel-grid, h1, .page-head, header'))
+        .map((x) => x.className || x.tagName)""")
+
+
+def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, site):
+    """The Diagrams page draws only its dashboard: the diagram (its view's tabs and system its own controls), how to
+    read it, and the view's own list; Edit shows every panel it is made of, each movable and removable."""
+    pg = opened(browser, site + "/diagrams")
+    heading(pg, "#diagram-caption")
+    pg.locator(".panel.panel-diagram-controls svg.canvas g.node").first.wait_for(timeout=WAIT)
+    assert pg.locator(".panel.panel-diagram-controls .toolbar [aria-label='System']").count() == 1
+    pg.locator(".panel-kind-legend .legend").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-feedback-loops").wait_for(timeout=WAIT)        # the Dynamics view's own list
+    assert pg.locator(".panel-kind-control-loops, .panel-kind-diagram-projections").count() == 0
+    assert _only_panels(pg) == []
+    pg.get_by_role("tab", name="Blocks").click()
+    pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
+    pg.locator(".panel-kind-control-loops").wait_for(timeout=WAIT)
+    assert pg.locator(".panel-kind-feedback-loops").count() == 0
+    pg.get_by_role("button", name="Edit", exact=True).first.click()
+    pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
+    removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
+    assert removes.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == [
+        "Remove diagram", "Remove How to read it", "Remove Feedback loops", "Remove Control loops", "Remove Projections"]
+    pg.get_by_role("button", name="Cancel", exact=True).click()
+    pg.wait_for_function("() => !document.querySelector(\".panel-kind-feedback-loops\")", timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_the_events_page_is_its_events_panel_alone(browser, site):
+    pg = opened(browser, site + "/events")
+    heading(pg)
+    pg.locator(".panel-kind-events .filters .events-query").wait_for(timeout=WAIT)   # its filter, the panel's own
+    pg.locator(".panel-kind-events tbody tr").first.wait_for(timeout=WAIT)
+    assert _only_panels(pg) == []
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
     pg = opened(browser, site + "/goals")
     pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)

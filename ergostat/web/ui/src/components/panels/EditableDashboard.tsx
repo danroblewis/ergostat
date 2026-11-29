@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { useDashboards } from "../../state/dashboards";
 import { Button, ErrorNote, Note } from "../ui";
@@ -181,7 +183,10 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   ed: Editing; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
   decorate?: (def: PanelDef) => PanelDef; only?: (def: PanelDef) => boolean; empty?: ReactNode;
 }) {
-  const panels = ed.panels.filter((d) => ed.editing || !only || only(d)).map((d) => (decorate ? decorate(d) : d));
+  const [q] = useSearchParams();
+  // a panel that says which views it shows (`views:`, beside the address's diagram) is drawn for those alone
+  const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
+    .map((d) => (decorate ? decorate(d) : d));
   return (
     <>
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}

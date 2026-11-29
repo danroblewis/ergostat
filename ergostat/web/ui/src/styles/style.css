@@ -302,6 +302,11 @@ body:has(#detail:not([hidden])) .diagram > .side { display: none; }
 /* in a dashboard's panel: the panel is its frame and sets its height (a diagram's is taller than a chart's) */
 .diagram-embed.in-panel { flex: 1 1 auto; min-height: 0; margin: 0; border: 0; border-radius: 0; }
 .panel-form-diagram > .panel-body { padding: 0; }
+/* the diagram whose controls are the address's (the Diagrams page's): as tall as the window leaves it, the canvas
+   filling it, its toolbar drawn over it */
+.panel.panel-diagram-controls { --panel-h: max(calc(var(--sp-7) * 9), calc(100vh - var(--main-top, 0px) - var(--sp-7) * 2.5)); }
+.diagram-addressed { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.diagram-addressed > .canvas-wrap { flex: 1 1 auto; }
 .diagram-embed .toolbar .caption { margin: 0; padding: 0 var(--sp-1); font-weight: 600; }
 .canvas-wrap svg { user-select: none; -webkit-user-select: none; }
 /* nothing to draw: said in the middle of the canvas, not below it */

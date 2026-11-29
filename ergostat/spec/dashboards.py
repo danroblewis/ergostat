@@ -45,7 +45,9 @@ KINDS = {
     "items-graph": {"projections", "system"},             # GET /api/items-graph
     "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET /api/query)
-    "diagram": {"address"},                               # a Diagram address, drawn by the page (it asks GET /api/graph)
+    "diagram": {"address", "system", "controls"},       # a Diagram address, drawn by the page (it asks GET /api/graph);
+    #                                                       system: the system drawn, over the address's; controls: its
+    #                                                       view's tabs and the system drawn its own, kept in the address
 }
 # ---- the agents group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/agents.tsx): KIND → its parameters
 KINDS.update({
@@ -144,7 +146,7 @@ CHECKS_ITEMS = {
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
     # GET /api/events: the record's events, newest first (the Record page's own); remote: a remote's, read there
-    "events": {"match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "remote", "system"},
+    "events": {"match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "remote", "system", "filter"},
     #   system: the events behind what that system contains (its projections' items, its blocks' and agents' own);
     #   query: the event query (eventquery.py: plain words a full-text search, else an expression; unexplained())
     "goal-crossings": {"goal"},                           # GET /api/loops/{goal}: its crossings in the window
@@ -178,7 +180,7 @@ def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
             c.err(f"{what}.query: the event query, as text (aws, or source == 'feed' and unexplained())", w, "bad-dashboard")
         elif k == "query" and (bad := _bad_query(v)):
             c.err(f"{what}.{bad}", w, "bad-dashboard")
-        elif k in ("runs", "window") and not isinstance(v, bool):
+        elif k in ("runs", "window", "filter") and not isinstance(v, bool):
             c.err(f"{what}.{k}: true or false", w, "bad-dashboard")
         elif k in ("from", "to") and (isinstance(v, bool) or not isinstance(v, int | float) or not 0 <= v < 1e11):
             c.err(f"{what}.{k}: a time, in seconds since 1970", w, "bad-dashboard")
@@ -199,19 +201,24 @@ def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
 KINDS.update({
     "attention": {"show", "system"},                      # GET /api/status (its attention), these parts or all; a
     #                                                       system's: what is about a part it contains
-    "legend": {"view"},                                   # drawn by the page: how to read that view's drawing
-    "feedback-loops": {"system"},                         # GET /api/graph?view=dynamics: its feedback loops
-    "control-loops": {"system"},                          # GET /api/graph?view=blocks: its control loops
+    "legend": {"view", "views"},                          # drawn by the page: how to read that view's drawing (none:
+    #                                                       the address's ?view=); views: drawn for those of the address's alone
+    "feedback-loops": {"system", "views"},                # GET /api/graph?view=dynamics: its feedback loops (views: of
+    #                                                       the diagram the address names, as the Diagrams page draws it)
+    "control-loops": {"system", "views"},                 # GET /api/graph?view=blocks: its control loops (alike)
+    "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
+    #                                                       since when, and the states items are in now (alike)
     "quiet-systems": set(),                               # GET /api/systems: each quiet system's sentence
     "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
     "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
 })
-NEEDS_ATTENTION: dict[str, str] = {"legend": "view", "goal-runbook": "goal", "goal-parts": "goal",
+NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
                                    "goal-control": "goal"}
 CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a parameter → the words it may be
+                     "views": ("dynamics", "blocks", "process"),
                      "show": ("waiting", "off", "housekeeping", "suggestions")}
-LISTS_ATTENTION = {"show"}
+LISTS_ATTENTION = {"show", "views"}
 
 NEEDS = {"query": "queries", "diagram": "address", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
          "items": "projection", "note": "text"}
@@ -431,7 +438,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
                 c.err(f"{what}.{k}: a whole number from {low} to {top}", w, "bad-dashboard")
                 ok = False
                 continue
-        elif k in ("replay", "fan"):
+        elif k in ("replay", "fan", "controls"):
             if not isinstance(v, bool):
                 c.err(f"{what}.{k}: true or false", w, "bad-dashboard")
                 ok = False

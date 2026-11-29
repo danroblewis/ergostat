@@ -42,8 +42,23 @@ export const INBOX_PANELS: PanelDef[] = [
   { panel: "item-list", id: "items", title: "Waiting for you, then everything asked", projection: "ergostat.inbox", finished: "show" },
 ].map(full);
 
-/** A system's Events: those behind what it contains (its projections' items, its blocks' and agents' own). */
-export const EVENTS_PANELS: PanelDef[] = [{ panel: "events", id: "events", title: "Events, newest first", system: "$system" }].map(full);
+/** A system's Events: those behind what it contains (its projections' items, its blocks' and agents' own), its filter
+ *  its own, kept in the address. */
+export const EVENTS_PANELS: PanelDef[] = [
+  { panel: "events", id: "events", title: "Events, newest first", system: "$system", filter: true },
+].map(full);
+
+/** A system's Diagrams: its diagram, its controls its own and kept in the address (the view's tabs, the system drawn,
+ *  around=, item=, ...), then what reads the view drawn: how to read it, and its own list (the Dynamics view's
+ *  feedback loops, the Blocks view's control loops, the Process view's projections), each drawn for its `views:`. */
+const beside = (d: PanelDef): PanelDef => ({ size: "m", fit: true, system: "$system", ...d });
+export const DIAGRAMS_PANELS: PanelDef[] = [
+  { panel: "diagram", id: "diagram", address: "/diagrams", system: "$system", controls: true, size: "full" },
+  beside({ panel: "legend", id: "legend", title: "How to read it", system: undefined }),
+  beside({ panel: "feedback-loops", id: "feedback-loops", title: "Feedback loops", views: ["dynamics"] }),
+  beside({ panel: "control-loops", id: "control-loops", title: "Control loops", views: ["blocks"] }),
+  beside({ panel: "diagram-projections", id: "projections", title: "Projections", views: ["process"] }),
+];
 
 /** An agent's page, by the anchor each panel is drawn under. */
 export const AGENT_PANELS: PanelDef[] = [
@@ -84,11 +99,12 @@ export const PROJECTION_PANELS: PanelDef[] = [
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
 ];
 
-export type PageName = "overview" | "goals" | "agents" | "events" | "inbox" | "agent" | "item" | "projection";
+export type PageName = "overview" | "diagrams" | "goals" | "agents" | "events" | "inbox" | "agent" | "item" | "projection";
 
 /** ergostat's own pages made of panels, and the address's word one of one thing takes (`page:` names those). */
 export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?: "agent" | "item" | "projection" }> = {
   overview: { title: "Overview", panels: OVERVIEW_PANELS },
+  diagrams: { title: "Diagrams", panels: DIAGRAMS_PANELS },
   goals: { title: "Goals", panels: GOALS_PANELS },
   agents: { title: "Agents", panels: AGENTS_PANELS },
   events: { title: "Events", panels: EVENTS_PANELS },

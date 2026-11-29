@@ -47,12 +47,13 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               **{k: k for k in ("projection-fields", "projection-events", "projection-stays", "item-compare")},
               "projection-states-over-time": "items-flow", "projection-arrivals": "items-flow"})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
-PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "quiet-systems": "systems",
+PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "diagram-projections": "graph",
+              "quiet-systems": "systems",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control"})   # attention
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention")
-FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["blocks"]},
+FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["blocks"]}, "diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
@@ -249,7 +250,7 @@ def _run(live, p, panel: Panel, q: dict, snap):
                 for r in (contains or _contains(p, "") or {}).get(plural, [])][:8]
         panel = Panel(panel.panel, panel.title, panel.size, panel.note, {**panel.params, "refs": refs}, panel.where)
     path, asked = PATHS[panel.panel], {k: v for k, v in panel.params.items()
-                                       if k not in ("goals", "columns", "fit", "quiet", "show", "counts")
+                                       if k not in ("goals", "columns", "fit", "quiet", "show", "counts", "views", "filter", "controls")
                                        and not (k == "system" and panel.panel in SCOPED_HERE)}
     for k in [k for k in asked if "{" + k + "}" in path]:   # a path naming one thing (agents/{agent}): it, not a query
         path = path.replace("{" + k + "}", quote(str(asked.pop(k)), safe=""))

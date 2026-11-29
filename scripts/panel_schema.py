@@ -25,7 +25,9 @@ PARAMS = {
     "finished": {"enum": ["hide", "waits", "show"]}, "states": {"enum": ["all", "groups"]},
     "per_projection": {"type": "integer", "minimum": 1, "maximum": 500},
     "projection": TEXT, "projections": NAMES,
-    "view": {"enum": ["dynamics", "blocks", "process"]},
+    "view": {"enum": ["dynamics", "blocks", "process"]}, "filter": FLAG, "controls": FLAG,
+    "views": {"oneOf": [{"enum": ["dynamics", "blocks", "process"]},
+                        {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}]},
     "show": {"oneOf": [{"enum": ["waiting", "off", "housekeeping", "suggestions"]},
                        {"type": "array", "minItems": 1, "items": {"enum": ["waiting", "off", "housekeeping", "suggestions"]}}]},
 }

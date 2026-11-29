@@ -42,7 +42,8 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
 @pytest.mark.parametrize("old, new, code, about", [
     ("{panel: legend, view: blocks, size: s}", "{panel: legend, view: wiring}", "bad-dashboard", ""),
     ("{panel: legend, view: blocks, size: s}", "{panel: legend, view: [blocks]}", "bad-dashboard", ""),
-    ("{panel: legend, view: blocks, size: s}", "{panel: legend, size: s}", "bad-dashboard", ""),
+    ("{panel: legend, view: blocks, size: s}", "{panel: legend, views: [sideways]}", "bad-dashboard", ""),
+    ("{panel: control-loops}", "{panel: control-loops, views: blocks, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, show: [waiting, inbox]}", "bad-dashboard", ""),
     ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, show: 3}", "bad-dashboard", ""),
     ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, goal: short-queue}", "unknown-key", ""),
@@ -87,3 +88,41 @@ def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monk
     assert by["goal-runbook"]["stock"] == "queue" and by["goal-runbook"] == by["goal-parts"]
     assert [p["kind"] for p in by["goal-parts"]["parts"]] == ["sensor", "controller"]
     assert by["goal-control"] == api(live, "loop-control", {**q, "goal": ["short-queue"]})
+
+
+DIAGRAMS = """\
+  diagrams:
+    title: Diagrams
+    panels:
+      - {panel: diagram, address: /diagrams, system: $system, controls: true, size: full}
+      - {panel: legend, title: How to read it, size: m, fit: true}
+      - {panel: feedback-loops, views: [dynamics], system: $system, size: m, fit: true}
+      - {panel: control-loops, views: [blocks], system: $system, size: m, fit: true}
+      - {panel: diagram-projections, views: process, system: $system, size: m, fit: true}
+"""
+
+
+def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, monkeypatch):
+    """The Diagrams page's own dashboard (web/ui/src/lib/pages.ts DIAGRAMS_PANELS), saved in the model: the diagram with
+    its controls, a legend of the address's view, and each view's list drawn for its `views:`; the process map's
+    projections answered by the process graph."""
+    from ergostat.spec import read
+    from ergostat.web import server
+    from ergostat.web.server import api
+    from tests.test_dashboards import write
+    for x in ("a", "b"):
+        (tmp_path / x).mkdir()
+    spec, problems = read(write(tmp_path / "a", MODEL + DIAGRAMS) / "ergostat.yaml")
+    assert not [p for p in problems if p.level == "error"], problems
+    d = spec.dashboards["diagrams"]
+    assert [(p.panel, p.params) for p in d.panels] == [
+        ("diagram", {"address": "/diagrams", "system": "$system", "controls": True}), ("legend", {"fit": True}),
+        ("feedback-loops", {"fit": True, "views": ["dynamics"], "system": "$system"}),
+        ("control-loops", {"fit": True, "views": ["blocks"], "system": "$system"}),
+        ("diagram-projections", {"fit": True, "views": "process", "system": "$system"})]
+    monkeypatch.setattr(server, "_estimates", lambda *a, **k: None)
+    live = server.Live(project(tmp_path / "b", MODEL + DIAGRAMS))
+    got = api(live, "dashboard/diagrams", {"at": [str(time.time() - 5)]})
+    by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
+    assert by["feedback-loops"]["kind"] == "dynamics" and by["control-loops"]["kind"] == "blocks"
+    assert by["diagram-projections"]["kind"] == "process" and "projections" in by["diagram-projections"]
