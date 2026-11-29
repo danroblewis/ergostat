@@ -46,7 +46,8 @@ KINDS = {
     "scope": {"goal", "points"},                          # GET /api/loop-scope
     "items-graph": {"projections", "system"},             # GET /api/items-graph
     "timeline": {"projections", "system"},                # GET /api/items-graph
-    "query": {"form", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET /api/query)
+    "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
+    #                                                       /api/query); form: a chart family (FORMS), options: its own
     "diagram": {"address", "system", "controls", "compact"},   # a Diagram address, drawn by the page (GET /api/graph);
     #                                                       compact: the same diagram reduced (flows or signals
     #                                                       alone, ergostat's own subsystems left out: internal=hide);
@@ -283,7 +284,8 @@ ABOUT = {
     "scope": "A goal's value over the window against its setpoint, as an oscilloscope trace.",
     "items-graph": "The items of some projections and their relations, as a graph.",
     "timeline": "The items of some projections along time, a lane each.",
-    "query": "A chart of PromQL or SQL queries (a line, area, bar, stat or table), asked of the metrics or the items.",
+    "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
+             "histogram, Bode...: web/ui/src/lib/forms.ts).",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) as the Diagrams page draws it; reduced: its "
                "flows and signals alone, with ergostat's own subsystems left out, to read at a cell's size.",
     "ladder": "How many agents are on each rung of the ladder, from AI agent down to rule, and which are retired.",
@@ -372,7 +374,8 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "n": ("number", "how many rows at most"),
     "goal": ("name", "the goal ($goal: the page's)"),
     "projections": ("list", "only these projections (none: every one)"),
-    "form": ("choice", "how its answer is drawn: line, area, stacked, step, bar, stat or table"),
+    "form": ("choice", "the chart family that draws its answer (one its shape allows: lib/forms.ts)"),
+    "options": ("data", "its chart family's own options (style, stacking, bins, whiskers...)"),
     "queries": ("data", "its queries, each in PromQL or SQL"),
     "display": ("data", "its unit and display options"),
     "layout": ("data", "where it sits on the grid"),
@@ -406,7 +409,11 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "view": ("choice", "the diagram it is about (none: the address's)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
 }
-WORDS = {"size": ("s", "m", "l", "full"), "form": ("line", "area", "stacked", "step", "bar", "stat", "table")}
+# the chart families (the Design Bible's renderings: web/ui/src/lib/forms.ts FAMILIES, in its order; the old area,
+# stacked and step are line's options), checked against the page's own list by tests/test_plot_forms.py
+FORMS = ("line", "bar", "stat", "table", "scatter", "phase", "histogram", "box", "heatmap", "candlestick", "bode", "nyquist",
+         "pole-zero", "graph")
+WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS}
 
 
 def take(doc, data: Map, defaults: dict) -> None:
@@ -626,7 +633,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
                 continue
         elif k == "queries":
             ok = _queries(c, spec, v, what, w) and ok
-        elif k in ("display", "layout") and not isinstance(v, dict):
+        elif k in ("display", "layout", "options") and not isinstance(v, dict):
             c.err(f"{what}.{k}: a map", w, "bad-dashboard")
             ok = False
             continue

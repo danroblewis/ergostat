@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Button, ErrorNote, Select } from "../../ui";
 import { useApi } from "../../../hooks/useApi";
-import { type Panel, type Query } from "../../../lib/query";
+import { allowed, FAMILY, needsOf, withDefaults, type FormOption } from "../../../lib/forms";
+import { normalizeForm, type Panel, type Query, type Result } from "../../../lib/query";
 import { LivePreview, QueryEditor } from "../../query";
 
 /* The panel editor's form for a chart of queries (panel-editor.js, in part; PanelEditor.tsx chooses it, its kind's
@@ -17,7 +18,6 @@ import { LivePreview, QueryEditor } from "../../query";
 const SHORTCUTS: [string, string, string][] = [["items", "sql", "Item fields"], ["moves", "sql", "Item moves"],
   ["counts", "sql", "Items per state"], ["events", "sql", "Events"], ["series", "promql", "Metric series"]];
 const sourceOf = (q: Query): string => SHORTCUTS.find(([k]) => k === q.source)?.[1] ?? (q.source === "ergostat" ? "promql" : q.source);
-const FORMS: [string, string][] = [["line", "Line"], ["area", "Area"], ["stacked", "Stacked area"], ["step", "Step"], ["bar", "Bar"], ["stat", "Stat"], ["table", "Table"]];
 const AGGS = ["count", "sum", "avg", "min", "max", "last", "p50", "p90", "p95", "p99"];
 const TRANSFORMS: [string, string][] = [["none", "None"], ["rate", "Rate"], ["delta", "Change per step"], ["cumulative", "Running total"], ["moving_avg", "Moving average"]];
 const MEASURES: [string, string][] = [["entries", "Entries"], ["exits", "Exits"], ["time_in_state", "Time in state"]];
@@ -43,7 +43,8 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
 export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
   panel: Panel; adding?: boolean; kindPicker?: ReactNode; after?: ReactNode; onSave: (p: Panel) => void; onCancel: () => void;
 }) {
-  const [p, setP] = useState<Panel>(() => JSON.parse(JSON.stringify(panel)));
+  const [p, setP] = useState<Panel>(() => { const x = JSON.parse(JSON.stringify(panel)); const n = normalizeForm(x); return { ...x, form: n.form, options: n.options }; });
+  const [results, setResults] = useState<Result[] | undefined>(undefined);
   const fields = useApi<any>("query/fields", {}, { window: false });
   const listed: DataSource[] | undefined = fields.data?.datasources;
 
@@ -68,10 +69,13 @@ export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))", gap: "var(--sp-2) var(--sp-3)" }}>
           <label>Title<br /><input value={p.title} onChange={(e) => set({ title: e.target.value })} style={{ width: "100%" }} autoFocus /></label>
           <label>Note<br /><input value={p.note || ""} onChange={(e) => set({ note: e.target.value })} style={{ width: "100%" }} /></label>
-          <label>Chart<br /><Select value={p.form} onChange={(e) => set({ form: e.target.value })} options={FORMS.map(([value, label]) => ({ value, label }))} /></label>
+          <label>Chart<br /><Select value={p.form} aria-label="Chart" onChange={(e) => set({ form: e.target.value })} options={allowed(results || []).map(({ family, ok, why }) => ({
+            value: family.name, label: ok ? family.label : `${family.label}: needs ${needsOf(family)}`, title: why || undefined }))} /></label>
           <label>Size<br /><Select value={p.size || "m"} onChange={(e) => set({ size: e.target.value as Panel["size"] })} options={SIZES.map(([value, label]) => ({ value, label }))} /></label>
           <label>Unit<br /><input value={p.display?.unit ?? ""} onChange={(e) => set({ display: { ...(p.display || {}), unit: e.target.value } })} placeholder="from the answer" /></label>
         </div>
+        <FormNote form={p.form} results={results} />
+        <FormOptions form={p.form} options={p.options || {}} onChange={(options) => set({ options })} />
         <ErrorNote error={fields.error} />
         {unavailable.map((d) => (
           <p key={d.name} className="note" role="status">
@@ -84,13 +88,44 @@ export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
             onChange={(x) => setQuery(i, x)} onRemove={() => set({ queries: p.queries.filter((_, n) => n !== i) })} />
         ))}
         <div><Button onClick={addQuery} disabled={p.queries.length >= 12}>Add query</Button></div>
-        <LivePreview panel={p} />
+        <LivePreview panel={p} onResults={setResults} />
         {after}
         <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
           <Button onClick={onCancel}>Cancel</Button>
           <Button className="primary" onClick={() => onSave(saved(p))} disabled={!p.queries.length}>Save panel</Button>
         </div>
     </EditorFrame>
+  );
+}
+
+/** What the chosen rendering needs, when the answer is not of a shape it draws (the Design Bible's matrix, lib/forms.ts):
+ *  every family is offered, each the shape it needs said beside it, and here how to ask for it. */
+function FormNote({ form, results }: { form: string; results: Result[] | undefined }) {
+  const got = allowed(results || []).find((x) => x.family.name === form);
+  if (!got || got.ok) return null;
+  return <p className="note pe-form-needs" role="status" data-testid="pe-form-needs">{got.why}</p>;
+}
+
+/** The chosen family's own options (lib/forms.ts), each a select of its choices or a number; a field's name as text. */
+function FormOptions({ form, options, onChange }: { form: string; options: Record<string, any>; onChange: (o: Record<string, any>) => void }) {
+  const family = FAMILY[form];
+  if (!family?.options.length) return null;
+  const o = withDefaults(family, options);
+  const shown = family.options.filter((x) => !x.when || x.when(o));
+  const put = (x: FormOption, v: unknown) => onChange({ ...options, [x.key]: v });
+  return (
+    <fieldset className="pe-form-options" data-form={form} style={{ border: "var(--hair) solid var(--line)", borderRadius: "var(--radius)", padding: "var(--sp-2)", display: "flex", flexWrap: "wrap", gap: "var(--sp-2)" }}>
+      <legend>{family.label} options</legend>
+      {shown.map((x) => (
+        <label key={x.key}>{x.label}<br />
+          {x.type === "choice" ? <Select aria-label={x.label} value={String(o[x.key])} onChange={(e) => put(x, e.target.value)} options={x.choices || []} />
+            : <input aria-label={x.label} value={o[x.key] ?? ""} size={8} onChange={(e) => {
+              const v = e.target.value;
+              put(x, x.type === "number" && v !== "" && v !== "auto" && Number.isFinite(+v) ? +v : v);
+            }} />}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

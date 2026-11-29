@@ -1,10 +1,26 @@
-import { type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { fmt } from "../../lib/format";
+import { FAMILY, mismatch, withDefaults } from "../../lib/forms";
 import { named, normalizeForm, recent, type Panel, type Result } from "../../lib/query";
+import { BUILDS, FormView, merged, parseUnit } from "./forms";
+
+const GraphForm = lazy(() => import("./forms/GraphForm"));   // only when a panel draws a graph: it brings ELK
 import { Plot, valueText, type PlotSeries } from "./Plot";
 
-/* One panel, on any page: its head (title, note, and the tools a page puts there) and its body as its form draws the answer. Ported
-   forms: line (and area, stacked, step), bar over time, stat, table. The other plot families say they are not ported. */
+/* One panel, on any page: its head (title, note, and the tools a page puts there) and its body as its form draws the
+   answer. Every chart family of lib/forms.ts is drawn: line, bar, stat and table on uPlot and the page's own table
+   where they can be; the rest (scatter, phase portrait, histogram, box, heatmap, candlestick, Bode, Nyquist,
+   pole-zero, graph, and the line and bar options uPlot does not draw) by the families ported from the 2026-11-22 page
+   (charts/forms/). A family that does not take the answer's shape says what it needs and how to ask for it. */
+
+/** Whether uPlot draws this line or bar as asked (the families' canvas draws the rest). */
+function plainTime(form: string, o: Record<string, any>, results: Result[]): boolean {
+  if (results.some((r) => (r.shape && r.shape !== "series") || (r.x?.type && r.x.type !== "time"))) return false;
+  if (form === "line") return (o.style == null || o.style === "linear" || o.style === "step-after") && o.fill !== "gradient" && o.stack !== "percent"
+    && (o.nulls == null || o.nulls === "gap") && (o.points == null || o.points === "auto") && o.width == null;
+  return (o.orientation == null || o.orientation === "vertical") && (o.sort == null || o.sort === "none") && o.values !== "on"
+    && o.stack !== "percent" && o.grouping !== "overlaid";
+}
 
 const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)", "var(--c6, #2a9db0)", "var(--c7, #8a8a2a)", "var(--c8, #b04a8a)"];
 const last = (v: (number | null)[]) => { for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
@@ -41,9 +57,25 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
   const errors = (got || []).filter((r) => r.error);
   const fine = (got || []).filter((r) => !r.error);
 
+  const family = FAMILY[form];
+  const why = got && fine.length ? mismatch(family, fine) : null;
+  const drawn = useMemo(() => (fine.length && BUILDS[form] ? merged(fine, panel.queries || [], form) : null), [results, form]); // eslint-disable-line react-hooks/exhaustive-deps
+  const said = !why && fine.length && family?.check ? family.check(form === "graph" || !drawn ? fine[0] : (drawn as any)) : "";
+
   let body: ReactNode;
   if (!got) body = <p className="muted">{loading ? "Loading…" : "No answer yet."}</p>;
   else if (!fine.length && errors.length) body = null;
+  else if (why || said) body = <p className="note panel-mismatch" data-testid="panel-mismatch">{why || said}</p>;
+  else if (form === "graph") body = fine[0]?.nodes?.id?.length ? <Suspense fallback={<p className="muted">Loading…</p>}><GraphForm result={fine[0]} label={`Graph: ${panel.title || "Untitled"}`} /></Suspense>
+    : <p className="muted">Nothing recorded for this query.</p>;
+  else if (drawn && !((form === "line" || form === "bar") && plainTime(form, options, fine))) {
+    const any = drawn.series.some((x: any) => (x.close || x.values || []).some((v: any) => v != null)) || !!drawn.frequency?.hz?.length
+      || !!(drawn.poles?.length || drawn.zeros?.length) || !!drawn.over_time;
+    body = !any ? <p className="muted">Nothing recorded in this window.</p> : (
+      <FormView form={form} label={`${family?.label || form}: ${panel.title || "Untitled"}`} build={BUILDS[form]} result={drawn}
+        opts={{ options: withDefaults(family, options), unit: parseUnit(unit), config: { display: panel.display, queries: panel.queries } }} />
+    );
+  }
   else if (form === "line" || (form === "bar" && !fine.some((r) => r.shape && r.shape !== "series"))) {
     const { times, series } = onTime(fine);
     const legendValues: string[] = d.legend_values || ["last"];

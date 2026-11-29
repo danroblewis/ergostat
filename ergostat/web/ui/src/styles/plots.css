@@ -30,6 +30,18 @@
 .panel-cell-bar { position: relative; z-index: 0; }
 .panel-cell-bar::before { content: ""; position: absolute; inset: var(--sp-0) 0; z-index: -1; width: var(--cell, 0%); background: var(--accent-wash); border-radius: var(--sp-0); }
 
+/* a chart family's figure (components/charts/forms/FormView.tsx): what the cursor is on read above the plot, the
+   legend beside it, under it on a narrow screen */
+.plot-form { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; margin: 0; }
+.plot-readout { margin: 0; min-height: calc(var(--text-sm) * var(--leading)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plot-form-body { display: flex; flex: 1 1 0; gap: var(--sp-2); min-width: 0; min-height: 0; }
+.plot-form-body > .panel-plot { flex: 1 1 0; min-height: 10rem; }
+.plot-form-body > .plot-legend { flex: 0 1 auto; max-width: 14rem; overflow: auto; }
+@media (max-width: 640px) {
+  .plot-form-body { flex-direction: column; }
+  .plot-form-body > .plot-legend { max-width: none; }
+}
+
 /* a JSON value's paths, each value a button (components/JsonValues.tsx) */
 .jv { list-style: none; margin: 0; padding-left: var(--sp-3); font-family: var(--mono); font-size: var(--text-sm); }
 .jv.jv-top { padding-left: 0; }

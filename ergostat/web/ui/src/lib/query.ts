@@ -1,3 +1,5 @@
+import { FAMILY } from "./forms";
+
 /* What a dashboard asks the server (/api/query): every panel's queries in one request, an identical query asked once,
    each answer mapped back to its panel (panels.js queryPanels). Pure: no React, no DOM. */
 
@@ -67,17 +69,32 @@ export function normalizeForm(p: Panel): { form: string; options: Record<string,
 }
 
 const plain = ({ id: _i, label: _l, hidden: _h, ...rest }: Query) => rest;
+const isRef = (r: unknown): r is string | number => (typeof r === "string" || typeof r === "number") && r !== "";
 
-/** Every panel's shown queries, each identical query once: what to send, and which sent id each panel's query reads. */
+/** A query as it is sent (spec/dashboards.py `sent`): its own words left out, and another query it names by id as its
+ *  X (`x.query`), its input or its output written in its place (one level; one that leads nowhere is sent as named,
+ *  for the server to refuse), so the batch's own ids never reach the server. A hidden query used so is still sent. */
+export function resolved(q: Query, all: Query[]): Query {
+  const by = new Map(all.map((x, n) => [String(x.id ?? n), x]));
+  const rest: Query = plain(q) as Query;
+  const inner = (r: unknown) => (isRef(r) && by.has(String(r)) && by.get(String(r)) !== q ? plain(by.get(String(r))!) : r);
+  if (rest.x && typeof rest.x === "object" && isRef(rest.x.query)) rest.x = { ...rest.x, query: inner(rest.x.query) };
+  for (const side of ["input", "output"]) if (isRef(rest[side])) rest[side] = inner(rest[side]);
+  return rest;
+}
+
+/** Every panel's shown queries, each identical query once: what to send, and which sent id each panel's query reads.
+ *  Each is first changed as its panel's family asks (lib/forms.ts `ask`: a candlestick asks for ohlc). */
 export function plan(panels: Panel[]): { queries: Query[]; wanted: { panel: string; id: string; as: string }[] } {
   const asked = new Map<string, Query>();
   const wanted: { panel: string; id: string; as: string }[] = [];
   for (const p of panels) {
-    const { form } = normalizeForm(p);
+    const { form, options } = normalizeForm(p);
+    const ask = FAMILY[form]?.ask;
     (p.queries || []).forEach((q, n) => {
       if (q.hidden) return;
-      let rest: Query = plain(q) as Query;
-      if (form === "candlestick" && (q.source === "items" || q.source === "series")) rest = { ...rest, agg: "ohlc", transform: "none" };
+      let rest: Query = resolved(q, p.queries || []);
+      if (ask) rest = ask(rest, options);
       const shape = JSON.stringify(rest);
       if (!asked.has(shape)) asked.set(shape, { ...rest, id: `q${asked.size}` });
       wanted.push({ panel: p.id, id: q.id ?? String(n), as: asked.get(shape)!.id! });

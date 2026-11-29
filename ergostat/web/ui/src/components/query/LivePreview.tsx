@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { PanelView } from "../charts";
 import { useApi } from "../../hooks/useApi";
 import { useTime } from "../../state/time";
-import { encodeQuery, type Answer, type Panel, type Query } from "../../lib/query";
+import { FAMILY } from "../../lib/forms";
+import { encodeQuery, normalizeForm, type Answer, type Panel, type Query, type Result } from "../../lib/query";
 
 /* A panel as it would draw, always: asked again on its own a moment (WAIT) after the last change, so typing asks
    nothing until it pauses; the answer asked before is dropped, and its request cancelled, when a newer one is asked
@@ -23,22 +24,26 @@ function useSettled<T>(value: T, ms: number): T {
 
 const written = (q: Query) => q.source === "sql" || q.source === "promql" || q.source === "ergostat";
 
-export function LivePreview({ panel }: { panel: Panel }) {
+/** `onResults`: told each answer, so the editor offers the renderings its shapes allow (lib/forms.ts). */
+export function LivePreview({ panel, onResults }: { panel: Panel; onResults?: (r: Result[] | undefined) => void }) {
   const settled = useSettled(panel, WAIT);
   const shown: Panel = { ...settled, id: `${settled.id}-preview`, size: "full" };
   return (
     <section className="qe-preview" aria-label="The panel as it will draw">
-      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} />
+      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} onResults={onResults} />
     </section>
   );
 }
 
-function QueryPreview({ panel, pending }: { panel: Panel; pending: boolean }) {
+function QueryPreview({ panel, pending, onResults }: { panel: Panel; pending: boolean; onResults?: (r: Result[] | undefined) => void }) {
   const { seconds, at } = useTime();
+  const { form, options } = normalizeForm(panel);
+  const ask = FAMILY[form]?.ask;
   const asked = panel.queries.filter((q) => !written(q) || (q.text || "").trim());
   const q = asked.length ? encodeQuery({ since: seconds, until: at, points: 120,
-    queries: asked.map((x, n) => ({ ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) })) }) : null;
+    queries: asked.map((x, n) => { const one = { ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) }; return ask ? ask(one, options) : one; }) }) : null;
   const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
+  useEffect(() => { onResults?.(got.data?.results); }, [got.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const compiled = (got.data?.results || []).flatMap((r) => (r.compiled || []).map((c: { source: string; text: string }) => ({ id: r.id, ...c })));
   if (!q) return <p className="muted qe-preview-empty">{panel.queries.length ? "Write a query to see it drawn here." : "Add a query to see it drawn here."}</p>;
   const busy = pending || got.loading;

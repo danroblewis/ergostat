@@ -3,7 +3,7 @@
 > **Status (2026-11-29):** the Bible is adopted ([../DESIGN-BIBLE.md](../DESIGN-BIBLE.md), the owner's decisions at
 > its end). Each phase leaves main working.
 
-## Phase 1: the renderings restored, and the shape matrix
+## Phase 1: the renderings restored, and the shape matrix (done, 2026-11-29)
 
 - The families the React port dropped, ported from git (`8ce5e040d^:ergostat/web/static/plots-*.js`) onto the
   server's surviving shapes: scatter and phase portrait (xy), Bode, Nyquist and pole-zero (freq), histogram and box
@@ -14,6 +14,9 @@
 - PanelView un-stubbed: every family drawn.
 - **Guards:** tests/test_plot_forms.py restored in the new form (each family in Chromium against known data: a
   first-order system's exact response, quartiles by hand, the matrix), the browser smoke suite.
+- **Left for later:** the stat and table families' own options (value, sparkline, delta, colour; columns, sort, bars
+  in cells: declared on the old page, not yet drawn here); the old page's reshaping steps (pivot, join, group); the
+  editor's choice of a family's `field` options from the answer's fields; a panel's legend placement.
 
 ## Phase 2: the query layer (no page change)
 

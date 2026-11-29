@@ -26,7 +26,9 @@ header's project list and `ergostat snapshot`.
                              itemHref, projectionHref, agentHref, goalHref, dashboardHref, scopeHref, eventsHref,
                              diagramHref), scoped.ts (what a panel's `system` shows: has, ancillary), routes.ts (id
                              globs), goals.ts (a goal in words), query.ts (what a panel asks /api/query), pages.ts (each of
-                             the page's own pages as its panels: PAGES, pageDashboard, DEFAULTS)
+                             the page's own pages as its panels: PAGES, pageDashboard, DEFAULTS), forms.ts (the chart
+                             families and the answer shapes each takes: the Design Bible's matrix, docs/DESIGN-BIBLE.md
+                             2.15; the editor offers only what an answer's shape allows)
       state/                 app-wide context: time.tsx (window and moment, in the address), status.tsx (/api/status
                              every 5 s: useStatus()), dashboards.tsx (/api/routes and /api/route-table every 15 s,
                              asked again at once after a Save: the nav bar's dashboards and projections, a projection's
@@ -41,7 +43,10 @@ header's project list and `ergostat snapshot`.
         items.tsx            ProjectionBar, ItemsTable, FieldValue
         goals.tsx            GoalCells: one goal's row in the columns asked for
         charts/              Chart (uPlot), Plot, PanelView (a query's panel from its answer), QueryPanel and
-                             usePanelResults (a panel that asks for its own answer), Spark, FlowChart
+                             usePanelResults (a panel that asks for its own answer), Spark, FlowChart; forms/: the
+                             chart families ported from the 2026-11-22 page (scatter, phase portrait, histogram, box,
+                             heatmap, candlestick, Bode, Nyquist, pole-zero, graph, and line and bar beyond uPlot), each
+                             a build over the server's answer shape drawn by FormView (tests/test_plot_forms.py)
         controls.tsx         Segmented, SearchBox, Pager, FinishedToggle, FinishedNote, Meta, SystemGroup
         panels/              a panel of every kind, by its name in the model's dashboards: (SPEC §4f), one file a
                              group in kinds/ (core, agents, items, record, attention), checked by spec/dashboards.py
@@ -108,7 +113,7 @@ Every page has a route and draws from the real API; none is at parity with the o
 - **Diagram:** the old layout presets (anchors, satellites, rows, upright pipes), libavoid routing, pins and dragging,
   loop markers, flows-only, correspondence colouring, dominance charts; Blocks' frames, fractions and MathML; inbox
   answer buttons, keys, the split pane, PNG/Markdown export, equations, `have=` (every poll fetches the whole graph).
-- **Dashboards:** plot kinds beyond line/area/stacked/step/bar/stat/table; the 12-column grid with drag and resize;
+- **Dashboards:** the stat and table families' own options; the 12-column grid with drag and resize;
   rows, repeats, variables; display options. (The Dashboard editor page is gone: every dashboard is edited where it is
   drawn.)
 - **Goals / Agents:** the goal panel's charts (scope, forecast, step response, Bode, fit) and MathML; the agent page's

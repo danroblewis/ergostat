@@ -26,7 +26,7 @@ PARAMS = {
     "per_projection": {"type": "integer", "minimum": 1, "maximum": 500},
     "projection": TEXT, "projections": NAMES,
     "view": {"enum": ["dynamics", "blocks", "process"]}, "filter": FLAG, "controls": FLAG, "compact": FLAG,
-    "parts": {"enum": ["stocks", "flows"]}, "span": TEXT,
+    "parts": {"enum": ["stocks", "flows"]}, "span": TEXT, "options": {"type": "object"},   # options: a chart family's own
     "resources": {"oneOf": [{"enum": list(d.RESOURCES)}, {"type": "array", "minItems": 1, "items": {"enum": list(d.RESOURCES)}}]},
     "views": {"oneOf": [{"enum": ["dynamics", "blocks", "process"]},
                         {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}]},
