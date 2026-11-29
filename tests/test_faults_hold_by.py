@@ -6,6 +6,7 @@ spend no attempts; a restart keeps the holds (they are events). An item with no 
 from __future__ import annotations
 
 import json
+import re
 import textwrap
 import time
 from types import SimpleNamespace
@@ -127,7 +128,7 @@ def test_all_failures_on_one_value_hold_that_group_and_others_keep_running(tmp_p
         d = h[0]["data"]
         assert (d["block"], d["field"], d["value"]) == ("worker", "vpn", "prod")
         assert d["failed"] >= groups.FAILS and d["items"] >= groups.ITEMS and d["began"] >= d["since"]
-        assert f"vpn=prod, {d['failed']} of {d['failed']} failed since " in d["why"] and "items held" in d["why"]
+        assert f"vpn=prod, {d['failed']} of {d['failed']} failed since " in d["why"] and re.search(r"\d+ items? held", d["why"])   # (as many as wait then: one, under load)
         for i in range(3):                                         # opened after the hold: corp flows
             opened(p, f"ticket/corp-{i}", "corp")
         assert wait_for(lambda: all(item(p, f"ticket/corp-{i}").state == "done" for i in range(3))), "corp kept running"
