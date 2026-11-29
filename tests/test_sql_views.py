@@ -42,7 +42,7 @@ def test_a_query_reads_real_views_and_copies_nothing(p, spy):
     assert "item_spans" in text
     assert {t for t, _ in temp} == {"view"}, temp
     assert {n for _, n in temp} == {"transitions", "item_fields", "item_spans", "item_list", "item_numbers", "item_labels",
-                                    "events", "ticket", "session"}
+                                    "events", "ticket", "session", "item_links", "projection_steps", "projection_events"}
 
 
 def test_a_name_only_the_index_has_is_refused_before_the_text_reaches_the_index(p, spy):
@@ -96,7 +96,7 @@ def test_the_index_connection_refuses_a_read_outside_the_view_tables(p, spy, mon
     c.close()
     monkeypatch.setattr(_itemviews, "check", lambda *a: None)       # (the check passed by force)
     for text in ["select count(*) as n from sqlite_master", "select count(*) as n from temp.sqlite_master",
-                 "select count(*) as n from extra", "select count(*) as n from meta", "select count(*) as n from links",
+                 "select count(*) as n from extra", "select count(*) as n from meta", "select count(*) as n from reached",
                  "select count(*) as n from numbers", 'select count(*) as n from "left"', "select load_extension('x')"]:
         r = ask(p, text)
         assert r.get("error_kind") == "refused" and "only a SELECT of the views" in r["error"], (text, r)

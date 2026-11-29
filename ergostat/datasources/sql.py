@@ -2,15 +2,19 @@
 project's own items (_itemviews.py): all item data, projected into SQLite. It is one of ergostat's two sources (with
 ``promql``), always there, never declared: its connection is the project's record. The built-in item shortcuts (item
 fields, item moves, items per state, events) are SQL written by query/sources.py and asked here (``rows``).
-A query is one SELECT. ``:since``, ``:until`` and ``:step`` are the panel's window (Unix seconds). It may take 10 s or
+A query is one SELECT. ``:since``, ``:until`` and ``:step`` are the panel's window (Unix seconds); the page's words
+(``:system``, ``:projection``, ``:item``, ...: query/parse.py PARAMS) are bound parameters too, null when not given,
+never text written into the query. It may take 10 s or
 less (the request's remaining time), answer 5,000 rows and 8 MB, and make values of 16 MB; past any it is stopped and
 refused with ``limit``. Anything but a SELECT through the views (a write, ATTACH, PRAGMA, the index's own tables) is
 refused with ``refused``: by a check of the text on an empty stand-in of the index, before it runs on the index's
 views (_itemviews.check, then _itemviews.opened).
 
-The answer is typed by its columns: a first column named ``time`` makes series, one a column after it; otherwise the
-leading columns that are not all numbers are a table's dims, and the rest its measures, which must be numbers. An answer
-of numbers only is named by row (dim ``row``: "1", "2", ...); a number meant as a name is cast to text."""
+The answer is typed by its columns: a first column named ``time`` makes series, one a column after it (or, as
+``time, label, value``, one a label); otherwise a table of typed columns, in its order. When its leading columns are
+names and the rest numbers, each row's names once, they are also its dims and measures (what a chart of one dimension
+reads). An answer of numbers only is named by row (dim ``row``: "1", "2", ...); a number meant as a name is cast to
+text."""
 
 from __future__ import annotations
 
@@ -66,23 +70,39 @@ def _number(v) -> bool:
     return v is None or (isinstance(v, int | float) and not isinstance(v, bool))
 
 
+def _long(rows: list[tuple]) -> dict:
+    """``time, label, value`` rows as series, one a label (the Design Bible S1's long form), in the order each label
+    first comes; a time a label has no row at is a gap."""
+    times = sorted({r[0] for r in rows if r[0] is not None})
+    at = {t: i for i, t in enumerate(times)}
+    by: dict[str, list] = {}
+    for t, label, v in rows:
+        if t is not None:
+            by.setdefault("" if label is None else str(label), [None] * len(times))[at[t]] = v
+    return {"shape": "series", "time": times, "series": [{"key": k, "values": v} for k, v in by.items()]}
+
+
 def _frame(cols: list[str], rows: list[tuple]) -> dict:
+    """The answer typed by its columns (the module's words): series from a first column ``time`` (wide: numbers after
+    it; long: ``time, label, value``), else a table: every column typed (``columns``) in its order; and, when its
+    leading columns are names and the rest numbers, each name of a row once, its ``dims`` and ``measures`` (the
+    profile a bar or a line of a dimension reads)."""
     numeric = [all(_number(r[i]) for r in rows) for i in range(len(cols))]
     if cols[0] == "time" and len(cols) > 1 and all(numeric):
         return {"shape": "series", "time": [r[0] for r in rows],
                 "series": [{"key": c, "values": [r[i] for r in rows]} for i, c in enumerate(cols) if i]}
+    if cols[0] == "time" and len(cols) == 3 and numeric[0] and not numeric[1] and numeric[2]:
+        return _long(rows)
     n = next((i for i, x in enumerate(numeric) if x), len(cols))
-    if n >= len(cols):
-        raise SourceError("refused", "a SQL answer needs a column of numbers (a measure) after its names; "
-                                     "count(*) or a median, say")
-    if bad := [c for c, x in zip(cols[n:], numeric[n:], strict=True) if not x]:
-        raise SourceError("refused", f"column {bad[0]} holds text after a column of numbers: put names first")
-    if not n:                                   # numbers only: each row is named by its place
-        cols, rows = ["row", *cols], [(str(i + 1), *r) for i, r in enumerate(rows)]
+    if not n and cols:                          # numbers only: each row is named by its place
+        cols, rows, numeric = ["row", *cols], [(str(i + 1), *r) for i, r in enumerate(rows)], [False, *numeric]
         n = 1
-    return {"shape": "table", "dims": [{"name": c, "type": "string"} for c in cols[:n]],
-            "measures": [{"name": c} for c in cols[n:]],
-            "rows": [["" if v is None and i < n else v for i, v in enumerate(r)] for r in rows]}
+    columns = [{"name": c, "type": "number" if x else "text"} for c, x in zip(cols, numeric, strict=True)]
+    profiled = n < len(cols) and all(numeric[n:]) and len({tuple(r[:n]) for r in rows}) == len(rows)
+    return {"shape": "table", "columns": columns,
+            "dims": [{"name": c, "type": "string"} for c in cols[:n]] if profiled else [],
+            "measures": [{"name": c} for c in cols[n:]] if profiled else [],
+            "rows": [["" if v is None and profiled and i < n else v for i, v in enumerate(r)] for r in rows]}
 
 
 def _forecast(p, text: str) -> dict | None:
@@ -128,9 +148,16 @@ def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = Fa
         raise _refusal(e, why, seconds) from None
 
 
+def _bound(w) -> dict:
+    """What a query's ``:name``s are bound to: the window (``:since``, ``:until``, ``:step``) and every one of the
+    page's words (query/parse.py PARAMS: null when not asked with it), never written into its text."""
+    from ..query.parse import PARAMS
+    return {**dict.fromkeys(PARAMS), **(w.params or {}), "since": w.since, "until": w.until, "step": w.step}
+
+
 def query(src, text: str, w) -> dict:
     p, spec = _project()
-    cols, got = rows(p, spec, text, {"since": w.since, "until": w.until, "step": w.step}, w.seconds)
+    cols, got = rows(p, spec, text, _bound(w), w.seconds)
     return _frame(cols, got)
 
 

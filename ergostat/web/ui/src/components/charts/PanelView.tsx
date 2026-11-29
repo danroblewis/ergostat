@@ -146,9 +146,9 @@ function fineWhole(values: (number | null)[]): number | null {
   return v.length ? v[Math.floor(v.length / 2)] : null;
 }
 
-/** A result's columns: its own, or a table answer's names then measures (SQL's shape: "table"). */
+/** A result's columns: a table's typed columns, in order (SQL's shape: "table"), else its names then measures. */
 const columnsOf = (r: Result): string[] | undefined =>
-  r.columns ?? (Array.isArray(r.dims) || Array.isArray(r.measures)
+  r.columns ? r.columns.map((c) => c.name) : (Array.isArray(r.dims) || Array.isArray(r.measures)
     ? [...(r.dims || []), ...(r.measures || [])].map((c: { name: string }) => c.name) : undefined);
 
 /** A table: a result's own columns and rows when it has them (SQL), else each series' last, least and most. */

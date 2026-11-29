@@ -86,13 +86,40 @@ class SourceQuery:
     source: str
     text: str
     vars: tuple = ()        # a dashboard's variables it may use: (name, (value, ...)), ...
+    params: tuple = ()      # the page's words it is asked with (PARAMS): (name, value), ...; SQL binds them
 
     @property
     def given(self) -> dict:
         return {k: list(v) for k, v in self.vars}
 
+    @property
+    def bound(self) -> dict:
+        """Every one of PARAMS by name, None when not asked with it (so ``:field is null`` reads a missing one)."""
+        return {**dict.fromkeys(PARAMS), **dict(self.params)}
+
 
 MOST_VARS, MOST_VAR_VALUES, MOST_VAR_VALUE = 8, 200, 200
+# the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never
+# text written in; PromQL as ``$name``, written in by its rules (datasources/_interpolate.py). A fixed list: no other.
+PARAMS = ("system", "projection", "item", "agent", "goal", "field", "state", "n", "offset", "q", "sort")
+
+
+def source_params(v, who: str) -> tuple:
+    """``params`` as asked: names of PARAMS, each a short text, a finite number or null."""
+    if v is None:
+        return ()
+    if not isinstance(v, dict):
+        raise BadQuery(f"{who}: params must be an object of the page's words ({', '.join(PARAMS)})")
+    out = []
+    for k, x in sorted(v.items()):
+        if k not in PARAMS:
+            raise BadQuery(f"{who}: params: {k!r} is not one of the words a query is asked with ({', '.join(PARAMS)})")
+        ok = x is None or (isinstance(x, str) and len(x) <= MOST_VAR_VALUE) or (
+            isinstance(x, int | float) and not isinstance(x, bool) and abs(x) < 1e15 and x == x)
+        if not ok:
+            raise BadQuery(f"{who}: params.{k}: a text of at most {MOST_VAR_VALUE} characters, or a number")
+        out.append((k, x))
+    return tuple(out)
 
 
 def source_vars(v, who: str) -> tuple:
@@ -111,14 +138,14 @@ def source_vars(v, who: str) -> tuple:
 def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if depth:
         raise BadQuery(f"{who}: a data source's query cannot be an X, an input or an output")
-    if extra := sorted(set(d) - {"id", "source", "text", "vars"}):
-        raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text and vars)")
+    if extra := sorted(set(d) - {"id", "source", "text", "vars", "params"}):
+        raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text, vars and params)")
     source, text = d.get("source"), d.get("text")
     if not isinstance(source, str) or not source or len(source) > 200:
         raise BadQuery(f"{who}: source is missing (promql or sql)")
     if not isinstance(text, str):
         raise BadQuery(f"{who}: text must be the query, in the source's own language")
-    return SourceQuery(id_, source, text, source_vars(d.get("vars"), who))
+    return SourceQuery(id_, source, text, source_vars(d.get("vars"), who), source_params(d.get("params"), who))
 
 
 @dataclass(frozen=True)

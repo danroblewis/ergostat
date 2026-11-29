@@ -40,7 +40,8 @@ export interface Result {
   shape?: string;
   error?: string;
   error_kind?: string;
-  columns?: string[];
+  /** a table's columns, in order, each typed (the Design Bible S2) */
+  columns?: { name: string; type: "text" | "number" }[];
   rows?: unknown[][];
   meta?: any;
   [k: string]: any;

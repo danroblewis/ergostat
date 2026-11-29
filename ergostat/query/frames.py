@@ -23,7 +23,7 @@ from .verdicts import reason, verdict
 SHAPES = ("series", "table", "points", "distribution", "response", "graph")
 TWO_SIGNALS = ["input", "output"]
 CANDLE = ["open", "high", "low", "close"]
-FRAME_KEYS = ("shape", "roles", "order", "form", "has", "dims", "measures", "rows", "kind")
+FRAME_KEYS = ("shape", "roles", "order", "form", "has", "columns", "dims", "measures", "rows", "kind")
 
 
 def _rows(series: list[dict]) -> list[list]:

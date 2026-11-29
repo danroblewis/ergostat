@@ -289,15 +289,16 @@ def _from_source(p, q: SourceQuery, since: float, until: float, points: int, wor
     spec, store = getattr(p.model, "spec", None), getattr(p, "measurements", None)
     try:
         got = datasources.query(spec, q.source, q.text, grid(since, until, points), work.deadline - time.monotonic(),
-                                q.given, store=store, project=p, public=public)
+                                q.given, store=store, project=p, public=public, params=dict(q.params))
     except datasources.SourceError as e:
         return _refused(q, e)
     except Exception as e:                            # (its type only: the words may hold the source's address)
         log.warning("ergostat: query %s (source %s) failed: %s", q.id, q.source, type(e).__name__)
         return {"id": q.id, "error": f"{q.source}: could not be read ({type(e).__name__})", "read_log": False}
     promql = datasources.language(q.source) == "PromQL"
+    words = {**datasources.promql_words(spec, dict(q.params), until - since), **q.given} if promql and q.params else q.given
     return {"id": q.id, **got, "scrape_s": None,
-            "range_windows_s": sampling.windows(interpolate("PromQL", q.text, q.given)) if promql else None}
+            "range_windows_s": sampling.windows(interpolate("PromQL", q.text, words)) if promql else None}
     #                                                   (read from the text as sent: a window may be a variable)
 
 

@@ -214,8 +214,12 @@ def test_the_views_survive_an_index_layout_change(p, monkeypatch):
     assert set(before) == {"transitions", "item_fields", "item_spans", "item_list", "item_numbers", "item_labels",
                            "events", "ticket", "session",                       # (session: the built-in kind's own)
                            "item_stages", "stage_estimates", "item_progress",   # (the stages': tests/test_stages.py)
-                           "item_state_groups"}
-    assert {v: cols for v, (cols, _) in before.items() if v != "session"} == {
+                           "item_state_groups", "item_links", "projection_steps", "projection_events",
+                           *_itemviews.MODEL}                                   # (the model's: test_model_views)
+    assert {v: cols for v, (cols, _) in before.items() if v != "session" and v not in _itemviews.MODEL} == {
+        "item_links": ["id", "projection", "relation", "target"],
+        "projection_steps": ["projection", "from_state", "to_state", "n"],
+        "projection_events": ["projection", "kind", "at", "n"],
         "transitions": ["id", "projection", "at", "from_state", "to_state", "event", "type"],
         "item_list": ["id", "projection", "state", "first", "last", "entered", "events"],
         "item_numbers": ["id", "projection", "field", "at", "value", "delta"],
@@ -296,13 +300,16 @@ def test_exact_medians_and_percentiles_match_the_hand_worked_record(p):
 def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_and_columns(p):
     r = ask(p, "select :until - :step as time, 1 as one")
     assert r["shape"] == "series" and r["series"][0]["name"] == "one" and 1.0 in r["series"][0]["values"], r
-    r = ask(p, "select id, state from ticket")
-    assert r.get("error_kind") == "refused" and "column of numbers" in r["error"], r
+    r = ask(p, "select id, state from ticket order by id limit 2")       # (names alone: a table only a table draws)
+    assert r["columns"] == [{"name": "id", "type": "text"}, {"name": "state", "type": "text"}], r
+    assert r["rows"] == [["ticket/1", "done"], ["ticket/2", "done"]] and r["dims"] == r["measures"] == [], r
     got = datasources.suggest("sql", "metrics", project=p)
     assert got == {"suggestions": ["events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_projections",
-                                   "forecast_stages", "item_fields", "item_labels", "item_list", "item_numbers",
-                                   "item_progress", "item_spans", "item_stages", "item_state_groups", "session",
-                                   "stage_estimates", "ticket", "transitions"], "more": False}
+                                   "forecast_stages", "item_fields", "item_labels", "item_links", "item_list",
+                                   "item_numbers", "item_progress", "item_spans", "item_stages", "item_state_groups",
+                                   "model_contains", "model_fields", "model_goals", "model_projections", "model_states",
+                                   "projection_events", "projection_steps", "session", "stage_estimates", "ticket",
+                                   "transitions"], "more": False}
     got = datasources.suggest("sql", "labels", "", "item_spans", project=p)
     assert got["suggestions"] == sorted(_itemviews.STABLE["item_spans"])
     assert sql.LANGUAGE == "SQL" and datasources._module("sql") is sql

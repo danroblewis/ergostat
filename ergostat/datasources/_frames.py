@@ -110,7 +110,48 @@ def _maps(v, what: str, most: int) -> list[dict]:
     return got
 
 
+COLUMN_TYPES = ("text", "number")
+MOST_COLUMNS = 50
+
+
+def _cell(v, ty: str):
+    if ty == "number":
+        return _number(v)
+    if v is None or isinstance(v, str):
+        return v
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        raise Bad(f"a text column holds {type(v).__name__}; cast it to text")
+    return v if math.isfinite(v) else None
+
+
+def _columns(f: dict) -> dict:
+    """A table of typed columns, in its order (the Design Bible S2): each ``{name, type}``, text or number; a row its
+    cells. Its ``dims`` and ``measures`` too when its leading columns are names (each row's once) and the rest numbers:
+    the profile a chart of one dimension reads; else none, and only a table draws it."""
+    cols = [{"name": str(c.get("name", "")), "type": c.get("type")} for c in _maps(f.get("columns"), "columns", MOST_COLUMNS)]
+    if not cols or any(c["type"] not in COLUMN_TYPES for c in cols):
+        raise Bad(f"a table's columns are each typed {' or '.join(COLUMN_TYPES)}")
+    rows = []
+    for r in _list(f.get("rows"), "rows"):
+        if not isinstance(r, list) or len(r) != len(cols):
+            raise Bad(f"a row holds {len(cols)} cells, one a column")
+        rows.append([_cell(v, c["type"]) for c, v in zip(cols, r, strict=True)])
+    dims = [{"name": str(d.get("name", "")), "type": "string"} for d in _maps(f.get("dims") or [], "dims", MOST_COLUMNS)]
+    measures = [{"name": str(m.get("name", "")), "unit": str(m.get("unit") or "")}
+                for m in _maps(f.get("measures") or [], "measures", MOST_COLUMNS)]
+    if dims or measures:
+        names = [c["name"] for c in cols]
+        if names != [x["name"] for x in (*dims, *measures)] or any(c["type"] != "number" for c in cols[len(dims):]):
+            raise Bad("a table's dims and measures are its columns, names first, then numbers")
+        if len({tuple(r[:len(dims)]) for r in rows}) != len(rows):
+            raise Bad("two rows share their dims' values: group them in the query")
+    return {"shape": "table", "columns": cols, "dims": dims, "measures": measures, "rows": rows,
+            "unit": measures[0]["unit"] if measures else "", "capped": 0, "read_log": False}
+
+
 def _table(f: dict) -> dict:
+    if f.get("columns") is not None:
+        return _columns(f)
     dims = [{"name": str(d.get("name", "")), "type": d.get("type")} for d in _maps(f.get("dims"), "dims", 4)]
     measures = [{"name": str(m.get("name", "")), "unit": str(m.get("unit") or "")} for m in _maps(f.get("measures"), "measures", 50)]
     if not dims or not measures or any(d["type"] not in DIM_TYPES for d in dims):

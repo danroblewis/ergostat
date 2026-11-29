@@ -25,11 +25,25 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
 - ``item_state_groups(id, projection, state_group)``: each item's stage in its group's progress (spec/grouptally.py), made in
   Python when a text names it.
 - ``events(type, source, at, n)``: how many events of each type and source the index folded in the minute ending ``at``.
+- ``item_links(id, projection, relation, target)``: each item's relations to other items (a relation field's).
+- ``projection_steps(projection, from_state, to_state, n)``: how many times a projection's items moved from one state to
+  another (``from_state`` null: arrived), as the index counts them while it folds.
+- ``projection_events(projection, kind, at, n)``: how many of a projection's events each of its kinds of event took
+  in the minute starting ``at`` (an event no kind took: by its type).
+- the model's own, made from the model when a text names one (the Design Bible C.0; ``model_rows``, once per version
+  of the model): ``model_projections(projection, id, system, description, key, source)`` (``key`` its key fields as a
+  JSON list, ``source`` its definition as YAML), ``model_states(projection, state, ord, finished)``,
+  ``model_fields(projection, field, type, values, fold, unit, description, is_key, computed, from)`` (``values`` a
+  JSON list), ``model_goals(goal, system, of, op, setpoint, tolerance, unit, description)`` and
+  ``model_contains(system, kind, name, ancillary)`` (what each system contains: spec/scope.py, "" the top level).
 - one view per projection, named for the projection (``-`` read as ``_``; a name that is not then a plain word, or that is one
   of the views above, has none): ``(id, state, first, last, entered, events, <the projection's show: fields>)``, read
   from the projection's own table of the index (an id several projections match is a row of each, folded by each one's
   rules). The views above hold every projection's rows, each with its ``projection``: an id two projections match is
   two rows of ``item_list``, one per projection.
+
+Each view of the items is one SELECT a projection over its own table, its name a constant, so a query of one
+projection (``projection = :projection``) reads that projection's rows alone (tests/test_query_params.py).
 
 Times are Unix seconds. Each view names its columns, so a change of the index's own tables (a column or a table added,
 the columns in another order, the file built again) leaves what a view answers as it was
@@ -61,6 +75,9 @@ STABLE = {
     "item_numbers": ("id", "projection", "field", "at", "value", "delta"),
     "item_labels": ("id", "projection", "label", "value"),
     "events": ("type", "source", "at", "n"),
+    "item_links": ("id", "projection", "relation", "target"),
+    "projection_steps": ("projection", "from_state", "to_state", "n"),
+    "projection_events": ("projection", "kind", "at", "n"),
     **stages.COLUMNS,                                   # (made from the items' stages, here: _stage_tables)
     STATE_GROUPS: ("id", "projection", "state_group"),        # (made from the items' groups, here: _state_group_table)
 }
@@ -74,6 +91,13 @@ FORECAST = {                                            # (made from the forecas
     "forecast_group_by": ("parent", "n", "p50", "p90", "computed", "at", "version"),
 }
 GROUP_FUNCTIONS = ("forecast_out", "forecast_lost", "forecast_chance", "forecast_start")   # (a group's counts asked)
+MODEL = {                                               # (made from the model: _model_tables; the Design Bible C.0)
+    "model_projections": ("projection", "id", "system", "description", "key", "source"),
+    "model_states": ("projection", "state", "ord", "finished"),
+    "model_fields": ("projection", "field", "type", "values", "fold", "unit", "description", "is_key", "computed", "from"),
+    "model_goals": ("goal", "system", "of", "op", "setpoint", "tolerance", "unit", "description"),
+    "model_contains": ("system", "kind", "name", "ancillary"),
+}
 KIND_COLUMNS = ("id", "state", "first", "last", "entered", "events")
 FUNCTIONS = frozenset((
     "abs char coalesce concat concat_ws format glob hex ifnull iif instr length like likely unlikely likelihood lower "
@@ -102,57 +126,85 @@ def kind_views(spec) -> dict[str, tuple[str, tuple[str, ...]]]:
     out = {}
     for name, k in sorted((getattr(spec, "items", None) or {}).items()):
         view = name.replace("-", "_")
-        if _WORD.fullmatch(view) and view not in STABLE and view not in FORECAST and view.lower() not in out:
+        if _WORD.fullmatch(view) and view not in STABLE and view not in FORECAST and view not in MODEL and view.lower() not in out:
             out[view] = (name, tuple(dict.fromkeys(f for f in k.show if _WORD.fullmatch(f) and f not in KIND_COLUMNS)))
     return out
 
 
 def views(spec) -> dict[str, tuple[str, ...]]:
     """Every view a query may read, and its columns, in order."""
-    return {**STABLE, **FORECAST, **{v: (*KIND_COLUMNS, *shown) for v, (_, shown) in kind_views(spec).items()}}
+    return {**STABLE, **FORECAST, **MODEL, **{v: (*KIND_COLUMNS, *shown) for v, (_, shown) in kind_views(spec).items()}}
 
 
 def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
     """Each view's SELECT over the index's tables, as they are laid out now (spec/itemindex.py, ``SCHEMA``)."""
     names = "left join main.names {a} on {a}.id = {c}"
-    ended = " ".join(f"when k.name = {_q(k)} and n.name in ({', '.join(map(_q, fs))}) then n.name"
-                     for k, fs in sorted(finished.items()) if fs)
     moved = " ".join(names.format(a=a, c=c) for a, c in (("f", "m.frm"), ("y", "m.type")))
+    kinds = sorted(getattr(spec, "items", None) or {})
+
+    def each(select, none: str) -> str:
+        """A view as the UNION ALL of one SELECT a projection, each over its own table with its name a constant: a
+        query of one projection (``projection = :projection``) reads that projection's rows alone, the others' parts
+        being false before a row is read (never every projection's rows, as through ``items``, which grow with the
+        record wherever one projection does: a run's)."""
+        return " union all ".join(select(k, _q(k), f"main.{table_of(k)}") for k in kinds) or none
+
+    def ended(kind: str) -> str:
+        fs = finished.get(kind) or []
+        return f"case when n.name in ({', '.join(map(_q, fs))}) then n.name end" if fs else "null"
     # (transitions: each projection's moves joined to its own table, so a query of one projection reads its moves once;
     #  joined to ``items``, the UNION ALL of every projection's table, an SQLite before 3.51 read them once a table)
     out = {
-        "transitions": " union all ".join(
-            f"select i.id as id, {_q(kind)} as projection, m.t as at, f.name as from_state, d.name as to_state, "
+        "transitions": each(lambda k, q, t: (
+            f"select i.id as id, {q} as projection, m.t as at, f.name as from_state, d.name as to_state, "
             f"m.event as event, y.name as type from main.names k join main.moves m on m.kind = k.id "
-            f"join main.names d on d.id = m.dst join main.{table_of(kind)} i on i.rid = m.rid {moved} "
-            f"where k.name = {_q(kind)}" for kind in sorted(getattr(spec, "items", None) or {}))
-        or "select null as id, null as projection, null as at, null as from_state, null as to_state, null as event, "
-           "null as type where 0",
-        "item_fields": "select i.id as id, k.name as projection, j.key as field, j.value as value "
-        f"from main.items i {names.format(a='k', c='i.kind')} join json_each(_fields(i.body)) j",
-        "item_spans": "select i.id as id, k.name as projection, d.name as state, s.t as entered, s.nxt as \"left\", "
-        f"s.entry as entry, {f'case {ended} end' if ended else 'null'} as reason from (select rid, kind, dst, t, "
-        "lead(t) over (partition by rid order by rowid) as nxt, row_number() over (partition by rid, dst order by rowid) "
-        "as entry from main.moves) s join main.items i on i.rid = s.rid "
-        + " ".join(names.format(a=a, c=c) for a, c in (("k", "s.kind"), ("d", "s.dst"), ("n", "i.state"))),
+            f"join main.names d on d.id = m.dst join {t} i on i.rid = m.rid {moved} where k.name = {q}"),
+            "select null as id, null as projection, null as at, null as from_state, null as to_state, null as event, "
+            "null as type where 0"),
+        "item_fields": each(lambda k, q, t: (
+            f"select i.id as id, {q} as projection, j.key as field, j.value as value "
+            f"from {t} i join json_each(_fields(i.body)) j"),
+            "select null as id, null as projection, null as field, null as value where 0"),
+        "item_spans": each(lambda k, q, t: (
+            f"select i.id as id, {q} as projection, d.name as state, s.t as entered, s.nxt as \"left\", "
+            f"s.entry as entry, {ended(k)} as reason from (select m.rid as rid, m.dst as dst, m.t as t, "
+            "lead(m.t) over (partition by m.rid order by m.rowid) as nxt, "
+            "row_number() over (partition by m.rid, m.dst order by m.rowid) as entry "
+            f"from main.names k join main.moves m on m.kind = k.id where k.name = {q}) s join {t} i on i.rid = s.rid "
+            + " ".join(names.format(a=a, c=c) for a, c in (("d", "s.dst"), ("n", "i.state")))),
+            "select null as id, null as projection, null as state, null as entered, null as \"left\", null as entry, "
+            "null as reason where 0"),
     }
-    out["item_list"] = ("select i.id as id, k.name as projection, n.name as state, i.first as first, i.last as last, "
-                        "i.entered as entered, i.n as events from main.items i join main.names k on k.id = i.kind "
-                        + names.format(a="n", c="i.state"))
-    out["item_numbers"] = ("select i.id as id, k.name as projection, f.name as field, l.t as at, l.value as value, "
-                           "l.delta as delta from main.names k join main.number_log l on l.kind = k.id "
-                           "join main.names f on f.id = l.field join main.items i on i.rid = l.rid")
-    out["item_labels"] = ("select i.id as id, k.name as projection, 'state' as label, coalesce(n.name, 'none') as value "
-                          "from main.items i join main.names k on k.id = i.kind " + names.format(a="n", c="i.state")
-                          + " union all select i.id, k.name, j.key, case j.type when 'null' then 'none' "
-                          "when 'true' then 'true' when 'false' then 'false' "
-                          "when 'text' then case when j.value = '' then 'none' else j.value end "
-                          "when 'integer' then cast(j.value as text) "
-                          "when 'real' then case when j.value = cast(j.value as integer) "
-                          "then cast(cast(j.value as integer) as text) else cast(j.value as text) end else 'many' end "
-                          "from main.items i join main.names k on k.id = i.kind join json_each(_fields(i.body)) j "
-                          "where j.key != 'state'")
+    out["item_list"] = each(lambda k, q, t: (
+        f"select i.id as id, {q} as projection, n.name as state, i.first as first, i.last as last, "
+        f"i.entered as entered, i.n as events from {t} i " + names.format(a="n", c="i.state")),
+        "select null as id, null as projection, null as state, null as first, null as last, null as entered, "
+        "null as events where 0")
+    out["item_numbers"] = each(lambda k, q, t: (
+        f"select i.id as id, {q} as projection, f.name as field, l.t as at, l.value as value, "
+        f"l.delta as delta from {t} i cross join main.number_log l on l.rid = i.rid join main.names f on f.id = l.field"),
+        "select null as id, null as projection, null as field, null as at, null as value, null as delta where 0")
+    out["item_labels"] = each(lambda k, q, t: (
+        f"select i.id as id, {q} as projection, 'state' as label, coalesce(n.name, 'none') as value "
+        f"from {t} i " + names.format(a="n", c="i.state")
+        + f" union all select i.id, {q}, j.key, case j.type when 'null' then 'none' "
+        "when 'true' then 'true' when 'false' then 'false' "
+        "when 'text' then case when j.value = '' then 'none' else j.value end "
+        "when 'integer' then cast(j.value as text) "
+        "when 'real' then case when j.value = cast(j.value as integer) "
+        "then cast(cast(j.value as integer) as text) else cast(j.value as text) end else 'many' end "
+        f"from {t} i join json_each(_fields(i.body)) j where j.key != 'state'"),
+        "select null as id, null as projection, null as label, null as value where 0")
     out["events"] = "select e.type as type, e.source as source, e.at as at, e.n as n from main.event_counts e"
+    out["item_links"] = each(lambda k, q, t: (
+        f"select i.id as id, {q} as projection, r.name as relation, l.dst as target from {t} i "
+        "join main.links l on l.rid = i.rid join main.names r on r.id = l.rel"),
+        "select null as id, null as projection, null as relation, null as target where 0")
+    out["projection_steps"] = ("select k.name as projection, f.name as from_state, d.name as to_state, s.n as n "
+                               "from main.steps s join main.names k on k.id = s.kind join main.names d on d.id = s.dst "
+                               "left join main.names f on f.id = s.frm where s.n > 0")
+    out["projection_events"] = ("select k.name as projection, e.name as kind, x.at as at, x.n as n from main.kind_events x "
+                                "join main.names k on k.id = x.kind join main.names e on e.id = x.ev")
     for view, (kind, shown) in kind_views(spec).items():
         cols = "".join(f", json_extract(_fields(i.body), '$.{f}') as \"{f}\"" for f in shown)
         out[view] = (f"select i.id as id, n.name as state, i.first as first, i.last as last, i.entered as entered, "
@@ -380,6 +432,79 @@ def forecast_rows(fc: dict) -> dict[str, list[tuple]]:
             "forecast_groups": [row("forecast_groups", e, parent=g) for g, e in sorted(fc.get("groups", {}).items())]}
 
 
+def model_rows(spec) -> dict[str, list[tuple]]:
+    """Each ``model_*`` view's rows (the Design Bible C.0): what the model declares, so a query joins a projection's
+    definition (its key, states, fields and their types) to what its objects hold. Worked out once per version of the
+    model (kept with its lookups), never per event: a function of the model alone. ``model_states.finished`` is filled
+    in where the index's states left are known (``_model_tables``)."""
+    try:
+        kept = spec.lookups().kept
+    except Exception:                                   # (a model with no lookups: worked out each time)
+        kept = {}
+    stamp = (id(spec.items), len(spec.items), id(spec.goals), len(spec.goals), tuple(spec.systems))
+    got = kept.get("model_views")
+    if got is not None and got[0] == stamp:
+        return got[1]
+    import yaml
+    from ..spec.itemnumbers import unit_of
+    from ..spec.scope import KINDS, scope
+    out: dict[str, list[tuple]] = {v: [] for v in MODEL}
+    for name, k in sorted((getattr(spec, "items", None) or {}).items()):
+        key = [str(x) for x in (k.key or [])]
+        try:
+            source = yaml.safe_dump(k.definition(), sort_keys=False, allow_unicode=True, width=100)
+        except Exception:                               # (a definition that cannot be written out: none)
+            source = None
+        out["model_projections"].append((name, k.id, k.system, k.description or None, json.dumps(key) if key else None,
+                                         source))
+        out["model_states"] += [(name, s, i, None) for i, s in enumerate(k.states)]
+        for f, d in (k.declared or {}).items():
+            t = d.type
+            out["model_fields"].append((name, f, "text" if t.base == "values" else str(t),
+                                        json.dumps(list(t.values)) if t.base == "values" else None,
+                                        d.fold + (f"({d.bound})" if d.bound else ""), unit_of(f), d.description or None,
+                                        int(f in key), int(bool(d.expr)), d.expr or None))
+        if k.states and "state" not in (k.declared or {}):
+            out["model_fields"].append((name, "state", "text", json.dumps(list(k.states)), "replace", None,
+                                        "the state it is in", int("state" in key), 0, None))
+        for f in key:
+            if f not in (k.declared or {}) and f != "state":
+                out["model_fields"].append((name, f, "any", None, "replace", None, None, 1, 0, None))
+    for name, g in sorted((getattr(spec, "goals", None) or {}).items()):
+        from ..spec.findings import unit_of as part_unit
+        try:
+            unit = part_unit(spec, g.of)
+        except Exception:
+            unit = ""
+        out["model_goals"].append((name, g.system, str(g.of), g.hold.op, g.hold.value, g.tolerance, unit or None,
+                                   g.description or None))
+    try:
+        every = scope(spec)
+    except Exception:                                   # (a model whose systems cannot be worked out: none)
+        every = {}
+    for system, s in sorted(every.items()):
+        for kind, plural in KINDS:
+            for x in (s.get("contains") or {}).get(plural) or []:
+                out["model_contains"].append((system, kind, x["name"], int(x.get("status") == "ancillary")))
+    kept["model_views"] = (stamp, out)
+    return out
+
+
+def _model_tables(c, spec, finished: dict[str, list[str]], words: set | None) -> set[str]:
+    """The ``model_*`` views a text names (every one, for None), as temp tables of ``model_rows``."""
+    made = set()
+    for view, rows in model_rows(spec).items():
+        if words is not None and view not in words:
+            continue
+        if view == "model_states":                      # (finished: as the index's states left tell it now)
+            rows = [(k, s, i, int(s in finished.get(k, ()))) for k, s, i, _ in rows]
+        cols = MODEL[view]
+        c.execute(f'create temp table "{view}" ({", ".join(chr(34) + x + chr(34) for x in cols)})')
+        c.executemany(f'insert into temp."{view}" values ({", ".join("?" * len(cols))})', rows)
+        made.add(view)
+    return made
+
+
 def _forecast_tables(c, fc: dict, words: set | None) -> set[str]:
     made = set()
     for view, rows in forecast_rows(fc).items():
@@ -446,8 +571,10 @@ def opened(ix, spec, deadline: float, text: str | None = None, why: list | None 
         if words is None or STATE_GROUPS in words:
             _state_group_table(c, ix, spec)
             names.add(STATE_GROUPS)
+        names |= _model_tables(c, spec, finished, words)
         c.execute("pragma query_only = 1")
-        tables = {"items", "moves", "names", "number_log", "event_counts", "json_each", UNPROJECTED,
+        tables = {"items", "moves", "names", "number_log", "event_counts", "json_each", "links", "steps", "kind_events",
+                  UNPROJECTED,
                   *(table_of(k)[1:-1].replace('""', '"').lower() for k in getattr(ix, "kinds", None) or {})}
         #             (what the definitions read: the projections' tables, through ``items`` or each its own; json_each
         #              is item_fields' and item_labels')

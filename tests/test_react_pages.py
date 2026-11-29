@@ -250,7 +250,7 @@ def test_the_sql_editor_highlights_completes_a_view_at_the_cursor_and_the_previe
     text.wait_for(timeout=WAIT)
     assert editor.locator(".qe-preview").count() == 1                       # there before anything is written
     text.click()
-    pg.keyboard.type("select id, events from item_li")
+    pg.keyboard.type("select id, events from item_lis")        # (item_links: another view of the same start)
     popup = pg.locator(".cm-tooltip-autocomplete")
     popup.wait_for(timeout=WAIT)
     assert "item_list" in popup.inner_text()
