@@ -560,7 +560,7 @@ def run_now(p, b, args) -> int:
     out: dict = {}
     moved = e.run_block(b, "by hand", outcome=out)
     if out.get("refused"):                                # nothing started: no earlier run reported as this one
-        print(c(f"refused: budget: {out['refused']}", "warn"))
+        print(c(f"not run: {out['held']}" if out.get("held") else f"refused: budget: {out['refused']}", "warn"))
         return 1
     last = p.events.query(n=1, item=b.name, type="agent.*")
     d = last[-1]["data"] if last else {}

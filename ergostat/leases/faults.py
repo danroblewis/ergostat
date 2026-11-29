@@ -132,7 +132,7 @@ class Holds:
         An AI block takes nothing while the AI hold stands (the provider's usage limit, aihold.py): held, ``cause``
         ``usage-limit``, till its reset, then it takes again."""
         from .. import aihold
-        if aihold.rung_held(self.e.spec, b) and (h := aihold.held(self.e.p.dir)):
+        if (b.type == "ai" or b.agent) and aihold.rung_held(self.e.spec, b) and (h := aihold.held(self.e.p.dir)):
             self.take_up(b.name)
             was = self.on.get(b.name)
             ai_was = was is not None and was["data"].get("cause") == USAGE_LIMIT

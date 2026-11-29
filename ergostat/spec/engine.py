@@ -1038,8 +1038,8 @@ class Engine:
         if aihold.rung_held(spec, b) and (h := aihold.held(self.p.dir)):   # the provider's usage limit: no AI run
             words = aihold.words(h)                                          # till its reset (aihold.py)
             if outcome is not None:
-                outcome["refused"] = words
-                if item is not None:                                         # (taken in the hold's first moment:
+                outcome["refused"] = outcome["held"] = words
+                if item is not None:                                        # (taken in the hold's first moment:
                     outcome["nack"] = {"why": words, "after": aihold.after(h), "count": False}   # given back uncounted)
             if run_id in budget.OPEN:                                        # (nothing ran: its reserve given back)
                 budget.close(self.p, b.name, run_id, 0.0, f"not run: {words}")

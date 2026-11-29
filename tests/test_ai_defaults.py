@@ -99,7 +99,7 @@ def test_a_usage_limit_said_as_success_holds_the_ai_till_its_reset(tmp_path, mon
     n = calls(tmp_path)
     again: dict = {}
     e.run_block(b, "schedule", outcome=again)                  # held: no run starts, nothing spent
-    assert calls(tmp_path) == n and "held till" in again["refused"]
+    assert calls(tmp_path) == n and "held till" in again["held"] and again["refused"] == again["held"]
     assert len(p.events.query(n=None, item="dev", type="agent.started")) == 1
 
     leased: dict = {}                                          # an item taken in the hold's first moment: given back
