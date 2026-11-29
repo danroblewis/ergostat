@@ -110,8 +110,8 @@ def ai(argv: list[str]) -> int:
     ap.add_argument("--most", type=_between(int, 1, 16), default=8, help="requests given to one call (1 to 16)")
     ap.add_argument("--tries", type=_between(int, 1, 3), default=2,
                     help="calls on one request before it waits for the owner (1 to 3)")
-    ap.add_argument("--daily", type=_between(float, 0, 20), required=True,
-                    help="dollars a day (0 to 20): a call starts only if the day's spend plus its reservation stays within")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), required=True,
+                    help="dollars a day (0 to 1000): a call starts only if the day's spend plus its reservation stays within")
     ap.add_argument("--timeout", type=float, default=None, help="the block's timeout, in seconds: its calls fit in it")
     a = ap.parse_args(argv)
     sys.stdin.read()
@@ -331,9 +331,9 @@ def events(argv: list[str]) -> int:
 def draft(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling draft")
     ap.add_argument("--model", default="haiku")
-    ap.add_argument("--budget", type=_between(float, 0.01, 5), default=0.5, help="dollars one session may spend")
+    ap.add_argument("--budget", type=_between(float, 0.01, 50), default=0.5, help="dollars one session may spend")
     ap.add_argument("--most", type=_between(int, 1, 16), default=4, help="event requests given to one session")
-    ap.add_argument("--daily", type=_between(float, 0, 20), required=True,
+    ap.add_argument("--daily", type=_between(float, 0, 1000), required=True,
                     help="the AI tier's dollars a day (ai-daily), shared with the modeller")
     ap.add_argument("--timeout", type=float, default=None, help="the block's timeout, in seconds")
     a = ap.parse_args(argv)

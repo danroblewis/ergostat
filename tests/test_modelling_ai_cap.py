@@ -364,8 +364,8 @@ def test_ai_counts_and_dollars_have_a_ceiling(tmp_path, monkeypatch):
     t = tp.find_all()[0]["modelling"]
     with pytest.raises(ex.ExpandError, match="max: 16"):
         ex.expand(t, "modelling", {"ai-most": 500})
-    with pytest.raises(ex.ExpandError, match="max: 20"):
-        ex.expand(t, "modelling", {"ai-daily": 1000})
+    with pytest.raises(ex.ExpandError, match="max: 1000"):
+        ex.expand(t, "modelling", {"ai-daily": 5000})
     made = ex.expand(t, "modelling", {"ai": True, "ai-most": 16, "ai-daily": 20})
     assert "--most 16 --daily 20" in json.dumps(made.__dict__, default=str)
     f = tmp_path / "t.yaml"
@@ -380,7 +380,7 @@ def test_ai_counts_and_dollars_have_a_ceiling(tmp_path, monkeypatch):
     p = _project(tmp_path / "m", monkeypatch)
     ai = Stand()
     monkeypatch.setattr(md, "call", ai)
-    for bad in (["--most", "500", "--daily", "1"], ["--tries", "9", "--daily", "1"], ["--daily", "1000"], [],
+    for bad in (["--most", "500", "--daily", "1"], ["--tries", "9", "--daily", "1"], ["--daily", "5000"], [],
                 ["--daily", "nan"], ["--most", "0", "--daily", "1"]):
         with pytest.raises(SystemExit) as e:
             _run(*bad)

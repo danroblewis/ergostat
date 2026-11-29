@@ -8284,7 +8284,7 @@ block of the template, answer them, the cheapest first:
   `try_change` tries it, and what would be turned away is given back once with why. Its cost is recorded on the
   requests it was given (`cost_usd`), and a request it has tried twice waits for the owner. Its parameters: `ai-model`
   (haiku), `ai-every` (10m), `ai-most` (requests in one call, 8, from 1 to 16) and `ai-daily` (dollars a day, 1, from
-  0 to 20), passed as `modelling ai --most` (1 to 16), `--tries` (1 to 3) and `--daily` (0 to 20, required), each
+  0 to 1000), passed as `modelling ai --most` (1 to 16), `--tries` (1 to 3) and `--daily` (0 to 1000, required), each
   refused outside its bounds at expansion and again by the run. **Its daily cap** (`ergostat/numbers/modeller_spend.py`,
   in the record as the day budget is, scope `modelling`, section 9.9, *The other caps*, under an `fcntl` lock on
   `<p.dir>/modelling/ai-spend.lock`): each call, the go-back too, reserves the most its prompt

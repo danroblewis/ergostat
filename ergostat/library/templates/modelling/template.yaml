@@ -119,8 +119,8 @@ params:
     type: number
     default: 1
     min: 0
-    max: 20
-    description: "the AI tier's dollars a day (0 to 20). A call starts only when the day's spend plus its reservation (the most its prompt and longest answer could cost) stays within ai-daily; one call at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
+    max: 1000
+    description: "the AI tier's dollars a day (0 to 1000). A call starts only when the day's spend plus its reservation (the most its prompt and longest answer could cost) stays within ai-daily; one call at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
   redesign:
     type: any
     default: {when: auto, model: haiku, budget: 0.5, rounds: 3, daily: 2, review: sonnet}
@@ -137,7 +137,7 @@ params:
     type: number
     default: 0.5
     min: 0.01
-    max: 5
+    max: 50
     description: 'the most dollars one drafter session may spend (counted in ai-daily with the AI tier: a session starts only when the day''s spend plus this stays within it)'
   draft-most:
     type: integer
