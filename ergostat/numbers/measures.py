@@ -106,21 +106,41 @@ def unexplained(p) -> float | None:
 
 def loops_unidentified(p) -> float:
     spec = p.model.spec
-    n = 0
+    goals = []
     for g in spec.goals.values():
         try:
             closes = spec.loop(g.name).closes
         except Exception:
             closes = False
         if closes and not g.process:
-            n += 1
-    return float(n)
+            goals.append(g.name)
+    _objects(lambda: findingobjects().loops(p, goals))     # each goal in question an object, its stock's items
+    return float(len(goals))
 
 
 def findings(p) -> float:
+    """What check finds, errors aside, each finding once (by its code and the part it is about): a craft note is not a
+    finding. Each is an object of ``ergostat.finding``, written on a change alone, the stock's items."""
     from ..spec import read
     _, problems = read(p.model.path)
-    return float(sum(1 for x in problems if x.level not in ("error", "note")))   # a craft note is not a finding
+    fo = findingobjects()
+    _objects(lambda: fo.check(p, problems))
+    got = fo.of_problems(problems)
+    return float(fo.count(got) if got is not None else 0)
+
+
+def findingobjects():
+    from . import findingobjects as fo
+    return fo
+
+
+def _objects(write) -> None:
+    """The objects of what a measure counts, written: a record that cannot be written now (read only) leaves them to the
+    next reading, never fails the measure."""
+    try:
+        write()
+    except Exception:
+        pass
 
 
 def errors(p, block: str, which: str) -> float | None:

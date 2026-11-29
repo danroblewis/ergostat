@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 from ..spec.ir import MODELLING_REQUEST, Spec, template_made
+from . import findingobjects as fo
 from . import proposals as pr
 from . import version as ver
 
@@ -97,12 +98,13 @@ def _where(w) -> str | None:
     return f"{Path(w.file).name}:{w.line}" if w is not None else None
 
 
-def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True) -> list[dict]:
-    """What check finds now, each as the request it raises: its findings and notes (not about a part a template made,
-    nor one no change to the model answers) and, with ``coherence``, the coherence mismatches no finding already
-    says."""
-    from ..spec import read
-    _, problems = read(p.model.path, extremes=extremes)
+def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True, problems=None) -> list[dict]:
+    """What check finds now (``problems``, else read), each as the request it raises: its findings and notes (not about
+    a part a template made, nor one no change to the model answers) and, with ``coherence``, the coherence mismatches
+    no finding already says."""
+    if problems is None:
+        from ..spec import read
+        _, problems = read(p.model.path, extremes=extremes)
     out: dict[str, dict] = {}
     for x in problems:
         if x.level == "error" or x.code in NOT_MODELLING | CHECK_ONLY or template_made(x.where) or not x.code:
@@ -110,7 +112,8 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True) -> list
         source = "craft" if x.level == "note" else "check"
         k = rid(source, x.code, x.about)
         out.setdefault(k, {"id": k, "source": source, "code": x.code, "about": x.about or "model", "says": x.message,
-                           "where": _where(x.where), "level": x.level, "tier": "rule" if x.code in RULE else "ai"})
+                           "where": _where(x.where), "level": x.level, "tier": "rule" if x.code in RULE else "ai",
+                           "finding": fo.item_of(fo.key(x.code, x.about))})   # the owner-facing object it is for
     try:                                            # a fit that cannot be worked out is work too: say why
         from .measures import fit_why
         v, why = fit_why(p)
@@ -191,9 +194,16 @@ def sync(p, spec: Spec | None = None, now: float | None = None, coherence: bool 
     requests open now (the level the template's sensor reads)."""
     spec = spec or p.model.spec
     now = now or time.time()
-    found = {r["id"]: r for r in gather(p, spec, coherence, extremes)}
+    from ..spec import read
+    _, problems = read(p.model.path, extremes=extremes)
+    found = {r["id"]: r for r in gather(p, spec, coherence, extremes, problems)}
     with locked(p):                                       # what it read is what it moves: no answer lands between
-        return _moved(p, spec, now, found)
+        got = _moved(p, spec, now, found)
+    try:                                                  # each finding an object, its request linked (SPEC §12e);
+        fo.check(p, problems, now, resolve=extremes)      # without the extremes tests, none of theirs is resolved
+    except Exception:                                     # (a record that cannot be written now: the next sync)
+        pass
+    return got
 
 
 def locked(p):

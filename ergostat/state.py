@@ -452,6 +452,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
 
 FAILING_ASKS = 3   # failed reads in a row after which a sensor waits for the owner (not one blip)
 RESIDUALS = "residuals.json"   # the stocks whose residual is significant now, as last recorded (note_residuals)
+OBJECTS = "~objects"           # in it: each stock's significant residual is an ergostat.finding object (SPEC §12e)
 
 
 def note_residuals(project, residuals: dict, now: float) -> list[dict]:
@@ -480,19 +481,29 @@ def note_residuals(project, residuals: dict, now: float) -> list[dict]:
                 was = json.loads(path.read_text()) if path.exists() else {}
             except ValueError:
                 was = {}
+            fresh = OBJECTS not in was                # each stock's residual an ergostat.finding (SPEC §12e): those
+            was.pop(OBJECTS, None)                    # recorded before the objects were are written once now
             if not sig and not was:
                 return []
+            from .numbers import findingobjects as fo
             for n in sorted(set(sig) - set(was)):
                 r = sig[n]
-                out.append(project.events.add("residual.significant", item=f"stock.{n}", source="ergostat", data={
+                e = project.events.add("residual.significant", item=f"stock.{n}", source="ergostat", data={
                     "stock": n, "unexplained": r["unexplained"], "explained": r["explained"], "change": r["change"],
-                    "hours": r.get("hours"), **({"why": r["why"]} if r.get("why") else {})}))
+                    "hours": r.get("hours"), **({"why": r["why"]} if r.get("why") else {})})
+                out.append(e)
+                fo.residual_opened(project, n, r, (e or {}).get("id"))
                 was[n] = now
+            if fresh:
+                for n in sorted(set(was) & set(sig)):       # (one just opened is found open: nothing written)
+                    fo.residual_opened(project, n, sig[n], None)
             for n in sorted(set(was) - set(sig)):
                 r = residuals.get(n) or {}
                 out.append(project.events.add("residual.subsided", item=f"stock.{n}", source="ergostat", data={
                     "stock": n, "since": was.pop(n), "unexplained": r.get("unexplained"), "explained": r.get("explained")}))
-            if out:
+                fo.residual_subsided(project, n, now)
+            was[OBJECTS] = 1
+            if out or fresh:
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(was))
                 tmp.replace(path)

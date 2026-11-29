@@ -204,10 +204,14 @@ def _requests(p, spec, now: float) -> list[dict]:
 
 def _request_link(r: dict) -> str:
     """Where a held request is read: a group of unexplained events at its ``ergostat.unexplained`` object (the request
-    is modelling's bookkeeping, the group the thing the owner watches); any other at its request."""
+    is modelling's bookkeeping, the group the thing the owner watches), a finding of check's at its ``ergostat.finding``
+    object, the same way; any other at its request."""
     from ..spec.ir import UNEXPLAINED
     if r.get("source") == "events" and str(r.get("about") or "").startswith("events:"):
         return f"/item/{UNEXPLAINED}/{r['about'].removeprefix('events:')}"
+    if r.get("source") in ("check", "craft"):         # a finding of check's: at its ergostat.finding object
+        from ..numbers.findingobjects import item_of, key
+        return f"/item/{item_of(key(r.get('code'), r.get('about')))}"
     return f"/item/{MODELLING_REQUEST}/{r['id']}"
 
 

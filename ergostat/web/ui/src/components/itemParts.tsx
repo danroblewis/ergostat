@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ago, dur, nowS, stamp } from "../lib/format";
-import { dashboardHref, diagramHref, eventsHref, itemHref, projectionHref } from "../lib/hrefs";
+import { dashboardHref, diagramHref, eventsHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { knownProjections, projectionsOfId } from "../lib/routes";
 import { usePanelApi } from "./panels/usePanelApi";
 import { eventName } from "./charts/ItemCharts";
@@ -37,6 +37,10 @@ export function belongsTo(d: any): { id: string; projection: string; says: strin
     const g = f.group || {};
     const label = `${g.type || "(no type)"}${g.source ? ` from ${g.source}` : ""}${g.shape ? ` shaped {${g.shape}}` : ""}`;
     return { id: `ergostat.unexplained/${f.about.slice("events:".length)}`, projection: "ergostat.unexplained", says: `This is the group ${label}` };
+  }
+  if (d?.projection === "ergostat.modelling-request" && (f.source === "check" || f.source === "craft") && f.code) {
+    const id = typeof f.finding === "string" ? f.finding : `${FINDING}/${f.code}@${f.about || "model"}`;
+    return { id, projection: FINDING, says: `This is work on the ${f.source === "craft" ? "craft note" : "finding"} ${f.code} about ${f.about || "the model"}` };
   }
   return null;
 }
@@ -80,6 +84,7 @@ export function ItemNotes({ d }: { d: any }) {
       {(d.projections || []).length > 1 && <SeenBy d={d} />}
       {f.drafted && typeof f.drafted === "object" && <Drafted id={d.id} drafted={f.drafted} />}
       {d.projection === UNEXPLAINED && <Unexplained f={f} />}
+      {d.projection === FINDING && <Finding f={f} state={d.state} />}
     </>
   );
 }
@@ -100,6 +105,39 @@ function Drafted({ id, drafted }: { id: string; drafted: Record<string, string> 
 }
 
 const UNEXPLAINED = "ergostat.unexplained";
+const FINDING = "ergostat.finding";
+
+/** Where a part of the model is drawn (a finding's `about`: goal.x, block.y, stock.z, projections.k): its goal page,
+ *  its projection's list, or the diagram around it (Blocks for a block). Null: the model as a whole. */
+export function partHref(about: string): string | null {
+  const [kind, ...rest] = about.split(".");
+  const name = rest.join(".");
+  if (!name) return null;
+  if (kind === "goal") return goalHref(name);
+  if (kind === "projections" || kind === "projection") return projectionHref(name);
+  if (kind === "block") return diagramHref({ view: "blocks", around: `block/${name}` });
+  if (["stock", "flow", "auxiliary"].includes(kind)) return diagramHref({ around: `${kind}/${name}` });
+  return null;
+}
+
+/** A finding of check's, or of a model measure's (the built-in ergostat.finding, SPEC §12e): the part it is about,
+ *  linked, what it says, where it is written, and its modelling request, when modelling is working on it. */
+function Finding({ f, state }: { f: Record<string, any>; state?: string }) {
+  const to = typeof f.about === "string" ? partHref(f.about) : null;
+  return (
+    <div className="unmodelled-note" role="note" data-testid="finding">
+      <p><b>{f.level === "craft" ? "A craft note" : f.level === "note" ? "A note" : "A finding"}</b> about{" "}
+        {to ? <AppLink to={to}>{f.about}</AppLink> : <span>{f.about || "the model"}</span>}
+        {f.where ? <span className="muted"> ({f.where})</span> : null}
+        {state === "resolved" ? <span className="muted">: resolved, check no longer finds it</span> : null}
+        {state === "dismissed" ? <span className="muted">: its request dismissed by the owner</span> : null}
+        {f.request && <>{" · "}<AppLink to={itemHref(f.request)}>its modelling request</AppLink></>}
+        {f.event && <>{" · "}<AppLink to={eventsHref("q=" + encodeURIComponent(`item == ${lit(f.about)}`))}>its residual's events</AppLink></>}
+      </p>
+      {f.says && <p className="small">{f.says}</p>}
+    </div>
+  );
+}
 
 /** A literal of the event query (the workbench's language): quoted as written, or as JSON when it holds a quote. */
 const lit = (v: unknown) => { const t = String(v ?? ""); return /['\\]/.test(t) ? JSON.stringify(t) : `'${t}'`; };

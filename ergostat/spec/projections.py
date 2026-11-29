@@ -36,11 +36,13 @@ from ..store import _types
 from . import codec
 from .ir import (
     ACTION,
+    FINDING,
     MESSAGE,
     MODEL_CHANGE,
     INTERVENTION_CLASS,
     MODELLING_REQUEST,
     action_kind,
+    finding_kind,
     message_kind,
     model_change_kind,
     intervention_class_kind,
@@ -55,6 +57,7 @@ FAMILIES = {                 # name: (item prefix and type prefix, its projectio
     "change": (MODEL_CHANGE, model_change_kind, None, ("kind",)),
     "request": (MODELLING_REQUEST, modelling_request_kind, None, ("code",)),
     "intervention-class": (INTERVENTION_CLASS, intervention_class_kind, None, ("class",)),
+    "finding": (FINDING, finding_kind, None, ("code",)),
 }
 FORGOTTEN = "ergostat.forgotten"
 MARKS = ("loop.*", "trigger.tripped", "trigger.reset", "steptest.offered", "steptest.approved", "ergostat.daemon.failed",
@@ -241,7 +244,7 @@ def _view(fam: str, id: str, it: Item, eid0: str, moved: int | None):
     short = id.split("/", 1)[1]
     if fam == "change":
         return short, (it.state, it.fields)
-    if fam == "request":
+    if fam in ("request", "finding"):
         return short, {**it.fields, "id": short, "state": it.state, "moved": moved}
     return it.fields.get("class") or id, {**it.fields, "id": id, "state": it.state, "moves": it.moves}
 

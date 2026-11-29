@@ -7756,6 +7756,33 @@ goals:
     hold: "<= 0.02"
 ```
 
+### Findings are objects
+
+What three of these measures count are objects, so a stock read by one lists what it counts (its side panel and
+page, as any projection-counted stock lists its items). The built-in projection `ergostat.finding` (sealed: only
+ergostat writes it; always in the model) holds one object a finding, `ergostat.finding/CODE@ABOUT`
+(`no-description@block.x`; `ABOUT` is `model` for the model as a whole). Its fields: `code`; `about`, the part (its
+page links it: a goal's page, a projection's list, the diagram around a stock, flow or auxiliary, Blocks around a
+block); `says`, check's words; `level` (`finding`; `craft`, a craft note; `note`); `where` (`FILE:LINE`); `source`
+(`check`, `loops` or `residual`); `first_seen`; `resolved_at`; and `request`, its modelling request's item when
+modelling raised one (`ergostat.modelling-request/ID`). Its states: `open` while it is found, `resolved` when it is
+not, `dismissed` while the owner has dismissed its request (open again when the request is raised again).
+
+| Source | What it holds | Written by | Listed by a stock read by |
+|---|---|---|---|
+| `check` | every finding and note `ergostat check` reports, by code and part (errors aside: a model with an error has no findings, and none is resolved by it) | the request collector (`requests.sync`, every `requests-every` under `use: modelling`), and the measure `ergostat.model.open-findings` | `ergostat.model.open-findings`: its `open` and `dismissed` objects at level `finding` (the measure counts each finding once, by its key) |
+| `loops` | each goal whose loop closes and whose process the model does not hold (`unidentified-loop@goal.G`) | the measure `ergostat.model.unidentified-loops` | `ergostat.model.unidentified-loops`: its `open` objects |
+| `residual` | each stock whose residual is significant (`residual@stock.S`), its `event` the `residual.significant` it was opened with | where those events are recorded (`state.note_residuals`), resolved with `residual.subsided` | `ergostat.model.unexplained`: its `open` objects (the stocks with a significant residual; the measure is their share, not their count) |
+
+Events: `ergostat.finding.opened` (new, or found again after it was resolved), `.changed` (its words, place or
+request changed), `.resolved` and `.dismissed`, each written only when the object moved since it was last written,
+read back from the item index under a lock of its own (`findings.lock`): a pass that finds what it found before
+writes nothing, never one an event per pass. The Events query `type.startswith('ergostat.finding.')` lists them. The
+collector run without the extremes tests (`--no-extremes`) resolves none of check's (it did not look for all of them).
+A modelling request raised for a finding of check's or a craft note carries `finding`, its object's item: the
+request's page says it is work on that finding and links it, and the Inbox's entry for a held one links the finding,
+the owner-facing object, as a group of unexplained events' request links its group.
+
 ### Every change to the model is an item
 
 `ergostat.model-change` is a built-in projection (section 5a), present in every project and never declared (a

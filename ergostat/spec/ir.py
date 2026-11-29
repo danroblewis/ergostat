@@ -114,6 +114,12 @@ MODELLING_REQUEST = "ergostat.modelling-request"   # the built-in projection: wo
 MODELLING_REQUEST_STATES = ["open", "proposed", "held", "answered", "dismissed"]
 UNEXPLAINED = "ergostat.unexplained"   # the built-in projection: each group of events no projection takes (SPEC §12e)
 UNEXPLAINED_STATES = ["unexplained", "judging", "reviewing", "sent-back", "waiting", "explained", "held", "ignored"]
+FINDING = "ergostat.finding"      # the built-in projection: each thing check (or a model measure) finds (SPEC §12e)
+FINDING_STATES = ["open", "resolved", "dismissed"]
+# the built-in measures that count findings, and which of them each counts: a stock read by one lists them (its items)
+FINDING_MEASURES = {"ergostat.model.open-findings": {"source": ["check"], "level": ["finding"]},
+                    "ergostat.model.unidentified-loops": {"source": ["loops"]},
+                    "ergostat.model.unexplained": {"source": ["residual"]}}
 CLAIM = "ergostat.claim"          # the built-in projection: what a block said it did, checked against the record (SPEC §12g)
 CLAIM_STATES = ["made", "verified", "contradicted", "unchecked"]
 CLAIM_CHECKS = ("tests", "changed", "state", "exit", "level")   # the built-in checks; a project's claims: adds more
@@ -397,6 +403,19 @@ def unexplained_kind() -> ItemKind:
                     "progress toward a projection that takes it: a draft with the judge, the reviewer or the owner, "
                     "sent back, held, ignored or explained (built in, under use: modelling, SPEC §12e)",
                     sealed=True, finished=["explained", "ignored"])
+
+
+def finding_kind() -> ItemKind:
+    """One thing ``check`` finds (``numbers/findingobjects.py``), or a model measure counts (a goal's loop with no
+    process, a stock's significant residual): its key ``CODE@ABOUT`` (``no-description@block.x``), open while it is
+    found, resolved when it is not, dismissed while the owner has dismissed its modelling request. Written on a change
+    alone (opened, changed: its words or place, resolved, dismissed); only ergostat writes one."""
+    on = {f"{FINDING}.opened": "open", f"{FINDING}.resolved": "resolved", f"{FINDING}.dismissed": "dismissed"}
+    return ItemKind(FINDING, f"{FINDING}/*", list(FINDING_STATES), on, ["code", "about", "level", "says", "where"], {},
+                    None, "each thing check finds about the model (a finding, a craft note), or a model measure counts "
+                    "(a goal whose loop has no process, a stock with a significant residual): what it is about, what it "
+                    "says, where; open while found, resolved when not, dismissed while its request is (built in, SPEC "
+                    "§12e)", sealed=True, finished=["resolved", "dismissed"])
 
 
 def model_change_kind() -> ItemKind:

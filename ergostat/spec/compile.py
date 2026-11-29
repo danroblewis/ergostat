@@ -1540,6 +1540,8 @@ class Compiler:
             spec.items[name] = k
         spec.items[MODEL_CHANGE] = model_change_kind()       # built in: every change to the model (SPEC §12e)
         spec.items[MODELLING_REQUEST] = modelling_request_kind()   # built in: work for modelling, from what check finds
+        from .ir import FINDING, finding_kind
+        spec.items[FINDING] = finding_kind()                 # built in: each thing check finds, open or resolved (§12e)
         spec.items[CLAIM] = claim_kind()                     # built in: what blocks said they did, checked (SPEC §12g)
         spec.items[MESSAGE] = message_kind()                 # built in: the owner's messages, routed (SPEC §12h)
         spec.items[VERDICT] = verdict_kind()                 # built in: the intent judge's verdicts on work (SPEC §12i)

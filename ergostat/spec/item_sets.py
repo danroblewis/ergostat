@@ -263,7 +263,15 @@ def _stock_set(spec, name: str):
         if k is None:
             return None
         from types import SimpleNamespace
-        s = SimpleNamespace(name=next(iter(part.sensors), "its sensor"), items={"kind": q["kind"], "state": q["state"]})
+        s = SimpleNamespace(name=next(iter(part.sensors), "its sensor"), items={"kind": q["kind"], "state": q["state"],
+                                                                                **({"where": q["where"]} if q.get("where") else {})})
+    if s is None and part is not None:                # a built-in measure that counts findings: they are its items
+        from types import SimpleNamespace
+        from .ir import FINDING, FINDING_MEASURES
+        b = next((x for x in (part.sensors or {}).values() if getattr(x, "builtin", None) in FINDING_MEASURES), None)
+        if b is not None and FINDING in spec.items:
+            s = SimpleNamespace(name=b.name, items={"kind": FINDING, "state": ["open", "dismissed"] if b.builtin.endswith(
+                "open-findings") else ["open"], "where": FINDING_MEASURES[b.builtin]})
     if s is None:
         return None
     k = spec.items.get(s.items["kind"])
