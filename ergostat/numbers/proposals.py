@@ -194,12 +194,12 @@ def _supersede(p, spec: Spec, why: str = "the model changed since it was made", 
     for pid, x in stored(p).items():
         if not (x["state"] in OPEN and x.get("version") and x["version"] != v and x.get("kind") not in ("process", "tuning")):
             continue
-        said = _carried(p, spec, x) if x.get("kind") in CARRIED else _carry(p, spec, x, finds)
+        said = done_already(spec, x) or (_carried(p, spec, x) if x.get("kind") in CARRIED else _carry(p, spec, x, finds))
         if said is None:                             # carried (or left for the structural pass)
             continue
         event(p, pid, "superseded", {"why": said, "version_now": v})
         out.append(pid)
-    return out
+    return out + _vet(p, spec)                       # and what waits on it, tried as Accept would write it
 
 
 def _carry(p, spec: Spec, x: dict, found: dict | None) -> str | None:
@@ -288,13 +288,175 @@ def current(x: dict, spec: Spec) -> bool:
 
 
 def pending(p, spec: Spec | None = None) -> list[dict]:
-    """The changes waiting (checked, under test, or passed), made against the model's version as it is now. A loop's
+    """The changes waiting (checked, under test, or passed), made against the model's version as it is now, whose edit
+    applies to the files as they are and leaves the model without errors (``fails``): nothing is offered, judged or
+    written that Accept would refuse. One that fails is remade or superseded by the next pass (``_vet``). A loop's
     process or gain is offered by its analysis (``review.control_pending``), not here."""
     spec = spec or p.model.spec
     v = ver.version(spec)
     return sorted((x for x in stored(p).values() if x["status"] == "pending" and x.get("kind") not in ("process", "tuning")
-                   and not x.get("for_remote") and x.get("version") == v and current(x, spec)),
+                   and not x.get("for_remote") and x.get("version") == v and current(x, spec) and fails(p, x) is None),
                   key=lambda x: x.get("created") or 0)
+
+
+_TRIED: dict[tuple, str | None] = {}     # (the files as they are, the change, its edit) → why it fails, or None
+_TRIED_MOST = 4096
+
+
+def _files_key(p, x: dict) -> tuple:
+    """The files a change's trial reads, as they are now (each one's size and time written): its cache's key, so a
+    listing reads no file's text, and nothing of the record, while nothing was written."""
+    files = {str(Path(p.model.path).resolve())}
+    files |= {str(Path(f).resolve()) for f in getattr(p.model.spec, "files", None) or ()}
+    files |= {str(Path(d["file"]).resolve()) for d in (x.get("edit") or {}).get("files") or [] if d.get("file")}
+    out = []
+    for f in sorted(files):
+        try:
+            st = os.stat(f)
+            out.append((f, st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((f, None, None))
+    return tuple(out)
+
+
+def fails(p, x: dict) -> str | None:
+    """Why the change's edit, tried on the files as they are now in memory (as Accept writes it: ``yamledit.placed``,
+    every file together), would not be written: it no longer applies, or the model it leaves has errors (Accept's own
+    check, ``trial.errors_after``). None when it would be written. An edit ergostat cannot make (written by hand) is
+    not tried. Kept by the files' state and the edit, so asking again costs no compile until a file is written."""
+    from . import trial as tr
+    e = x.get("edit") or {}
+    if "error" in e or not e.get("files"):
+        return None
+    key = (_files_key(p, x), x.get("id"), json.dumps(e.get("files"), sort_keys=True, default=str))
+    if key in _TRIED:
+        return _TRIED[key]
+    try:
+        edits = tr.edits_of(x)
+        texts = ye.apply_together(edits)
+        errors = tr.errors_after(p.model.path, texts)
+        why = None if not errors else "the model it leaves would have errors: " + "; ".join(errors[:4]) + \
+            (f"; and {len(errors) - 4} more" if len(errors) > 4 else "")
+    except (ye.EditError, tr.TrialError) as err:
+        why = f"its edit no longer applies to the files as they are ({err})"
+    except Exception as err:                         # a file unreadable, a compiler fault: not offered, said why
+        why = f"its edit could not be tried on the files as they are ({type(err).__name__}: {err})"
+    if len(_TRIED) >= _TRIED_MOST:
+        _TRIED.clear()
+    _TRIED[key] = why
+    return why
+
+
+def done_already(spec: Spec, x: dict) -> str | None:
+    """Why a change is done already in the model as it is, or None: the chain it drafts is there (a stock counts its
+    projection's states), the part its suggested goal holds is held by a goal, or every part it adds is there."""
+    ch = x.get("chain") or {}
+    if ch.get("projection") and x.get("kind") == "structure":
+        from ..spec import chains as chn
+        c = chn._kinds(spec).get(ch["projection"])
+        if c is not None:
+            return (f"done already: the model has the chain of {ch['projection']} now "
+                    f"({', '.join(sorted(set(c.stock_of.values()))[:6])})")
+    g = x.get("goal") or {}
+    if g.get("part") and x.get("kind") == "control":
+        held = sorted(n for n, y in spec.goals.items() if f"{y.of.kind}.{y.of.name}" == g["part"])
+        if held:
+            return f"done already: goal {', '.join(held)} holds {g['part']} in the model now"
+    new = [r for r in x.get("new_parts") or [] if "." in r]
+    if new and all(_added(spec, r) for r in new):
+        return f"done already: what it adds is in the model now ({', '.join(new[:6])})"
+    return None
+
+
+def _added(spec: Spec, ref: str) -> bool:
+    kind, _, name = ref.partition(".")
+    table = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries, "parameter": spec.parameters,
+             "goal": spec.goals, "block": spec.blocks, "items": spec.items, "agent": spec.agents}.get(kind)
+    return table is not None and name in table
+
+
+def _vet(p, spec: Spec) -> list[str]:
+    """Every change waiting on the model as it is (``spec``, the files as they are, under the lock), tried as Accept
+    would write it (``fails``): one done already superseded saying so; one that fails remade on the files as they are
+    (a value's or an equation's edit made again, ``_edit_now``; a drafted chain's or goal's entries put again into the
+    sections they belong to, ``_replaced``) and, when that applies cleanly, carried as ``_carry`` carries a change
+    (judged again); else superseded with why, in plain words, for the tier that made it to make again if it is still
+    needed. Returns the ids superseded."""
+    v = ver.version(spec)
+    out = []
+    for pid, x in stored(p).items():
+        if not (x["state"] in OPEN and x.get("version") == v and x.get("kind") not in ("process", "tuning")
+                and not x.get("for_remote")):
+            continue
+        done = done_already(spec, x)
+        if done:
+            event(p, pid, "superseded", {"why": done, "version_now": v})
+            out.append(pid)
+            continue
+        why = fails(p, x)
+        if why is None:
+            continue
+        edit = None
+        try:
+            edit = _edit_now(spec, x) or _replaced(spec, x)
+        except (ye.EditError, KeyError, ValueError, TypeError):
+            edit = None
+        if edit is not None and fails(p, {**x, "edit": edit}) is None:
+            event(p, pid, "testing" if x["state"] in JUDGED else "revised",
+                  {"edit": edit, "remade": {"why": why, "at": time.time()},
+                   **dict.fromkeys(("verdict", "undecided", "more", "not_exercised", "looked"))})
+            continue
+        event(p, pid, "superseded", {"why": f"not offered: {why}. It was made on the files as they were; whoever made "
+                                            f"it makes it again on the model as it is, if it is still needed",
+                                     "version_now": v})
+        out.append(pid)
+    return out
+
+
+def _replaced(spec: Spec, x: dict) -> dict | None:
+    """A drafted chain's or goal's edit (only lines it adds) made again on the files as they are: each entry it adds
+    put at the end of the section it belongs to (from the section it was written under, else the part it names: its
+    ``new_parts``, or its chain's system), the sections the file lacks written at its end (``chaindraft``'s own way).
+    None when it is not such an edit, or an entry's section cannot be told."""
+    if not (x.get("chain") or x.get("goal")):
+        return None
+    from . import chaindraft as cd
+    from .improve import SECTIONS
+    files = (x.get("edit") or {}).get("files") or []
+    if len(files) != 1 or any(h.get("old") for h in files[0].get("hunks") or []):
+        return None
+    of = {r.split(".", 1)[1]: SECTIONS.get(r.split(".", 1)[0]) for r in x.get("new_parts") or [] if "." in r}
+    if (x.get("chain") or {}).get("system"):
+        of.setdefault(x["chain"]["system"], "systems")
+    if (x.get("goal") or {}).get("name"):
+        of.setdefault(x["goal"]["name"], "goals")
+    if ((x.get("goal") or {}).get("auxiliary") or {}).get("name"):
+        of.setdefault(x["goal"]["auxiliary"]["name"], "auxiliaries")
+    sections: dict[str, list[list[str]]] = {}
+    for h in files[0]["hunks"]:
+        under, entry = None, None
+        for line in h.get("new") or []:
+            if not line.strip():
+                continue
+            m = ye._HEADER.match(line)
+            if m:
+                under, entry = m.group(1), None
+                continue
+            if ye.indent(line) == 2 and line.rstrip().endswith(":"):
+                name = line.strip()[:-1]
+                sec = under or of.get(name)
+                if not sec:
+                    return None
+                entry = [line]
+                sections.setdefault(sec, []).append(entry)
+                continue
+            if entry is None:
+                return None
+            entry.append(line)
+    if not sections:
+        return None
+    edits = cd._section_edits(Path(files[0]["file"]), sections, quote=False)
+    return _joined([ye.merge(edits)]) if edits else None
 
 
 def _id(*parts) -> str:
@@ -984,10 +1146,11 @@ def rebase(p, written_edits: list, pid: str) -> list[str]:
     """Every change still waiting whose edit is to a file just written, its hunks moved by the lines the written edit
     added or took away above them (``ergostat.model-change.<its state>`` with the edit as it now stands); one whose
     lines the written edit changed is left as it is (Accept refuses it, and it is made again)."""
-    shifts: dict[str, list[tuple[int, int, int]]] = {}
+    shifts: dict[str, list[tuple[int, int, int, int | None]]] = {}
     for e in written_edits:
         for h in e.hunks:
-            shifts.setdefault(str(Path(e.file).resolve()), []).append((h.line, len(h.old), len(h.new) - len(h.old)))
+            shifts.setdefault(str(Path(e.file).resolve()), []).append((h.line, len(h.old), len(h.new) - len(h.old),
+                                                                        _depth(h.new)))
     out = []
     for qid, y in stored(p).items():
         if qid == pid or y["state"] not in OPEN or "error" in (y.get("edit") or {"error": 1}):
@@ -1003,11 +1166,11 @@ def rebase(p, written_edits: list, pid: str) -> list[str]:
             hunks = []
             for h in d["hunks"]:
                 line, n = int(h["line"]), len(h.get("old") or [])
-                how = [_relation(a, m, line, n) for a, m, _ in mine]
+                how = [_relation(a, m, line, n, dp, _depth(h.get("new") or [])) for a, m, _, dp in mine]
                 if "clash" in how:
                     hunks = None                         # the same lines: it cannot be moved
                     break
-                delta = sum(dl for (a, m, dl), r in zip(mine, how, strict=True) if r == "shift")
+                delta = sum(dl for (a, m, dl, _), r in zip(mine, how, strict=True) if r == "shift")
                 hunks.append({**h, "line": line + delta})
                 moved = moved or bool(delta)
             if hunks is None:
@@ -1025,10 +1188,20 @@ def rebase(p, written_edits: list, pid: str) -> list[str]:
     return out
 
 
-def _relation(a: int, m: int, line: int, n: int) -> str:
+def _depth(lines: list[str]) -> int | None:
+    """How deep the first line a hunk writes is indented: a key of the entry above (deeper) or an entry of its own."""
+    return next((ye.indent(x) for x in lines if x.strip() and not x.lstrip().startswith("#")), None)
+
+
+def _relation(a: int, m: int, line: int, n: int, deep: int | None = None, mine: int | None = None) -> str:
     """How a hunk written at ``a`` (replacing ``m`` lines) stands to one waiting at ``line`` (replacing ``n``; 0: put
-    in before it): ``shift`` (it is above: the waiting one moves by what it added), ``keep`` (below) or ``clash``."""
+    in before it): ``shift`` (it is above: the waiting one moves by what it added), ``keep`` (below) or ``clash``.
+    Two put in at one place: the waiting one goes after what was written, unless it is a key of the entry above
+    (indented deeper, ``mine``, than what was written, ``deep``: ``description:`` added to the section's last part,
+    where a chain's new entries went in after it), which stays with that entry, before them."""
     if m == 0:
+        if a == line and not n and deep is not None and mine is not None and mine > deep:
+            return "keep"
         if a <= line:
             return "shift"
         return "clash" if n and line < a < line + n else "keep"

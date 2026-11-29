@@ -23,10 +23,27 @@ class TrialError(Exception):
 
 
 def edits_of(x: dict) -> list[ye.Edit]:
+    """A change's edits as Accept would write them on the files as they are: a new section it adds that an earlier
+    change wrote since added to instead (``yamledit.placed``)."""
     e = x.get("edit") or {}
     if "error" in e or not e.get("files"):
         raise TrialError(f"its edit cannot be made by ergostat ({e.get('error') or 'none'})")
-    return [ye.Edit.from_dict(d) for d in e["files"]]
+    return [ye.placed(ye.Edit.from_dict(d)) for d in e["files"]]
+
+
+def errors_after(main: Path, texts: dict[str, str]) -> list[str]:
+    """The errors the model would have with these files' texts, as Accept's own check reads them (``spec.read``: the
+    compiler's, two parts' PromQL names, things with no address), without its findings, which are never errors."""
+    from ..promnames import names_for
+    from ..spec.routes import problems as addresses
+    with override(texts):
+        doc = load_doc(main)
+        spec, problems = compile_doc(doc)
+        if not any(p.level == "error" for p in problems):
+            problems = problems + names_for(spec).problems()
+        if not any(p.level == "error" for p in problems):
+            problems = problems + addresses(spec)
+    return [str(p) for p in problems if p.level == "error"]
 
 
 def texts_after(edits: list[ye.Edit]) -> dict[str, str]:

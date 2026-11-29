@@ -169,10 +169,12 @@ def _quoted(line: str) -> str:
     return m.group(1) + ye.scalar(m.group(2)) if m else line
 
 
-def _section_edits(path: Path, sections: dict[str, list[list[str]]]) -> list[ye.Edit]:
-    """Entries added to each section of the file; the sections it lacks written together at its end."""
+def _section_edits(path: Path, sections: dict[str, list[list[str]]], quote: bool = True) -> list[ye.Edit]:
+    """Entries added to each section of the file; the sections it lacks written together at its end. ``quote``: each
+    ``description:`` written so YAML reads it back as its text (not for lines already written so)."""
     ls = ye.lines_of(path)
-    sections = {s: [[_quoted(x) for x in e] for e in es] for s, es in sections.items()}
+    if quote:
+        sections = {s: [[_quoted(x) for x in e] for e in es] for s, es in sections.items()}
     have = {s for s in sections if any(re.match(rf"^{re.escape(s)}\s*:\s*(#.*)?$", x) for x in ls)}
     at = len(ls) if ls and ls[-1] == "" else len(ls) + 1
     out, last = [], []
