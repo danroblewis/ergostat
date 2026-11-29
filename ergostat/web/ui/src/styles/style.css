@@ -231,10 +231,10 @@ table.compact td, table.compact th { padding-top: var(--sp-1); padding-bottom: v
 
 /* state: a word, coloured only when it needs someone */
 .status { font-weight: 400; color: var(--muted); }
-.s-off, .status.s-off, .lvl-error, .lvl-bad { color: var(--bad); font-weight: 600; }
-.s-open, .status.s-open, .s-stale, .status.s-stale, .lvl-warning, .lvl-warn { color: var(--warn); font-weight: 600; }
-.s-holding { color: var(--muted); }
-.s-unknown { color: var(--muted); }
+.s-off, .status.s-off, .s-stuck, .status.s-stuck, .lvl-error, .lvl-bad { color: var(--bad); font-weight: 600; }
+.s-open, .status.s-open, .s-stale, .status.s-stale, .s-correcting, .status.s-correcting, .lvl-warning, .lvl-warn { color: var(--warn); font-weight: 600; }
+.s-holding, .s-met { color: var(--muted); }
+.s-unknown, .s-unmeasured { color: var(--muted); }
 td.s-off, td.s-open, td.s-stale { font-weight: 400; }
 h2 .status { font-size: var(--text); margin-left: var(--sp-2); }
 
@@ -389,6 +389,14 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .chart-tick { fill: var(--muted); font-size: var(--canvas-sm); }
 .chart-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .chart-set { stroke: var(--muted); stroke-dasharray: 4 3; stroke-width: 1; }
+.chart-allowed { fill: var(--accent); fill-opacity: 0.13; stroke: none; }   /* a goal's allowed region */
+/* a goal's correction (GoalCorrection.tsx): a maker of changes' funnel, each actor's runs */
+.goal-funnel td.funnel-bar { width: 40%; }
+.goal-funnel td.funnel-bar span { display: block; height: 0.7em; min-width: 1px; background: var(--accent); opacity: 0.55; border-radius: 2px; }
+.goal-funnel td.funnel-bar span.stopped { background: var(--warn); }
+.goal-actor { margin-bottom: 0.6em; }
+.goal-actor table.runs td { padding-right: 1em; }
+.att-acting { margin-left: 1em; }
 .chart-bar { fill: var(--ink-2); }
 .chart-bar.failed, .bd text.bd-note.s-off { fill: var(--bad); }
 .chart-bar.refused { fill: var(--warn); }
@@ -687,6 +695,11 @@ svg.sd .node .sd-exo { font-style: italic; font-size: var(--canvas-sm); }
 svg.sd .node .sd-nounit { fill: var(--sd-muted); font-style: italic; }
 svg.sd .node .sd-shadow { fill: var(--sd-muted); font-size: var(--canvas); }
 svg.sd .sd-stock { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.6; }
+/* what a stock is measured from (SPEC §6): a little list for a projection's items, an arrow in for outside */
+svg.sd .sd-measured path { fill: none; stroke: var(--sd-muted); stroke-width: 1.3; stroke-linecap: round; }
+svg.sd .sd-measured.linked { cursor: pointer; }
+svg.sd .sd-measured.linked:hover path { stroke: var(--sd-ink); }
+svg.sd .sd-shadow-stock { fill: none; stroke: var(--sd-muted); stroke-width: 1; stroke-dasharray: 3 2; }
 svg.sd .sd-aux { fill: var(--sd-paper); fill-opacity: 0.9; stroke: transparent; }
 svg.sd .sd-valve { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.5; stroke-linejoin: round; }
 svg.sd .sd-pipe-out { fill: none; stroke: var(--sd-ink); stroke-width: 8; }

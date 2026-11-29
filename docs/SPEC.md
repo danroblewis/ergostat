@@ -4338,6 +4338,26 @@ is a normal reading. While the fit is unmeasurable only because no stock of the 
 projections-first model at its start), no modelling request (`fit-unknown`) is raised for it: there is nothing for
 the owner or the AI tier to do yet.
 
+**What a stock is measured from.** Every stock (and auxiliary) is one of two kinds by its sensor, said wherever it
+is shown (`sensing.measured_from`; the part's API `/api/part/stock/NAME` as `measured_from`, the graph's node as
+`measured`):
+
+- **projection-backed**: its sensor counts a projection's items (`{projection: K, state: S, where: ...}`), so the
+  projection is its unit: the projection, its states and filter, the SQL over the item views the count amounts to
+  (`sql`: `select count(*) from item_list l where l.projection = 'K' and l.state in ('S')`, a filter a join on
+  `item_labels`; `oldest` and `age` the hours from `entered` and `first`), and its items one click away;
+- **measured from outside**: read from outside the model, unmodelled: a program (`run:`), PromQL or another query, a
+  builtin measure, a person (`manual`), a daemon or a journal, with its command or query (`how`, `text`). A stock that
+  lists its items with `items:` while something else counts them (the modelling template's `unexplained-events`: a
+  program counts, `ergostat.unexplained` lists them) says that projection as `items`, one click away too.
+
+A stock no sensor measures says `none`. The Dynamics view marks each stock in its corner: a little list for a
+projection-backed one (a click opens its items), an arrow in for one measured from outside; its side panel says the
+same in rows (measured from, the projection, its query, its command or PromQL, its items). A stock drawn from another
+view (a closed module's port, its shadow `<name>`) is still drawn and described as a stock, boxed, never like an
+auxiliary; a goal's `desired X` and `X gap` (or `excess X`) are the goal's, said so in their panel: worked out from
+the stock, not measured.
+
 **Backfilled readings.** A history kept outside ergostat (a measure computed at each commit of a
 repository's past, say) is written into a sensor's series at its own times, where the charts, the
 fit and `changes` flows read it as any reading:
@@ -4715,21 +4735,62 @@ goals:
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
 
+**A goal's state: met, correcting, stuck, unmeasured.** *Decided* (the owner, 2026-11-28): "off" read as "this feature
+is off, turn it on", the opposite of what was meant, so the owner never reads "off" or "holding" for a goal. Every
+surface (the API's `word`, `ergostat`, `ergostat loop`, the pages, `ergostat.goal`'s states) says one of four:
+
+| Word | When |
+|---|---|
+| **met** | Within its setpoint (give or take its `tolerance`) |
+| **correcting** | It missed, and its loop is acting: what acts for it ran or is running and nothing along it stops (*Where it stops*, below) |
+| **stuck** | It missed, and its loop cannot act: it cannot close (an open loop past its setpoint), nothing acts for it, or a step stops: never ran, its last run failed, capped by its day's spend, its runs produced nothing, its changes sent back or waiting for you, the stock unmoved. `why` is that step's line |
+| **unmeasured** | No reading yet, or its reading too old to trust (`stale`): grey, never a problem |
+
+The loop's own status (`status`: `holding`, `off`, `open`, `unknown`, `stale`) and its events (`loop.off`,
+`loop.holding`) keep their names: they are the record's, and renaming them would rewrite every reader of it. A
+crossing is said in the owner's words: `loop.off` *missed*, `loop.holding` *met*. `loops[GOAL]` carries `word`, `why`,
+`missed` (outside its setpoint now, an open loop's too), `keeps` and `allowed` (below). Only a stuck goal needs the
+owner: the header's count is the goals stuck; a correcting one is shown with what is acting on it (its attention
+entry's `acting`, level `warn`), never as failing.
+
+**Its words.** What a goal keeps is said `keeps X ≤ 20`, `keeps X ≥ 5`, `keeps X at 0.9` (`==`), never `holds: X`. A
+part that cannot go below 0 is a count: a stock counted from a projection's items (`measure: count`), one that lists
+its items (`items:`), or one whose unit is `items` or `events`; for a count `≤ 0` (and `< 1`) reads `keeps X at 0`,
+and its charts start at 0, never a negative quantity. `allowed` is the setpoint as a region (`lo`, `hi`, null where
+unbounded; `floor` 0 for a count; for `==`, the band of its tolerance): every sparkline of a goal shades it, the
+setpoint a band, not a dotted line.
+
+**A goal's page** shows its correction at work, each a panel (`goal: NAME`): `goal-error`, its value over the window
+with the allowed region shaded and whether the distance outside it is `closing`, `widening` or `not moving` (a
+least-squares line over the window's last quarter, per hour: `trend`); `goal-stuck`, while it misses, its loop's
+steps (*Where it stops*), and for a maker of changes the steps so far as a funnel (`funnel`: drafted, judged, passed
+the judge, waiting for you or after, written, and those stopped on the way); `goal-acting`, what acts on it (each
+block, or its valves' agents: its rung, whether it runs now, its last five runs with outcome, what each produced and
+cost: `acting`); `goal-measure`, its sensor and what the stock it keeps is measured from (§6, `measured_from`); and
+its spans of each state with how long each lasted (`item-state-timeline` of `ergostat.goal/NAME`). `/api/loops/NAME`
+carries them (ergostat/correction.py), read from what the snapshot holds and each actor's last runs, never a scan.
+
+`ergostat.goal`'s states are `unmeasured`, `met`, `correcting`, `stuck` and `removed`: `met` at `loop.holding`,
+`correcting` at `loop.off`, `stuck` when a block serving it (its `goal:`) fails while it is correcting, and
+`correcting` again once one of them runs (their runs' ends read as the goal's too, moving it only from those states
+and never refused from another: the kind's `quiet_from`). The record says no more than that: the live word (capped,
+produced nothing, changes waiting) is the snapshot's, on its page.
+
 **Upkeep goals.** The API's `loops` are the goals' states, each with its `system` (null without a spec) and, for a
 goal a once library template among the owner's upkeep templates made (`modelling` alone for now: not `upkeep`,
 repair or interventions), `upkeep: <template>`: the modelling system's own work, counted beside the system's goals
-and not among them. `/api/status` carries `goals_off` (`system` off, `open`, `unknown`, and `own: {modelling: n}`,
-upkeep goals off or open), and the project list's row moves those goals from `off` to `upkeep_off` and carries the
+and not among them. `/api/status` carries `goals_off` (`system` the goals stuck, `correcting`, `unmeasured`, and
+`own: {modelling: n}`, upkeep goals stuck), and the project list's row moves those goals from `off` to `upkeep_off` and carries the
 same counts as `goals`. That one count (`state.goals_off`) is the only one: the page's header, the project switcher,
-the Goals page's "Goals off" heading, the Goals page's heading and the diagram's caption (its total the system's goals,
+the Goals page's "Goals stuck" heading, the Goals page's heading and the diagram's caption (its total the system's goals,
 model upkeep apart; Blocks: `controlled_off`, the same count of the goals a controller holds) print it as given and
 never count goals by status themselves; `ergostat` (and its `--json`, as `goals_off`) and `ergostat projects` print
-it in one form, `N goals off · M open · K unknown · model upkeep J` (a zero left out, but the first). The page's
-header says only `N off`, a link to the Goals page, its title the whole wording, `model upkeep J` and the goals off
-by name; beside it `N for you` (the decisions waiting, the inbox's entries, never a fault) links to the Inbox (`/inbox`).
+it in one form, `N goals stuck · M correcting · K unmeasured · model upkeep J` (a zero left out, but the first). The
+page's header says only `N stuck`, a link to the Goals page, its title the whole wording, `model upkeep J` and the
+goals stuck by name with why; beside it `N for you` (the decisions waiting, the inbox's entries, never a fault) links to the Inbox (`/inbox`).
 
 **A quiet system.** When every goal whose `system` is a system's or one within it (the `loops` filtered by it and
-its subsystems, as its closed box folds them in) is holding, the system says so: `all N goals holding, nothing being
+its subsystems, as its closed box folds them in) is holding (met), the system says so: `all N goals met, nothing being
 worked`, or `..., 3 items being worked` while its blocks, or its subsystems', hold leases on items (§9.5). A goal off, open, stale or unknown, or no goal at all, and it says nothing: an unread goal is never
 called holding. `/api/systems` carries it as `quiet` (null otherwise), and so does each closed system's node in the
 graph; the Goals page prints it per system and a system's panel on the diagram at its top.
@@ -4738,7 +4799,7 @@ graph; the Goals page prints it per system and a system's panel on the diagram a
 loop's steps as they stand; it is not a verdict that needs record, as the saturation suggestion's `diagnosis in N` is).
 ergostat follows the loop from its stock to the blocks that act for it (their `goal:`; ergostat's own implied and
 built-in blocks left out; on a model without blocks, its valves' agents) and onward, and says the first step that
-stops: the block has never run (with its schedule, or "it runs while GOAL is off"), or not for several of its runs;
+stops: the block has never run (with its schedule, or "it runs while GOAL misses its setpoint"), or not for several of its runs;
 its last run failed (its note); it is capped by its day's spend (a modelling AI block's `--daily`, against the spend
 ledger: "the drafter is capped: $1.00 of ai-daily's $1.00 spent today"); its last three runs produced nothing (no
 opening, command, decision, event or proposal, nor any change to the model), with what its last run said (the last

@@ -1,5 +1,6 @@
 import { crossingsTitle, decisionsTitle, GoalCrossings, GoalDecisions } from "./goalRecord";
 import { GoalControlBox, GoalParts, GoalRunbook } from "./GoalParts";
+import { GoalActing, GoalError, GoalMeasure } from "./GoalCorrection";
 import { ItemLink } from "./links";
 import { diagramHref } from "../lib/hrefs";
 import { AppLink, Async, StatusWord } from "./ui";
@@ -12,14 +13,15 @@ import { exceptional, goalWord } from "../lib/goals";
    (control.js): the process identified, its controller, and the proposals the owner accepts or dismisses; then its
    crossings and decisions. Not ported: its scope charts and the forecast ahead. */
 
-/** A goal off: where its loop stops, then each step along it (its blocks' runs, the changes they made by what became
- *  of them, the stock), each linked to what it is about. */
-export function GoalStuck({ stuck }: { stuck: any }) {
+/** A goal that misses its setpoint: where its loop stops (stuck) or where its correction is (correcting), then each
+ *  step along it (its blocks' runs, the changes they made by what became of them, the stock), each linked to what it
+ *  is about. */
+export function GoalStuck({ stuck, word }: { stuck: any; word?: string }) {
   const link = (to: string | null | undefined, text: string) => (to ? <AppLink to={to}>{text}</AppLink> : <>{text}</>);
   return (
-    <div className="goal-stuck" data-goal-stuck>
-      <h3>Where it stops</h3>
-      <p>{link(stuck.link, stuck.says)}</p>
+    <div className="goal-stuck" data-goal-stuck data-word={word}>
+      <h3>{word === "correcting" ? "Where its correction is" : "Where it stops"}</h3>
+      {stuck.says && <p>{link(stuck.link, stuck.says)}</p>}
       <ul>
         {(stuck.steps || []).map((s: any, i: number) => (
           <li key={i} className={s.stuck ? "stuck" : undefined}>
@@ -48,7 +50,12 @@ export function GoalDetail({ name }: { name: string }) {
             <div className="kind">{lp.open_loop ? "Goal, open loop" : "Goal"}</div>
             <h2>{name}{exceptional(word) && <> <StatusWord status={word} /></>}</h2>
             <GoalRunbook name={name} lp={lp} />
-            {lp.stuck?.says && <GoalStuck stuck={lp.stuck} />}
+            {(lp.word === "stuck" || lp.word === "correcting") && lp.stuck && <GoalStuck stuck={lp.stuck} word={lp.word} />}
+            {lp.points?.length > 1 && <GoalError lp={lp} />}
+            <h3>What acts on it</h3>
+            <GoalActing lp={lp} />
+            <h3>What measures it</h3>
+            <GoalMeasure lp={lp} />
             <GoalParts name={name} lp={lp} />
             {lp.breaking?.length > 0 && (
               <>

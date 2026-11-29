@@ -11,6 +11,7 @@ import { Attention, ControlLoops, FeedbackLoops, feedbackCount, Legend, LEGEND_T
 import { useDetail } from "../../Detail";
 import { GoalDetail, GoalStuck } from "../../GoalDetail";
 import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
+import { GoalActing, GoalError, GoalFunnel, GoalMeasure } from "../../GoalCorrection";
 import { Async } from "../../ui";
 import { scopedBy } from "../../../lib/scoped";
 import { projectionsOfId } from "../../../lib/routes";
@@ -138,20 +139,45 @@ function GoalRunbookBody({ def, every, refreshKey }: PanelBodyProps) {
   return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalRunbook name={def.goal} lp={d} />}</Async></div>;
 }
 
-/** Where a goal's loop stops, while it is off (stuck.py: kept current, read with its loop); `quiet`: not drawn while
- *  the goal is not off. */
+/** How its correction is going, while it misses its setpoint (correcting or stuck): its loop's steps (stuck.py: kept
+ *  current, read with its loop), the first that stops said first, and a maker of changes' steps as a funnel; `quiet`:
+ *  not drawn while the goal is met or unmeasured. */
 function GoalStuckFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
   const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  const says = lp.data?.stuck?.says;
-  if (def.quiet && !says) return null;
+  const word = lp.data?.word;
+  const missing = word === "stuck" || word === "correcting";
+  if (def.quiet && !missing) return null;
   return (
-    <PanelFrame panel={asQueryPanel({ ...def, title: def.title || "Where its loop stops" })} tools={tools} className="panel-kind-goal-stuck">
+    <PanelFrame panel={asQueryPanel({ ...def, title: def.title || (word === "stuck" ? "Where its loop stops" : "Its correction, step by step") })} tools={tools} className="panel-kind-goal-stuck">
       <div className="panel-table">
-        <Async state={lp} what="Goal">{(d) => (d.stuck?.says ? <GoalStuck stuck={d.stuck} />
-          : <p className="muted">{d.status === "off" ? "Nothing known holds it." : "It is not off: its loop is not stuck."}</p>)}</Async>
+        <Async state={lp} what="Goal">{(d) => (
+          <>
+            {d.stuck?.says || d.stuck?.steps?.length ? <GoalStuck stuck={d.stuck} word={d.word} />
+              : <p className="muted">{d.word === "stuck" ? d.why || "Nothing acts for it." : d.word === "correcting" ? "Its loop is acting on it." : "It is met: nothing to correct."}</p>}
+            {d.funnel?.length ? <><h3>Its changes so far</h3><GoalFunnel funnel={d.funnel} /></> : null}
+          </>
+        )}</Async>
       </div>
     </PanelFrame>
   );
+}
+
+/** A goal's value over the window, where it should be shaded, and whether it is closing. */
+function GoalErrorBody({ def, every, refreshKey }: PanelBodyProps) {
+  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
+  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalError lp={d} />}</Async></div>;
+}
+
+/** What acts on a goal: each block or valve's agent, its rung, its recent runs, what each produced, cost. */
+function GoalActingBody({ def, every, refreshKey }: PanelBodyProps) {
+  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
+  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalActing lp={d} />}</Async></div>;
+}
+
+/** What measures a goal: its sensor, and what the stock it keeps is measured from. */
+function GoalMeasureBody({ def, every, refreshKey }: PanelBodyProps) {
+  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
+  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalMeasure lp={d} />}</Async></div>;
 }
 
 function GoalPartsBody({ def, every, refreshKey }: PanelBodyProps) {
@@ -175,5 +201,8 @@ export const ATTENTION: Record<string, PanelKind> = {
   "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
   "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },
   "goal-control": { label: "A goal's control loop", needs: "goal", Body: GoalControlBody },
-  "goal-stuck": { label: "Where a goal's loop stops, while it is off", needs: "goal", Frame: GoalStuckFrame },
+  "goal-stuck": { label: "A goal's correction, step by step, while it misses", needs: "goal", Frame: GoalStuckFrame },
+  "goal-error": { label: "A goal's value, where it should be shaded", needs: "goal", Body: GoalErrorBody },
+  "goal-acting": { label: "What acts on a goal, and its runs", needs: "goal", Body: GoalActingBody },
+  "goal-measure": { label: "What measures a goal", needs: "goal", Body: GoalMeasureBody },
 };

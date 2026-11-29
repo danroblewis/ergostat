@@ -146,3 +146,66 @@ def comes_from(spec: Spec, flow: str) -> str | None:
         if n:
             return n
     return None
+
+
+def _sql_count(q: dict) -> str:
+    """The SQL over the item views (datasources/_itemviews.py) that a stock's ``{projection: K, state: S, where:}``
+    sensor amounts to: what its count asks of the ``sql`` source (its measure ``oldest`` or ``age``: the hours since
+    the oldest one's ``entered`` or ``first``)."""
+    from .query.sources import lit
+    st = q.get("state")
+    states = st if isinstance(st, list) else [st] if st else []
+    conds = [f"l.projection = {lit(q.get('kind') or '')}"]
+    if states:
+        conds.append(f"l.state in ({', '.join(lit(s) for s in states)})")
+    joins = []
+    for i, (k, v) in enumerate((q.get("where") or {}).items()):
+        vals = v if isinstance(v, list) else [v]
+        joins.append(f" join item_labels w{i} on w{i}.id = l.id and w{i}.projection = l.projection and w{i}.label = {lit(k)}")
+        conds.append(f"w{i}.value in ({', '.join(lit(x) for x in vals)})")
+    count = {"oldest": "(:until - min(l.entered)) / 3600.0", "age": "(:until - min(l.first)) / 3600.0"}.get(
+        q.get("measure") or "", "count(*)")
+    return f"select {count} from item_list l{''.join(joins)} where {' and '.join(conds)}"
+
+
+def measured_from(spec: Spec, name: str) -> dict:
+    """What a stock (or an auxiliary) is measured from (SPEC §6, *What a stock is measured from*):
+
+    - ``projection``: its sensor counts a projection's items, so the projection is its unit: the projection, its states
+      and filter, and the SQL over the item views the count amounts to (the generator's text);
+    - ``outside``: read from outside the model, unmodelled: a program (``run:``), PromQL or another query, a builtin
+      measure, a person, a daemon or a journal, with its command or query (``how``, ``text``);
+    - ``none``: no sensor measures it.
+
+    A stock that lists its items with ``items:`` while something else counts them (the unexplained events: a program
+    counts, a projection lists) says that projection as ``items``, one click away."""
+    st = spec.stocks.get(name) or spec.auxiliaries.get(name)
+    if st is None:
+        return {"from": "none", "says": "not in the model"}
+    listed = getattr(st, "items", None) or None
+    extra = {"items": {"projection": listed.get("kind"), "state": listed.get("state") or []}} if listed else {}
+    for x in st.sensors.values():
+        if x.items and not (x.items.get("entering") or x.items.get("leaving")):
+            q = x.items
+            s = q.get("state")
+            return {"from": "projection", "sensor": x.name, "projection": q.get("kind"),
+                    "state": s if isinstance(s, list) else [s] if s else [], "where": q.get("where") or {},
+                    "measure": q.get("measure") or "count", "sql": _sql_count(q), "says": what(spec, x),
+                    "items": {"projection": q.get("kind"), "state": s if isinstance(s, list) else [s] if s else []}}
+    for x in st.sensors.values():
+        if x.query:
+            how, text = ("promql", x.query["promql"]) if x.query.get("promql") else ("query", what(spec, x))
+        elif x.builtin:
+            how, text = "builtin", x.builtin
+        elif x.manual:
+            how, text = "manual", x.description or "a person's reading"
+        elif x.journal:
+            how, text = "journal", x.journal
+        elif x.daemon:
+            how, text = "daemon", command(spec, x)
+        elif x.run:
+            how, text = "program", x.run
+        else:
+            continue
+        return {"from": "outside", "sensor": x.name, "how": how, "text": text, "says": reads(spec, x), **extra}
+    return {"from": "none", "says": "no sensor measures it", **extra}

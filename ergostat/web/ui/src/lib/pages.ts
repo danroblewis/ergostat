@@ -32,8 +32,9 @@ const listOf = (projection: string, items: string, own: PanelDef[] = [], after: 
   full({ panel: "item-list", id: "items", title: items, projection }),
 ];
 
-/** A system's Goals: the list page of the built-in projection ergostat.goal (each goal an object: unmeasured, holding,
- *  off, removed), with the goals' own panels: at the top, the goals off (each saying where its loop is stuck), the
+/** A system's Goals: the list page of the built-in projection ergostat.goal (each goal an object: unmeasured, met,
+ *  correcting, stuck, removed), with the goals' own panels: at the top, the goals stuck (each saying where its loop
+ *  stops) and those correcting, the
  *  model's housekeeping and the suggestions; after its states, the quiet systems and every goal as the loops read
  *  now. */
 export const GOAL = "ergostat.goal";
@@ -96,12 +97,17 @@ export const AGENT_PANELS: PanelDef[] = [
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
 
-/** A goal's page: its object's item page (ergostat.goal/NAME: its state, its time off and holding over time, its
- *  fields, each crossing in its history) with the goal's own panels: where its loop stops while it is off, its
- *  runbook, its loop alone on the diagram, its parts along the loop, its control loop, its crossings and decisions. */
+/** A goal's page: its object's item page (ergostat.goal/NAME: met, correcting, stuck or unmeasured over time, its
+ *  fields, each crossing in its history) with the goal's own panels: its correction at work (its value with where it
+ *  should be shaded and whether it is closing; while it misses, its loop's steps and a maker of changes' funnel; what
+ *  acts on it, with its runs; what measures it), its runbook, its spans of each state, its loop alone on the diagram,
+ *  its parts along the loop, its control loop, its crossings and decisions. */
 export const GOAL_PANELS: PanelDef[] = [
   full({ panel: "item-summary", id: "summary", item: "$item" }),
+  full({ panel: "goal-error", id: "value", title: "Its value, where it should be shaded", goal: "$goal" }),
   full({ panel: "goal-stuck", id: "stuck", goal: "$goal", quiet: true }),
+  full({ panel: "goal-acting", id: "acting", title: "What acts on it", goal: "$goal" }),
+  full({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
   full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
   { panel: "diagram", id: "loop", title: "Its loop alone", address: "/diagram?around=loop/$goal", size: "l" },

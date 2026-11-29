@@ -28,8 +28,8 @@ export function GoalCells({ g, columns, open, at }: { g: any; columns: GoalColum
           {g.back_in != null ? dur(g.back_in) : "–"}
         </td>);
       case "spark": return (
-        <td key={c} className="spark-cell" title="Its scope: r and y, u, e over the window">
-          {(g.points || []).length > 1 ? <Spark points={g.points} w={120} h={24} setpoint={setpointOf(g.setpoint)} /> : ""}
+        <td key={c} className="spark-cell" title="Its value over the window, where it should be shaded">
+          {(g.points || []).length > 1 ? <Spark points={g.points} w={120} h={24} setpoint={setpointOf(g.setpoint)} allowed={g.allowed} /> : ""}
         </td>);
       case "performance": return (
         <td key={c} className="nowrap" data-perf={g.name} title="Flapping (gone off 20 times or more in the window), oscillating, saturated, past or within its bound, or its Harris index: from its scope, over the last day of record; on Goals it changes only once the new behaviour has held a while">

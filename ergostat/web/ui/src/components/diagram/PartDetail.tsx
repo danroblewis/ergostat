@@ -7,6 +7,7 @@ import { AppLink, Async, Rich } from "../ui";
 import { useApi } from "../../hooks/useApi";
 import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
 import { ago, dur, fmt, rateText } from "../../lib/format";
+import { measuredItemsHref, measuredWords, type Measured } from "../../lib/stocks";
 
 /* What a click on a part opens in the side panel (details.js's openNodeNow, dynamics.js's openNodeSD, blocks.js's
    openBlock, process.js's openProcessNode), each shorter than the old: no causes strip, no loop tables, no what-if. */
@@ -18,6 +19,20 @@ const rows = (xs: [ReactNode, ReactNode][]) => xs.filter(([, v]) => v != null &&
 function PointsChart({ points, label }: { points: [number, number][]; label: string }) {
   if (!points || points.length < 2) return null;
   return <Chart times={points.map((p) => p[0])} series={[{ label, values: points.map((p) => p[1]) }]} height={120} />;
+}
+
+/** What a stock is measured from (SPEC §6), as its panel's rows: a projection's items with the SQL the count amounts
+ *  to and its items one click away, or what reads it from outside (the command, the query), unmodelled. */
+export function measuredRows(m: Measured | null | undefined): [ReactNode, ReactNode][] {
+  if (!m) return [];
+  const items = measuredItemsHref(m);
+  return [
+    ["measured from", <span data-measured-from={m.from}>{measuredWords(m)}</span>],
+    ["projection", m.from === "projection" && m.projection ? <AppLink to={projectionHref(m.projection)}>{m.projection}</AppLink> : null],
+    ["its query", m.from === "projection" && m.sql ? <code className="sql">{m.sql}</code> : null],
+    [m.how === "promql" ? "its PromQL" : m.how === "program" || m.how === "daemon" ? "its command" : "it reads", m.from === "outside" && m.text ? <code>{m.text}</code> : null],
+    ["its items", items ? <AppLink to={items}>{m.items?.projection}{m.items?.state?.length ? `, ${m.items.state.join(", ")}` : ""}</AppLink> : null],
+  ];
 }
 
 export function SystemPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: string) => void; drill: (s: string) => void } }) {
@@ -50,7 +65,9 @@ export function SystemPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: str
 export function SdPartPanel({ n, g }: { n: any; g: any }) {
   const flow = n.kind === "valve" || n.kind === "disturbance";
   const goalish = n.role === "desired" || n.role === "gap" || n.role === "decision";
-  const path = goalish || n.kind === "cloud" || n.kind === "terminal" ? null
+  const shadowStock = n.kind === "terminal" && n.of === "stock";   // a stock drawn from another view: still a stock
+  const path = shadowStock ? `part/stock/${encodeURIComponent(n.named || n.label)}`
+    : goalish || n.kind === "cloud" || n.kind === "terminal" ? null
     : flow ? `part/${n.kind === "disturbance" ? "disturbance" : "flow"}/${encodeURIComponent(n.flow || n.label)}`
       : `part/stock/${encodeURIComponent(n.label)}`;
   const st = useApi<any>(path);
@@ -60,7 +77,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
   const causes = g.edges.filter((e: any) => e.kind === "connector" && e.target === n.id).map((e: any) => `${nm(e.source)} (${sign(e.polarity)})`).join(", ");
   const effects = g.edges.filter((e: any) => e.kind === "connector" && e.source === n.id).map((e: any) => `${nm(e.target)} (${sign(e.polarity)})`).join(", ");
   const loops = (g.causalLoops || []).filter((c: any) => (c.nodes || []).includes(n.id) || (c.parts || []).includes(n.id.replace(":", "."))).map((c: any) => `${c.polarity || "?"} ${c.name}`);
-  const kindWord = flow ? "Valve" : n.kind === "stock" ? "Stock" : n.kind === "auxiliary" ? "Auxiliary" : n.kind === "cloud" ? "Cloud" : n.kind;
+  const kindWord = flow ? "Valve" : shadowStock ? `Stock, shown here from ${n.in || "another system"}` : n.kind === "stock" ? "Stock" : n.kind === "auxiliary" ? "Auxiliary" : n.kind === "cloud" ? "Cloud" : n.kind;
   const tail = (
     <>
       <Fields caption="Its links" fields={rows([["depends on", causes], ["drives", effects]])} />
@@ -78,6 +95,8 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
         <Fields caption="It" fields={rows([
           ["desired level", n.goal ? `desired ${n.of} ${n.setpoint || `= ${n.desired ?? n.valueText}`} (${n.goal})` : null],
           ["gap", n.role === "gap" ? `now ${n.offBy || n.valueText || "not known yet"}` : null],
+          ["what it is", n.role === "gap" ? `the goal ${n.goal}'s discrepancy, worked out from the stock ${n.of} and its desired level: not measured itself`
+            : n.role === "desired" ? `the goal ${n.goal}'s setpoint for the stock ${n.of}: declared, not measured` : null],
           ["feedback", n.noFeedback ? "none: nothing in the model acts on this gap, so no loop closes it (an open loop)" : null],
           ["switching", n.switching], ["description", n.description], ["flow", n.kind === "cloud" ? n.flow : null],
         ])} />
@@ -88,7 +107,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
   return (
     <>
       <div className="kind">{kindWord}</div>
-      <h2>{n.flow || n.label}</h2>
+      <h2>{n.flow || n.named || n.label}</h2>
       {failingOf(status, flow ? `flow:${n.flow || n.label}` : n.id).map((x) => (
         <p key={x.sensor} className="lvl-bad unmeasured-note">
           <b>Unmeasured.</b> Sensor {x.sensor}: {x.in_a_row > 1 ? `its last ${x.in_a_row} reads failed` : "its last read failed"} ({ago(x.at)}): {x.why}.{" "}
@@ -117,6 +136,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
               <Fields caption="The stock" fields={rows([
                 ["description", m.description || n.description], ["now", `${fmt(now.value ?? n.value)} ${m.unit || n.unit || ""}`],
                 ["measured", now.at ? `${ago(now.at)}${now.sensor ? ` by its sensor ${now.sensor}` : ""}` : null],
+                ...measuredRows(d?.measured_from),
                 ["inflow", n.kind === "stock" && now.inflow != null ? rateText(now.inflow) : null],
                 ["outflow", n.kind === "stock" && now.outflow != null ? rateText(now.outflow) : null],
                 ...(n.goals || []).map((gl: any) => ["desired level", `desired ${n.label} ${gl.setpoint || `= ${gl.desired}`} (${gl.name})`] as [ReactNode, ReactNode]),

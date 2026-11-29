@@ -500,7 +500,8 @@ def shadows(g: dict) -> dict:
             if port is not None:                            # out of a closed module, into an open system: its shadow there
                 sid = f"shadow:{_inner(dst)}:{port['part']}"
                 extra.setdefault(sid, {"id": sid, "kind": "terminal", "role": "shadow", "label": port["label"], "of": port.get("kind"),
-                                       "in": nodes[s]["label"], "valueText": port.get("value", ""),
+                                       "in": nodes[s]["label"], "valueText": port.get("value", ""), "named": port.get("named"),
+                                       **({"measured": port["measured"]} if port.get("measured") else {}),
                                        "systems": list(dst.get("systems") or [])})
                 e["source"] = sid
                 e.pop("sourcePort")

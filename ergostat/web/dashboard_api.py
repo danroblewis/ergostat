@@ -49,7 +49,9 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
 PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "diagram-projections": "graph",
               "quiet-systems": "systems",
-              "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control"})   # attention
+              "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
+              "goal-stuck": "loops/{goal}", "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
+              "goal-measure": "loops/{goal}"})   # attention
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention")

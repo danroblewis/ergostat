@@ -6,7 +6,7 @@ import { apiPost, isPublic } from "../lib/api";
 import { ago, dur, FLAP_AT, fmt, holdText, op, rateText, shareText } from "../lib/format";
 import { useStatus } from "../state/status";
 import { useTime } from "../state/time";
-import { exceptional, goalBound, goalOffFor, goalWord, performanceWord } from "../lib/goals";
+import { goalKeeps, goalOffFor, goalWord, performanceWord } from "../lib/goals";
 
 /* A goal's parts as the goal-runbook, goal-parts and goal-control panels draw them, and as its detail (GoalDetail)
    is composed of: its runbook (four lines), the remedy and its numbers (a /api/loops/NAME answer); its parts along the
@@ -26,13 +26,13 @@ function unlisted(lp: any): string {
 
 function Runbook({ lp, at }: { lp: any; at: number | null }) {
   const word = goalWord(lp), far = lp.off_by_words ? `, ${lp.off_by_words}` : "", off = goalOffFor(lp, at);
-  const usual = lp.back_in != null ? `it usually holds again ${dur(lp.back_in)} after going off (${lp.times_off} times)`
-    : "it has not gone off and come back in this window, so there is no usual time yet";
+  const usual = lp.back_in != null ? `it is usually met again ${dur(lp.back_in)} after missing (${lp.times_off} times)`
+    : "it has not missed and come back in this window, so there is no usual time yet";
   const acts = lp.actors || [];
   return (
     <div className="runbook">
-      <p className="runbook-line"><StatusWord status={word} />{`: ${lp.row?.measure ?? lp.stock} should be ${goalBound(lp)}${lp.per ? `, each ${lp.per}` : ""}; it is ${fmt(lp.row ? lp.row.value : lp.value)} now${far}.`}</p>
-      <p className="runbook-line">{off ? `${off.charAt(0).toUpperCase()}${off.slice(1)}; ${usual}.` : `${exceptional(word) ? `Not known to be off (${word})` : "Not off now"}; when off, ${usual}.`}</p>
+      <p className="runbook-line"><StatusWord status={word} />{`: it ${goalKeeps(lp)}${lp.per ? `, each ${lp.per}` : ""}; it is ${fmt(lp.row ? lp.row.value : lp.value)} now${far}${lp.why ? ` (${lp.why})` : ""}.`}</p>
+      <p className="runbook-line">{off ? `${off.charAt(0).toUpperCase()}${off.slice(1)}; ${usual}.` : `${word === "met" ? "Met now" : word === "unmeasured" ? "Not measured yet, so not known to miss" : `Not met now (${word})`}; when it misses, ${usual}.`}</p>
       <p className="runbook-line">
         {acts.length ? acts.map((a: any, i: number) => (
           <span key={a.name}>{i ? "; " : ""}<span className="actor-line"><b><AgentLink name={a.name} /></b>
@@ -175,14 +175,15 @@ export function GoalRunbook({ name, lp }: { name: string; lp: any }) {
       {lp.open_loop && <p>It acts on its schedule and reads nothing; its sensor only watches it against the setpoint.</p>}
       <Dl rows={[
         ["status", <StatusWord status={word} />],
-        ["holds", `${lp.stock}, ${holdText(lp.setpoint, lp.band)}${lp.per ? `, each ${lp.per}` : ""}`],
+        ["keeps", `${goalKeeps(lp).replace(/^keeps /, "")}${lp.band ? ` (${holdText(lp.setpoint, lp.band)})` : ""}${lp.per ? `, each ${lp.per}` : ""}`],
+        ["why", lp.why || null],
         ["now", lp.per ? `${fmt(lp.value)}, the worst ${lp.per}'s` : fmt(lp.value)],
         ["stale", lp.stale != null ? `read ${dur(lp.stale)} ago, too long for its sensor; on-stale: ${lp.on_stale}` : null],
         ["how far", lp.off_by_words || null],
-        ["time off", `${shareText(lp.off_share)} ${windowWords}` + (lp.times_off >= FLAP_AT ? `; flapping: ${lp.times_off} crossings, off and back` : "")],
+        ["time missed", `${shareText(lp.off_share)} ${windowWords}` + (lp.times_off >= FLAP_AT ? `; flapping: ${lp.times_off} crossings, missed and back` : "")],
         ["typically", lp.answers_in != null || lp.back_in != null ? [
-          lp.answers_in != null ? `its valve opens ${dur(lp.answers_in)} after it goes off` : null,
-          lp.back_in != null ? `it holds again ${dur(lp.back_in)} after (slowest ${dur(lp.back_in_slowest)}, ${lp.times_off} times)` : null,
+          lp.answers_in != null ? `its valve opens ${dur(lp.answers_in)} after it misses` : null,
+          lp.back_in != null ? `it is met again ${dur(lp.back_in)} after (slowest ${dur(lp.back_in_slowest)}, ${lp.times_off} times)` : null,
         ].filter(Boolean).join("; ") : null],
         ["moves", Object.entries(lp.moves || {}).map(([f, r]) => `${f} ${rateText(r as number, "", status?.rate_units?.[f])}`).join(", ") || null],
         ["cycled", lp.observed ? "yes, in this window" : "not in this window"],

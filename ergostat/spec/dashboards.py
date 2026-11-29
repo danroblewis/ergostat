@@ -214,10 +214,14 @@ KINDS.update({
     "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
     "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
-    "goal-stuck": {"goal"},                               # GET /api/loops/GOAL: where its loop stops, while it is off
+    "goal-stuck": {"goal"},                               # GET /api/loops/GOAL: its correction step by step, while it misses
+    "goal-error": {"goal"},                               # GET /api/loops/GOAL: its value, where it should be shaded, its trend
+    "goal-acting": {"goal"},                              # GET /api/loops/GOAL: what acts on it, each with its rung and runs
+    "goal-measure": {"goal"},                             # GET /api/loops/GOAL: its sensor, what its stock is measured from
 })
 NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
-                                   "goal-control": "goal", "goal-stuck": "goal"}
+                                   "goal-control": "goal", "goal-stuck": "goal", "goal-error": "goal",
+                                   "goal-acting": "goal", "goal-measure": "goal"}
 CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a parameter → the words it may be
                      "views": ("dynamics", "blocks", "process"),
                      "show": ("waiting", "off", "housekeeping", "suggestions")}

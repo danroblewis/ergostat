@@ -98,6 +98,15 @@ def _badge(m, name: str | None) -> dict | None:
     return {"name": a.name, "kind": a.kind, "rung": a.rung, "when": _when(a), "schedule": a.schedule}
 
 
+def _measured(spec, name: str) -> dict:
+    """What a stock's node says it is measured from (sensing.measured_from, its short form for the diagram's mark):
+    ``projection`` with the projection and its states, ``outside`` with how, or ``none``."""
+    from .sensing import measured_from
+    got = measured_from(spec, name)
+    keep = ("from", "projection", "state", "how", "says", "items")
+    return {k: got[k] for k in keep if got.get(k) not in (None, "", [], {})}
+
+
 def control(model, snap: dict, parts: set[str], readings: dict | None = None) -> dict:
     """``readings``: each sensor's latest value, by name."""
     readings = readings or {}
@@ -127,6 +136,7 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
                            valueText=fmt(st.get("value")), points=st.get("points", []), description=s.description,
                            outside=n not in parts, systems=in_system.get(n, []), memory=not s.auxiliary,
                            **({"exogenous": True} if s.exogenous else {}),
+                           **({"measured": _measured(spec, n)} if spec is not None else {}),
                            agent=_badge(m, s.setter) if s.auxiliary and s.setter else None))
         for src in s.driven_by:                               # what an auxiliary follows: an influence, with its sign
             edges.append(_edge(f"flow:{src}" if src in m.flows else f"stock:{src}", f"stock:{n}", "influence",
@@ -196,7 +206,7 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
                 k, _, nm = p.partition(".")
                 if k in ("stock", "flow"):
                     members.add(f"{k}:{nm}")
-            loops[n] = {"status": lp.get("status"), "nodes": sorted(members), "closes": lpm.closes, "through": c.through,
+            loops[n] = {"status": lp.get("status"), "word": lp.get("word"), "nodes": sorted(members), "closes": lpm.closes, "through": c.through,
                         "stock": lpm.stock, "setpoint": c.setpoint, "value": lp.get("value"), "error": lp.get("error"),
                         "band": lp.get("band", ""), "openLoop": c.open_loop}
     ids = {x["id"] for x in nodes}

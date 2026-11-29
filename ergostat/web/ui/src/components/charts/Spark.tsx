@@ -1,16 +1,29 @@
 import { fmt } from "../../lib/format";
 
-/** A small line of a series against its setpoint (details.js sparkSvg). */
-export function Spark({ points, w, h: hgt, setpoint = null }: { points: [number, number][]; w: number; h: number; setpoint?: number | null }) {
+/** A goal's allowed region (state.py `allowed`, correction.band): `lo`/`hi` (null: unbounded that way), `floor` 0 for
+ *  a count, which never goes below it. */
+export type Allowed = { lo: number | null; hi: number | null; floor?: number | null } | null | undefined;
+
+/** A small line of a series against its goal: the allowed region shaded (the setpoint a band, not a line), the axis
+ *  never below a count's floor (details.js sparkSvg). With only `setpoint`, its line as before. */
+export function Spark({ points, w, h: hgt, setpoint = null, allowed }: {
+  points: [number, number][]; w: number; h: number; setpoint?: number | null; allowed?: Allowed;
+}) {
   const vs = points.map((p) => p[1]);
   let lo = Math.min(...vs), hi = Math.max(...vs);
-  if (setpoint != null) { lo = Math.min(lo, setpoint); hi = Math.max(hi, setpoint); }
+  const edges = allowed ? [allowed.lo, allowed.hi].filter((x): x is number => x != null) : setpoint != null ? [setpoint] : [];
+  for (const e of edges) { lo = Math.min(lo, e); hi = Math.max(hi, e); }
+  if (allowed?.floor != null) lo = Math.max(allowed.floor, Math.min(lo, allowed.floor));
+  if (hi === lo) hi = lo + 1;
   const small = hgt < 50, pad = small ? 3 : 6, left = small ? 2 : 34;
   const y = (v: number) => hgt - pad - ((v - lo) / ((hi - lo) || 1)) * (hgt - 2 * pad);
   const d = vs.map((v, i) => `${i ? "L" : "M"}${left + (i / (vs.length - 1)) * (w - left - 4)},${y(v)}`).join("");
+  const top = allowed ? y(Math.min(hi, allowed.hi ?? hi)) : 0, bottom = allowed ? y(Math.max(lo, allowed.lo ?? lo)) : 0;
   return (
     <svg width={w} height={hgt} className="spark">
-      {setpoint != null && <line x1={left} x2={w - 2} y1={y(setpoint)} y2={y(setpoint)} className="chart-set" />}
+      {allowed && <rect className="chart-allowed" x={left} width={w - 2 - left} y={Math.min(top, bottom) - (top === bottom ? 1.5 : 0)}
+        height={Math.max(3, Math.abs(bottom - top))} data-allowed><title>where it should be</title></rect>}
+      {!allowed && setpoint != null && <line x1={left} x2={w - 2} y1={y(setpoint)} y2={y(setpoint)} className="chart-set" />}
       <path d={d} className="chart-line" />
       {!small && <><text x={0} y={12} className="chart-tick">{fmt(hi)}</text><text x={0} y={hgt - 2} className="chart-tick">{fmt(lo)}</text></>}
     </svg>

@@ -1019,7 +1019,12 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 actors.append({"name": a, "ran": snap["agents"][a]["runs"], "moved": moved, "log": said[-1] if said else None,
                                "commanded": len(p.events.query(n=None, type="block.commanded", item=a, since=since,
                                                                until=snap["at"]))})
-            return {**lp, "actors": actors, "through": c.through, "points": stock_pts[::step], "openings": openings,
+            from .. import correction                      # its correction at work, for its page (SPEC §8)
+            try:
+                fixing = correction.of(p, snap, name, lp, stock_pts)
+            except Exception as e:                           # never the goal's undoing
+                fixing = {"correction_error": f"{type(e).__name__}: {e}"}
+            return {**lp, **fixing, "actors": actors, "through": c.through, "points": stock_pts[::step], "openings": openings,
                     "openings_total": n_open,
                     "since": since, "until": snap["at"], "off_stretches": stretches,
                     "crossings": [{**e, "off_by_words": st.off_by_words(e["data"].get("setpoint") or c.setpoint, e["data"].get(
@@ -1380,6 +1385,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                            inferred_of(getattr(m, "spec", None), "flow" if kind == "disturbance" else kind, pname))
         if kind == "stock":
             out["now"] = snap["stocks"].get(pname)
+            if getattr(m, "spec", None) is not None:           # a projection's items, or read from outside (SPEC §6)
+                from ..sensing import measured_from
+                out["measured_from"] = measured_from(m.spec, pname)
             if pname in getattr(getattr(m, "spec", None), "auxiliaries", {}):
                 from .numbers_api import part_numbers
                 out["numbers"] = part_numbers(live, p, snap, "auxiliary", pname)

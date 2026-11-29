@@ -57,7 +57,7 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
         pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
         assert "Not a kind of panel" not in pg.locator(f".panel-kind-{kind}").inner_text()
     att = pg.locator(".panel-kind-attention")
-    att.get_by_text("Goals off").wait_for(timeout=WAIT)
+    att.get_by_text("Goals stuck").wait_for(timeout=WAIT)
     assert att.locator("#may-do, #waiting").count() == 1
     assert pg.locator(".panel-kind-legend .legend svg").count() >= 2                     # the block diagram's marks
     pg.locator(".panel-kind-control-loops button.looprow[data-loop='inbox-short']").wait_for(timeout=WAIT)
@@ -80,7 +80,7 @@ def test_the_diagram_side_list_reads_the_diagram_only(browser, site, view, own):
     pg.get_by_text("How to read it").first.wait_for(timeout=WAIT)
     pg.get_by_text(own).first.wait_for(timeout=WAIT)
     side = pg.locator(".diagram")
-    for gone in ("Goals off", "Model housekeeping", "Suggestions", "Waiting for you", "Nothing waits for you"):
+    for gone in ("Goals stuck", "Model housekeeping", "Suggestions", "Waiting for you", "Nothing waits for you"):
         assert side.get_by_text(gone).count() == 0, gone                    # nothing of the attention list stays here
     assert pg.locator("#may-do, #waiting, .wait-card, .goals-off, .housekeeping").count() == 0
     assert settled(pg) == []
@@ -90,7 +90,7 @@ def test_the_diagram_side_list_reads_the_diagram_only(browser, site, view, own):
 def test_goals_off_housekeeping_and_suggestions_are_on_the_goals_page(browser, site):  # noqa: F811
     pg = opened(browser, f"{site}/goals")
     att = pg.locator(".panel-kind-attention")
-    att.get_by_text("Goals off").first.wait_for(timeout=WAIT)
+    att.get_by_text("Goals stuck").first.wait_for(timeout=WAIT)
     att.get_by_text("Model housekeeping").first.wait_for(timeout=WAIT)
     assert att.locator("details.housekeeping").count() == 1                  # folded, as its own section
     assert att.locator("#may-do, #waiting, .wait-card").count() == 0         # decisions are the Inbox's
@@ -109,10 +109,24 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
         pg = opened(browser, url + "/goals")
         row = pg.locator(".goals-off [data-row='goal inbox-short']")
         row.locator("[data-stuck]").wait_for(timeout=WAIT)
-        assert row.locator("[data-stuck]").inner_text() == "where it stops: the worker has never run (it runs while inbox-short is off)"
+        assert row.locator("[data-stuck]").inner_text() == "where it stops: the worker has never run (it runs while inbox-short misses its setpoint)"
         assert row.locator("[data-stuck] a").get_attribute("href").endswith("/worker")
         row.locator("button.name").click()               # its detail: each step along its loop
         pg.locator("[data-goal-stuck] li.stuck", has_text="the worker has never run").first.wait_for(timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        # its own page: its correction at work, each a panel (SPEC §8, A goal's page)
+        pg = opened(browser, url + "/goals/inbox-short")
+        pg.locator("[data-goal-error] [data-allowed]").first.wait_for(timeout=WAIT)      # where it should be, shaded
+        pg.locator("[data-goal-stuck][data-word='stuck']").first.wait_for(timeout=WAIT)
+        pg.locator("[data-goal-acting] [data-actor='worker']").first.wait_for(timeout=WAIT)
+        assert pg.locator("[data-goal-measure] [data-measured-from]").first.get_attribute("data-measured-from") == "outside"
+        assert "stuck" in pg.locator(".panel-kind-goal-error .status").first.inner_text()
+        assert settled(pg) == []
+        pg.close()
+        # the Dynamics view marks each stock with what it is measured from
+        pg = opened(browser, url + "/diagrams?view=dynamics")
+        pg.locator("svg.sd [data-measured]").first.wait_for(timeout=WAIT)
         assert settled(pg) == []
         pg.close()
     finally:

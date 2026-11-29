@@ -1,4 +1,7 @@
+import type React from "react";
+import { useNavigate } from "react-router-dom";
 import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
+import { measuredItemsHref, measuredWords } from "../../lib/stocks";
 import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWidth } from "./geom";
 import { nameOf, portSide, sdAuxLines, sdLabelLines, sdNoUnit, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout } from "./layout";
 
@@ -7,7 +10,7 @@ import { nameOf, portSide, sdAuxLines, sdLabelLines, sdNoUnit, sdValue, SYS_ROW,
 
 const MINUS = "−";
 const sign = (p: string | null) => (p === "+" ? "+" : p === "-" ? MINUS : null);
-const goalsOff = (n: any) => n.status === "off" || (n.loops?.off ?? 0) > 0;
+const goalsOff = (n: any) => n.status === "stuck" || (n.loops?.stuck ?? 0) > 0;
 
 export interface Acts {
   pick: (n: any) => void;
@@ -17,11 +20,32 @@ export interface Acts {
   sel: string | null;
 }
 
+/** A stock's mark for what it is measured from (SPEC §6): a projection's items (a little list, its items one click
+ *  away), or read from outside the model (an arrow in from its edge: unmodelled). None without a sensor. */
+function MeasuredMark({ n }: { n: any }) {
+  const navigate = useNavigate();
+  const m = n.measured;
+  if (!m || m.from === "none") return null;
+  const href = measuredItemsHref(m);
+  const title = `${n.label}: ${measuredWords(m)}${href ? " (click: its items)" : ""}`;
+  const go = href ? (ev: React.MouseEvent) => { ev.stopPropagation(); navigate(href); } : undefined;
+  return (
+    <g className={`sd-measured sd-measured-${m.from}${href ? " linked" : ""}`} data-measured={m.from} transform="translate(5,5)" onClick={go}>
+      <title>{title}</title>
+      <rect width={12} height={10} fill="transparent" stroke="none" />
+      {m.from === "projection"
+        ? <path d="M1,1.5 H11 M1,5 H11 M1,8.5 H11" />
+        : <path d="M0,5 H8 M5,2 L8.5,5 L5,8" />}
+    </g>
+  );
+}
+
 function Stock({ n, w, h }: { n: any; w: number; h: number }) {
   const v = sdValue(n);
   return (
     <g>
       <rect className="hit sd-stock" width={w} height={h} strokeDasharray={n.outside ? "5 4" : undefined} />
+      <MeasuredMark n={n} />
       <text x={w / 2} y={v ? 19 : h / 2 + 4} textAnchor="middle" className="t-label sd-name">{nameOf(n)}</text>
       {v && (
         <text x={w / 2} y={34} textAnchor="middle" className="t-sub sd-value live">
@@ -71,6 +95,7 @@ function Terminal({ n, w, h }: { n: any; w: number; h: number }) {
   return (
     <g>
       <rect className="hit" width={w} height={h} rx={4} fill="transparent" stroke="transparent" />
+      {n.of === "stock" && !stub && <rect className="sd-shadow-stock" x={1} y={2} width={w - 2} height={h - 4} />}
       <text x={stub ? 2 : w / 2} y={h / 2 + 4} textAnchor={stub ? "start" : "middle"} className="t-sub sd-shadow">{stub ? n.label : `<${n.label}>`}</text>
     </g>
   );
