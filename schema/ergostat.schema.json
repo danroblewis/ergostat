@@ -753,7 +753,10 @@
             "goal-runbook",
             "goal-parts",
             "goal-control",
-            "goal-stuck"
+            "goal-stuck",
+            "goal-error",
+            "goal-acting",
+            "goal-measure"
           ]
         },
         "title": {"type": "string"},
@@ -1211,6 +1214,18 @@
         },
         {
           "if": {"properties": {"panel": {"const": "goal-stuck"}}},
+          "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "goal-error"}}},
+          "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "goal-acting"}}},
+          "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "goal-measure"}}},
           "then": {"required": ["goal"], "propertyNames": {"enum": ["panel", "fit", "goal", "note", "quiet", "size", "title"]}}
         }
       ]

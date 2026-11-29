@@ -298,7 +298,7 @@ def test_status_off_loop_points_at_knowledge(home, capsys):
     row = next(x for x in out.splitlines() if re.match(r"^a\s", x))
     assert re.search(r"\(knowledge/\w+, knowledge/\w+, knowledge/\w+ \+2\)", row), row
     calm = next(x for x in out.splitlines() if re.match(r"^calm\s", x))
-    assert "holding" in calm and "knowledge/q" not in out                    # a loop that holds names none
+    assert "met" in calm and "knowledge/q" not in out                        # a loop that holds names none
     main(["-C", str(home), "status", "--json"])
     got = json.loads(capsys.readouterr().out)
     loops = got["loops"]

@@ -392,11 +392,11 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .chart-allowed { fill: var(--accent); fill-opacity: 0.13; stroke: none; }   /* a goal's allowed region */
 /* a goal's correction (GoalCorrection.tsx): a maker of changes' funnel, each actor's runs */
 .goal-funnel td.funnel-bar { width: 40%; }
-.goal-funnel td.funnel-bar span { display: block; height: 0.7em; min-width: 1px; background: var(--accent); opacity: 0.55; border-radius: 2px; }
+.goal-funnel td.funnel-bar span { display: block; height: 0.7em; min-width: 1px; background: var(--accent); opacity: 0.55; border-radius: var(--radius); }
 .goal-funnel td.funnel-bar span.stopped { background: var(--warn); }
-.goal-actor { margin-bottom: 0.6em; }
-.goal-actor table.runs td { padding-right: 1em; }
-.att-acting { margin-left: 1em; }
+.goal-actor { margin-bottom: var(--sp-2); }
+.goal-actor table.runs td { padding-right: var(--sp-3); }
+.att-acting { margin-left: var(--sp-3); }
 .chart-bar { fill: var(--ink-2); }
 .chart-bar.failed, .bd text.bd-note.s-off { fill: var(--bad); }
 .chart-bar.refused { fill: var(--warn); }
