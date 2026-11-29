@@ -1285,7 +1285,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 /* a decision's fields (components/Decisions.tsx): its type and subject first, a field a row, its name in the margin */
 .wait-card .wait-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 .wait-card .wait-head .wait-meta { margin-left: auto; }
-.wait-card .wait-type { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--text-xs, 0.75rem); }
+.wait-card .wait-type { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--text-sm); }
 .wait-card .wait-title { margin-top: var(--sp-1); }
 .wait-card .wait-field { display: grid; grid-template-columns: 5.5rem 1fr; gap: var(--sp-2); margin-top: var(--sp-1); font-size: var(--text-sm); }
 .wait-card .wait-field-name { color: var(--muted); }
@@ -1299,7 +1299,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .general-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .general-table tr.row-emphasis td { font-weight: 600; }
 .general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; }
-.table-key { font-size: var(--text-lg, 1.15rem); margin: 0 0 var(--sp-1); }
+.table-key { font-size: var(--text-lg); margin: 0 0 var(--sp-1); }
 .table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }
 .table-key-field { margin-right: var(--sp-1); font-weight: 600; }
 .table-caption { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
