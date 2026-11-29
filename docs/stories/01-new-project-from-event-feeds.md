@@ -1,0 +1,45 @@
+# Story 1: a new project from event feeds
+
+Status: draft, being walked with the owner (2026-11-29). Each page in it is mocked up, agreed, then built as a
+dashboard of Design Bible components (docs/DESIGN-BIBLE.md).
+
+**Who:** someone with a few programs that emit events, who wants ergostat to build the model for them.
+**Start:** `examples/aws-sim` copied into an empty folder (`ergostat.example.yaml` as `ergostat.yaml`), `ergostat run`,
+nothing else.
+**Done when:** the four kinds of thing are projections, their stocks and flows are on a diagram, and the owner approved
+at most a handful of decisions along the way.
+
+| # | I do | I expect to see | The question it answers |
+|---|---|---|---|
+| 1 | open the URL the terminal printed | Overview, first-run state: the four feeds, each with events arriving (count, rate) | Is my data getting in? |
+| 2 | stay on Overview | under each feed: events no projection takes yet, and modelling's progress on them: grouped, drafting, judging, reviewing, written | Is ergostat doing something with it, and how far along? |
+| 3 | open a feed's progress | that group's story: the drafter's runs (each one's conversation and cost), the drafts, the judge's numbers, the reviewer's findings | What exactly is happening, and is it stuck? |
+| 4 | wait (minutes, not hours) | a projection appears (`instance` in the nav); the feed's line turns done | Did it work? |
+| 5 | open the projection | its page: the schema first (key, fields, types, values), then its objects and their states | Did it understand my data? |
+| 6 | if something needs me | the Inbox badge; each entry one decision with its diff and evidence | What do I have to decide? |
+| 7 | open Diagrams | the drafted stocks and flows of each projection | What does my system look like? |
+
+Pages, in order: Overview (first run), a feed's progress, a projection's page, the Inbox (only when needed), Diagrams.
+
+## Mockups
+
+(added as each is agreed)
+
+## Review notes (owner, 2026-11-29)
+
+Five design directions were mocked up (a design canvas, "Story 1: five directions"). Direction 1, system dynamics
+first, was reviewed first. Kept: its Overview (modelling's events-explained loop as stocks and flows, an inflow per
+collector), the drafter's page ("almost perfect"), the projection's schema, the Inbox decision with its rendered diff
+("something that has been missing"), and Diagrams (the drafted chain, dashed frames for projections not yet drafted).
+
+What the review found, and the rules taken from it:
+- **Nouns first.** A projection item is a noun; each page is about one item or one model part, titled by it. A page
+  titled by a block must not be about its events and drafts.
+- **Never an undefined word.** "Group" (an `ergostat.unexplained` item) was never defined; items are named by their
+  projection and key.
+- **Say the field.** A filter or subscript names its field (`source: ec2-feed`), never a bare value.
+- **A block shows its rung** (invariant 4) as a small grey word before its name: program block, AI block.
+- **Breadcrumbs are system path / kind / name**, the same everywhere.
+- **A Claude Code session is its own page** with a transcript renderer (markdown, tool calls folded with their JSON,
+  long results cut, thinking folded); an agent's page lists sessions, it does not show one.
+- **A projection's page shows its fold rules** (its kinds of event: when, matched, the fields they write).
