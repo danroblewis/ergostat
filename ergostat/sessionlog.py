@@ -1,0 +1,203 @@
+"""Every AI session's conversation, kept (SPEC §12h, §5a): a ``claude -p`` that ergostat starts (an ``ai`` block's own,
+or one of the modelling tiers' calls: the AI tier, the drafter, the reviewer, the redesigner) is given a session id
+chosen here (``--session-id``), and its run records it as an item of the built-in projection ``session`` (or the one
+the model declares for ``session/*``), with no YAML: ``session.started`` (caused by the run, its role, model, session
+id and ``transcript``), then ``session.ran`` or ``session.failed`` (its cost, turns, time, what it said last).
+
+While it runs, the complete lines Claude Code writes to its own file (``~/.claude/projects/<cwd>/<id>.jsonl``, or
+under ``$CLAUDE_CONFIG_DIR``) are copied, every credential the session was given scrubbed (``[token]``), into
+``sessions/<item>.jsonl`` in the state directory, at most ``CAP`` bytes (then one line says the rest was cut). The
+item names that copy as its ``transcript`` (format ``claude-session``), so the engine's transcript reader
+(``transcripts.py``) records each line as a ``claude.*`` event about the session as it grows, and the session's end
+event makes it read the last of it. The run's end names its sessions (``ai.items``), so the run's object links them.
+As dev/bin/sessions.py does for the factory's own sessions."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+
+CAP = 20 * 1024 * 1024 - 4096      # bytes of one kept transcript (the page serves a file up to 20 MB)
+SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")   # what a session is given to sign in
+EVERY = 2.0                        # seconds between copies while it runs
+
+
+def secrets(env: dict | None) -> list[str]:
+    """The credentials in a session's environment, which no kept line may hold."""
+    env = os.environ if env is None else env
+    return [v for k in SECRETS if len(v := str(env.get(k) or "")) >= 8]
+
+
+def scrub(text: str, secret: list[str]) -> str:
+    for s in secret:
+        text = text.replace(s, "[token]")
+    return text
+
+
+class Copy:
+    """Claude Code's file, copied as it grows: whole lines only, the secrets scrubbed, at most ``cap`` bytes."""
+
+    def __init__(self, src: Path, dest: Path, secret: list[str], cap: int = CAP):
+        self.src, self.dest, self.secret, self.cap = src, dest, secret, cap
+        self.offset = self.size = self.lines = 0
+        self.cut = False
+        self.lock = threading.Lock()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"")
+
+    def step(self) -> int:
+        """The new complete lines copied; how many."""
+        with self.lock:
+            try:
+                with open(self.src, "rb") as fh:
+                    fh.seek(self.offset)
+                    chunk = fh.read()
+            except OSError:
+                return 0
+            end = chunk.rfind(b"\n")
+            if end < 0:
+                return 0
+            self.offset += end + 1
+            n = 0
+            with open(self.dest, "ab") as out:
+                for raw in chunk[:end].split(b"\n"):
+                    text = scrub(raw.decode(errors="replace"), self.secret).strip()
+                    if not text or self.cut:
+                        continue
+                    data = (text + "\n").encode()
+                    if self.size + len(data) > self.cap:
+                        self.cut = True
+                        data = (json.dumps({"type": "system", "subtype": "truncated",
+                                            "note": f"the transcript passed {self.cap} bytes: the rest was not kept"})
+                                + "\n").encode()
+                    out.write(data)
+                    self.size += len(data)
+                    self.lines += 1
+                    n += 1
+            return n
+
+    def follow(self, every: float = EVERY):
+        """A thread copying every ``every`` seconds until the returned stop is called (which copies the last)."""
+        done = threading.Event()
+
+        def loop():
+            while not done.wait(every):
+                self.step()
+        t = threading.Thread(target=loop, daemon=True, name="session-copy")
+        t.start()
+
+        def stop():
+            done.set()
+            t.join(30)
+            self.step()
+        return stop
+
+
+def tag_of(run: str | None) -> str:
+    return (run or f"{time.time_ns():x}")[:8]
+
+
+class Kept:
+    """One ``claude -p`` session a run starts, kept as an item: ``started`` before it starts, ``ended`` after."""
+
+    def __init__(self, p, item: str, role: str, *, model: str | None = None, run: str | None = None,
+                 block: str | None = None, cwd: str | None = None, env: dict | None = None):
+        from .session import display_path, transcript_of
+        self.p, self.item, self.role, self.model, self.run, self.block = p, item, role, model, run, block
+        self.sid = str(uuid.uuid4())
+        self.cwd = cwd or os.getcwd()
+        self.src = transcript_of(self.sid, self.cwd, env=env)
+        self.dest = p.dir / "sessions" / f"{item.split('/', 1)[-1]}.jsonl"
+        self.copy = Copy(self.src, self.dest, secrets(env))
+        self.shown = "file:" + display_path(self.dest, p)
+        self.began = time.time()
+        self._stop = None
+
+    def flags(self) -> list[str]:
+        return ["--session-id", self.sid]
+
+    def add(self, type: str, data: dict) -> None:
+        self.p.events.add(type, item=self.item, source=self.block or self.role, causedby=self.run, data=data)
+
+    def started(self, **more) -> "Kept":
+        self.add("session.started", {"role": self.role, "model": self.model, "started": self.began, "session_id": self.sid,
+                                     "transcript": self.shown, "run": self.run, "block": self.block, "workdir": self.cwd,
+                                     **more})
+        self._stop = self.copy.follow()
+        return self
+
+    def ended(self, result: dict | None = None, error: str | None = None, ai: dict | None = None) -> None:
+        """Its end: the last of its file copied, then ``session.ran`` (or ``.failed``: an error, or no result)."""
+        if self._stop is not None:
+            self._stop()
+            self._stop = None
+        else:
+            self.copy.step()
+        r = result if isinstance(result, dict) else {}
+        cost = (ai or {}).get("cost_usd") if ai else r.get("total_cost_usd")
+        bad = bool(error) or not r or bool(r.get("is_error"))
+        said = error or str(r.get("result") or "")
+        rec = {"model": self.model, "turns": int(r.get("num_turns") or (ai or {}).get("turns") or 0),
+               "seconds": round(float(r["duration_ms"]) / 1000, 1) if isinstance(r.get("duration_ms"), (int, float))
+               else round(time.time() - self.began, 1),
+               **({"cost_usd": round(float(cost), 6)} if isinstance(cost, (int, float)) else {}),
+               **({"ai": ai} if ai else {}), "lines": self.copy.lines, "truncated": self.copy.cut,
+               "error": bad, "said": scrub(said, self.copy.secret)[-1500:]}
+        self.add("session.failed" if bad else "session.ran", rec)
+
+
+def result_of(text: str) -> dict | None:
+    """Claude Code's result message in what ``claude -p --output-format json`` (or ``stream-json``) printed."""
+    for line in reversed((text or "").strip().splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and (d.get("type") == "result" or "total_cost_usd" in d):
+            return d
+    try:
+        d = json.loads(text)
+        return d if isinstance(d, dict) else None
+    except ValueError:
+        return None
+
+
+RUNS_LOOKED = 5                    # an agent's latest runs looked through for its latest session
+
+
+def sessions_of(events, id: str) -> list[str]:
+    """The AI sessions whose conversation a page shows for ``id``: a session itself; a run's object
+    (``ergostat.run/BLOCK/RUN``), the sessions its run started; an agent (``ergostat.agent/NAME``, or its name), the
+    sessions of its latest run that started any (of its last ``RUNS_LOOKED``). Read by the run's id and the agent's
+    item (indexed), never by reading the record through."""
+    from .spec.ir import SESSION
+    from .spec.runitems import run_of
+    if not isinstance(id, str) or not id:
+        return []
+    if id.startswith(SESSION + "/"):
+        return [id]
+    got = run_of(id)
+    if got is not None:
+        runs = [got[1]]
+    else:
+        name = id.split("/", 1)[1] if id.startswith("ergostat.agent/") else id
+        runs = [e["id"] for e in reversed(events.query(n=RUNS_LOOKED, item=name, type="agent.started"))]
+    for run in runs:
+        found = list(dict.fromkeys(e["item"] for e in events.caused_by(run)
+                                   if e.get("type") == "session.started" and isinstance(e.get("item"), str)))
+        if found:
+            return found
+    return []
+
+
+def conversation(events, id: str, n: int) -> list[dict]:
+    """The newest ``n`` lines (``claude.*`` events) of ``id``'s sessions (``sessions_of``), oldest first."""
+    evs = [e for s in sessions_of(events, id) for e in events.query(n=n, item=s, type="claude.*")]
+    return sorted(evs, key=lambda e: e.get("seq") or 0)[-n:]

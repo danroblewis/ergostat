@@ -1138,6 +1138,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             skip = (*skip, "claude.*")
         before = one("before")
         n = max(1, min(int(one("n") or 100), EVENTS_MOST))
+        if one("sessions"):                       # the conversation of an agent's, a run's or a session's AI sessions
+            from ..sessionlog import conversation
+            return conversation(p.events, one("sessions"), n)
         span = {"since": snap["at"] - snap["window"], "until": snap["at"]} if one("window") else {}
         span |= {k: float(one(w)) for k, w in (("since", "from"), ("until", "to")) if one(w)}
         if one("system"):                         # a system's Events: what is behind what it contains (SPEC §4f)

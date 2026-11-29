@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { RecordEvent } from "../../events";
 import { crossingsTitle, decisionsTitle, GoalCrossings, GoalDecisions } from "../../goalRecord";
 import { RecordEvents, RemoteEvents } from "../../recordEvents";
+import { PanelFrame } from "../../charts/PanelView";
 import { Async } from "../../ui";
 import type { PanelBodyProps, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
-import { paramsOf } from "./core";
+import { asQueryPanel, paramsOf } from "./core";
 import { EventsFilter, filteredDef } from "./eventsFilter";
 
 /* The record group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its record block):
@@ -16,11 +17,14 @@ import { EventsFilter, filteredDef } from "./eventsFilter";
      search, else an expression of the event, unexplained() the events no projection takes: SPEC §5a), read through
      its index, its count and how it was read said above the events; `filter: true` draws its filter bar above them
      (the query box, "Unexplained only", the scope's words, the remotes' links, "Show runs": eventsFilter.tsx), what
-     is chosen kept in the page's address (q=, runs=, the scope) over its own parameters;
+     is chosen kept in the page's address (q=, runs=, the scope) over its own parameters; `sessions` the conversation
+     of an agent's latest AI session, a run's or a session's (their claude.* events: sessionlog.py); `quiet: true` not
+     drawn while it has no events (a page's: a run with no AI session);
    - goal-crossings, goal-decisions: what a goal's loop recorded in the window (GET /api/loops/{goal}). */
 
 /** What an events panel asks GET /api/events, by the endpoint's own names (none: its newest 80). */
-export const EVENTS_PARAMS = ["match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "system"] as const;
+export const EVENTS_PARAMS = ["match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "system",
+  "sessions"] as const;
 
 const wrap = (def: PanelBodyProps["def"]) => (def.fit ? "panel-events" : "panel-table panel-events");
 
@@ -43,9 +47,12 @@ function QuerySays({ a }: { a: Queried }) {
   );
 }
 
-function LocalEventsBody({ def, every, refreshKey }: PanelBodyProps) {
+type EventsAnswer = { data?: RecordEvent[] | Queried; error: Error | null };
+
+function LocalEventsBody({ def, every, refreshKey, pre }: PanelBodyProps & { pre?: EventsAnswer }) {
   const asked = paramsOf(def, ...EVENTS_PARAMS);
-  const got = usePanelApi<RecordEvent[] | Queried>("events", { n: 80, ...asked }, every, refreshKey);
+  const own = usePanelApi<RecordEvent[] | Queried>(pre ? null : "events", { n: 80, ...asked }, every, refreshKey);
+  const got = pre || own;
   const d = got.data;
   const queried = d && !Array.isArray(d) ? d : null;
   const listed = { data: queried ? queried.events : (d as RecordEvent[] | undefined), error: got.error };
@@ -123,8 +130,22 @@ function DecisionsBody(p: PanelBodyProps) {
   );
 }
 
+/** Framed; a quiet one (a page's) not drawn at all while it has no events, its answer then given to its body. */
+function EventsFrame(p: PanelBodyProps & { tools?: ReactNode }) {
+  const quiet = !!p.def.quiet && !p.def.remote && !p.def.filter;
+  const got = usePanelApi<RecordEvent[] | Queried>(quiet ? "events" : null,
+    { n: 80, ...paramsOf(p.def, ...EVENTS_PARAMS) }, p.every, p.refreshKey);
+  const evs = got.data && !Array.isArray(got.data) ? got.data.events : got.data;
+  if (quiet && !evs?.length) return null;
+  return (
+    <PanelFrame panel={asQueryPanel(p.def)} tools={p.tools} className="panel-kind-events">
+      {quiet ? <LocalEventsBody {...p} pre={got} /> : <EventsBody {...p} />}
+    </PanelFrame>
+  );
+}
+
 export const RECORD: Record<string, PanelKind> = {
-  events: { label: "Events of the record", Body: EventsBody },
+  events: { label: "Events of the record", Frame: EventsFrame },
   "goal-crossings": { label: "A goal's crossings", needs: "goal", Body: CrossingsBody },
   "goal-decisions": { label: "A goal's decisions", needs: "goal", Body: DecisionsBody },
 };

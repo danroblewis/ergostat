@@ -33,6 +33,15 @@ import sys
 from .common import kept, note, now, project
 
 
+def keeping(role: str):
+    """The project, every ``claude -p`` call of this tier kept as a session of it (``session/ROLE-RUN-N``: its
+    conversation on the run's and the agent's page, sessionlog.py)."""
+    from ...numbers import modeller as md
+    p = project()
+    md.keep_sessions(p, role)
+    return p
+
+
 def submitted(p, raws: list[dict], by: str) -> int:
     """The tier's changes recorded as made and checked here, in the tier's own process, as the engine does a propose
     line: checking one runs the model it leaves through check (seconds on a large model), which in the engine's process
@@ -119,7 +128,7 @@ def ai(argv: list[str]) -> int:
     from ...numbers import modeller as md
     from ...numbers import modeller_spend as sp
     from ...numbers import requests as rq
-    p = project()
+    p = keeping("modeller")
     def fails(r) -> int:                          # its failed calls: counted apart from its tries, and bounded
         return int((r.get("failed") or {}).get("ai") or 0)
     mine = [r for r in rq.for_ai(p, a.tries) if fails(r) < md.FAILS]
@@ -206,7 +215,7 @@ def redesign(argv: list[str]) -> int:
 
     from ...numbers import redesign as rd
     from ...numbers import redesigner as rdr
-    p = project()
+    p = keeping("redesigner")
     if a.when == "off":
         note("redesigner: off")
         return 0
@@ -278,7 +287,7 @@ def review(argv: list[str]) -> int:
     from ...numbers import modeller as md
     from ...numbers import redesign as rd
     from ...numbers import reviewer as rv
-    p = project()
+    p = keeping("reviewer")
     left = round(a.daily - rd.spent(p), 6)
     if left <= 0:                                 # the cap, before any call: what waits for review stays unwritten
         note(f"reviewer: the day's ${a.daily:.2f} is spent; nothing is reviewed until tomorrow's allowance")
@@ -339,7 +348,7 @@ def draft(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     sys.stdin.read()
     from ...numbers import drafter as dr
-    p = project()
+    p = keeping("drafter")
     out = dr.run(p, a.model, a.budget, a.daily, a.most, max(30.0, 0.9 * a.timeout) if a.timeout else 900.0,
                  on_call=_said)
     note(out["said"])

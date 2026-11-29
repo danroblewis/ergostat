@@ -333,8 +333,9 @@ uses:
   their evidence; the `judge` (a built-in block) replays each on the record after it, in several windows, and
   writes what `accept` allows: nothing by default, the owner accepts in the Fit page's review queue. Its schedule
   and verdicts are `judge-every`, `hold-out`, `windows`, `threshold` and `warm-up` (the judge's own defaults when
-  left out); the improver's `every` (3m) and `timeout` (15m); `sessions: true` keeps each improver run as a
-  `session` item, for an improver that reports `session.ran`.
+  left out); the improver's `every` (3m) and `timeout` (15m). Every `claude -p` session
+  it starts (the improver's, the AI tier's, the drafter's, the reviewer's, the redesigner's) is kept as a `session`
+  item with its conversation, with nothing to ask (sessionlog.py).
 - **System dynamics:** `model-error` drained by what the changes written took off it (`model-mended`, each
   change's `fit_gained`) and moved either way by the rest (`model-drift`: the record moving on, the world drifting); the changes to the model (items of ergostat's projection `ergostat.model-change`, whoever
   made them) an aging chain by state: `pending-changes` (checked) → `changes-testing` → `passed-changes` →

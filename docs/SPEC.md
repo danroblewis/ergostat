@@ -9035,6 +9035,19 @@ worked on now first, each with its projection, state, shown fields and `worked_o
 concerns none of them). A classifier with one flow output moves it by one for each message it routes. A run that fails,
 or says nothing about the message, leaves it to the stand-in.
 
+**Every session kept.** Any `claude -p` ergostat starts is kept as a session item with no YAML (`sessionlog.py`): an
+`ai` block's own (`session/BLOCK-RUN`), each call of the modelling tiers (the AI tier, the drafter, the reviewer, the
+redesigner: `session/ROLE-RUN-N`), and `ergostat session`'s. It is given `--session-id`; `session.started` (caused by
+the run) names its `transcript`, Claude Code's own file copied as it grows into `sessions/` of the state directory,
+whole lines only, every credential the session was given (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN`) scrubbed to `[token]`, at most 20 MB; `session.ran` or `.failed` ends it. The engine's
+transcript reader records each line as a `claude.*` event about it (§5a; each look reads only the items the record's
+new events are about and the files still growing), the built-in projection `session` folds them into its conversation
+(messages, tool calls and results, thinking, tokens; its cost and turns from its end), and the run's end names it
+(`ai.items`, its object's `sessions`). The agent's page shows its latest session's conversation and a run's page its
+sessions' (an `events` panel with `sessions: $agent` or `$item`, `quiet`: GET /api/events?sessions=ID, read by the
+run's id and the agent's item).
+
 ### Delivery
 
 - **A running Claude Code session.** `ergostat session ROLE --model M [-- CLAUDE-ARGS]` (`$ERGOSTAT_CMD session ...`

@@ -106,6 +106,8 @@ export const AGENT_PANELS: PanelDef[] = [
   full({ panel: "item-state-timeline", id: "state-timeline", item: "$item", quiet: true }),
   ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"], ["agent-place", "its-place"],
     ["agent-runs", "what-it-did"], ["agent-log", "its-log"]].map(([panel, id]) => full({ panel, id, agent: "$agent" })),
+  full({ panel: "events", id: "conversation", title: "Its latest AI session's conversation", sessions: "$agent",
+    quiet: true }),
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
@@ -143,7 +145,8 @@ export const ITEM_PANELS: PanelDef[] = [
   { panel: "item-relations", id: "relations", quiet: true },
   { panel: "item-fields", id: "fields" },
   { panel: "item-history", id: "history" },
-].map((d) => full({ ...d, item: "$item" }));
+].map((d) => full({ ...d, item: "$item" })).concat(
+  [full({ panel: "events", id: "conversation", title: "Its AI sessions' conversation", sessions: "$item", quiet: true })]);
 
 /** A projection's page: what it is (its name, count, description, system), its graph of states, what its objects
  *  hold (each field's distribution), its events over time, its items in each state over time, its arrivals and

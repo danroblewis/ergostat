@@ -87,10 +87,6 @@ params:
     type: duration
     default: 15m
     description: how long one run of the improver may take
-  sessions:
-    type: bool
-    default: false
-    description: keep each run of the improver as an item of the projection session (session/*, its role, model, cost, turns and time), for an improver that reports session.ran, session.failed and session.lost
   rules:
     type: bool
     default: true
@@ -200,30 +196,6 @@ params:
   accept:
     type: any
     description: 'who writes a change the judge passed: owner, auto, all (every change the judge and the reviewer pass, written at once, removals, rewires, goals and redesigns too; each recorded as by policy, accept: all), or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the projections and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
-projections:
-  session:
-    if: ${sessions}
-    query: key.startswith('session/')
-    fields:
-      state:
-        values: [open, done, failed, lost]
-    events:
-      session-ran:
-        when: type == 'session.ran'
-        '...': data
-        state: set('done')
-      session-failed:
-        when: type == 'session.failed'
-        '...': data
-        state: set('failed')
-      session-lost:
-        when: type == 'session.lost'
-        '...': data
-        state: set('lost')
-      other:
-        when: true
-        '...': data
-    show: [role, model, cost_usd, turns, seconds]
 stocks:
   model-error:
     unit: "1"

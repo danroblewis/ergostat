@@ -176,9 +176,10 @@ CHECKS_OVERVIEW = {"chart": {"parts": _one_of("stocks", "flows")}, "diagram": {"
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
     # GET /api/events: the record's events, newest first (the Record page's own); remote: a remote's, read there
-    "events": {"match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "remote", "system", "filter"},
+    "events": {"match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "remote", "system", "filter", "sessions"},
     #   system: the events behind what that system contains (its projections' items, its blocks' and agents' own);
     #   query: the event query (eventquery.py: plain words a full-text search, else an expression; unexplained())
+    #   sessions: the conversation of an agent's, a run's or a session's AI sessions (sessionlog.py), their claude.* events
     "goal-crossings": {"goal"},                           # GET /api/loops/{goal}: its crossings in the window
     "goal-decisions": {"goal"},                           # GET /api/loops/{goal}: its controller's decisions, alike
 })
@@ -204,7 +205,7 @@ def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
     remotes = getattr(spec, "remotes", None) or {}
     for k in sorted(KINDS["events"] & set(x)):
         v, w = x[k], at(k)
-        if k in ("match", "item", "about", "machine", "remote") and (not isinstance(v, str) or not v.strip()):
+        if k in ("match", "item", "about", "machine", "remote", "sessions") and (not isinstance(v, str) or not v.strip()):
             c.err(f"{what}.{k}: text", w, "bad-dashboard")
         elif k == "query" and (not isinstance(v, str) or not v.strip()):
             c.err(f"{what}.query: the event query, as text (aws, or source == 'feed' and unexplained())", w, "bad-dashboard")
@@ -400,6 +401,7 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "to": ("number", "until this time (seconds since 1970)"),
     "remote": ("name", "a remote's events, read there"),
     "filter": ("flag", "with its filter box"),
+    "sessions": ("name", "the conversation of this agent's latest AI session, a run's, or a session's ($agent, $item)"),
     "show": ("choice", "which parts are shown (none: all)"),
     "view": ("choice", "the diagram it is about (none: the address's)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),

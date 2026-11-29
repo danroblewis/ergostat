@@ -1127,6 +1127,20 @@ class Engine:
             cmd += " " + sandbox.command_line(ready.cfg)
         cwd = ready.workdir if ready.workdir and "run" not in b.params else spec.root
         note, code, resources = "", None, None
+        session = None                                           # claude -p itself: its session kept as an item (SPEC §12h)
+        if b.type == "ai" and "run" not in b.params and costs_ai.is_claude(cmd) \
+                and not re.search(r"\s--(session-id|resume)\b", cmd):
+            from .. import sessionlog
+            try:
+                session = sessionlog.Kept(self.p, f"session/{b.name}-{sessionlog.tag_of(begun['id'])}", b.name,
+                                          model=b.params.get("model") or (spec.agents[b.agent].model
+                                                                          if b.agent in spec.agents else None),
+                                          run=begun["id"], block=b.name, cwd=str(cwd), env=env)
+                session.started()
+                cmd += " " + shlex.join(session.flags())
+            except Exception as e:                               # a session not kept never stops its run
+                self.say(f"{b.name}: its session: {type(e).__name__}: {e}")
+                session = None
         said = Said(self, b, begun["id"], spec, version, item=item, fence=fence)
 
         usage = costs_ai.Usage(b.params.get("model") or (spec.agents[b.agent].model if b.agent in spec.agents else None))
@@ -1271,6 +1285,12 @@ class Engine:
                     self.say(f"{b.name}: its run logs: {type(e).__name__}: {e}")
         if trip and (not note or note.startswith(("exited", f"killed: {budget.T1}"))):   # (ended past its cap, either way)
             note = budget.T1
+        if session is not None:                                  # its end, before the run's: the run names it
+            usage.items.append(session.item)
+            try:
+                session.ended({"result": says or ""} if code == 0 and not note else None, note or None, usage.record())
+            except Exception as e:
+                self.say(f"{b.name}: its session: {type(e).__name__}: {e}")
         if code == 0 and not note:                              # a bare number only from a run that finished well
             said.finish()
         said.tally()

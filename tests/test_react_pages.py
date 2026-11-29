@@ -576,3 +576,27 @@ def test_the_daemons_panel_links_each_daemon_to_its_object(browser, tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tmp_path):
+    from ergostat.spec.runitems import id_of
+    p = project_with_items(tmp_path / EXAMPLE)
+    run = p.events.add("agent.started", item="worker", source="ergostat", data={"trigger": "schedule"})["id"]
+    item = f"session/worker-{run[:8]}"
+    p.events.add("session.started", item=item, source="worker", causedby=run, data={"role": "worker", "model": "haiku"})
+    p.events.add_many([{"type": "claude.message", "item": item, "source": "worker", "at": time.time(),
+                        "data": {"messages": [{"role": "assistant", "text": "I cannot draft it: no key in the events."}]}}])
+    server, url = web.serve(p, 0)
+    try:
+        for path in ("/agents/worker", f"/item/{quote(id_of('worker', run), safe='')}"):
+            pg = opened(browser, url + path)
+            pg.wait_for_selector(".panel-kind-events :text('claude.message')", timeout=WAIT)
+            assert settled(pg) == [], path
+            pg.close()
+        pg = opened(browser, url + f"/item/{quote(ITEM, safe='')}")   # an item with no AI session: no such panel
+        heading(pg)
+        assert settled(pg) == [] and pg.locator(".panel-kind-events").count() == 0
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -143,13 +143,50 @@ def parse(text: str) -> tuple[list[dict], list[dict]]:
     return props, cannot
 
 
+KEEP: dict = {}             # the project whose calls' sessions are kept, and their role (keep_sessions)
+
+
+def keep_sessions(p, role: str) -> None:
+    """Every ``claude -p`` call this process makes from now on is kept as a session of ``p`` (sessionlog.py): an item
+    ``session/ROLE-RUN-N`` caused by the block's run, its conversation recorded as it grows."""
+    KEEP.clear()
+    KEEP.update(p=p, role=role, n=0)
+
+
+def _kept(model: str, cwd: str | None):
+    if not KEEP or Path(os.environ.get("ERGOSTAT_AI") or "claude").name != "claude":
+        return None
+    from .. import sessionlog
+    KEEP["n"] += 1
+    run = os.environ.get("ERGOSTAT_RUN") or None
+    try:
+        return sessionlog.Kept(KEEP["p"], f"session/{KEEP['role']}-{sessionlog.tag_of(run)}-{KEEP['n']}", KEEP["role"],
+                               model=model, run=run, block=os.environ.get("ERGOSTAT_BLOCK") or None, cwd=cwd,
+                               env=dict(os.environ)).started()
+    except Exception:                               # a session not kept never stops the call
+        return None
+
+
 def call(text: str, model: str, timeout: float = 600.0, tools: list[str] | None = None, budget: float | None = None,
          cwd: str | None = None) -> dict:
     """One ``claude -p`` call, tools off: ``{"result", "usd", "tokens_in", "tokens_out", "seconds"}`` (``ERGOSTAT_AI`` names
     another command that answers the same way, as the tests' stand-in does). One that fails (times out, exits non-zero,
     says ``is_error``, or says no cost that is a number) has an ``error`` saying what it said, and is charged its
-    reservation (``unsaid``), or what it said if more."""
-    cmd = [os.environ.get("ERGOSTAT_AI") or "claude", "-p", "--model", model, "--output-format", "json",
+    reservation (``unsaid``), or what it said if more. Kept as a session when ``keep_sessions`` asked for it."""
+    kept = _kept(model, cwd)
+    got = _call(text, model, timeout, tools, budget, cwd, kept.flags() if kept else [])
+    if kept is not None:
+        try:
+            kept.ended({"result": got.get("result") or "", "total_cost_usd": got.get("usd"),
+                        "is_error": bool(got.get("error"))}, got.get("error"))
+        except Exception:
+            pass
+    return got
+
+
+def _call(text: str, model: str, timeout: float, tools: list[str] | None, budget: float | None, cwd: str | None,
+          flags: list[str]) -> dict:
+    cmd = [os.environ.get("ERGOSTAT_AI") or "claude", "-p", "--model", model, "--output-format", "json", *flags,
            *(["--allowedTools", *tools] if tools is not None else ["--disallowedTools", TOOLS_OFF])]
     if Path(cmd[0]).name == "claude":              # its reservation as claude's budget (checked after a turn: no ceiling)
         cmd += ["--max-budget-usd", f"{budget if budget is not None else unsaid(text, model)['usd']:.6f}"]

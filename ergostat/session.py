@@ -36,7 +36,6 @@ import os
 import queue
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import threading
@@ -116,6 +115,8 @@ class Session:
             from .actions import sandbox as sb
             self.env.update(sb.env(self.sandbox))
         self.src = transcript_of(self.sid, self.cwd, env=self.env)
+        from . import sessionlog
+        self.copier = sessionlog.Copy(self.src, self.keep, sessionlog.secrets(self.env))   # (scrubbed, whole lines)
         self.context = given_context(self.env)
         self.given: set[str] = set()              # messages given to it (live or by resume)
         self.queued: set[str] = set()
@@ -149,11 +150,7 @@ class Session:
             return []
 
     def copy(self) -> None:
-        if self.src.exists():
-            try:
-                shutil.copyfile(self.src, self.keep)
-            except OSError:
-                pass
+        self.copier.step()
 
     # ---- running it
 

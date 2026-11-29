@@ -250,7 +250,7 @@ def allowed(site: str) -> bool:
 def test_only_listed_ai_starts():
     found = [s for f in sorted(ROOT.rglob("*.py")) for s in starts(f.relative_to(ROOT).as_posix(), f.read_text())]
     assert [s for s in found if not allowed(s)] == []
-    assert {"decisions/ai.py:_once", "numbers/modeller.py:call", "supervisor.py:chat"} <= set(found)
+    assert {"decisions/ai.py:_once", "numbers/modeller.py:_call", "supervisor.py:chat"} <= set(found)
     assert all(any(allowed(s) and s.startswith(a.split(":")[0]) for s in found) for a in ALLOWED)   # none stale
     planted = {                                             # a new spawn site fails the scan, however it is spelt
         "web/new.py": "import subprocess\ndef f(t):\n    subprocess.run(['claude', '-p'], input=t)\n",

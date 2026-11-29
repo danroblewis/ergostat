@@ -32,6 +32,8 @@ from pathlib import Path
 LIMIT = 4096                     # bytes of one text kept in its event; the rest is in the file
 FIELDS = ("messages", "tool_calls", "tool_results", "thinking", "other", "tokens_in", "tokens_out")
 EVERY = 2.0                      # seconds between looks at the files
+TOUCHED = 2000                   # events read at once for the items they are about
+IDLE = 600.0                     # seconds a file read to its end, unchanged, is still followed
 FORMAT = "claude-session"
 META = ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")   # the harness's, not said: ``meta``
 
@@ -143,8 +145,9 @@ def line_event(item: str, raw: str, n: int, file: str, seen: set, before: float)
 
 
 class _File:
-    def __init__(self):
+    def __init__(self, name: str | None = None, source: str = "claude"):
         self.offset, self.lines, self.stat, self.seen, self.time = 0, 0, None, set(), 0.0
+        self.name, self.source = name, source          # (as the item names it; who started it)
 
 
 class Ingester:
@@ -154,6 +157,7 @@ class Ingester:
     def __init__(self, project, spec):
         self.p, self.spec = project, spec
         self.files: dict[tuple[str, str], _File] = {}
+        self.seq: int | None = None                       # the record read to, for what changed since (none: not yet)
         self.lock = threading.Lock()
         self.note = project.dir / "transcripts.json"       # files read to their end, as they were then: not read again
         try:
@@ -175,19 +179,55 @@ class Ingester:
         return path
 
     def once(self) -> int:
-        """Look at every transcript once: how many lines were recorded."""
+        """Look at the transcripts once: how many lines were recorded. The first look reads every item that names one;
+        each after it only the items the record's new events are about, and the files still growing (so a long run's
+        looks cost what changed since the last, never the whole record)."""
         from .spec import items as its
         new = 0
         with self.lock:
-            for kind, fields in self.kinds():
-                for it in its.project(self.p.events, self.spec, kind, transcript=False):
-                    for f in fields:
-                        path = self.path_of(it.fields.get(f))
-                        if path is not None:
-                            source = self._source(it.id)
-                            new += self.read(it.id, str(it.fields[f])[5:], path, source)
+            kinds = dict(self.kinds())
+            if self.seq is None:
+                self.seq = self.p.events.last_seq()
+                got = [it for kind in kinds for it in its.project(self.p.events, self.spec, kind, transcript=False)]
+            else:
+                got = list(self._touched(kinds).values())
+            reading = set()
+            for it in got:
+                for f in kinds.get(it.kind, ()):
+                    path = self.path_of(it.fields.get(f))
+                    if path is not None:
+                        reading.add((it.id, str(path)))
+                        new += self.read(it.id, str(it.fields[f])[5:], path, self._source(it.id))
+            for key, fl in list(self.files.items()):            # those still growing (a live session's), read on
+                if key not in reading and fl.name is not None:
+                    new += self.read(key[0], fl.name, Path(key[1]), fl.source)
+            self._forget()
             self._save()
         return new
+
+    def _touched(self, kinds: dict) -> dict:
+        """The items of ``kinds`` that the events since the last look are about, as they are now."""
+        from .spec import items as its
+        ids: set[str] = set()
+        while True:
+            evs = self.p.events.query(n=None, first=TOUCHED, after_seq=self.seq, skip=("claude.*",))
+            for e in evs:
+                self.seq = max(self.seq, int(e.get("seq") or 0))
+                for k, key in its.routes(self.spec, e):
+                    if k is not None and k.name in kinds and key:
+                        ids.add(key)
+            if len(evs) < TOUCHED:
+                break
+        if not ids:
+            return {}
+        return {i: it for i, it in its.current(self.p.events, self.spec, ids).items() if it.kind in kinds}
+
+    def _forget(self) -> None:
+        """A file read to its end and unchanged for ``IDLE`` seconds is no longer followed (its note says it was read)."""
+        old = time.time() - IDLE
+        for key, fl in list(self.files.items()):
+            if fl.stat is not None and fl.stat[1] / 1e9 < old:
+                del self.files[key]
 
     def _source(self, item: str) -> str:
         first = self.p.events.query(n=None, item=item, skip=("claude.*",))[:1]   # who started it: few events, these
@@ -207,14 +247,14 @@ class Ingester:
                 return 0
             if time.time() - st.st_mtime > self.p.storage.logs["transcripts"] and \
                     self.p.events.query(n=1, item=item, type="claude.*"):   # read before, then forgotten: left as read
-                self.files[key] = f = _File()
+                self.files[key] = f = _File(name, source)
                 f.stat = stamp
                 return 0
-            f = self.files[key] = _File()
+            f = self.files[key] = _File(name, source)
         if f.stat == stamp:
             return 0
         if st.st_size < f.offset:                                # written again from the start: read it again
-            self.files[key] = f = _File()
+            self.files[key] = f = _File(name, source)
         start = f.offset
         with open(path, "rb") as fh:
             fh.seek(f.offset)

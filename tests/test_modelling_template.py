@@ -30,7 +30,6 @@ uses:
       fit: 0.05
       prompt: prompts/improver.md
       run: python3 bin/improver.py
-      sessions: true
       hold-out: 4m
       windows: [1, 2, 4]
       threshold: 2%
