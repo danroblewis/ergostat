@@ -27,6 +27,8 @@ runs `CMD` in the `dev` service (`compose.yaml`) with this checkout, or any work
 | `/tmp` (a tmpfs, counted as memory) | 4g | `ERGOSTAT_TMP` |
 | network | none: only the loopback device | `--net` |
 
+A passed test's `tmp_path` is removed as it ends (pyproject.toml, `tmp_path_retention_policy`), and a module fixture's `tmp_path_factory` directories as its module ends (tests/conftest.py): the full suite's `/tmp` peaked at about 0.55 GB that way, against 3.85 GB of the 4 GB when every test's was kept to the session's end.
+
 An init process reaps whatever a test leaves behind, and the container is removed when the command ends.
 `ERGOSTAT_WORK=DIR` mounts another checkout or worktree; a worktree's git directory is mounted at its own path,
 so git works inside. `--print` shows the command without running it. You run inside as your own uid; as root

@@ -43,3 +43,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# a passed test's tmp_path is removed as it ends, a failed one's kept: a run's /tmp (a 4 GB tmpfs in the container,
+# counted as memory) holds what the tests under way wrote, not everything every test wrote (tests/conftest.py frees a
+# module's fixtures' directories as the module ends)
+tmp_path_retention_policy = "failed"

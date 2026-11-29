@@ -245,6 +245,41 @@ def pytest_runtest_call(item):
                     pass
 
 
+_MADE: list[list[Path]] = []          # the directories tmp_path_factory.mktemp made in each fixture setup under way
+_KEPT: dict[int, list[Path]] = {}      # a module (class, package, session) fixture's: id(its fixturedef) -> them
+_mktemp = pytest.TempPathFactory.mktemp
+
+
+def _mktemp_tracked(self, basename, numbered=True):
+    p = _mktemp(self, basename, numbered)
+    if _MADE:
+        _MADE[-1].append(p)
+    return p
+
+
+pytest.TempPathFactory.mktemp = _mktemp_tracked
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    """The directories a fixture wider than a test makes with tmp_path_factory, noted as it is set up, so they are
+    removed as it is torn down (``pytest_fixture_post_finalizer``): pytest keeps them to the session's end, and a
+    module fixture holding a copy of the factory-size record, kept by each worker for every module, filled the
+    container's /tmp. A test's own tmp_path is pyproject.toml's (tmp_path_retention_policy)."""
+    _MADE.append([])
+    try:
+        return (yield)
+    finally:
+        made = _MADE.pop()
+        if made and fixturedef.scope != "function":
+            _KEPT.setdefault(id(fixturedef), []).extend(made)
+
+
+def pytest_fixture_post_finalizer(fixturedef, request):
+    for d in _KEPT.pop(id(fixturedef), ()):
+        shutil.rmtree(d, ignore_errors=True)
+
+
 _LOCK: tuple | None = None
 
 
