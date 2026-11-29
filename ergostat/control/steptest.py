@@ -6,8 +6,9 @@ step (a step a limit cut short would otherwise leave it elsewhere), and the loop
 then the controller takes over. Before it starts, the step must fit within the setting's limits;
 after each move, the block must say it moved what it was commanded (to within the setting's
 resolution), else the test puts the setting back and stops (Seborg et al. §7). Each move is recorded
-(``steptest.started``, ``steptest.stepped``, ``steptest.finished``), so the identification can read
-the test as an open-loop experiment: the step up fitted, the step back held out.
+(``steptest.started``, ``steptest.stepped``, ``steptest.finished``) on the test's own object
+(``ergostat.steptest/ID``, each event naming its ``goal``), so the identification can read the test as an open-loop
+experiment: the step up fitted, the step back held out.
 
 The test stops early, stepping back at once, when the goal's error goes past the plan's ``abort``
 (it moved more than the plan allowed), and when ergostat stops; an approval older than
@@ -21,6 +22,19 @@ import time
 SOURCE = "ergostat"
 STALE = 600.0
 POLL = 1.0
+
+
+def item_of(tid: str) -> str:
+    """A step test's object (``ergostat.steptest/ID``): its id is its offer's."""
+    from ..spec.ir import STEPTEST
+    return f"{STEPTEST}/{tid}"
+
+
+def goal_of(e: dict) -> str | None:
+    """The goal a step test's event is about: its ``goal``; one recorded before tests were objects, its item."""
+    d = e.get("data") or {}
+    item = str(e.get("item") or "")
+    return d.get("goal") or (None if item.startswith(item_of("")) else item or None)
 
 
 def _open(p) -> list[dict]:
@@ -37,13 +51,15 @@ def resume(eng) -> None:
     started = {e["data"].get("test"): e for e in p.events.query(n=200, type="steptest.started")}
     finished = {e["data"].get("test") for e in p.events.query(n=200, type="steptest.finished")}
     for tid, e in started.items():
-        if tid not in finished and mine(f"goal.{e['item']}"):
+        if tid not in finished and mine(f"goal.{goal_of(e)}"):
             p.events.add("steptest.finished", item=e["item"], source=SOURCE,
-                         data={"test": tid, "how": "cut off: ergostat stopped during it, and its controller took over"})
-    for e in (e for e in _open(p) if mine(f"goal.{e['data'].get('goal') or e['item']}")):
+                         data={"test": tid, "goal": goal_of(e),
+                               "how": "cut off: ergostat stopped during it, and its controller took over"})
+    for e in (e for e in _open(p) if mine(f"goal.{goal_of(e)}")):
         if time.time() - e["time"] > STALE:
             p.events.add("steptest.finished", item=e["item"], source=SOURCE,
-                         data={"test": e["data"].get("id"), "how": "not run: approved while ergostat was not running"})
+                         data={"test": e["data"].get("id"), "goal": goal_of(e),
+                               "how": "not run: approved while ergostat was not running"})
         else:
             begin(eng, e)
 
@@ -53,7 +69,8 @@ def begin(eng, approval: dict, spec=None) -> None:
     plan, spec = approval["data"], spec or eng.spec
     if plan.get("block") not in spec.blocks or plan.get("goal") not in spec.goals:
         eng.p.events.add("steptest.finished", item=approval.get("item"), source=SOURCE,
-                         data={"test": plan.get("id"), "how": "not run: its block or goal is no longer in the model"})
+                         data={"test": plan.get("id"), "goal": plan.get("goal"),
+                               "how": "not run: its block or goal is no longer in the model"})
         return
     threading.Thread(target=run, args=(eng, plan, spec), name=f"ergostat-step-test-{plan.get('id')}", daemon=True).start()
 
@@ -120,6 +137,7 @@ def _stamp(spec, goal: str) -> dict | None:
 def run(eng, plan: dict, spec=None) -> None:
     p, spec = eng.p, spec or eng.spec
     tid, goal = plan["id"], plan["goal"]
+    item = item_of(tid)
     b = spec.blocks[plan["block"]]
     hold = [x for x in plan.get("hold_blocks", [b.name]) if x in spec.blocks]
     res = plan.get("resolution")
@@ -132,7 +150,7 @@ def run(eng, plan: dict, spec=None) -> None:
         while any(x in eng.running for x in hold) and time.monotonic() < deadline and not eng.stop.is_set():
             time.sleep(0.2)                                     # a run already under way finishes first
         u0 = eng.signals.get(plan["u"]) if plan.get("u") else None
-        p.events.add("steptest.started", item=goal, source=SOURCE, data={"test": tid, "block": b.name, "held": hold,
+        p.events.add("steptest.started", item=item, source=SOURCE, data={"test": tid, "goal": goal, "block": b.name, "held": hold,
                                                                           "amount": amount, "hold": plan["hold"], "from": u0,
                                                                           "plant": _stamp(eng.spec, goal)})
         if plan.get("u") and u0 is None:
@@ -143,8 +161,8 @@ def run(eng, plan: dict, spec=None) -> None:
             how = f"not run: {u0:g} {'+' if amount > 0 else '−'} {abs(amount):g} is outside {lo:g} to {hi:g}"
             return
         moved = _step(eng, b, plan, amount)
-        p.events.add("steptest.stepped", item=goal, source=SOURCE,
-                     data={"test": tid, "amount": amount, "moved": moved, "phase": "up"})
+        p.events.add("steptest.stepped", item=item, source=SOURCE,
+                     data={"test": tid, "goal": goal, "step": amount, "moved": moved, "moved_up": moved, "phase": "up"})
         why = None
         if not _close(moved, amount, res):
             why = (f"{b.name} said it moved {moved:g}, not the {amount:g} commanded" if moved is not None
@@ -153,8 +171,9 @@ def run(eng, plan: dict, spec=None) -> None:
             why = _wait(eng, plan, plan["hold"])
         back = -(moved if moved is not None else amount)
         moved_back = _step(eng, b, plan, back, to=u0)
-        p.events.add("steptest.stepped", item=goal, source=SOURCE,
-                     data={"test": tid, "amount": back, "moved": moved_back, "to": u0, "phase": "back"})
+        p.events.add("steptest.stepped", item=item, source=SOURCE,
+                     data={"test": tid, "goal": goal, "step": back, "moved": moved_back, "moved_back": moved_back,
+                           "to": u0, "phase": "back"})
         if why is None and not _close(moved_back, back, res):
             why = (f"{b.name} said it moved {moved_back:g} putting it back, not the {back:g} to {u0:g}"
                    if moved_back is not None else f"{b.name} did not say what it moved putting it back")
@@ -168,6 +187,6 @@ def run(eng, plan: dict, spec=None) -> None:
         eng.held.difference_update(hold)
         if hasattr(eng, "poke"):
             eng.poke(*hold, now=False)       # the controllers held look again at once
-        p.events.add("steptest.finished", item=goal, source=SOURCE, data={"test": tid, "how": how, "from": u0,
+        p.events.add("steptest.finished", item=item, source=SOURCE, data={"test": tid, "goal": goal, "how": how, "from": u0,
                                                                            "plant": _stamp(eng.spec, goal)})
         eng.say(f"step test {tid} on {goal}: {how}")

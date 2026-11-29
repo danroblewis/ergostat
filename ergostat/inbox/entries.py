@@ -133,25 +133,35 @@ def _breakers(p, spec, now: float) -> list[dict]:
 
 
 def offers(p, now: float | None = None) -> dict[str, dict]:
-    """Step tests offered (``steptest.offered``), by id: the proposal as the loop's analysis made it."""
+    """Step tests offered, by id: the proposal as the loop's analysis made it (its ``ergostat.steptest`` object's
+    offer), with when it was offered; and those offered before tests were objects (``steptest.offered`` on the goal)."""
+    from ..control import proposals as cp
+    from ..spec.ir import STEPTEST
     from ..spec.projections import query
-    return {e["data"]["id"]: {**e["data"], "time": e["time"]} for e in query(p, "steptest.offered", n=50, until=now)
-            if e["data"].get("id")}
+    out = {e["data"]["id"]: {**e["data"], "time": e["time"]} for e in query(p, "steptest.offered", n=50, until=now)
+           if e["data"].get("id") and not str(e.get("item") or "").startswith(STEPTEST + "/")}
+    for pid, x in cp.steptests(p).items():
+        if now is None or (x.get("time") or 0) <= now:
+            out[pid] = {**{k: x[k] for k in cp.OFFER_KEYS if k in x}, "time": x["time"], "state": x["state"]}
+    return out
 
 
 def _steptests(p, spec, now: float) -> list[dict]:
+    """The step tests offered and not answered (their ``ergostat.steptest`` objects), while their loop is as offered."""
     from ..control import loop as lp
     from ..control import proposals as cp
+    from ..spec.ir import STEPTEST
     done, out = cp.decisions(p), []
     for pid, x in offers(p, now).items():
         try:
-            if pid in done or x.get("goal") not in spec.goals or lp.key(spec, x["goal"]) != x.get("key"):
+            if (pid in done or x.get("state", "offered") != "offered" or x.get("goal") not in spec.goals
+                    or lp.key(spec, x["goal"]) != x.get("key")):
                 continue
         except Exception:
             continue
         out.append({"id": f"steptest/{pid}", "kind": "steptest", "time": x["time"], "verbs": ["approve", "deny"],
-                    "link": f"/diagram?around=loop/{x['goal']}", "class": "steptest", "summary": x.get("title") or pid,
-                    "why": x.get("reason") or ""})
+                    "link": f"/item/{STEPTEST}/{pid}" if "state" in x else f"/diagram?around=loop/{x['goal']}",
+                    "class": "steptest", "summary": x.get("title") or pid, "why": x.get("reason") or ""})
     return out
 
 

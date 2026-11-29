@@ -13,8 +13,9 @@ shown is what an Accept applies. An accepted edit is checked like any other (the
 compile, else the file is put back) and recorded on its ``ergostat.model-change`` item (``.made``, then
 ``.accepted`` or ``.dismissed``, as every change to the model) and in the model's history (``ergostat.model.changed``,
 with its diff and the loop before and after); a dismissed proposal is not offered again until what it depends on in the
-model changes (``loop.key``). Which were decided is also kept in ``<state>/control/decisions.json``, where the offer
-reads it."""
+model changes (``loop.key``). Which were decided is read from the record (``decisions``): a process or tuning from its
+``ergostat.model-change`` item, a step test from its ``ergostat.steptest`` object. What an Accept applies is what the offer
+recorded (the change's ``made`` or ``revised``, the test's ``steptest.offered``), so a restart keeps it."""
 
 from __future__ import annotations
 
@@ -27,34 +28,81 @@ from pathlib import Path
 
 from ..durations import human as dur
 from ..numbers import yamledit as ye
+from ..spec.ir import STEPTEST
 from . import ident
+from .steptest import item_of
 
-OFFERED: dict[str, dict] = {}       # proposal id → what the page was last shown (what an Accept applies)
-FILE = "control/decisions.json"
 HOLD_LEAST, HOLD_MOST = 120.0, 1800.0
+LOOP_KINDS = ("process", "tuning")
+OFFER_KEYS = ("id", "kind", "goal", "block", "title", "reason", "edit", "values", "identified", "key", "family", "plan", "amount", "hold")
 
 
 class ProposalError(Exception):
     pass
 
 
-def _path(p) -> Path:
-    return p.dir / FILE
+def steptests(p, states=None) -> dict[str, dict]:
+    """Every step test in the record (``ergostat.steptest`` objects), by id: its fields, ``state`` and ``time`` (offered)."""
+    from ..spec import projections
+    return projections.stored(p, "steptest", states=states)
 
 
 def decisions(p) -> dict:
-    try:
-        return json.loads(_path(p).read_text())
-    except (OSError, ValueError):
-        return {}
+    """What the owner decided of the loops' proposals, by id, read from the record: a process or tuning accepted or
+    dismissed (its ``ergostat.model-change`` item), a step test approved (and run since) or dismissed (its
+    ``ergostat.steptest`` object, or, recorded before tests were objects, its ``steptest.approved`` or its model change).
+    Each: ``status`` (accepted, dismissed, approved), ``decided``, ``kind``, ``goal``, ``title``, ``by`` and, dismissed,
+    ``reason``; a step test's ``family``."""
+    from ..numbers import proposals as pr
+    from ..spec.projections import query
+    out: dict[str, dict] = {}
+
+    def one(pid, status, f, kind):
+        out[pid] = {"status": status, "decided": f.get("decided"), "kind": kind, "goal": f.get("goal"),
+                    "title": f.get("title"), **({"by": f["by"]} if f.get("by") else {}),
+                    **({"family": f["family"]} if f.get("family") else {}),
+                    **({"reason": r} if (r := f.get("dismissed_because")) else {})}
+    for pid, (st, f) in pr.changes(p).items():
+        if f.get("kind") in (*LOOP_KINDS, "step-test") and st in ("dismissed", *pr.WRITTEN):
+            one(pid, "dismissed" if st == "dismissed" else "accepted", f, f["kind"])
+    for e in query(p, "steptest.approved", n=None):             # (before tests were objects: approved on the goal)
+        d = e.get("data") or {}
+        if d.get("id") and not str(e.get("item") or "").startswith(STEPTEST + "/"):
+            one(d["id"], "approved", {"decided": e["time"], "by": e["source"], **d}, "step-test")
+    for pid, x in steptests(p).items():
+        if x["state"] not in ("offered", "abandoned"):
+            one(pid, "dismissed" if x["state"] == "dismissed" else "approved", x, "step-test")
+    return out
 
 
-def _save(p, d: dict) -> None:
-    f = _path(p)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=1))
-    tmp.replace(f)
+def recorded(p, pid: str) -> dict | None:
+    """A proposal on offer as the record holds it (what an Accept applies, kept over a restart): a process or tuning
+    waiting on its ``ergostat.model-change`` item, or a step test offered and not yet answered."""
+    from ..numbers import proposals as pr
+    x = steptests(p).get(pid)
+    if x is not None:
+        return {k: x[k] for k in OFFER_KEYS if k in x} if x["state"] == "offered" else None
+    got = pr.changes(p).get(pid)
+    if got is None or got[0] not in pr.OPEN or got[1].get("kind") not in LOOP_KINDS or not got[1].get("key"):
+        return None
+    return {**{k: got[1][k] for k in OFFER_KEYS if k in got[1]}, "id": pid}
+
+
+def on_offer(p, spec) -> list[dict]:
+    """The loops' process and tuning proposals the record holds on offer, still current (their loop as it was offered)."""
+    from ..numbers import proposals as pr
+    from . import loop as lp
+    out = []
+    for pid, (st, f) in pr.changes(p).items():
+        if st not in pr.OPEN or f.get("kind") not in LOOP_KINDS or f.get("goal") not in spec.goals or not f.get("key"):
+            continue
+        try:
+            if lp.key(spec, f["goal"]) != f["key"]:
+                continue
+        except Exception:
+            continue
+        out.append({**{k: f[k] for k in OFFER_KEYS if k in f}, "id": pid})
+    return out
 
 
 def _id(kind: str, goal: str, key: str) -> str:
@@ -399,7 +447,7 @@ def _step_test(p, spec, a: dict, done: dict) -> dict | None:
               + "The step up is fitted, the step back held out (with tests before, all fitted together), with no feedback "
               'to bias it. ergostat must be running; its program is given "trigger": "step-test" and must move exactly '
               'the step, or put the setting to the value given ("to"), and say what it moved.')
-    return {"id": pid, "kind": "step-test", "goal": a["goal"], "family": fam,
+    return {"id": pid, "kind": "step-test", "goal": a["goal"], "family": fam, "amount": pl["amount"], "hold": pl["hold"],
             "title": f"{a['goal']}: a step test, {u} {'+' if pl['amount'] > 0 else '−'}{ye.number(abs(pl['amount']))} for "
                      f"{dur(pl['hold'])}, then back", "reason": reason, "plan": pl}
 
@@ -439,10 +487,12 @@ def _unidentified(p, a: dict, step: bool) -> None:
 
 
 def offered(p, a: dict) -> list[dict]:
-    """The proposals for one loop's analysis (``loop.analyse``), and remembered as shown; a loop the record does not
-    identify, said (``unidentified``)."""
+    """The proposals for one loop's analysis (``loop.analyse``), each recorded as shown (what an Accept applies); a loop
+    the record does not identify, said (``unidentified``); a step test no longer offered, abandoned; and what a step
+    test identified, said on its object."""
     spec = p.model.spec
     done = decisions(p)
+    tests = steptests(p)
     out = []
     for make in (_process, _tuning, _step_test):
         try:
@@ -452,14 +502,34 @@ def offered(p, a: dict) -> list[dict]:
             a.setdefault("edit_errors", []).append(str(e))
         if x:
             x["key"] = a["key"]
-            OFFERED[x["id"]] = x
             out.append(x)
-            if x["kind"] in ("process", "tuning"):
+            if x["kind"] in LOOP_KINDS:
                 _made(p, x)
-            elif not any(e["data"].get("id") == x["id"] for e in p.events.query(n=50, type="steptest.offered")):
-                p.events.add("steptest.offered", item=x["goal"], source="ergostat", data=x)   # it waits on the owner (SPEC §12o)
-    _unidentified(p, a, any(x["kind"] == "step-test" for x in out))
+            elif (tests.get(x["id"]) or {}).get("state") in (None, "abandoned"):   # it waits on the owner (SPEC §12o)
+                p.events.add("steptest.offered", item=item_of(x["id"]), source="ergostat", data=x)
+    now = next((x["id"] for x in out if x["kind"] == "step-test"), None)
+    for tid, t in tests.items():                         # an offer the loop's analysis no longer makes: abandoned
+        if t["state"] == "offered" and t.get("goal") == a["goal"] and tid != now and (now or t.get("key") != a["key"]):
+            p.events.add("steptest.abandoned", item=item_of(tid), source="ergostat",
+                         data={"why": "the loop changed before it was answered" if t.get("key") != a["key"] else
+                               f"replaced, unanswered, by another step ({now})"})
+    _identified(p, a, tests)
+    _unidentified(p, a, now is not None)
     return out
+
+
+def _identified(p, a: dict, tests: dict) -> None:
+    """What the loop's analysis identified from its step tests, said on the newest test's object when it changes."""
+    r = a.get("identified") or {}
+    tid = (r.get("test") or {}).get("id") if r.get("tests_used") else None
+    if tid is None or tid not in tests:
+        return
+    got = {k: (round(v, 6) if isinstance(v, float) else v) for k, v in
+           {"found": bool(r.get("found")), "form": r.get("form"), "K": r.get("K"), "tau": r.get("tau"),
+            "theta": r.get("theta"), "fit_val": r.get("fit_val"), "proposable": bool(r.get("proposable")),
+            "tests": list(r.get("tests_used") or [])}.items()}
+    if tests[tid].get("identified") != got:
+        p.events.add("steptest.identified", item=item_of(tid), source="ergostat", data={"identified": got})
 
 
 def _made(p, x: dict) -> None:
@@ -468,9 +538,10 @@ def _made(p, x: dict) -> None:
     from ..numbers import proposals as pr
     was = pr.changes(p).get(x["id"])
     body = {"kind": x["kind"], "title": x["title"], "goal": x.get("goal"), "block": x.get("block"), "reason": x.get("reason"),
-            "target": f"goal.{x.get('goal')}", "made_by": "ergostat", "edit": x.get("edit")}
+            "target": f"goal.{x.get('goal')}", "made_by": "ergostat", "edit": x.get("edit"), "key": x.get("key"),
+            "values": x.get("values"), **({"identified": x["identified"]} if x.get("identified") else {})}
     if was is not None and was[0] in pr.OPEN:        # offered again: the same change, with the numbers found now
-        if any(was[1].get(k) != body[k] for k in ("title", "reason", "edit")):
+        if any(was[1].get(k) != body[k] for k in ("title", "reason", "edit", "key", "values")):
             pr.event(p, x["id"], "revised", {**body, "revisions": (was[1].get("revisions") or 0) + 1})
         return
     if was is not None and was[0] != "superseded":
@@ -479,18 +550,26 @@ def _made(p, x: dict) -> None:
     pr.event(p, x["id"], "checked", {})
 
 
-def dismiss(p, pid: str, reason: str | None = None, offer: dict | None = None, by: str = "owner") -> dict:
-    x = OFFERED.get(pid) or offer                    # offer: as it was recorded offered (steptest.offered), answered elsewhere
-    if x is None:
+def _offer(p, pid: str, offer: dict | None) -> dict:
+    """What an answer applies: the offer as the record holds it (``recorded``), else as given (``offer``: an offer
+    recorded before step tests were objects, answered from the inbox)."""
+    x = recorded(p, pid) or offer
+    if x is None or pid in decisions(p):
         raise ProposalError(f"no proposal {pid} on offer: open the loop again")
-    d = decisions(p)
-    d[pid] = {"status": "dismissed", "decided": time.time(), "kind": x["kind"], "goal": x["goal"], "title": x["title"],
-              **({"family": x["family"]} if x.get("family") else {}), **({"reason": reason.strip()[:500]} if reason else {})}
-    _save(p, d)
+    return x
+
+
+def dismiss(p, pid: str, reason: str | None = None, offer: dict | None = None, by: str = "owner") -> dict:
+    x = _offer(p, pid, offer)
+    why = {"dismissed_because": reason.strip()[:500]} if reason else {}
+    if x["kind"] == "step-test":
+        p.events.add("steptest.dismissed", item=item_of(pid), source=by,
+                     data={**({} if pid in steptests(p) else {k: v for k, v in x.items() if k in OFFER_KEYS}),
+                           "by": by, "decided": time.time(), **why})
+        return {**x, "status": "dismissed"}
     from ..numbers import proposals as pr
     _made(p, x)
-    pr.event(p, pid, "dismissed", {"dismissed_because": reason.strip()[:500]} if reason else {}, source=by)
-    OFFERED.pop(pid, None)
+    pr.event(p, pid, "dismissed", {**why, "decided": time.time(), "by": by}, source=by)
     return {**x, "status": "dismissed"}
 
 
@@ -500,22 +579,17 @@ def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dic
     from .. import model as mdl
     from ..spec import read
     from . import loop as lp
-    x = OFFERED.get(pid) or offer
-    if x is None:
-        raise ProposalError(f"no proposal {pid} on offer: open the loop again")
+    x = _offer(p, pid, offer)
     spec = p.model.spec
     if x["goal"] not in spec.goals or lp.key(spec, x["goal"]) != x["key"]:
         raise ProposalError("the model has changed since it was offered: open the loop again")
-    d = decisions(p)
     if x["kind"] == "step-test":
         from ..runner import running_pid
         if not running_pid(p):
             raise ProposalError("ergostat is not running, so nothing would run the test: start it (ergostat run), then approve")
         pl = x["plan"]
-        p.events.add("steptest.approved", item=x["goal"], source=by, data={**pl, "title": x["title"]})
-        d[pid] = {"status": "approved", "decided": time.time(), "kind": x["kind"], "goal": x["goal"], "title": x["title"]}
-        _save(p, d)
-        OFFERED.pop(pid, None)
+        p.events.add("steptest.approved", item=item_of(pid), source=by,
+                     data={**pl, "id": pid, "goal": x["goal"], "title": x["title"], "by": by, "decided": time.time()})
         return {**x, "status": "approved"}
     edits = [ye.Edit.from_dict(e) for e in x["edit"]["files"]]
     if expect is not None:
@@ -538,8 +612,6 @@ def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dic
     before = x["key"]
     p.model = mdl.load(p.model.path.parent)
     after = lp.key(p.model.spec, x["goal"])
-    d[pid] = {"status": "accepted", "decided": time.time(), "kind": x["kind"], "goal": x["goal"], "title": x["title"], "by": by}
-    _save(p, d)
     from ..numbers import proposals as pr
     _made(p, x)
     pr.event(p, pid, "accepted", {"decided": time.time(), "by": by}, source=by)
@@ -547,5 +619,4 @@ def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dic
                  data={"change": pid, "item": pr.item_of(pid), "kind": x["kind"], "title": x["title"],
                        "target": f"goal.{x['goal']}", "accepted_by": by, "diff": x["edit"]["diff"], "loop_before": before,
                        "loop_after": after, "values": x.get("values")})
-    OFFERED.pop(pid, None)
     return {**x, "status": "accepted"}

@@ -41,12 +41,14 @@ from .ir import (
     MODEL_CHANGE,
     INTERVENTION_CLASS,
     MODELLING_REQUEST,
+    STEPTEST,
     action_kind,
     finding_kind,
     message_kind,
     model_change_kind,
     intervention_class_kind,
     modelling_request_kind,
+    steptest_kind,
 )
 from .items import SNAPSHOT, Item, fold
 
@@ -58,7 +60,9 @@ FAMILIES = {                 # name: (item prefix and type prefix, its projectio
     "request": (MODELLING_REQUEST, modelling_request_kind, None, ("code",)),
     "intervention-class": (INTERVENTION_CLASS, intervention_class_kind, None, ("class",)),
     "finding": (FINDING, finding_kind, None, ("code",)),
+    "steptest": (STEPTEST, steptest_kind, None, ("goal",)),
 }
+TYPED = {"steptest": "steptest"}      # a family whose events' types start other than its item prefix (``steptest.offered``)
 FORGOTTEN = "ergostat.forgotten"
 MARKS = ("loop.*", "trigger.tripped", "trigger.reset", "steptest.offered", "steptest.approved", "ergostat.daemon.failed",
          "ergostat.daemon.started", EXPIRED, f"{MODEL_CHANGE}.*", f"{MODELLING_REQUEST}.*", FORGOTTEN,
@@ -99,7 +103,7 @@ def family(e: dict) -> str | None:
     """The family an event folds into (a message's snapshot too: its ``stored()`` reads a rolled-up message whole)."""
     t, item = e["type"], str(e.get("item") or "")
     for fam, (pre, *_) in FAMILIES.items():
-        if item.startswith(pre + "/") and (t.startswith(pre + ".") or (fam == "message" and t == SNAPSHOT)):
+        if item.startswith(pre + "/") and (t.startswith(TYPED.get(fam, pre) + ".") or (fam == "message" and t == SNAPSHOT)):
             return fam
     return None
 
@@ -246,6 +250,9 @@ def _view(fam: str, id: str, it: Item, eid0: str, moved: int | None):
         return short, (it.state, it.fields)
     if fam in ("request", "finding"):
         return short, {**it.fields, "id": short, "state": it.state, "moved": moved}
+    if fam == "steptest":
+        return short, {**it.fields, "id": short, "state": it.state, "time": it.first, "last": it.last,
+                       "entered": it.entered, "moves": it.moves}
     return it.fields.get("class") or id, {**it.fields, "id": id, "state": it.state, "moves": it.moves}
 
 

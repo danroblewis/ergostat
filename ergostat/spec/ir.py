@@ -488,6 +488,24 @@ def inbox_kind() -> ItemKind:
                     "asked unanswered (built in, SPEC §12o)", sealed=True, finished=INBOX_STATES[1:])
 
 
+STEPTEST = "ergostat.steptest"      # the built-in projection: one step test of a loop, offered to its end (SPEC §12d)
+STEPTEST_STATES = ["offered", "approved", "dismissed", "started", "stepped", "finished", "abandoned"]
+
+
+def steptest_kind() -> ItemKind:
+    """One step test (``control/proposals.py``, ``control/steptest.py``): its key the offer's id, folded from its
+    ``steptest.*`` events: offered (its goal, the plan: the step's size, how long it is held, when it stops early),
+    approved or dismissed by the owner, started, stepped (up, then back), finished (how), or abandoned (the loop changed
+    before anyone answered); ``steptest.identified`` says what the loop's analysis identified from it. Only ergostat
+    and the owner write one."""
+    on = {f"steptest.{s}": s for s in STEPTEST_STATES}
+    return ItemKind(STEPTEST, f"{STEPTEST}/*", list(STEPTEST_STATES), on,
+                    ["goal", "amount", "hold", "by", "how", "identified"], {}, None,
+                    "a step test of a loop: offered (the step, how long it is held), approved or dismissed by the owner, "
+                    "run (started, stepped up and back, finished) or abandoned, and what it identified (built in, "
+                    "SPEC §12d)", finished=["dismissed", "finished", "abandoned"], lost=["dismissed", "abandoned"])
+
+
 BYPASS = "ergostat.bypass"        # the built-in projection: the owner's bypass lease on a class (SPEC §12k)
 
 

@@ -1547,6 +1547,8 @@ class Compiler:
         spec.items[VERDICT] = verdict_kind()                 # built in: the intent judge's verdicts on work (SPEC §12i)
         from .ir import INBOX, inbox_kind
         spec.items[INBOX] = inbox_kind()                     # built in: each thing the inbox asked of a person (SPEC §12o)
+        from .ir import STEPTEST, steptest_kind
+        spec.items[STEPTEST] = steptest_kind()               # built in: each step test of a loop (SPEC §12d)
         if not any(k.matches(f"{SESSION}/x") for k in spec.items.values()):
             spec.items[SESSION] = session_kind()             # built in, unless declared: AI sessions and their transcripts (SPEC §12h)
         from .runitems import RUN, run_kind

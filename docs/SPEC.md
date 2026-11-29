@@ -7565,6 +7565,19 @@ within the setting's resolution) stops the test, the setting put back at once. `
 as written, the parameters their equations use, and which u each of its loops moves; goals and blocks otherwise left
 out, so accepting a `process:` or a `gain:` keeps it), or null when one cannot be worked out (the test runs anyway).
 
+Each step test is one object, the built-in projection **`ergostat.steptest`** (`ergostat.steptest/<id>`, its id the
+offer's), with a page, a history and an Events query: every `steptest.*` event is about it and names its `goal`
+(tests recorded before were about the goal's item, and are still read). Its states: `offered` (`steptest.offered`:
+the goal, the step's `amount` and `hold`, the `plan`, the `reason`, the loop's `key` it was offered for), `approved` or
+`dismissed` by the owner (`by`, `decided`; dismissed, `dismissed_because`), `started`, `stepped` (up, then back:
+`moved_up`, `moved_back`), `finished` (`how`), or `abandoned` (`steptest.abandoned`: the loop changed, or another step
+was offered, before anyone answered); `steptest.identified` says what the loop's analysis identified from it
+(`identified`: form, K, τ, θ, the fit held out, whether proposable, the tests used), written when that changes. What the
+owner decided of a loop's proposals is read from the record, never a file of its own: a process or tuning from its
+`ergostat.model-change` item, a step test from its object. What an Accept applies is what the offer recorded (a process
+or tuning's `made` or `revised` carries its edit, values and loop key; a step test's `offered` its plan), so a restart
+keeps it. A step test is no change to the model: dismissing it makes no `ergostat.model-change` item.
+
 **Relative gain array** (`rga.py`; Bristol 1966, Skogestad & Postlethwaite §3.4, §10.6): for a system, never the model
 without one, `explain system.NAME` with a project says one line of it. Its loops are the goals in it, at any depth, whose
 u the record can read; fewer than two, no line; more than 8, or one whose `process:` is integrating or whose u fills or
@@ -9942,7 +9955,7 @@ must reach the person and be quick to answer. **The inbox** is everything waitin
 | `action` | a gated action is held for the owner (section 12k) | `action/<short id>` | `approve`, `deny` (`gate.approve`, `gate.deny`) |
 | `person` | a person block was asked (`person.asked`) and has not reported (`agent.ran`) | `person/BLOCK@SEQ` | `done N` (their report, as `ergostat block NAME --done N`) |
 | `advise` | an advised command (`block.advised`) is neither approved (`block.approved`) nor denied (`block.denied`) | `advise/BLOCK@SEQ` | `approve`, `deny` |
-| `steptest` | a step test was offered (`steptest.offered`, recorded when a loop's analysis first offers it, section 12d), is undecided, and the loop is as it was | `steptest/<id>` | `approve`, `deny` (accepted or dismissed) |
+| `steptest` | a step test was offered (its `ergostat.steptest` object is `offered`: recorded when a loop's analysis first offers it, section 12d), is undecided, and the loop is as it was | `steptest/<id>` | `approve`, `deny` (accepted or dismissed) |
 | `change` | a change to the model awaits the owner (the review queue, section 12b; with a judge, the ones it passed) | `change/<id>` | `approve`, `deny` (accepted or dismissed) |
 | `request` | a modelling request is `held` (section 12e, *Requests*) | `request/<id>` | `approve` (`reopened`: open again for the AI tier, its tries given back; offered only for a request the tiers take up, never a redesign's, and when the model has the AI tier: section 12e), `deny --note WHY` (`dismissed`, with the note, until its part changes) |
 | `breaker` | a block started by events tripped its breaker (`trigger.tripped`, section 9.3) | `breaker/BLOCK@SEQ` | `approve` (`trigger.reset`) |

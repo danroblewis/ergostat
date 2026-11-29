@@ -384,21 +384,10 @@ def _systems(spec: Spec, parts: list[str]) -> list[str]:
 
 
 def control_pending(p, spec: Spec) -> list[dict]:
-    """The loops' proposals on offer (worked out when a loop is analysed), still current and not decided."""
-    from ..control import loop as lp
+    """The loops' proposals on offer (worked out when a loop is analysed, recorded on their ``ergostat.model-change``
+    items), still current and not decided."""
     from ..control import proposals as cp
-    done = cp.decisions(p)
-    out = []
-    for x in list(cp.OFFERED.values()):
-        if x["kind"] not in ("process", "tuning") or x["id"] in done or x.get("goal") not in spec.goals:
-            continue
-        try:
-            if lp.key(spec, x["goal"]) != x["key"]:
-                continue
-        except Exception:
-            continue
-        out.append(x)
-    return out
+    return cp.on_offer(p, spec)
 
 
 def entries(p, spec: Spec, control: list[dict] | None = None) -> list[dict]:

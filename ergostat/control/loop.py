@@ -109,10 +109,11 @@ def _thin(xs: list, k: int) -> list:
 
 def tests_in(p, goal: str, since: float, until: float) -> list[dict]:
     """The step tests the record holds for this loop: when each started, stepped back and finished."""
+    from .steptest import goal_of
     out = {}
-    for e in p.events.query(n=None, item=goal, type="steptest.*", since=since, until=until):
-        tid = e["data"].get("test")
-        if tid is None:
+    for e in p.events.query(n=None, type="steptest.started,steptest.stepped,steptest.finished", since=since, until=until):
+        tid = e["data"].get("test")             # (each on its test's object, naming its goal; once, on the goal's item)
+        if tid is None or goal_of(e) != goal:
             continue
         t = out.setdefault(tid, {"id": tid})
         if e["type"] == "steptest.started":

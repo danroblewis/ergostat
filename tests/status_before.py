@@ -14,11 +14,13 @@ from ergostat.spec.ir import (
     MODEL_CHANGE,
     INTERVENTION_CLASS,
     MODELLING_REQUEST,
+    STEPTEST,
     action_kind,
     message_kind,
     model_change_kind,
     intervention_class_kind,
     modelling_request_kind,
+    steptest_kind,
 )
 
 
@@ -76,6 +78,16 @@ def changes(p) -> dict:
             for item, evs in _by_item(p, f"{MODEL_CHANGE}.*").items()}
 
 
+def steptests(p, states=None) -> dict:
+    out = {}
+    for item, evs in _by_item(p, "steptest.*").items():
+        if item.startswith(STEPTEST + "/"):
+            it = its.fold(item, evs, steptest_kind())
+            if states is None or it.state in states:
+                out[item.split("/", 1)[1]] = {**_view(it), "id": item.split("/", 1)[1]}
+    return out
+
+
 def _moved_at(evs: list[dict], kind) -> int | None:
     at, was = None, None
     for e in evs:
@@ -129,6 +141,8 @@ def stored(p, fam: str, since=None, until=None, states=None) -> dict:
         return messages(p, since, until, n=2000)        # (the status's unrouted messages read the latest 2,000 events)
     if fam == "report":
         return reports(p, until)
+    if fam == "steptest":
+        return steptests(p, states)
     return {"change": changes, "request": requests, "intervention-class": requests_now}[fam](p)
 
 
