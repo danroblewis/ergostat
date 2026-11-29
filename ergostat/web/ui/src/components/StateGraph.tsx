@@ -97,15 +97,17 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
 }
 
 /** `onState`: a chip chosen filters the page's list (none: it leads to the projection's list in that state); `counts`
- *  false: the chips and arrows without their numbers. */
-export function StateGraph({ k, state, onState, counts: numbered = true }: {
-  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean;
+ *  false: the chips and arrows without their numbers; `reached`: only the states its items have been in (a card's
+ *  small graph: none faded in waiting). */
+export function StateGraph({ k, state, onState, counts: numbered = true, reached = false }: {
+  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean;
 }) {
   const go = useNavigate();
   const counts: Record<string, number> = k.counts || {};
   const moves: Move[] = k.moves || [];
   const ends = new Set<string>(k.lives_on ? [] : [...(k.finished || []), ...(k.final || [])]);
-  const L = layoutStates(k.states || [], counts, moves, ends);
+  const states: string[] = (k.states || []).filter((s: string) => !reached || counts[s] || moves.some((m) => m.from === s || m.to === s));
+  const L = layoutStates(states, counts, moves, ends);
   const at = new Map(L.nodes.map((n) => [n.st, n]));
   const chip = (st: string, style?: React.CSSProperties, unreached = false) => (
     <a key={st} href={projectionHref(k.name, `state=${encodeURIComponent(st)}`)} style={style} data-state={st}
@@ -121,7 +123,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true }: {
     </a>
   );
   if (!moves.length) {                                // no move known (a draft, a record kept nowhere): the chips alone
-    return <div className="state-graph states" data-moves={0}>{[...(k.states || []), ...L.unreached.filter((s) => !(k.states || []).includes(s))]
+    return <div className="state-graph states" data-moves={0}>{[...states, ...L.unreached.filter((s) => !states.includes(s))]
       .filter((s, i, a) => a.indexOf(s) === i).map((st: string) => chip(st))}</div>;
   }
   const mid = (n: { y: number }) => n.y + ROW_H / 2;

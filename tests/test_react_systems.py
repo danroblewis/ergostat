@@ -192,16 +192,16 @@ def test_a_systems_overview_edited_in_place_is_saved_into_its_file(browser, tmp_
         pg = opened(browser, url + "/factory/intake/overview")
         pg.locator(".panel.panel-kind-goals").wait_for(timeout=WAIT)
         pg.get_by_role("button", name="Edit", exact=True).first.click()
-        pg.get_by_role("button", name="Remove What needs attention").click()
+        pg.get_by_role("button", name="Remove At a glance").click()
         pg.get_by_role("button", name="Save", exact=True).click()
         pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
         sub = (tmp_path / "intake.yaml").read_text()
-        assert "dashboards:\n  overview:\n" in sub and '"system": "$system"' in sub and "attention" not in sub
+        assert "dashboards:\n  overview:\n" in sub and '"system": "$system"' in sub and "glance" not in sub
         assert (tmp_path / "ergostat.yaml").read_text() == MAIN
         pg.get_by_role("link", name="ergostat's own page").wait_for(timeout=WAIT)   # the model's, in the default's place
-        assert pg.locator(".panel.panel-kind-attention").count() == 0
+        assert pg.locator(".panel.panel-kind-glance").count() == 0
         pg.goto(url + "/factory/qa/overview")                                # qa's own default: still ergostat's
-        pg.locator(".panel.panel-kind-attention").wait_for(timeout=WAIT)
+        pg.locator(".panel.panel-kind-glance").wait_for(timeout=WAIT)
         assert settled(pg) == []
         pg.close()
     finally:

@@ -741,6 +741,8 @@
             "projection-arrivals",
             "projection-stays",
             "item-compare",
+            "glance",
+            "runs",
             "events",
             "goal-crossings",
             "goal-decisions",
@@ -873,7 +875,9 @@
             {"enum": ["dynamics", "blocks", "process"]},
             {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}
           ]
-        }
+        },
+        "compact": {"type": "boolean"},
+        "parts": {"enum": ["stocks", "flows"]}
       },
       "allOf": [
         {
@@ -888,7 +892,9 @@
           "if": {"properties": {"panel": {"const": "chart"}}},
           "then": {
             "required": ["refs"],
-            "propertyNames": {"enum": ["panel", "fan", "fit", "note", "points", "quiet", "refs", "replay", "size", "system", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "fan", "fit", "note", "parts", "points", "quiet", "refs", "replay", "size", "system", "title"]
+            }
           }
         },
         {
@@ -948,7 +954,7 @@
           "if": {"properties": {"panel": {"const": "diagram"}}},
           "then": {
             "required": ["address"],
-            "propertyNames": {"enum": ["panel", "address", "controls", "fit", "note", "quiet", "size", "system", "title"]}
+            "propertyNames": {"enum": ["panel", "address", "compact", "controls", "fit", "note", "quiet", "size", "system", "title"]}
           }
         },
         {
@@ -1139,6 +1145,14 @@
             "required": ["item"],
             "propertyNames": {"enum": ["panel", "fit", "item", "note", "projection", "quiet", "size", "title"]}
           }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "glance"}}},
+          "then": {"propertyNames": {"enum": ["panel", "fit", "note", "quiet", "size", "system", "title"]}}
+        },
+        {
+          "if": {"properties": {"panel": {"const": "runs"}}},
+          "then": {"propertyNames": {"enum": ["panel", "fit", "n", "note", "points", "quiet", "size", "system", "title"]}}
         },
         {
           "if": {"properties": {"panel": {"const": "events"}}},

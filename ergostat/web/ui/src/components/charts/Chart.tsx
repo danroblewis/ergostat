@@ -13,6 +13,8 @@ export interface Series {
   stroke?: string;
   dash?: number[];
   fill?: string;
+  /** its points marked (none: uPlot's own choice, by how dense they are) */
+  points?: boolean;
 }
 
 interface ChartProps {
@@ -45,7 +47,8 @@ export function Chart({ times, series, height = 180, title, options, className }
       height,
       title,
       legend: { show: series.length > 1 },
-      series: [{}, ...series.map((s, i) => ({ label: s.label, stroke: s.stroke ?? colour(i), dash: s.dash, fill: s.fill, width: 1.5, spanGaps: false }))],
+      series: [{}, ...series.map((s, i) => ({ label: s.label, stroke: s.stroke ?? colour(i), dash: s.dash, fill: s.fill, width: 1.5, spanGaps: false,
+        ...(s.points != null ? { points: { show: s.points } } : {}) }))],
       ...options,
       plugins: [hoverPlugin(), ...(options?.plugins || [])],   // the hover readout: names and values at the cursor
       axes: (options?.axes || [{}, { size: 50 }]).map((a) => themedAxis(a)),   // the caller's axes, in the theme

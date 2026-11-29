@@ -865,7 +865,6 @@ def ladder_hints(project, snap: dict) -> list[dict]:
 
 
 LEVELS = {"bad": 0, "warn": 1, "hint": 2}
-UNKNOWN_GRACE = 120.0          # a loop with no reading this long after the record starts is a problem
 
 
 WORDS = ("met", "correcting", "stuck", "unmeasured")     # the words a reader sees for a goal's state (SPEC §8)
@@ -1071,15 +1070,8 @@ def attention(snap: dict, running: bool = True, model=None) -> list[dict]:
                         f"ago, too long for its sensor: stale ({does}; on-stale: {lp['on_stale']})"})
         elif lp["status"] == "open":
             out.append({"level": "warn", **of, "says": "cannot close: " + "; ".join(lp["gaps"])})
-        elif lp["status"] == "unknown" and running and snap.get("recorded", 0) > UNKNOWN_GRACE:
-            who = ""
-            if model is not None:
-                fillers = [model.sensors[s].agent for s in lp["sensors"] if model.sensors[s].agent in model.agents]
-                kinds = {model.agents[a].kind for a in fillers}
-                who = (" (its sensor is filled by a person, who has reported no reading)" if kinds == {"person"}
-                       else f" (sensor {', '.join(lp['sensors'])})")
-            out.append({"level": "warn", **of, "says": f"no reading of {lp['stock']} yet: "
-                        f"the loop cannot tell whether it holds{who}"})
+        # a goal with no reading yet is not measurable yet: not a problem, so not here (its row says unmeasured; a
+        # sensor whose reads fail is a fault of its own, sensors_failing below)
         if out and out[-1].get("goal") == name:   # its word (SPEC §8), and whether the goal is modelling's (the page groups)
             word = lp.get("word") or first_word(lp)
             out[-1].update(state=word, status=lp["status"], **({"modelling": True} if mod and getattr(

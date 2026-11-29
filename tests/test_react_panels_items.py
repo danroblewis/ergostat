@@ -119,7 +119,9 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
     pg.close()
     pg = opened(browser, board + "/tickets")                         # the board's projections panel: a card links to /PROJECTION
     pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
-    assert pg.locator(".projection-card[data-projection=ticket] a.pm-link").get_attribute("href") == "/diagrams?view=process&projections=ticket"
+    card = pg.locator(".projection-card[data-projection=ticket]")
+    assert card.locator("a.kname").get_attribute("href") == "/ticket"
+    card.locator(".state-graph").wait_for(timeout=WAIT)               # its graph of states drawn, not a link to a map
     pg.close()
 
 

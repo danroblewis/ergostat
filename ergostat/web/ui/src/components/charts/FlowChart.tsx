@@ -17,7 +17,7 @@ export function FlowChart({ times, states, counts, height = 120, xAxis = true }:
       const s = shown[i], c = counts[s];
       for (let j = 0; j < acc.length; j++) acc[j] += c[j] || 0;
       const colour = GROUP_COLOURS[s] || STATE_COLOURS[i % STATE_COLOURS.length];
-      out.unshift({ label: s, values: [...acc], stroke: colour, fill: colour + "55" });
+      out.unshift({ label: s, values: [...acc], stroke: colour, fill: colour + "55", points: false });
     }
     return out;
   }, [times, states, counts]);

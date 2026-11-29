@@ -38,7 +38,8 @@ KINDS = {
     "note": {"text"},
     "goals": {"goals", "columns", "system"},              # the loops rows (GET /api/loops), these goals or all, or a
     #                                                       system's (spec/scope.py: what it contains); columns
-    "chart": {"refs", "points", "replay", "fan", "system"},   # GET /api/series: refs, or a system's stocks and flows
+    "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
+    #                                                       and flows (parts: its stocks alone, or its flows alone)
     "items": ITEM_SET,                                    # GET /api/items
     "states": {"projection", "points"},                   # GET /api/items-flow
     "cycle-time": {"projection", "points"},               # GET /api/items-flow
@@ -46,7 +47,8 @@ KINDS = {
     "items-graph": {"projections", "system"},             # GET /api/items-graph
     "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET /api/query)
-    "diagram": {"address", "system", "controls"},       # a Diagram address, drawn by the page (it asks GET /api/graph);
+    "diagram": {"address", "system", "controls", "compact"},   # a Diagram address, drawn by the page (GET /api/graph);
+    #                                                       compact: small, simplified to read at a cell's size;
     #                                                       system: the system drawn, over the address's; controls: its
     #                                                       view's tabs and the system drawn its own, kept in the address
 }
@@ -145,6 +147,16 @@ CHECKS_ITEMS = {
     "item-compare": {"item": _text},
 }
 
+# ---- a system at a glance (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
+KINDS.update({
+    "glance": {"system"},                                 # GET /api/items-overview and /api/status: small tiles, grouped
+    #                                                       (its work, modelling, health), each linking its list
+    "runs": {"system", "points", "n"},                    # GET /api/runs: runs started per bucket by outcome, each
+    #                                                       block's durations (a histogram), p50, p90 and cost
+})
+CHECKS_OVERVIEW = {"chart": {"parts": _one_of("stocks", "flows")}, "diagram": {"compact": _flag},
+                   "runs": {"n": _whole(1, 50)}}
+
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
     # GET /api/events: the record's events, newest first (the Record page's own); remote: a remote's, read there
@@ -230,7 +242,7 @@ LISTS_ATTENTION = {"show", "views"}
 NEEDS = {"query": "queries", "diagram": "address", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
          "items": "projection", "note": "text"}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
-CHECKS = {**CHECKS_ITEMS}      # KIND → {parameter: its check}: a group's kinds' own parameters
+CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text", "address", "moved", "moved_since", "moved_until", "through", "followed", "search"}
 LISTS = {"refs", "goals", "projections", "state", "where"}     # a list, or one string (comma-separated as the address writes it)
 LISTS |= LISTS_ATTENTION | {"columns"}

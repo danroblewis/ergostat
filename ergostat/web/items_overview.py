@@ -106,6 +106,8 @@ def overview(p, at: float, window: float, n: int = POINTS) -> dict:
             gone = finished_in(ix, k.name, f["finished"], mine, since, until)
             card.update({"counts": fc, "by_group": grouped(fc, sg, n), "left": gone, "rate_out": gone / hours,
                          "now_by_group": {g: v[0] for g, v in grouped({s: [now.get(s, 0)] for s in k.states}, sg, 1).items()}})
+        with ix.lock:                              # its graph of states, drawn on its card: the moves the index counted
+            card["moves"] = ix.steps(k.name)
         card["quiet"] = active == 0 and total - done == 0 and "why" not in card
         out.append(card)
     if read.get(False):

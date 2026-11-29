@@ -42,6 +42,7 @@ export function GoalsTable({ loops, only, columns = ALL_COLUMNS, selected, onOpe
   };
   const rows = Object.entries(loops).filter(([name]) => !only || only.includes(name))
     .map(([name, lp]) => ({ name, ...lp })).sort((a, b) => goalRank(a) - goalRank(b));
+  if (!rows.length) return <p className="muted goals-none">{only ? "No goal is held here: a system it contains may hold its own (its Overview)." : "The model sets no goal."}</p>;
   return (
     <Table caption={caption} className="loops">
       <Table.Head>

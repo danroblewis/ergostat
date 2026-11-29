@@ -54,7 +54,7 @@ function ProjectionsFrame({ def, every, refreshKey, tools }: FrameProps) {
   const of = (d: any) => (s ? { ...d, projections: d.projections.filter((k: any) => s.has("projections", k.name)) } : d);
   return (
     <Framed def={def} title="Projections" tools={tools}>
-      <Async state={got}>{(d) => <ProjectionsOverview d={of(d)} all={def.states === "all"}
+      <Async state={got}>{(d) => <ProjectionsOverview d={of(d)} all={def.states !== "groups"} flat={!!s}
         mark={(n) => ancillaryMark(s, "projections", n)} />}</Async>
     </Framed>
   );

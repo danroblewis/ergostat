@@ -49,14 +49,14 @@ export function ProjectionBar({ k, level = 3, open, onOpen }: {
 
 /** A projection's graph of states, the projection-states panel's body (StateGraph: each state's count now, the moves
     made between them, its ends boxed double); one without states, its total alone. */
-export function ProjectionGraph({ k, state, onState, counts = true }: {
-  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean;
+export function ProjectionGraph({ k, state, onState, counts = true, reached = false }: {
+  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean;
 }) {
   const total = Object.values<number>(k.counts || {}).reduce((a, b) => a + b, 0);
   return (
     <div className="projection-states" data-projection={k.name}
       title={k.lives_on ? "it lives on: no state finishes it" : k.finished?.length ? `finishes: ${k.finished.join(", ")}` : undefined}>
-      {k.states?.length ? <StateGraph k={k} state={state} onState={onState} counts={counts} /> : (
+      {k.states?.length ? <StateGraph k={k} state={state} onState={onState} counts={counts} reached={reached} /> : (
         <div className="states">
           <Link to={projectionHref(k.name)} className={`stbox${total ? " some" : ""}`}
             onClick={(ev) => { if (onState) { ev.preventDefault(); onState(null); } }}>

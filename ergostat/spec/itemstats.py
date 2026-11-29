@@ -313,3 +313,77 @@ def compare(p, spec, id: str, kind: str | None = None, now: float | None = None)
             placed.append(x)
     return {"id": id, "projection": k.name, "state": it.state, "states": rows, "fields": placed,
             "objects": fs["objects"], "sampled": fs["sampled"], "stays_items": st.get("items")}
+# ---- runs (ergostat.run): how its blocks' runs went
+
+RUN_HIST = 12          # a block's durations histogram
+
+
+def _hist(xs: list[float], n: int = RUN_HIST) -> list[list]:
+    """``xs`` (sorted) in ``n`` equal buckets from its least to its most: ``[lo, hi, count]`` each."""
+    if not xs:
+        return []
+    lo, hi = xs[0], xs[-1]
+    if hi <= lo:
+        return [[lo, hi, len(xs)]]
+    w = (hi - lo) / n
+    out = [[lo + i * w, lo + (i + 1) * w, 0] for i in range(n)]
+    for x in xs:
+        out[min(n - 1, int((x - lo) / w))][2] += 1
+    return out
+
+
+def _runs(p, spec, k, since: float, until: float, n: int) -> dict:
+    items, total = _sample(p, spec, k)
+    size = bucket_size(max(1.0, until - since), n)
+    start = since - since % size
+    m = max(1, math.ceil((until - start) / size))
+    outcomes: dict[str, list[int]] = {}
+    blocks: dict[str, dict] = {}
+    for it in items:
+        f = it.fields or {}
+        block = str(f.get("block") or (it.id.split("/")[1] if it.id.count("/") >= 2 else "?"))
+        outcome = str(f.get("outcome") or it.state or "running")
+        b = blocks.setdefault(block, {"block": block, "runs": 0, "outcomes": Counter(), "seconds": [], "cost": 0.0,
+                                      "costed": 0, "last": 0.0})
+        b["runs"] += 1
+        b["outcomes"][outcome] += 1
+        b["last"] = max(b["last"], it.last)
+        s = f.get("seconds")
+        if isinstance(s, int | float) and not isinstance(s, bool) and s >= 0:
+            b["seconds"].append(float(s))
+        c = f.get("cost_usd")
+        if isinstance(c, int | float) and not isinstance(c, bool):
+            b["cost"] += float(c)
+            b["costed"] += 1
+        if since <= it.first <= until:
+            outcomes.setdefault(outcome, [0] * m)[min(m - 1, int((it.first - start) // size))] += 1
+    rows = []
+    for b in sorted(blocks.values(), key=lambda b: (-b["runs"], b["block"])):
+        xs = sorted(b["seconds"])
+        rows.append({"block": b["block"], "runs": b["runs"], "outcomes": dict(b["outcomes"].most_common()),
+                     "last": b["last"], "seconds": {"p50": _pct(xs, 0.5), "p90": _pct(xs, 0.9), "max": xs[-1],
+                                                    "histogram": _hist(xs)} if xs else None,
+                     "cost_usd": round(b["cost"], 6) if b["costed"] else None})
+    order = sorted(outcomes, key=lambda o: (OUTCOMES.index(o) if o in OUTCOMES else len(OUTCOMES), o))
+    return {"projection": k.name, "objects": total, "sampled": len(items), "since": since, "until": until,
+            "size": size, "times": [start + i * size for i in range(m)],
+            "outcomes": {o: outcomes[o] for o in order}, "blocks": rows}
+
+
+OUTCOMES = ("ran", "running", "stopped", "timed-out", "failed")
+
+
+def runs(p, spec, since: float, until: float, n: int = 30) -> dict | None:
+    """The runs of every block (``ergostat.run``, SPEC §9.1), as a system's Overview reads them: how many started in
+    each time bucket by how they ended (ran, failed, timed-out, stopped, still running), and per block its runs, their
+    outcomes, its durations (p50, p90, the longest, a histogram) and what they cost. Over the newest ``SAMPLE`` runs the
+    item index keeps (each block's newest ``runitems.KEPT``), so bounded whatever the record holds."""
+    from .runitems import RUN
+    k = its.kinds_of(spec).get(RUN)
+    if k is None:
+        return None
+    ix = _index(p, spec, k)
+    if ix is None:
+        return _runs(p, spec, k, since, until, n)
+    span = round(until - since)
+    return _cached(("runs", _version(ix), span // 60, round(until) // 60, n), lambda: _runs(p, spec, k, since, until, n))

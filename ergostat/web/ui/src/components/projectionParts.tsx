@@ -3,7 +3,7 @@ import { plural } from "../lib/format";
 import { diagramHref, projectionHref } from "../lib/hrefs";
 import { FlowChart } from "./charts/FlowChart";
 import { FinishedNote, SystemGroup } from "./controls";
-import { hiddenStates, ItemsTable } from "./items";
+import { hiddenStates, ItemsTable, ProjectionGraph } from "./items";
 import { Empty, Note, StatusWord } from "./ui";
 
 /* Projections, the same on every page (kinds.js): the overview's cards under each system (GET /api/items-overview),
@@ -21,38 +21,62 @@ export function ProcessMapLink({ projection }: { projection: string }) {
   );
 }
 
-/** The overview (an answer of GET /api/items-overview): under each system, a card per projection with its counts, rates and
- *  its states over the window (`all`: each state, else their groups); the projections quiet in the window named after. */
-export function ProjectionsOverview({ d, all, mark }: { d: any; all: boolean;
+/** The overview (an answer of GET /api/items-overview): under each system, a card per projection with its counts, rates,
+ *  its graph of states now and its states over the window (`all`: each state, the graph's own words; else their
+ *  groups); the projections quiet in the window named after. `flat`: one system's (its Overview's), its cards with no
+ *  heading of the system: the page says which system it is. */
+export function ProjectionsOverview({ d, all, mark, flat }: { d: any; all: boolean; flat?: boolean;
   /** a card's class and title (an ancillary projection: greyer, saying where it is defined) */
   mark?: (name: string) => { className?: string; title?: string } }) {
   const projectionOf: Record<string, any> = Object.fromEntries(d.projections.map((k: any) => [k.name, k]));
-  const quiet = d.projections.filter((k: any) => k.quiet);
+  const quiet = d.projections.filter((k: any) => k.quiet && !(flat && PAGED.has(k.name)));
+  const cardsOf = (ks: any[]) => (
+    <div className="projection-cards">
+      {ks.map((k: any) => <ProjectionCard key={k.name} k={k} d={d} all={all} mark={mark?.(k.name)} />)}
+    </div>
+  );
+  if (flat) {                     // one system's: its cards in one grid, those with pages or panels of their own left out
+    const ks = d.projections.filter((k: any) => !k.quiet && !PAGED.has(k.name));
+    return (
+      <div className="projection-overview">
+        {ks.length > 0 && cardsOf(ks)}
+        {quiet.length > 0 && <QuietOnes quiet={quiet} />}
+        {!ks.length && !quiet.length && <p className="muted">No projection here has items.</p>}
+      </div>
+    );
+  }
   return (
     <div className="projection-overview">
       {d.systems.map((g: any) => {
         const ks = g.projections.map((n: string) => projectionOf[n]).filter((k: any) => k && !k.quiet);
         if (!ks.length) return null;
         const n = ks.reduce((a: number, k: any) => a + (k.total || 0), 0);
+        const cards = cardsOf(ks);
         return (
           <SystemGroup key={g.name} name={g.name} count={`${plural(n, "item")}, ${plural(ks.length, "projection")}`} description={g.description}>
-            <div className="projection-cards">
-              {ks.map((k: any) => <ProjectionCard key={k.name} k={k} d={d} all={all} mark={mark?.(k.name)} />)}
-            </div>
+            {cards}
           </SystemGroup>
         );
       })}
-      {quiet.length > 0 && (
-        <p className="muted projections-quiet">
-          Nothing in the window:{" "}
-          {quiet.map((k: any, i: number) => (
-            <span key={k.name}>{i ? ", " : ""}<Link to={projectionHref(k.name)}>{k.title || k.name}</Link></span>
-          ))}
-        </p>
-      )}
+      {quiet.length > 0 && <QuietOnes quiet={quiet} />}
       {d.unprojected > 0 && <Note>{plural(d.unprojected, "item")} match no projection of the model's.</Note>}
       {!d.projections.length && <Empty>No items yet. An item is what events with an id like ticket/12 are about (ergostat help spec).</Empty>}
     </div>
+  );
+}
+
+/** The built-in projections a system's Overview shows elsewhere (the runs panel, the Inbox, Goals and Agents pages):
+ *  never a card there. */
+const PAGED = new Set(["ergostat.run", "ergostat.inbox", "ergostat.goal", "ergostat.agent"]);
+
+function QuietOnes({ quiet }: { quiet: any[] }) {
+  return (
+    <p className="muted projections-quiet">
+      Nothing in the window:{" "}
+      {quiet.map((k: any, i: number) => (
+        <span key={k.name}>{i ? ", " : ""}<Link to={projectionHref(k.name)}>{k.title || k.name}</Link></span>
+      ))}
+    </p>
   );
 }
 
@@ -65,7 +89,6 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
         {k.title || k.name}
         <span className="mono">{k.title ? k.name : k.id}</span>
       </Link>
-      <ProcessMapLink projection={k.name} />
       {k.why ? (
         <div className="projection-counts muted small">{k.why}</div>
       ) : (
@@ -77,6 +100,7 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
           </span>
         </div>
       )}
+      {k.states?.length > 0 && k.now && <ProjectionGraph k={{ ...k, counts: k.now }} counts reached />}
       {k.counts && (
         <FlowChart times={d.times} states={states} counts={all ? k.counts : k.by_group} height={64} xAxis={false} />
       )}

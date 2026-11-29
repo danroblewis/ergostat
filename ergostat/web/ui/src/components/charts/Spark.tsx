@@ -17,7 +17,10 @@ export function Spark({ points, w, h: hgt, setpoint = null, allowed }: {
   if (hi === lo) hi = lo + 1;
   const small = hgt < 50, pad = small ? 3 : 6, left = small ? 2 : 34;
   const y = (v: number) => hgt - pad - ((v - lo) / ((hi - lo) || 1)) * (hgt - 2 * pad);
-  const d = vs.map((v, i) => `${i ? "L" : "M"}${left + (i / (vs.length - 1)) * (w - left - 4)},${y(v)}`).join("");
+  // a level holds between readings: drawn as steps, each reading kept until the next, placed at its time
+  const t0 = points[0]?.[0] ?? 0, t1 = points[points.length - 1]?.[0] ?? 1;
+  const x = (t: number, i: number) => left + (t1 > t0 ? (t - t0) / (t1 - t0) : i / Math.max(1, vs.length - 1)) * (w - left - 4);
+  const d = points.map((p, i) => (i ? `H${x(p[0], i)}V${y(p[1])}` : `M${x(p[0], i)},${y(p[1])}`)).join("");
   const top = allowed ? y(Math.min(hi, allowed.hi ?? hi)) : 0, bottom = allowed ? y(Math.max(lo, allowed.lo ?? lo)) : 0;
   return (
     <svg width={w} height={hgt} className="spark">

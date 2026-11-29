@@ -1331,6 +1331,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                         snap["at"] - snap["window"], one("points") or 60)
     if head == "items-flow":
         return series.items_flow(p, snap, one("projection") or "", int(one("points") or series.POINTS))
+    if head == "runs":                            # every block's runs (ergostat.run), bounded: a system's Overview
+        from ..spec import itemstats
+        since, until = series.span(p, snap)
+        return itemstats.runs(p, getattr(m, "spec", None), since, until, max(2, min(int(one("points") or 30), 120)))
     if head in ("projection-fields", "projection-events", "projection-stays", "item-compare"):   # a projection's
         from ..spec import itemstats                  # objects as its pages' panels read them (SPEC §4f): each bounded
         spec = getattr(m, "spec", None)

@@ -10,13 +10,24 @@ import type { DashboardDef, PanelDef } from "../components/panels/types";
 
 export const full = (d: PanelDef): PanelDef => ({ size: "full", fit: true, ...d });
 
-/** A system's Overview: what needs attention there, its goals, its stocks and flows, its projections. */
+/** A system's Overview, a summary of it about a screen long: its goals first (each one's status, value against its
+ *  setpoint, and a trend with the allowed region shaded); the system at a glance (small tiles of its work, modelling
+ *  and health, each linking its list); its three diagrams small and simplified, each a way into the full one; its
+ *  stocks (levels, as steps) and its flows (rates), each its own chart; its runs; its projections, each with its graph
+ *  of states. What waits for the owner is the Inbox's (its count in the nav bar); faults and the model's housekeeping
+ *  are the Goals page's. */
+const small = (d: PanelDef): PanelDef => ({ size: "s", system: "$system", ...d });
 export const OVERVIEW_PANELS: PanelDef[] = [
-  { panel: "attention", id: "attention", title: "What needs attention", system: "$system" },
-  { panel: "goals", id: "goals", title: "Its goals", system: "$system" },
-  { panel: "chart", id: "parts", title: "Its stocks and flows", system: "$system", fit: false },
-  { panel: "projections", id: "projections", title: "Its projections", system: "$system" },
-].map(full);
+  full({ panel: "goals", id: "goals", title: "Goals", system: "$system" }),
+  full({ panel: "glance", id: "glance", title: "At a glance", system: "$system" }),
+  small({ panel: "diagram", id: "dynamics", title: "Stocks and flows", address: "/diagrams", compact: true }),
+  small({ panel: "diagram", id: "blocks", title: "Control loops", address: "/diagrams?view=blocks", compact: true }),
+  small({ panel: "diagram", id: "process", title: "Process map", address: "/diagrams?view=process", compact: true }),
+  { panel: "chart", id: "stocks", title: "Its stocks: levels over the window", system: "$system", parts: "stocks", size: "m" },
+  { panel: "chart", id: "flows", title: "Its flows: rates over the window", system: "$system", parts: "flows", size: "m" },
+  full({ panel: "runs", id: "runs", system: "$system" }),
+  full({ panel: "projections", id: "projections", title: "Its projections", system: "$system" }),
+];
 
 /** A built-in projection's list page's panels, for `projection`: what it is (the page's heading), `own` (its own
  *  panels at the top), its graph of states, `after` (its own panels after it), what its objects hold, its events,

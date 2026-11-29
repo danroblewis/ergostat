@@ -115,3 +115,46 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .stay-p50 { background: var(--accent-2); }
 .stay-mark { position: absolute; top: -0.15em; bottom: -0.15em; width: 0.2em; margin-left: -0.1em; background: var(--ink); }
 .item-compare-fields { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); font-size: var(--text-sm); }
+
+/* a system's Overview (panels/kinds/overview.tsx): a goal's trend with its allowed region; the tiles at a glance; the
+   runs; the diagrams small; the stocks' and flows' plots, each headed */
+.glance { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+.glance-group { min-width: 0; }
+.glance-head { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.glance-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.glance-tile { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--sp-2);
+               min-width: calc(var(--sp-7) * 3); max-width: calc(var(--sp-7) * 5); padding: var(--sp-1) var(--sp-2);
+               border: var(--hair) solid var(--line); border-radius: var(--radius); color: var(--ink); }
+.glance-tile:hover { background: var(--fill); text-decoration: none; }
+.glance-n { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.glance-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glance-of, .glance-bar { grid-column: 1 / -1; }
+.glance-tile.lvl-bad .glance-n { color: var(--bad); }
+.glance-tile.lvl-warn .glance-n { color: var(--warn); }
+.glance-tile.lvl-bad, .glance-tile.lvl-warn { font-weight: normal; }
+.glance-bar { display: flex; gap: var(--sp-0); height: var(--sp-1); margin-top: var(--sp-1); }
+.glance-bar > span { min-width: var(--sp-0); border-radius: var(--hair); background: var(--accent); }
+.glance-bar > span.is-done { background: var(--line-strong); }
+.glance-quiet { flex-basis: 100%; margin: 0; }
+.runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--sp-7) * 8)), 1fr));
+        gap: var(--sp-2) var(--sp-5); align-items: start; }
+.runs-plot { height: calc(var(--sp-7) * 3.5); flex: none; }
+.runs-blocks { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.runs-blocks th, .runs-blocks td { padding: var(--sp-0) var(--sp-1); text-align: left; white-space: nowrap; }
+.runs-blocks .num { text-align: right; font-variant-numeric: tabular-nums; }
+.runs-blocks thead th { color: var(--muted); font-weight: normal; }
+.runs-hist { display: block; width: calc(var(--sp-7) * 2); height: var(--sp-4); }
+.runs-hist rect { fill: var(--accent-2); }
+.runs-cost { display: flex; align-items: center; gap: var(--sp-1); }
+.runs-cost .bars-bar { width: var(--sp-7); }
+.panel.panel-diagram-compact { --panel-h: calc(var(--sp-7) * 6); }
+.diagram-compact { position: relative; flex: 1 1 auto; min-height: 0; height: 100%; }
+.diagram-compact > .canvas-wrap { height: 100%; }
+.diagram-compact .zoom { display: none; }
+.diagram-open { white-space: nowrap; }
+.chart-groups { gap: var(--sp-1); }
+.chart-group { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.chart-group-head { margin: 0; }
+.chart-group > .panel-plot { flex: 1 1 0; min-height: 0; }
+.projection-card .projection-states { margin: var(--sp-1) 0; overflow-x: auto; }
+.projection-overview .projection-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--sp-7) * 8)), 1fr)); }
