@@ -319,19 +319,23 @@ def _imported(p) -> None:
     f = p.dir / HISTORY_FILE
     if not f.exists():
         return
+    from ..goodmodel import ReadOnlyRecord
     try:
         rows = [json.loads(x) for x in f.read_text().splitlines() if x.strip()]
-        f.replace(f.with_name(f.name + ".imported"))
     except (OSError, ValueError):
         return
     last: dict[str, dict] = {}
-    for h in rows:
-        v = h.get("version")
-        if not v or not isinstance(h.get("time"), int | float) or (v in last and not moved(last[v], h)):
-            continue
-        last[v] = h
-        p.events.add(FITTED, item=item_of(v), source="ergostat", at=h["time"],
-                     data={**{k: h.get(k) for k in ROW}, **_flat(h.get("total"), h.get("stocks") or {})})
+    try:
+        for h in rows:
+            v = h.get("version")
+            if not v or not isinstance(h.get("time"), int | float) or (v in last and not moved(last[v], h)):
+                continue
+            last[v] = h                                    # (its id its own: read in twice, it is recorded once)
+            p.events.add(FITTED, item=item_of(v), source="ergostat", at=h["time"], id=f"fit-history-{v}-{h['time']!r}",
+                         data={**{k: h.get(k) for k in ROW}, **_flat(h.get("total"), h.get("stocks") or {})})
+        f.replace(f.with_name(f.name + ".imported"))
+    except (ReadOnlyRecord, OSError):                      # (a read-only record: read in later)
+        return
 
 
 def history(p, since: float | None = None) -> list[dict]:
@@ -354,8 +358,12 @@ def record(p, fit: dict, window: float | None = None, force: bool = False, now: 
     last = p.events.query(n=1, type=FITTED, item=item_of(v))
     if last and not force and not moved(last[-1].get("data") or {}, entry):
         return None
-    e = p.events.add(FITTED, item=item_of(v), source="ergostat", at=now,
-                     data={**entry, **_flat(entry["total"], entry["stocks"])})
+    from ..goodmodel import ReadOnlyRecord
+    try:
+        e = p.events.add(FITTED, item=item_of(v), source="ergostat", at=now,
+                         data={**entry, **_flat(entry["total"], entry["stocks"])})
+    except ReadOnlyRecord:                                 # (a read of the fit on a read-only record writes nothing)
+        return None
     return {"time": e.get("time", now if now is not None else time.time()), **entry}
 
 
