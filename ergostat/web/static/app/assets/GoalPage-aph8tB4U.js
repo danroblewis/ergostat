@@ -1,1 +1,0 @@
-import{j as t,P as e}from"./index-8uvkIlAN.js";import{G as o}from"./GoalDetail-vNTr-ra2.js";function l({name:a}){return t.jsx(e,{title:a,className:"goal-page",children:t.jsx(o,{name:a})})}export{l as default};
