@@ -61,7 +61,7 @@ def test_a_goal_whose_block_never_ran_says_so(tmp_path):
     p = project(tmp_path)
     off(p)
     e = entry(p, "backlog-empty")
-    assert e["state"] == "off"
+    assert e["state"] == "stuck" and e["status"] == "off" and e["level"] == "bad"
     assert e["stuck"] == "the clearer has never run (every 1m)" and e["stuck_link"] == "/agents/clearer"
 
 

@@ -214,7 +214,7 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     ag = m.agents.get(name)
     sched = getattr(ag, "schedule", "") or ""
     b = spec.blocks.get(name) if spec is not None else None
-    on = f" ({sched})" if sched else f" (it runs while {b.goal} is off)" if b is not None and b.goal else ""
+    on = f" ({sched})" if sched else f" (it runs while {b.goal} misses its setpoint)" if b is not None and b.goal else ""
     out = {"step": "block", "block": name, "link": agent_link(name), "runs": a.get("runs") or 0,
            "failed": a.get("failed") or 0}
     last = a.get("last")
@@ -323,5 +323,6 @@ def attach(p, snap: dict) -> None:
             got = of(p, snap, n, now, made)
         except Exception as e:                         # never the status's undoing
             got = {"says": f"cannot follow its loop ({type(e).__name__}: {e})", "link": None, "steps": []}
-        if got and got.get("says"):
-            snap["loops"][n]["stuck"] = got
+        if got is None:                                # nothing acts for it: stuck, said so (its word, SPEC §8)
+            got = {"says": "nothing acts for it", "link": None, "steps": [], "nothing": True}
+        snap["loops"][n]["stuck"] = got               # (its steps, stopping or not: what the goal's page draws)

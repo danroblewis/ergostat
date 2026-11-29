@@ -177,7 +177,7 @@ def cmd_part(args) -> int:
             rows.append([n, x.measures, show.agent_tag(m, x.agent), f"{fmt(got[1])} {ago(got[0])}" if got else c("no reading", "dim")])
         elif topic == "controller":
             lp = snap["loops"][n]
-            rows.append([n, f"{x.holds} {x.setpoint}", show.status_word(lp["status"]), show.agent_tag(m, x.agent)])
+            rows.append([n, f"{x.holds} {x.setpoint}", show.status_word(lp.get("word") or lp["status"]), show.agent_tag(m, x.agent)])
     heads = {"stock": ["STOCK", "NOW", "TREND", "MEASURED BY"],
              "flow": ["FLOW", "FROM", "TO", "RATE", "HOW WE KNOW"],
              "disturbance": ["DISTURBANCE", "FROM", "TO", "RATE", "HOW WE KNOW"],

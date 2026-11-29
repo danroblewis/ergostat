@@ -740,9 +740,9 @@ def test_each_loop_line_carries_its_state_and_whether_the_goal_is_modellings(tmp
     p.measurements.add("sensor/unanswered-requests.main", 3, at=now - 30)        # modelling's goal: off
     snap = st.snapshot(p, now=now)
     loops = {a["goal"]: a for a in st.attention(snap, False, p.model) if a.get("goal")}
-    assert loops["short-backlog"]["state"] == "off" and "modelling" not in loops["short-backlog"], loops
-    assert loops["requests-handled"]["state"] == "off" and loops["requests-handled"]["modelling"] is True
-    assert all(a["state"] == snap["loops"][g]["status"] for g, a in loops.items()), loops
+    assert loops["short-backlog"]["status"] == "off" and "modelling" not in loops["short-backlog"], loops
+    assert loops["requests-handled"]["status"] == "off" and loops["requests-handled"]["modelling"] is True
+    assert all(a["state"] == snap["loops"][g]["word"] and a["status"] == snap["loops"][g]["status"] for g, a in loops.items()), loops
     snap["reports"] = [{"id": "report/1", "title": "a crash"}]
     said = [a for a in st.attention(snap, False, p.model) if a["what"] == "reports upstream"]
     assert said and not said[0].get("waiting") and not said[0].get("answer"), said   # to read, not a decision

@@ -241,10 +241,10 @@ function RunState() {
   const { off, upkeep } = goalsOff(st);
   const edited = st.edited;
   const cls = "runstate" + (off || edited ? " bad" : !st.running ? " warn" : "");
-  const said = edited ? "Model errors" : off || upkeep ? `${off} off` : st.running ? "Running" : "Not running";
-  const names = !off ? [] : Object.entries(st.loops || {}).filter(([, l]: [string, any]) => l.state === "off" && !l.upkeep).map(([n]) => `${n}: off`);
+  const said = edited ? "Model errors" : off || upkeep ? `${off} stuck` : st.running ? "Running" : "Not running";
+  const names = !off ? [] : Object.entries(st.loops || {}).filter(([, l]: [string, any]) => l.word === "stuck" && !l.upkeep).map(([n, l]: [string, any]) => `${n}: stuck${l.why ? `, ${l.why}` : ""}`);
   const tip = [
-    edited ? `${edited.banner}:\n${edited.errors.join("\n")}` : off || upkeep ? `${off} goal${off === 1 ? "" : "s"} off${st.running ? "" : ", not running"}` : "",
+    edited ? `${edited.banner}:\n${edited.errors.join("\n")}` : off || upkeep ? `${off} goal${off === 1 ? "" : "s"} stuck${st.running ? "" : ", not running"}` : "",
     upkeep ? `model upkeep ${upkeep}` : "",
     ...names,
   ].filter(Boolean).join("\n");

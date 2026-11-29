@@ -1148,6 +1148,7 @@ class ItemKind:
     lost: list[str] = field(default_factory=list)       # its finished states that are a loss (scrapped), for yields
     about: str | None = None   # the field naming the model's parts it is about (goal.x, stock.y), folded by replace
     moves_from: dict[str, tuple] = field(default_factory=dict)   # event type → the only states it moves an item out of
+    quiet_from: tuple = ()     # event types whose move from another state than moves_from's is passed over, not refused
     if_unchanged: tuple = ()   # event types applied only to the item as read: their data's `read` is its event count then
     group: str | None = None       # the nav bar menu it is shown in (`group:`), with the others of its group
     attention: str | None = None   # the field whose words, on the latest item having them, go on the attention list

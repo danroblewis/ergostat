@@ -41,7 +41,9 @@ def table(heads: list[str], rows: list[list[str]], empty: str = "none") -> str:
     return "\n".join([line(heads, True), *(line(r) for r in rows)])
 
 
-STATUS_STYLE = {"holding": "ok", "off": "bad", "open": "warn", "stale": "warn", "unknown": "dim"}
+STATUS_STYLE = {"met": "ok", "correcting": "warn", "stuck": "bad", "unmeasured": "dim", "missed": "warn",
+                "holding": "ok", "off": "bad", "open": "warn", "stale": "warn", "unknown": "dim"}
+CROSSED = {"off": "missed", "holding": "met"}   # a crossing (loop.off, loop.holding) in the owner's words (SPEC §8)
 
 
 def status_word(s: str | None) -> str:
@@ -62,7 +64,7 @@ def loop_line(lp: dict, name: str) -> str:
     val = f"{lp['stock']} {fmt(lp['value'])}"
     err = "" if lp["error"] in (None, 0) else (f"  off by {fmt(abs(lp['error']))}" if lp["status"] == "off"
                                                 else f"  within its tolerance of {fmt(lp['tolerance'])}")
-    return f"{name}  {status_word(lp['status'])}  {val}, setpoint {setpoint_text(lp)}{err}"
+    return f"{name}  {status_word(lp.get('word') or lp['status'])}  {val}, setpoint {setpoint_text(lp)}{err}"
 
 
 def system_lines(model, snap: dict, parts: set[str]) -> str:
@@ -188,7 +190,7 @@ def block_text(model, snap: dict, readings: dict, name: str) -> str:
         lines.append(" " * tee + "│")
         lines.append(" " * 2 + watched + "─" * pad + "┘")
         lines.append(" " * 2 + f"(watched against r: {_sp(c_.setpoint)}, not fed back)")
-        head = f"goal {name}  {status_word(s['status'])}  open loop"
+        head = f"goal {name}  {status_word(s.get('word') or s['status'])}  open loop"
         return head + "\n" + "\n".join("  " + x for x in lines)
     lines.append(" " * sum_at + "▲−" + " " * (tee - sum_at - 2) + "│")
     mid = " ym "
@@ -196,5 +198,5 @@ def block_text(model, snap: dict, readings: dict, name: str) -> str:
     body = mid + "─" * 4 + hb + "◀"
     pad = max(inner - len(body), 2)
     lines.append(" " * sum_at + "└" + "─" * (pad // 2) + body + "─" * (pad - pad // 2) + "┘")
-    head = f"goal {name}  {status_word(s['status'])}"
+    head = f"goal {name}  {status_word(s.get('word') or s['status'])}"
     return head + "\n" + "\n".join("  " + x for x in lines)

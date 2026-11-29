@@ -83,8 +83,9 @@ def _old(p: Project, now: float) -> None:
 
 
 def _folds(p: Project) -> dict:
-    """The record's items, its runs and agents left out (a run and its block are objects of their own: ergostat.run, .agent)."""
-    return {i.id: (i.state, i.fields) for i in its.project(p.events, p.model.spec) if not i.id.startswith(("ergostat.run/", "ergostat.agent/"))}
+    """The record's items, its runs, agents and goals left out (a run and its block are objects of their own: ergostat.run,
+    .agent; a goal's object reads its blocks' runs too: .goal)."""
+    return {i.id: (i.state, i.fields) for i in its.project(p.events, p.model.spec) if not i.id.startswith(("ergostat.run/", "ergostat.agent/", "ergostat.goal/"))}
 
 
 def _program(p: Project, root: Path, monkeypatch, *argv: str) -> int:

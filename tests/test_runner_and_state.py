@@ -73,13 +73,13 @@ def test_each_goal_says_its_word_and_its_row_once(repo):
     project.measurements.add("sensor/disk-usage", 70)
     loops = state.snapshot(project)["loops"]
     words = {n: lp["word"] for n, lp in loops.items()}
-    assert words == {"disk-under-80": "holding", "disk-under-50": "off", "disk-cleaned-nightly": "open",
-                     "inodes-under-90": "unknown"}, words
-    assert all(lp["word"] == lp["status"] for lp in loops.values())
+    assert words == {"disk-under-80": "met", "disk-under-50": "stuck", "disk-cleaned-nightly": "unmeasured",
+                     "inodes-under-90": "unmeasured"}, words
+    assert all(lp["word"] in state.WORDS for lp in loops.values())
     assert loops["disk-under-80"]["row"] == {"measure": "disk-used", "value": 70, "unit": "%", "bound_words": "<= 80 (+2)",
                                              "trend": None, "expected": None}
     assert loops["inodes-under-90"]["row"]["value"] is None and loops["disk-under-50"]["row"]["bound_words"] == "<= 50"
-    assert state.goal_row({"status": "something new", "stock": "s", "value": 1, "setpoint": "<= 2"})["word"] == "unknown"
+    assert state.goal_row({"status": "unknown", "stock": "s", "value": None, "setpoint": "<= 2"})["word"] == "unmeasured"
 
 
 def test_an_estimated_disturbance_explains_what_the_valve_does_not(project):

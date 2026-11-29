@@ -34,6 +34,7 @@ function Row({ a, onGoal }: { a: any; onGoal: (goal: string) => void }) {
       {a.stuck ? (
         <div className="att-stuck" data-stuck>where it stops: {a.stuck_link ? <AppLink to={a.stuck_link}>{a.stuck}</AppLink> : a.stuck}</div>
       ) : null}
+      {a.acting ? <div className="att-acting muted" data-acting>acting on it: {a.acting}</div> : null}
     </div>
   );
 }
@@ -46,8 +47,10 @@ export function Attention({ attention, status, show, onGoal }: {
   const shown = (p: AttentionPart) => !show?.length || show.includes(p);
   const problems = attention.filter((a) => a.level !== "hint"), hints = attention.filter((a) => a.level === "hint");
   const waiting = problems.filter(waitsOnYou);
-  const off = problems.filter((a) => a.state === "off").sort((a, b) => Number(!!a.modelling) - Number(!!b.modelling));
-  const rest = problems.filter((a) => !waitsOnYou(a) && !off.includes(a));
+  const byModelling = (a: any, b: any) => Number(!!a.modelling) - Number(!!b.modelling);
+  const off = problems.filter((a) => a.goal && a.state === "stuck").sort(byModelling);
+  const fixing = problems.filter((a) => a.goal && a.state === "correcting").sort(byModelling);
+  const rest = problems.filter((a) => !waitsOnYou(a) && !off.includes(a) && !fixing.includes(a));
   const { off: nOff, upkeep } = goalsOff(status);
   const list = (xs: any[], none: string, cls: string) => (
     <div className={`att ${cls}`}>
@@ -70,8 +73,14 @@ export function Attention({ attention, status, show, onGoal }: {
       )}
       {shown("off") && (
         <>
-          <h3 className="att-head">Goals off <span className="muted">{nOff}{upkeep ? ` · model upkeep ${upkeep}` : ""}</span></h3>
-          {list(off, "No goal is off.", "goals-off")}
+          <h3 className="att-head" title="Missed its setpoint, and its loop cannot act: each says where it stops">Goals stuck <span className="muted">{nOff}{upkeep ? ` · model upkeep ${upkeep}` : ""}</span></h3>
+          {list(off, "No goal is stuck.", "goals-off goals-stuck")}
+          {fixing.length > 0 && (
+            <>
+              <h3 className="att-head" title="Missed its setpoint, and its loop is acting on it">Goals correcting <span className="muted">{fixing.length}</span></h3>
+              {list(fixing, "", "goals-correcting")}
+            </>
+          )}
         </>
       )}
       {shown("housekeeping") && (

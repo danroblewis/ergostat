@@ -106,7 +106,7 @@ def cmd_loop(args) -> int:
     snap = snap_of(p, args)
     parts = parts_of(args, m)
     if not args.name:
-        rows = [[n + (c(" ⏲", "dim") if lp.get("open_loop") else ""), show.status_word(lp["status"]), lp["stock"],
+        rows = [[n + (c(" ⏲", "dim") if lp.get("open_loop") else ""), show.status_word(lp.get("word") or lp["status"]), lp["stock"],
                  fmt(lp["value"]), st.setpoint_text(lp),
                  fmt(lp["error"]) if lp["error"] is not None else "",
                  f"{round(lp['off_share'] * 100)}%" if lp.get("off_share") else "0%",
@@ -188,7 +188,7 @@ def cmd_loop(args) -> int:
         print(c(f"\ncrossings of its setpoint in {human(min(snap['window'], snap['recorded'] or snap['window']))}{more}", "dim"))
         for e in crossings:
             word = e["type"].split(".", 1)[1]
-            print(f"  {time.strftime('%H:%M:%S', time.localtime(e['time']))}  {show.status_word(word)}  "
+            print(f"  {time.strftime('%H:%M:%S', time.localtime(e['time']))}  {show.status_word(show.CROSSED.get(word, word))}  "
                   f"{lp['stock']} {fmt(e['data'].get('value'))}" + (f", off by {fmt(abs(e['data']['error']))}" if word == "off" else ""))
     d = st.decisions(p, args.name, snap["at"] - snap["window"], snap["at"])
     if d["count"]:

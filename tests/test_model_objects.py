@@ -51,14 +51,40 @@ def test_a_goal_moves_at_its_crossings_and_its_history_says_how_long_it_was_off(
                  at=1600.0)
     assert p.events.count() == n + 2                                   # nothing written for the goal's object
     g = objects(p, modelitems.GOAL)["inbox-short"]
-    assert g.state == "holding" and g.fields["value"] == 12 and g.fields["off_by"] == 0
+    assert g.state == "met" and g.fields["value"] == 12 and g.fields["off_by"] == 0
     d = its.detail(p.events, p.model.spec, "ergostat.goal/inbox-short")
-    assert [m["to"] for m in d["moves"]] == ["unmeasured", "off", "holding"]
-    off = next(m for m in d["moves"] if m["to"] == "off")
-    back = next(m for m in d["moves"] if m["to"] == "holding")
+    assert [m["to"] for m in d["moves"]] == ["unmeasured", "correcting", "met"]
+    off = next(m for m in d["moves"] if m["to"] == "correcting")
+    back = next(m for m in d["moves"] if m["to"] == "met")
     assert back["time"] - off["time"] == 600
     log = its.log(p.events, p.model.spec, "ergostat.goal/inbox-short")
     assert [e["event"]["type"] for e in log["log"]] == ["loop.holding", "loop.off", "ergostat.goal.added"]
+
+
+def test_a_goal_correcting_is_stuck_while_its_block_fails_and_correcting_again_once_it_runs(p):
+    """met, correcting, stuck, unmeasured (SPEC §8): a crossing out is correcting; the run of a block serving it
+    (its `goal:`) that fails makes it stuck, one that runs makes it correcting again; a run while it is met moves
+    nothing and is not refused (quiet_from)."""
+    history.note(p)
+    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
+    p.events.add("agent.ran", item="worker", source="ergostat", causedby=s["id"], data={"seconds": 1})
+    assert objects(p, modelitems.GOAL)["inbox-short"].state == "unmeasured"
+    p.events.add("loop.off", item="inbox-short", source="ergostat", data={"value": 30, "setpoint": "<= 20", "error": 10})
+    assert objects(p, modelitems.GOAL)["inbox-short"].state == "correcting"
+    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
+    p.events.add("agent.failed", item="worker", source="ergostat", causedby=s["id"], data={"note": "exit 1"})
+    g = objects(p, modelitems.GOAL)["inbox-short"]
+    assert g.state == "stuck" and g.fields["by"] == "worker" and g.fields["why"] == "exit 1"
+    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
+    p.events.add("agent.ran", item="worker", source="ergostat", causedby=s["id"], data={"seconds": 1})
+    assert objects(p, modelitems.GOAL)["inbox-short"].state == "correcting"
+    p.events.add("loop.holding", item="inbox-short", source="ergostat", data={"value": 12, "setpoint": "<= 20", "error": 0})
+    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
+    p.events.add("agent.failed", item="worker", source="ergostat", causedby=s["id"], data={"note": "exit 1"})
+    g = objects(p, modelitems.GOAL)["inbox-short"]
+    assert g.state == "met" and not g.refused, g.refused
+    assert objects(p, modelitems.AGENT)["worker"].state == "failing"     # the agent's own reading, as before
+    assert p.model.spec.items[modelitems.GOAL].states == ["unmeasured", "met", "correcting", "stuck", "removed"]
 
 
 def test_an_agent_runs_fails_and_retires_with_its_rung_shown(p):

@@ -43,6 +43,21 @@ a disturbance is added to the model.
   after, and its edit. The owner accepts or dismisses it; nothing estimated changes the model by
   itself (2026-11-16).
 
+## Goals
+
+- **A goal's state is one of four words** (2026-11-28, the owner's decision): **met** (within its setpoint),
+  **correcting** (it missed, and its loop is acting: what acts for it ran or is running, and nothing along the loop
+  stops), **stuck** (it missed, and its loop cannot act: nothing acts for it, it cannot close, or a step stops: never
+  ran, failed, capped, produced nothing, its changes sent back or waiting for you; always with why), **unmeasured**
+  (no reading yet, or one too old to trust: grey, never a problem). Never "off" or "holding" to the owner: "off" read
+  as "this feature is off". Only a stuck goal needs the owner (the header's count). The loop's own events keep
+  their names (`loop.off`, `loop.holding`: the record's); a crossing reads *missed* and *met*.
+- **What a goal keeps** is said `keeps X ≤ 20`, `keeps X at 0` for a count (a part that cannot go below 0), never
+  `holds: X`; its charts shade where it should be.
+- **A stock is projection-backed or measured from outside.** Projection-backed: its sensor counts a projection's
+  items, the projection its unit (a SQL query over the item views). Measured from outside: a program, PromQL, a
+  builtin measure or a person reads it, unmodelled. Both are stocks; neither is an auxiliary.
+
 ## Agents
 
 - An **agent** fills one or more roles. It is the ordinary meaning of the word: whatever acts on

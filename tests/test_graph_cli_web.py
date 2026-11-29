@@ -298,7 +298,7 @@ OPEN_GOAL = '  queue-watched: {stock: queue, hold: "<= 5", system: shop}\n'     
 
 def test_status_and_projects_print_the_one_count_api_status_gives(tmp_path, monkeypatch, capsys):
     """A system goal off, the modelling upkeep goals off and a goal open: `ergostat`, `ergostat projects` and
-    /api/status say the same numbers, state.goals_off's, and the open goal is not counted off."""
+    /api/status say the same numbers, state.goals_off's, and the open goal that misses is stuck (it cannot close)."""
     from types import SimpleNamespace
 
     from ergostat.web import serve
@@ -314,9 +314,9 @@ def test_status_and_projects_print_the_one_count_api_status_gives(tmp_path, monk
         server.server_close()
     g = body["goals_off"]
     assert body["loops"]["queue-watched"]["status"] == "open" and body["loops"]["queue-short"]["status"] == "off"
-    assert g["system"] >= 1 and g["open"] >= 1 and g["own"] == {"modelling": 2}, g
+    assert g["system"] >= 2 and "queue-watched" in state.goals_off(body, names=True)["system"] and g["own"] == {"modelling": 2}, g
     said = state.goals_said(g)
-    assert said.startswith(f"{g['system']} goal") and f"{g['open']} open" in said and "model upkeep 2" in said, said
+    assert said.startswith(f"{g['system']} goals stuck") and "model upkeep 2" in said, said
     rc, out = run_cli(SimpleNamespace(path=tmp_path / "repo"), capsys=capsys)
     assert rc == 0 and said in out.splitlines(), out
     rc, out = run_cli(SimpleNamespace(path=tmp_path / "repo"), "projects", capsys=capsys)
@@ -340,10 +340,10 @@ def test_status_of_one_system_counts_only_that_systems_goals(tmp_path, monkeypat
     got = json.loads(out)
     assert set(got["loops"]) == {"queue-short", "queue-watched"}, sorted(got["loops"])
     assert got["goals_off"] == state.goals_off({"loops": got["loops"]}), got["goals_off"]
-    assert got["goals_off"]["system"] == 1 and got["goals_off"]["open"] == 1 and not sum(got["goals_off"]["own"].values())
+    assert got["goals_off"]["system"] == 2 and not sum(got["goals_off"]["own"].values())
     assert whole["system"] > 1 and whole["own"] == {"modelling": 2}, whole     # the whole project's differs: a real narrowing
     rc, out = run_cli(ns, "--system", "shop", capsys=capsys)
-    assert rc == 0 and "1 goal off · 1 open" in out.splitlines(), out
+    assert rc == 0 and "2 goals stuck" in out.splitlines(), out
 
 
 def test_a_search_or_filter_that_matches_nothing_answers_empty_and_a_match_is_counted_whole():
@@ -530,7 +530,7 @@ def test_the_projects_summary_counts_goals(monkeypatch, capsys):
     monkeypatch.setattr(projects, "known", lambda: [row, {**row, "name": "q", "loops": 0, "goals_off": []}])
     running.cmd_projects(types.SimpleNamespace(json=False))
     out = capsys.readouterr().out
-    assert "GOALS" in out and "1 goal off: x" in out and "no goals" in out and "loop" not in out, out
+    assert "GOALS" in out and "1 goal stuck: x" in out and "no goals" in out and "loop" not in out, out
 
 
 def test_an_attention_entry_about_a_goal_names_it_as_a_field(project):
@@ -769,7 +769,7 @@ def test_every_examples_loops_answer_carries_each_goals_word_and_row(tmp_path, m
         shutil.copytree(ex.parent, d, ignore=shutil.ignore_patterns("run", "__pycache__"))
         loops = server.api(server.Live(Project(model.load(d))), "loops", {})
         for name, lp in loops.items():
-            assert lp["word"] == (lp["status"] if lp["status"] in state.WORDS else "unknown"), (ex, name, lp["word"])
+            assert lp["word"] in state.WORDS and (lp["word"] == "met") == (lp["status"] == "holding" or (lp["status"] == "open" and lp["missed"] is False)), (ex, name, lp["word"])
             assert set(lp["row"]) == {"measure", "value", "unit", "bound_words", "trend", "expected"}, (ex, name)
             assert lp["row"]["measure"] == lp["stock"] and lp["row"]["value"] == lp["value"], (ex, name)
             seen += 1

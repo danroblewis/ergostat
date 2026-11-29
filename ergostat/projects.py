@@ -45,9 +45,9 @@ def _row(d: Path, note: dict, pid: int | None, m=None) -> tuple[dict, list, obje
     g = st.goals_off(snap, names=True)
     files = list(getattr(m, "files", None) or ([m.path] if m.path else []))
     return {"name": m.name, "repo": note["repo"], "running": bool(pid), "web": web_url(p) if pid else None,
-            "loops": len(snap["loops"]), "off": sorted(g["system"] + g["open"]), "unknown": g["unknown"],
+            "loops": len(snap["loops"]), "off": sorted(g["system"]), "correcting": g["correcting"], "unknown": g["unmeasured"],
             "upkeep_off": sorted(n for v in g["own"].values() for n in v),
-            "goals_off": g["system"],          # the system's goals off, upkeep apart
+            "goals_off": g["system"],          # the system's goals stuck, upkeep apart
             "goals": st.goals_off(snap),       # the same, counted (what `ergostat projects` prints)
             "attention": len([a for a in st.attention(snap, bool(pid), m) if a["level"] != "hint"])}, files, m
 

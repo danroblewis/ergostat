@@ -201,6 +201,9 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
             it.refused.append({"time": e["time"], "event": e["id"], "type": e["type"], "form": "sealed",
                                "why": f"only ergostat writes a {kind.name}"})    # (SPEC §12r: M1)
             continue
+        if kind is not None and e["type"] in getattr(kind, "quiet_from", ()) \
+                and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)):
+            continue                                         # a reading that moves only from those states: passed over whole
         seen = it.n                                          # its events before this one: the count a reader saw
         if not it.n:
             it.first = e["time"]

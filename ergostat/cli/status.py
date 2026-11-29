@@ -178,7 +178,7 @@ def status(args) -> int:
     if loops:
         print(table(["GOAL", "STATUS", "HOLDS", "NOW", "SETPOINT", "TIME OFF"],
                     [[n + (c(" ⏲", "dim") if lp.get("open_loop") else ""),
-                      (c(f"was {lp['status']}", "dim") if dead else show.status_word(lp["status"]))
+                      (c(f"was {lp.get('word') or lp['status']}", "dim") if dead else show.status_word(lp.get("word") or lp["status"]))
                       + (c(f" ({lp['about']})", "dim") if lp.get("about") else ""), lp["stock"],
                       fmt(lp["value"]), st.setpoint_text(lp),
                       (c(f"{round(lp['off_share'] * 100)}%", "bad" if lp["off_share"] >= 0.5 else "warn") if lp.get("off_share")

@@ -3,14 +3,20 @@ import { dur, fmt, nowS, op } from "./format";
 /* A goal in words, the same wherever a goal is listed (the old goalrow.js): the server says its word and columns
    (state.goal_row); only these functions turn them into reader text. */
 
-export const GOAL_WORDS = ["holding", "off", "stale", "open", "unknown"];
-export const goalWord = (g: any): string => g?.word || (GOAL_WORDS.includes(g?.status) ? g.status : "unknown");
-export const exceptional = (word: string) => !!word && word !== "holding";
-export const goalRank = (g: any): number => ({ off: 0, open: 1, unknown: 2, holding: 3 } as Record<string, number>)[goalWord(g)] ?? 2;
+/** A goal's words (SPEC §8): met (within its setpoint), correcting (missed, its loop acting), stuck (missed, its loop
+ *  cannot act: why is said), unmeasured (no reading, or too old: grey, never a problem). Never "off" or "holding". */
+export const GOAL_WORDS = ["met", "correcting", "stuck", "unmeasured"];
+const FROM_STATUS: Record<string, string> = { holding: "met", off: "correcting", open: "stuck", unknown: "unmeasured", stale: "unmeasured" };
+export const goalWord = (g: any): string => g?.word || FROM_STATUS[g?.status] || "unmeasured";
+export const exceptional = (word: string) => !!word && word !== "met";
+export const goalRank = (g: any): number => ({ stuck: 0, correcting: 1, unmeasured: 2, met: 3 } as Record<string, number>)[goalWord(g)] ?? 2;
 export const goalBound = (g: any): string => op(g.row ? g.row.bound_words : `${g.setpoint ?? ""}${g.band || ""}`);
+/** What it keeps, in words (state.keeps_words): "keeps unexplained-events at 0", "keeps backlog ≤ 20". */
+export const goalKeeps = (g: any): string => g?.keeps || `keeps ${g?.row?.measure ?? g?.stock} ${goalBound(g)}`;
+/** How long it has missed its setpoint, while it is correcting or stuck. */
 export const goalOffFor = (g: any, at: number | null): string | null =>
-  goalWord(g) !== "off" ? null : g.off_since == null ? "off since ?"
-    : `off ${g.off_before_window ? "over " : ""}${dur((at || nowS()) - g.off_since)}`;
+  !["correcting", "stuck"].includes(goalWord(g)) || g.status !== "off" ? null : g.off_since == null ? "missed since ?"
+    : `missed for ${g.off_before_window ? "over " : ""}${dur((at || nowS()) - g.off_since)}`;
 
 const secs = (x: number | null | undefined) => (x == null ? "–" : x < 600 ? `${fmt(x)} s` : dur(x));
 /** One word or two for how the loop is doing (control.js performanceWord). */

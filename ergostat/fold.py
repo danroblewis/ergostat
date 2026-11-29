@@ -16,7 +16,7 @@ from .remote import measures as remote_measures
 from .spec.architecture import size, size_said
 from .spec.ir import modelling_systems
 
-WORST = ("off", "stale", "open", "unknown", "holding")
+WORST = ("stuck", "correcting", "unmeasured", "met")     # a goal's words, the worst first (SPEC §8)
 
 
 def name_of(n: dict) -> str:
@@ -116,7 +116,8 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
             n = nodes[i]
             ch = chains[i]
             terms[r] = {"id": r, "kind": "terminal", "label": name_of(n), "of": n.get("kind"), "systems": [],
-                        "in": ch[-1] if ch else None, "valueText": value_of(n)}
+                        "in": ch[-1] if ch else None, "valueText": value_of(n),
+                        **({"measured": n["measured"], "named": n.get("label")} if n.get("measured") else {})}
 
     def port(box: str, side: str, orig: str) -> str:
         n = nodes[orig]
@@ -124,7 +125,8 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
         b = boxes[box]
         if not any(p["id"] == pid for p in b["ports"]):
             b["ports"].append({"id": pid, "side": side, "part": orig, "label": name_of(n), "kind": n.get("kind"),
-                               "value": value_of(n), "named": n.get("label")})   # named: the part's own label (a valve's)
+                               "value": value_of(n), "named": n.get("label"),   # named: the part's own label (a valve's)
+                               **({"measured": n["measured"]} if n.get("measured") else {})})
         return pid
 
     edges, seen = [], set()
@@ -151,7 +153,7 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
         ctl = f"controller:{lp_name}"
         r = reps.get(ctl, ctl)
         if r.startswith("system:"):
-            st = lp.get("status") or "unknown"
+            st = lp.get("word") or "unmeasured"
             boxes[r]["loops"][st] = boxes[r]["loops"].get(st, 0) + 1
         lp["nodes"] = sorted({reps.get(x, x) for x in lp.get("nodes", [])})
     for c in g.get("causalLoops") or []:                 # each feedback loop's members, as drawn here

@@ -303,8 +303,11 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         held = per_worst(spec, g, r, project.events, now) if g is not None and g.per and value is not None else None
         if held:
             value = held[0]                              # the worst item's or group's (SPEC §8, per:), against its cascade's
+        missed = None                                    # outside its setpoint now (an open loop's too: §8, its word)
         if not lp.closes:
             status, error = "open", None
+            if value is not None:
+                missed = c.status(value, was_off=False) == "off"
         elif value is None:
             status, error = "unknown", None
         else:
@@ -312,6 +315,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
             was_off = bool(last and last[-1]["type"] == "loop.off")
             error, status = (g.hold.error(value, r), g.status(value, was_off, r)) if held else \
                 (c.error(value), c.status(value, was_off=was_off))
+            missed = status == "off"
         decisions = [decided[c.name]] if decided.get(c.name) else []
         acts_on = lp.valves or (c.drives if c.through else [])    # the long way: where its controller acts, first along it
         last_open = max((o["time"] for v in acts_on if (o := last_opened.get(v))), default=None)
@@ -360,7 +364,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         own = upkeep_of(spec, g) if g is not None else None
         loops[lp.name] = {"system": g.system if g is not None else None, **({"upkeep": own} if own else {}), "stock": c.holds,
                           "setpoint": c.setpoint, "tolerance": c.tolerance, "band": c.band_text(), "value": value,
-                          "error": error, "status": status, "gaps": lp.gaps, "sensors": lp.sensors, "valves": lp.valves,
+                          "error": error, "status": status, "missed": missed, "gaps": lp.gaps, "sensors": lp.sensors, "valves": lp.valves,
                           "flows": lp.flows, "controller": c.name, "last_read": last_read,
                           "last_decision": decisions[-1] if decisions else None, "last_opening": last_open,
                           "observed": cycled, "off_share": round(off_share, 3), "open_loop": lp.open_loop,
@@ -375,6 +379,10 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         loops[lp.name]["off_by_words"] = off_by_words(loops[lp.name]["setpoint"], error, c.tolerance,
                                                       getattr(m.stocks.get(c.holds), "unit", ""), status == "off")
         loops[lp.name].update(goal_row(loops[lp.name], getattr(m.stocks.get(c.holds), "unit", "")))
+        counted = never_negative(spec, c.holds)
+        loops[lp.name]["keeps"] = keeps_words(c.holds, loops[lp.name]["setpoint"], counted)
+        from .correction import band                     # the allowed region, a sparkline's shading (SPEC §8)
+        loops[lp.name]["allowed"] = band(loops[lp.name]["setpoint"], c.tolerance, counted)
 
     contradicted: dict[str, list[dict]] = {}          # claims the record contradicts, by the block that made them (SPEC §12g)
     for e in query(project, "ergostat.claim.contradicted", n=500, since=since, until=now):
@@ -435,6 +443,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
     if live:                                          # a goal off: where its loop is stuck (SPEC §8), from what is kept
         from . import stuck
         stuck.attach(project, snap)
+    goal_words(project, snap, live)                   # met, correcting, stuck, unmeasured: the owner's words (§8)
     snap["leases"] = lease_attention(project, now)
     snap["cycles"] = relation_cycles(project)
     snap["findings"] = findings(project)
@@ -859,15 +868,104 @@ LEVELS = {"bad": 0, "warn": 1, "hint": 2}
 UNKNOWN_GRACE = 120.0          # a loop with no reading this long after the record starts is a problem
 
 
-WORDS = ("holding", "off", "open", "unknown", "stale")     # the words a reader sees for a goal's state
+WORDS = ("met", "correcting", "stuck", "unmeasured")     # the words a reader sees for a goal's state (SPEC §8)
+STATUSES = ("holding", "off", "open", "unknown", "stale")  # the loop's own status, as its events (loop.off, loop.holding) say it
 
 
 def goal_row(lp: dict, unit: str = "") -> dict:
     """A goal's one word and its row's columns, said once here for every surface that lists it (goalrow.js draws
-    them). The word is its status for now; trend and expected are filled by later work, never by a page."""
-    return {"word": lp["status"] if lp["status"] in WORDS else "unknown",
+    them). The word is put by goal_words once the snapshot knows where each loop is stuck; until then its status's
+    first reading (met, unmeasured, or correcting while missed); trend and expected are filled by later work."""
+    return {"word": first_word(lp),
             "row": {"measure": lp["stock"], "value": lp["value"], "unit": unit,
                     "bound_words": f"{lp['setpoint']}{lp.get('band') or ''}", "trend": None, "expected": None}}
+
+
+COUNTS = ("items", "events")     # units that count things: never below 0
+
+
+def never_negative(spec, stock: str) -> bool:
+    """Whether a stock cannot go below 0 (a count): its sensor counts a projection's items, it lists its items
+    (``items:``), or its unit is a count of items or events (SPEC §8, *Its words*)."""
+    st = (spec.stocks.get(stock) or spec.auxiliaries.get(stock)) if spec is not None else None
+    if st is None:
+        return False
+    if getattr(st, "items", None) or (st.unit or "").strip().lower() in COUNTS:
+        return True
+    return any(x.items and not (x.items.get("entering") or x.items.get("leaving"))
+               and (x.items.get("measure") or "count") == "count" for x in st.sensors.values())
+
+
+def keeps_words(stock: str, setpoint: str, counted: bool = False) -> str:
+    """What a goal keeps, in words: ``keeps backlog ≤ 20``, ``keeps ideas ≥ 5``, ``keeps quality at 0.9``; for a
+    count (``counted``: it cannot go below 0), ``≤ 0`` and ``< 1`` read ``keeps unexplained-events at 0``."""
+    import re
+    got = re.match(r"\s*(<=|>=|==|[<>=≤≥])\s*(-?[\d.]+(?:e[-+]?\d+)?)(.*)$", setpoint or "")
+    if not got:
+        return f"keeps {stock} {setpoint}".strip()
+    op, v, rest = got.group(1), float(got.group(2)), got.group(3).strip()
+    if counted and ((op in ("<=", "≤") and v <= 0) or (op == "<" and 0 < v <= 1)):
+        return f"keeps {stock} at 0"
+    if op in ("==", "="):
+        return f"keeps {stock} at {fmt(v)}" + (f" {rest}" if rest else "")
+    return f"keeps {stock} {({'<=': '≤', '>=': '≥'}).get(op, op)} {fmt(v)}" + (f" {rest}" if rest else "")
+
+
+def first_word(lp: dict) -> str:
+    s = lp.get("status")
+    if s == "holding" or (s == "open" and lp.get("missed") is False):
+        return "met"
+    if s in ("unknown", "stale") or (s == "open" and lp.get("value") is None):
+        return "unmeasured"
+    return "stuck" if s == "open" else "correcting"
+
+
+def goal_word(project, lp: dict, name: str, live: bool, snap: dict | None = None) -> tuple[str, str | None]:
+    """A goal's word and, when it is not met, why (SPEC §8, *A goal's state*):
+
+    - **met**: within its setpoint (give or take its tolerance);
+    - **correcting**: it missed, and its loop is acting: what acts for it ran, or is running, and nothing along it
+      stops (stuck.py's steps);
+    - **stuck**: it missed, and its loop cannot act: it cannot close (nothing acts on it), nothing acts for it, or a
+      step along it stops (never ran, failed, capped, produced nothing, its changes sent back or waiting for you, the
+      stock unmoved): the first stop's line;
+    - **unmeasured**: no reading yet, or its reading too old to trust: grey, never a problem."""
+    s = lp.get("status")
+    if s == "unknown":
+        return "unmeasured", "no reading yet"
+    if s == "stale":
+        return "unmeasured", f"last read {human(lp['stale'])} ago, too long for its sensor" if lp.get("stale") else "its reading is stale"
+    if s == "open":
+        if lp.get("value") is None:
+            return "unmeasured", "no reading yet"
+        if not lp.get("missed"):
+            return "met", None
+        return "stuck", "it cannot close: " + "; ".join(lp.get("gaps") or ["nothing acts on it"])
+    if s != "off":
+        return "met", None
+    got = lp.get("stuck")
+    if got is not None:
+        stop = next((x for x in got.get("steps") or [] if x.get("stuck")), None)
+        if got.get("nothing"):
+            return "stuck", got["says"]
+        if stop is not None:
+            return "stuck", stop["says"]
+        return "correcting", got.get("says") or next((x["says"] for x in reversed(got.get("steps") or [])), None)
+    if not live:                                     # a past moment: what acts for it, without its steps then
+        from . import stuck as sk
+        m = project.model
+        if not sk.actors(getattr(m, "spec", None), m, name, lp):
+            return "stuck", "nothing acts for it"
+    return "correcting", None
+
+
+def goal_words(project, snap: dict, live: bool) -> None:
+    """Each goal's word and why in the snapshot (``word``, ``why``), once where each loop is stuck is known."""
+    for name, lp in snap["loops"].items():
+        try:
+            lp["word"], lp["why"] = goal_word(project, lp, name, live, snap)
+        except Exception as e:                       # never the status's undoing
+            lp["word"], lp["why"] = first_word(lp), f"cannot say ({type(e).__name__}: {e})"
 
 
 def off_by_words(setpoint: str, error, tolerance: float = 0.0, unit: str = "", off: bool = False) -> str | None:
@@ -892,23 +990,27 @@ def off_by_words(setpoint: str, error, tolerance: float = 0.0, unit: str = "", o
 
 
 def goals_off(snap: dict, names: bool = False) -> dict:
-    """The only count of goals not holding: ``system`` (off) and ``open`` count the goals no upkeep template made,
-    ``own`` each upkeep template's goals off or open, ``unknown`` every goal without a reading (an upkeep goal's
-    too); ``names`` gives the sorted names instead of counts. SPEC §8, upkeep goals."""
-    out: dict = {"system": [], "unknown": [], "open": [], "own": {t: [] for t in sorted(OWN_TEMPLATES)}}
+    """The only count of goals not met, by their words: ``system`` the goals stuck that no upkeep template made (what
+    needs the owner: the header's one number), ``own`` each upkeep template's goals stuck, ``correcting`` and
+    ``unmeasured`` every goal so (an upkeep goal's too); ``names`` gives the sorted names instead of counts. SPEC §8."""
+    out: dict = {"system": [], "correcting": [], "unmeasured": [], "own": {t: [] for t in sorted(OWN_TEMPLATES)}}
     for name, lp in sorted(snap["loops"].items()):
-        t, s = lp.get("upkeep"), lp["status"]
-        if t and s in ("off", "open"):
+        t, w = lp.get("upkeep"), lp.get("word") or first_word(lp)
+        if t and w == "stuck":
             out["own"].setdefault(t, []).append(name)
-        elif s == "unknown" or (not t and s in ("open", "off")):
-            out[{"off": "system"}.get(s, s)].append(name)
-    return out if names else {**{k: len(out[k]) for k in ("system", "unknown", "open")},
+        elif w == "stuck":
+            out["system"].append(name)
+        elif w in ("correcting", "unmeasured"):
+            out[w].append(name)
+    return out if names else {**{k: len(out[k]) for k in ("system", "correcting", "unmeasured")},
                               "own": {t: len(v) for t, v in out["own"].items()}}
 
 
 def goals_said(g: dict) -> str:
-    """``goals_off``'s counts as the CLI says them (``ergostat`` and ``ergostat projects`` alike), as the header does."""
-    return " · ".join([f"{g['system']} goal{'' if g['system'] == 1 else 's'} off"] + [f"{g[k]} {k}" for k in ("open", "unknown") if g[k]]
+    """``goals_off``'s counts as the CLI says them (``ergostat`` and ``ergostat projects`` alike), as the header does:
+    the goals stuck (what needs the owner), then those correcting and unmeasured, then model upkeep's stuck."""
+    return " · ".join([f"{g['system']} goal{'' if g['system'] == 1 else 's'} stuck"]
+                      + [f"{g[k]} {k}" for k in ("correcting", "unmeasured") if g.get(k)]
                       + ([f"model upkeep {sum(g['own'].values())}"] if sum(g["own"].values()) else []))
 
 
@@ -925,7 +1027,7 @@ def quiet(project, snap: dict, system: str) -> str | None:
     from .spec.ir import LEASED
     n = sum(its.in_states(project.events, spec, b.takes.kind, [LEASED], {"lease.block": b.name}, until=snap["at"])[0]
             for b in (spec.blocks.values() if spec is not None else ()) if b.takes and b.system and inside(b.system))
-    return (f"all {len(said)} goal{'s' * (len(said) != 1)} holding, "
+    return (f"all {len(said)} goal{'s' * (len(said) != 1)} met, "
             + (f"{n} item{'s' * (n != 1)} being worked" if n else "nothing being worked"))
 
 
@@ -978,14 +1080,24 @@ def attention(snap: dict, running: bool = True, model=None) -> list[dict]:
                        else f" (sensor {', '.join(lp['sensors'])})")
             out.append({"level": "warn", **of, "says": f"no reading of {lp['stock']} yet: "
                         f"the loop cannot tell whether it holds{who}"})
-        if out and out[-1].get("goal") == name:   # its state word, and whether the goal is modelling's (the page groups)
-            out[-1].update(state=lp["status"], **({"modelling": True} if mod and getattr(spec.goals.get(name), "system",
-                                                                                     None) in mod else {}))
+        if out and out[-1].get("goal") == name:   # its word (SPEC §8), and whether the goal is modelling's (the page groups)
+            word = lp.get("word") or first_word(lp)
+            out[-1].update(state=word, status=lp["status"], **({"modelling": True} if mod and getattr(
+                spec.goals.get(name), "system", None) in mod else {}))
+            if word == "correcting" and out[-1]["level"] == "bad":   # missed, and its loop acting: not a fault
+                out[-1]["level"] = "warn"
+            elif word == "stuck" and out[-1]["level"] == "warn":     # missed, and its loop cannot act: it needs you
+                out[-1]["level"] = "bad"
             if lp.get("diagnosis_in"):                  # its suggestion, not yet due
                 out[-1]["diagnosis_in"] = lp["diagnosis_in"]
-            if lp["status"] == "off" and (lp.get("stuck") or {}).get("says"):   # where its loop stops, one line
-                s_ = lp["stuck"]
-                out[-1].update(stuck=s_["says"], **({"stuck_link": s_["link"]} if s_.get("link") else {}))
+            s_ = lp.get("stuck") or {}
+            if word == "stuck" and lp["status"] == "off" and s_.get("says"):   # where its loop stops, one line
+                stop = next((x for x in s_.get("steps") or [] if x.get("stuck")), s_)
+                out[-1].update(stuck=stop["says"], **({"stuck_link": stop["link"]} if stop.get("link") else {}))
+            elif word == "stuck" and lp.get("why"):
+                out[-1]["stuck"] = lp["why"]
+            elif word == "correcting" and (lp.get("why") or s_.get("says")):   # what is acting on it now
+                out[-1]["acting"] = lp.get("why") or s_["says"]
     if model is not None and getattr(model, "spec", None) is not None:   # remotes that do not answer (SPEC §4c)
         from .remote import attention as remote_attention
         out += remote_attention(model.spec)
