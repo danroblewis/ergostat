@@ -4822,7 +4822,7 @@ ergostat follows the loop from its stock to the blocks that act for it (their `g
 built-in blocks left out; on a model without blocks, its valves' agents) and onward, and says the first step that
 stops: the block has never run (with its schedule, or "it runs while GOAL misses its setpoint"), or not for several of its runs;
 its last run failed (its note); it is capped by its day's spend (a modelling AI block's `--daily`, against the spend
-ledger: "the drafter is capped: $1.00 of ai-daily's $1.00 spent today"); its last three runs produced nothing (no
+ledger: "the drafter is capped: $10.00 of ai-daily's $10.00 spent today", or the limit within it that bit); its last three runs produced nothing (no
 opening, command, decision, event or proposal, nor any change to the model), with what its last run said (the last
 plain line of its own run log). A block whose output is a flow counted from `ergostat.model-change` (modelling's
 drafter, modeller, fixer, improver, redesigner) is followed through the changes it made over the last day, from the
@@ -6629,7 +6629,7 @@ spends more than its reserve is charged what it spent.
 
 **The other caps** (`ergostat/costs/caps.py`). Beside the day's budget, ergostat's own AI spending has caps of its
 own, each a **scope**: `modelling` (the modelling template's `ai-daily`, which the modeller and the drafter spend
-against, section 12e), `repair` (the repair loop's `daily`, section 12r) and `redesign` (the redesigner's and the
+against, and which counts the reviewer's and the redesigner's spend too: the template's one cap, section 12e), `repair` (the repair loop's `daily`, section 12r) and `redesign` (the redesigner's and the
 reviewer's share of the redesign template's day). Each is in the record, as the day's budget is, never a ledger of its
 own: before a call, `budget.reserved` (item: the block spending, `by`; data: `scope`, `id`, `reserve`, `daily`, `by`);
 after it, `budget.spent` (`scope`, `id`, `usd`, `estimated` when the call said no cost: charged its reserve); and a call
@@ -8328,9 +8328,19 @@ block of the template, answer them, the cheapest first:
   descriptions, units, equations, structure, loops and collectors as ordinary changes; each is tried first as
   `try_change` tries it, and what would be turned away is given back once with why. Its cost is recorded on the
   requests it was given (`cost_usd`), and a request it has tried twice waits for the owner. Its parameters: `ai-model`
-  (haiku), `ai-every` (10m), `ai-most` (requests in one call, 8, from 1 to 16) and `ai-daily` (dollars a day, 1, from
+  (an optional override of the template's `model`, the one model for all of modelling's AI; else haiku), `ai-every` (10m), `ai-most` (requests in one call, 8, from 1 to 16) and `ai-daily` (dollars a day, 10, from
   0 to 1000), passed as `modelling ai --most` (1 to 16), `--tries` (1 to 3) and `--daily` (0 to 1000, required), each
-  refused outside its bounds at expansion and again by the run. **Its daily cap** (`ergostat/numbers/modeller_spend.py`,
+  refused outside its bounds at expansion and again by the run. **`ai-daily` is the one daily cap for all of
+  modelling's AI** (the owner, 2026-11-29): the modeller, the drafter, the reviewer, the redesigner and its
+  architecture review all count against it, and none of their calls starts past it (`modeller_spend.left`). It is a
+  safety ceiling, not an allowance: each of them runs only when there is work for it (requests, unexplained events,
+  changes waiting for a review, a system due for redesign, the once-a-day architecture review). While the reviewer is
+  on, a quarter of it (`reviewer.RESERVE`) is kept for the reviewer, so the others stop at three quarters. Within it,
+  two optional limits: `redesign.daily` (unset by default: the redesigner and the reviewer together, a quarter of it
+  kept for the reviewer) and `draft-budget` (one drafter session's most, its reservation: a per-session ceiling, not a
+  daily one). A refusal says the one cap and, when a limit within it bit, which ("the reviewer is capped by
+  redesign.daily: $2.00 of its $2.00 spent today ... (within ai-daily's $10.00)"). The least automated configuration
+  is `ai: true` and `ai-daily: N` (and `accept: all` if wanted). **The modeller's and the drafter's calls** (`ergostat/numbers/modeller_spend.py`,
   in the record as the day budget is, scope `modelling`, section 9.9, *The other caps*, under an `fcntl` lock on
   `<p.dir>/modelling/ai-spend.lock`): each call, the go-back too, reserves the most its prompt
   and longest answer could cost (`unsaid`), which also goes to claude as `--max-budget-usd`. A call starts only when the
@@ -8339,7 +8349,7 @@ block of the template, answer them, the cheapest first:
   above `ai-daily` by that one call's overrun, and none starts after it until the day's spend is back under. A charge
   is its settled cost, or its whole reservation until settled (a run killed mid-call), dated by its reservation; a
   record that cannot be read means no call. A run the cap stops leaves its requests as they were (no try counted), and
-  the status line says `the AI tier has spent $X of its $Y today` once a call was refused for the cap that day or the
+  the status line says `modelling's AI has spent $X of ai-daily's $Y today` once a call was refused for the cap that day or the
   spend is within the latest reservation of it. **A failed call** (`modeller.call`: it timed out, exited non-zero,
   said `is_error`, or said no cost that is a finite number of dollars, 0 or more) is an `error` with what it said
   (its result, or its standard error), charged its reservation, or what it said if more. The AI tier does not try again
@@ -8476,8 +8486,8 @@ the goals on the stocks they make.
   place of the projection of that name, or at the end of `projections:`), its reasons citing the requests, the
   review's numbers among them, and the body kept on the change (`drafted`). The lines it writes begin `# inferred:
   ergostat.model-change/ID` (a projection has no `inferred:` key: the comment says it was drafted, not declared; one
-  the owner saves from the workbench is the owner's, and says nothing). Its cost counts in `ai-daily` with the AI
-  tier's (`modeller_spend`): a session starts only when the day's spend plus its whole `draft-budget` stays within it;
+  the owner saves from the workbench is the owner's, and says nothing). Its cost counts in `ai-daily` with every other
+  modelling AI call (`modeller_spend`): a session starts only when its whole `draft-budget` fits in what is left of it;
   one that fails is charged its budget. A request tried twice waits for the owner: the run holds it (`owner`, "the
   drafter tried it N times; its last draft: ..."), so it is in the inbox, and approve hands it back to the drafter. Its
   prompt puts the rules every draft is held to first (fold by the event's own time with `time:`; failed calls do not
@@ -8691,9 +8701,13 @@ sense together. **Redesign** sits beside it (`docs/proposals/redesign.md`):
   tinted, the changed and renamed dashed, and names what it takes away; the review section's Dynamics and Blocks
   buttons open it.
 
-The template's parameter: `redesign: {when: auto|ask|off, model: haiku, budget: 0.5, rounds: 3, daily: 2, review:
-sonnet|off}` (and `redesign-every`, 10m). `review` is a decision taken here, the most reversible form of the
-owner's allowance: it exists only with `ai: true` and `when: auto`, stays inside `daily`, and `review: haiku` or
+The template's parameter: `redesign: {when: auto|ask|off, model: M, budget: 0.5, rounds: 3, daily: D, review:
+M|off}`; `model` and `review` are optional overrides of the template's one `model` (the owner, 2026-11-29: one knob
+for all of modelling's AI; unset, the redesigner is haiku and the review sonnet), passed as `--part-model=` and
+`--review=` beside `--model` and `--review-default` (and `redesign-every`, 10m); `daily` is optional and unset by default: a limit within `ai-daily` on the
+redesigner and the reviewer together, passed as `--redesign-daily` (`none`: unset), while `--daily` is `ai-daily`.
+`review` is a decision taken here, the most reversible form of the
+owner's allowance: it exists only with `ai: true` and `when: auto`, stays inside `ai-daily` (and `daily`, when set), and `review: haiku` or
 `review: off` changes it (unquoted: the model's YAML takes only `true` and `false` as booleans, and `review: false`
 is `off` too). `modelling redesign` itself takes `--review` (a model's name or `off`; `off` when not
 given, so a run by hand reviews only when asked to).
@@ -8745,8 +8759,9 @@ their own changes (each on the version as it stands), with the findings, so they
 **With the accept policy.** With the reviewer on, a change of a reviewed kind that the policy would write waits for the
 reviewer's pass; one that waits for the owner reaches the inbox only after it. The owner may still accept it from the
 review queue at any time (the owner asks; the review queue shows the reviewer's verdict beside the judge's).
-**Cost:** each call is recorded (`ergostat.model.review-ran`, its dollars) and counted with the redesigner's against the
-template's one daily cap (`redesign.daily`): neither the reviewer nor the redesigner starts a call whose estimated most
+**Cost:** each call is recorded (`ergostat.model.review-ran`, its dollars) and counted with every other modelling AI
+call against the template's one daily cap (`ai-daily`; and with the redesigner's against `redesign.daily`, when set):
+neither the reviewer nor the redesigner starts a call whose estimated most
 is more than is left of its share, and what waits for a review stays unwritten. The estimate (`modeller.unsaid`) is
 its prompt at a token for three characters, claude's own system prompt (20,000 tokens) and 16,000 tokens written, at
 the model's price. It is an estimate, not a bound: `claude -p` is given no limit on what it writes, so a call that
@@ -8756,8 +8771,8 @@ held under one lock, let go once its real cost is charged, kept for the day if t
 once do not both start calls on one remainder. A quarter of the cap is kept for the reviewer: the redesigner stops at three quarters of it.
 **Measured:** `ergostat.model.reviews-passed`, `-revised`, `-rejected` and `review-misses` (changes it passed, in the
 version that was written, that the prediction check later flagged for revert, §12f); the template's flow `changes-sent-back` counts what it rejected or
-sent back from the passed changes. The template's parameter: `review: {when: auto|off, model: haiku, kinds: structure
-redesign, most: 3}` (and `review-every`, 2m).
+sent back from the passed changes. The template's parameter: `review: {when: auto|off, model: M, kinds: structure
+redesign, most: 3}`, `model` an optional override of the template's one `model` (else haiku) (and `review-every`, 2m).
 
 ### The loop, in the model
 

@@ -81,8 +81,9 @@ def of(p, now: float | None = None) -> dict:
 
 
 def _cap(p, spec, now: float, parts: list) -> tuple:
-    """The AI tier's day against its cap (its block's ``--daily``), said once a call was refused for it today or the
-    spend is within the latest reservation of it; read without the lock (a line still being written is left out)."""
+    """Modelling's AI spend of the day (every AI call of the template: ``modeller_spend.total``) against its one cap,
+    ``ai-daily`` (the modeller block's ``--daily``), said once a call was refused for it today or the spend is within
+    the latest reservation of it; read without the lock (a line still being written is left out)."""
     import re
 
     from . import modeller_spend as sp
@@ -92,7 +93,11 @@ def _cap(p, spec, now: float, parts: list) -> tuple:
     if "unreadable" in got:
         parts.append("the AI tier's spend ledger cannot be read: no AI call")
         return None, daily
-    near = daily is not None and got["last"] is not None and got["spent"] + got["last"] > daily
+    try:
+        spent = sp.total(p, now)
+    except Exception:
+        spent = got["spent"]
+    near = daily is not None and got["last"] is not None and spent + got["last"] > daily
     if daily is not None and (got["refused"] or near):
-        parts.append(f"the AI tier has spent ${got['spent']:.4f} of its ${daily:.2f} today")
-    return got["spent"], daily
+        parts.append(f"modelling's AI has spent ${spent:.2f} of ai-daily's ${daily:.2f} today")
+    return spent, daily

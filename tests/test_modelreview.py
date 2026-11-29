@@ -74,7 +74,8 @@ def test_the_reviewer_is_there_only_with_ai_and_tells_the_judge_what_it_reviews(
     on = spec_of("{ai: true}")
     assert on.blocks["model-reviewer"].type == "ai" and on.improve.reviewed == ["structure", "redesign"]
     assert "modelling review --model haiku" in on.blocks["model-reviewer"].params["run"]
-    assert "--daily 2" in on.blocks["model-reviewer"].params["run"]          # the template's one daily cap
+    assert "--daily 10 --redesign-daily none" in on.blocks["model-reviewer"].params["run"]   # ai-daily, the one cap
+    assert "--daily 10 --redesign-daily none" in on.blocks["redesigner"].params["run"]   # redesign.daily unset
     assert "changes-sent-back" in on.flows
     assert spec_of("{ai: true, review: {kinds: [structure, equation, redesign], model: sonnet}}").improve.reviewed == \
         ["structure", "equation", "redesign"]
@@ -351,6 +352,92 @@ def test_the_reviewer_stops_at_the_daily_cap(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", __import__("io").StringIO("{}"))
     monkeypatch.setattr(md, "call", answers(PASS))
     assert modelling.review(["--daily", "2"]) == 0 and rv.counts(q, 0, time.time() + 1)["pass"] == 1
+
+
+def test_model_is_the_one_model_for_all_of_modellings_ai(tmp_path, monkeypatch):
+    """The owner, 2026-11-29: model: is the one knob; ai-model, review.model, redesign.model and redesign.review are
+    optional overrides that win for their part when set."""
+    from ergostat.library.run import modelling
+    from ergostat.spec import read
+
+    def spec_of(with_: str):
+        d = tmp_path / str(abs(hash(with_)))
+        d.mkdir()
+        (d / "ergostat.yaml").write_text(f"name: t\nuses:\n  modelling:\n    use: modelling\n    with: {with_}\n")
+        spec, problems = read(d / "ergostat.yaml")
+        assert not [x for x in problems if x.level == "error"], [str(x) for x in problems]
+        return spec
+
+    def models(spec):
+        return {b: spec.blocks[b].params.get("model") for b in ("modeller", "drafter", "redesigner", "model-reviewer")}
+    plain = spec_of("{ai: true}")
+    assert set(models(plain).values()) == {"haiku"} and rd.settings(plain)["review"] == "sonnet"
+    one = spec_of("{ai: true, model: sonnet}")
+    assert set(models(one).values()) == {"sonnet"} and one.blocks["improver"].params.get("model") == "sonnet"
+    assert "modelling draft --model sonnet" in one.blocks["drafter"].params["run"]
+    assert "--review-default sonnet" in one.blocks["redesigner"].params["run"]
+    opus = spec_of("{ai: true, model: opus}")                            # the architecture review follows model too
+    assert "--review= --review-default opus" in opus.blocks["redesigner"].params["run"]
+    assert rd.settings(opus)["review"] == "opus" and rd.settings(opus)["model"] == "opus"
+    over = spec_of("{ai: true, model: sonnet, ai-model: opus, review: {model: haiku}, redesign: {model: opus, review: haiku}}")
+    assert models(over) == {"modeller": "opus", "drafter": "opus", "redesigner": "opus", "model-reviewer": "haiku"}
+    assert "--review=haiku" in over.blocks["redesigner"].params["run"]
+    seen = {}                                                            # the run's flags: the override wins
+    monkeypatch.setattr(rv, "run", lambda p, model, *a, **k: seen.setdefault("model", model) and
+                        {"verdicts": [], "cost": {"usd": 0.0, "calls": 0}})
+    p = judged(tmp_path / "p")
+    monkeypatch.setattr(modelling, "project", lambda: p)
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO("{}"))
+    assert modelling.review(["--model", "sonnet", "--part-model=", "--daily", "10"]) == 0 and seen["model"] == "sonnet"
+    seen.clear()
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO("{}"))
+    assert modelling.review(["--model", "sonnet", "--part-model=haiku", "--daily", "10"]) == 0 and seen["model"] == "haiku"
+
+
+def _reviewing(monkeypatch, p, called):
+    from ergostat.library.run import modelling
+    monkeypatch.setattr(modelling, "project", lambda: p)
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO("{}"))
+    monkeypatch.setattr(md, "call", called)
+    return modelling
+
+
+def test_ai_daily_is_the_one_cap_for_all_of_modellings_ai(tmp_path, monkeypatch, capsys):
+    """The owner, 2026-11-29: ai-daily caps every modelling AI call; redesign.daily is an optional limit within it."""
+    from ergostat.numbers import modeller_spend as sp
+    p = judged(tmp_path)                                                 # the modeller spent ai-daily: no review call,
+    passed_redesign(p)                                                   # with redesign.daily unset
+    with sp.held(p, 1.99, 2.0, by="modeller", keep=False) as box:
+        box.append({"usd": 1.99})
+    called = answers(PASS)
+    ml = _reviewing(monkeypatch, p, called)
+    assert ml.review(["--daily", "2"]) == 0 and called.prompts == []
+    assert "of ai-daily's $2.00 spent today" in capsys.readouterr().err
+    assert ml.review(["--daily", "2", "--redesign-daily", "none"]) == 0 and called.prompts == []
+    with pytest.raises(sp.Capped, match="ai-daily"):                     # and the other way: the modeller, past what
+        with sp.held(p, 0.02, 2.0, by="modeller", keep=False):           # the reviewer and the others spent
+            pass
+
+    q = judged(tmp_path / "q")                                           # ai-daily high, redesign.daily unset: the
+    passed_redesign(q)                                                   # reviewer is not stopped at the old $2
+    rd.charge(q, "model", {"usd": 2.5})
+    called = answers(PASS)
+    ml = _reviewing(monkeypatch, q, called)
+    assert ml.review(["--daily", "20"]) == 0 and len(called.prompts) == 1
+    assert rv.counts(q, 0, time.time() + 1)["pass"] == 1
+
+    r = judged(tmp_path / "r")                                           # redesign.daily set: it still limits within
+    passed_redesign(r)
+    rd.charge(r, "model", {"usd": 2.0})
+    called = answers(PASS)
+    ml = _reviewing(monkeypatch, r, called)
+    assert ml.review(["--daily", "20", "--redesign-daily", "2"]) == 0 and called.prompts == []
+    assert "capped by redesign.daily: $2.00 of its $2.00" in capsys.readouterr().err
+    monkeypatch.setattr(rdr, "run", lambda *a, **k: pytest.fail("the redesigner ran past redesign.daily"))
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO("{}"))
+    assert ml.redesign(["--when", "ask", "--daily", "20", "--redesign-daily", "2"]) == 0
+    assert "capped by redesign.daily" in capsys.readouterr().err
+    assert rd.room(r, 20.0, by="reviewer") > 0 and rd.room(r, 20.0, sub=2.0, by="reviewer") <= 0
 
 
 def test_an_answer_without_specific_reasons_records_nothing(tmp_path):

@@ -54,6 +54,20 @@ a disturbance is added to the model.
   goals, renames, redesigns, removals and rewires too, nothing held as the owner's alone. Each is recorded as "by
   policy (accept: all)". The judge's verdict and the reviewer still decide; the requests modelling cannot decide
   still come to the owner (they are questions, not changes).
+- **`ai-daily` is modelling's one AI cap** (2026-11-29, the owner's decision: "it makes sense if i want to limit some
+  of the budgets. we already have ai-daily, i thought ai-daily would be what you are suggesting daily is"). Every AI
+  call of the modelling template (the modeller, the drafter, the reviewer, the redesigner and its architecture
+  review) counts against `ai-daily`, and none starts past it; a quarter of it is kept for the reviewer. Its default
+  is $10 a day (it was $1). It is a safety ceiling, not an allowance: modelling's AI runs only when there is work for
+  it, never because money is left. `redesign.daily` (now unset by default, was $2) and `draft-budget` (one drafter
+  session's most) stay as optional limits within it. The minimal automated configuration is `ai: true` plus
+  `ai-daily: N` (and `accept: all` if wanted).
+- **`model` is modelling's one AI model** (2026-11-29, the owner's decision: they set `model: sonnet` and the drafter
+  still ran haiku). The modelling template's `model:` is the model for all of its AI: the improver, the AI tier, the
+  drafter, the reviewer, the redesigner and its architecture review. `ai-model`, `review.model`, `redesign.model` and
+  `redesign.review` stay as optional overrides that win for their part when set. Unset, the parts run haiku and the
+  architecture review sonnet, as before. One knob for each thing (money: `ai-daily`; model: `model`), with
+  per-part overrides only for an owner who wants them.
 
 ## Goals
 

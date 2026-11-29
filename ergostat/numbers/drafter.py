@@ -8,8 +8,9 @@ projection, or an existing one with new kinds of event. Each becomes an ordinary
 projections is structure, written by the owner (the review queue, the inbox) unless the policy says otherwise.
 
 Its session may run only those commands, and read and write only its own scratch folder; it changes no file of the
-model. Its cost is counted with the AI tier's (``modeller_spend``, the template's ``ai-daily``): a session starts only
-when the day's spend plus its whole budget stays within it."""
+model. Its cost counts against the template's one daily cap, ``ai-daily``, with every other modelling AI call
+(``modeller_spend``): a session starts only when its whole budget (``draft-budget``, the most one session may spend: a
+per-session ceiling, not a daily one) fits in what is left of it."""
 
 from __future__ import annotations
 
@@ -177,7 +178,7 @@ def parse(text: str) -> tuple[list[dict], list[dict]]:
     return drafts, cannot
 
 
-def run(p, model: str = "haiku", budget: float = 0.5, daily: float = 1.0, most: int = MOST,
+def run(p, model: str = "haiku", budget: float = 0.5, daily: float = 10.0, most: int = MOST,
         timeout: float = 900.0, on_call=None, by: str = "drafter") -> dict:
     """One run: the open event requests (``most`` at most, the largest first) given to one session within the day's
     cap; its drafts proposed. Returns ``{"proposed", "not_proposed", "cannot", "cost", "requests", "said"}``."""

@@ -9,7 +9,7 @@
     modelling ai --daily D [--model haiku] [--most N] [--tries N]
         the ai tier: the requests the rule tier could not answer, given to claude -p with the modelling guides; what it
         proposes, tried first, recorded as made and checked here; its cost recorded on the requests it was given
-    modelling redesign [--when ask|off] [--model haiku] [--budget 0.5] [--rounds 3] [--daily 2]
+    modelling redesign [--when ask|off] [--model haiku] [--budget 0.5] [--rounds 3] [--daily 10] [--redesign-daily D]
         the redesigner: what the owner asked for, one change set for a whole system, made on a scratch copy over a few
         rounds and proposed as one change (redesign.py), within the day's cap; its cost printed as a result line
     modelling events [--json]
@@ -18,7 +18,7 @@
     modelling draft --daily D [--model haiku] [--budget 0.5] [--most N]
         the drafter: the open event requests given to one AI session with ergostat's workbench commands; its drafts
         proposed as changes to the projections (drafter.py), within the AI tier's daily cap
-    modelling review [--model haiku] [--most N] [--daily 2]
+    modelling review [--model haiku] [--most N] [--daily 10] [--redesign-daily D]
         the reviewer: each change the judge passed of a reviewed kind, read as a senior modeller would; its verdict
         (pass, revise, reject) recorded on the change (reviewer.py), within the same daily cap
 
@@ -120,7 +120,8 @@ def ai(argv: list[str]) -> int:
     ap.add_argument("--tries", type=_between(int, 1, 3), default=2,
                     help="calls on one request before it waits for the owner (1 to 3)")
     ap.add_argument("--daily", type=_between(float, 0, 1000), required=True,
-                    help="dollars a day (0 to 1000): a call starts only if the day's spend plus its reservation stays within")
+                    help="ai-daily, dollars a day (0 to 1000): modelling's one cap for all its AI; a call starts only if "
+                         "its reservation fits in what is left of it")
     ap.add_argument("--timeout", type=float, default=None, help="the block's timeout, in seconds: its calls fit in it")
     a = ap.parse_args(argv)
     sys.stdin.read()
@@ -188,12 +189,21 @@ def _between(kind, lo, hi):
     return one
 
 
+def _optional_amount(s: str) -> float | None:
+    """An argparse type: dollars from 0 to 1000, or ``none`` (or empty): unset (the template's ``redesign.daily``)."""
+    if s.strip().lower() in ("", "none", "null"):
+        return None
+    return _between(float, 0, 1000)(s)
+
+
 def _model_name(s: str) -> str:
     """A model's name as claude takes it (``sonnet``, ``claude-sonnet-5-5``), or ``off``: never anything else. ``false``
     is ``off`` (an unquoted ``review: off`` is YAML 1.1's false, and the template renders it so); ``true`` is no name."""
     import re
     if s == "false":
         return "off"
+    if s == "":                                    # (the template's unset override: the default is taken)
+        return ""
     if s == "true" or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", s or ""):
         raise argparse.ArgumentTypeError(f"not a model name: {s!r}")
     return s
@@ -202,14 +212,23 @@ def _model_name(s: str) -> str:
 def redesign(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling redesign")
     ap.add_argument("--when", default="auto", choices=("auto", "ask", "off"))
-    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--model", default="haiku", help="the template's one model for its AI (model:, else haiku)")
+    ap.add_argument("--part-model", type=_model_name, default="",
+                    help="redesign.model: an optional override of --model for the redesigner (empty: none)")
     ap.add_argument("--budget", type=float, default=0.5)
     ap.add_argument("--rounds", type=int, default=3)
-    ap.add_argument("--daily", type=float, default=2.0, help="the most dollars the redesigner's runs spend in a day")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), default=10.0,
+                    help="ai-daily: modelling's one daily cap, shared with every AI call of the template")
+    ap.add_argument("--redesign-daily", type=_optional_amount, default=None,
+                    help="redesign.daily: an optional limit within ai-daily on the redesigner and the reviewer (none: unset)")
     ap.add_argument("--timeout", type=float, default=None, help="the block's timeout, in seconds: its rounds fit in it")
-    ap.add_argument("--review", type=_model_name, default="off",
-                    help="the daily architecture review's model, or off (the template passes sonnet)")
+    ap.add_argument("--review", type=_model_name, default="",
+                    help="redesign.review: the daily architecture review's model, or off (empty: --review-default)")
+    ap.add_argument("--review-default", type=_model_name, default="off",
+                    help="the review's model when --review is empty (the template passes its model, else sonnet)")
     a = ap.parse_args(argv)
+    a.model = a.part_model or a.model
+    a.review = a.review or a.review_default or "off"
     sys.stdin.read()
     import json
 
@@ -219,23 +238,24 @@ def redesign(argv: list[str]) -> int:
     if a.when == "off":
         note("redesigner: off")
         return 0
-    def room() -> float:                          # read again before each call: the reviewer may spend meanwhile
-        return rd.room(p, a.daily)                # (the reviewer's share of the cap is kept for it)
-    left = room()
+    keep = True                                   # (the reviewer's quarter, kept from the redesigner as before)
+    def room():                                   # read again before each call: anyone else may spend meanwhile
+        return rd.room(p, a.daily, sub=a.redesign_daily, keep=keep, why=True)   # (the reviewer's share kept for it)
+    left, words = room()
     if left <= 0:                                # the daily cap, before anything is planned: nothing runs past it
-        note(f"redesigner: the day's ${a.daily:.2f} is spent; nothing is reviewed until tomorrow's allowance")
+        note(f"redesigner: {words}; nothing is reviewed until tomorrow's allowance")
         return 0
     from ...numbers import archreview as arv
     timeout = a.timeout
     if a.when == "auto" and a.review != "off":    # the daily architecture review: it may set the unit taken next
         limit, rest = arv.timeouts(a.timeout, a.rounds)
-        got = arv.run(p, a.review, a.daily, timeout=limit, on_call=_said)
+        got = arv.run(p, a.review, a.daily, timeout=limit, on_call=_said, sub=a.redesign_daily, keep=keep)
         note(got["said"])
         if got["result"] not in (None, "capped"):  # it called: the rounds get what its share leaves of the timeout
             timeout = rest
-        left = room()                             # read again: the review spent from the same cap
+        left, words = room()                      # read again: the review spent from the same cap
         if left <= 0:
-            note(f"redesigner: the day's ${a.daily:.2f} is spent; nothing is redesigned until tomorrow's allowance")
+            note(f"redesigner: {words}; nothing is redesigned until tomorrow's allowance")
             return 0
     plan = rd.plan(p, a.when)
     if plan["system"] is None:
@@ -278,22 +298,29 @@ def redesign(argv: list[str]) -> int:
 
 def review(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling review")
-    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--model", default="haiku", help="the template's one model for its AI (model:, else haiku)")
+    ap.add_argument("--part-model", type=_model_name, default="",
+                    help="review.model: an optional override of --model for the reviewer (empty: none)")
     ap.add_argument("--most", type=int, default=3, help="changes read in one run")
-    ap.add_argument("--daily", type=float, default=2.0, help="the template's daily cap, shared with the redesigner")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), default=10.0,
+                    help="ai-daily: modelling's one daily cap, shared with every AI call of the template")
+    ap.add_argument("--redesign-daily", type=_optional_amount, default=None,
+                    help="redesign.daily: an optional limit within ai-daily on the redesigner and the reviewer (none: unset)")
     ap.add_argument("--timeout", type=float, default=None)
     a = ap.parse_args(argv)
+    a.model = a.part_model or a.model
     sys.stdin.read()
     from ...numbers import modeller as md
     from ...numbers import redesign as rd
     from ...numbers import reviewer as rv
     p = keeping("reviewer")
-    left = round(a.daily - rd.spent(p), 6)
+    def room():                                   # read again before each call: anyone else may spend meanwhile
+        return rd.room(p, a.daily, sub=a.redesign_daily, by="reviewer", why=True)
+    left, words = room()
     if left <= 0:                                 # the cap, before any call: what waits for review stays unwritten
-        note(f"reviewer: the day's ${a.daily:.2f} is spent; nothing is reviewed until tomorrow's allowance")
+        note(f"reviewer: {words}; nothing is reviewed until tomorrow's allowance")
         return 0
-    out = rv.run(p, a.model, a.most, left, md.per_call(a.timeout, a.most), on_call=_said,
-                 room=lambda: round(a.daily - rd.spent(p), 6))     # read again before each call: the redesigner may spend
+    out = rv.run(p, a.model, a.most, left, md.per_call(a.timeout, a.most), on_call=_said, room=room)
     said = ", ".join(f"{v['id']} {v['verdict'] or 'no verdict: ' + v['why']}" for v in out["verdicts"]) or "nothing waits"
     note(f"reviewer ({a.model}): {said}; ${out['cost']['usd']:.4f}, {out['cost']['calls']} call(s)")
     return 0
@@ -343,7 +370,7 @@ def draft(argv: list[str]) -> int:
     ap.add_argument("--budget", type=_between(float, 0.01, 50), default=0.5, help="dollars one session may spend")
     ap.add_argument("--most", type=_between(int, 1, 16), default=4, help="event requests given to one session")
     ap.add_argument("--daily", type=_between(float, 0, 1000), required=True,
-                    help="the AI tier's dollars a day (ai-daily), shared with the modeller")
+                    help="ai-daily, dollars a day: modelling's one cap for all its AI")
     ap.add_argument("--timeout", type=float, default=None, help="the block's timeout, in seconds")
     a = ap.parse_args(argv)
     sys.stdin.read()

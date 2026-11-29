@@ -74,13 +74,16 @@ def _imported(p, scope: str, legacy: Path, rows) -> None:
 
 
 @contextlib.contextmanager
-def held(p, scope: str, reserve: float, daily: float, by: str, lock: Path, capped, said=None, legacy=None):
+def held(p, scope: str, reserve: float, daily: float, by: str, lock: Path, capped, said=None, legacy=None,
+         left=None):
     """One call within a scope's cap: under ``lock``, the day's spend read, the call refused (``budget.refused``, then
     ``capped(why)`` raised) if it plus ``reserve`` would pass ``daily``, else reserved, made (the body; it appends the
     call's cost dict, ``{"usd", "estimated"?}``, to the list it is given) and settled, and only then the lock let go. A
     body that raises leaves its whole reservation charged, but for the AI hold's (``held``: settled at its ``usd``). ``said(spent, daily, reserve)``: the refusal's words;
     ``legacy``: ``(path, rows)`` of a ledger kept before (``_imported``). ``capped(why, unreadable=True)`` when the
-    record (or that ledger) cannot be read."""
+    record (or that ledger) cannot be read. ``left()``, if given, replaces the scope's own sum: ``(room, why)``, what
+    is left of a cap shared with spend outside the scope (modelling's ``ai-daily``) and the words saying which limit
+    set it; the call is refused when ``reserve`` is more than ``room``."""
     if not amount(reserve) or reserve <= 0:
         raise capped(f"this call's reservation (${reserve}) is not a positive amount: no AI call")
     lock.parent.mkdir(parents=True, exist_ok=True)
@@ -90,12 +93,14 @@ def held(p, scope: str, reserve: float, daily: float, by: str, lock: Path, cappe
             if legacy is not None:
                 _imported(p, scope, *legacy)
             s = spent(p, scope)
+            room, words = left() if left is not None else (daily - s, None)
         except Exception as e:
             raise capped(f"the {scope} spend cannot be read ({type(e).__name__}: {e}): no AI call", True) \
                 from None
-        if s + reserve > daily:
-            why = said(s, daily, reserve) if said else (f"{s:.4f} spent of {daily:.2f} today; this call's "
-                                                         f"{reserve:.4f} would pass it")
+        if (reserve > room + 1e-9) if left is not None else (s + reserve > daily):
+            why = (f"{words}; this call's ${reserve:.4f} reservation would pass it: no AI call" if words else
+                   said(s, daily, reserve) if said else (f"{s:.4f} spent of {daily:.2f} today; this call's "
+                                                         f"{reserve:.4f} would pass it"))
             with contextlib.suppress(Exception):          # (an unwritable record: refused all the same)
                 p.events.add(REFUSED, item=by, source=SOURCE, data={"scope": scope, "by": by, "reserve": reserve,
                                                                     "spent": s, "daily": daily, "why": why})

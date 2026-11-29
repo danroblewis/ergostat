@@ -11,7 +11,8 @@ scorecard of the record as it is.
 
 When one is made: the owner asks (``ergostat improve --redesign [SYSTEM]``, the Model page's button), and the
 redesigner block takes the ask up on its next run. At most one waits for each system, and its runs stop for the day
-once they have spent the daily cap (``spent``)."""
+once they have spent what is left of the template's one daily cap, ``ai-daily`` (``room``; within it, ``redesign.daily``
+when it is set)."""
 
 from __future__ import annotations
 
@@ -28,20 +29,31 @@ from . import version as ver
 KIND = "redesign"
 ASKED = "ergostat.model.redesign-asked"
 RAN = "ergostat.model.redesign-ran"
+AI_DAILY = 10.0                          # the template's ai-daily default (the owner, 2026-11-29)
 HELD = "ergostat.model.ai-held"         # a call's dearest, held against the daily cap while it runs (+usd, then -usd)
 
 
 def settings(spec: Spec) -> dict:
     """The redesigner's settings, as the model's ``use: modelling`` gave them (``redesign: {when, model, budget, rounds,
     daily, review}``), else the defaults. ``review``: the daily architecture review's model, or ``off``
-    (``archreview.py``)."""
-    out = {"when": "auto", "model": "haiku", "budget": 0.5, "rounds": 3, "daily": 2.0, "review": "sonnet"}
+    (``archreview.py``). ``daily``: an optional limit within ``ai-daily`` (None, the default: none but ``ai-daily``)."""
+    out = {"when": "auto", "model": "haiku", "budget": 0.5, "rounds": 3, "daily": None, "review": "sonnet"}
     for u in (spec.uses or {}).values():
-        got = (u.get("values") or {}).get("redesign") if u.get("template") == "modelling" else None
+        if u.get("template") != "modelling":
+            continue
+        one = (u.get("values") or {}).get("model")      # the template's one model for its AI: the parts' default
+        if isinstance(one, str) and one.strip():
+            out.update({"model": one, "review": one})
+        got = (u.get("values") or {}).get("redesign")
         if isinstance(got, dict):
             out.update({k: got[k] for k in out if got.get(k) is not None})
     if out["review"] is False:                  # YAML 1.1 reads an unquoted ``review: off`` as false
         out["review"] = "off"
+    out["ai-daily"] = AI_DAILY                  # the template's one daily cap for all its AI, as the use gave it
+    for u in (spec.uses or {}).values():
+        v = (u.get("values") or {}).get("ai-daily") if u.get("template") == "modelling" else None
+        if isinstance(v, int | float) and not isinstance(v, bool):
+            out["ai-daily"] = float(v)
     return out
 
 
@@ -374,11 +386,15 @@ def spent(p, now: float | None = None, reviewer: bool = True) -> float:
                        if reviewer or d.get("by") != "reviewer"), 6)
 
 
-def room(p, daily: float, now: float | None = None) -> float:
-    """What is left of the day's cap for the redesigner's block (its review and its rounds): the cap less all spent,
-    and never into the share kept for the reviewer (``reviewer.RESERVE``)."""
-    from . import reviewer as rv
-    return round(min(daily - spent(p, now), daily * (1 - rv.RESERVE) - spent(p, now, reviewer=False)), 6)
+def room(p, daily: float, now: float | None = None, sub: float | None = None, by: str = "redesigner",
+         keep: bool = True, why: bool = False):
+    """What is left of ``ai-daily`` (``daily``) for the redesigner's block (its review and its rounds) or the reviewer
+    (``by``): all of modelling's AI spend counted, never into the share kept for the reviewer (``reviewer.RESERVE``,
+    while ``keep``), and within ``redesign.daily`` (``sub``) when it is set (``modeller_spend.left``). ``why``: also the
+    words saying which limit set it."""
+    from . import modeller_spend as sp
+    got = sp.left(p, daily, by, sub=sub, keep=keep, now=now)
+    return got if why else got[0]
 
 
 @contextmanager
@@ -386,12 +402,13 @@ def held(p, usd: float, room=None, by: str = "redesigner"):
     """A call's dearest (``usd``) checked against what is left of the day (``room()``, read again now) and held against
     the cap under one lock, so the reviewer and the redesigner running at once do not both start calls on one remainder. Yields
     whether it fits; the hold is let go once the call is over and charged, and kept for the day if the call raises
-    (failing closed). Without ``room`` nothing is held."""
+    (failing closed). Without ``room`` nothing is held. ``room()`` may say which limit set it: ``(left, words)``."""
     if room is None:
         yield True
         return
     with pr.locked(p):
         left = room()
+        left, words = left if isinstance(left, tuple) else (left, None)
         ok = usd <= left
         if ok:
             p.events.add(HELD, source=by, data={"usd": usd, "by": by})
@@ -399,10 +416,19 @@ def held(p, usd: float, room=None, by: str = "redesigner"):
             with suppress(Exception):
                 p.events.add("budget.refused", item=by, source="ergostat",
                              data={"scope": "redesign", "by": by, "reserve": usd, "left": left,
-                                   "why": f"this call's ${usd:.4f} is more than the ${max(left, 0):.4f} left of today's cap"})
+                                   "why": (f"{words}; " if words else "") + f"this call's ${usd:.4f} is more "
+                                          f"than the ${max(left, 0):.4f} left"})
     yield ok
     if ok:
         p.events.add(HELD, source=by, data={"usd": -usd, "by": by})
+
+
+def capped_by(room, fits: bool) -> str | None:
+    """Which limit of the day refused a call ``held`` did not let start (``room()``'s words), if that is what did."""
+    if fits or room is None:
+        return None
+    got = room()
+    return got[1] if isinstance(got, tuple) else None
 
 
 def last(p) -> dict | None:

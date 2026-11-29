@@ -353,7 +353,8 @@ def _redesign(p, args) -> int:
         return out_json(got)
     conf = rd.settings(p.model.spec)
     print(f"asked: a redesign of {got['asked']}; the redesigner takes it up on its next run (ergostat run), on "
-          f"{conf['model']}, at most ${conf['budget']:.2f} a run and ${conf['daily']:.2f} a day")
+          f"{conf['model']}, at most ${conf['budget']:.2f} a run, within ai-daily's ${conf['ai-daily']:.2f} a day"
+          + (f" (and redesign.daily's ${conf['daily']:.2f})" if conf.get("daily") is not None else ""))
     return 0
 
 

@@ -26,6 +26,7 @@ from ergostat.numbers import modeller as md
 from ergostat.numbers import modeller_spend as sp
 from ergostat.numbers import modelling_status as ms
 from ergostat.numbers import requests as rq
+from ergostat.numbers import reviewer as rv
 from ergostat.store import Events
 
 from .test_self_improve import POOR
@@ -124,9 +125,10 @@ def test_a_call_starts_only_within_the_days_cap(tmp_path, monkeypatch, capsys):
     R, _ = _reservation(p)
     S = 0.5
     _write(p, {"id": "old", "time": time.time() - 100, "reserved": S}, {"id": "old", "usd": S})
-    assert _run("--daily", f"{S + R / 2:.6f}") == 0           # spent < daily, but spent + reserved > daily
+    k = 1 - rv.RESERVE                                         # (the reviewer is on: its quarter is kept from the modeller)
+    assert _run("--daily", f"{(S + R / 2) / k:.6f}") == 0     # spent < daily, but spent + reserved > daily
     assert ai.calls == [] and "would pass it" in capsys.readouterr().err
-    assert _run("--daily", f"{S + R + 0.001:.6f}") == 0
+    assert _run("--daily", f"{(S + R + 0.001) / k:.6f}") == 0
     assert len(ai.calls) == 1
     new = [r for r in _rows(p) if r.get("id") not in (None, "old")]
     assert len(new) == 2 and new[0]["id"] == new[1]["id"] and new[0]["reserved"] == pytest.approx(R)
@@ -199,7 +201,7 @@ def test_a_call_that_costs_more_than_its_reservation_is_charged_what_it_said(tmp
     _write(p, {"id": "old", "time": time.time() - 100, "reserved": S}, {"id": "old", "usd": S})
     ai = Stand(usd=3 * R)
     monkeypatch.setattr(md, "call", ai)
-    daily = f"{S + 2 * R:.6f}"
+    daily = f"{(S + 2 * R) / (1 - rv.RESERVE):.6f}"           # (the reviewer's quarter kept from the modeller)
     assert _run("--daily", daily) == 0 and len(ai.calls) == 1
     assert sp.spent(p) == pytest.approx(S + 3 * R)
     assert f"over its ${R:.4f} reservation" in capsys.readouterr().err
@@ -394,9 +396,9 @@ def test_the_status_says_the_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(md, "call", Stand())
     assert "of its $" not in ms.of(p)["says"]
     assert _run("--daily", "0") == 0                                     # refused for the cap
-    got = ms.of(p)                                                       # the cap the block runs with (ai-daily: 1)
-    assert "the AI tier has spent $0.0000 of its $1.00 today" in got["says"]
-    assert got["ai_spent"] == 0.0 and got["ai_daily"] == 1.0
+    got = ms.of(p)                                                       # the cap the block runs with (ai-daily: 10)
+    assert "modelling's AI has spent $0.00 of ai-daily's $10.00 today" in got["says"]
+    assert got["ai_spent"] == 0.0 and got["ai_daily"] == 10.0
     (tmp_path / "off").mkdir()
     off = poor_project(tmp_path / "off", POOR + MODELLING.replace("ai: true", "ai: false"))
     got = ms.of(off)

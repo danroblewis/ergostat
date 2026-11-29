@@ -287,11 +287,12 @@ uses:
       fit: 0.05                           # the most scaled error the replay may have (the goal model-fits)
       prompt: prompts/improver.md         # the improver's prompt (else ergostat's own, which reviews any model)
       run: ""                             # give it to claude -p (else the free stand-in); or a wrapper of your own
+      model: sonnet                       # the one model for all of modelling's AI (else haiku; the architecture review sonnet)
       rules: true                         # the rule tier (default on, free): mechanical fixes for what check finds
       ai: true                            # the AI tier (default off): what the rules cannot answer, on ai-model
-      ai-model: haiku                     # (default haiku); ai-every 10m, ai-most 8 requests a call (at most 16), ai-daily $1 (at most 20)
-      redesign: {when: auto, model: haiku, budget: 0.5, rounds: 3, daily: 2, review: sonnet}   # with ai: true, the redesigner (auto|ask|off); review: the daily architecture review's model, or off
-      review: {when: auto, model: haiku, kinds: structure redesign, most: 3}  # with ai: true, the reviewer (auto|off)
+      ai-model: haiku                     # (an optional override of model for the AI tier and the drafter); ai-every 10m, ai-most 8 requests a call (at most 16), ai-daily $10 (at most 1000): the one daily cap for all of modelling's AI
+      redesign: {when: auto, budget: 0.5, rounds: 3}   # with ai: true, the redesigner (auto|ask|off); model and review (the daily architecture review's model, or off): optional overrides of model; daily: optional, a limit within ai-daily
+      review: {when: auto, kinds: structure redesign, most: 3}  # with ai: true, the reviewer (auto|off); model: an optional override of model
       ignore-events: ['debug.*']          # with ai: true, events the drafter never drafts projections for (draft-every
                                           # 10m, draft-budget $0.5 a session in ai-daily, draft-most 4, events-every 2m)
       accept:
@@ -323,7 +324,8 @@ uses:
   proposal on those parts is the second round, and a second revise is a reject), or rejects it (the change fails, and
   the memory holds it back). Those kinds are written by the policy, and offered in the inbox, only after its pass; the
   owner may still accept one from the review queue. Each author's prompt carries the reviewer's recent verdicts on its
-  own changes. Its calls count against `redesign.daily`, the template's one daily cap (a quarter kept for it); one it
+  own changes. Its calls count against `ai-daily`, the template's one daily cap (a quarter kept for it), and against
+  `redesign.daily` too when that optional limit is set; one it
   cannot decide on in 3 tries goes to the owner. `ergostat measure` says its
   passes, revises, rejects and misses (`ergostat.model.reviews-*`, `review-misses`).
 

@@ -51,6 +51,11 @@ example: |
         fit: 0.05                     # the model's replay may be off by a scaled error of at most 0.05
         ai: true                      # the AI tier answers what the rule tier cannot (haiku by default; it costs),
                                       # and the drafter drafts projections for the events no projection takes
+        ai-daily: 10                  # the one daily cap for all of modelling's AI (the modeller, the drafter,
+                                      # the reviewer, the redesigner and its architecture review): $10 by default
+        # model: sonnet               # the one model for all of modelling's AI (haiku by default; the daily
+                                      # architecture review sonnet); ai-model, review: {model} and redesign: {model,
+                                      # review} override it for one part
         ignore-events: ['debug.*']    # events left unexplained on purpose: never drafted for
         accept:
           parameter: auto             # a value the judge passes is written at once
@@ -78,7 +83,7 @@ params:
     default: The model has drifted from the record. Review it and propose changes with their evidence (ergostat improve; the Fit page's review queue).
     description: what a person is asked, when rung is person
   model:
-    description: the model an ai improver's session uses, when run is empty (else the agent's, or claude's default)
+    description: "the one model for all of modelling's AI: the improver (when run is empty), the AI tier, the drafter, the reviewer, the redesigner and its architecture review. Unset, the improver uses the agent's (or claude's default), the AI tier, the drafter, the reviewer and the redesigner haiku, and the architecture review sonnet. ai-model, review.model, redesign.model and redesign.review are optional overrides, each winning for its part when set"
   every:
     type: duration
     default: 3m
@@ -98,10 +103,10 @@ params:
   ai:
     type: bool
     default: false
-    description: the AI tier, an AI agent (claude -p) given the requests the rule tier cannot answer, with the model near each and the modelling guides; off by default, so a fresh model costs nothing; within ai-daily (see there)
+    description: 'the AI tier, an AI agent (claude -p) given the requests the rule tier cannot answer, with the model near each and the modelling guides, and with it the drafter, the reviewer and the redesigner; off by default, so a fresh model costs nothing; all of it within ai-daily (see there). The least automated config is ai: true and ai-daily: N (and accept: all to write what the judge and the reviewer pass)'
   ai-model:
-    default: haiku
-    description: the model the AI tier's session uses
+    default: ${model|haiku}
+    description: "an optional override: the model the AI tier and the drafter use (else model, else haiku)"
   ai-every:
     type: duration
     default: 10m
@@ -114,18 +119,18 @@ params:
     description: the requests given to one AI call (1 to 16), so a prompt's size and cost have a ceiling
   ai-daily:
     type: number
-    default: 1
+    default: 10
     min: 0
     max: 1000
-    description: "the AI tier's dollars a day (0 to 1000). A call starts only when the day's spend plus its reservation (the most its prompt and longest answer could cost) stays within ai-daily; one call at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
+    description: "the one daily cap for all of modelling's AI, in dollars a day (0 to 1000; 10 by default): the modeller, the drafter, the reviewer, the redesigner and its architecture review all spend from it, and none of their calls starts past it. It is a safety ceiling, not an allowance to use up: modelling's AI runs only when there is work for it (open requests the rule tier cannot answer, events no projection takes, changes waiting for a review, a system due for redesign, the once-a-day architecture review), never because money is left. A call starts only when its reservation (the most its prompt and longest answer could cost; the drafter's, draft-budget) fits in what is left of ai-daily today; while the reviewer is on, a quarter of ai-daily is kept for it, so the others stop at three quarters. Two optional limits within it: redesign.daily (the redesigner and the reviewer together) and draft-budget (one drafter session). The modeller's and the drafter's calls go one at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
   redesign:
     type: any
-    default: {when: auto, model: haiku, budget: 0.5, rounds: 3, daily: 2, review: sonnet}
-    description: 'the redesigner, with ai: true (SPEC §12e, Redesign): one change set of many edits for a system, judged by a scorecard. when: auto (the default) reviews each system on its own when it is due (its replay worse than its mean for 30 minutes, a finding that says the structure is wrong, refinement stalled, the first run, and once a day), a system of more than 40 parts a subsystem at a time; ask: only when the owner asks (ergostat improve --redesign, the Model page); off. model (haiku), budget (dollars a run, 0.5), rounds (3), daily (dollars a day at most, 2: past it nothing runs). review (sonnet, or off; with when: auto only): once a day, one call on this larger model reads the model''s architecture as a whole (check''s architecture notes, each system''s size, interface and subsystems, each unit''s fit and last redesign) and says which system to redesign next (an open request it takes first) or to split or merge (held for the owner, never acted on); its cost counts against daily, and it is not called when its estimated most would pass what is left of it (a quarter kept for the reviewer). What it makes is never written without the owner: it waits in the review queue and the inbox, unless accept: {redesign: auto}, and even then not one that takes a part away, rewires a chain or changes control'
+    default: {when: auto, budget: 0.5, rounds: 3}
+    description: 'the redesigner, with ai: true (SPEC §12e, Redesign): one change set of many edits for a system, judged by a scorecard. when: auto (the default) reviews each system on its own when it is due (its replay worse than its mean for 30 minutes, a finding that says the structure is wrong, refinement stalled, the first run, and once a day), a system of more than 40 parts a subsystem at a time; ask: only when the owner asks (ergostat improve --redesign, the Model page); off. model (an optional override: else the template''s model, else haiku), budget (dollars a run, 0.5), rounds (3), daily (optional, unset by default: a limit in dollars a day on the redesigner and the reviewer together, within ai-daily; unset, only ai-daily limits them). review (a model, or off; an optional override: else the template''s model, else sonnet; with when: auto only): once a day, one call on this larger model reads the model''s architecture as a whole (check''s architecture notes, each system''s size, interface and subsystems, each unit''s fit and last redesign) and says which system to redesign next (an open request it takes first) or to split or merge (held for the owner, never acted on). Every call of the redesigner and its review counts against ai-daily (and daily, when set), and none starts when its estimated most would pass what is left (a quarter kept for the reviewer). What it makes is never written without the owner: it waits in the review queue and the inbox, unless accept: {redesign: auto}, and even then not one that takes a part away, rewires a chain or changes control'
   review:
     type: any
-    default: {when: auto, model: haiku, kinds: structure redesign, most: 3}
-    description: 'the reviewer, with ai: true (SPEC §12e, The reviewer): an AI agent that reads each change of these kinds (structure and redesign; add equation if you like) after the judge passes it, deliberately disagreeable, through the review checklists of MODELLING-WELL.md, and passes it, sends it back to its author with findings (twice is a reject), or rejects it. With it on, the judge writes those kinds only after its pass, and the inbox offers them only after it (the review queue still lets the owner accept). when: auto, or off; model (haiku); most (changes read a run, 3). Its calls count against redesign.daily, the template''s one daily cap, a quarter of which is kept for it; a change it cannot decide on in 3 tries, or sends back with no author to take it, goes to the owner'
+    default: {when: auto, kinds: structure redesign, most: 3}
+    description: 'the reviewer, with ai: true (SPEC §12e, The reviewer): an AI agent that reads each change of these kinds (structure and redesign; add equation if you like) after the judge passes it, deliberately disagreeable, through the review checklists of MODELLING-WELL.md, and passes it, sends it back to its author with findings (twice is a reject), or rejects it. With it on, the judge writes those kinds only after its pass, and the inbox offers them only after it (the review queue still lets the owner accept). when: auto, or off; model (an optional override: else the template''s model, else haiku); most (changes read a run, 3). Its calls count against ai-daily, the template''s one daily cap for all its AI, a quarter of which is kept for it (and against redesign.daily, when set, a quarter of that kept for it too); a change it cannot decide on in 3 tries, or sends back with no author to take it, goes to the owner'
   draft-every:
     type: duration
     default: 10m
@@ -135,7 +140,7 @@ params:
     default: 0.5
     min: 0.01
     max: 50
-    description: 'the most dollars one drafter session may spend (counted in ai-daily with the AI tier: a session starts only when the day''s spend plus this stays within it)'
+    description: 'the most dollars one drafter session may spend (0.5): a per-session ceiling, not a daily one, and the session''s reservation. Its spend counts against ai-daily with every other modelling AI call, and a session starts only when this fits in what is left of it'
   draft-most:
     type: integer
     default: 4
@@ -493,8 +498,8 @@ blocks:
     description: the redesigner, proposing one change set for a system when it is due or the owner asks; written only with the owner's approval
     goal: requests-handled
     prompt: ${folder}/redesigner.md
-    run: ${lib} modelling redesign --when ${redesign.when|auto} --model ${redesign.model|haiku} --budget ${redesign.budget|0.5} --rounds ${redesign.rounds|3} --daily ${redesign.daily|2} --review ${redesign.review|sonnet} --timeout ${timeout:seconds}
-    model: ${redesign.model|haiku}
+    run: ${lib} modelling redesign --when ${redesign.when|auto} --model ${model|haiku} --part-model=${redesign.model|} --budget ${redesign.budget|0.5} --rounds ${redesign.rounds|3} --daily ${ai-daily} --redesign-daily ${redesign.daily|none} --review=${redesign.review|} --review-default ${model|sonnet} --timeout ${timeout:seconds}
+    model: {if: "${redesign.model}", value: "${redesign.model}", else: "${model|haiku}"}
     every: ${redesign-every}
     timeout: ${timeout}
     in: +stock.unanswered-requests
@@ -505,8 +510,8 @@ blocks:
     type: ai
     description: reads each structural change and redesign the judge passed as a senior modeller would, and passes it, sends it back to its author, or rejects it
     prompt: ${folder}/reviewer.md
-    run: ${lib} modelling review --model ${review.model|haiku} --most ${review.most|3} --daily ${redesign.daily|2} --timeout ${timeout:seconds}
-    model: ${review.model|haiku}
+    run: ${lib} modelling review --model ${model|haiku} --part-model=${review.model|} --most ${review.most|3} --daily ${ai-daily} --redesign-daily ${redesign.daily|none} --timeout ${timeout:seconds}
+    model: {if: "${review.model}", value: "${review.model}", else: "${model|haiku}"}
     every: ${review-every}
     timeout: ${timeout}
     in: +stock.passed-changes

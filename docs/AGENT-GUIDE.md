@@ -633,7 +633,12 @@ blocks:
   over, so the gate closes. Write `on-stale: act` only if the work must go on when the spend is not known.
 - An `ai` block that nothing bounds by money is a `check` finding, `ai-unbounded`: no `budget:` (below) and no gate
   like this one. The modelling and repair templates' AI tiers are not flagged: each has its own day's cap
-  (`ai-daily`, `daily`).
+  (`ai-daily`, `daily`). Modelling's `ai-daily` ($10 by default) is the one cap for all of its AI (the modeller, the
+  drafter, the reviewer, the redesigner and its architecture review); raise it alone to give modelling more.
+  `redesign.daily` (unset by default) and `draft-budget` (a session's most) are optional limits within it, never
+  needed to unstall the reviewer. The least automated setup is `ai: true` and `ai-daily: N`, with `accept: all` if
+  the owner wants what passes written. Likewise `model:` is the one model for all of modelling's AI; `ai-model`,
+  `review.model`, `redesign.model` and `redesign.review` only override it for one part.
 
 The goal above is a loop the model holds. When the person also wants the model's runs held to a day's budget before
 they start, whatever the wiring, add `budget:` to `ergostat.yaml` (SPEC §9.9). It is a check at each start, and a

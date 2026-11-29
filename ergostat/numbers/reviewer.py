@@ -11,7 +11,8 @@ verdict is ``pass``, ``revise`` or ``reject``, each with its findings, recorded 
   (ergostat's finders, a program) goes to ``passed``, the findings beside it, for the owner; as one it could not decide.
 
 The judge's ``reviewed:`` names the kinds that wait for it (the template sets it with ``ai: true``). Each call's cost is
-recorded (``ergostat.model.review-ran``) and counted against the template's daily cap with the redesigner's."""
+recorded (``ergostat.model.review-ran``) and counted against the template's one daily cap, ``ai-daily``, with every
+other modelling AI call (``modeller_spend.left``), a share of it (``RESERVE``) kept for the reviewer."""
 
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ RAN = "ergostat.model.review-ran"        # each call, with its cost
 MEMORY = 5                               # the reviewer's recent verdicts an author is shown
 DAY = 86400.0
 TRIES = 3                                # calls on one change with no usable verdict before it goes to the owner
-RESERVE = 0.25                           # the share of the template's daily cap kept for the reviewer
+RESERVE = 0.25                           # the share of ai-daily (and of redesign.daily, when set) kept for the reviewer
 UNDECIDED = "undecided"                  # what is recorded when it could not decide: the owner's
 
 
@@ -346,7 +347,8 @@ def run(p, model: str = "haiku", most: int = 3, left: float = 1.0, timeout: floa
         dearest = md.unsaid(text, model)["usd"]
         with rd.held(p, dearest, room, by="reviewer") as fits:
             if not fits or out["cost"]["usd"] + dearest > left:     # its estimated most: none past the cap
-                out["verdicts"].append({"id": x["id"], "verdict": None, "why": "the day's allowance is spent"})
+                out["verdicts"].append({"id": x["id"], "verdict": None, "why": rd.capped_by(room, fits)
+                                        or "the day's allowance is spent"})
                 break
             try:
                 got = md.asked(p, text, model, timeout, call)

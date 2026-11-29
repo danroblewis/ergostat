@@ -1,6 +1,13 @@
-"""The AI tier's daily cap (SPEC §12e): checked before every call and held through it, in the record (``costs/caps.py``,
+"""Modelling's one daily cap, ``ai-daily`` (SPEC §12e; the owner, 2026-11-29): every AI call of the template (the
+modeller, the drafter, the reviewer, the redesigner and its architecture review) counts against it, and none starts past
+it (``left``). Within it, a share (``reviewer.RESERVE``) is kept for the reviewer while it is on, and two optional
+limits: ``redesign.daily`` (the redesigner and the reviewer together, when set) and ``draft-budget`` (one drafter
+session's most, its reservation).
+
+The modeller's and the drafter's calls are checked before each and held through it, in the record (``costs/caps.py``,
 scope ``modelling``): ``budget.reserved`` before a call, ``budget.spent`` after it, ``budget.refused`` when the cap stopped
-one, each about the block that spent (the modeller, the drafter). An id is charged its settled ``usd``, or its whole
+one, each about the block that spent. The reviewer's and the redesigner's are charged in their own events
+(``redesign.spent``) and read here with them. An id is charged its settled ``usd``, or its whole
 reserve until it is settled, and is dated only by its reservation's time. Held under an ``fcntl`` lock on
 ``<state>/modelling/ai-spend.lock``; a record that cannot be read means no call (it fails closed). The ledger kept before
 (``modelling/ai-spend.jsonl``) is read into the record once and set aside."""
@@ -64,15 +71,64 @@ def spent(p, now: float | None = None) -> float:
     return caps.spent(p, SCOPE, now)
 
 
-def held(p, reserved: float, daily: float, by: str | None = None):
-    """One call within the cap (``caps.held``): refused (``Capped``) if the day's spend plus ``reserved`` would pass
-    ``daily``, else reserved, made (the body appends the call's cost dict to the list it is given) and settled. ``by``:
-    the block spending (else ``$ERGOSTAT_BLOCK``, else ``modeller``)."""
+def total(p, now: float | None = None, reviewer: bool = True) -> float:
+    """All of modelling's AI spend of the day, against ``ai-daily``: the modeller's and the drafter's (this scope) and the
+    redesigner's, its architecture review's and (unless ``reviewer=False``) the reviewer's (``redesign.spent``)."""
+    from . import redesign as rd
+    return round(spent(p, now) + rd.spent(p, now, reviewer=reviewer), 6)
+
+
+def reviewing(spec) -> bool:
+    """The reviewer is on (the judge has kinds it reviews): its share of ``ai-daily`` is kept for it."""
+    from . import reviewer as rv
+    return getattr(spec, "improve", None) is not None and bool(rv.kinds(spec))
+
+
+REDESIGN_SIDE = ("redesigner", "reviewer", "architecture review")
+
+
+def left(p, daily: float, by: str, sub: float | None = None, keep: bool = True,
+         now: float | None = None) -> tuple[float, str]:
+    """What is left of ``ai-daily`` (``daily``) for one call of ``by``, and the words saying which limit set it: the cap
+    less all of modelling's AI spend; for anyone but the reviewer, less the share kept for it too (``keep``: the
+    reviewer is on); for the redesigner and the reviewer, within ``redesign.daily`` (``sub``) when it is set, the
+    reviewer's share of it kept as well."""
+    from . import redesign as rd
+    from . import reviewer as rv
+    a = total(p, now)
+    out = [(daily - a, f"the {by} is capped: ${a:.2f} of ai-daily's ${daily:.2f} spent today")]
+    if keep and by != "reviewer":
+        n = total(p, now, reviewer=False)
+        out.append((daily * (1 - rv.RESERVE) - n,
+                    f"the {by} is capped: ${n:.2f} of ai-daily's ${daily:.2f} spent today, and a quarter of it "
+                    f"(${daily * rv.RESERVE:.2f}) is kept for the reviewer"))
+    if sub is not None and by in REDESIGN_SIDE:
+        r = rd.spent(p, now)
+        out.append((sub - r, f"the {by} is capped by redesign.daily: ${r:.2f} of its ${sub:.2f} spent today by the "
+                             f"redesigner and the reviewer (within ai-daily's ${daily:.2f})"))
+        if keep and by != "reviewer":
+            rn = rd.spent(p, now, reviewer=False)
+            out.append((sub * (1 - rv.RESERVE) - rn,
+                        f"the {by} is capped by redesign.daily: ${rn:.2f} of its ${sub:.2f} spent today, and a quarter "
+                        f"of it is kept for the reviewer (within ai-daily's ${daily:.2f})"))
+    room, why = min(out, key=lambda x: x[0])
+    return round(room, 6), why
+
+
+def held(p, reserved: float, daily: float, by: str | None = None, keep: bool | None = None):
+    """One call within ``ai-daily`` (``caps.held``): refused (``Capped``) if ``reserved`` is more than is left of it
+    (``left``: all of modelling's AI spend counted, the reviewer's share kept while it is on), else reserved, made (the
+    body appends the call's cost dict to the list it is given) and settled. ``by``: the block spending (else
+    ``$ERGOSTAT_BLOCK``, else ``modeller``). ``keep``: whether the reviewer's share is kept (else read from the model)."""
     by = by or os.environ.get("ERGOSTAT_BLOCK") or "modeller"
+    if keep is None:
+        try:
+            keep = reviewing(p.model.spec)
+        except Exception:                                  # (no model to read: nothing kept)
+            keep = False
     return caps.held(p, SCOPE, reserved, daily, by, _dir(p) / "ai-spend.lock", lambda w, u=False: Capped(w, u),
-                     said=lambda s, d, r: (f"the AI tier has spent ${s:.4f} of its ${d:.2f} today; this call's "
-                                           f"${r:.4f} reservation would pass it: no AI call"),
-                     legacy=(_dir(p) / "ai-spend.jsonl", _legacy))
+                     legacy=(_dir(p) / "ai-spend.jsonl", _legacy),
+                     left=lambda: left(p, daily, by, keep=keep))
 
 
 def today(p, now: float | None = None) -> dict:

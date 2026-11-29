@@ -147,7 +147,9 @@ def test_the_review_is_not_called_when_its_estimated_most_would_pass_the_cap(tmp
     monkeypatch.setattr(rdr, "run", nothing(seen))
     block(monkeypatch, q)
     assert ml.redesign(["--when", "auto", "--review", "sonnet", "--daily", "2"]) == 0
-    assert "not called: $0.0100 left of the $2.00 cap" in capsys.readouterr().err and reviewed(q)[-1]["result"] == "capped"
+    err = capsys.readouterr().err
+    assert "not called: the architecture review is capped: $1.49 of ai-daily's $2.00 spent today, and a quarter of it " \
+           "($0.50) is kept for the reviewer; $0.0100 left" in err and reviewed(q)[-1]["result"] == "capped"
     assert seen and 0.0 <= seen[0]["budget"] <= 0.01 + 1e-9
     monkeypatch.undo()
     out = rdr.run(q, "lab", [], budget=seen[0]["budget"], rounds=1, call=lambda *a: pytest.fail("a call with no budget"))
@@ -336,10 +338,10 @@ def test_the_review_is_there_only_with_ai_and_off_turns_it_off(tmp_path, monkeyp
     from ergostat import model as mdl
     with_ai = "uses:\n  modelling:\n    use: modelling\n    with:\n      ai: true\n"
     p = four(tmp_path, with_ai)
-    assert "--review sonnet" in p.model.spec.blocks["redesigner"].params["run"]
+    assert "--review= --review-default sonnet" in p.model.spec.blocks["redesigner"].params["run"]
     assert rd.settings(p.model.spec)["review"] == "sonnet"
     off = four(tmp_path / "off", with_ai + "      redesign: {review: 'off'}\n")
-    assert "--review off" in off.model.spec.blocks["redesigner"].params["run"] and rd.settings(off.model.spec)["review"] == "off"
+    assert "--review=off" in off.model.spec.blocks["redesigner"].params["run"] and rd.settings(off.model.spec)["review"] == "off"
     monkeypatch.setattr(md, "call", lambda *a, **k: pytest.fail("reviewed while off"))
     monkeypatch.setattr(rdr, "run", nothing([]))
     block(monkeypatch, off)
@@ -347,9 +349,9 @@ def test_the_review_is_there_only_with_ai_and_off_turns_it_off(tmp_path, monkeyp
     for word, says in (("off", "off"), ("false", "false")):                # unquoted (YAML 1.1 would read both as false)
         bare = four(tmp_path / f"bare-{word}", with_ai + f"      redesign: {{review: {word}}}\n")
         run = bare.model.spec.blocks["redesigner"].params["run"]
-        assert f"--review {says} " in run and rd.settings(bare.model.spec)["review"] == "off"
+        assert f"--review={says} " in run and rd.settings(bare.model.spec)["review"] == "off"
         block(monkeypatch, bare)
-        assert ml.redesign(["--when", "auto", "--review", run.split("--review ")[1].split()[0]]) == 0
+        assert ml.redesign(["--when", "auto", "--review", run.split("--review=")[1].split()[0]]) == 0
         assert not reviewed(bare)
     block(monkeypatch, p)
     rd.ask(p, "lab")

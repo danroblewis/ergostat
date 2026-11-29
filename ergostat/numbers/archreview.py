@@ -182,9 +182,10 @@ def timeouts(timeout: float | None, rounds: int) -> tuple[float, float | None]:
 
 
 def run(p, model: str, daily: float, timeout: float | None = None, now: float | None = None, call=None,
-        on_call=None) -> dict:
+        on_call=None, sub: float | None = None, keep: bool = True) -> dict:
     """The review, if it is due: ``{"result", "said", "findings"}`` (result None: not run). ``timeout``: the call's
-    own time limit."""
+    own time limit. ``daily``: ``ai-daily``; ``sub``: ``redesign.daily``, when set; ``keep``: the reviewer's share kept
+    (``redesign.room``)."""
     now = now or time.time()
     call = call or md.call
     with lock(p) as mine:
@@ -196,12 +197,13 @@ def run(p, model: str, daily: float, timeout: float | None = None, now: float | 
         text = prompt(p, spec, now)
         est = md.unsaid(text, model)["usd"]
         with pr.locked(p):                              # the lock redesign.held takes: the reviewer's checks wait on it
-            left = rd.room(p, daily, now)               # the cap, less the share kept for the reviewer
+            left, words = rd.room(p, daily, now, sub=sub, by="architecture review", keep=keep, why=True)
             if est > left:                              # its estimated most past what is left: not called
                 p.events.add(REVIEWED, item=p.model.name, source="architecture-review", at=now,
-                             data={"result": "capped", "model": model, "estimate": est, "left": left, "daily": daily})
-                return {"result": "capped", "said": f"architecture review ({model}): not called: ${left:.4f} left "
-                        f"of the ${daily:.2f} cap (a quarter kept for the reviewer) and its estimated most is ${est:.4f}"}
+                             data={"result": "capped", "model": model, "estimate": est, "left": left, "daily": daily,
+                                   **({"redesign_daily": sub} if sub is not None else {}), "why": words})
+                return {"result": "capped", "said": f"architecture review ({model}): not called: {words}; "
+                        f"${max(left, 0):.4f} left and its estimated most is ${est:.4f}"}
             try:
                 permit = md.ask(p, text, model)         # the day's budget, before the day's review is stamped
             except Capped as e:
