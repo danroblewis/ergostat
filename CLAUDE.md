@@ -51,6 +51,13 @@ commit.
     people declared.
 12. **Ergostat adds nothing of its own accord.** No built-in agents, no built-in units of work, no
     roles it was not asked for. An empty install runs nothing.
+13. **It looks like a textbook.** Every page and diagram looks as a professional system dynamics,
+    control or process engineer would see it in a textbook (`docs/DESIGN.md` §8.1): stocks and flows
+    as in Sterman and Vensim, block diagrams monochrome with the functions in the blocks as in
+    Åström and Murray, Tufte's data-ink. Flat and greyscale; hue is reserved: red with the word for
+    off, amber for a warning, nothing for fine, the blue accent for interaction only, never data.
+    Chart lines are ink. No chips, pills, badges, status dots, cards, shadows or coloured stripes.
+    Read §8.1 before any UI or mockup work, not only the colour tokens.
 
 ## Words
 
@@ -60,11 +67,6 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
 
 ## The page
 
-- **It looks like a textbook figure.** `docs/DESIGN.md` §8.1 governs every pixel: flat and greyscale, Sterman and
-  Vensim for stocks and flows, Åström and Murray for monochrome block diagrams, Tufte's data-ink. Hue is reserved:
-  red with the word for off, amber for a warning, nothing for fine, the blue accent for interaction only, never data.
-  Chart lines are ink. No chips, pills, badges, status dots, cards, shadows or coloured stripes. Read §8.1 before any
-  UI or mockup work, not just the colour tokens (owner, 2026-11-29: the rule was missed and colour crept back).
 - **Every page is a dashboard of panel kinds.** Anything shown on a page is a panel kind, usable on any dashboard,
   placed on a default dashboard, editable in place. A new page is new panel kinds plus a default dashboard of them.
   Never hand-build a page, a header or a page section outside the panel system (owner, 2026-11-28: said twice).

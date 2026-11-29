@@ -7,6 +7,13 @@ Working notes: what has been decided so far. Not the spec and not the invariants
 control-system boundary around whatever someone wants to keep working: repositories, services, a
 team's work, an operating system.
 
+## Invariant 13: it looks like a textbook (owner, 2026-11-29)
+
+Every page and diagram looks as a professional system dynamics, control or process engineer would see it in a
+textbook: the rules of `docs/DESIGN.md` §8.1 (flat, greyscale, hue only for off and warnings, the accent for
+interaction only, chart lines in ink, no chips, pills, badges, cards or shadows). It was written only in DESIGN.md
+and never reached CLAUDE.md, so later work brought colour back; the owner made it an invariant.
+
 ## Work
 
 - **Ergostat is about work, not tasks.** Work is change in the world over time. It can happen with
