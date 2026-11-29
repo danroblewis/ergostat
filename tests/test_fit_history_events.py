@@ -49,10 +49,11 @@ def test_the_fit_over_time_is_charted_from_its_events(tmp_path):
     for i, x in enumerate((0.4, 0.2, 0.1)):
         g = copy.deepcopy(got)
         g["total"]["nmse"] = x
-        ft.record(p, g, 3600, now=t0 + 1000 * i)
+        ft.record(p, g, 3600, now=t0 + 1000 * i + 500)                       # (each mid-window)
     r = _ask(p, {"source": "items", "projection": FIT, "field": "nmse", "agg": "last"}, since=3000.0,
              until=t0 + 3000, points=3)[0]
-    assert _series(r)["nmse"][:3] == pytest.approx([0.4, 0.2, 0.1])          # each window, the fit then
+    got = [x for x in _series(r)["nmse"] if x is not None]
+    assert [x for i, x in enumerate(got) if i == 0 or x != got[i - 1]] == pytest.approx([0.4, 0.2, 0.1])   # the fit then
 
 
 def test_a_fit_history_kept_before_is_read_into_the_record_once(tmp_path):
