@@ -492,6 +492,43 @@ def estimate(p, snap: dict | None = None, n: int | None = None, which: str = "pa
     f = path(p, ver.structure(spec), which)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(out, indent=1))
+    said(p, spec, out, which)
+    return out
+
+
+ESTIMATED = "ergostat.parameter.estimated"   # an estimate changed (on ``ergostat.parameter/<calibration>/<key>``)
+
+
+def item_of(key: str, which: str = "parts") -> str:
+    from ..spec.ir import PARAMETER
+    return f"{PARAMETER}/{which}/{key}"
+
+
+def _moved(old, new) -> bool:
+    if (old is None) != (new is None):
+        return True
+    return old is not None and abs(new - old) > CHANGED * max(abs(old), abs(new), 1e-12)
+
+
+def said(p, spec: Spec, got: dict, which: str = "parts") -> list[dict]:
+    """Each estimate that changed since the record last said it (by more than ``CHANGED`` of itself, or to or from
+    none), recorded: ``ergostat.parameter.estimated`` with the parameter, its old and new value, how sure (its standard
+    error, identifiable) and the evidence (the points and window fitted, the fit before and after, what it was fitted
+    to). The estimates file holds only the latest; the record holds each change."""
+    out = []
+    for key, e in got.items():
+        item = item_of(key, which)
+        last = p.events.query(n=1, type=ESTIMATED, item=item)
+        old = (last[-1].get("data") or {}).get("value") if last else None
+        new = e.get("value")
+        if last and not _moved(old, new) or not last and new is None:
+            continue
+        out.append(p.events.add(ESTIMATED, item=item, source="ergostat", data={
+            "parameter": e.get("parameter", key.split("@", 1)[0]), "key": key, "calibration": which,
+            "scope": e.get("scope"), "structure": ver.structure(spec), "old": old, "value": new,
+            "declared": e.get("declared"), "se": e.get("se"), "identifiable": e.get("identifiable"),
+            "n": e.get("n"), "window": e.get("window"), "before": e.get("before"), "after": e.get("after"),
+            "fitted_to": e.get("fitted_to"), **({"why": e["why"]} if e.get("why") else {})}))
     return out
 
 

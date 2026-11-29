@@ -28,7 +28,10 @@ Two tests, each shown as itself (Homer, "Partial-model testing", 2012):
 
 A series is judged only on enough record: ``MIN_POINTS`` points, over at least ``COVER`` of the
 slowest time constant the replay met in it. Computed on the reference window (``observe.reference``),
-whatever the page shows, and recorded per model version over time (``<state>/fit/history.jsonl``)."""
+whatever the page shows, and recorded per model version over time as ``ergostat.model.fitted`` events (``record``), each
+on the version's ``ergostat.fit/<version>`` object: when the version is first fitted and when its fit moves beyond
+noise (``moved``), never every time it is measured. The total and each stock's numbers are top-level fields too
+(``nmse``, ``r2``; ``<stock>_nmse``), so a dashboard charts the fit over time from ``item_numbers``."""
 
 from __future__ import annotations
 
@@ -42,8 +45,10 @@ from . import observe as ob
 from . import simulate as sim
 from . import version as ver
 
-RECORD_EVERY = 300.0             # a version's fit is recorded at most this often
-HISTORY_FILE = "fit/history.jsonl"
+FITTED = "ergostat.model.fitted"  # a version's fit, recorded when it moves beyond noise (on ``ergostat.fit/<version>``)
+FIT = "ergostat.fit"
+NOISE, NOISE_ABS = 0.05, 0.002   # a fit moves when a number moves more than this share of itself, and this much
+HISTORY_FILE = "fit/history.jsonl"   # (where the fit was kept before: read into the record once, then set aside)
 MIN_POINTS = 10                  # fewer points than this say too little to judge a fit
 COVER = 3.0                      # the record must span this many of the slowest time constant met
 NEAR_ZERO = 0.1                  # a reading below this share of the mean |reading| makes MAPE meaningless
@@ -272,33 +277,86 @@ def _slim(s: dict | None) -> dict | None:
                                             "error_of", "says", "too_little", "nmse", "skill")}
 
 
-def history_path(p):
-    return p.dir / HISTORY_FILE
+def item_of(version: str) -> str:
+    return f"{FIT}/{version}"
 
 
-def history(p) -> list[dict]:
+ROW = ("version", "structure", "window", "total", "stocks")
+SAID = ("nmse", "r2", "mape", "rmse", "um", "us", "uc")      # the total's numbers, each a field of its own
+
+
+def _flat(total: dict | None, stocks: dict) -> dict:
+    """The numbers a chart reads, at the top of the event: the total's, and each stock's NMSE and R²."""
+    out = {k: v for k, v in (total or {}).items() if k in SAID and isinstance(v, int | float) and not isinstance(v, bool)}
+    for r, s in stocks.items():
+        for k in ("nmse", "r2"):
+            if isinstance((s or {}).get(k), int | float):
+                out[f"{r.split('.', 1)[-1]}_{k}"] = s[k]
+    return out
+
+
+def _off(a, b) -> bool:
+    if (a is None) != (b is None):
+        return True
+    return a is not None and abs(a - b) > max(NOISE * max(abs(a), abs(b)), NOISE_ABS)
+
+
+def moved(was: dict, now: dict) -> bool:
+    """Whether a version's fit moved beyond noise since it was last recorded: a stock judged or no longer, too little
+    record or enough, or the total's or a stock's NMSE or R² by more than ``NOISE`` of itself (and ``NOISE_ABS``)."""
+    def judged(s):
+        return {r: bool(x and not x.get("too_little")) for r, x in (s or {}).items()}
+    if judged(was.get("stocks")) != judged(now.get("stocks")) or bool(was.get("total")) != bool(now.get("total")):
+        return True
+    pairs = [((was.get("total") or {}), (now.get("total") or {}))]
+    pairs += [((was.get("stocks") or {}).get(r) or {}, s or {}) for r, s in (now.get("stocks") or {}).items()]
+    return any(_off(a.get(k), b.get(k)) for a, b in pairs for k in ("nmse", "r2"))
+
+
+def _imported(p) -> None:
+    """The fit history kept before it was in the record (``fit/history.jsonl``): each row written as the event it would
+    have been, at its time, once; the file then set aside (``.imported``)."""
+    f = p.dir / HISTORY_FILE
+    if not f.exists():
+        return
     try:
-        return [json.loads(x) for x in history_path(p).read_text().splitlines() if x.strip()]
+        rows = [json.loads(x) for x in f.read_text().splitlines() if x.strip()]
+        f.replace(f.with_name(f.name + ".imported"))
     except (OSError, ValueError):
-        return []
+        return
+    last: dict[str, dict] = {}
+    for h in rows:
+        v = h.get("version")
+        if not v or not isinstance(h.get("time"), int | float) or (v in last and not moved(last[v], h)):
+            continue
+        last[v] = h
+        p.events.add(FITTED, item=item_of(v), source="ergostat", at=h["time"],
+                     data={**{k: h.get(k) for k in ROW}, **_flat(h.get("total"), h.get("stocks") or {})})
+
+
+def history(p, since: float | None = None) -> list[dict]:
+    """The fit per model version over time, from the record (``ergostat.model.fitted``): ``{time, version, structure,
+    window, total, stocks}``, oldest first."""
+    _imported(p)
+    return [{"time": e["time"], **{k: (e.get("data") or {}).get(k) for k in ROW}}
+            for e in p.events.query(n=None, type=FITTED, since=since)]
 
 
 def record(p, fit: dict, window: float | None = None, force: bool = False, now: float | None = None) -> dict | None:
-    """Keep this version's fit in its history: at most every RECORD_EVERY seconds, unless forced (an
-    accepted proposal records the fit after it at once). Each row says the span it was fitted over."""
+    """This version's fit, recorded (``ergostat.model.fitted`` on its ``ergostat.fit/<version>`` object) when it is
+    the version's first, or moved beyond noise since its last (``moved``), or forced (an accepted proposal records the
+    fit before and after it at once); else None. Each says the span it was fitted over."""
     spec = p.model.spec
-    now = time.time() if now is None else now
     v, st = ver.version(spec), ver.structure(spec)
-    past = [h for h in history(p) if h.get("version") == v]
-    if past and not force and now - past[-1]["time"] < RECORD_EVERY:
-        return None
-    entry = {"time": now, "version": v, "structure": st, "window": fit.get("span", window), "total": _slim(fit["total"]),
+    entry = {"version": v, "structure": st, "window": fit.get("span", window), "total": _slim(fit["total"]),
              "stocks": {r: _slim(s) for r, s in fit["stocks"].items()}}
-    path = history_path(p)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as f:
-        f.write(json.dumps(entry) + "\n")
-    return entry
+    _imported(p)
+    last = p.events.query(n=1, type=FITTED, item=item_of(v))
+    if last and not force and not moved(last[-1].get("data") or {}, entry):
+        return None
+    e = p.events.add(FITTED, item=item_of(v), source="ergostat", at=now,
+                     data={**entry, **_flat(entry["total"], entry["stocks"])})
+    return {"time": e.get("time", now if now is not None else time.time()), **entry}
 
 
 def versions(p) -> list[dict]:

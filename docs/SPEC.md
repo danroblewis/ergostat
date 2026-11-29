@@ -7099,8 +7099,20 @@ flow's: the residuals). A flow measured only by its stock's `changes:` is judged
 replay, not against its own differenced readings. A series is judged only on ten points or more,
 over at least three of the slowest time constant the replay met in it; else it says "too little
 record". Each **version** of the model (a hash of its structure and the numbers written in it) has
-its fit recorded with the span it covered (`<state>/fit/history.jsonl`, at most every five minutes
-a version).
+its fit recorded with the span it covered, in the record: `ergostat.model.fitted` (item: the version's
+`ergostat.fit/<version>`, a built-in projection; data: `version`, `structure`, `window`, `total`, `stocks`, and the
+total's `nmse`, `r2`, `mape`, `rmse`, `um`, `us`, `uc` and each stock's `<stock>_nmse` and `<stock>_r2` as top-level
+numbers), written when the version is first fitted, when a stock comes to be judged or stops, or when the total's or a
+stock's NMSE or R² moves by more than 5% of itself (and 0.002), and when an accepted change records the fit before
+and after it; never at each measure. So the fit over time is on the Events page and in `item_numbers` (a dashboard's
+`items` query of projection `ergostat.fit`, field `nmse`). A `fit/history.jsonl` kept before is read into the record
+once, at its rows' times, and set aside (`.imported`).
+
+Each **estimate** that changes (by more than 2% of itself, or to or from none) is recorded too:
+`ergostat.parameter.estimated` (item: `ergostat.parameter/<calibration>/<key>`, a built-in projection; data: the
+`parameter`, `key`, `calibration`, `scope`, `structure`, `old` and new `value`, `declared`, `se`, `identifiable`, and
+the evidence: `n`, `window`, the cost `before` and `after`, `fitted_to`), so an estimate's drift has a history; the
+estimates file under the structure holds only the latest.
 
 **Estimates** (`ergostat/numbers/estimate.py`): **calibration**, by optimisation over the replay
 (Oliva 2003), in one of three ways, each the owner's choice (`ergostat proposals --calibrate`, the Model

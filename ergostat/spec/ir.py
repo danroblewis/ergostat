@@ -506,6 +506,30 @@ def steptest_kind() -> ItemKind:
                     "SPEC §12d)", finished=["dismissed", "finished", "abandoned"], lost=["dismissed", "abandoned"])
 
 
+FIT = "ergostat.fit"                 # the built-in projection: one model version's fit to the record over time (SPEC §12e)
+PARAMETER = "ergostat.parameter"     # the built-in projection: one parameter's estimate from the record over time (SPEC §12e)
+
+
+def fit_kind() -> ItemKind:
+    """One model version's fit (``numbers/fit.py``): its key the version, folded from its ``ergostat.model.fitted``
+    events, each written when the fit moved beyond noise; its numbers (``nmse``, ``r2``, ``<stock>_nmse``) top-level,
+    so ``item_numbers`` holds the fit over time."""
+    return ItemKind(FIT, f"{FIT}/*", ["fitted"], {"ergostat.model.fitted": "fitted"},
+                    ["version", "nmse", "r2", "mape", "window"], {}, None,
+                    "a model version's fit to the record: the total and each stock's, recorded when it moves beyond "
+                    "noise (built in, SPEC §12e)", sealed=True)
+
+
+def parameter_kind() -> ItemKind:
+    """One parameter's estimate (``numbers/estimate.py``): its key the estimate's (``name``, ``name@system`` for a
+    system's), folded from its ``ergostat.parameter.estimated`` events, each written when the estimate changed: old and
+    new value, its standard error and the evidence (the points, the window, the fit before and after)."""
+    return ItemKind(PARAMETER, f"{PARAMETER}/*", ["estimated"], {"ergostat.parameter.estimated": "estimated"},
+                    ["parameter", "value", "old", "se", "n", "scope"], {}, None,
+                    "a parameter's estimate from the record: each change of it, old to new, with how sure and the "
+                    "evidence (built in, SPEC §12e)", sealed=True)
+
+
 BYPASS = "ergostat.bypass"        # the built-in projection: the owner's bypass lease on a class (SPEC §12k)
 
 

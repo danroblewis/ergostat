@@ -1549,6 +1549,9 @@ class Compiler:
         spec.items[INBOX] = inbox_kind()                     # built in: each thing the inbox asked of a person (SPEC §12o)
         from .ir import STEPTEST, steptest_kind
         spec.items[STEPTEST] = steptest_kind()               # built in: each step test of a loop (SPEC §12d)
+        from .ir import FIT, PARAMETER, fit_kind, parameter_kind
+        spec.items[FIT] = fit_kind()                         # built in: each model version's fit over time (SPEC §12e)
+        spec.items[PARAMETER] = parameter_kind()             # built in: each parameter's estimate over time (SPEC §12e)
         if not any(k.matches(f"{SESSION}/x") for k in spec.items.values()):
             spec.items[SESSION] = session_kind()             # built in, unless declared: AI sessions and their transcripts (SPEC §12h)
         from .runitems import RUN, run_kind

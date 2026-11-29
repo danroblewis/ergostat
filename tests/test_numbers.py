@@ -291,7 +291,7 @@ def test_a_parameter_with_no_value_leaves_its_equation_out_and_its_part_taken_as
     assert "flow.served" not in run.how and any("k has no value" in n for n in run.notes)
 
 
-def test_the_fit_is_recorded_per_version_at_most_every_few_minutes(tmp_path):
+def test_the_fit_is_recorded_per_version_when_it_moves(tmp_path):
     p, snap = queue_project(tmp_path)
     _, _, got = ft.compute(p, snap)
     assert ft.record(p, got, 3600) and ft.record(p, got, 3600) is None
