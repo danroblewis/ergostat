@@ -1,0 +1,183 @@
+"""``ergostat.goal`` and ``ergostat.agent``, the built-in projections of the model's goals and agents (SPEC §8, *A goal
+is an object*; §9.1, *An agent is an object*): one object per goal, ``ergostat.goal/<name>``, and per agent,
+``ergostat.agent/<name>``, folded from the events the engine writes already, so nothing more is written for them:
+
+- a goal's from its crossings (``loop.off``, ``loop.holding``: their item is the goal's name) and from the model's own
+  changes (``model.changed``, its ``added`` and ``removed`` ``controller:NAME``): unmeasured when it enters the model
+  (no crossing yet), holding or off at each crossing, removed when it leaves the model;
+- an agent's from its runs' events (``agent.started``, ``agent.ran``, ``agent.failed``: their item is its name) and
+  from ``model.changed`` (``agent:NAME`` added or removed, its rung from ``rungs``): idle when it enters the model and
+  after each run, running while a run is under way, failing after a run that failed, retired when it leaves the model
+  (the work designed out, rung 6: a success, invariant 4).
+
+As ``ergostat.run`` reads its runs (runitems.py), these events are about the goal's or block's name, not about the
+object, so each is read here as the object's own (``derive``: the same event, its id, type, time and seq, about the
+object, its data the object's fields, marked ``MARK``); a reading of ``model.changed`` takes the type of what it says
+(``ergostat.goal.added``, ``.removed``, ``ergostat.agent.added``, ``.retired``), its id the change's own. The item index
+folds these readings as the events arrive (it reads them already, beside the items' own: projections.LOOSE), a
+separate reading of each event from the run's (never the same reading folded twice). What the model says of the goal
+or agent at the time of the reading (what it holds, its system, its loop's blocks; an agent's type, schedule, what it
+serves) is on each reading; how it holds now (the stuck line, open-loop, stale) is the snapshot's, shown on its page.
+
+Volume: a goal's readings are its crossings (on change only). An agent's are two per run, as its runs'; its page folds
+its newest ``RECENT`` runs' events (its fields are the last run's, never a sum over the record), its runs listed by
+``ergostat.run``."""
+
+from __future__ import annotations
+
+from . import runitems
+from .ir import ItemKind
+
+GOAL, AGENT = "ergostat.goal", "ergostat.agent"
+MARK = "~own"                       # a reading's mark: only these fold into a goal's or agent's object
+CROSSINGS = ("loop.off", "loop.holding")
+CHANGED = "model.changed"
+TYPES = (*CROSSINGS, *runitems.TYPES, CHANGED)
+GOAL_STATES = ["unmeasured", "holding", "off", "removed"]
+AGENT_STATES = ["idle", "running", "failing", "retired"]
+G_ADDED, G_REMOVED = f"{GOAL}.added", f"{GOAL}.removed"
+A_ADDED, A_RETIRED = f"{AGENT}.added", f"{AGENT}.retired"
+RECENT = 200                        # an agent's newest run events its own page folds
+
+
+def goal_kind() -> ItemKind:
+    on = {"loop.holding": "holding", "loop.off": "off", G_ADDED: "unmeasured", G_REMOVED: "removed"}
+    return ItemKind(GOAL, f"{GOAL}/*", list(GOAL_STATES), on, ["of", "value", "setpoint", "off_by", "system"], {}, None,
+                    "each goal of the model: unmeasured until its first crossing, holding or off at each crossing of "
+                    "its setpoint, removed when it leaves the model; what it holds, its value and how far off at its "
+                    "last crossing, its system and its loop's blocks (built in, SPEC §8)",
+                    finished=["removed"], moves_from={G_ADDED: ("removed",)})
+
+
+def agent_kind() -> ItemKind:
+    on = {"agent.started": "running", "agent.ran": "idle", "agent.failed": "failing", A_ADDED: "idle",
+          A_RETIRED: "retired"}
+    return ItemKind(AGENT, f"{AGENT}/*", list(AGENT_STATES), on, ["rung", "type", "schedule", "last_run", "outcome"], {},
+                    None, "each agent of the model, always with its rung: idle, running, failing after a run that "
+                    "failed, or retired, the work designed out (a success); its schedule, what it serves, its last "
+                    "run (built in, SPEC §9.1)",
+                    finished=["retired"], moves_from={A_ADDED: ("retired",)})
+
+
+def kinds(spec) -> dict:
+    """These projections of ``spec`` (when they are in its projections)."""
+    items = getattr(spec, "items", None) or {}
+    return {n: items[n] for n in (GOAL, AGENT) if n in items}
+
+
+def ours(id) -> str | None:
+    """The projection a reading's id is of (None: neither)."""
+    s = str(id or "")
+    return GOAL if s.startswith(GOAL + "/") else AGENT if s.startswith(AGENT + "/") else None
+
+
+# ---- what the model says of a goal or agent, on each reading
+
+def goal_facts(spec, name: str) -> dict:
+    g = (getattr(spec, "goals", None) or {}).get(name) if spec is not None else None
+    if g is None:
+        return {}
+    out = {"of": str(g.of), "holds": f"{g.hold.op} {g.hold.value:g}" if isinstance(g.hold.value, (int, float)) else str(g.hold.op)}
+    if g.system:
+        out["system"] = g.system
+    try:
+        lp = spec.loop(name)
+        out["controllers"] = [getattr(x, "name", x) for x in lp.controllers]
+        out["valves"] = [str(getattr(x, "name", x)) for x in lp.valves]
+    except Exception:                                   # (a goal the loop cannot be read for: its facts without it)
+        pass
+    return out
+
+
+def agent_facts(spec, name: str) -> dict:
+    b = (getattr(spec, "blocks", None) or {}).get(name) if spec is not None else None
+    if b is None:
+        return {}
+    from ..durations import human
+    when = ([f"every {human(b.every)}"] if b.every else []) + ([f"cron {b.cron}"] if b.cron else []) + \
+           ([f"on {', '.join(b.on.events)}"] if b.on else []) + ([f"takes {b.takes.kind}"] if b.takes and getattr(b.takes, "kind", None) else [])
+    serves = sorted({str(r) for rs in b.outputs.values() for r in rs})
+    reads = sorted({str(r) for r in b.inputs.values() if str(r).startswith("goal.")})
+    out = {"type": b.type, "schedule": " · ".join(when) or ("its daemon" if b.params.get("daemon") else "on demand")}
+    if serves:
+        out["serves"] = serves
+    if reads:
+        out["goals"] = [r.removeprefix("goal.") for r in reads]
+    if b.system:
+        out["system"] = b.system
+    if b.params.get("daemon"):
+        out["daemon"] = str(b.params["daemon"]) if isinstance(b.params["daemon"], str) else name
+    return out
+
+
+# ---- the readings
+
+def _reading(e: dict, item: str, data: dict, type: str | None = None) -> dict:
+    return {"id": e.get("id"), "seq": e.get("seq"), "time": e.get("time"), "type": type or e.get("type"), "item": item,
+            "source": e.get("source"), "causedby": e.get("causedby"), "data": data, MARK: True}
+
+
+def derive(e: dict, spec=None, want=(GOAL, AGENT)) -> list[dict]:
+    """The goals' and agents' own readings of one event (none for any other): ``want``, the projections asked for."""
+    t, name = e.get("type"), e.get("item")
+    d = e.get("data") if isinstance(e.get("data"), dict) else {}
+    if t == CHANGED:
+        out = []
+        for key, added in [(k, True) for k in d.get("added") or ()] + [(k, False) for k in d.get("removed") or ()]:
+            kind, _, n = str(key).partition(":")
+            if kind == "controller" and GOAL in want and n:
+                out.append(_reading(e, f"{GOAL}/{n}", {**goal_facts(spec, n), "in_model": added, "change": e.get("id")},
+                                    G_ADDED if added else G_REMOVED))
+            elif kind == "agent" and AGENT in want and n:
+                rung = (d.get("rungs") or {}).get(n)
+                out.append(_reading(e, f"{AGENT}/{n}", {**agent_facts(spec, n), **({"rung": rung} if rung else {}),
+                                                       "in_model": added, "change": e.get("id")},
+                                    A_ADDED if added else A_RETIRED))
+        return out
+    if not isinstance(name, str) or not name or "/" in name:
+        return []
+    if t in CROSSINGS and GOAL in want:
+        err = d.get("error")
+        data = {**goal_facts(spec, name), "value": d.get("value"), "setpoint": d.get("setpoint"), "error": err,
+                "off_by": abs(err) if isinstance(err, (int, float)) and t == "loop.off" else 0,
+                **({"breaking": d["breaking_n"]} if d.get("breaking_n") is not None else {}),
+                **({"still": True} if d.get("still") else {})}
+        return [_reading(e, f"{GOAL}/{name}", data)]
+    if t in runitems.TYPES and AGENT in want:
+        run = runitems.derive(e)
+        if run is None:
+            return []
+        r = run["data"]
+        data = {**agent_facts(spec, name), "last_run": run["item"], "outcome": r.get("outcome"),
+                **{k: r[k] for k in ("rung", "trigger", "seconds", "cost_usd", "error", "model", "ai_model") if r.get(k) is not None}}
+        if t == "agent.started":
+            data["started"] = e.get("time")
+        else:
+            data["ended"] = e.get("time")
+            data.setdefault("error", None)
+        return [_reading(e, f"{AGENT}/{name}", data)]
+    return []
+
+
+def derived(spec, evs, want=(GOAL, AGENT)) -> list[dict]:
+    return [x for e in evs for x in derive(e, spec, want)]
+
+
+def events_of(events, spec, id: str, until: float | None = None) -> list[dict]:
+    """One goal's or agent's own readings, oldest first: its events by its name (an agent's newest ``RECENT``) and the
+    model's changes that name it."""
+    k = ours(id)
+    if k is None:
+        return []
+    name = id[len(k) + 1:]
+    types = ",".join(CROSSINGS) if k == GOAL else ",".join(runitems.TYPES)
+    evs = events.query(n=None if k == GOAL else RECENT, item=name, type=types, until=until)
+    evs += events.query(n=None, type=CHANGED, until=until)
+    out = [x for x in derived(spec, evs, (k,)) if x["item"] == id]
+    return sorted(out, key=lambda e: (e.get("seq") or 0))
+
+
+def all_of(events, spec, until: float | None = None, want=(GOAL, AGENT)) -> list[dict]:
+    """Every goal's and agent's readings (a record kept nowhere on disk: no index to follow them)."""
+    types = (*(CROSSINGS if GOAL in want else ()), *(runitems.TYPES if AGENT in want else ()), CHANGED)
+    return derived(spec, events.query(n=None, type=",".join(types), until=until), want)

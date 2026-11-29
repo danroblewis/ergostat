@@ -1556,6 +1556,13 @@ class Compiler:
             spec.items[SESSION] = session_kind()             # built in, unless declared: AI sessions and their transcripts (SPEC §12h)
         from .runitems import RUN, run_kind
         spec.items[RUN] = run_kind([k.name for k in spec.items.values() if k.matches(f"{SESSION}/x")][:1])   # every run (§9.1)
+        from .modelitems import AGENT, GOAL, agent_kind, goal_kind
+        spec.items[GOAL] = goal_kind()                       # built in: each goal, from its crossings (SPEC §8)
+        spec.items[AGENT] = agent_kind()                     # built in: each agent, from its runs (SPEC §9.1)
+        from ..faults import FAULT, kind as fault_kind
+        spec.items[FAULT] = fault_kind()                     # built in: each part of the engine's loop that faulted (§9.1)
+        from ..reload import RELOAD, kind as reload_kind
+        spec.items[RELOAD] = reload_kind()                   # built in: each time the model's files were refused (§9.1)
         from ..repair import BLOCKS, FAILURE, VERIFY_MAX, VERIFY_MIN, failure_kind
         if BLOCKS[0] in self.doc.sections.get("blocks", {}):
             spec.items[FAILURE] = failure_kind()             # built in, under use: repair: failing runs (SPEC §12r)

@@ -100,7 +100,7 @@ def item_events(events, spec, id: str, kind: str | None = None, until: float | N
     k = its.projection(spec, id, kind)
     if kind is not None and k is None:
         return None
-    evs = [e for e in its.events_for(events, k, id, until) if not e["type"].startswith("claude.") and e["type"] != its.SNAPSHOT]
+    evs = [e for e in its.events_for(events, k, id, until, spec=spec) if not e["type"].startswith("claude.") and e["type"] != its.SNAPSHOT]
     if not evs:
         return None
     lo, hi = min(e["time"] for e in evs), max(e["time"] for e in evs)

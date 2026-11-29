@@ -6,10 +6,13 @@ evaluation) or a step after a block's run (its costs, its claims, its workspace'
 - ``ergostat.fault.changed`` when its why changes while it lasts;
 - ``ergostat.fault.cleared`` when the part next succeeds, with how long it lasted.
 
-Each about its item, ``ergostat.fault/<part>``: its history on the Events page. A pass that fails the same way again
-records nothing. What is open now is kept in ``<state>/faults.json`` (written on change, read by the snapshot), where the
-page's faults show it beside the failing sensors; the engine reads it back when it starts, so a fault open when it
-stopped is cleared on its first good pass."""
+Each about its item, ``ergostat.fault/<part>``: one object per part of the loop, of the built-in projection
+``ergostat.fault`` (``kind``): open while it fails, cleared when it next succeeds, each time it failed in its history
+(started, changed, cleared, with how long it lasted). A pass that fails the same way again records nothing. What is
+open now is also kept in ``<state>/faults.json``, a cache written beside each of those events (never anything the
+events do not say), read by the snapshot, where the page's faults show it beside the failing sensors, so the status
+reads no index for it; the engine reads it back when it starts, so a fault open when it stopped is cleared on its
+first good pass."""
 
 from __future__ import annotations
 
@@ -22,6 +25,19 @@ from pathlib import Path
 FAULT = "ergostat.fault"
 STATE = "faults.json"
 SOURCE = "ergostat"
+
+
+STATES = ["open", "cleared"]
+
+
+def kind():
+    """``ergostat.fault``: one object per part of the engine's loop that faulted, open or cleared (SPEC §9.1)."""
+    from .spec.ir import ItemKind
+    on = {f"{FAULT}.started": "open", f"{FAULT}.changed": "open", f"{FAULT}.cleared": "cleared"}
+    return ItemKind(FAULT, f"{FAULT}/*", list(STATES), on, ["what", "why", "since", "lasted"], {}, None,
+                    "each part of the engine's own loop that failed: open while it fails, cleared when it next "
+                    "succeeds, with why, since when and how long it lasted; its history each time it failed (built in, "
+                    "SPEC §9.1)", sealed=True, finished=["cleared"])
 
 
 def item_of(part: str) -> str:
@@ -108,6 +124,6 @@ def rows(open_: dict[str, dict]) -> list[dict]:
     for part, x in sorted(open_.items()):
         since = time.strftime("%H:%M", time.localtime(float(x.get("since") or time.time())))
         out.append({"level": "bad", "what": f"engine {x.get('what') or part}", "fault": part,
-                    "link": f"/events?item={quote(item_of(part), safe='')}",
+                    "link": f"/item/{quote(item_of(part), safe='/')}",
                     "says": f"{x.get('what') or part} failing since {since}: {x.get('why')}"})
     return out

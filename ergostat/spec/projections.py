@@ -72,7 +72,8 @@ CHAINS = {"person.asked": (0, True), "agent.ran": (0, False),            # type:
 LATEST = ("agent.ran", "agent.failed", "agent.started", "controller.decided", "valve.opened", "auxiliary.set",
           "variable.set", "sensor.failed", "sensor.unmeasurable")    # each item's newest of these types is kept (``latest``)
 TICKS = {w: (_types_matcher(TALLIES[w][0], ()), TALLIES[w][1]) for w in ("opened", "runs", "full")}   # ``ticks``
-LOOSE = ",".join((*MARKS, *CHAINS, *LATEST))  # the types read beside the items' events (theirs without a ``/``)
+LOOSE = ",".join((*MARKS, *CHAINS, *LATEST, "model.changed"))  # the types read beside the items' events (theirs
+#                                                        without a ``/``; model.changed: the goals' and agents', modelitems.py)
 
 SCHEMA = """
 create table if not exists records (fam text, id text, state text, cls text, first real, last real, seq0 integer,

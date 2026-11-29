@@ -50,7 +50,7 @@ def test_an_open_fault_shows_among_the_pages_faults_with_a_link_to_its_history(t
     fl.Faults(p).failed("emit", RuntimeError("no room"), "emit for projection deploy")
     snap = {"faults": fl.read_state(tmp_path), "loops": {}, "agents": {}, "residuals": {}}
     (row,) = [a for a in attention(snap) if a.get("fault")]
-    assert row["level"] == "bad" and row["link"] == "/events?item=ergostat.fault%2Femit"
+    assert row["level"] == "bad" and row["link"] == "/item/ergostat.fault/emit"
     assert row["says"].startswith("emit for projection deploy failing since ") and row["says"].endswith("RuntimeError: no room")
 
 

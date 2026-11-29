@@ -24,7 +24,9 @@ TITLES = {f"ergostat.{k}": v for k, v in {
     "claim": "Claims", "decision": "Decisions",
     "correction": "Corrections", "message": "Messages", "verdict": "Verdicts", "context": "Context uses",
     "report": "Reports", "action": "Actions", "workspace": "Workspaces", "failure": "Failures", "inbox": "Inbox",
-    "finding": "Findings"}.items()}
+    "goal": "Goals", "agent": "Agents", "run": "Runs", "fault": "Engine faults", "reload": "Model reloads",
+    "alarm": "Alarms", "daemon": "Daemons", "unexplained": "Unexplained events", "bypass": "Bypasses",
+    "finding": "Findings", "steptest": "Step tests", "operating": "Operating states"}.items()}
 
 
 def kind_systems(spec) -> dict[str, dict]:

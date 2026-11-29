@@ -78,16 +78,19 @@ from .items import SNAPSHOT, TRANSCRIPT_TYPES, Item, fold, projections_of, reads
 from . import runitems
 from .relations import links_of
 from .runitems import MARK as RUN_MARK
+from . import modelitems
+from .modelitems import MARK as OWN_MARK
 from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 12                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 13                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
 #                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
-#                             an id folded by every projection that matches it; 12: kind_events)
+#                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
+#                             agents' objects, modelitems.py)
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
 CHUNK = 50_000              # events folded per transaction: other processes read and write between them
 CACHED = 4096               # open items kept folded in memory, the latest touched
@@ -453,6 +456,9 @@ class Index:
         if str(e.get("item") or "").startswith(RUN + "/"):          # a run's: only what is derived (runitems.py)
             k = self.kinds.get(RUN) if self.kinds else None
             return [(k, e["item"])] if k is not None and e.get(RUN_MARK) else []
+        if (own := modelitems.ours(e.get("item"))) is not None:      # a goal's or agent's: only its readings
+            k = self.kinds.get(own) if self.kinds else None
+            return [(k, e["item"])] if k is not None and e.get(OWN_MARK) else []
         if self.kinds and all(k.query is None and k.by_item for k in self.kinds.values()):
             item = e.get("item")
             return [(k, item) for k in self.kinds_of(item) if k is None or k.handlers is None or k.keys_of(e)] \
@@ -599,7 +605,9 @@ class Index:
             runs = [e for e in runs if e["time"] - float((e.get("data") or {}).get("seconds") or 0)
                     >= floor.get(e.get("item"), -math.inf) - 1]
         runs = runitems.derived(runs)                       # (each run: its events, read as its own)
-        self._fold(new + runs)
+        want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
+        own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
+        self._fold(new + runs + own)                        # (and each goal's and agent's: modelitems.py)
         if runs:
             self._cap_runs({e["data"]["block"] for e in runs})
         status = {e["seq"]: e for e in [e for e in new if not every or "/" in str(e.get("item") or "")] + other}
@@ -620,7 +628,8 @@ class Index:
     def _reconcile(self, events) -> None:
         """After events were taken out: an item none of whose events is left is forgotten."""
         live = events.item_ids()
-        keyed = [table_of(k) for k, x in self.kinds.items() if not x.by_item or k == RUN]   # (not the record's ids)
+        keyed = [table_of(k) for k, x in self.kinds.items()
+                 if not x.by_item or k == RUN or k in (modelitems.GOAL, modelitems.AGENT)]   # (not the record's ids)
         gone = [(rid,) for t in self.tables() if t not in keyed
                 for rid, id in self.db.execute(f"select rid, id from {t}") if id not in live]   # (every row of it)
         if RUN in self.kinds:                               # a run whose start is gone (pruned, loose): forgotten
@@ -678,7 +687,7 @@ class Index:
             return
         per: dict[tuple, int] = {}                           # (type, source, minute): events counted (itemmetrics.py)
         for e in new:
-            if e["type"] != SNAPSHOT and not e.get(RUN_MARK):       # (a run's derived events: counted as their own)
+            if e["type"] != SNAPSHOT and not e.get(RUN_MARK) and not e.get(OWN_MARK):   # (a reading: counted as its event)
                 k = (e["type"], e.get("source") or "", math.ceil(e["time"] / 60) * 60.0)
                 per[k] = per.get(k, 0) + 1
         self.db.executemany("insert into event_counts(type, source, at, n) values (?,?,?,?) "

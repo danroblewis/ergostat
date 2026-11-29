@@ -105,6 +105,10 @@ def routes(spec: Spec, e: dict) -> list[tuple]:
     if str(e.get("item") or "").startswith(RUN + "/"):     # a run's: only what is derived from its block's events
         k = (getattr(spec, "items", None) or {}).get(RUN)
         return [(k, e["item"])] if k is not None and e.get(MARK) else []
+    from . import modelitems
+    if (own := modelitems.ours(e.get("item"))) is not None:  # a goal's or agent's: only its readings (modelitems.py)
+        k = (getattr(spec, "items", None) or {}).get(own)
+        return [(k, e["item"])] if k is not None and e.get(modelitems.MARK) else []
     for k in (getattr(spec, "items", None) or {}).values():
         if k.reads(e):
             read = True
@@ -121,11 +125,15 @@ def reads_all(spec: Spec) -> bool:
     return any(not k.by_item for k in (getattr(spec, "items", None) or {}).values())
 
 
-def events_for(events, k: ItemKind | None, id: str, until: float | None = None, skip=()) -> list[dict]:
-    """The events projection ``k`` folds into its item ``id`` (``None``: every event about the id), oldest first."""
+def events_for(events, k: ItemKind | None, id: str, until: float | None = None, skip=(), spec=None) -> list[dict]:
+    """The events projection ``k`` folds into its item ``id`` (``None``: every event about the id), oldest first.
+    ``spec``: the model, for a goal's or agent's readings (what it says of them)."""
     from .runitems import RUN, events_of
     if k is not None and k.name == RUN:                      # a run's: derived from its block's events (runitems.py)
         return events_of(events, id, until)
+    from . import modelitems
+    if k is not None and k.name in (modelitems.GOAL, modelitems.AGENT):   # a goal's or agent's (modelitems.py)
+        return modelitems.events_of(events, spec, id, until)
     if k is None or k.by_item:
         evs = events.query(n=None, item=id, until=until, skip=skip)
         return evs if k is None or (k.query is None and k.handlers is None) else \
@@ -338,7 +346,7 @@ def _late(ix, events, spec, kind: str | None, until: float | None, transcript: b
     out = {}
     for i in ids:
         for k in ([spec.items[kind]] if kind else projections_of(spec, i, open=True) or [None]):
-            evs = events_for(events, k, i, until, skip)
+            evs = events_for(events, k, i, until, skip, spec=spec)
             if evs:
                 out[(k.name if k else None, i)] = fold(i, evs, k, transcript=transcript)
     return out
@@ -381,6 +389,11 @@ def fold_all(events, spec: Spec, kind: str | None, until: float | None, transcri
     from .runitems import RUN, all_of
     if RUN in (getattr(spec, "items", None) or {}) and (one_k is None or one_k.name == RUN):
         evs = sorted([e for e in evs if not str(e.get("item") or "").startswith(RUN + "/")] + all_of(events, until),
+                     key=lambda e: e.get("seq") or 0)
+    from . import modelitems
+    want = tuple(n for n in modelitems.kinds(spec) if one_k is None or one_k.name == n)
+    if want:                                                 # the goals' and agents' readings (modelitems.py)
+        evs = sorted([e for e in evs if modelitems.ours(e.get("item")) is None] + modelitems.all_of(events, spec, until, want),
                      key=lambda e: e.get("seq") or 0)
     for e in evs:
         for k, key in routes(spec, e):
@@ -562,7 +575,7 @@ def one(events, spec: Spec, id: str, kind: str | None = None) -> Item | None:
     k = projection(spec, id, kind)
     if kind is not None and k is None:
         return None
-    evs = events_for(events, k, id)
+    evs = events_for(events, k, id, spec=spec)
     return fold(id, evs, k) if evs else None
 
 
@@ -595,7 +608,7 @@ def refused_by(events, spec: Spec, e: dict, every: bool = False) -> str | None:
     if not every and e.get("patch") is None and e.get("set") is None and not any(k.fold or k.handlers for k in ks):
         return None
     for k in ks or [None]:
-        evs = events_for(events, k, item)
+        evs = events_for(events, k, item, spec=spec)
         why = next((r["why"] for r in fold(item, evs, k).refused if r["event"] == e["id"]), None) if evs else None
         if why:
             return f"{k.name}: {why}" if len(ks) > 1 else why
@@ -962,10 +975,10 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
     if kind is not None and k is None:
         return None
     n, offset = max(1, min(int(n), LOG_MOST)), max(0, int(offset))
-    if after is not None and (k is None or (k.by_item and k.name != RUN)) \
+    if after is not None and (k is None or (k.by_item and k.name not in (RUN, "ergostat.goal", "ergostat.agent"))) \
             and not events.query(n=1, item=id, after_seq=after, until=until):
         return {"id": id, "projection": k.name if k else None, "log": [], "total": 0, "offset": 0, "newest": after}
-    evs = events_for(events, k, id, until)
+    evs = events_for(events, k, id, until, spec=spec)
     if not evs:
         return None
     it = fold(id, evs, k, history=True)
@@ -1000,7 +1013,7 @@ def detail(events, spec, id: str, until: float | None = None, history: int | Non
     k = projection(spec, id, kind)
     if kind is not None and k is None:
         return None
-    evs = events_for(events, k, id, until)
+    evs = events_for(events, k, id, until, spec=spec)
     if not evs:
         return None
     it = fold(id, evs, k, history=True)

@@ -87,13 +87,14 @@ def test_an_item_is_its_events_folded(tmp_path):
     p.events.add("pr.opened", item="github/pull_request/1", data={"title": "fix the thing", "label": "bug"}, at=t)
     p.events.add("pr.review-asked", item="github/pull_request/1", data={"reviewer": "a"}, at=t + 60)
     p.events.add("pr.merged", item="github/pull_request/1", data={"title": "fix the thing, really"}, at=t + 120)
-    p.events.add("loop.off", item="inbox-short", data={"value": 3})          # a part, never an item
+    p.events.add("loop.off", item="inbox-short", data={"value": 3})          # a part: only the goal's object
     it = its.one(p.events, p.model.spec, "github/pull_request/1")
     assert it.kind == "pr" and it.state == "merged" and it.entered == t + 120
     assert it.fields == {"title": "fix the thing, really", "label": "bug", "reviewer": "a"}
     assert [(m["from"], m["to"]) for m in it.moves] == [(None, "open"), ("open", "review"), ("review", "merged")]
     got = its.listing(p.events, p.model.spec)
-    assert [i["id"] for i in got["items"]] == ["github/pull_request/1"]
+    assert [i["id"] for i in got["items"] if not i["id"].startswith("ergostat.")] == ["github/pull_request/1"]
+    assert "ergostat.goal/inbox-short" in [i["id"] for i in got["items"]]   # the goal's object (modelitems.py)
     assert got["projections"][0]["counts"] == {"merged": 1}
     assert [i["item"] for i in p.events.items()] == ["github/pull_request/1"]
 

@@ -102,7 +102,7 @@ def banner(errors: list[str]) -> str:
     return f"the edited model has errors ({where(errors)}{more}); still running the last good version"
 
 
-def write_state(state_dir: Path, errors: list[str] | None, version: str | None = None) -> None:
+def write_state(state_dir: Path, errors: list[str] | None, version: str | None = None, since: float | None = None) -> None:
     """What the last change to the files came to: its errors (the last good version still running), or none."""
     path = Path(state_dir) / STATE
     try:
@@ -110,7 +110,7 @@ def write_state(state_dir: Path, errors: list[str] | None, version: str | None =
             path.unlink(missing_ok=True)
             return
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"errors": errors, "since": time.time(), "running": version,
+        tmp.write_text(json.dumps({"errors": errors, "since": since or time.time(), "running": version,
                                    "banner": banner(errors)}))
         os.replace(tmp, path)
     except OSError:
@@ -118,6 +118,24 @@ def write_state(state_dir: Path, errors: list[str] | None, version: str | None =
 
 
 REFUSED, MODEL_TAKEN = "model.refused", "model.taken"    # (not the lease's TAKEN)
+RELOAD = "ergostat.reload"      # the built-in projection: each time the files were refused, open until taken (SPEC §9.1)
+
+
+def kind():
+    """``ergostat.reload``: one object per refusal, from the first ``model.refused`` (its id the time it began) to
+    the ``model.taken`` that ended it: refused (its errors as they last were) until taken (how long it lasted)."""
+    from .spec.ir import ItemKind
+    return ItemKind(RELOAD, f"{RELOAD}/*", ["refused", "taken"], {REFUSED: "refused", MODEL_TAKEN: "taken"},
+                    ["where", "banner", "running", "refused_for"], {}, None,
+                    "each time the model's files were refused: their errors, where, the version still running, until "
+                    "the files loaded again and how long that took (built in, SPEC §9.1)",
+                    sealed=(REFUSED, MODEL_TAKEN), finished=["taken"])
+
+
+def item_of(since: float) -> str:
+    """A refusal's object, by when it began (UTC, to the millisecond)."""
+    t = float(since)
+    return f"{RELOAD}/{time.strftime('%Y%m%dT%H%M%S', time.gmtime(t))}.{int(round(t * 1000)) % 1000:03d}Z"
 
 
 def noted(p, errors: list[str] | None, version: str | None = None) -> dict | None:
@@ -126,18 +144,18 @@ def noted(p, errors: list[str] | None, version: str | None = None) -> dict | Non
     since when it was refused, the errors it had) when files refused before load again. Nothing when nothing moved: a
     model that keeps loading, or the same errors again. The event recorded, if any."""
     was = read_state(p.dir)
-    write_state(p.dir, errors, version)
-    name = getattr(p.model, "name", None)
+    since = float(was["since"]) if was and was.get("since") else time.time()
+    write_state(p.dir, errors, version, since)
     try:
         if errors and (was is None or was.get("errors") != list(errors)):
-            return p.events.add(REFUSED, item=name, source="ergostat",
+            return p.events.add(REFUSED, item=item_of(since), source="ergostat",
                                 data={"errors": list(errors), "where": where(errors), "running": version,
-                                      "banner": banner(errors), **({"since": was["since"]} if was else {})})
+                                      "banner": banner(errors), "since": since})
         if not errors and was is not None:
             from .numbers import version as ver
             spec = getattr(p.model, "spec", None)
             now = ver.version(spec) if spec is not None else None
-            return p.events.add(MODEL_TAKEN, item=name, source="ergostat",
+            return p.events.add(MODEL_TAKEN, item=item_of(float(was.get("since") or time.time())), source="ergostat",
                                 data={"version": now, "refused_since": was.get("since"), "errors": was.get("errors"),
                                       "was_running": was.get("running"),
                                       "refused_for": round(time.time() - float(was.get("since") or time.time()), 3)})
