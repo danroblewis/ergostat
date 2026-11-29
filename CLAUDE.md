@@ -60,6 +60,11 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
 
 ## The page
 
+- **It looks like a textbook figure.** `docs/DESIGN.md` §8.1 governs every pixel: flat and greyscale, Sterman and
+  Vensim for stocks and flows, Åström and Murray for monochrome block diagrams, Tufte's data-ink. Hue is reserved:
+  red with the word for off, amber for a warning, nothing for fine, the blue accent for interaction only, never data.
+  Chart lines are ink. No chips, pills, badges, status dots, cards, shadows or coloured stripes. Read §8.1 before any
+  UI or mockup work, not just the colour tokens (owner, 2026-11-29: the rule was missed and colour crept back).
 - **Every page is a dashboard of panel kinds.** Anything shown on a page is a panel kind, usable on any dashboard,
   placed on a default dashboard, editable in place. A new page is new panel kinds plus a default dashboard of them.
   Never hand-build a page, a header or a page section outside the panel system (owner, 2026-11-28: said twice).

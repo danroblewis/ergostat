@@ -341,7 +341,7 @@ The workhorse: most kinds become a table.
   `segments` (a stacked bar of a distribution cell: items by state), `sparkline` (a series cell, or a second query's
   series matched to the row by `join`), `histogram` (a distribution cell: categorical when few values, buckets when
   numeric), `link` (to an item, projection, agent, goal or dashboard: built by lib/hrefs.ts, never written by hand),
-  `chip` (a state, with its finished/open colour), `rung` (an agent's rung: invariant 4), `json`, `actions` (the
+  `chip`: **not allowed** (DESIGN.md §8.1: no chips, a state is a word in a column; to be removed) (a state, with its finished/open colour), `rung` (an agent's rung: invariant 4), `json`, `actions` (the
   row's verbs as buttons: see *Actions are not queries* below).
 - `group`: the pivot's hierarchy (S3), with `totals`; each group headed, collapsible.
 - `sort` (a column, `-col` descending; `sortable: true` lets the viewer sort, asked again of the server when paged),
