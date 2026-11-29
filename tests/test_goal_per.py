@@ -214,3 +214,15 @@ def test_the_snapshot_holds_it_to_the_cascades_setpoint_and_says_when_none_is_pa
     snap["loops"]["epics-small"] = {**lp, "status": "off", "value": 3.0, "breaking": [], "error": 0.0}
     said = {a["what"]: a["says"] for a in st.attention(snap)}["goal epics-small"]
     assert said.startswith("the worst parent's open-tickets is 3") and "none is past its tolerance" in said, said
+
+
+def test_a_closed_loop_what_if_steps_a_model_with_a_per_goal(tmp_path):
+    """factory-lessons.md §3.19: closedloop.Shadow borrows Engine.goals, which reads ``per``; a Shadow never set it, so
+    every closed-loop what-if on a model with a ``per:`` goal raised AttributeError. It holds none per item (a
+    simulated reading is one number), so the goal is judged on that number, as the engine's is before its first pass."""
+    from ergostat.numbers import closedloop as cl
+    spec = project(tmp_path).model.spec
+    signals = {"stock.review-age": 60.0, "stock.open-tickets": 1.0}
+    sh = cl.Shadow(spec, signals)
+    sh.step(time.time())
+    assert signals["goal.review-fresh.off"] == 1.0 and signals["goal.epics-small.off"] == 0.0

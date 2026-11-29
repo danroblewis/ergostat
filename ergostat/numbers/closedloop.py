@@ -161,6 +161,8 @@ class Shadow:
         from collections import deque
         self.spec, self.signals = spec, signals
         self.stale, self.stale_parts = {}, {}               # a simulated reading is never stale (SPEC §9.6)
+        self.per: dict = {}                                 # none held per item: a simulated reading is one number
+        #                                                     (SPEC §8, per:), judged as the engine's before its first pass
         self.builtins = {n: make_builtin(spec.blocks[n], spec) for n in builtin_order(spec)}
         start = start or Start()
         self.status, self.setpoint = dict(start.status), dict(start.setpoint)
