@@ -40,22 +40,23 @@ python3 ebs_stream.py live --every 10 --ec2 .ec2-sim.json
 python3 ec2_stream.py serve --state .ec2-sim.json
 ```
 
-In ergostat, each is a program block whose daemon runs `serve`, its runs every 10 s (`ergostat.example.yaml`):
+In ergostat, each is a **collector**: a daemon running `live`, and a program block that names it with no schedule
+(`ergostat.example.yaml`). ergostat starts the daemon once and records every `{"event": ...}` line it prints, as it
+prints it (docs/SPEC.md section 9.7: an event line tagged with no run is the collector's own).
 
 ```yaml
 daemons:
-  ec2-sim:
-    run: python3 ec2_stream.py serve --seed 1 --state .ec2-sim.json --expected expected-ec2.json
-  ebs-sim:
-    run: python3 ebs_stream.py serve --seed 2 --state .ebs-sim.json --expected expected-ebs.json --ec2 .ec2-sim.json
+  ec2-feed:
+    run: python3 ec2_stream.py live --state .ec2-sim.json --speed 60 --every 10 --backfill 6h --seed 1
+  ebs-feed:
+    run: python3 ebs_stream.py live --state .ebs-sim.json --speed 60 --every 10 --backfill 6h --seed 2 --ec2 .ec2-sim.json
 blocks:
-  ec2-feed: {type: program, daemon: ec2-sim, every: 10s, description: EC2 instance events (simulated)}
-  ebs-feed: {type: program, daemon: ebs-sim, every: 10s, description: EBS volume events (simulated)}
+  ec2-feed: {type: program, daemon: ec2-feed, description: EC2 instance events (simulated)}
+  ebs-feed: {type: program, daemon: ebs-feed, description: EBS volume events (simulated)}
 ```
 
-A daemon's lines must name the run they belong to: ergostat drops untagged lines, so `live` cannot be a daemon.
-`serve` tags its lines with the run. A `tick` run (`run: python3 ec2_stream.py tick ...`, `every: 10s`) works too,
-but starts a process for every tick.
+`serve` answers runs it is handed instead (a block with `every:`), and `tick` starts a process for each tick: both
+work, but a collector is the simpler shape for a stream.
 
 Options: `--seed` (the same seed gives the same fleet), `--size` (the live count it keeps near; `--instances` is the
 same), `--expected FILE` (each resource's true state, rewritten every tick; batch writes `expected.json`), and:
