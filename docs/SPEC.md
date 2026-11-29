@@ -3504,7 +3504,9 @@ projections may not take ids starting `ergostat.`): `ergostat.model-change`, eve
 `ergostat.claim`, what a block said it did, checked (section 12g), the owner's intent, `ergostat.decision` and
 `ergostat.correction` (below), and `ergostat.message`, the owner's messages, routed to the work they concern
 (section 12h), and `ergostat.verdict`, the intent judge's verdict on finished work (section 12i), and `ergostat.report`, a report
-about ergostat itself, drafted and scrubbed for the owner to submit by hand (section 12m). ergostat may also
+about ergostat itself, drafted and scrubbed for the owner to submit by hand (section 12m). Others are described where
+their work is, among them `ergostat.steptest`, each step test of a loop (section 12d), `ergostat.fit`, each model
+version's fit over time, and `ergostat.parameter`, each parameter's estimate over time (section 12e). ergostat may also
 move any item: `ergostat.item.reopened` moves it to the state its data names (`reopened.to`, else its projection's first),
 `ergostat.item.joined` to the state its join names (`joined.to`, *Join*),
 `ergostat.item.follow-up` starts one (section 12h), and `ergostat.item.judged` sets its field `intent` (section 12i).
@@ -6396,7 +6398,7 @@ spends more than its reserve is charged what it spent.
   message classifier, step tests, library trials). Each carries `reserve` and `pid`. The `agent.started` of a leased
   run has the lease's run id and carries no `reserve`: it is not counted again.
 - **A refusal** writes no `ergostat.lease.taken` or `agent.started`; no lease is held and the block is not left
-  running. It records `budget.refused` (item: the block; data: `reserve`, `spent`, `reserved`, `daily`, `why`) at
+  running. It records `budget.refused` (item: the block; data: `scope` `day`, `reserve`, `spent`, `reserved`, `daily`, `why`) at
   most once a minute per block per process. `ergostat block NAME --now` prints `refused: budget: …` and exits 1.
 - **What is spent and reserved** is a fold by run id (`data.run` of a lease's take, the id of an `agent.started`),
   never by lease state. It reads reserving events and ends (`agent.ran`, `agent.failed`, and `budget.closed`, data
@@ -6485,6 +6487,22 @@ spends more than its reserve is charged what it spent.
   That list is the limit of the claim. A command name built at run time out of pieces is not seen. A pid
   reused by another process keeps a reserve held until that process exits. A run in flight for more than 7 days
   drops out of reserved. Each permit reads 7 days of starts and ends.
+
+**The other caps** (`ergostat/costs/caps.py`). Beside the day's budget, ergostat's own AI spending has caps of its
+own, each a **scope**: `modelling` (the modelling template's `ai-daily`, which the modeller and the drafter spend
+against, section 12e), `repair` (the repair loop's `daily`, section 12r) and `redesign` (the redesigner's and the
+reviewer's share of the redesign template's day). Each is in the record, as the day's budget is, never a ledger of its
+own: before a call, `budget.reserved` (item: the block spending, `by`; data: `scope`, `id`, `reserve`, `daily`, `by`);
+after it, `budget.spent` (`scope`, `id`, `usd`, `estimated` when the call said no cost: charged its reserve); and a call
+the cap stops, `budget.refused` (`scope`, `by`, `reserve`, `spent`, `daily`, `why`; the redesign scope's: `reserve`,
+`left`, `why`). The day budget's own refusals carry `scope: day`. So "the drafter hit its cap at 14:02" is an event on
+the Events page (`budget.refused` where `scope` is `modelling`), and the stuck line reads it: a modelling block that is
+capped says its day's spend and when the cap last refused it. A scope's day of spending is the fold of its events of
+the last day: each id reserved within the day (or dated after now), at its settled `usd`, or its whole `reserve` until
+settled, dated by its reservation; read, decided and reserved under one `fcntl` lock per scope
+(`modelling/ai-spend.lock`, `repair/spend.lock`); a record that cannot be read means no call. A ledger kept before
+(`modelling/ai-spend.jsonl`, `repair/spend.jsonl`) is read into the record once, its last day's rows as the events they
+would have been, and set aside (`.imported`); one that cannot be read means no call until it is removed.
 
 **T1: a run stopped at its spend cap.** With `budget:` declared:
 
@@ -8164,13 +8182,14 @@ block of the template, answer them, the cheapest first:
   (haiku), `ai-every` (10m), `ai-most` (requests in one call, 8, from 1 to 16) and `ai-daily` (dollars a day, 1, from
   0 to 20), passed as `modelling ai --most` (1 to 16), `--tries` (1 to 3) and `--daily` (0 to 20, required), each
   refused outside its bounds at expansion and again by the run. **Its daily cap** (`ergostat/numbers/modeller_spend.py`,
-  `<p.dir>/modelling/ai-spend.jsonl` under an `fcntl` lock): each call, the go-back too, reserves the most its prompt
+  in the record as the day budget is, scope `modelling`, section 9.9, *The other caps*, under an `fcntl` lock on
+  `<p.dir>/modelling/ai-spend.lock`): each call, the go-back too, reserves the most its prompt
   and longest answer could cost (`unsaid`), which also goes to claude as `--max-budget-usd`. A call starts only when the
   day's spend plus its reservation stays within `ai-daily`; one call at a time (the lock is held from the check through
   the call to its charge); a call that reports more than its reservation is charged what it reported, so the day can end
   above `ai-daily` by that one call's overrun, and none starts after it until the day's spend is back under. A charge
   is its settled cost, or its whole reservation until settled (a run killed mid-call), dated by its reservation; a
-  ledger that cannot be read means no call. A run the cap stops leaves its requests as they were (no try counted), and
+  record that cannot be read means no call. A run the cap stops leaves its requests as they were (no try counted), and
   the status line says `the AI tier has spent $X of its $Y today` once a call was refused for the cap that day or the
   spend is within the latest reservation of it. **A failed call** (`modeller.call`: it timed out, exited non-zero,
   said `is_error`, or said no cost that is a finite number of dollars, 0 or more) is an `error` with what it said
@@ -10627,10 +10646,12 @@ where it was and a clean tree; otherwise the owner is told the repository is lef
 | `reverted` | the revert commit | nothing: a person looks |
 
 **Costs and the cap.** Each AI call's Claude Code result message is passed on without its text (so its cost is the
-run's, section 9.1, and nothing the AI wrote is read as one of the run's lines). Before every call the loop's ledger
-(`repair/spend.jsonl`, under a lock) is read: the day's spend plus the call's `budget` must not pass `daily`; a ledger
-that cannot be read means no call (it fails closed). The whole budget is written before the call and corrected after
-it by the difference to what it said it cost (either way), so a run killed mid-call still counts it, and a call whose cost is not said counts whole.
+run's, section 9.1, and nothing the AI wrote is read as one of the run's lines). Before every call the loop's day of
+spending is read from the record (scope `repair`, section 9.9, *The other caps*, under a lock on `repair/spend.lock`):
+the day's spend plus the call's `budget` must not pass `daily` (else `budget.refused`); a record that cannot be read
+means no call (it fails closed). The whole budget is reserved before the call (`budget.reserved`) and settled after it
+at what it said it cost (`budget.spent`, either way), so a run killed mid-call still counts it, and a call whose cost
+is not said counts whole.
 Each AI call and the test get a quarter of the block's `timeout`, so the three end before the run is killed. A
 capped failure is given back for an hour, not counted as an attempt. `repair-spend` charts the fixer's cost.
 

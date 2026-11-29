@@ -106,7 +106,8 @@ def said_by(p, run: dict | None) -> str:
 
 def capped(p, spec, name: str, now: float) -> str | None:
     """The block is capped by its day's spend: a modelling AI block's ``--daily`` (and its ``--budget``, the most one
-    session reserves) against the spend ledger's day."""
+    session reserves) against the day's spend in the record (``budget.reserved``/``.spent``/``.refused`` of scope
+    ``modelling``), and when the cap last refused it."""
     b = spec.blocks.get(name) if spec is not None else None
     run = str((b.params.get("run") if b is not None else "") or "")
     m = re.search(r"--daily\s+([0-9.]+)", run)
@@ -120,8 +121,11 @@ def capped(p, spec, name: str, now: float) -> str | None:
     budget = re.search(r"--budget\s+([0-9.]+)", run)
     reserve = float(budget.group(1)) if budget else float(got.get("last") or 0)
     if got["spent"] + reserve > daily or (daily <= 0):
+        at = got.get("refused_at")
         return (f"the {name} is capped: ${got['spent']:.2f} of ai-daily's ${daily:.2f} spent today"
-                + (f" (a session reserves ${reserve:.2f})" if reserve else ""))
+                + (f" (a session reserves ${reserve:.2f})" if reserve else "")
+                + (f"; the cap refused {got.get('by') or 'a call'} at {time.strftime('%H:%M', time.localtime(at))}"
+                   if at else ""))
     return None
 
 

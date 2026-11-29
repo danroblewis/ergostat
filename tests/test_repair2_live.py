@@ -21,7 +21,8 @@ def test_haiku_fixes_the_collector_and_the_person_is_asked(tmp_path, monkeypatch
         f = it.fields
         runs = p.events.query(n=None, item="repair-fix", type="agent.*")
         spent = sum(float(((r.get("data") or {}).get("ai") or {}).get("cost_usd") or 0) for r in runs)
-        ledger = [json.loads(x) for x in (p.dir / "repair" / "spend.jsonl").read_text().splitlines()]
+        from tests.test_repair2 import spend_rows
+        ledger = spend_rows(p)
         print(json.dumps({"state": it.state, "tests": f.get("tests"), "risk": f.get("risk"),
                           "explanation": f.get("explanation"), "run_cost_usd": round(spent, 4),
                           "ledger_usd": round(sum(r["usd"] for r in ledger), 4), "calls": len(ledger)}, indent=1))

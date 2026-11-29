@@ -1,7 +1,8 @@
 """modelling-improves-the-model's acceptance tests (docs/roadmap/overnight/modelling-improves-the-model.md): the AI
 tier's daily cap, checked before every call (the go-back too) and held through it; what a capped run leaves alone;
-charges by reservation, settled by id; a ledger that cannot be read means no call; ceilings on its counts and dollars,
-at config time and at run time; the status says the cap."""
+charges by reservation, settled by id, all in the record (``budget.reserved``, ``.spent``, ``.refused`` of scope
+``modelling``); a ledger kept before that cannot be read means no call; ceilings on its counts and dollars, at config
+time and at run time; the status says the cap."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from ergostat.costs import caps
 from ergostat.library import expand as ex
 from ergostat.library import templates as tp
 from ergostat.library.run import modelling as ml
@@ -24,6 +26,7 @@ from ergostat.numbers import modeller as md
 from ergostat.numbers import modeller_spend as sp
 from ergostat.numbers import modelling_status as ms
 from ergostat.numbers import requests as rq
+from ergostat.store import Events
 
 from .test_self_improve import POOR
 from .test_self_improve import project as poor_project
@@ -66,6 +69,7 @@ class Stand:
 
 
 def _ledger(p) -> Path:
+    """The ledger kept before the cap was in the record: read into it once."""
     d = Path(p.dir) / "modelling"
     d.mkdir(parents=True, exist_ok=True)
     return d / "ai-spend.jsonl"
@@ -76,7 +80,32 @@ def _write(p, *rows, raw: str = ""):
 
 
 def _rows(p):
-    return [json.loads(x) for x in _ledger(p).read_text().splitlines()] if _ledger(p).exists() else []
+    """The scope's events, as the ledger's rows were: a reservation, a settle, a refusal."""
+    out = []
+    for e in caps.events(p, sp.SCOPE):
+        d = e["data"]
+        if e["type"] == caps.RESERVED:
+            out.append({"id": d["id"], "time": e["time"], "reserved": d["reserve"]})
+        elif e["type"] == caps.SPENT:
+            out.append({"id": d["id"], "usd": d["usd"], **({"estimated": True} if d.get("estimated") else {})})
+        else:
+            out.append({"refused": e["time"], "reserved": d["reserve"], "by": e["item"]})
+    return out
+
+
+def _bare(root: Path):
+    Path(root).mkdir(parents=True, exist_ok=True)
+    return SimpleNamespace(dir=Path(root), events=Events(Path(root)))
+
+
+def _put(p, *rows):
+    """Rows as the record holds them: each reservation at its time, each settle now."""
+    for r in rows:
+        if "reserved" in r:
+            p.events.add(caps.RESERVED, item="modeller", source="ergostat", at=r["time"],
+                         data={"scope": sp.SCOPE, "id": r["id"], "reserve": r["reserved"]})
+        else:
+            p.events.add(caps.SPENT, item="modeller", source="ergostat", data={"scope": sp.SCOPE, **r})
 
 
 def _state(p, ids):
@@ -216,12 +245,34 @@ def test_an_unreadable_ledger_means_no_call(tmp_path, monkeypatch, capsys, bad):
     assert _run("--daily", "20") == 0 and len(ai.calls) == 1
 
 
-def test_a_half_written_last_line_is_left_out_by_the_status_only(tmp_path, monkeypatch):
+def test_a_ledger_kept_before_is_read_into_the_record_once(tmp_path, monkeypatch):
     p = _project(tmp_path, monkeypatch)
-    _write(p, {"id": "z", "time": time.time() - 50, "reserved": 0.01}, raw='{"id": "y", "ti')
-    assert ms.of(p)["ai_spent"] == pytest.approx(0.01)
-    with pytest.raises(sp.Capped, match="cannot be read"):
-        sp.rows(p)
+    now = time.time()
+    _write(p, {"id": "z", "time": now - 50, "reserved": 0.3}, {"id": "z", "usd": 0.2},
+           {"id": "old", "time": now - 2 * 86400, "reserved": 5.0})
+    with sp.held(p, 0.01, 20) as box:
+        box.append({"usd": 0.01})
+    assert not _ledger(p).exists() and _ledger(p).with_name("ai-spend.jsonl.imported").exists()
+    assert sp.spent(p) == pytest.approx(0.21)                             # the day's, settled; the old one out of it
+    with sp.held(p, 0.01, 20) as box:
+        box.append({"usd": 0.01})
+    assert sp.spent(p) == pytest.approx(0.22)                             # once only
+
+
+def test_a_cap_hit_is_an_event_and_the_stuck_line_says_when(tmp_path, monkeypatch):
+    from ergostat import stuck
+    p = _project(tmp_path, monkeypatch)
+    _put(p, {"id": "a", "time": time.time() - 10, "reserved": 0.9}, {"id": "a", "usd": 0.9})
+    with pytest.raises(sp.Capped, match="would pass it"):
+        with sp.held(p, 0.2, 1.0, by="drafter"):
+            pass
+    [e] = p.events.query(n=None, type=caps.REFUSED)
+    assert e["item"] == "drafter" and e["data"]["scope"] == "modelling" and e["data"]["spent"] == pytest.approx(0.9)
+    got = sp.today(p)
+    assert got["refused"] and got["by"] == "drafter" and got["refused_at"] == e["time"]
+    spec = SimpleNamespace(blocks={"drafter": SimpleNamespace(params={"run": "x --daily 1 --budget 0.2"})})
+    said = stuck.capped(p, spec, "drafter", time.time())
+    assert "capped: $0.90 of ai-daily's $1.00" in said and f"refused drafter at {time.strftime('%H:%M', time.localtime(e['time']))}" in said
 
 
 def test_a_daily_of_0_or_a_reservation_of_0_makes_no_call(tmp_path, monkeypatch):
@@ -236,34 +287,35 @@ def test_a_daily_of_0_or_a_reservation_of_0_makes_no_call(tmp_path, monkeypatch)
 
 
 def test_a_call_left_unsettled_counts_whole(tmp_path):
-    p = SimpleNamespace(dir=tmp_path)
+    p = _bare(tmp_path)
     now = time.time()
-    _write(p, {"id": "a", "time": now - 10, "reserved": 0.3}, {"id": "b", "time": now - 5, "reserved": 0.2},
-           {"id": "b", "usd": 0.05})
+    _put(p, {"id": "a", "time": now - 10, "reserved": 0.3}, {"id": "b", "time": now - 5, "reserved": 0.2},
+         {"id": "b", "usd": 0.05})
     assert sp.spent(p, now) == pytest.approx(0.35)
 
 
 def test_a_charge_is_dated_by_its_reservation(tmp_path):
-    p = SimpleNamespace(dir=tmp_path)
+    p = _bare(tmp_path)
     now = time.time()
-    _write(p, {"id": "a", "time": now - 86400 - 10, "reserved": 0.4},
-           {"id": "b", "time": now - 100, "reserved": 0.2},
-           {"id": "a", "usd": 0.1},                                     # settled within the day: still a's, out of it
-           {"id": "b", "usd": 0.07})
+    _put(p, {"id": "a", "time": now - 86400 - 10, "reserved": 0.4},
+         {"id": "b", "time": now - 100, "reserved": 0.2},
+         {"id": "a", "usd": 0.1},                                       # settled within the day: still a's, out of it
+         {"id": "b", "usd": 0.07})
     assert sp.spent(p, now) == pytest.approx(0.07)
-    _write(p, {"id": "a", "time": now - 86400 - 10, "reserved": 0.4}, {"id": "a", "usd": 0.1})
-    assert sp.spent(p, now) == 0.0
+    q = _bare(tmp_path / "q")
+    _put(q, {"id": "a", "time": now - 86400 - 10, "reserved": 0.4}, {"id": "a", "usd": 0.1})
+    assert sp.spent(q, now) == 0.0
 
 
 def test_a_reservation_dated_in_the_future_counts(tmp_path):
-    p = SimpleNamespace(dir=tmp_path)
+    p = _bare(tmp_path)
     now = time.time()
-    _write(p, {"id": "a", "time": now + 3600, "reserved": 0.4})                 # the clock stepped back since
+    _put(p, {"id": "a", "time": now + 3600, "reserved": 0.4})                   # the clock stepped back since
     assert sp.spent(p, now) == pytest.approx(0.4)
 
 
 def _one(root: str, ready, started, release, out):
-    p = SimpleNamespace(dir=Path(root))
+    p = _bare(root)
     ready.set()                                          # up and about to ask for the lock
     try:
         with sp.held(p, 0.5, 0.5) as box:
@@ -303,7 +355,7 @@ def test_two_runs_cannot_both_take_the_last_of_the_cap(tmp_path):
                     x.kill()
                     x.join(5)
     got = sorted(out.get(timeout=5) for _ in range(2))
-    p = SimpleNamespace(dir=tmp_path)
+    p = _bare(tmp_path)
     assert got == ["called", "capped"]
     assert len([r for r in _rows(p) if "reserved" in r and "id" in r]) == 1
 

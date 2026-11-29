@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from ..spec.ir import Spec
 from . import changeset as cs
@@ -391,9 +391,15 @@ def held(p, usd: float, room=None, by: str = "redesigner"):
         yield True
         return
     with pr.locked(p):
-        ok = usd <= room()
+        left = room()
+        ok = usd <= left
         if ok:
             p.events.add(HELD, source=by, data={"usd": usd, "by": by})
+        else:                                    # the cap hit, in the record (SPEC §9.9: scope redesign)
+            with suppress(Exception):
+                p.events.add("budget.refused", item=by, source="ergostat",
+                             data={"scope": "redesign", "by": by, "reserve": usd, "left": left,
+                                   "why": f"this call's ${usd:.4f} is more than the ${max(left, 0):.4f} left of today's cap"})
     yield ok
     if ok:
         p.events.add(HELD, source=by, data={"usd": -usd, "by": by})

@@ -533,3 +533,14 @@ def test_a_part_of_no_found_system_counts_as_crossing(tmp_path):
     assert r["inside"] == 0 and r["crossing"] >= 6, r                       # never inside: crossing, so worse
     assert card["systems"]["worse"] == ["right"] and card["verdict"] != "better", card["why"]
     assert "right" in card["why"]
+
+
+def test_a_call_past_the_redesigners_cap_is_a_refusal_in_the_record(tmp_path):
+    p = project(tmp_path)
+    with rd.held(p, 0.5, room=lambda: 0.2, by="redesigner") as fits:
+        assert not fits
+    [e] = p.events.query(n=None, type="budget.refused")
+    assert e["item"] == "redesigner" and e["data"]["scope"] == "redesign" and e["data"]["reserve"] == 0.5
+    with rd.held(p, 0.1, room=lambda: 0.2) as fits:
+        assert fits
+    assert len(p.events.query(n=None, type="budget.refused")) == 1

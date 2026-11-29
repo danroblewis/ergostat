@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 from .. import sandbox
@@ -93,29 +91,35 @@ def command(model: str, budget: float, system: str) -> list[str]:
     return cmd + ["--strict-mcp-config"] if Path(cmd[0]).name == "claude" else cmd
 
 
+def _legacy(text: str, now: float) -> list[tuple]:
+    """The ledger kept before (``repair/spend.jsonl``: ``{"time", "usd"}`` rows, a reservation and then what the call
+    cost beyond it), as the events it holds: the last day's rows, one call; raises on a row it cannot read."""
+    rows = [json.loads(x) for x in text.splitlines() if x.strip()]
+    day = [(float(r["time"]), float(r["usd"])) for r in rows]
+    day = [(t, u) for t, u in day if t > now - 86400]
+    total = sum(u for _, u in day)
+    if total <= 0:
+        return []
+    at = min(t for t, _ in day)
+    return [("budget.reserved", at, {"id": "ledger-before", "reserve": total}),
+            ("budget.spent", at, {"id": "ledger-before", "usd": total})]
+
+
 @contextlib.contextmanager
 def ledger(p, budget: float, daily: float):
-    """The day's spend, locked: no call if it cannot be read or the call's budget would pass ``daily`` (fails closed).
-    Yields a list for the call's cost (its budget, when unknown)."""
+    """The day's spend, in the record (``costs/caps.py``, scope ``repair``), locked: no call if it cannot be read or the
+    call's budget would pass ``daily`` (fails closed; the refusal is ``budget.refused``). Yields a list for the call's
+    cost (its budget, when unknown)."""
+    from ..costs import caps
     d = Path(p.dir) / "repair"
-    d.mkdir(exist_ok=True)
-    path = d / "spend.jsonl"
-    with open(d / "spend.lock", "a") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        try:
-            rows = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
-            spent = sum(float(r["usd"]) for r in rows if float(r["time"]) > time.time() - 86400)
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            raise Capped(f"the spend ledger cannot be read ({e}): no AI call") from None
-        if spent + budget > daily:
-            raise Capped(f"today's spend ${spent:.2f} and this call's ${budget:.2f} would pass the daily ${daily:.2f}")
-        with open(path, "a") as f:                           # reserved first: a run killed mid-call still counts it
-            f.write(json.dumps({"time": time.time(), "usd": budget}) + "\n")
+    by = os.environ.get("ERGOSTAT_BLOCK") or "repair-fix"
+    with caps.held(p, "repair", budget, daily, by, d / "spend.lock", lambda w, u=False: Capped(w),
+                   said=lambda s, dl, r: f"today's spend ${s:.2f} and this call's ${r:.2f} would pass the daily ${dl:.2f}",
+                   legacy=(d / "spend.jsonl", _legacy)) as box:
         cost: list = []
         yield cost
-        if cost and cost[0] != budget:
-            with open(path, "a") as f:
-                f.write(json.dumps({"time": time.time(), "usd": cost[0] - budget}) + "\n")
+        if cost:
+            box.append({"usd": float(cost[0])})
 
 
 def ask(p, prompt: str, system: str, a) -> dict:

@@ -188,7 +188,7 @@ def run(p, model: str = "haiku", budget: float = 0.5, daily: float = 1.0, most: 
     scratch.mkdir(parents=True, exist_ok=True)
     text = prompt(p, spec, reqs, scratch)
     try:
-        with sp.held(p, budget, daily) as box:
+        with sp.held(p, budget, daily, by=by) as box:
             got = md.call(text, model, timeout, tools=tools(scratch), budget=budget, cwd=str(spec.root))
             if got.get("error"):                        # a session that failed may have spent its whole budget
                 got["usd"] = max(float(got.get("usd") or 0), budget)

@@ -221,7 +221,7 @@ def refused(p, block: str, data: dict) -> None:
         return
     _said[key] = mono
     with contextlib.suppress(Exception):          # (an unwritable record: the run is refused all the same)
-        p.events.add(REFUSED, item=block, source=SOURCE, data=data)
+        p.events.add(REFUSED, item=block, source=SOURCE, data={"scope": "day", **data})   # (the others: costs/caps.py)
 
 
 def close(p, block: str, run: str, cost: float | None, why: str) -> None:

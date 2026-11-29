@@ -91,6 +91,7 @@ def test_extract_refused_when_budget_gone(tmp_path, monkeypatch):
     assert got["spent"]["stopped"].startswith("budget:") and got["spent"]["calls"] == 0
     r = evs(p, budget.REFUSED)
     assert len(r) == 1 and r[0]["item"] == "decisions-extract" and r[0]["data"]["reserve"] == 0.5
+    assert r[0]["data"]["scope"] == "day"                  # the day budget's (beside modelling's and repair's caps)
     assert not evs(p, budget.CALL)
 
 

@@ -22,7 +22,17 @@ from ergostat.actions import record as actions
 from ergostat.repair import FAILURE, fix
 from ergostat.spec import items as its
 from ergostat.spec.engine import Engine
-from ergostat.store import Project
+from ergostat.store import Events, Project
+
+
+def spend_rows(p) -> list[dict]:
+    """The repair loop's spend as the record holds it (``costs/caps.py``, scope ``repair``): what each call was charged,
+    its settled cost or its whole reservation."""
+    from ergostat.costs import caps
+    evs = caps.events(p, "repair")
+    settled = {e["data"]["id"]: e["data"]["usd"] for e in evs if e["type"] == caps.SPENT}
+    return [{"time": e["time"], "usd": settled.get(e["data"]["id"], e["data"]["reserve"])}
+            for e in evs if e["type"] == caps.RESERVED]
 
 PY = sys.executable
 LINUX = sys.platform.startswith("linux")
@@ -465,7 +475,9 @@ def test_m7_the_daily_cap_fails_closed_and_never_overshoots(tmp_path, monkeypatc
         assert it.state == "open" and not calls(tmp_path), "an unreadable ledger: no call"
     finally:
         e.close()
-    (p.dir / "repair" / "spend.jsonl").write_text("")
+    fresh = tmp_path / "fresh"                               # a day with nothing spent yet
+    fresh.mkdir()
+    p = type("P", (), {"dir": fresh, "events": Events(fresh)})()
     plain = tmp_path / "plain_ai.py"                         # a cost it does not say: counted as the whole budget
     plain.write_text(f"import sys\nsys.stdin.read()\nopen({str(tmp_path / 'ai.jsonl')!r}, 'a').write('{{}}\\n')\nprint('{{}}')\n")
     monkeypatch.setenv("ERGOSTAT_AI", f"{PY} {plain}")
@@ -475,6 +487,8 @@ def test_m7_the_daily_cap_fails_closed_and_never_overshoots(tmp_path, monkeypatc
     with pytest.raises(fix.Capped):
         fix.ask(p, "You repair", fix.SYSTEM, a)
     assert len(calls(tmp_path)) == 2
+    [no] = p.events.query(n=None, type="budget.refused")                   # the cap hit, in the record
+    assert no["data"]["scope"] == "repair" and no["data"]["spent"] == pytest.approx(1.0) and "would pass" in no["data"]["why"]
 
 
 @pytest.mark.parametrize("how", ["moved", "local", "tampered"])
@@ -555,7 +569,7 @@ def test_r3_a_call_killed_midway_still_counts_its_whole_budget(tmp_path, monkeyp
     time.sleep(3)
     os.killpg(child.pid, 9)                                  # as the engine kills a run past its timeout
     child.wait()
-    rows = [json.loads(x) for x in (p.dir / "repair" / "spend.jsonl").read_text().splitlines()]
+    rows = spend_rows(p)
     assert sum(r["usd"] for r in rows) == pytest.approx(0.4), rows
     with pytest.raises(fix.Capped):                          # 0.4 counted, 0.4 more would be 0.8, 0.4 again past 1
         monkeypatch.setenv("ERGOSTAT_AI", f"{PY} -c print")
@@ -644,7 +658,7 @@ def test_g4_the_ledger_takes_a_calls_real_cost_over_its_budget(tmp_path, monkeyp
     monkeypatch.setenv("ERGOSTAT_AI", f"{PY} {over}")
     a = type("A", (), {"budget": 0.5, "daily": 1.0, "timeout": 30, "model": "haiku"})
     fix.ask(p, "x", "", a)
-    rows = [json.loads(x) for x in (p.dir / "repair" / "spend.jsonl").read_text().splitlines()]
+    rows = spend_rows(p)
     assert sum(r["usd"] for r in rows) == pytest.approx(0.7), rows
     with pytest.raises(fix.Capped):
         fix.ask(p, "x", "", a)
