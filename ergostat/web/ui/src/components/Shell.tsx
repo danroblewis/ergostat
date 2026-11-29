@@ -6,7 +6,7 @@ import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hr
 import { DEFAULTS } from "../lib/pages";
 import type { ProjectionRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
-import { nameAt, type RouteTable } from "../lib/systemRoutes";
+import { nameAt, resolve, type RouteTable } from "../lib/systemRoutes";
 import { useAddress, useDashboards, type DashboardListed } from "../state/dashboards";
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
 import { WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
@@ -69,12 +69,27 @@ function isScopes(d: DashboardListed, scope: string, t: RouteTable | undefined):
   return !DEFAULTS.some(([x]) => x === local) && !seg?.projection;
 }
 
+/** The default dashboard the page shown is (overview, diagrams, goals, agents, events, inbox), so choosing another
+ *  system lands on the same one there: a goal's page on its Goals, an agent's on its Agents; anything else (a
+ *  projection's list, an item, a dashboard of the model's own) on its Overview. */
+export function samePage(t: RouteTable, pathname: string): string {
+  const r = resolve(t, pathname);
+  if (!r) return "overview";
+  if (r.kind === "goal") return "goals";
+  if (r.kind === "agent") return "agents";
+  if (r.kind !== "dashboard" || r.projection) return "overview";
+  const local = r.scope && r.name.startsWith(r.scope + ".") ? r.name.slice(r.scope.length + 1) : r.name;
+  return DEFAULTS.some(([x]) => x === local) ? local : "overview";
+}
+
 /** The System tree, top left: the top level first (the model's name, or Everything), then each system under the one
- *  it is within; choosing one goes to its overview. */
+ *  it is within; choosing one goes to the same page there (samePage), else its overview. */
 function SystemTree({ table, scope, carried }: { table: RouteTable | undefined; scope: string; carried: string }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { status } = useStatus();
   if (!table) return null;
+  const page = samePage(table, pathname);
   const top = status?.name || "Everything";
   const rows: [string, number][] = [];
   const add = (parent: string, depth: number) => {
@@ -88,9 +103,9 @@ function SystemTree({ table, scope, carried }: { table: RouteTable | undefined; 
   return (
     <Menu label={<><span className="muted small">System </span>{scope || top}</>} className="system-menu"
       title="The system the nav bar is of: systems contain systems">
-      <Menu.Item checked={scope === ""} onSelect={() => navigate(scopeHref("", "overview") + carried)}>{top}</Menu.Item>
+      <Menu.Item checked={scope === ""} onSelect={() => navigate(scopeHref("", page) + carried)}>{top}</Menu.Item>
       {rows.map(([x, depth]) => (
-        <Menu.Item key={x} checked={scope === x} onSelect={() => navigate(scopeHref(x, "overview") + carried)}>
+        <Menu.Item key={x} checked={scope === x} onSelect={() => navigate(scopeHref(x, page) + carried)}>
           <span className="depth" style={{ width: `${depth * 1.1}em` }} aria-hidden="true" />{table.scopes[x].name || x}
         </Menu.Item>
       ))}

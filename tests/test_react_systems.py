@@ -105,6 +105,24 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
     pg.close()
 
 
+def test_choosing_another_system_keeps_the_page_when_it_has_one(browser, plant):
+    """On a default dashboard (Events, Goals, ...), choosing another system lands on the same page there; on a page
+    only one system has (a projection's list), on its Overview."""
+    _, url = plant
+    pg = opened(browser, url + "/events")
+    tree = pg.locator(".system-menu .menu-btn")
+    tree.wait_for(timeout=WAIT)
+    for page in ("events", "goals", "agents", "diagrams", "inbox"):
+        pg.goto(url + "/" + page)
+        tree.click()
+        pg.locator(".system-menu .menu-item", has_text="qa").click()
+        pg.wait_for_url(f"**/factory/qa/{page}", timeout=WAIT)
+        tree.click()
+        pg.locator(".system-menu .menu-item", has_text="plant").click()
+        pg.wait_for_url(f"**/{page}", timeout=WAIT)
+    pg.close()
+
+
 def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/intake/overview")

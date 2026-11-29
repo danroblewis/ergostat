@@ -1,1 +1,0 @@
-import{j as t,P as e}from"./index-CZO7Eff8.js";import{a as o}from"./GoalDetail-DuNACFgq.js";function l({name:a}){return t.jsx(e,{title:a,className:"goal-page",children:t.jsx(o,{name:a})})}export{l as default};
