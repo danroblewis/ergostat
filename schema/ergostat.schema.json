@@ -765,6 +765,7 @@
             "bars",
             "spans",
             "document",
+            "log",
             "decisions"
           ]
         },
@@ -1304,6 +1305,13 @@
         },
         {
           "if": {"properties": {"panel": {"const": "document"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {"enum": ["panel", "draw", "fit", "note", "query", "quiet", "size", "title"]}
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "log"}}},
           "then": {
             "required": ["query"],
             "propertyNames": {"enum": ["panel", "draw", "fit", "note", "query", "quiet", "size", "title"]}

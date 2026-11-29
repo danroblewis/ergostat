@@ -286,12 +286,18 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "spans": {
         "lane": ("text", "the column each lane is named by (none: one band)"), "label": ("text", "the column a span says"),
         "start": ("text", "the column of its start (a time)"), "end": ("text", "the column of its end (null: still open)"),
-        "colour": ("text", "the column its colour is by"), "empty": ("text", "the words when there are no rows"),
+        "colour": ("text", "the column its colour is by"), "hover": ("text", "what a span says besides its time: {column}"),
+        "empty": ("text", "the words when there are no rows"),
     },
     "document": {
         "format": ("text", "markdown, yaml, json, code or fields (each column a name and its value)"),
         "column": ("text", "the column holding the text (none: the first)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
+    },
+    "log": {
+        "fold": ("flag", "runs of identical events folded into one row, opened beside the page"),
+        "compact": ("flag", "without its item and source columns"),
+        "empty": ("text", "the words when no event is found"),
     },
     "decisions": {
         "repeat": ("text", "row: drawn once per row of the answer, a decision each"),
@@ -397,6 +403,8 @@ ABOUT = {
              "or one band, coloured by a column.",
     "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON or code, or a row as "
                 "its fields.",
+    "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
+           "narrowing it), runs of alike events folded.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
                  "evidence, who asks, how long it waited and buttons that say exactly what they do.",
 }
@@ -703,6 +711,8 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
                 continue
         elif k == "queries":
             ok = _queries(c, spec, v, what, w, binds) and ok
+        elif k == "query" and kind == "log":
+            ok = _log_query(c, spec, v, what, w, binds) and ok
         elif k == "query" and kind in COMPONENTS:
             ok = _component_query(c, spec, v, what, w, binds) and ok
         elif k == "draw" and kind in COMPONENTS:
@@ -816,6 +826,30 @@ def _component_query(c, spec, v, what: str, w, binds: tuple) -> bool:
         c.err(f"{what}.{e}", w, "bad-dashboard")
         return False
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w)
+
+
+LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the event record's (D3), as GET /api/events
+
+
+def _log_query(c, spec, v, what: str, w, binds: tuple) -> bool:
+    """A log's ``query:``: ``{events: QUERY}`` (the event query: eventquery.py), with ``item``, ``system`` or ``match``
+    narrowing it and ``n`` the most events; the third source, the record itself (the Design Bible D3)."""
+    if not isinstance(v, dict) or not isinstance(v.get("events"), str) or not v["events"].strip():
+        c.err(f"{what}.query: {{events: QUERY}}, the event query (aws, or source == 'feed' and unexplained()), with "
+              "item:, system:, match: or n: beside it", w, "bad-dashboard")
+        return False
+    if extra := sorted(set(v) - LOG_QUERY):
+        c.err(f"{what}.query: {extra[0]!r} is not a key of a log's query ({', '.join(sorted(LOG_QUERY))})", w, "bad-dashboard")
+        return False
+    if not _words_bound(c, [v], f"{what}.query", w, binds):
+        return False
+    if (bad := _bad_query(v["events"])) is not None:
+        c.err(f"{what}.query.events: {bad}", w, "bad-dashboard")
+        return False
+    if "n" in v and (isinstance(v["n"], bool) or not isinstance(v["n"], int) or not 1 <= v["n"] <= 500):
+        c.err(f"{what}.query.n: a whole number from 1 to 500", w, "bad-dashboard")
+        return False
+    return True
 
 
 def _draw(c, kind: str, v, what: str, w) -> bool:

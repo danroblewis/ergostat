@@ -131,17 +131,24 @@ projection-definition:
   draw: {format: yaml, column: source, fold: As the model defines it}
 
 item-relations:
-  about: One item's relations to other items, each a link to the item it names.
+  about: One item's relations both ways, what it names and what names it, each a link to the other item with the
+    state that item is in.
   panel: table
   params: [item]
   title: Its relations
   query:
-    sql: select relation, target from item_links where id = :item order by relation, target
+    sql: |
+      with r as (select relation, target as other, 'it names' as way from item_links where id = :item
+                 union all select relation, id, 'names it' from item_links where target = :item)
+      select r.relation, r.way, r.other, (select t.state from item_list t where t.id = r.other limit 1) as state
+      from r order by r.way, r.relation, r.other
   draw:
     columns:
       - {name: relation, format: text}
-      - {name: target, title: item, format: link, to: item}
-    empty: It names no other item.
+      - {name: way, title: "", format: text}
+      - {name: other, title: item, format: link, to: item}
+      - {name: state, format: chip}
+    empty: It names no other item, and none names it.
 
 item-state-timeline:
   about: One item's states over time, a span each, from when it entered one to when it left (the last to now).
@@ -150,9 +157,9 @@ item-state-timeline:
   title: Its states over time
   query:
     sql: |
-      select to_state as label, at as start, lead(at) over (order by at) as "end"
+      select to_state as label, type as by, at as start, lead(at) over (order by at) as "end"
       from transitions where id = :item order by at
-  draw: {label: label, start: start, end: end, colour: label}
+  draw: {label: label, start: start, end: end, colour: label, hover: "moved here by {by}"}
 
 inbox-decisions:
   about: What waits on the owner, a decision each, drawn once per entry with what it would change, the evidence, who

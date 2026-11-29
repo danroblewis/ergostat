@@ -5,6 +5,8 @@ import type { Panel, Result } from "../../../lib/query";
 import { PanelFrame } from "../../charts/PanelView";
 import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
+import { EventsTable, type RecordEvent } from "../../events";
+import { usePanelApi } from "../usePanelApi";
 import { BarsView, DocumentView, filledIn, rowsOf, SpansView, StatTiles, TableView, type ColumnDef, type Row } from "../../general";
 import { Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -119,7 +121,7 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => (rows.length ? <SpansView rows={rows} start={c.draw.start || "start"} end={c.draw.end || "end"} label={c.draw.label}
-        lane={c.draw.lane} colour={c.draw.colour} now={nowS()} /> : <p className="muted">{c.draw.empty || "Nothing to show."}</p>)}
+        lane={c.draw.lane} colour={c.draw.colour} hover={c.draw.hover} now={nowS()} /> : <p className="muted">{c.draw.empty || "Nothing to show."}</p>)}
     </Framed>
   );
 }
@@ -135,6 +137,28 @@ function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
         return <DocumentView text={rows[0][col]} row={rows[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} />;
       }}
     </Framed>
+  );
+}
+
+/** C7: the record's events, newest first, as its event query finds them (the third source, the record itself: the
+ *  Design Bible D3), asked of GET /api/events by the panel and handed to the log. */
+function LogFrame({ def, every, refreshKey, tools }: FrameProps) {
+  const q = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
+  const asked: Record<string, unknown> = { query: q.events, n: q.n ?? 80 };
+  for (const k of ["item", "system", "match"]) if (q[k] != null && !String(q[k]).startsWith("$")) asked[k] = q[k];
+  const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(q.events ? "events" : null, asked, every, refreshKey);
+  const evs = got.data && !Array.isArray(got.data) ? got.data.events : got.data;
+  const draw: Record<string, any> = def.draw || {};
+  if (def.quiet && got.data && !evs?.length) return null;
+  const body = !q.events ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query.</p>
+    : got.error && !got.data ? <p className="note lvl-error">{got.error.message}</p>
+    : !evs ? <Loading />
+    : evs.length ? <EventsTable events={evs} fold={!!draw.fold} compact={!!draw.compact} caption={def.title || "Events, newest first"} />
+    : <p className="muted">{draw.empty || "No events found."}</p>;
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? "", note: def.note }} tools={tools} className="panel-kind-log">
+      {def.fit ? body : <div className="panel-table panel-events">{body}</div>}
+    </PanelFrame>
   );
 }
 
@@ -162,6 +186,7 @@ export const GENERAL: Record<string, PanelKind> = {
   stat: { label: "Stat tiles (C2)", needs: "query", Frame: StatFrame },
   bars: { label: "Bars (C4)", needs: "query", Frame: BarsFrame },
   spans: { label: "Spans over time (C5)", needs: "query", Frame: SpansFrame },
+  log: { label: "Log of the record's events (C7)", needs: "query", Frame: LogFrame },
   document: { label: "Document (C8)", needs: "query", Frame: DocumentFrame },
   decisions: { label: "Decisions (C12)", needs: "query", Frame: DecisionsFrame },
 };

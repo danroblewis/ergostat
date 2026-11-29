@@ -138,7 +138,11 @@ def test_arrivals_and_finishes_say_what_items_flow_said(p):
 
 def test_an_item_s_relations_and_states_say_what_its_page_said(p):
     got = asked(p, "item-relations", item="ticket/1")["0"]
-    assert got == [{"relation": "parent", "target": "ticket/0"}]
+    assert got == [{"relation": "parent", "way": "it names", "other": "ticket/0", "state": "done"}]
+    was = old(p, "items/ticket%2F0")["relations"]                                # both ways, as its page said
+    named = asked(p, "item-relations", item="ticket/0")["0"]
+    assert sorted(r["other"] for r in named if r["way"] == "names it") == sorted(x for v in was["in"].values() for x in v) \
+        == ["ticket/1", "ticket/2"]
     spans = asked(p, "item-state-timeline", item="ticket/0")["0"]
     item = old(p, "items/ticket%2F0")
     assert [s["label"] for s in spans] == [m["to"] for m in item["moves"]]
@@ -178,3 +182,19 @@ def test_every_preset_is_well_formed():
         expand({"preset": "projection-stays", "item": "x"})
     [q] = charted([{"id": "a", "preset": "projection-events", "projection": "$projection"}])
     assert q["id"] == "a" and q["params"] == {} and q["source"] == "sql"     # (a word no address gave: null)
+
+
+@pytest.mark.parametrize("panel, says", [
+    ("{panel: log, query: {events: \"type == 'x'\", n: 20}, draw: {fold: true}}", None),
+    ("{panel: log, query: {events: \"type ==\"}}", "query.events"),
+    ("{panel: log, query: {events: x, table: y}}", "not a key of a log's query"),
+    ("{panel: log, query: {sql: select 1}}", "{events: QUERY}"),
+    ("{panel: log, query: {events: x, n: 0}}", "query.n"),
+    ("{panel: log, query: {events: x}, draw: {columns: [a]}}", "not an option of a log"),
+    ("{panel: table, query: {sql: select 1 as n}, draw: {columns: [n], emphasis: n}}", None),
+    ("{panel: decisions, query: {preset: inbox-decisions}, draw: {answer: email}}", "draw.answer"),
+])
+def test_a_component_s_query_and_options_are_checked(tmp_path, panel, says):
+    from tests.test_dashboards import MODEL as BOARD_MODEL, errors
+    got = [p.message for p in errors(tmp_path, BOARD_MODEL + f"  board:\n    panels:\n      - {panel}\n")]
+    assert (got == []) if says is None else (len(got) == 1 and says in got[0]), got

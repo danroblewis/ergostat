@@ -236,6 +236,10 @@ def _run(live, p, panel: Panel, q: dict, snap):
         return {"text": panel.params.get("text", "")}
     if panel.panel == "diagram":                   # drawn by the page, which asks for its graph itself
         return {"address": panel.params.get("address", "")}
+    if panel.panel == "log":                       # the record's events, as the event query finds them (D3)
+        x = panel.params["query"]
+        asked = {"query": x["events"], "n": x.get("n", 80), **{k: x[k] for k in ("item", "system", "match") if x.get(k)}}
+        return _answer(live, "events", {**q, **query(asked)}, p, snap)
     if panel.panel in COMPONENTS:                  # a component's query (a preset's written out), as the page asks it
         from ..query.presets import expand
         flat = [{k: v for k, v in q.items() if k != "id"} | {"id": q["id"]} for q in expand(panel.params["query"])]

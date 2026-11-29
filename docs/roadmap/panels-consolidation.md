@@ -2,6 +2,14 @@
 
 > **Status (2026-11-29):** the Bible is adopted ([../DESIGN-BIBLE.md](../DESIGN-BIBLE.md), the owner's decisions at
 > its end). Each phase leaves main working.
+>
+> **Change of plan (owner, 2026-11-29, later the same day):** pages are now designed one at a time from user stories
+> and mockups the owner approves, then built as dashboards of the Bible's components. So phases 4 to 6 as written
+> below (moving each page's panels onto presets, deleting the old kinds) stop: no default dashboard is moved and no
+> old kind deleted except as an approved page's design says. What was pushed before the change stays (c953a1dcb: a
+> projection's list page with its schema first and its events, stays and arrivals as presets; an item's states over
+> time and relations as presets; the Inbox as `decisions`). The components and the query layer are what the owner
+> designs with.
 
 ## Phase 1: the renderings restored, and the shape matrix (done, 2026-11-29)
 
@@ -34,12 +42,14 @@
 
 **Built:** `table` (C1, with the cell formats text, number, duration, time, ago, share, bar, histogram, list, link,
 chip, rung, code, json; a caption and the key from a `head` query), `stat` (C2), `bars` (C4, `range`), `spans` (C5),
-`document` (C8) and `decisions` (C12, a decision a row: type, subject, the change with its diff, the evidence, who
+`document` (C8), `log` (C7: `query: {events: QUERY}`, the record's events, folded) and `decisions` (C12, a decision a row: type, subject, the change with its diff, the evidence, who
 asks with its rung, its age, buttons naming their object; alike requests folded with Deny all; the list holds still
 while read), each `query:` + `draw:` (spec/dashboards.py DRAW; web/ui/src/components/panels/kinds/general.tsx). A
 chart panel's `queries` may name a preset too. **Left:** C3's own options (split by role, band, marks, coarsen), C6
-and C7 as components (today's `projection-states` and `events` kinds), sparkline and actions cells, `group`, `page`,
-`search`.
+as a component (today's `projection-states` kind), the log's filter bar and per-event changes, sparkline and actions
+cells, `group`, `page`, `search`. **Guards:** tests/test_react_components.py (one dashboard of every component, no
+page error), tests/test_panel_presets.py (each preset against the endpoint it replaced; each component's query and
+options checked).
 
 - C1 to C8 (and C12, Decisions with *repeat by*) as panel kinds taking `query:` and `draw:` (C9 to C11 are today's `diagram`, C12 today's Decisions),
   built from the existing pieces each names (Plot, FlowChart, StateGraph, Bars, ItemsTable, EventsTable, Markdown),
@@ -49,7 +59,7 @@ and C7 as components (today's `projection-states` and `events` kinds), sparkline
   every component drawn by the page); the browser smoke suite (tests/test_react_pages.py) with one dashboard of
   every component.
 
-## Phase 4: the presets, page by page (begun, 2026-11-29)
+## Phase 4: the presets, page by page (begun, then stopped by the change of plan above)
 
 **Done:** `ergostat/web/presets.yaml` (served at GET /api/presets, written out by query/presets.py and
 web/ui/src/lib/presets.ts), each checked against its old endpoint in tests/test_panel_presets.py: projection-schema

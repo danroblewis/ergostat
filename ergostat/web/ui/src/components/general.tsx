@@ -199,8 +199,8 @@ const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)
 
 /** C5: spans of time, a row each (its end null: still open, drawn to now), in lanes or one band, coloured by a column,
  *  each hovered saying what it is, from when and for how long; the time spent by colour under them. */
-export function SpansView({ rows, start, end, label, lane, colour, now }: {
-  rows: Row[]; start: string; end: string; label?: string; lane?: string; colour?: string; now: number;
+export function SpansView({ rows, start, end, label, lane, colour, hover, now }: {
+  rows: Row[]; start: string; end: string; label?: string; lane?: string; colour?: string; hover?: string; now: number;
 }) {
   const [on, setOn] = useState<number | null>(null);
   const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now }));
@@ -210,7 +210,8 @@ export function SpansView({ rows, start, end, label, lane, colour, now }: {
   const keys = [...new Set(spans.map((s) => String(s.r[by] ?? "")))];
   const col = (s: (typeof spans)[number]) => COLOURS[keys.indexOf(String(s.r[by] ?? "")) % COLOURS.length];
   const lanes = lane ? [...new Set(spans.map((s) => String(s.r[lane] ?? "")))] : [""];
-  const says = (s: (typeof spans)[number]) => `${label ? s.r[label] : ""}: from ${stamp(s.from)} for ${dur(s.to - s.from)}${s.r[end] == null ? " so far" : ""}`;
+  const says = (s: (typeof spans)[number]) => `${label ? s.r[label] : ""}: from ${stamp(s.from)} for ${dur(s.to - s.from)}`
+    + `${s.r[end] == null ? " so far" : ""}${hover ? `, ${filledIn(hover, s.r, (_k, v) => String(v ?? ""))}` : ""}`;
   const spent = Object.fromEntries(keys.map((k) => [k, spans.filter((s) => String(s.r[by] ?? "") === k).reduce((a, s) => a + s.to - s.from, 0)]));
   return (
     <div className="item-timeline general-spans">
