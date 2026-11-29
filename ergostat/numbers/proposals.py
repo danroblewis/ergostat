@@ -880,7 +880,7 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
         raise ProposalError(f"proposal {x['id']} is {x['state']}, not passed, on the model as it is")
     if not current(x, p.model.spec):
         raise ProposalError("the value it changes has been changed since it was proposed: ask for proposals again")
-    edits = [ye.Edit.from_dict(d) for d in x["edit"]["files"]]
+    edits = [ye.placed(ye.Edit.from_dict(d)) for d in x["edit"]["files"]]   # a section written since: added to
     old_text = {e.file: Path(e.file).read_text(encoding="utf-8") for e in edits}
     _, _, fit_before = ft.compute(p, snap)
     v_before = ver.version(p.model.spec)

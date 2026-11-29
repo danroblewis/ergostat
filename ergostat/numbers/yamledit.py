@@ -157,6 +157,52 @@ def add_entries(path: Path, section: str, entries: list[list[str]]) -> Edit:
     return Edit(str(path), [Hunk(end + 1, [], body)])
 
 
+_HEADER = re.compile(r"^([A-Za-z_][\w-]*)\s*:\s*(#.*)?$")
+
+
+def placed(edit: Edit) -> Edit:
+    """The edit with each new top-level section it adds that the file now has (an earlier change wrote it since this
+    one was made) added to that section instead: its entries at the section's end, never a second ``goals:``."""
+    path = Path(edit.file)
+    try:
+        ls = lines_of(path)
+    except OSError:
+        return edit
+    have = {m.group(1) for s in ls if (m := _HEADER.match(s))}
+    hunks: list[Hunk] = []
+    for h in edit.hunks:
+        heads = [i for i, s in enumerate(h.new) if (m := _HEADER.match(s)) and m.group(1) in have]
+        if h.old or not heads:
+            hunks.append(h)
+            continue
+        keep, i, moved = [], 0, []
+        while i < len(h.new):
+            m = _HEADER.match(h.new[i])
+            if i in heads:
+                j = i + 1
+                while j < len(h.new) and not _HEADER.match(h.new[j]):
+                    j += 1
+                body = h.new[i + 1:j]
+                while body and not body[-1].strip():
+                    body = body[:-1]
+                while keep and not keep[-1].strip():      # the blank line that led into the section goes with it
+                    keep = keep[:-1]
+                if body:
+                    moved.append(add_entries(path, m.group(1), [body]).hunks[0])
+                i = j
+                continue
+            keep.append(h.new[i])
+            i += 1
+        for a in moved:
+            if a.line == h.line:                          # the section is the file's last: its entries go first
+                keep, a = a.new + keep, None
+            if a is not None:
+                hunks.append(a)
+        if any(x.strip() for x in keep):
+            hunks.append(Hunk(h.line, [], keep))
+    return Edit(edit.file, hunks)
+
+
 def merge(edits: list[Edit]) -> Edit:
     files = {e.file for e in edits}
     if len(files) != 1:
