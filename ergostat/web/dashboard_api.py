@@ -116,7 +116,7 @@ def kinds() -> dict:
     what it is (``text``, ``number``, ``flag``, ``list``, or ``choice`` with its words) and the one it cannot do
     without: what the page's panel editor offers for a panel's settings."""
     from ..spec import dashboards as sd
-    return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind),
+    return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
                    "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet")}}
             for kind, params in sd.KINDS.items()}

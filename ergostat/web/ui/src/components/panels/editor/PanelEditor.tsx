@@ -20,7 +20,7 @@ import { Editor, EditorFrame, SIZES } from "./Editor";
    editor's form (Editor.tsx) under the same head. */
 
 type Option = { type: "text" | "number" | "flag" | "list" | "choice" | "duration" | "name" | "data"; about: string; words?: string[]; many?: boolean };
-type KindSchema = { about: string; needs: string | null; params: Record<string, Option>; shared: Record<string, Option> };
+type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option> };
 type Kinds = Record<string, KindSchema>;
 
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
@@ -54,7 +54,7 @@ function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k
     return raw;
   };
   const field = (k: string, o: Option, label: string) => {
-    const words = <>{label}{k === schema.needs ? " (needed)" : ""}</>;
+    const words = <>{label}{k === schema.needs ? (schema.instead ? ` (needed, or ${schema.instead})` : " (needed)") : ""}</>;
     if (o.type === "flag") {
       return (
         <span key={k} className="pe-flag">
@@ -167,7 +167,8 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
     setYamlKey((n) => n + 1);
   };
   const needs = schema?.needs;
-  const missing = !!needs && (d[needs] == null || d[needs] === "");
+  const empty = (k?: string | null) => !k || d[k] == null || d[k] === "";
+  const missing = !!needs && empty(needs) && empty(schema?.instead);
   return (
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
@@ -179,7 +180,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
       </section>
       <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button className="primary" disabled={missing} title={missing ? `A ${d.panel} panel needs ${needs}` : undefined}
+        <Button className="primary" disabled={missing} title={missing ? `A ${d.panel} panel needs ${needs}${schema?.instead ? ` or ${schema.instead}` : ""}` : undefined}
           onClick={() => onSave(d)}>Save panel</Button>
       </div>
     </EditorFrame>

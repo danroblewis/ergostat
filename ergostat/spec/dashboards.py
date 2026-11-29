@@ -258,6 +258,7 @@ LISTS_ATTENTION = {"show", "views"}
 NEEDS = {"query": "queries", "diagram": "address", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
          "items": "projection", "note": "text"}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
+INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text", "address", "moved", "moved_since", "moved_until", "through", "followed", "search"}
 LISTS = {"refs", "goals", "projections", "state", "where"}     # a list, or one string (comma-separated as the address writes it)
@@ -569,7 +570,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
     size = x.get("size", "m")
     if size not in SIZES:
         c.err(f"{what}.size: one of {', '.join(SIZES)}", at("size"), "bad-dashboard")
-    if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind == "chart" and x.get("system") is not None):
+    if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind in INSTEAD and x.get(INSTEAD[kind]) is not None):
         c.err(f"{what}: a {kind} panel needs {NEEDS[kind]}:", at("panel"), "bad-dashboard")
         return None
     params: dict = {}

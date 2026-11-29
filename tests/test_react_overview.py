@@ -111,6 +111,7 @@ def test_every_overview_panels_editor_says_what_it_is_and_previews_the_page(brow
         if kind != "query":
             assert dlg.locator(".pe-fields input, .pe-fields select").count() >= 3, name   # its options, editable
             dlg.locator(".pe-kind-preview .panel").first.wait_for(timeout=WAIT)     # drawn as the page draws it
+            assert dlg.get_by_role("button", name="Save panel").is_enabled(), name   # as it stands, it can be saved
         if kind == "diagram":                                                       # reduced, as on the page
             dlg.locator(".pe-kind-preview .diagram-reduced").wait_for(timeout=WAIT)
         dlg.get_by_role("button", name="Cancel").last.click()
