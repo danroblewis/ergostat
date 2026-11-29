@@ -1,10 +1,21 @@
 # Panels consolidation: the migration to the Design Bible
 
-> **Status: PROPOSED (2026-11-29).** The design is [../DESIGN-BIBLE.md](../DESIGN-BIBLE.md): its shapes, components,
-> the mapping of today's 62 panel kinds (appendix B) and the two worked examples (appendix C). Nothing here starts
-> before the owner has decided its open decisions (D1 to D6). Each phase leaves main working.
+> **Status (2026-11-29):** the Bible is adopted ([../DESIGN-BIBLE.md](../DESIGN-BIBLE.md), the owner's decisions at
+> its end). Each phase leaves main working.
 
-## Phase 1: the query layer (no page change)
+## Phase 1: the renderings restored, and the shape matrix
+
+- The families the React port dropped, ported from git (`8ce5e040d^:ergostat/web/static/plots-*.js`) onto the
+  server's surviving shapes: scatter and phase portrait (xy), Bode, Nyquist and pole-zero (freq), histogram and box
+  (dist), heatmap, candlestick, graph; under the same names and options.
+- The shape-to-renderings matrix in code (`ergostat/web/ui/src/lib/forms.ts`: each family's `shapes`, `reshape` and
+  options, as panels.js registered them), read by PanelView (a rendering a shape does not allow says what it needs)
+  and by the editor (only the renderings the answer allows).
+- PanelView un-stubbed: every family drawn.
+- **Guards:** tests/test_plot_forms.py restored in the new form (each family in Chromium against known data: a
+  first-order system's exact response, quartiles by hand, the matrix), the browser smoke suite.
+
+## Phase 2: the query layer (no page change)
 
 - SQL bound parameters: a SQL query's `params` (`:system`, `:projection`, `:item`, `:agent`, `:goal`, `:n`,
   `:offset`, `:q`, `:sort`), from a fixed list of names (query/parse.py `SourceQuery`, datasources/sql.py `rows`).
@@ -16,9 +27,9 @@
   refused writes, bounded in time and size); a test that no view's cost grows with the record (made per model
   version, never per event).
 
-## Phase 2: the components
+## Phase 3: the general components
 
-- C1 to C8 as panel kinds taking `query:` and `draw:` (C9 to C11 are today's `diagram`, C12 today's Decisions),
+- C1 to C8 (and C12, Decisions with *repeat by*) as panel kinds taking `query:` and `draw:` (C9 to C11 are today's `diagram`, C12 today's Decisions),
   built from the existing pieces each names (Plot, FlowChart, StateGraph, Bars, ItemsTable, EventsTable, Markdown),
   none fetching its own data: the panel asks `/api/query` and hands the answer down.
 - Each component's options declared for the editor (spec/dashboards.py, as `OPTIONS` is now), and its shapes.
@@ -26,7 +37,7 @@
   every component drawn by the page); the browser smoke suite (tests/test_react_pages.py) with one dashboard of
   every component.
 
-## Phase 3: the presets, page by page
+## Phase 4: the presets, page by page
 
 - `ergostat/web/presets.yaml` (each preset: its query and its component with options) and
   `ergostat/web/pages.yaml` (the built-in pages' panels, out of `lib/pages.ts`), served by the server.
@@ -36,7 +47,7 @@
   against the old endpoint's (the same rows; percentiles within D6's tolerance); the browser smoke test of each page
   converted; `scripts/demo_check.py` over `~/ergostat-demos/`.
 
-## Phase 4: saved dashboards in owners' YAML
+## Phase 5: saved dashboards in owners' YAML
 
 **A one-time migration, not a rewrite on load** (no shim: the old names stop being kinds when it lands).
 `ergostat migrate dashboards` rewrites every `dashboards:` and `projections: P: dashboards:` panel that names an old
@@ -50,7 +61,7 @@ every start, and keep the old names alive in the loader forever.
 - **Guards:** a test that every old kind (spec/dashboards.py `KINDS` as of this phase) has a migration and that the
   migrated YAML passes `check`; a round trip of the demos' YAML.
 
-## Phase 5: removal
+## Phase 6: removal
 
 - The old kinds' React (panels/kinds/*.tsx), their `KINDS`, `ABOUT` and `CHECKS` entries, and the endpoints only
   they called (`projection-stays`, `projection-fields`, `projection-events`, `item-compare`, `items-flow`, `runs`,

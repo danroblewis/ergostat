@@ -1,10 +1,18 @@
 # The Design Bible
 
-> **Status: PROPOSED (2026-11-29), not adopted.** Everything below marked **[proposed]** waits for the owner's
-> decision: the list of data shapes, the list of components, the custom list and the open decisions at the end. The
-> rules of use (part 4) are the owner's own words turned into a process; they apply as soon as the owner adopts
-> the Bible. Until then the page is as `ergostat/web/ui/README.md` describes it. The migration that gets from
-> today's 62 panel kinds to this is in [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md).
+> **Status: ADOPTED as the starting set (owner, 2026-11-29).** The shapes (section 2), the renderings each allows
+> (2.15) and the components (section 3) are the fixed lists. Changing them is a slow, reviewed process the owner
+> approves (4.4). The owner's decisions on the open questions are recorded at the end. What is still a proposal is
+> marked **[proposed]**: the new views and parameters of the query layer, and the per-kind presets of appendix B,
+> each settled when its phase is built. The migration is in [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md).
+>
+> **History.** This is the third time ergostat has had these chart families. On 2026-11-22 (f7b19f603, 52a3ce003,
+> ef87ea759, 018a0c6f1, 97f77e975) the vanilla page had registered families with declared options and a
+> shape-to-family check (static/plots-*.js, panels.js `registerPlotForm`, frames.js `meets` and `mismatch`,
+> tests/test_plot_forms.py). The React port (8ce5e040d, 2026-11-25) kept only line, bar, stat and table. The server
+> half survived in ergostat/query/ (frames.py's six shapes, frequency.py, points.py, candles.py, graphs.py,
+> shaped.py, spread.py). Phase 1 ports the families back from that commit's parent onto those shapes, under the same
+> names and options (ergostat/web/ui/src/components/charts/forms/). Read the old code before designing anything here.
 
 The owner, 2026-11-29: *"We want to decide on a set of components that we want to be re-used. I will call that a
 Design Bible. ... We expect to use the components in the Design Bible to solve most UI problems, we don't expect to
@@ -48,29 +56,32 @@ component with its options, that a dashboard names and may override.
   draw: {category: state, range: [p50, p90], format: duration, count: stays}
 ```
 
-## 2. The data shapes **[proposed]**
+## 2. The data shapes
 
-A shape is a structure a component accepts. A shape earns its place only when it carries structure a flat table
-cannot (nesting, topology, ordering semantics, a fixed vocabulary). Anything that is "rows whose columns play
-roles" is a **table** with a **column profile** (the roles a component needs), not a shape of its own. This is how
-the list stays short.
+A data shape is just the shape a piece of data takes: not a class or a type in the code, but one of a short, fixed
+list of forms an answer can have. A flat table is one; a set of time-series columns is another; a nodes-and-edges
+graph (dynamics, control or process) is another. Every answer of `GET /api/query` says which it is, under `shape`
+(query/frames.py `SHAPES`: `series`, `table`, `points`, `distribution`, `response`, `graph`; datasources/_frames.py
+for a data source's typed frames). The shape decides which renderings can draw it (2.15), so the editor shows the
+renderings an answer allows, and says what shape a rendering needs when someone picks it.
 
-Every answer of `GET /api/query` is one of these, under `shape` (today's answer already carries `shape: series` or
-`shape: table` for SQL: datasources/sql.py `_frame`).
+Where a component needs columns that play roles (a label and a value, a start and an end), that is a **column
+profile** of the table shape (S2), named so a component can say what it needs.
 
 ### S1. Series
 
 Values over an x axis, several series on one axis.
 
 ```jsonc
-{ "shape": "series",
-  "x": { "kind": "time" | "number" | "category", "values": [1764400000, ...] },  // today: "times"
-  "step": 60,                                            // time only: the bucket
-  "series": [ { "name": "review", "labels": {"state": "review"},
-                "values": [3, 4, null, ...],
-                "role": "level" | "rate" | "count" | "lo" | "hi" | "open" | "high" | "low" | "close",
-                "unit": "items" } ] }
+{ "shape": "series",                                     // as query/engine.py answers today
+  "times": [1764400000, ...], "step": 60, "unit": "items",
+  "roles": ["input", "output"],                          // when it matters: two signals, or the candle roles
+  "series": [ { "name": "review", "values": [3, 4, null, ...],
+                "open": [...], "high": [...], "low": [...], "close": [...] } ] }   // candles (agg ohlc)
 ```
+
+**[proposed]** a `kind` on each series (`level`, `rate`, `count`), so levels and rates are kept apart without the
+caller knowing which ref is a stock.
 
 - **Produced by:** PromQL (every range query: `sum by (state) (gap_items)`); SQL whose first column is `time` (wide:
   a column a series) or, **[proposed]**, long form `time, <label>, value` (a series per label: today `_frame`
@@ -152,10 +163,11 @@ How a set of values is spread. It nests: it is a table cell (the mini histogram)
 Nodes and edges, each with measures; optional groups.
 
 ```jsonc
-{ "shape": "graph",
-  "nodes": [ {"id": "review", "label": "review", "kind": "state", "group": null,
-              "measures": {"now": 4}, "flags": ["finished"] } ],
-  "edges": [ {"from": "open", "to": "review", "kind": "move", "measures": {"n": 120}} ] }
+{ "shape": "graph", "kind": "process" | "dependency" | "wait_for" | "impact" | "service" | "lineage" | "...",
+  "nodes": { "id": [...], "label": [...], "holds": [...], "health": [...], "fields": [{"name", "unit", "values"}] },
+  "edges": { "id": [...], "source": [...], "target": [...], "relation": [...], "evidence": [...], "n": [...],
+             "fields": [...] },
+  "semantics": { "paths_real": false } }                 // columnar, as datasources/_frames.py checks it
 ```
 
 - **Produced by:** SQL, two queries, nodes and edges (a panel may hold several queries, as today's query panel
@@ -164,6 +176,36 @@ Nodes and edges, each with measures; optional groups.
   relations), the `graph` query source.
 - **Merged in:** the state machine of one projection is a graph of `state` nodes and `move` edges (it is also the
   process model of one projection: S8 scoped). One shape, two components can take it (C6, C11).
+
+### S12. Points
+
+One row an observation, X and Y both numbers (a dot an item: its cycle time against its size; one stock against
+another, paired in time). `order: "time"` when the order is the content (a phase portrait).
+
+```jsonc
+{ "shape": "points", "order": "time",
+  "x": { "type": "field" | "query", "label": "size", "unit": "" },
+  "series": [ { "name": "took", "xs": [...], "values": [...], "times": [...], "ids": [...],
+                "sizes": [...], "colors": [...] } ] }
+```
+
+- **Produced by:** the query engine's `x: {type: field}` (two fields of each item: query/points.py) and
+  `x: {type: query}` (another query as X: two signals); a data source's `points` frame.
+- **Evidence:** cycle-time (a dot an item); the old scatter and phase portrait (2026-11-22).
+
+### S13. Response
+
+How a system responds to its input, over frequency, and from a model its poles and zeros.
+
+```jsonc
+{ "shape": "response", "has": ["frequency", "system"],
+  "frequency": { "hz": [...], "magnitude_db": [...], "phase_deg": [...], "re": [...], "im": [...], "coherence": [...] },
+  "coherence_floor": 0.6, "method": "empirical" | "model", "poles": [[re, im]], "zeros": [...], "domain": "s" | "z" }
+```
+
+- **Produced by:** the `frequency` generator (query/frequency.py: an input and an output, or a goal's model).
+- **Evidence:** the goal page's charts the README lists as not ported (step response, Bode, fit); goal-control's
+  identified model.
 
 ### S6. Dynamics sub-model
 
@@ -222,8 +264,7 @@ history) the move and the field changes it made.
   "total": 412, "how": "from the index" }
 ```
 
-- **Produced by:** the record (`events.db`, `eventquery.db`), through the event query: **not** SQL or PromQL
-  today (open decision D3).
+- **Produced by:** the record (`events.db`, `eventquery.db`), through the event query: the third source (D3).
 - **Evidence:** events, item-history, goal-decisions, goal-crossings, agent-runs (its recent runs), item-refused.
 - **Why not a table:** each record's `data` is a document, runs of identical events fold, a record opens its own
   detail, and an item's history carries per-event diffs.
@@ -239,12 +280,36 @@ Text in a format, or one JSON value.
 
 - **Produced by:** a literal in the panel (a note); a text column of a one-row SQL answer (a goal's runbook, an
   agent's block as written, a projection's definition); a file inside the project (`GET /api/file`: an agent's
-  prompt or log: open decision D4).
+  prompt or log: D4).
 - **Evidence:** note, agent-definition, agent-what, agent-log, projection-definition, goal-runbook, item-fields,
   item-summary, agent-summary, projection-summary.
 - **Merged in:** the key-value document (an item's fields) is `format: fields`.
 
+### 2.15 Which renderings each shape allows
+
+The editor reads this matrix from code (`ergostat/web/ui/src/lib/forms.ts`: the families' registry, each family's
+`shapes`, ported from the old panels.js and frames.js). It offers only the renderings the answer's shape allows;
+when someone picks a rendering first, it says what shape that needs and how to ask for it (each family's `reshape`).
+
+| shape | renderings it allows |
+|---|---|
+| series | line (and area, stacked, step), bar, stat, table, histogram (of its values) |
+| series with roles input and output | scatter, phase portrait |
+| series with the candle roles | candlestick |
+| table of one dimension | bar, table, stat (one row), line (a numeric dimension) |
+| table of two dimensions or more | table; pivot it first for bar or line |
+| points | line, scatter, heatmap; phase portrait when time-ordered |
+| distribution (bins) | histogram, bar; heatmap when over time |
+| distribution (samples, quartiles) | box plot; histogram (samples) |
+| response | Bode, Nyquist; pole-zero map from a model |
+| graph | graph, heatmap (its matrix), table (its edges) |
+| dynamics, control, process sub-model | the Dynamics, Blocks and Process diagrams |
+| log | the event list |
+| document | the document |
+
 ### Shapes considered and not kept
+
+Candidates looked at, and where each went:
 
 | candidate | verdict | why |
 |---|---|---|
@@ -254,14 +319,16 @@ Text in a format, or one JSON value.
 | single value with context (stat) | table profile *stat* | every stat kind reads as rows: label, value, unit, href, level |
 | intervals / spans | table profile *spans* | lane, start, end, label |
 | key-value document | merged into S11 | `format: fields` |
-| decision list | table profile *actions* | rows of `ergostat.inbox` items with a `verbs` column (open decision D2) |
-| points / scatter | table profile *points*, or S1 | a dot an item |
+| decision list | table profile *actions* | rows of `ergostat.inbox` items with a `verbs` column (D2) |
+| points / scatter | **kept** (S12) | the server's own shape; scatter and phase portrait draw it |
 | funnel / steps | table profile *steps* | an ordered table |
-| frequency response, forecast fan, candles | merged into S1 | numeric x; lo/hi roles; OHLC roles |
+| frequency response | **kept** (S13) | the server's `response` shape |
+| forecast fan, candles | merged into S1 | lo/hi roles; OHLC roles |
 
-## 3. The components **[proposed]**
+## 3. The components
 
-Twelve components: eight general ones (C1 to C8), the three diagrams (C9 to C11), and the Inbox's cards (C12, pending D2). Each is named with
+Seventeen components: eight general ones (C1 to C8), the three diagrams (C9 to C11), the Inbox's decisions (C12),
+and the five chart families restored from 2026-11-22 (C13 to C17), each with the options it had then. Each is named with
 the shapes it takes, its options, and what it is built from today (its look is the existing component's, so the
 "screenshot" of each is that component on today's page: the address given).
 
@@ -330,7 +397,7 @@ The workhorse: most kinds become a table.
 - `fold` (runs of identical events folded), `detail` (a click opens the event beside the page), `changes` (each
   event with the move and the field changes it made: an item's history), `page` (server paging, `after` for what is
   new: a live tail), `filter` (the filter bar: the query box, unexplained only, the scope's words, show runs).
-- **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
+- **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
   `/events`, an item's page (History).
 
 ### C8. Document — takes S11
@@ -351,17 +418,50 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   projection).
 - **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid). Seen at `/diagrams`.
 
-### C12. Decisions — takes S2 (profile *actions*) **[proposed custom; open decision D2]**
+### C12. Decisions — takes S2 (profile *actions*), drawn once per entry (owner, 2026-11-29)
 
-What waits on the owner (the Inbox), each a card answered where it is drawn: its title, why it waits, what was found
-(the first two shown, the rest a click away), its links and its buttons.
+What waits on the owner (the Inbox). A query answers the inbox's entries as a table (a row an entry, over
+`ergostat.inbox`'s items); the panel is **repeated by** its rows (the old page's *repeated panels*, by a variable or
+a query's rows: restored with this component), and the Decisions component draws one entry. Its fields, in the
+structure the owner asked for: **type** (what kind of decision), **subject** (what it is about), **verb** (what is
+asked: approve, accept, deny, done), **change** (what it would change, with its diff), **evidence** (what was found,
+and by whom: the first two shown, the rest a click away), **from** (who or what asks), **age**, and its **action
+buttons** (the row's `verbs`, answered as *Actions are not queries* below says).
 
-- `title`, `waits`, `details` (a list column), `links`, `verbs` (columns of the row), `answer` (the action set:
-  `inbox`).
-- Its data is a SQL query over `ergostat.inbox` (its items' fields: `entryOf` builds a card from an item today), so
-  it is a component over a table, not over an endpoint. The open decision is only whether cards are their own
-  component or C1 with a `cards` layout and an `actions` column.
 - **Built from:** components/Decisions.tsx. Seen at `/inbox`.
+
+### C13. XY — takes S12, S1 (two signals), S2 (two measures)
+
+The old `plots-xy.js`: a **scatter** (`size`: a point size or a numeric field whose area it shows; `opacity`;
+`trend`: none or linear, its slope and R² said; `color_by`: series or a field) and a **phase portrait** (one signal
+against another in time order: `direction` marks, `fade` older points, `markers` for start and end, desired levels
+dashed). Also the line whose X is a number, not time (`style` linear, smooth, step-after, step-before, step-middle;
+`fill`; `stack`; `points`; `nulls`).
+
+### C14. Frequency — takes S13
+
+The old `plots-freq.js`: a **Bode plot** (magnitude in dB over phase in degrees on one log frequency axis;
+`coherence`: shade, hide-low, off; `phase_wrap`: unwrapped, wrapped), a **Nyquist plot** (equal axes, the unit
+circle, the critical point −1, arrows the way frequency rises; `unit_circle`, `mirror`, `coherence`) and a
+**pole-zero map** (the s-plane with its unstable half shaded, or the z-plane's unit circle). An estimate where
+coherence is low is shown as unreliable, never dropped quietly.
+
+### C15. Distribution — takes S4, S1
+
+The old `plots-dist.js`: a **histogram** (`bins` auto (Freedman-Diaconis) or N; `cumulative`; `normalize`: count,
+percent, density; `stack`) and a **box plot** (`whiskers`: tukey, min-max, p5-p95; `outliers`; `orientation`;
+`violin`: a kernel density of the same values).
+
+### C16. Heatmap — takes S12, S4 (bins over time), S5 (its adjacency matrix)
+
+The old `plots-heat.js`: points counted into cells of X by a binned Y, or a histogram's buckets over time (the
+latency heatmap: each bucket a row labelled by its bounds), or a graph's adjacency matrix; its scale in a margin
+(`y_bins`, `scale` linear or log, `palette` sequential or diverging, `empty` blank or zero).
+
+### C17. Candlestick — takes S1 (candle roles)
+
+The old `plots-candle.js`: each bucket's open, high, low and close (`style`: candle, ohlc-bar, hollow; `volume`: a
+count pane under it; `up_is`: good or bad).
 
 ### C13 is not a component: actions are not queries
 
@@ -420,6 +520,10 @@ A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, size
 ### 4.4 Proposing an addition to the Bible
 
 Additions are rare and costly by design. An agent never adds a component or a shape on its own.
+
+**For a feature request:** find the shape the data has (section 2) and a component that draws it (2.15, section
+3), and configure it. If none fits, stop: propose the new shape or rendering to the owner by the steps below. Never
+just build it.
 
 1. **Show it cannot be configured.** Write which components were tried and the option each would need; why a new
    option on one of them is worse than a new component.
@@ -482,10 +586,12 @@ and the batching a dashboard's panels share.
 
 ### 5.4 What the editor becomes
 
-1. **Component** first, from a dropdown of the components (C1 to C12), not of 62 kinds.
+1. **The query** decides what can draw it: the dropdown of renderings lists those its answer's shape allows (2.15),
+   the rest greyed with the shape each needs and how to ask for it. Picking a rendering first works too: the editor
+   then says what shape it needs.
 2. **Preset** picker beside it: "start from" a preset (Time in each state, Projection schema, Goals, ...), filtered
    to those whose shape the component takes. Choosing one fills the query and the options; nothing stays linked
-   (open decision D5).
+   (D5).
 3. **The query** next: SQL or PromQL in the query editor (components/query/QueryEditor: completion of views,
    columns, metric names), or a generator's form with its **expansion shown beneath it, editable** ("Edit as SQL"
    turns it into plain SQL). The answer's shape and its first rows shown under it (LivePreview).
@@ -518,7 +624,8 @@ and the batching a dashboard's panels share.
    browser keeps only: the projection workbench's draft (sessionStorage, lib/kept.ts) and each goal's status
    hysteresis (localStorage, lib/goals.ts), neither of them configuration. No JSON file holds dashboards.
 
-**Where they should live [proposed]:** all in YAML, in one format. The owner's stay where they are (1, 2, 4). The
+**Where they should live:** all in YAML, in one format. The owner's stay where they are (1, 2, 4); a built-in
+default is copied into the owner's YAML when they first edit it, and drifts from ergostat's after that (D5). The
 built-in defaults move out of `lib/pages.ts` into YAML shipped in the package (`ergostat/web/pages.yaml`), read by
 the server and served to the page, with the presets beside them (`ergostat/web/presets.yaml`), so a default page
 and the owner's replacement of it are the same thing written in the same words, and a preset is configuration, not
@@ -529,8 +636,7 @@ code.
 Legend: **(a)** a preset: its query and its component; **(b)** custom, keep, with why. *Dup* marks kinds that are
 the same use as another. *View* marks a query that reads a proposed view (C.0). *Snap* marks data that today lives
 only in the engine's snapshot and enters SQL as a derived view (as the forecast's `forecast_*` tables already do:
-made in Python when a text names them, `_itemviews._forecast_tables`). *Record* marks data from the record (S10:
-open decision D3).
+made in Python when a text names them, `_itemviews._forecast_tables`). *Record* marks data from the event record, the third source (D3).
 
 Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' || :goal`.
 
@@ -602,7 +708,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 **Counts:** of the 62, **59 become presets (a)** of the general components (some splitting into two or three presets:
 agent-runs, item-compare, runs, costs); **1 is custom, kept (b)**: `diagram`, the three diagrams; **2 stop being kinds**:
 `query` (it is the general panel) and `legend` (an option of the diagrams); and the Inbox's cards, today a branch
-inside `item-list`, are **C12, proposed custom** (D2). **Duplicate groups (8, 19 kinds):** states = projection-now =
+inside `item-list`, are **C12, Decisions**, repeated by entry (D2). **Duplicate groups (8, 19 kinds):** states = projection-now =
 projection-states-over-time; scope = goal-error; items = item-list; projection-fields → projection schema;
 projection-events and item-events-histogram (one preset, two scopes); feedback-loops, control-loops,
 diagram-projections (one view, three filters); goal-parts, goal-acting, goal-measure (one view by role);
@@ -613,8 +719,8 @@ presets are the first time they draw.
 
 **Where the data is not yet in a store** (the honest part of the mapping): *Snap* rows (goals' live word and
 performance, item-why, quiet systems, the stuck steps, the loop analysis) need derived views; *Record* rows (events,
-item history, refused, an item's events per bucket, goal decisions) need the record readable through `sql` or a
-third input (D3); `file:` rows need D4.
+item history, refused, an item's events per bucket, goal decisions) read the event record, the third source (D3);
+`file:` rows read a file (D4).
 
 ## Appendix C. Worked examples
 
@@ -785,19 +891,18 @@ The configuration:
 
 ---
 
-## Open decisions for the owner
+## The owner's decisions (2026-11-29)
 
-- **D1. The lists.** The eleven shapes (section 2), the twelve components (section 3), and the custom list: the
-  three diagrams only, with the Inbox cards as D2.
-- **D2. The Inbox's cards:** their own component (C12), or the table with a `cards` layout and an `actions` column?
-- **D3. The record in panels.** Events, an item's history, refused changesets, decisions and an item's events per
-  bucket come from the record, which is neither `promql` nor `sql` today (the event query has its own index,
-  eventquery.py). Either the record becomes readable through `sql` (a bounded `record` view over `events.db`,
-  always newest first and limited), or the event query stays a third input for C7 alone. The first keeps "two
-  sources"; it costs a read path into the record that must stay flat as the record grows.
-- **D4. Files in panels:** an agent's prompt, program and log are files read through `GET /api/file`. Allow `file:`
-  as a document's input, or put what the model declares into `model_agents` and leave the log on the agent's page?
-- **D5. Presets saved linked or expanded.** A built-in page names its presets (so they improve with ergostat); an
-  owner's saved panel is written expanded (what is saved is what is seen). Or both linked?
-- **D6. Numbers that move a little:** a preset's percentiles are interpolated (`percentile`), today's endpoints'
-  nearest-rank. Accept the change?
+- **D1. The lists are fixed.** *"What matters is that we have a fixed list of data shapes and rendering types, and
+  that introducing new ones is a slow steady process with reviews and user approval."* Sections 2 and 3, with the
+  restored families, are the starting set.
+- **D2. The Inbox** is the Decisions component (C12), drawn once per entry by *repeat by*, over a query that answers
+  the entries: type, subject, verb, change (with its diff), evidence, from, age, and the action buttons.
+- **D3. The event record is a data source.** The Events page's query box is a query engine already
+  (eventquery.py); it is the third source for now, beside `promql` and `sql`, for the log shape (S10) and what is
+  counted from the record. NOTES.md's "two sources" is to be amended to say so when phase 2 uses it.
+- **D4. A panel may read a file:** a file as a document (S11), or a component that takes a file's path from a field
+  of its data (inside the project only, as `GET /api/file` serves it).
+- **D5. Defaults are copied when edited.** A built-in default dashboard is copied into the owner's YAML when they edit
+  it, and drifts from ergostat's over upgrades; that is fine. Presets are copied into a panel, not linked.
+- **D6. Interpolated percentiles are fine.**
