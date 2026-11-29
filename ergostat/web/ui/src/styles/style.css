@@ -304,7 +304,7 @@ body:has(#detail:not([hidden])) .diagram > .side { display: none; }
 .panel-form-diagram > .panel-body { padding: 0; }
 /* the diagram whose controls are the address's (the Diagrams page's): as tall as the window leaves it, the canvas
    filling it, its toolbar drawn over it */
-.panel.panel-diagram-controls { --panel-h: max(calc(var(--sp-7) * 9), calc(100vh - var(--main-top, 0px) - var(--sp-7) * 2.5)); }
+.panel.panel-diagram-controls { height: max(calc(var(--sp-7) * 9), calc(100vh - var(--sp-7) * 3.5)); }
 .diagram-addressed { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 .diagram-addressed > .canvas-wrap { flex: 1 1 auto; }
 .diagram-embed .toolbar .caption { margin: 0; padding: 0 var(--sp-1); font-weight: 600; }
