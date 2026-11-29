@@ -1,0 +1,6 @@
+# what the simulators write when run here
+.*-sim.json
+*.tmp
+*.jsonl
+*.tsv
+expected*.json

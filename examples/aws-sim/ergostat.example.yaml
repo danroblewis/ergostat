@@ -1,0 +1,48 @@
+# The four AWS simulators as daemon program blocks, for a model whose modelling drafts projections from their
+# events. Copy the *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example).
+# Each block hands its daemon a run every 10 s; the daemon (serve mode) runs its simulation up to now and prints
+# what EventBridge has delivered meanwhile, tagged with that run. The first run prints the --backfill (6 h of
+# history by default) at once.
+name: chirp
+
+uses:
+  modelling:
+    use: modelling
+    with:
+      ai: true
+
+daemons:
+  ec2-sim:
+    run: python3 ec2_stream.py serve --seed 1 --state .ec2-sim.json --expected expected-ec2.json
+    description: a simulated EC2 fleet
+  ebs-sim:
+    run: python3 ebs_stream.py serve --seed 2 --state .ebs-sim.json --expected expected-ebs.json --ec2 .ec2-sim.json
+    description: simulated EBS volumes, on the EC2 fleet's instances
+  ecs-sim:
+    run: python3 ecs_stream.py serve --seed 3 --state .ecs-sim.json --expected expected-ecs.json
+    description: simulated ECS tasks
+  rds-sim:
+    run: python3 rds_stream.py serve --seed 4 --state .rds-sim.json --expected expected-rds.json
+    description: simulated RDS DB instances
+
+blocks:
+  ec2-feed:
+    type: program
+    daemon: ec2-sim
+    every: 10s
+    description: EC2 instance events (simulated)
+  ebs-feed:
+    type: program
+    daemon: ebs-sim
+    every: 10s
+    description: EBS volume events (simulated)
+  ecs-feed:
+    type: program
+    daemon: ecs-sim
+    every: 10s
+    description: ECS task events (simulated)
+  rds-feed:
+    type: program
+    daemon: rds-sim
+    every: 10s
+    description: RDS DB instance events (simulated)
