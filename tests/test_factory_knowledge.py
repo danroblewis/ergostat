@@ -148,6 +148,17 @@ def test_knowledge_files_parse():
         assert knowledge.decision_id(odd) == item_id(DECISION, odd)
 
 
+def test_the_page_rule_carried_is_the_current_one():
+    """factory-lessons.md §3.14: the briefs carry CLAUDE.md's *The page* and the Design Bible, never the old "no new
+    pages or panels" (each a dashboard of panel kinds now; a new component or shape is proposed to the owner)."""
+    knowledge = knowledge_module()
+    code = next(e for e in knowledge.entries() if e["id"] == "rules-code")["text"]
+    assert "DESIGN-BIBLE" in code and "propose" in code and "No new pages" not in code
+    one = next(d for d in knowledge.decisions().values() if d["decision"] == "One model, three drawings")
+    said = " ".join(w["text"] for w in one["words"])
+    assert "not by new UI" not in said and "Design Bible" in said
+
+
 def test_the_no_remote_shapes_of_lesson_8_are_not_carried():
     """gap/implementor-clone-has-no-remote: the two applied lesson-8 shapes that failed a true report of the
     implementor's remote-less clone are withdrawn, with why; lesson-8 and its other applied shapes stay."""

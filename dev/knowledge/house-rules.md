@@ -29,7 +29,10 @@ use: every implementor and reviewer brief
 
 ## Code
 - Modules small and single-purpose; the disciplines' own terms (system dynamics, control, queueing, process mining).
-- No new pages or panels in the UI: show things through the diagrams, the system boxes and the Items tab.
+- The page (CLAUDE.md, *The page*): every page is a dashboard of panel kinds; a panel is a query and a rendering.
+  Before any UI change read docs/DESIGN-BIBLE.md: find the data's shape and a Bible component that draws it, and
+  configure it (a query, a component, its options). Never add a component or a shape yourself: stop and propose
+  it to the owner. Never hand-build a page, a header or a section outside the panel system.
 - `docs/` is for human readers; agent material goes in the agent guide and skills. Keep SPEC, the agent guide and the
   gap's entry current with the change: the entry is written as the `## Entry` of its record (dev/records/<branch>.md),
   never in docs/GAPS.md, which the merge queue writes from the records as it lands (a branch editing it is refused).

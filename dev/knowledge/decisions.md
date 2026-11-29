@@ -7,7 +7,9 @@ use: proposed as ergostat.decision items by knowledge-sync (each heading the dec
 
 ## One model, three drawings
 Dynamics (system dynamics), Blocks (control), Process (process map) stay separate, each in its discipline's traditional
-style. New ideas are shown by modelling them, not by new UI. *Areas: diagram, view, page, panel, ui, layout, drawing.*
+style. Everything else on the page is a dashboard of panel kinds, each a query and a rendering configured from the
+Design Bible's components (docs/DESIGN-BIBLE.md); a new component or data shape is proposed to the owner, never
+added in a change. *Areas: diagram, view, page, panel, ui, layout, drawing.*
 
 ## Interventions are evidence of missing loops
 Alerts, approvals and notifications are counted as a stock that should trend down; suppressing one is never counted as
