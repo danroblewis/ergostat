@@ -82,10 +82,11 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
 DESIGN_PAGES = {
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
+    "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
 }
 
 
-@pytest.mark.parametrize("design", ["v1", "v2"])
+@pytest.mark.parametrize("design", ["v1", "v2", "v3"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}))
@@ -126,6 +127,9 @@ def test_each_blocks_events_are_counted_from_the_index_in_the_window_and_its_las
     s = ask(chirp, "all | keep block.ec2-feed | events | as series")
     (one,) = s["series"]
     assert one["kind"] == "count" and sum(v or 0 for v in one["values"]) == 6 and s["unit"] == "events"
+    first = next(i for i, v in enumerate(one["values"]) if v is not None)
+    assert first > 0 and set(one["values"][:first]) == {None}        # before its first event: not recording, not 0
+    assert all(v is not None for v in one["values"][first:])
 
 
 def test_a_series_of_parts_the_model_has_not_is_not_measurable_yet_never_an_error(chirp):
@@ -140,3 +144,9 @@ def test_a_goal_says_what_it_keeps_in_words_and_where_it_is_stuck_only_when_it_i
     assert all(r[3] is None for r in rows.values() if r[2] not in ("stuck", "correcting"))
     doc = ask(chirp, "all | goal $goal | where kind = goal | show state, keeps | as document", {"goal": "model-fits"})
     assert list(doc["value"]) == ["state", "keeps"]                     # no part's id among its fields
+
+
+def test_a_reading_shown_of_no_parts_is_no_rows_never_an_error(chirp):
+    """v3's goal line: a goal modelling has not got (its drafting off) answers nothing, said by the panel's empty."""
+    got = ask(chirp, "all | where kind = goal and name = nowhere | show state, keeps, stuck at | as document")
+    assert "error" not in got and not got.get("rows")

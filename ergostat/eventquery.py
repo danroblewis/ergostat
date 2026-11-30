@@ -670,15 +670,19 @@ def by_source(events, sources: list[str], since: float, until: float, step: floa
     """How many events each source (a block's name: its events' ``source``, or ``NAME/...``) recorded in the window,
     from the index's (source, time) index: each source's window read alone, never the record. ``step`` and
     ``points``: counted too a point of a time grid ending at ``until``, each point the events in the step before it
-    ({source: {"total": N, "points": [N, ...]}}, oldest first)."""
+    ({source: {"total": N, "points": [N, ...]}}, oldest first); a point that ends before the source's first event in
+    the record is None (not recording yet, not none recorded: an individuals chart's limits never take it)."""
     out: dict = {}
     with _LOCK:
         ix = index_for(events)
         for s in sources:
-            counts = [0] * points
+            counts: list = [0] * points
             total = 0
+            first = None
             for lo, hi in ((s, s), (s + "/", s + "/\U0010ffff")):
                 if step and points:
+                    t0 = ix.db.execute("select min(time) from ev where source >= ? and source <= ?", (lo, hi)).fetchone()[0]
+                    first = t0 if first is None or (t0 is not None and t0 < first) else first
                     rows = ix.db.execute("select cast((? - time) / ? as integer) as b, count(*) from ev where source >= ? "
                                          "and source <= ? and time > ? and time <= ? group by b",
                                          (until, step, lo, hi, since, until)).fetchall()
@@ -689,6 +693,10 @@ def by_source(events, sources: list[str], since: float, until: float, step: floa
                 else:
                     total += ix.db.execute("select count(*) from ev where source >= ? and source <= ? and time > ? "
                                            "and time <= ?", (lo, hi, since, until)).fetchone()[0]
+            if step and points:
+                # point i ends at until - (points - 1 - i) * step: one ending before the first event knew nothing yet
+                counts = [None if first is None or until - (points - 1 - i) * step < first else c
+                          for i, c in enumerate(counts)]
             out[s] = {"total": total, **({"points": counts} if step and points else {})}
     return out
 

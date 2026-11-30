@@ -175,14 +175,15 @@ ALIASES = {"items": "items now", "spend": "spend today", "setpoint": "r", "error
 
 def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, at: dict) -> Rows:
     """The parts as rows: ``id``, ``kind``, ``name`` and ``system`` and, given ``shown``, those readings (a column a
-    part's kind does not hold is null for it; one no kind holds is an error at ``at[column]``)."""
+    part's kind does not hold is null for it; one no kind holds is an error at ``at[column]``; with no parts selected,
+    none is: no rows, each column as named, so a panel says its empty words, never an error for a part not there yet)."""
     kinds = {g.nodes[i].kind for i in ids}
     if shown is None:
         shown = []
     names = []
     for c in shown:
         c2 = ALIASES.get(c, c)
-        if c2 not in ("id", "kind", "name", "system") and not any(c2 in READINGS.get(k, {}) for k in kinds) \
+        if ids and c2 not in ("id", "kind", "name", "system") and not any(c2 in READINGS.get(k, {}) for k in kinds) \
                 and not any(c2 in g.nodes[i].props for i in ids):
             held = sorted({x for k in kinds for x in READINGS.get(k, {})})
             raise QueryError(f"{c} is not a reading of these parts ({', '.join(held) or 'none'})", at.get(c))

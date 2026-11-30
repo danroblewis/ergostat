@@ -394,6 +394,8 @@ def as_document(st: State, at) -> dict:
         d = rows.doc
         return {"shape": "document", "format": d["format"], "text": d["text"],
                 "columns": [R.col("text", cls=R.LITERAL)], "rows": [[d["text"]]]}
+    if not rows.rows and st.rows is None:      # no part there (yet): no fields, the panel's empty words say why
+        return {"shape": "document", "format": "fields", "value": {}, "columns": rows.columns, "rows": []}
     if len(rows.rows) != 1:
         raise QueryError(f"as document draws one row (a part's fields, a definition); these are {len(rows.rows)}", at)
     names = rows.names()

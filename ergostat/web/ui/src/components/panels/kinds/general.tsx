@@ -193,6 +193,7 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
   const { columns, rows } = rowsOf(rowsResult(c));
   const pick = usePick(def, rows);
+  if (def.quiet && c.results && !rows.length) return null;              // (quiet: nothing to say, not drawn)
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
@@ -334,6 +335,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
 
 function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
+  if (def.quiet && c.results && !rowsOf(rowsResult(c)).rows.length) return null;   // (quiet: nothing to say, not drawn)
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
