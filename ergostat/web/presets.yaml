@@ -1,6 +1,6 @@
 # The presets (the Design Bible, appendix B; docs/DESIGN-BIBLE.md 4.3, 5.1): each a named, shipped configuration of
 # a component (panel:), the query it is drawn from, in SQL or PromQL text over the views (datasources/_itemviews.py),
-# and the component's options (draw:). A panel names one as its query (query: {preset: NAME, projection: $projection})
+# and the component's options (draw:). A panel names one as its query (query: {preset: NAME}: the page's words it takes read from the page)
 # and may override any option; the editor copies one into a panel, never linked (D5). params: the page's words it is
 # asked with (query/parse.py PARAMS), bound as SQL parameters (:projection), never written into the text. A query of
 # several parts gives each an id (a table's rows and its caption's head).

@@ -3,8 +3,9 @@ project's own items (_itemviews.py): all item data, projected into SQLite. It is
 ``promql``), always there, never declared: its connection is the project's record. The built-in item shortcuts (item
 fields, item moves, items per state, events) are SQL written by query/sources.py and asked here (``rows``).
 A query is one SELECT. ``:since``, ``:until`` and ``:step`` are the panel's window (Unix seconds); the page's words
-(``:system``, ``:projection``, ``:item``, ...: query/parse.py PARAMS) are bound parameters too, null when not given,
-never text written into the query. It may take 10 s or
+(``:system``, ``:projection``, ``:item``, ...: query/parse.py PARAMS) are bound parameters too, never text written into
+the query: a page word (query/parse.py ADDRESS) the query reads that the page has not given is refused, naming it,
+unless the query tests ``:WORD is null`` (all or one); the table's own words (``:field``, ``:n``, ...) null when not given. It may take 10 s or
 less (the request's remaining time), answer 5,000 rows and 8 MB, and make values of 16 MB; past any it is stopped and
 refused with ``limit``. Anything but a SELECT through the views (a write, ATTACH, PRAGMA, the index's own tables) is
 refused with ``refused``: by a check of the text on an empty stand-in of the index, before it runs on the index's
@@ -175,6 +176,14 @@ def _bound(w) -> dict:
 
 
 def query(src, text: str, w) -> dict:
+    from ..query.parse import ADDRESS
+    from ._interpolate import sql_unbound
+    given = {k for k, v in (w.params or {}).items() if v is not None} | set(getattr(w, "vars", None) or {})
+    if (got := sql_unbound(text, ADDRESS, given)) is not None:
+        word, line = got
+        raise SourceError("refused", f":{word} (line {line} of the SQL) reads the page's word {word}, and this page has "
+                                     f"no {word}: ask it on a page that has one, or say what none means "
+                                     f"(:{word} is null or ... = :{word})")
     p, spec = _project()
     cols, got = rows(p, spec, text, _bound(w), w.seconds)
     return _frame(cols, got)

@@ -1343,13 +1343,30 @@ def sent(v) -> tuple[list, list]:
     return list(asked.values()), wanted
 
 
+def _beside(entries: list) -> set:
+    """The page's words written beside a query's entries (``item: $session``, ``projection: tickets``, or under
+    ``params``): given to the query, so its ``:WORD`` is not the page's (``_words_bound`` checks what they name)."""
+    out = set()
+    for e in entries if isinstance(entries, list) else [entries]:
+        if isinstance(e, dict):
+            out |= {k for k in ADDRESS_WORDS if e.get(k) is not None}
+            out |= {k for k, x in (e.get("params") or {}).items() if k in ADDRESS_WORDS and x is not None} \
+                if isinstance(e.get("params"), dict) else set()
+    return out
+
+
 def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     """Each query entry's ``$WORD`` (``projection: $projection``) one its page's address gives, or a variable of its
     dashboard (``item: $session``) or, in a repeated copy, ``$row``."""
     ok = True
     for e in entries:
+        reads = isinstance(e, dict) and (e.get("sql") is not None or e.get("preset") is not None or e.get("source") == "sql")
         for k, x in (e.items() if isinstance(e, dict) else ()):
-            if isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or k != x[1:]):
+            if reads and k in ADDRESS_WORDS and x == f"${k}":   # (its :WORDs read them)
+                c.err(f"{what}.{k}: a SQL query or a preset takes the page's words without them written beside it: its "
+                      f":{k} reads the page's word {k} itself; drop {k}:", w, "bad-dashboard")
+                ok = False
+            elif isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or k != x[1:]):
                 c.err(f"{what}.{k}: {x!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
                 ok = False
@@ -1377,7 +1394,7 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
     except BadPreset as e:
         c.err(f"{what}.{e}", w, "bad-dashboard")
         return False
-    return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w)
+    return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w, binds=(*binds, *own, *_beside(got)))
 
 
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
@@ -1410,8 +1427,8 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
     return True
 
 
-# the page's words a query's $WORD (a model or an event query) or :WORD (SQL) reads (query/parse.py PARAMS, less the
-# words a table's own controls bind: field, state, n, offset, q, sort)
+# the page's words a query's $WORD (a model or an event query) or :WORD (SQL) reads (query/parse.py ADDRESS, as written
+# there: the words a table's own controls bind, field, state, n, offset, q, sort, are not the page's)
 ADDRESS_WORDS = ("system", "projection", "item", "agent", "goal", "session")
 
 
@@ -1637,18 +1654,21 @@ def _queries(c, spec, v, what: str, w, binds: tuple = (), own: tuple = ()) -> bo
         return False
     if not _words_bound(c, v, f"{what}.queries", w, binds, own):
         return False
+    written = _beside(v)
     try:
         v = charted(v)
     except BadPreset as e:
         c.err(f"{what}.queries: {e}", w, "bad-dashboard")
         return False
     flat, wanted = sent(v)
-    return _asked(c, spec, flat, wanted, what, w, v)
+    return _asked(c, spec, flat, wanted, what, w, v, binds=(*binds, *own, *written))
 
 
-def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None) -> bool:
-    """Queries as sent, each asked as the engine reads it (``query.parse``), the projection each names the model's."""
-    from ..datasources._interpolate import sql_dollar
+def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None, binds: tuple | None = None) -> bool:
+    """Queries as sent, each asked as the engine reads it (``query.parse``), the projection each names the model's; a
+    SQL query's ``:WORD`` of the page's words one its page gives (``binds``: its address's words and the dashboard's
+    variables), or one it tests ``:WORD is null`` (all or one)."""
+    from ..datasources._interpolate import sql_dollar, sql_unbound
     from ..query.parse import BadQuery, Refused, parse
     v = flat if v is None else v
     try:
@@ -1667,6 +1687,15 @@ def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = Non
             name, line = got_
             c.err(f"{what}.queries: {whose}: ${name} (line {line} of its SQL): in SQL a word or a variable is a bound "
                   f"parameter, never text written in: write :{name}", w, "bad-dashboard")
+            ok = False
+        elif getattr(q, "source", None) == "sql" and binds is not None and (got_ := sql_unbound(
+                q.text, ADDRESS_WORDS, {*binds, *(k for k, x in q.params if x is not None)})) is not None:
+            whose = ", ".join(mine for mine, went in wanted if went == q.id) or q.id
+            name, line = got_
+            mine_ = [b for b in ADDRESS_WORDS if b in binds]
+            c.err(f"{what}.queries: {whose}: :{name} (line {line} of its SQL) reads the page's word {name}, and this page "
+                  f"has no {name}" + (f" (its words: {', '.join(f':{b}' for b in mine_)})" if mine_ else "")
+                  + f"; or say what none means: :{name} is null or ... = :{name}", w, "bad-dashboard")
             ok = False
     for x in v:
         k = (x.get("projection") or (x.get("params") or {}).get("projection")) if isinstance(x, dict) else None
@@ -1816,6 +1845,21 @@ def plain(d: Dashboard) -> dict:
             "variables": d.variables, "panels": plain_panels(d)}
 
 
+def page_words(e: dict, address: dict) -> dict:
+    """The page's words a query entry reads itself, from the address (as web/ui normalize.ts modelWords): a SQL
+    entry's ``:WORD``s, a preset's words it takes; each the entry does not write beside it."""
+    from ..datasources._interpolate import sql_words
+    from ..query.presets import presets
+    sql = e.get("sql") if isinstance(e.get("sql"), str) else e.get("text") if e.get("source") == "sql" else None
+    if isinstance(sql, str):
+        wanted = sql_words(sql)
+    elif e.get("preset") is not None:
+        wanted = set((presets().get(str(e["preset"])) or {}).get("params") or ())
+    else:
+        return {}
+    return {w: address[w] for w in ADDRESS_WORDS if w in wanted and w not in e and address.get(w) is not None}
+
+
 def bound(p: Panel, address: dict) -> Panel:
     """A panel with each ``$WORD`` parameter taken from the page's address (``address``: WORD → its value); one the
     address does not give is left as written (its endpoint says it is not there)."""
@@ -1823,7 +1867,7 @@ def bound(p: Panel, address: dict) -> Panel:
         return (address[v[1:]] if address.get(v[1:]) is not None else v) if isinstance(v, str) and v.startswith("$") else v
 
     def entry(e):                                 # (a query's words: inside each of its entries)
-        return {k: one(x) for k, x in e.items()} if isinstance(e, dict) else e
+        return {**page_words(e, address), **{k: one(x) for k, x in e.items()}} if isinstance(e, dict) else e
     params = {k: [entry(e) for e in v] if k in ("query", "queries") and isinstance(v, list)
               else entry(v) if k == "query" else one(v) for k, v in p.params.items()}
     if params == p.params:

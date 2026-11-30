@@ -451,8 +451,7 @@
      "quiet": true,
      "note": "each model change in the lane of who held it, the judge, the model-reviewer, you, and when it was written",
      "query": {
-      "sql": "select case t.to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'written' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, coalesce((select f.value from item_fields f where f.projection = t.projection and f.id = t.id and f.field = 'title'), t.id) || ': ' || t.to_state as label, t.id as id, t.at as start, case when t.to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded') then t.at else lead(t.at) over (partition by t.id order by t.at) end as \"end\" from transitions t where t.projection = 'ergostat.model-change' and t.at <= :until and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') order by t.at",
-      "goal": "$goal"
+      "sql": "select case t.to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'written' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, coalesce((select f.value from item_fields f where f.projection = t.projection and f.id = t.id and f.field = 'title'), t.id) || ': ' || t.to_state as label, t.id as id, t.at as start, case when t.to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded') then t.at else lead(t.at) over (partition by t.id order by t.at) end as \"end\" from transitions t where t.projection = 'ergostat.model-change' and t.at <= :until and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') order by t.at"
      },
      "draw": {
       "lane": "lane",
@@ -556,8 +555,7 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
-       "projection": "$projection"
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
       }
      ],
      "draw": {
@@ -824,8 +822,7 @@
      "fit": true,
      "note": "each step it took, in order",
      "query": {
-      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at",
-      "item": "$item"
+      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at"
      },
      "draw": {
       "columns": [
@@ -857,8 +854,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "preset": "item-state-timeline",
-      "item": "$item"
+      "preset": "item-state-timeline"
      }
     },
     {
@@ -869,8 +865,7 @@
      "fit": true,
      "note": "its title, who made it and the judge's verdict",
      "query": {
-      "sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as made_by, l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id",
-      "item": "$item"
+      "sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as made_by, l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id"
      },
      "draw": {
       "format": "fields",

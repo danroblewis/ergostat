@@ -22,19 +22,39 @@ export function normalizePanel(x: any, i = 0): PanelDef {
   return p;
 }
 
-/** The page's words a model query's or an event query's text names (`$system`, `$projection`, `$agent`): each sent
- *  with it, so the server binds it (never written into the text): a model query's beside it (its params, query/parse.py
- *  PARAMS), an event query's under `params` (the `item:` and `system:` beside it narrow it, a different thing). A word
- *  the page has not is not sent, and the server says the query names a word this page has not. */
+/** The page's own words (query/parse.py ADDRESS): a query's `:WORD` (SQL) or `$WORD` (a model or an event query)
+ *  reads the page's word of that name itself, nothing written beside it. */
+export const ADDRESS = ["system", "projection", "item", "agent", "goal", "session"];
+
+/** A SQL text's code: its strings, quoted names and comments blanked (as datasources/_interpolate.py sql_code). */
+export function sqlCode(text: string): string {
+  return text.replace(/'(?:[^']|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
+    (m) => m.replace(/[^\n]/g, " "));
+}
+
+/** The page's words a query's text names, each sent with it so the server binds it (never written into the text): a
+ *  model query's `$WORD` and a SQL query's `:WORD` beside it (its params, query/parse.py PARAMS), an event query's
+ *  `$WORD` under `params` (the `item:` and `system:` beside it narrow it, a different thing); a preset's, every word of
+ *  the page's (lib/presets.ts `expand` keeps those it takes). A word the page has not is not sent, and the server says
+ *  the query reads a word this page has not (SQL: unless it tests `:WORD is null`, all or one). */
 export function modelWords(e: Record<string, unknown>, bind: Record<string, string>): Record<string, unknown> {
-  const text = typeof e.model === "string" ? e.model : typeof e.events === "string" ? e.events : null;
-  if (text == null) return e;
+  const sql = typeof e.sql === "string" ? e.sql : e.source === "sql" && typeof e.text === "string" ? e.text : null;
+  const text = typeof e.model === "string" ? e.model : typeof e.events === "string" ? e.events : sql;
   const more: Record<string, string> = {};
-  const name = typeof e.model === "string" ? /\$([A-Za-z_][A-Za-z0-9_-]*)/g : /\$([A-Za-z_][A-Za-z0-9_]*)/g;   // (each language's)
-  for (const m of text.matchAll(name)) if (bind[m[1]] != null) more[m[1]] = bind[m[1]];
+  if (e.preset != null) {
+    for (const w of ADDRESS) if (bind[w] != null) more[w] = bind[w];
+  } else if (text == null) return e;
+  else if (sql != null) {
+    for (const m of sqlCode(sql).matchAll(/(?<![:A-Za-z0-9_]):([A-Za-z_][A-Za-z0-9_]*)/g)) {
+      if (ADDRESS.includes(m[1]) && bind[m[1]] != null) more[m[1]] = bind[m[1]];
+    }
+  } else {
+    const name = typeof e.model === "string" ? /\$([A-Za-z_][A-Za-z0-9_-]*)/g : /\$([A-Za-z_][A-Za-z0-9_]*)/g;   // (each language's)
+    for (const m of text.matchAll(name)) if (bind[m[1]] != null) more[m[1]] = bind[m[1]];
+  }
   if (!Object.keys(more).length) return e;
   const own = e.params && typeof e.params === "object" ? (e.params as Record<string, unknown>) : {};
-  return typeof e.model === "string" ? { ...more, ...e } : { ...e, params: { ...more, ...own } };
+  return typeof e.events === "string" ? { ...e, params: { ...more, ...own } } : { ...more, ...e };
 }
 
 /** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it (a model query's and an event

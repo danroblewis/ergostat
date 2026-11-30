@@ -171,8 +171,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name, (select replace(replace(replace(m.key, '[', ''), ']', ''), '\"', '') from model_projections m where m.projection = :projection) as key, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects",
-      "projection": "$projection"
+      "sql": "select 'projection' as kind, :projection as name, (select replace(replace(replace(m.key, '[', ''), ']', ''), '\"', '') from model_projections m where m.projection = :projection) as key, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects"
      },
      "draw": {
       "format": "fields",
@@ -188,8 +187,7 @@
      "fit": true,
      "note": "Did it understand my data? The events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
      "query": {
-      "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since",
-      "projection": "$projection"
+      "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since"
      },
      "draw": {
       "value": "value",
@@ -212,8 +210,7 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
-       "projection": "$projection"
+       "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
       }
      ],
      "draw": {
@@ -351,8 +348,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows",
-      "system": "$system"
+      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows"
      },
      "draw": {
       "format": "fields",
@@ -448,8 +444,7 @@
      "note": "What exactly is happening? y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis",
      "query": {
       "id": "y",
-      "sql": "select at as time, 'y: its events no projection takes' as label, value from item_numbers where id = :item and field = 'count' order by at",
-      "item": "$item"
+      "sql": "select at as time, 'y: its events no projection takes' as label, value from item_numbers where id = :item and field = 'count' order by at"
      },
      "draw": {
       "style": "step",
@@ -561,8 +556,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "with r as (select f.value as v from item_fields f where f.projection = 'ergostat.model-change' and f.field = 'review' and f.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')) select json_extract(v, '$.findings[0].check') as \"check\", json_extract(v, '$.findings[0].part') as part, json_extract(v, '$.findings[0].says') as says from r where json_extract(v, '$.findings[0]') is not null union all select json_extract(v, '$.findings[1].check'), json_extract(v, '$.findings[1].part'), json_extract(v, '$.findings[1].says') from r where json_extract(v, '$.findings[1]') is not null union all select json_extract(v, '$.findings[2].check'), json_extract(v, '$.findings[2].part'), json_extract(v, '$.findings[2].says') from r where json_extract(v, '$.findings[2]') is not null union all select json_extract(v, '$.findings[3].check'), json_extract(v, '$.findings[3].part'), json_extract(v, '$.findings[3].says') from r where json_extract(v, '$.findings[3]') is not null union all select json_extract(v, '$.findings[4].check'), json_extract(v, '$.findings[4].part'), json_extract(v, '$.findings[4].says') from r where json_extract(v, '$.findings[4]') is not null union all select json_extract(v, '$.findings[5].check'), json_extract(v, '$.findings[5].part'), json_extract(v, '$.findings[5].says') from r where json_extract(v, '$.findings[5]') is not null",
-      "item": "$item"
+      "sql": "with r as (select f.value as v from item_fields f where f.projection = 'ergostat.model-change' and f.field = 'review' and f.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')) select json_extract(v, '$.findings[0].check') as \"check\", json_extract(v, '$.findings[0].part') as part, json_extract(v, '$.findings[0].says') as says from r where json_extract(v, '$.findings[0]') is not null union all select json_extract(v, '$.findings[1].check'), json_extract(v, '$.findings[1].part'), json_extract(v, '$.findings[1].says') from r where json_extract(v, '$.findings[1]') is not null union all select json_extract(v, '$.findings[2].check'), json_extract(v, '$.findings[2].part'), json_extract(v, '$.findings[2].says') from r where json_extract(v, '$.findings[2]') is not null union all select json_extract(v, '$.findings[3].check'), json_extract(v, '$.findings[3].part'), json_extract(v, '$.findings[3].says') from r where json_extract(v, '$.findings[3]') is not null union all select json_extract(v, '$.findings[4].check'), json_extract(v, '$.findings[4].part'), json_extract(v, '$.findings[4].says') from r where json_extract(v, '$.findings[4]') is not null union all select json_extract(v, '$.findings[5].check'), json_extract(v, '$.findings[5].part'), json_extract(v, '$.findings[5].says') from r where json_extract(v, '$.findings[5]') is not null"
      },
      "draw": {
       "columns": [
@@ -608,8 +602,7 @@
      "fit": true,
      "note": "the change drafted for it, as the drafter wrote it",
      "query": {
-      "sql": "select coalesce(json_extract(e.value, '$.diff'), json_extract(d.value, '$.\"' || substr(d.value, 3, instr(d.value, '\":') - 3) || '\"')) as draft from item_list l left join item_fields d on d.projection = l.projection and d.id = l.id and d.field = 'drafted' left join item_fields e on e.projection = l.projection and e.id = l.id and e.field = 'edit' where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')",
-      "item": "$item"
+      "sql": "select coalesce(json_extract(e.value, '$.diff'), json_extract(d.value, '$.\"' || substr(d.value, 3, instr(d.value, '\":') - 3) || '\"')) as draft from item_list l left join item_fields d on d.projection = l.projection and d.id = l.id and d.field = 'drafted' left join item_fields e on e.projection = l.projection and e.id = l.id and e.field = 'edit' where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')"
      },
      "draw": {
       "format": "yaml",

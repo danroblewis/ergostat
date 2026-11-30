@@ -4,7 +4,7 @@ import type { Query } from "./query";
 
 /* The presets (ergostat/web/presets.yaml, served at GET /api/presets; the Design Bible 4.3, 5.1): named configurations
    of a component, its query in SQL or PromQL text with the page's words it is asked with, and its options. A panel
-   names one as its query ({preset: NAME, projection: $projection}); `expand` writes it out as the queries it asks,
+   names one as its query ({preset: NAME}, the page's words it takes read from the page); `expand` writes it out as the queries it asks,
    as the server's query/presets.py does for `ergostat check`. Pure but for the one fetch, kept for the page's life:
    presets ship with ergostat and do not change while it runs. */
 
@@ -66,7 +66,8 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
     if (e.preset != null) {
       const p = presets[e.preset];
       if (!p) return { queries, error: `${e.preset} is not a preset (known: ${Object.keys(presets).join(", ")})` };
-      const w = words(e);
+      // (the words it takes: the page's words are sent with every preset, normalize.ts modelWords)
+      const w = Object.fromEntries(Object.entries(words(e)).filter(([k]) => p.params.includes(k)));
       for (const q of p.query) queries.push({ ...q, params: w });
     } else if (e.model != null) {          // a model query (the fourth source): its words its variables; asked of a
       // projection's draft as tried while it is edited (`draft`: the try's id, bound, never text)

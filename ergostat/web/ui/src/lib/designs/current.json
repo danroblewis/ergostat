@@ -523,8 +523,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "preset": "item-state-timeline",
-      "item": "$item"
+      "preset": "item-state-timeline"
      }
     },
     {
@@ -570,8 +569,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.first desc limit 50",
-      "agent": "$agent"
+      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.first desc limit 50"
      },
      "on": {
       "click": "link"
@@ -724,8 +722,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "preset": "item-state-timeline",
-      "item": "$item"
+      "preset": "item-state-timeline"
      }
     },
     {
@@ -806,8 +803,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "preset": "item-state-timeline",
-      "item": "$item"
+      "preset": "item-state-timeline"
      }
     },
     {
@@ -841,8 +837,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "preset": "item-relations",
-      "item": "$item"
+      "preset": "item-relations"
      }
     },
     {
@@ -939,8 +934,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "preset": "projection-schema",
-      "projection": "$projection"
+      "preset": "projection-schema"
      }
     },
     {
@@ -1039,8 +1033,7 @@
      "size": "m",
      "queries": [
       {
-       "preset": "projection-events",
-       "projection": "$projection"
+       "preset": "projection-events"
       }
      ]
     },
@@ -1050,8 +1043,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "preset": "projection-stays",
-      "projection": "$projection"
+      "preset": "projection-stays"
      }
     },
     {
@@ -1075,8 +1067,7 @@
      "size": "m",
      "queries": [
       {
-       "preset": "projection-arrivals",
-       "projection": "$projection"
+       "preset": "projection-arrivals"
       }
      ]
     },

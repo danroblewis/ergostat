@@ -256,7 +256,6 @@
       {
        "id": "cost",
        "sql": "select l.first as time, 'cost' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'cost_usd' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
-       "agent": "$agent",
        "unit": "USD",
        "kind": "level",
        "name": "cost"
@@ -264,7 +263,6 @@
       {
        "id": "turns",
        "sql": "select l.first as time, 'turns' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'turns' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
-       "agent": "$agent",
        "unit": "turns",
        "kind": "level",
        "name": "turns"
@@ -290,8 +288,7 @@
      "fit": true,
      "note": "its AI sessions, newest first, and the model changes it made in each; a row opens the session's own page",
      "query": {
-      "sql": "select l.id as id, l.state as state, l.first as started, (case when l.state = 'running' then :until else l.last end) - l.first as took, (select cast(f.value as integer) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'turns') as turns, (select cast(f.value as real) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'cost_usd') as cost, (select group_concat(coalesce((select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.id = t.id and d.field = 'title'), t.id), '; ') from transitions t where t.projection = 'ergostat.model-change' and t.to_state = 'made' and t.at >= l.first - 60 and t.at <= (case when l.state = 'running' then :until else l.last end) + 60 and exists (select 1 from item_fields m where m.projection = 'ergostat.model-change' and m.id = t.id and m.field = 'made_by' and m.value = :agent)) as made from item_list l where l.projection = 'session' and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first desc limit 50",
-      "agent": "$agent"
+      "sql": "select l.id as id, l.state as state, l.first as started, (case when l.state = 'running' then :until else l.last end) - l.first as took, (select cast(f.value as integer) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'turns') as turns, (select cast(f.value as real) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'cost_usd') as cost, (select group_concat(coalesce((select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.id = t.id and d.field = 'title'), t.id), '; ') from transitions t where t.projection = 'ergostat.model-change' and t.to_state = 'made' and t.at >= l.first - 60 and t.at <= (case when l.state = 'running' then :until else l.last end) + 60 and exists (select 1 from item_fields m where m.projection = 'ergostat.model-change' and m.id = t.id and m.field = 'made_by' and m.value = :agent)) as made from item_list l where l.projection = 'session' and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first desc limit 50"
      },
      "draw": {
       "columns": [
@@ -372,8 +369,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select l.state, max(case when f.field = 'pid' then f.value end) as pid, max(case when f.field = 'restarts' then f.value end) as restarts, nullif(max(case when f.field = 'why' then f.value end), '') as why from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.daemon' and l.id = 'ergostat.daemon/' || (select value from item_fields where projection = 'ergostat.agent' and id = 'ergostat.agent/' || :agent and field = 'daemon') group by l.id",
-      "agent": "$agent"
+      "sql": "select l.state, max(case when f.field = 'pid' then f.value end) as pid, max(case when f.field = 'restarts' then f.value end) as restarts, nullif(max(case when f.field = 'why' then f.value end), '') as why from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.daemon' and l.id = 'ergostat.daemon/' || (select value from item_fields where projection = 'ergostat.agent' and id = 'ergostat.agent/' || :agent and field = 'daemon') group by l.id"
      },
      "draw": {
       "format": "fields",
@@ -406,8 +402,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'session' as kind, substr(l.id, 9) as name, max(case when f.field in ('block', 'role') then f.value end) as block, max(case when f.field = 'model' then f.value end) as model, max(case when f.field = 'turns' then f.value end) as turns, max(case when f.field = 'cost_usd' then '$' || round(f.value, 2) end) as cost, l.state, max(case when f.field = 'run' then f.value end) as run from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
-      "item": "$item"
+      "sql": "select 'session' as kind, substr(l.id, 9) as name, max(case when f.field in ('block', 'role') then f.value end) as block, max(case when f.field = 'model' then f.value end) as model, max(case when f.field = 'turns' then f.value end) as turns, max(case when f.field = 'cost_usd' then '$' || round(f.value, 2) end) as cost, l.state, max(case when f.field = 'run' then f.value end) as run from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
      },
      "draw": {
       "format": "fields",
@@ -479,8 +474,7 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
-       "projection": "$projection"
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
       }
      ],
      "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
@@ -693,8 +687,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'goal')) as goals",
-      "system": "$system"
+      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'goal')) as goals"
      },
      "draw": {
       "format": "fields",
@@ -815,8 +808,7 @@
      "fit": true,
      "note": "each step this item took toward a projection that takes it, in order",
      "query": {
-      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at",
-      "item": "$item"
+      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at"
      },
      "draw": {
       "columns": [
@@ -881,8 +873,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "preset": "item-state-timeline",
-      "item": "$item"
+      "preset": "item-state-timeline"
      }
     },
     {
@@ -903,8 +894,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'ergostat.model-change' as kind, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.round') end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
-      "item": "$item"
+      "sql": "select 'ergostat.model-change' as kind, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.round') end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
      },
      "draw": {
       "format": "fields",
@@ -936,8 +926,7 @@
      "fit": true,
      "note": "its rounds, in the lane of who held it: each state a span; an outlined span is still open",
      "query": {
-      "sql": "select case to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'you' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, to_state as label, type as by, at as start, case when to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded', 'verified', 'regressed', 'inconclusive') then at else lead(at) over (order by at) end as \"end\" from transitions where id = :item order by at",
-      "item": "$item"
+      "sql": "select case to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'you' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, to_state as label, type as by, at as start, case when to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded', 'verified', 'regressed', 'inconclusive') then at else lead(at) over (order by at) end as \"end\" from transitions where id = :item order by at"
      },
      "draw": {
       "lane": "lane",
@@ -1012,13 +1001,11 @@
      "query": [
       {
        "id": "now",
-       "sql": "select json_extract(f.value, '$.\"' || substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1) || '\"') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
-       "item": "$item"
+       "sql": "select json_extract(f.value, '$.\"' || substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1) || '\"') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'"
       },
       {
        "id": "before",
-       "sql": "select coalesce((select 'projections:' || char(10) || '  ' || m.projection || ':' || char(10) || '    ' || replace(rtrim(m.source, char(10)), char(10), char(10) || '    ') || char(10) from model_projections m where m.projection = substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1)), '') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
-       "item": "$item"
+       "sql": "select coalesce((select 'projections:' || char(10) || '  ' || m.projection || ':' || char(10) || '    ' || replace(rtrim(m.source, char(10)), char(10), char(10) || '    ') || char(10) from model_projections m where m.projection = substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1)), '') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'"
       }
      ],
      "draw": {

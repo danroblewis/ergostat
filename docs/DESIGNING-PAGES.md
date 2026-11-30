@@ -230,19 +230,18 @@ A panel's `query:` is one of (Bible [5.1](DESIGN-BIBLE.md#51-how-a-panel-holds-i
 | `events` | `{events: TEXT}` (a `log`) | log | the record itself, through its index |
 
 or `{preset: NAME, ...its words}` (a shipped configuration: `ergostat/web/presets.yaml`), or a list of these, each
-with an `id` (a table's rows and its caption's head; a band's query). A model query's or an event query's `$WORD`
-reads the page's word of that name itself (`system`, `projection`, `item`, `agent`, `goal`, `session`: the words SQL
-binds as `:WORD`) or the dashboard's variable: write nothing beside it (`{model: "all | goal $goal | as control"}`;
-`check` refuses a `goal: $goal` beside a model query). A word the page does not have is an error naming it, from
-`check` at its line (`$goal (at character 12) is taken from no address: this page has no word goal`) and from the
-query when asked (`$goal has no value here: the page has no word goal ...`), never the whole model.
-
-**SQL and a preset are different: they read only the page's words written beside them**, as keys of the query entry
-(`{sql: "... where system = :system", system: $system}`, `{sql: "... :projection", projection: $projection}`). The
-page sends a SQL text those keys alone (`web/ui/src/lib/presets.ts` `words`), so a `:system` with no `system:
-$system` beside it is bound null and matches nothing, with no error: write the key for every `:WORD` the text reads
-(the `:since`, `:until` and `:step` of the window, and a dashboard variable's `:NAME`, are bound without one). At the
-top level `$system` is `""`, which is how `model_contains` names the top level.
+with an `id` (a table's rows and its caption's head; a band's query). **Every query reads the page's words itself:
+write nothing beside it.** A model query's or an event query's `$WORD`, and a SQL query's `:WORD`, reads the page's
+word of that name (`system`, `projection`, `item`, `agent`, `goal`, `session`) or the dashboard's variable
+(`{model: "all | goal $goal | as control"}`, `{sql: "select ... where system = :system"}`); a preset reads the page's
+words it takes (`{preset: projection-schema}` on a projection's page). `check` refuses a word written beside a model
+query, a SQL query or a preset (`goal: $goal`: drop it). A word the page does not have is an error naming it, from
+`check` at its line (`$goal (at character 12) is taken from no address: this page has no word goal`; `:goal (line 3
+of its SQL) reads the page's word goal, and this page has no goal`) and from the query when asked, never the whole
+model and never a silent null. The one exception is SQL's all-or-one form: a query that tests `:WORD is null` (`:item
+is null or id = :item`) says what none means, so a page without the word asks it with null. The window's `:since`,
+`:until` and `:step` are always bound; a table's own `:field`, `:state`, `:n`, ... are null until its controls set
+them. At the top level `$system` (`:system`) is `""`, which is how `model_contains` names the top level.
 
 ### The model query
 
@@ -468,9 +467,10 @@ How:
   functions `_itemviews.py` `FUNCTIONS` names are allowed: **`json_each` is refused** (and so is any table-valued
   function), so SQL cannot open a list field into rows: the model query's `field PATH` does (`all | projection
   $projection | items | where id = $item | field review.findings | as table`). Every value is **bound**: the window `:since`, `:until`, `:step`; the
-  page's words `:system`, `:projection`, `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state`, each only when
-  written beside the text (section 4, *The four sources*), null otherwise; a dashboard variable as `:NAME`, null when
-  "all" or none is chosen, so write `(:source is null or source = :source)`. Never splice a value into the text;
+  page's words `:system`, `:projection`, `:item`, `:agent`, `:goal`, `:session`, read from the page with nothing
+  beside the text (section 4, *The four sources*): one the page has not is an error naming it, unless the query tests
+  `:WORD is null`; a table's `:field`, `:state` null until set; a dashboard variable as `:NAME`, null when "all" or
+  none is chosen, so write `(:source is null or source = :source)`. Never splice a value into the text;
   `$NAME` in SQL (outside its strings and comments) is refused by `check` at its line ("write :name") and when asked
   ([Bible 5.2](DESIGN-BIBLE.md#52-parameters-and-the-window)). One SELECT, 10 s, 5,000 rows.
 - **PromQL** interpolates `$NAME` escaped for where it stands; the page gives `$window`, `$projection_metric`,
@@ -479,7 +479,8 @@ How:
   it): `$NAME`, the page's word of that name (`$agent`, `$item`, `$system`, ...) or a dashboard variable, is a
   constant of its parse, never text; one the page does not have is an error naming it. It reads through the record's
   index, never by scanning the record.
-- A preset (`{preset: projection-schema, projection: $projection}`) before hand-written SQL, where one says it.
+- A preset (`{preset: projection-schema}`: the page's words it takes, read from the page) before hand-written SQL,
+  where one says it.
 
 ## 5. Variables, scope and behaviours
 
@@ -587,8 +588,8 @@ rules). A page of six to twelve panels rarely needs one.
 Every address is read in a system (SPEC §4f, *Addresses*; `spec/routes.py`): `/overview` is the top level's
 Overview, `/factory/overview` the system `factory`'s, `/factory/intake/overview` its subsystem's; `/factory` leads to
 its Overview. Every page binds `$system` to the system its address is in (`""` at the top level: the whole model), so
-one configuration serves every level when its queries read `$system` (`$system | where kind = goal | ...`; SQL with
-`system: $system` beside it).
+one configuration serves every level when its queries read `$system` (`$system | where kind = goal | ...`; SQL's
+`:system`, nothing beside it).
 
 - **An owner's page for one system**: a dashboard written in that system, either with `system: NAME` in it or in a
   file whose `defaults: system:` is NAME (the dashboard is then `NAME.DASH` model-wide). It is at `/NAME/DASH`; named
@@ -666,7 +667,7 @@ dashboard with `page: projection`, and pass `check`:
   "variables": {"state": {"values": "none", "default": "none", "title": "state"}},
   "panels": [
     {"panel": "document", "id": "head", "size": "full", "fit": true,
-     "query": {"sql": "select 'projection' as kind, :projection as name", "projection": "$projection"},
+     "query": {"sql": "select 'projection' as kind, :projection as name"},
      "draw": {"format": "fields", "crumbs": "address"}},
     {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
      "note": "objects in each now; the moves between them in the window",

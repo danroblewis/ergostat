@@ -702,7 +702,7 @@ live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
 ```yaml
 - panel: table
   title: Its fields
-  query: {preset: projection-schema, projection: $projection}
+  query: {preset: projection-schema}
   draw: {columns: [field, type, values, filled, nulls, distinct, spread], emphasis: key}
 ```
 
@@ -819,7 +819,11 @@ the window) and a level over time from the spans, never the record.
   (built, d1f58f50f) are the page's words, from a fixed list (query/parse.py `PARAMS`: `:system`, `:projection`,
   `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state`, and the list's `:n`, `:offset`, `:q`, `:sort`), and the
   dashboard's variables (5.5) as `:NAME`, each as SQLite parameters (one value, or null; `$NAME` in SQL is refused,
-  saying to bind it). No value can change what a query means, so SQL keeps refusing text interpolation
+  saying to bind it). A page's own word (`:system`, `:projection`, `:item`, `:agent`, `:goal`, `:session`: query/parse.py
+  `ADDRESS`) is read from the page with nothing written beside the text, as a model query's `$WORD` is (2026-11-29:
+  before, a `:system` with no `system: $system` beside it was bound null and matched nothing, silently); one the page
+  has not is an error naming it (`check` at its line, the source when asked), except in the all-or-one form, a query
+  that tests `:WORD is null`. A preset reads the page's words it takes the same way. No value can change what a query means, so SQL keeps refusing text interpolation
   (`_interpolate.py`: "fail closed"). A preset therefore reads the stable views filtered by `projection =
   :projection`, never a projection's own view by name (a view name cannot be a parameter; and `ergostat.*`
   projections have no own view, their names not being plain words).
@@ -833,8 +837,8 @@ the window) and a level over time from the spans, never the record.
 - **The model query:** `$NAME` reads the page's word of that name (the words SQL binds as `:NAME`) or a dashboard
   variable, with nothing written beside it; a word the page has not is an error naming it, never the whole model.
   A variable that is all, or has none chosen, makes `where PROP = $NAME` filter nothing (2026-11-29).
-- **Scoping by system** in SQL: built, `model_contains(system, kind, name, ancillary)` (C.0), so `system: $system`
-  is a join, not client-side filtering.
+- **Scoping by system** in SQL: built, `model_contains(system, kind, name, ancillary)` (C.0), so `:system` is a join,
+  not client-side filtering.
 
 ### 5.3 How the server runs it
 
@@ -1154,7 +1158,7 @@ it). The configuration:
 ```yaml
 - panel: bars
   title: Time in each state
-  query: {preset: projection-stays, projection: $projection}
+  query: {preset: projection-stays}
   draw:
     category: state
     range: [p50, p90]          # the median solid, the 90th percentile lighter, to the scale's most
@@ -1248,8 +1252,8 @@ The configuration:
 - panel: table
   title: Its schema
   query:
-    - {id: rows, preset: projection-schema, projection: $projection}
-    - {id: head, preset: projection-schema-head, projection: $projection}
+    - {id: rows, preset: projection-schema}
+    - {id: head, preset: projection-schema-head}
   draw:
     caption: "key {key} · id {id} · {objects} objects"     # from head, drawn above the table, large
     columns:

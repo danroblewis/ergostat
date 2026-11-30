@@ -115,9 +115,10 @@ def test_v2_goals_is_one_row_a_goal_its_loop_beside_its_response(browser, site):
         row.locator("article.panel[aria-label='The loop']").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)
         resp = row.locator("article.panel[aria-label='Its response']")
         resp.wait_for(timeout=WAIT)
-        settled(pg)                                  # (the row laid out once both panels have answered, not between)
-        loop = row.locator("article.panel[aria-label='The loop']").bounding_box()
-        box = resp.bounding_box()
+        # both boxes read in one layout: rows above still answering move this row down between two separate reads
+        loop, box = row.evaluate("r => ['The loop', 'Its response'].map((t) => { const b = r.querySelector("
+                                 "`article.panel[aria-label='${t}']`).getBoundingClientRect(); "
+                                 "return {x: b.x, y: b.y, width: b.width}; })")
         assert abs(loop["y"] - box["y"]) < 4 and box["x"] > loop["x"] + loop["width"] / 2      # beside it, not below
     titles = pg.locator("section.dash-row h2.dash-row-title").all_inner_texts()
     assert len(titles) == 4 and all(t.startswith("Goal: ") and "goal." not in t for t in titles)   # (never the part's id)

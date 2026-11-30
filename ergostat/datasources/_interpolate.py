@@ -113,29 +113,62 @@ def _value(name: str, values: list, quote: str | None, kind: str | None, rules: 
 
 
 _SQL_DOLLAR = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+_SQL_COLON = re.compile(r"(?<![:A-Za-z0-9_]):([A-Za-z_][A-Za-z0-9_]*)")
 
 
-def sql_dollar(text: str) -> tuple[str, int] | None:
-    """The first ``$NAME`` of a SQL text outside its strings, quoted names and comments, and the line it is on (from
-    1): SQL binds the page's words and the variables as ``:NAME``, never ``$NAME`` (datasources/sql.py)."""
-    i, n = 0, len(text)
+def sql_code(text: str) -> str:
+    """A SQL text with its strings, quoted names and comments blanked (their newlines kept), so what is left is its
+    code at the same places: what a ``:NAME`` or a ``$NAME`` is looked for in."""
+    out, i, n = [], 0, len(text)
+    blank = lambda a, b: out.append("".join(c if c == "\n" else " " for c in text[a:b]))   # noqa: E731
     while i < n:
         ch = text[i]
         if ch in "'\"`[":
             end = text.find("]" if ch == "[" else ch, i + 1)
             while end >= 0 and ch != "[" and text[end + 1:end + 2] == ch:   # ('' inside a string: one quote)
                 end = text.find(ch, end + 2)
-            i = n if end < 0 else end + 1
+            j = n if end < 0 else end + 1
         elif text.startswith("--", i):
             end = text.find("\n", i)
-            i = n if end < 0 else end
+            j = n if end < 0 else end
         elif text.startswith("/*", i):
             end = text.find("*/", i + 2)
-            i = n if end < 0 else end + 2
-        elif ch == "$" and (m := _SQL_DOLLAR.match(text, i)):
-            return m.group(1), text.count("\n", 0, i) + 1
+            j = n if end < 0 else end + 2
         else:
+            out.append(ch)
             i += 1
+            continue
+        blank(i, j)
+        i = j
+    return "".join(out)
+
+
+def sql_dollar(text: str) -> tuple[str, int] | None:
+    """The first ``$NAME`` of a SQL text outside its strings, quoted names and comments, and the line it is on (from
+    1): SQL binds the page's words and the variables as ``:NAME``, never ``$NAME`` (datasources/sql.py)."""
+    code = sql_code(text)
+    m = _SQL_DOLLAR.search(code)
+    return (m.group(1), code.count("\n", 0, m.start()) + 1) if m else None
+
+
+def sql_words(text: str) -> set[str]:
+    """The ``:NAME``s a SQL text binds, outside its strings and comments."""
+    return set(_SQL_COLON.findall(sql_code(text or "")))
+
+
+def sql_unbound(text: str, words, given) -> tuple[str, int] | None:
+    """The first of the page's ``words`` a SQL text reads as ``:WORD`` (outside its strings and comments) that is not
+    ``given``, and its line (from 1): such a word reads the page's word of that name, so a page without it cannot ask
+    the query (never a silent null). A word the query tests ``:WORD is null`` (the all-or-one form, ``:item is null or
+    item = :item``) is allowed missing: the query says what null means."""
+    code = sql_code(text or "")
+    for m in _SQL_COLON.finditer(code):
+        w = m.group(1)
+        if w not in words or w in given:
+            continue
+        if re.search(rf"(?<![:A-Za-z0-9_]):{w}\s+is\s+(?:not\s+)?null\b", code, re.IGNORECASE):
+            continue
+        return w, code.count("\n", 0, m.start()) + 1
     return None
 
 

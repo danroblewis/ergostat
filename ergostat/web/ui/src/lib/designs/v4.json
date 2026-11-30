@@ -253,8 +253,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': its loops' as name, 2 as level",
-      "system": "$system"
+      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': its loops' as name, 2 as level"
      },
      "draw": {
       "format": "fields",
@@ -564,8 +563,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': diagrams' as name, 2 as level",
-      "system": "$system"
+      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': diagrams' as name, 2 as level"
      },
      "draw": {
       "format": "fields",
@@ -684,8 +682,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name, 3 as level, (select count(*) from item_list where projection = :projection) as objects",
-      "projection": "$projection"
+      "sql": "select 'projection' as kind, :projection as name, 3 as level, (select count(*) from item_list where projection = :projection) as objects"
      },
      "draw": {
       "format": "fields",
@@ -708,8 +705,7 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
-       "projection": "$projection"
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
       }
      ],
      "draw": {
@@ -949,8 +945,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 3 as level, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as count, max(case when f.field = 'round' then f.value end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
-      "item": "$item"
+      "sql": "select 3 as level, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as count, max(case when f.field = 'round' then f.value end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
      },
      "draw": {
       "format": "fields",
@@ -1017,7 +1012,6 @@
      "size": "m",
      "query": {
       "sql": "select at as time, 'count' as label, value from item_numbers where id = :item and field = 'count' and at <= :until order by at",
-      "item": "$item",
       "kind": "level",
       "unit": "events"
      },
@@ -1160,8 +1154,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 4 as level, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.verdict') end) as verdict from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
-      "item": "$item"
+      "sql": "select 4 as level, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.verdict') end) as verdict from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
      },
      "draw": {
       "format": "fields",
@@ -1183,13 +1176,11 @@
      "query": [
       {
        "id": "now",
-       "sql": "select json_extract(f.value, '$.\"' || substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1) || '\"') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
-       "item": "$item"
+       "sql": "select json_extract(f.value, '$.\"' || substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1) || '\"') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'"
       },
       {
        "id": "before",
-       "sql": "select coalesce((select 'projections:' || char(10) || '  ' || m.projection || ':' || char(10) || '    ' || replace(rtrim(m.source, char(10)), char(10), char(10) || '    ') || char(10) from model_projections m where m.projection = substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1)), '') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
-       "item": "$item"
+       "sql": "select coalesce((select 'projections:' || char(10) || '  ' || m.projection || ':' || char(10) || '    ' || replace(rtrim(m.source, char(10)), char(10), char(10) || '    ') || char(10) from model_projections m where m.projection = substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1)), '') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'"
       }
      ],
      "draw": {
@@ -1207,8 +1198,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select 1 as n, json_extract(value, '$.findings[0].check') as part, json_extract(value, '$.findings[0].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[0]') is not null union all select 2 as n, json_extract(value, '$.findings[1].check') as part, json_extract(value, '$.findings[1].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[1]') is not null union all select 3 as n, json_extract(value, '$.findings[2].check') as part, json_extract(value, '$.findings[2].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[2]') is not null union all select 4 as n, json_extract(value, '$.findings[3].check') as part, json_extract(value, '$.findings[3].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[3]') is not null union all select 5 as n, json_extract(value, '$.findings[4].check') as part, json_extract(value, '$.findings[4].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[4]') is not null union all select 6 as n, json_extract(value, '$.findings[5].check') as part, json_extract(value, '$.findings[5].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[5]') is not null union all select 7 as n, json_extract(value, '$.findings[6].check') as part, json_extract(value, '$.findings[6].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[6]') is not null union all select 8 as n, json_extract(value, '$.findings[7].check') as part, json_extract(value, '$.findings[7].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[7]') is not null",
-      "item": "$item"
+      "sql": "select 1 as n, json_extract(value, '$.findings[0].check') as part, json_extract(value, '$.findings[0].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[0]') is not null union all select 2 as n, json_extract(value, '$.findings[1].check') as part, json_extract(value, '$.findings[1].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[1]') is not null union all select 3 as n, json_extract(value, '$.findings[2].check') as part, json_extract(value, '$.findings[2].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[2]') is not null union all select 4 as n, json_extract(value, '$.findings[3].check') as part, json_extract(value, '$.findings[3].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[3]') is not null union all select 5 as n, json_extract(value, '$.findings[4].check') as part, json_extract(value, '$.findings[4].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[4]') is not null union all select 6 as n, json_extract(value, '$.findings[5].check') as part, json_extract(value, '$.findings[5].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[5]') is not null union all select 7 as n, json_extract(value, '$.findings[6].check') as part, json_extract(value, '$.findings[6].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[6]') is not null union all select 8 as n, json_extract(value, '$.findings[7].check') as part, json_extract(value, '$.findings[7].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[7]') is not null"
      },
      "draw": {
       "columns": [
@@ -1236,8 +1226,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select json_extract(value, '$.verdict') as verdict, json_extract(value, '$.why') as why, json_extract(value, '$.by') as by from item_fields where id = :item and field = 'verdict' and value is not null",
-      "item": "$item"
+      "sql": "select json_extract(value, '$.verdict') as verdict, json_extract(value, '$.why') as why, json_extract(value, '$.by') as by from item_fields where id = :item and field = 'verdict' and value is not null"
      },
      "draw": {
       "format": "fields",

@@ -244,8 +244,7 @@
      "quiet": true,
      "note": "a lane an item, named by its source; a span a stay in a state; still open: an outline to now",
      "query": {
-      "sql": "select 'source: ' || coalesce(max(case when f.field = 'source' then f.value end), 'none') as lane, s.state as label, s.entered as start, s.\"left\" as \"end\" from item_spans s left join item_fields f on f.id = s.id and f.projection = s.projection where s.projection = 'ergostat.unexplained' and (s.\"left\" is null or s.\"left\" >= :since) and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') group by s.id, s.state, s.entered order by s.entered",
-      "goal": "$goal"
+      "sql": "select 'source: ' || coalesce(max(case when f.field = 'source' then f.value end), 'none') as lane, s.state as label, s.entered as start, s.\"left\" as \"end\" from item_spans s left join item_fields f on f.id = s.id and f.projection = s.projection where s.projection = 'ergostat.unexplained' and (s.\"left\" is null or s.\"left\" >= :since) and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') group by s.id, s.state, s.entered order by s.entered"
      },
      "draw": {
       "lane": "lane",
@@ -450,8 +449,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name",
-      "projection": "$projection"
+      "sql": "select 'projection' as kind, :projection as name"
      },
      "draw": {
       "format": "fields",
@@ -494,8 +492,7 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
-       "projection": "$projection"
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
       }
      ],
      "draw": {
