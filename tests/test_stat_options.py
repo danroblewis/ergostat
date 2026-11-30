@@ -43,5 +43,5 @@ def test_a_projections_objects_by_state_in_its_states_order_and_those_arrived(ch
     chirp.events.add("task.stopped", item="task/1", data={}, at=now - 60)
     (row,) = table(ask(chirp, "all | where kind = projection and name = task | show by state, arrived, open | as table"))
     assert row["by state"] == [{"state": "pending", "n": 1, "finished": False},
-                               {"state": "stopped", "n": 1, "finished": False}]
-    assert row["arrived"] == 2 and row["open"] == 2
+                               {"state": "stopped", "n": 1, "finished": True}]
+    assert row["arrived"] == 2 and row["open"] == 1
