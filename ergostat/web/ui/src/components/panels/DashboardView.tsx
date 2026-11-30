@@ -67,7 +67,17 @@ function RowOf({ mark, members, grid, row, every, refreshKey }: {
   every?: number | null; refreshKey?: unknown;
 }) {
   if (!row && isRepeat(mark.repeat)) return <Copies mark={mark} members={members} grid={grid} every={every} refreshKey={refreshKey} />;
+  if (row && isRepeat(mark.repeat)) return <Source mark={mark} members={members} grid={grid} row={row} every={every} refreshKey={refreshKey} />;
   return <RowBlock mark={mark} members={members} grid={grid} row={row} title={titled(mark.title, {})} copy="" />;
+}
+
+/** A repeated row while editing: drawn once, its panels in its first copy's scope (so they answer as they will). */
+function Source({ mark, members, grid, row, every, refreshKey }: {
+  mark: PanelDef; members: PanelDef[]; grid: (ps: PanelDef[]) => ReactNode; row: RowEditing; every?: number | null; refreshKey?: unknown;
+}) {
+  const first = useCopies(mark.repeat, { every, refreshKey })[0];
+  const block = <RowBlock mark={mark} members={members} grid={grid} row={row} title={titled(mark.title, {})} copy="" />;
+  return first ? <RowScope row={first.row} words={first.words}>{block}</RowScope> : block;
 }
 
 function Copies({ mark, members, grid, every, refreshKey }: {
@@ -138,7 +148,7 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
         </button>
         {row?.head(mark, members)}
         {shut && <span className="muted small dash-row-count">{n} {n === 1 ? "panel" : "panels"}</span>}
-        {row && isRepeat(mark.repeat) && <span className="muted small">repeated: one copy a {typeof mark.repeat === "string"
+        {row && isRepeat(mark.repeat) && <span className="muted small">repeated (drawn here as its first copy): one a {typeof mark.repeat === "string"
           ? `value of ${mark.repeat}` : "row of its query"}</span>}
       </div>
       {!shut && (n ? grid(members) : row ? <p className="muted small dash-row-empty">No panels in this row yet: drag one here.</p> : null)}
