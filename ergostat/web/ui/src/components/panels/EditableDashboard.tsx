@@ -3,7 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { useDashboards } from "../../state/dashboards";
-import { Button, ErrorNote, Note } from "../ui";
+import { DashboardScope, useScope, type Variables } from "../../state/variables";
+import { Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
 import { filled } from "./normalize";
@@ -56,6 +57,8 @@ export type Editing = {
   dialog: ReactNode;
   /** start editing (as the Edit control does) */
   begin: () => void;
+  /** its variables, chosen in its top row (state/variables.tsx) */
+  variables?: Variables;
 };
 
 /** Editing a dashboard where it is drawn. `base`: what is drawn when nothing is being edited (its panels as declared,
@@ -109,6 +112,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     const body = reset ? where : {
       ...where, title: isNew ? (name.charAt(0).toUpperCase() + name.slice(1)).replace(/-/g, " ") : base?.title || undefined,
       description: base?.description || undefined, since: base?.since ?? undefined, panels: (draft || []).map(plainOf),
+      variables: base?.variables && Object.keys(base.variables).length ? base.variables : undefined,
     };
     try {
       if (!reset && before) {
@@ -169,7 +173,34 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     tools,
     dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bind} onSave={put} onCancel={() => setOpen(null)} />,
     begin,
+    variables: base?.variables,
   };
+}
+
+/** The dashboard's top row: a choice for each variable whose values a query lists (one set only by a panel's click,
+ *  values: none, has none), kept in the address; "Any" lets it go to its default. */
+function VariablesRow() {
+  const s = useScope();
+  const listed = Object.entries(s.declared).filter(([, v]) => v.values);
+  if (!listed.length) return null;
+  return (
+    <div className="dash-vars" role="group" aria-label="This dashboard's variables">
+      {listed.map(([name, v]) => {
+        const values = s.options(name) || [];
+        const chosen = s.chosen(name);
+        const first = v.default === "all" ? "All" : v.default === "latest" ? "Latest" : v.default === "none" ? "None" : v.default;
+        return (
+          <label key={name} className="dash-var small">
+            <span className="muted">{v.title || name}</span>
+            <Select aria-label={v.title || name} data-variable={name} value={chosen ?? ""}
+              onChange={(e) => s.set(name, e.target.value === "" ? null : e.target.value)}
+              options={[{ value: "", label: first }, ...values.filter((x) => x !== v.default).map((x) => ({ value: x, label: x })),
+                ...(chosen != null && !values.includes(chosen) ? [{ value: chosen, label: chosen }] : [])]} />
+          </label>
+        );
+      })}
+    </div>
+  );
 }
 
 /** A dashboard drawn where it is, editable there: its panels on the grid, the editing bar given to the page (`head`:
@@ -185,11 +216,12 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
   return (
-    <>
+    <DashboardScope variables={ed.variables}>
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
+      <VariablesRow />
       <DashboardView panels={panels} every={every} refreshKey={refreshKey}
         tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} />
       {ed.dialog}
-    </>
+    </DashboardScope>
   );
 }

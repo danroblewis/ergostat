@@ -119,8 +119,15 @@ def kinds() -> dict:
     return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
                    **({"draw": {k: {"type": t, "about": a} for k, (t, a) in sd.DRAW[kind].items()}} if kind in sd.DRAW else {}),
-                   "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet")}}
+                   "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet", *behaviours(kind))}}
             for kind, params in sd.KINDS.items()}
+
+
+def behaviours(kind: str) -> tuple:
+    """The behaviours a kind takes (spec/dashboards.py ON_EVENTS): what its editor offers beside its words."""
+    from ..spec import dashboards as sd
+    return (*(("on",) if kind in sd.CLICKED | sd.DRAGGED | sd.HOVERED else ()),
+            *(("axis",) if kind in sd.SHARED_AXIS else ()), "repeat", *(("live",) if kind in sd.LIVE else ()))
 
 
 def option(kind: str, k: str) -> dict:
@@ -300,7 +307,7 @@ def answer(live, p, name: str | None, q: dict, wait: bool = False) -> dict | Non
     words = words_of(p, d, one)                    # in place of a page that takes a name: the address's, as agent=NAME
     if words:
         d = Dashboard(d.name, d.title, d.description, d.window, [bound(x, words) for x in d.panels],
-                      d.system, d.where, d.nav, d.page, d.projection, d.role)
+                      d.system, d.where, d.nav, d.page, d.projection, d.role, d.variables)
     if one("plain") == "1":                        # its declaration alone: a page whose panels ask for themselves
         return plain(d) if d.name != "default" else {**plain(d), "declared": False}
     window = _window(q) if one("since") else (d.window or _window({}))

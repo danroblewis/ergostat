@@ -1,7 +1,7 @@
 import { AppLink, ErrorNote, Loading, Page } from "../../components";
 import { noAgent } from "../../components/panels/kinds/agents";
 import { useApi } from "../../hooks/useApi";
-import { AGENT, AGENT_PANELS } from "../../lib/pages";
+import { AGENT, AGENT_PANELS, AGENT_VARIABLES } from "../../lib/pages";
 import { ObjectPage } from "../items/ObjectPage";
 
 /* An agent's own page (/agents/NAME; the old /agent/NAME leads here): its object's item page (ergostat.agent/NAME:
@@ -23,7 +23,7 @@ export default function AgentPage({ name }: { name: string }) {
   }
   const logged = !!ag.data?.log?.length;
   return (
-    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={AGENT_PANELS}
+    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={AGENT_PANELS} variables={AGENT_VARIABLES}
       target={{ name: "agent", page: "agent" }} bind={{ agent: name }} every={EVERY}
       only={(d) => d.panel !== "agent-log" || logged} />
   );

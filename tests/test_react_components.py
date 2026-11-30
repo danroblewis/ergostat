@@ -36,7 +36,7 @@ dashboards:
       - {panel: spans, query: {preset: item-state-timeline, item: ticket/1}}
       - {panel: document, query: {preset: projection-definition, projection: ticket}}
       - {panel: log, title: Its events, query: {events: "type.startswith('ticket')", n: 20}, draw: {fold: true}}
-      - {panel: decisions, query: {preset: inbox-decisions}}
+      - {panel: decisions, query: {preset: inbox-decisions}, repeat: row}
       - {panel: query, queries: [{preset: projection-events, projection: ticket}]}
 """
 

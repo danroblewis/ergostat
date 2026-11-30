@@ -9,7 +9,7 @@ import type { Query } from "./query";
    presets ship with ergostat and do not change while it runs. */
 
 /** The page's words a query is asked with (query/parse.py PARAMS): SQL binds each as :name, never as text. */
-export const PARAMS = ["system", "projection", "item", "agent", "goal", "field", "state", "n", "offset", "q", "sort"] as const;
+export const PARAMS = ["system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort"] as const;
 
 export interface Preset {
   about: string;

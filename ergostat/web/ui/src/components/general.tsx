@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { ago, dur, fmt, shareText, stamp } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
@@ -110,21 +110,39 @@ export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number })
   }
 }
 
-/** C1: rows under columns, each in its format; rows where `emphasis` is true marked. */
-export function TableView({ columns, rows, emphasis, caption, empty }: {
-  columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string;
+/** What a click on a row, a tile, a bar or a span does (the panel's `on: {click: ...}`), and which is chosen: drawn
+ *  in the accent alone (invariant 13). */
+export interface Pick { pick: (r: Row) => void; picked: (r: Row) => boolean; label: string }
+
+const pickedClass = (p: Pick | undefined, r: Row) => (p ? (p.picked(r) ? "is-pickable is-picked" : "is-pickable") : "");
+
+/** C1: rows under columns, each in its format; rows where `emphasis` is true marked; a row clicked as `pick` says;
+ *  a heading clicked sorts by its column when `onSort` is given (`sort`: COLUMN, or -COLUMN descending). */
+export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort }: {
+  columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
+  sort?: string | null; onSort?: (column: string) => void;
 }) {
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
   const most = Object.fromEntries(columns.map((c) => [c.name, Math.max(0, ...rows.map((r) => (typeof r[c.name] === "number" ? r[c.name] : 0)))]));
   const num = (c: ColumnDef) => ["number", "duration", "share"].includes(c.format || "");
+  const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
   return (
     <div className="table-wrap">
       <table className="general-table">
         <caption className="sr-only">{caption}</caption>
-        <thead><tr>{columns.map((c) => <th key={c.name} scope="col" className={num(c) ? "num" : undefined}>{c.title ?? c.name}</th>)}</tr></thead>
+        <thead><tr>{columns.map((c) => (
+          <th key={c.name} scope="col" className={num(c) ? "num" : undefined} aria-sort={onSort ? sorted(c) ?? "none" : undefined}>
+            {onSort ? <button type="button" className="ghost th-sort" onClick={() => onSort(c.name)}
+              title={`Sort by ${c.title ?? c.name}`}>{c.title ?? c.name}{sorted(c) === "ascending" ? " ↑" : sorted(c) === "descending" ? " ↓" : ""}</button>
+              : c.title ?? c.name}
+          </th>
+        ))}</tr></thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className={emphasis && r[emphasis] ? "row-emphasis" : undefined} data-row={String(r[columns[0]?.name] ?? i)}>
+            <tr key={i} className={[emphasis && r[emphasis] ? "row-emphasis" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
+              data-row={String(r[columns[0]?.name] ?? i)} aria-selected={pick ? pick.picked(r) : undefined}
+              onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
+              title={pick?.label}>
               {columns.map((c, j) => (
                 <td key={c.name} className={num(c) ? "num" : undefined} data-col={c.name}>
                   <Cell v={r[c.name]} c={c} most={most[c.name]} />
@@ -144,7 +162,9 @@ const said = (v: unknown, format?: string, unit?: string): string => (v == null 
   : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : `${fmt(v)}${unit ? ` ${unit}` : ""}`);
 
 /** C2: a tile a row, its number large, its words under it, a link to its list. */
-export function StatTiles({ rows, value, label, unit, format, href }: { rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string }) {
+export function StatTiles({ rows, value, label, unit, format, href, pick }: {
+  rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string; pick?: Pick;
+}) {
   return (
     <div className="panel-stats general-stats" data-count={rows.length}>
       {rows.map((r, i) => {
@@ -154,6 +174,10 @@ export function StatTiles({ rows, value, label, unit, format, href }: { rows: Ro
             {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
           </>
         );
+        if (pick) return (
+          <button type="button" className={`panel-stat plain ${pickedClass(pick, r)}`} key={i} aria-pressed={pick.picked(r)}
+            title={pick.label} onClick={() => pick.pick(r)}>{body}</button>
+        );
         return <div className="panel-stat" key={i}>{href && r[href] ? <AppLink className="plain" to={String(r[href])}>{body}</AppLink> : body}</div>;
       })}
     </div>
@@ -162,8 +186,9 @@ export function StatTiles({ rows, value, label, unit, format, href }: { rows: Ro
 
 /** C4: a bar a row; a `range` drawn solid to its first column and lighter to its second (the median, the 90th
  *  percentile), the numbers said beside it, a hovered bar saying `hover`. */
-export function BarsView({ rows, category, value, range, format, columns, hover }: {
+export function BarsView({ rows, category, value, range, format, columns, hover, pick }: {
   rows: Row[]; category: string; value?: string; range?: [string, string]; format?: string; columns?: string[]; hover?: string;
+  pick?: Pick;
 }) {
   const hi = range ? range[1] : value || "";
   const top = Math.max(1, ...rows.map((r) => Number(r[hi]) || 0));
@@ -177,7 +202,8 @@ export function BarsView({ rows, category, value, range, format, columns, hover 
         {rows.map((r, i) => {
           const words = hover ? filledIn(hover, r, say) : `${r[category]}: ${say(hi, r[hi])}`;
           return (
-            <tr key={i} data-state={String(r[category])}>
+            <tr key={i} data-state={String(r[category])} className={pickedClass(pick, r) || undefined}
+              aria-selected={pick ? pick.picked(r) : undefined} onClick={pick ? () => pick.pick(r) : undefined} title={pick?.label}>
               <th scope="row">{String(r[category])}</th>
               <td className="stays-bar">
                 <span className="stay-bar" title={words} aria-label={words}>
@@ -199,13 +225,42 @@ const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)
 
 /** C5: spans of time, a row each (its end null: still open, drawn to now), in lanes or one band, coloured by a column,
  *  each hovered saying what it is, from when and for how long; the time spent by colour under them. */
-export function SpansView({ rows, start, end, label, lane, colour, hover, now }: {
+export function SpansView({ rows, start, end, label, lane, colour, hover, now, pick, onBrush, hovered, onHover }: {
   rows: Row[]; start: string; end: string; label?: string; lane?: string; colour?: string; hover?: string; now: number;
+  /** a click on a span (else it says what it is beneath) */
+  pick?: Pick;
+  /** a drag across the band: the times it went from and to (B4) */
+  onBrush?: (from: number, to: number) => void;
+  /** the time hovered on the dashboard's shared axis, drawn as a line (B5), and the time hovered here */
+  hovered?: number | null;
+  onHover?: (t: number | null) => void;
 }) {
   const [on, setOn] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ a: number; b: number; box: DOMRect } | null>(null);
   const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now }));
   if (!spans.length) return null;
   const t0 = Math.min(...spans.map((s) => s.from)), t1 = Math.max(t0 + 1, ...spans.map((s) => s.to)), whole = t1 - t0;
+  const timeAt = (x: number, box: DOMRect) => t0 + whole * Math.max(0, Math.min(1, (x - box.left) / (box.width || 1)));
+  const pct = (t: number) => `${(100 * (t - t0)) / whole}%`;
+  const band = (onBrush || onHover) ? {
+    onMouseDown: onBrush ? (e: MouseEvent<HTMLDivElement>) => {
+      const box = e.currentTarget.getBoundingClientRect();
+      setDrag({ a: e.clientX, b: e.clientX, box });
+    } : undefined,
+    onMouseMove: (e: MouseEvent<HTMLDivElement>) => {
+      const box = e.currentTarget.getBoundingClientRect();
+      if (drag) setDrag({ ...drag, b: e.clientX });
+      onHover?.(timeAt(e.clientX, box));
+    },
+    onMouseUp: () => {
+      if (drag && Math.abs(drag.b - drag.a) > 4 && onBrush) {
+        const [x, y] = [timeAt(Math.min(drag.a, drag.b), drag.box), timeAt(Math.max(drag.a, drag.b), drag.box)];
+        onBrush(x, y);
+      }
+      setDrag(null);
+    },
+    onMouseLeave: () => { setDrag(null); onHover?.(null); },
+  } : {};
   const by = colour || label || "";
   const keys = [...new Set(spans.map((s) => String(s.r[by] ?? "")))];
   const col = (s: (typeof spans)[number]) => COLOURS[keys.indexOf(String(s.r[by] ?? "")) % COLOURS.length];
@@ -218,12 +273,18 @@ export function SpansView({ rows, start, end, label, lane, colour, hover, now }:
       {lanes.map((l) => (
         <div key={l} className="spans-lane">
           {lane && <div className="spans-lane-name small">{l}</div>}
-          <div className="item-timeline-band" role="img" aria-label={`Spans over time: ${spans.map((s) => s.r[label || by]).join(", ")}`}>
+          <div className="item-timeline-band" role="img" aria-label={`Spans over time: ${spans.map((s) => s.r[label || by]).join(", ")}`}
+            data-brush={onBrush ? "" : undefined} {...band}>
             {spans.map((s, i) => (lane && String(s.r[lane] ?? "") !== l ? null : (
-              <span key={i} className={`item-timeline-span${on === i ? " on" : ""}`} data-state={String(s.r[by] ?? "")} title={says(s)}
-                onClick={() => setOn(on === i ? null : i)}
+              <span key={i} className={`item-timeline-span${on === i ? " on" : ""} ${pickedClass(pick, s.r)}`} data-state={String(s.r[by] ?? "")} title={says(s)}
+                onClick={() => (pick ? pick.pick(s.r) : setOn(on === i ? null : i))}
                 style={{ left: `${(100 * (s.from - t0)) / whole}%`, width: `${Math.max(0.3, (100 * (s.to - s.from)) / whole)}%`, background: col(s) }} />
             )))}
+            {hovered != null && hovered >= t0 && hovered <= t1 && <span className="spans-crosshair" data-crosshair style={{ left: pct(hovered) }} />}
+            {drag && Math.abs(drag.b - drag.a) > 4 && (
+              <span className="spans-brush" data-brushing style={{ left: pct(timeAt(Math.min(drag.a, drag.b), drag.box)),
+                width: `${(100 * Math.abs(drag.b - drag.a)) / (drag.box.width || 1)}%` }} />
+            )}
           </div>
         </div>
       ))}

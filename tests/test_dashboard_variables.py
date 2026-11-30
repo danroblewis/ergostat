@@ -133,9 +133,11 @@ def test_a_value_that_cannot_go_where_it_is_used_is_refused():
         'label_replace(up, "a.$b", "a.$$b-$1", "s", "a\\\\.\\\\$b(.*)") + label_join(up, "d", "a.$b", "s")'
 
 
-def test_a_language_with_no_rules_refuses_every_variable():
-    with pytest.raises(datasources.SourceError, match="no rules"):
+def test_sql_refuses_every_variable_written_in_it_saying_to_bind_it():
+    with pytest.raises(datasources.SourceError, match="bound parameter.*write :k"):
         interpolate("SQL", "select * from items where kind = '$k'", {"k": ["x"]})
+    with pytest.raises(datasources.SourceError, match="no rules"):
+        interpolate("Cypher", "match (n {k: '$k'})", {"k": ["x"]})
     assert interpolate("SQL", "select 1", {"k": ["x"]}) == "select 1"          # a text naming none is untouched
 
 
@@ -201,7 +203,7 @@ def test_the_source_is_sent_the_text_with_its_variables_written_in_safely(p):
     assert [q for path, a in Stub.seen for q in [a["query"]]] == ['sum(up{kind=~"(?:b\\"c|a\\\\.b)"})']
     assert "error" not in got[0], got[0]
     assert got[1]["error_kind"] == "refused" and "only go inside quotes" in got[1]["error"]
-    assert got[2]["error_kind"] == "refused" and "no rules" in got[2]["error"]
+    assert got[2]["error_kind"] == "refused" and "bound parameter" in got[2]["error"]
 
 
 def test_a_variable_from_a_query_lists_its_labels_values_from_the_source(p):

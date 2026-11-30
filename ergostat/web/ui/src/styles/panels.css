@@ -114,3 +114,20 @@ td.panel-trend .panel-spark { width: 100%; height: var(--sp-4); }
 .panel-skeleton span:nth-child(3) { height: 60%; animation-delay: 0.3s; }
 @keyframes panel-pulse { 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .panel-skeleton span { animation: none; } }
+
+/* The panels' behaviours (B1-B11, state/variables.tsx): what a click picks is drawn in the accent alone (invariant 13:
+   no chips, badges or cards); a shared axis's hovered time a hairline in ink; a brushed window the accent's wash. */
+.is-pickable { cursor: pointer; }
+.general-table tr.is-picked td, .general-table tr.is-picked td a, .stays tr.is-picked th { color: var(--accent); }
+.stays tr.is-picked .stay-p50 { background: var(--accent); }
+button.panel-stat { text-align: inherit; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.panel-stat.is-picked .panel-stat-num, .panel-stat.is-picked .panel-stat-name { color: var(--accent); }
+.item-timeline-span.is-picked { box-shadow: inset 0 0 0 2px var(--accent); }
+.item-timeline-band[data-brush] { cursor: crosshair; user-select: none; }
+.spans-crosshair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); pointer-events: none; }
+.spans-brush { position: absolute; top: 0; bottom: 0; background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent);
+               opacity: 0.8; pointer-events: none; }
+.table-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-1); }
+.table-pages { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.th-sort { font: inherit; font-weight: inherit; padding: 0; color: inherit; }
+.panel-repeat-row + .panel-repeat-row { margin-top: var(--sp-2); }

@@ -590,9 +590,11 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
                         "data": {"messages": [{"role": "assistant", "text": "I cannot draft it: no key in the events."}]}}])
     server, url = web.serve(p, 0)
     try:
-        for path in ("/agents/worker", f"/item/{quote(id_of('worker', run), safe='')}"):
-            pg = opened(browser, url + path)
-            pg.wait_for_selector(".panel-kind-events :text('claude.message')", timeout=WAIT)
+        for path, kind in (("/agents/worker", "log"), (f"/item/{quote(id_of('worker', run), safe='')}", "events")):
+            pg = opened(browser, url + path)          # (an agent's: its sessions' table, the newest's events beside it)
+            if kind == "log":
+                pg.wait_for_selector(f".panel-kind-table tr.is-picked[data-row='{item}']", timeout=WAIT)
+            pg.wait_for_selector(f".panel-kind-{kind} :text('claude.message')", timeout=WAIT)
             assert settled(pg) == [], path
             pg.close()
         pg = opened(browser, url + f"/item/{quote(ITEM, safe='')}")   # an item with no AI session: no such panel

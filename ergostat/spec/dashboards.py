@@ -13,7 +13,7 @@ from .load import Map, Problem
 
 MOST = 24                          # panels in one dashboard (docs/proposals/dashboard.md, section 6, rule 5)
 SIZES = ("s", "m", "l", "full", "s-tall", "m-tall", "l-tall", "full-tall")
-DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system"}   # system: the system it is
+DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables"}   # system: the system it is
 #                                                  the dashboard of, over its file's defaults: (named SYSTEM.NAME)
 # the server's own first parts of a path: nothing of the model's is drawn at them (every other path is the page's)
 RESERVED = ("api", "static")
@@ -29,9 +29,12 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 # a projection's own dashboards (``projections: P: dashboards:``), each drawn where the projection is: ``list`` at /P,
 # ``show`` for each of its items at /P/REST → the address's words its panels may write ``$WORD`` for
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
-OWN_KEYS = {"title", "description", "window", "panels"}   # a projection's own: drawn at its addresses, so no nav or page
-PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet"}   # fit: as tall as what it shows (a page made of panels);
-#                                                  quiet: not drawn while it has nothing to say (an item's part, quiet systems)
+OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
+#                                                  no nav or page
+PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live"}   # fit: as tall as what it
+#                                                  shows (a page made of panels); quiet: not drawn while it has nothing to
+#                                                  say (an item's part, quiet systems); on, axis, repeat, live: what it
+#                                                  does when used (the behaviours: ON_EVENTS below)
 ITEM_SET = {"projection", "state", "where", "moved", "moved_since", "moved_until", "through", "followed", "search", "n"}
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
@@ -187,11 +190,12 @@ KINDS.update({
 NEEDS_RECORD: dict[str, str] = {"goal-crossings": "goal", "goal-decisions": "goal"}   # KIND → the parameter it cannot do without
 
 
-def _bad_query(text: str) -> str | None:
-    """What is wrong with an events panel's query (eventquery.compile_query's words), or None."""
+def _bad_query(text: str, variables: tuple = ()) -> str | None:
+    """What is wrong with an events panel's query (eventquery.compile_query's words), or None; each of ``variables``
+    (its dashboard's, a repeated copy's row) a value of the parse, as the page asks it."""
     from ..eventquery import QueryError, as_query, compile_query
     try:
-        compile_query(as_query(text))
+        compile_query(as_query(text), {v: ["x"] for v in variables})
     except QueryError as e:
         return str(e)
     return None
@@ -270,6 +274,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "key": ("text", "the head's column naming the key fields, said first and large"),
         "emphasis": ("text", "a column: rows where it is true are marked"),
         "empty": ("text", "the words when there are no rows"),
+        "sortable": ("flag", "a click on a column's heading sorts by it: asked again with :sort (COLUMN, -COLUMN)"),
+        "search": ("flag", "a search box over it: asked again with :q, the words typed"),
+        "page": ("number", "rows a page, with Earlier and Later: asked with :n and :offset"),
     },
     "stat": {
         "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
@@ -300,7 +307,6 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "empty": ("text", "the words when no event is found"),
     },
     "decisions": {
-        "repeat": ("text", "row: drawn once per row of the answer, a decision each"),
         "answer": ("text", "the action set its buttons answer through: inbox"),
         "empty": ("text", "the words when nothing waits"),
     },
@@ -474,7 +480,14 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "show": ("choice", "which parts are shown (none: all)"),
     "view": ("choice", "the diagram it is about (none: the address's)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
+    "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
+                   "hover: detail, drag: window}"),
+    "axis": ("choice", "share: a time hovered is shown on every panel of the dashboard that shares its axis"),
+    "repeat": ("data", "drawn once per row: row (of its own answer), $VARIABLE (each value chosen), or {by: QUERY} "
+                       "(each row of that query, its first column $row)"),
+    "live": ("flag", "a live tail: asked again every few seconds, the newest added as it comes"),
 }
+WORDS_AXIS = ("share",)
 # a kind's own meaning of an option another kind takes too (an events panel's query is the event query's text; a
 # component's, its SQL, PromQL or preset)
 KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
@@ -490,7 +503,30 @@ def option_of(kind: str, k: str) -> tuple[str, str]:
 # stacked and step are line's options), checked against the page's own list by tests/test_plot_forms.py
 FORMS = ("line", "bar", "stat", "table", "scatter", "phase", "histogram", "box", "heatmap", "candlestick", "bode", "nyquist",
          "pole-zero", "graph")
-WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS}
+WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS, "axis": WORDS_AXIS}
+
+# ---- the behaviours (the component sheets' vocabulary, approved by the owner 2026-11-29): what a panel does when used.
+# ``on:`` EVENT → what it does: B1 link (a row's page, built by the page from its kind and id: lib/hrefs.ts), B2
+# {set: VARIABLE, from: COLUMN} (the dashboard's variable set to the clicked row's column; panels reading it ask again;
+# a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
+# page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
+ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
+CLICKED = {"table", "stat", "bars", "spans"}             # the components a click on a row, a tile, a bar or a span is for
+DRAGGED = {"query", "spans"}                              # a time axis a drag can brush
+HOVERED = {*COMPONENTS, "query"}
+SHARED_AXIS = {"query", "spans"}                          # a time axis a crosshair is shown on
+LIVE = {"table", "log"}                                   # a live tail: a log, a table
+MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
+# ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, or
+# none: set only by a panel's click) and kept in the address (var-NAME=VALUE). A query reads one as SQL's bound
+# :NAME, PromQL's $NAME (written in escaped) and the event query's $NAME (a value of its parse): never text spliced
+VARIABLE = __import__("re").compile(r"[a-z][a-z0-9_]{0,63}\Z")
+VARIABLE_KEYS = {"values", "default", "title"}
+# names a variable cannot take: the window's and the system's (the header's), a repeated copy's $row and a list's
+# :n :offset :q :sort (B8), each the page's own
+NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "at"}
+DEFAULTS_WORDS = ("all", "latest", "none")                # every value; the first its values (or a panel) offers; none
+MOST_VARIABLES = 8                                        # (query/parse.py MOST_VARS: a query is sent at most so many)
 
 
 def take(doc, data: Map, defaults: dict) -> None:
@@ -622,11 +658,164 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
         c.err(f"{what}.panels: {len(panels)} panels; at most {MOST}", m.at("panels"), "bad-dashboard")
         panels = []
     d = Dashboard(name, str(m.get("title") or ""), str(m.get("description") or ""), window, where=w)
+    d.variables = _variables(c, m, what, binds)
     for i, x in enumerate(panels):
-        got = _panel(c, spec, exists, x, f"{what}.panels[{i}]", m.at("panels"), binds)
+        got = _panel(c, spec, exists, x, f"{what}.panels[{i}]", m.at("panels"), binds, d.variables)
         if got is not None:
             d.panels.append(got)
     return d
+
+
+def _variables(c, m, what: str, binds: tuple) -> dict:
+    """``variables:``: each one's name (a word SQL can bind), where its values come from (``values:`` a query of one
+    column, ``none``: set only by a panel's click) and its default (all, latest, none, or a value), checked."""
+    v = m.get("variables")
+    if v is None:
+        return {}
+    w = m.at("variables") if isinstance(m, Map) else None
+    if not isinstance(v, dict):
+        c.err(f"{what}.variables: a map, each variable by its name: {{values: {{sql: ...}} | none, default: all | "
+              "latest | none | VALUE}", w, "not-a-map")
+        return {}
+    if len(v) > MOST_VARIABLES:
+        c.err(f"{what}.variables: {len(v)} variables; at most {MOST_VARIABLES} (a query is sent no more)", w,
+              "bad-dashboard")
+        return {}
+    out = {}
+    for name, x in v.items():
+        at = f"{what}.variables.{name}"
+        if not isinstance(name, str) or not VARIABLE.match(name):
+            c.err(f"{at}: a variable's name is lowercase letters, digits and _, starting with a letter (SQL binds it as "
+                  ":NAME)", w, "bad-name")
+            continue
+        if name in NOT_VARIABLES:
+            c.err(f"{at}: {name} is the page's own ({', '.join(sorted(NOT_VARIABLES))}: the window, the system, a "
+                  "repeated copy's row and a list's paging); name it otherwise", w, "bad-name")
+            continue
+        if x is None:
+            x = {}
+        if not isinstance(x, dict):
+            c.err(f"{at}: a map of values: and default:", w, "not-a-map")
+            continue
+        if extra := sorted(set(x) - VARIABLE_KEYS):
+            c.err(f"{at}: {extra[0]!r} is not a key of a variable ({', '.join(sorted(VARIABLE_KEYS))})", w,
+                  "bad-dashboard")
+            continue
+        values = x.get("values", "none")
+        if values in (None, "none"):
+            values = None
+        elif not _values_query(values):
+            c.err(f"{at}.values: none (set by a panel's click: on: {{click: {{set: {name}, from: COLUMN}}}}), or a "
+                  "query of its values: {sql: SELECT one column} or {promql: label_values(selector, label)}", w,
+                  "bad-dashboard")
+            continue
+        default = x.get("default", "none")
+        if not isinstance(default, str | int | float) or isinstance(default, bool) or not str(default).strip():
+            c.err(f"{at}.default: all, latest, none, or a value", w, "bad-dashboard")
+            continue
+        default = str(default)
+        if default == "all" and values is None:
+            c.err(f"{at}.default: all is every value its values: query lists, and it has none (values: none)", w,
+                  "bad-dashboard")
+            continue
+        title = x.get("title")
+        if title is not None and (not isinstance(title, str) or not title.strip()):
+            c.err(f"{at}.title: text", w, "bad-dashboard")
+            continue
+        out[name] = {"values": values, "default": default, **({"title": title} if title else {})}
+    return out
+
+
+def _values_query(v) -> bool:
+    """Whether a variable's ``values:`` is one query its values are asked by: SQL text, or PromQL's label_values."""
+    from ..datasources import _LABEL_VALUES
+    if not isinstance(v, dict) or len(v) != 1:
+        return False
+    (k, text), = v.items()
+    if not isinstance(text, str) or not text.strip():
+        return False
+    return k == "sql" or (k == "promql" and _LABEL_VALUES.match(text) is not None)
+
+
+def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
+    """A panel's ``on:``, ``axis:``, ``repeat:`` and ``live:``, each checked against what the kind can do; the words
+    kept as written (None: one is wrong, said at its line)."""
+    out: dict = {}
+    ok = True
+    on = x.get("on")
+    if on is not None:
+        if not isinstance(on, dict) or not on:
+            c.err(f"{what}.on: a map of what each use does: {{click: link | beside | {{set: VARIABLE, from: COLUMN}}, "
+                  "hover: detail, drag: window}", at("on"), "bad-dashboard")
+            return None
+        for ev, does in on.items():
+            if ev not in ON_EVENTS:
+                c.err(f"{what}.on: {ev!r} is not a use (click, hover, drag)", at("on"), "bad-dashboard")
+                ok = False
+                continue
+            takes = {"click": CLICKED, "drag": DRAGGED, "hover": HOVERED}[ev]
+            if kind not in takes:
+                c.err(f"{what}.on.{ev}: a {kind} panel has nothing to {ev} (a {ev} is for {', '.join(sorted(takes))})",
+                      at("on"), "bad-dashboard")
+                ok = False
+                continue
+            word = "set" if isinstance(does, dict) else does
+            if word not in ON_EVENTS[ev]:
+                c.err(f"{what}.on.{ev}: one of {' | '.join(w if w != 'set' else '{set: VARIABLE, from: COLUMN}' for w in ON_EVENTS[ev])}",
+                      at("on"), "bad-dashboard")
+                ok = False
+                continue
+            if word == "set":
+                if set(does) - {"set", "from"} or not isinstance(does.get("from"), str) or not does["from"].strip():
+                    c.err(f"{what}.on.{ev}: {{set: VARIABLE, from: COLUMN}}: the variable set, and the column of the "
+                          "row clicked it is set to", at("on"), "bad-dashboard")
+                    ok = False
+                elif does.get("set") not in variables:
+                    c.err(f"{what}.on.{ev}.set: {does.get('set')!r} is not a variable of this dashboard" + (
+                          f" (its variables: {', '.join(variables)})" if variables else
+                          f" (declare it: variables: {{{does.get('set')}: {{values: none}}}})"), at("on"), "bad-dashboard")
+                    ok = False
+        out["on"] = on
+    if (axis := x.get("axis")) is not None:
+        if axis != "share" or kind not in SHARED_AXIS:
+            c.err(f"{what}.axis: share, on a panel over time ({', '.join(sorted(SHARED_AXIS))})", at("axis"),
+                  "bad-dashboard")
+            ok = False
+        out["axis"] = axis
+    if (live := x.get("live")) is not None:
+        if not isinstance(live, bool) or kind not in LIVE:
+            c.err(f"{what}.live: true or false, on a {' or a '.join(sorted(LIVE))}", at("live"), "bad-dashboard")
+            ok = False
+        elif live:
+            out["live"] = True
+    if (rep := x.get("repeat")) is not None:
+        if rep == "row":
+            if kind not in COMPONENTS:
+                c.err(f"{what}.repeat: row is once per row of its own query's answer, for a component "
+                      f"({', '.join(COMPONENTS)}); a {kind} panel: repeat: {{by: QUERY}}", at("repeat"), "bad-dashboard")
+                ok = False
+        elif isinstance(rep, str) and rep.startswith("$"):
+            var = variables.get(rep[1:])
+            if var is None or var["values"] is None:
+                c.err(f"{what}.repeat: {rep} is " + ("not a variable of this dashboard" if var is None else
+                      "a variable with no values: to list (values: none); repeat by one with values:"), at("repeat"),
+                      "bad-dashboard")
+                ok = False
+        elif isinstance(rep, dict) and set(rep) == {"by"}:
+            from ..query.presets import BadPreset, expand
+            try:
+                if len(expand(rep["by"])) != 1:
+                    raise BadPreset("one query")
+            except BadPreset as e:
+                c.err(f"{what}.repeat.by: one query, {{sql: ...}}, {{promql: ...}} or {{preset: NAME}} ({e})",
+                      at("repeat"), "bad-dashboard")
+                ok = False
+        else:
+            c.err(f"{what}.repeat: row, $VARIABLE or {{by: QUERY}} (each row of that query a copy, its first column "
+                  "$row)", at("repeat"), "bad-dashboard")
+            ok = False
+        out["repeat"] = rep
+    return out if ok else None
 
 
 def _nav(c, m, what: str) -> str | None:
@@ -642,7 +831,7 @@ def _nav(c, m, what: str) -> str | None:
     return None
 
 
-def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | None:
+def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: dict | None = None) -> Panel | None:
     if not isinstance(x, dict):
         c.err(f"{what}: a map, {{panel: KIND, ...}}", near, "bad-dashboard")
         return None
@@ -659,7 +848,13 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
     if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind in INSTEAD and x.get(INSTEAD[kind]) is not None):
         c.err(f"{what}: a {kind} panel needs {NEEDS[kind]}:", at("panel"), "bad-dashboard")
         return None
-    params: dict = {}
+    variables = variables or {}
+    params: dict | None = _behaviours(c, kind, x, at, what, variables)
+    if params is None:
+        return None
+    rep = params.get("repeat")
+    # what a $WORD may name besides the address's: a variable of the dashboard; a repeated copy's $row
+    mine = (*variables, *(("row",) if rep is not None and rep != "row" else ()))
     ok = True
     for flag in ("fit", "quiet"):
         if flag not in x:
@@ -671,7 +866,10 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
             params[flag] = True
     for k in sorted(KINDS[kind] & set(x)):
         v, w = x[k], at(k)
-        if isinstance(v, str) and v.startswith("$"):      # taken from the page's address (page:)
+        if isinstance(v, str) and v.startswith("$"):      # taken from the page's address (page:), or a variable
+            if v[1:] in mine:
+                params[k] = v
+                continue
             if v[1:] not in binds or (k != v[1:] and not (k == "sessions" and v[1:] in ("item", "agent"))):
                 #                 (an events panel's sessions: of the address's item or agent: its or its run's)
                 c.err(f"{what}.{k}: {v!r} is taken from no address" + (
@@ -710,11 +908,11 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = ()) -> Panel | No
                 ok = False
                 continue
         elif k == "queries":
-            ok = _queries(c, spec, v, what, w, binds) and ok
+            ok = _queries(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind == "log":
-            ok = _log_query(c, spec, v, what, w, binds) and ok
+            ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
-            ok = _component_query(c, spec, v, what, w, binds) and ok
+            ok = _component_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "draw" and kind in COMPONENTS:
             ok = _draw(c, kind, v, what, w) and ok
         elif k in ("display", "layout", "options") and not isinstance(v, dict):
@@ -797,19 +995,20 @@ def sent(v) -> tuple[list, list]:
     return list(asked.values()), wanted
 
 
-def _words_bound(c, entries: list, what: str, w, binds: tuple) -> bool:
-    """Each query entry's ``$WORD`` (``projection: $projection``) one its page's address gives."""
+def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) -> bool:
+    """Each query entry's ``$WORD`` (``projection: $projection``) one its page's address gives, or a variable of its
+    dashboard (``item: $session``) or, in a repeated copy, ``$row``."""
     ok = True
     for e in entries:
         for k, x in (e.items() if isinstance(e, dict) else ()):
-            if isinstance(x, str) and x.startswith("$") and (x[1:] not in binds or k != x[1:]):
+            if isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or k != x[1:]):
                 c.err(f"{what}.{k}: {x!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
                 ok = False
     return ok
 
 
-def _component_query(c, spec, v, what: str, w, binds: tuple) -> bool:
+def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     """A component's ``query:``: SQL or PromQL text, or a preset with the words it takes, each asked as written."""
     from ..query.parse import MOST_QUERIES
     from ..query.presets import BadPreset, entries, expand
@@ -818,7 +1017,7 @@ def _component_query(c, spec, v, what: str, w, binds: tuple) -> bool:
         c.err(f"{what}.query: {{sql: TEXT}}, {{promql: TEXT}} or {{preset: NAME, ...its words}}, or a list of at most "
               f"{MOST_QUERIES}", w, "bad-dashboard")
         return False
-    if not _words_bound(c, got, f"{what}.query", w, binds):
+    if not _words_bound(c, got, f"{what}.query", w, binds, own):
         return False
     try:
         flat = expand(got)
@@ -831,7 +1030,7 @@ def _component_query(c, spec, v, what: str, w, binds: tuple) -> bool:
 LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the event record's (D3), as GET /api/events
 
 
-def _log_query(c, spec, v, what: str, w, binds: tuple) -> bool:
+def _log_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     """A log's ``query:``: ``{events: QUERY}`` (the event query: eventquery.py), with ``item``, ``system`` or ``match``
     narrowing it and ``n`` the most events; the third source, the record itself (the Design Bible D3)."""
     if not isinstance(v, dict) or not isinstance(v.get("events"), str) or not v["events"].strip():
@@ -841,9 +1040,9 @@ def _log_query(c, spec, v, what: str, w, binds: tuple) -> bool:
     if extra := sorted(set(v) - LOG_QUERY):
         c.err(f"{what}.query: {extra[0]!r} is not a key of a log's query ({', '.join(sorted(LOG_QUERY))})", w, "bad-dashboard")
         return False
-    if not _words_bound(c, [v], f"{what}.query", w, binds):
+    if not _words_bound(c, [v], f"{what}.query", w, binds, own):
         return False
-    if (bad := _bad_query(v["events"])) is not None:
+    if (bad := _bad_query(v["events"], own)) is not None:
         c.err(f"{what}.query.events: {bad}", w, "bad-dashboard")
         return False
     if "n" in v and (isinstance(v["n"], bool) or not isinstance(v["n"], int) or not 1 <= v["n"] <= 500):
@@ -867,7 +1066,7 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     return True
 
 
-def _queries(c, spec, v, what: str, w, binds: tuple = ()) -> bool:
+def _queries(c, spec, v, what: str, w, binds: tuple = (), own: tuple = ()) -> bool:
     """A query panel's queries, as the query engine reads them (``query.parse``): each must be asked as written, and
     the projection each reads the model's; one naming a preset written out first (``presets.charted``)."""
     from ..query.parse import MOST_QUERIES
@@ -875,7 +1074,7 @@ def _queries(c, spec, v, what: str, w, binds: tuple = ()) -> bool:
     if not isinstance(v, list) or not 1 <= len(v) <= MOST_QUERIES:
         c.err(f"{what}.queries: a list of 1 to {MOST_QUERIES} queries", w, "bad-dashboard")
         return False
-    if not _words_bound(c, v, f"{what}.queries", w, binds):
+    if not _words_bound(c, v, f"{what}.queries", w, binds, own):
         return False
     try:
         v = charted(v)
@@ -975,7 +1174,7 @@ def plain(d: Dashboard) -> dict:
     """A dashboard as the API and the snapshot carry it: what was declared, in the declaration's own words."""
     return {"name": d.name, "title": d.title, "description": d.description, "window": d.window, "system": d.system,
             "nav": d.nav, "page": d.page, "projection": d.projection, "role": d.role, "declared": True,
-            "panels": [plain_panel(p) for p in d.panels]}
+            "variables": d.variables, "panels": [plain_panel(p) for p in d.panels]}
 
 
 def bound(p: Panel, address: dict) -> Panel:

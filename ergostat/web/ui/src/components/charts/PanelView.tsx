@@ -82,7 +82,8 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
     body = !times.length || !series.length ? <p className="muted">Nothing recorded in this window.</p> : (
       <div className="panel-plot-col">
         <Plot times={times} series={series} kind={form === "bar" ? "bar" : "line"} fill={options.fill === "area"}
-          stacked={options.stack === "stacked"} step={options.style === "step-after"} unit={unit} yMin={d.y?.min} />
+          stacked={options.stack === "stacked"} step={options.style === "step-after"} unit={unit} yMin={d.y?.min}
+          brush={panel.brush} share={panel.share ? `plot:${panel.id}` : undefined} />
         {(series.length > 1 || d.legend) && (
           <ul className="dash-legend" style={{ display: "flex", flexWrap: "wrap", gap: "0 1em", listStyle: "none", margin: 0, padding: 0, fontSize: "var(--text-sm)" }}>
             {series.map((s, i) => (

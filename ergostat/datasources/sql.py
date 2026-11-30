@@ -150,11 +150,28 @@ def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = Fa
         raise _refusal(e, why, seconds) from None
 
 
+def bound_vars(chosen: dict) -> dict:
+    """A dashboard's variables as SQL binds them: ``:NAME`` the one value chosen, or null when none is (all, or not
+    set: the query says what null means, ``:source is null or source = :source``); several chosen are refused (SQL
+    takes one value), and a name that is not a plain word is refused (a parameter's name is a word)."""
+    out = {}
+    for k, vs in (chosen or {}).items():
+        if not _WORD.fullmatch(k):
+            raise SourceError("refused", f"a variable's name is a plain word, so SQL can bind it as :NAME; {k[:60]!r} is not")
+        vs = list(vs)
+        if len(vs) > 1:
+            raise SourceError("refused", f":{k} has {len(vs)} values chosen; in SQL a variable is one value, or none (null)")
+        out[k] = str(vs[0]) if vs else None
+    return out
+
+
 def _bound(w) -> dict:
-    """What a query's ``:name``s are bound to: the window (``:since``, ``:until``, ``:step``) and every one of the
-    page's words (query/parse.py PARAMS: null when not asked with it), never written into its text."""
+    """What a query's ``:name``s are bound to: the window (``:since``, ``:until``, ``:step``), every one of the page's
+    words (query/parse.py PARAMS: null when not asked with it) and the dashboard's variables (``bound_vars``: a
+    variable named as one of the page's words takes its place), never written into its text."""
     from ..query.parse import PARAMS
-    return {**dict.fromkeys(PARAMS), **(w.params or {}), "since": w.since, "until": w.until, "step": w.step}
+    return {**dict.fromkeys(PARAMS), **(w.params or {}), **bound_vars(getattr(w, "vars", None) or {}),
+            "since": w.since, "until": w.until, "step": w.step}
 
 
 def query(src, text: str, w) -> dict:

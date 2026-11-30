@@ -3,6 +3,7 @@ import { Page } from "../../components";
 import { EditableDashboard, useEditing, type SaveTarget } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
 import type { PanelDef } from "../../components/panels/types";
+import type { Variables } from "../../state/variables";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 
 /* The page of one of ergostat's own objects that is also a thing of the model (a goal, an agent): its object's item
@@ -12,13 +13,13 @@ import { usePanelApi } from "../../components/panels/usePanelApi";
    the thing's own are drawn. Edited in place, it is saved as the `page:` dashboard `target` names, drawn on every
    such page in place of this one. */
 
-export function ObjectPage({ id, projection, title, panels, target, bind, every, className, decorate, only }: {
-  id: string; projection: string; title: ReactNode; panels: PanelDef[]; target: SaveTarget; bind: Record<string, string>;
+export function ObjectPage({ id, projection, title, panels, variables, target, bind, every, className, decorate, only }: {
+  id: string; projection: string; title: ReactNode; panels: PanelDef[]; variables?: Variables; target: SaveTarget; bind: Record<string, string>;
   every?: number; className?: string; decorate?: (d: PanelDef) => PanelDef; only?: (d: PanelDef) => boolean;
 }) {
   const asked = { projection };
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, every ?? 4000);
-  const ed = useEditing({ base: { title: "", panels }, target, bind: { ...bind, item: id } });
+  const ed = useEditing({ base: { title: "", panels, variables }, target, bind: { ...bind, item: id } });
   const none = !!item.error && !item.data;
   return (
     <Page title={title} className={className}>

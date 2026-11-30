@@ -353,9 +353,25 @@ class Value:
         return f"Value({self.text!r})"
 
 
-def compile_value(raw, functions: dict | None = None, names=NAMES) -> Value:
+class _Bind(ast.NodeTransformer):
+    """Each name in ``values`` made the constant it stands for: a value of the parse, never text spliced in."""
+
+    def __init__(self, values: dict):
+        self.values = values
+
+    def visit_Name(self, n):
+        if n.id not in self.values:
+            return n
+        v = self.values[n.id]
+        return ast.copy_location(ast.List([ast.Constant(x) for x in v], ast.Load()) if isinstance(v, list)
+                                 else ast.Constant(v), n)
+
+
+def compile_value(raw, functions: dict | None = None, names=NAMES, bound: dict | None = None) -> Value:
     """A handler's value (or a key part): text is an expression; any other YAML value (a number, a boolean, null, a
-    list, a map) a constant. BadExpr for an expression that does not parse or uses what is not allowed."""
+    list, a map) a constant. BadExpr for an expression that does not parse or uses what is not allowed. ``bound``:
+    names of the text that stand for values (a dashboard's variables: eventquery.bind), each made a constant of the
+    parse (a text, null, or a list of texts)."""
     if not isinstance(raw, str):
         return Value(raw, literal=copy.deepcopy(raw))
     src = raw.strip()
@@ -363,6 +379,8 @@ def compile_value(raw, functions: dict | None = None, names=NAMES) -> Value:
         tree = ast.parse(f"(\n{src}\n)" if "\n" in src else src, mode="eval").body   # a block's lines: one expression
     except SyntaxError as e:
         raise BadExpr(f"{raw!r} does not parse: {e.msg} (text is quoted: set('{raw}'))") from None
+    if bound:
+        tree = _Bind(bound).visit(tree)
     fns = {**BUILTINS, **(functions or {})}
     _check(tree, fns, names, top=True)
     return Value(raw, tree=tree)

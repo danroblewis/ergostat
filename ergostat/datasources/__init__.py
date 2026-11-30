@@ -65,6 +65,8 @@ class Window:
     project: object = field(default=None, compare=False)    # the project asked of
     public: bool = False    # asked for anyone under a public name (web: open: read)
     params: dict = field(default_factory=dict, compare=False)   # the page's words, bound (query/parse.py PARAMS)
+    vars: dict = field(default_factory=dict, compare=False)     # the dashboard's variables (name → values chosen), each
+    #                                                             source binding them by its own rules, never as text
 
     @property
     def end(self) -> float:
@@ -240,6 +242,7 @@ def query(spec, name: str, text: str, g, seconds: float = MOST_SECONDS, given: d
     PARAMS), bound as SQL parameters (``:projection``), written into PromQL by its rules (``promql_words``)."""
     src, mod = _source(name, store)
     params = params or {}
+    chosen = {k: list(v) for k, v in (given or {}).items()}   # the variables as chosen (SQL binds them: sql.py _bound)
     if src.name == PROMQL and params:
         given = {**promql_words(spec, params, g.until - g.since), **(given or {})}
     text = _text(mod, text, given)
@@ -253,7 +256,7 @@ def query(spec, name: str, text: str, g, seconds: float = MOST_SECONDS, given: d
     if src.name == PROMQL:                          # a saved query's old names, and the new
         from ..promnames import convert, names_for
         text, turned = convert(text, names_for(spec), both=True)
-    w = Window(g.since, g.until, g.start, g.step, g.n, min(seconds, MOST_SECONDS), project, public, params)
+    w = Window(g.since, g.until, g.start, g.step, g.n, min(seconds, MOST_SECONDS), project, public, params, chosen)
     token = ASKING.set(project)
     try:
         got = mod.query(src, text, w)

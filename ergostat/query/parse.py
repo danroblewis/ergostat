@@ -101,7 +101,7 @@ class SourceQuery:
 MOST_VARS, MOST_VAR_VALUES, MOST_VAR_VALUE = 8, 200, 200
 # the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never
 # text written in; PromQL as ``$name``, written in by its rules (datasources/_interpolate.py). A fixed list: no other.
-PARAMS = ("system", "projection", "item", "agent", "goal", "field", "state", "n", "offset", "q", "sort")
+PARAMS = ("system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort")
 
 
 def source_params(v, who: str) -> tuple:

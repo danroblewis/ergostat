@@ -110,7 +110,7 @@ def test_the_page_s_words_are_bound_never_written_in(p):
     with pytest.raises(BadQuery, match="a text of at most"):
         source_params({"item": ["a", "b"]}, "query a")
     assert source_params({"n": 25, "projection": "ticket"}, "q") == (("n", 25), ("projection", "ticket"))
-    assert set(PARAMS) == {"system", "projection", "item", "agent", "goal", "field", "state", "n", "offset", "q", "sort"}
+    assert set(PARAMS) == {"system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort"}
 
 
 def test_promql_takes_the_words_by_its_rules_and_those_worked_out_from_them(p):

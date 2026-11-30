@@ -119,6 +119,9 @@ def interpolate(language: str, text: str, given: dict) -> str:
     if not named:
         return text
     rules = LANGUAGES.get(str(language).lower())
+    if rules is None and str(language).lower() == "sql":
+        raise SourceError("refused", f"in SQL a variable is a bound parameter, never text written in: write "
+                                     f":{sorted(named)[0]}, not ${sorted(named)[0]}")
     if rules is None:
         raise SourceError("refused", f"variables cannot be used in {language}: there are no rules yet to write a "
                                      "value in safely")

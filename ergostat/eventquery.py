@@ -302,16 +302,53 @@ def _unexplained(_current):          # (never called: _env gives each event its 
 QUERY_FUNCTIONS = {"unexplained": _unexplained}
 
 
-def compile_query(text: str):
+_VAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def bind(text: str, given: dict | None) -> tuple[str, dict]:
+    """A query's ``$NAME``s (a dashboard's variables, outside a string) as names of its parse, and what each stands
+    for: the one value chosen (a text), null for none, a list for several. Never written into the text: each is a
+    constant of the parse (handlers.compile_value ``bound``), so no value can change what the query means. A
+    ``$NAME`` none was given for is a QueryError saying so; one inside a string is the string's own."""
+    out, consts, i, quote = [], {}, 0, None
+    given = given or {}
+    while i < len(text):
+        ch = text[i]
+        if quote is not None:
+            if ch == "\\":
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "$" and (m := _VAR.match(text, i)):
+            name = m.group(1)
+            if name not in given:
+                raise QueryError(f"query: ${name} has no value: it is a dashboard's variable, and none was given")
+            vs = [str(v) for v in given[name]]
+            consts[f"__var_{name}"] = vs[0] if len(vs) == 1 else None if not vs else vs
+            out.append(f"__var_{name}")
+            i = m.end()
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), consts
+
+
+def compile_query(text: str, given: dict | None = None):
     """A query's expression (handlers.Value); QueryError when it is not one. ``unexplained()``: the events no
-    projection takes (the unexplained events' tally's postings)."""
+    projection takes (the unexplained events' tally's postings). ``given``: a dashboard's variables (name → the values
+    chosen), each ``$NAME`` of the text a value of its parse (``bind``)."""
     from .spec.handlers import BadExpr, compile_value
     if not isinstance(text, str) or not text.strip():
         raise QueryError("query: an expression of the event (type == 'x', data.a.b == 'y', ...)")
+    text, consts = bind(text, given)
     try:
-        return compile_value(text, QUERY_FUNCTIONS, ("data", "time", "type", "key", "source"))
+        return compile_value(text, QUERY_FUNCTIONS, ("data", "time", "type", "key", "source"), consts)
     except BadExpr as e:
-        raise QueryError(f"query: {e}") from None
+        raise QueryError(f"query: {e}".replace("__var_", "$")) from None
 
 
 def path_of(n) -> str | None:
@@ -599,7 +636,7 @@ def as_query(text: str) -> str:
     """The Events dashboard's box: plain words with no operators a full-text search (``aws`` → ``has('aws')``, several
     words all of them), anything else the expression it is."""
     words = (text or "").split()
-    if words and all(_WORD.match(w) and w.lower() not in _KEYWORDS for w in words):
+    if words and all(_WORD.match(w) and w.lower() not in _KEYWORDS and not w.startswith("$") for w in words):
         return " and ".join(f"has({w!r})" for w in words)
     return (text or "").strip()
 
@@ -628,7 +665,7 @@ def scope_terms(scope: dict) -> list[str]:
 
 
 def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None, scope: dict | None = None,
-           skip: tuple[str, ...] = ()) -> dict:
+           skip: tuple[str, ...] = (), given: dict | None = None) -> dict:
     """``GET /api/events?query=``: the newest ``n`` events the query holds for (oldest first, as the record lists
     them), within the scope, the types in ``skip`` (globs) left out; read through the index, never a scan of the
     record (a query no part of which is indexed: the newest ``SCAN_MOST`` evaluated). With ``unexplained()``, each
@@ -636,7 +673,7 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
     (its posting taken out), at most ``RECHECK_MOST`` held an answer."""
     import fnmatch
     asked = as_query(text)
-    q = compile_query(" and ".join([f"({asked})", *scope_terms(scope or {})]))
+    q = compile_query(" and ".join([f"({asked})", *scope_terms(scope or {})]), given)   # (given: the dashboard's variables)
     with _LOCK:
         t0 = time.perf_counter()
         ix = index_for(events)

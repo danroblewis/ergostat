@@ -26,7 +26,7 @@ export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef
   const inner = (v: unknown) => (typeof v === "string"
     ? v.replace(/\$([a-z]+)/g, (m, w: string) => (bind[w] != null ? encodeURIComponent(bind[w]) : m)) : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, fill(v)])) : e);
+    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["sql", "promql", "events", "text"].includes(k) ? v : fill(v)])) : e);
   return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v)
     : k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
 }
@@ -34,5 +34,6 @@ export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef
 export function normalizeDashboard(d: any): DashboardDef {
   return { title: d?.title || "", description: d?.description, since: d?.since ?? d?.window ?? null,
     panels: (Array.isArray(d?.panels) ? d.panels : []).map(normalizePanel),
-    ...(d?.name ? { name: d.name } : {}), ...(d?.nav != null ? { nav: d.nav } : {}), ...(d?.page ? { page: d.page } : {}) };
+    ...(d?.name ? { name: d.name } : {}), ...(d?.nav != null ? { nav: d.nav } : {}), ...(d?.page ? { page: d.page } : {}),
+    ...(d?.variables && typeof d.variables === "object" && Object.keys(d.variables).length ? { variables: d.variables } : {}) };
 }

@@ -20,6 +20,10 @@ export interface Panel {
   layout?: { x: number; y: number; w: number; h: number };
   /** a diagram panel's (form "diagram", no queries): which view, of which system, item or projection */
   diagram?: { view?: "dynamics" | "blocks" | "process"; system?: string; item?: string; projection?: string };
+  /** a drag across its time axis sets the page's window (B4: the panel's `on: {drag: window}`) */
+  brush?: boolean;
+  /** its time hovered is shown on every panel of the dashboard sharing its axis (B5: `axis: share`) */
+  share?: boolean;
 }
 
 export interface Dashboard {

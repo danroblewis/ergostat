@@ -82,6 +82,9 @@ def _panel(x) -> dict:
     for k in ("display", "layout"):
         if isinstance(x.get(k), dict) and x[k]:
             out[k] = x[k]
+    for k in ("on", "axis", "repeat"):                # its behaviours, as written
+        if x.get(k) not in (None, ""):
+            out[k] = x[k]
     return out
 
 
@@ -103,9 +106,9 @@ def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
     ``page:`` (drawn at the projection's addresses) and its title only if it has one."""
     if not isinstance(draft, dict) or not isinstance(draft.get("panels"), list) or not draft["panels"]:
         raise pr.ProposalError("not kept: a draft is {title, panels: [...]}, with a panel at least")
-    if draft.get("rows") or draft.get("vars") or any(isinstance(x, dict) and x.get("repeat") for x in draft["panels"]):
-        raise pr.ProposalError("not kept: rows, variables and repeated panels stay in the draft (dashboards: holds "
-                               "panels alone so far)")
+    if draft.get("rows") or draft.get("vars"):
+        raise pr.ProposalError("not kept: an old draft's rows and vars stay in the draft (dashboards: holds its "
+                               "variables: and each panel's repeat:)")
     title = str(draft.get("title") or ("" if own or draft.get("page") else "Dashboard"))[:200]   # a page's: its thing's name
     name = own or str(draft.get("name") or re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "dashboard")[:64].strip("-")
     declared = name in (getattr(spec, "dashboards", None) or {})    # one already there: by its name (a system's: S.NAME)
@@ -120,6 +123,8 @@ def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
             body[k] = draft[k]
     if (window := _window(spec, draft.get("since"))) is not None:
         body["window"] = window
+    if isinstance(draft.get("variables"), dict) and draft["variables"]:   # (checked as declared, once it is written)
+        body["variables"] = draft["variables"]
     panels = [_panel(x) for x in draft["panels"]]
     lines = [f"  {name}:", *(f"    {k}: {json.dumps(v)}" for k, v in body.items()), "    panels:",
              *(f"      - {json.dumps(x, sort_keys=True)}" for x in panels)]

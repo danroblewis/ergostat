@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Variables } from "../../state/variables";
 
 /* A panel as a dashboard declares it: the same shape on the page, in this browser's draft and in the model's
    `dashboards:` (SPEC §4f): its kind (`panel`), its words, its size, and exactly the parameters its endpoint takes,
@@ -27,6 +28,8 @@ export interface DashboardDef {
   nav?: string | null;
   /** the page it is drawn in place of (lib/pages.ts PAGES) */
   page?: string | null;
+  /** its variables (`variables:`), each chosen in its top row or set by a panel's click (state/variables.tsx) */
+  variables?: Variables;
 }
 
 /** What a panel's body is drawn from: its declaration, and the page's refresh. */

@@ -33,6 +33,9 @@ PARAMS = {
     "resources": {"oneOf": [{"enum": list(d.RESOURCES)}, {"type": "array", "minItems": 1, "items": {"enum": list(d.RESOURCES)}}]},
     "views": {"oneOf": [{"enum": ["dynamics", "blocks", "process"]},
                         {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}]},
+    "on": {"type": "object", "propertyNames": {"enum": list(d.ON_EVENTS)}},     # its behaviours (spec/dashboards.py)
+    "axis": {"enum": list(d.WORDS_AXIS)}, "live": FLAG,
+    "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]},
     "show": {"oneOf": [{"enum": ["waiting", "off", "housekeeping", "suggestions"]},
                        {"type": "array", "minItems": 1, "items": {"enum": ["waiting", "off", "housekeeping", "suggestions"]}}]},
 }

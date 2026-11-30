@@ -1153,11 +1153,16 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             span["scoped"] = events_of(getattr(m, "spec", None), one("system"))
         if (one("query") or "").strip():               # the Events dashboard's query: the event query, through its index
             from ..eventquery import listed
+            from ..query.parse import source_vars
             spec = getattr(m, "spec", None)
+            try:                                       # vars=: a dashboard's variables, each $NAME a value of the parse
+                given = dict(source_vars(json.loads(one("vars")) if one("vars") else None, "events"))
+            except ValueError as e:
+                raise BadSet(f"vars: {e}") from None
             return listed(p.events, one("query"), spec=spec, n=n, since=span.get("since"), until=span.get("until"),
                           scope={**{k: one(k) for k in ("item", "machine", "source", "match") if one(k)},
                                  **({"scoped": span["scoped"]} if "scoped" in span else {})},
-                          skip=() if one("runs") else ("agent.started", "agent.ran"))
+                          skip=() if one("runs") else ("agent.started", "agent.ran"), given=given)
         if one("about") or one("match"):          # the Record's filter box, or a crossing's goal (details.js)
             return _record_rows(p, m, snap, one("about"), one("match"), n, skip, span,
                                 {k: one(k) for k in ("item", "machine", "source") if one(k)})

@@ -16,6 +16,7 @@ import { Markdown } from "../../Markdown";
 import { Async, Loading } from "../../ui";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
+import { useScope, varsFor } from "../../../state/variables";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 
@@ -35,6 +36,7 @@ const listOf = (v: unknown): string[] | null =>
 export const asQueryPanel = (def: PanelDef): Panel => ({
   id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: def.form || "line",
   queries: def.queries || [], display: def.display, options: def.options, layout: def.layout,
+  brush: def.on?.drag === "window", share: def.axis === "share",
 });
 
 /** A chart of queries: an entry naming a preset written out (lib/presets.ts `charted`), its title, chart family and
@@ -43,12 +45,17 @@ function QueryFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?
   const presets = usePresets();
   const named = (def.queries || []).some((q: any) => q?.preset != null);
   const preset = named ? presetOf(def.queries, presets) : undefined;
+  const { bound } = useScope();
   const panel = useMemo(() => {
     const p = asQueryPanel(def);
-    if (!named || !presets) return p;
+    const withVars = (qs: Panel["queries"]) => qs.map((q) => {           // the dashboard's variables each names
+      const vars = varsFor(q.text, q.source, bound);
+      return vars ? { ...q, vars } : q;
+    });
+    if (!named || !presets) return { ...p, queries: withVars(p.queries) };
     return { ...p, title: def.title ?? preset?.title ?? "", note: def.note ?? preset?.note, form: def.form || preset?.form || "line",
-      options: { ...(preset?.options || {}), ...(def.options || {}) }, queries: charted(p.queries, presets) };
-  }, [def, presets]); // eslint-disable-line react-hooks/exhaustive-deps
+      options: { ...(preset?.options || {}), ...(def.options || {}) }, queries: withVars(charted(p.queries, presets)) };
+  }, [def, presets, bound]); // eslint-disable-line react-hooks/exhaustive-deps
   if (named && !presets) return <PanelFrame panel={asQueryPanel(def)} tools={tools}><Loading /></PanelFrame>;
   return <QueryPanel panel={panel} every={every} refreshKey={refreshKey} tools={tools} />;
 }

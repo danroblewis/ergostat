@@ -1,4 +1,5 @@
 import type { DashboardDef, PanelDef } from "../components/panels/types";
+import type { Variables } from "../state/variables";
 
 /* ergostat's own pages as the dashboards they are: each one's panels, as a dashboard under `dashboards:` would
    declare them (SPEC §4f). A page draws these (with its own head and filters around them), and is edited where it is
@@ -86,7 +87,7 @@ export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [
  *  before, answered or not. */
 export const INBOX_PANELS: PanelDef[] = [
   { panel: "projection-summary", id: "summary", projection: "ergostat.inbox" },
-  { panel: "decisions", id: "decisions", title: "Waiting for you", query: { preset: "inbox-decisions" } },
+  { panel: "decisions", id: "decisions", title: "Waiting for you", query: { preset: "inbox-decisions" }, repeat: "row" },
   { panel: "projection-states", id: "states", projection: "ergostat.inbox" },
   { panel: "item-list", id: "items", title: "Everything asked, answered or not", projection: "ergostat.inbox", finished: "show" },
 ].map(full);
@@ -117,14 +118,32 @@ export const DIAGRAMS_PANELS: PanelDef[] = [
 const timeline = (): PanelDef => full({ panel: "spans", id: "state-timeline", quiet: true,
   query: { preset: "item-state-timeline", item: "$item" } });
 
+/** An agent's AI sessions (the built-in projection `session`, each started by one of its runs, its block or its role
+ *  the agent's), newest first: what a click on one shows beside it (B2: sets the page's $session). */
+const SESSIONS = `select l.id, l.state, l.first as started,
+  max(case when f.field = 'model' then f.value end) as model,
+  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,
+  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost
+from item_list l join item_fields f on f.id = l.id and f.projection = l.projection
+where l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'
+  and field in ('block', 'role') and value = :agent)
+group by l.id order by l.first desc limit 50`;
+
+/** An agent's page's variables: the session its sessions' table chose (none chosen: its newest). */
+export const AGENT_VARIABLES: Variables = { session: { values: null, default: "latest" } };
+
 export const AGENT_PANELS: PanelDef[] = [
   full({ panel: "agent-summary", id: "agent", agent: "$agent" }),
   full({ panel: "item-summary", id: "summary", item: "$item" }),
   timeline(),
   ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"], ["agent-place", "its-place"],
     ["agent-runs", "what-it-did"], ["agent-log", "its-log"]].map(([panel, id]) => full({ panel, id, agent: "$agent" })),
-  full({ panel: "events", id: "conversation", title: "Its latest AI session's conversation", sessions: "$agent",
-    quiet: true }),
+  { panel: "table", id: "sessions", title: "Its AI sessions", size: "m", fit: true, quiet: true,
+    query: { sql: SESSIONS, agent: "$agent" }, on: { click: { set: "session", from: "id" } },
+    draw: { columns: [{ name: "id", title: "session" }, "state", { name: "started", format: "ago" }, "model",
+      { name: "turns", format: "number" }, { name: "cost", format: "number", unit: "USD" }] } },
+  { panel: "log", id: "session-events", title: "The session's events", size: "m", fit: true, quiet: true,
+    query: { events: "key == $session", n: 200 }, draw: { compact: true } },
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];

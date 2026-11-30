@@ -176,4 +176,4 @@ inbox-decisions:
                        and f.field = 'asked'), l.first) as asked
       from item_list l where l.projection = 'ergostat.inbox' and l.state = 'waiting'
       order by asked, l.id
-  draw: {repeat: row, answer: inbox, empty: Nothing waits for you.}
+  draw: {answer: inbox, empty: Nothing waits for you.}

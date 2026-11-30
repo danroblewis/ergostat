@@ -109,7 +109,8 @@ function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k
   const own = Object.entries(schema.params).filter(([, o]) => o.type !== "data");
   return (
     <>
-      <div className="pe-fields">{Object.entries(schema.shared).map(([k, o]) => field(k, o, SHARED_WORDS[k] || k))}</div>
+      <div className="pe-fields">{Object.entries(schema.shared).filter(([, o]) => o.type !== "data")   /* (on:, repeat: in its YAML) */
+        .map(([k, o]) => field(k, o, SHARED_WORDS[k] || k))}</div>
       {own.length > 0 && <h3 className="pe-sub">Its options</h3>}
       {own.length > 0 && <div className="pe-fields pe-own">{own.map(([k, o]) => field(k, o, k))}</div>}
       {!own.length && <p className="muted small">This kind takes no options of its own: only those above.</p>}

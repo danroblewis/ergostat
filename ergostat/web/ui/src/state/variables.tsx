@@ -1,0 +1,155 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useApi } from "../hooks/useApi";
+import { encodeQuery, type Answer } from "../lib/query";
+import { useTime } from "./time";
+
+/* A dashboard's variables and what its panels share while they are used (the component sheets' behaviours, approved
+   2026-11-29; spec/dashboards.py `variables:`): each variable's value chosen in the dashboard's top row or set by a
+   panel's click (B2), kept in the address (var-NAME=VALUE) so a link opens the same view; its values asked of its
+   `values:` query; a value no one chose its default (all, latest: the first its values or a panel offers, none, or a
+   value). And the time hovered on a panel whose axis is shared (B5), held outside React's state so a hover redraws
+   only what draws it. A query reads a variable as a value, never as text: SQL as `:NAME`, PromQL `$NAME`, the event
+   query `$NAME` (the server binds each). */
+
+export interface Variable { values: { sql?: string; promql?: string } | null; default: string; title?: string }
+export type Variables = Record<string, Variable>;
+
+/** What a query is sent of each variable it names: the values chosen (none: null in SQL), and whether that is all. */
+export interface Bound { values: string[]; all: boolean }
+
+interface Scope {
+  declared: Variables;
+  /** each variable's values now: chosen, else its default */
+  bound: Record<string, Bound>;
+  /** the value chosen in the address, if any */
+  chosen: (name: string) => string | null;
+  /** choose a value (null: let it go, its default again) */
+  set: (name: string, value: string | null) => void;
+  /** the values its `values:` query lists (undefined while asked) */
+  options: (name: string) => string[] | undefined;
+  /** a panel's first row, offered as `latest` for a variable it sets (B2) */
+  offer: (name: string, value: string | null) => void;
+  hover: HoverStore;
+}
+
+/** The time hovered on a shared axis (B5): who hovered, and when. */
+export class HoverStore {
+  t: number | null = null;
+  from = "";
+  private listeners = new Set<() => void>();
+  set(t: number | null, from: string) {
+    if (t === this.t && from === this.from) return;
+    this.t = t;
+    this.from = from;
+    this.listeners.forEach((f) => f());
+  }
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
+}
+
+const NONE: Scope = {
+  declared: {}, bound: {}, chosen: () => null, set: () => undefined, options: () => undefined, offer: () => undefined,
+  hover: new HoverStore(),
+};
+const ScopeContext = createContext<Scope>(NONE);
+
+const key = (name: string) => `var-${name}`;
+
+/** The values of the variables whose `values:` is SQL, in one ask; PromQL's label_values each of its own. */
+function useOptions(declared: Variables): Record<string, string[] | undefined> {
+  const { seconds, at } = useTime();
+  const sql = Object.entries(declared).filter(([, v]) => v.values?.sql);
+  const q = sql.length ? encodeQuery({ since: seconds, until: at, points: 2,
+    queries: sql.map(([n, v]) => ({ id: n, source: "sql", text: v.values!.sql })) }) : null;
+  const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
+  const prom = Object.entries(declared).find(([, v]) => v.values?.promql);   // (one: a dashboard rarely has more)
+  const pq = prom ? encodeQuery({ source: "promql", text: prom[1].values!.promql, since: seconds, until: at }) : null;
+  const listed = useApi<{ values?: string[] }>(pq ? "query/values" : null, { q: pq }, { window: false });
+  return useMemo(() => {
+    const out: Record<string, string[] | undefined> = {};
+    for (const r of got.data?.results || []) {
+      out[r.id] = r.error ? [] : (r.rows || []).map((row) => String((row as unknown[])[0] ?? "")).filter((x) => x !== "");
+    }
+    if (prom) out[prom[0]] = listed.data ? listed.data.values || [] : undefined;
+    return out;
+  }, [got.data, listed.data, prom?.[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function DashboardScope({ variables, children }: { variables?: Variables | null; children: ReactNode }) {
+  const declared = useMemo(() => variables || {}, [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [q, setQ] = useSearchParams();
+  const opts = useOptions(declared);
+  const [offered, setOffered] = useState<Record<string, string | null>>({});
+  const [hover] = useState(() => new HoverStore());
+  const chosen = useCallback((name: string) => q.get(key(name)), [q]);
+  const set = useCallback((name: string, value: string | null) => setQ((p) => {
+    const n = new URLSearchParams(p);
+    if (value == null) n.delete(key(name)); else n.set(key(name), value);
+    return n;
+  }, { replace: true }), [setQ]);
+  const offer = useCallback((name: string, value: string | null) =>
+    setOffered((o) => (o[name] === value ? o : { ...o, [name]: value })), []);
+  const bound = useMemo(() => {
+    const out: Record<string, Bound> = {};
+    for (const [name, v] of Object.entries(declared)) {
+      const c = q.get(key(name));
+      const all = opts[name] || [];
+      if (c != null) out[name] = { values: [c], all: false };
+      else if (v.default === "all") out[name] = { values: all, all: true };
+      else if (v.default === "none") out[name] = { values: [], all: false };
+      else if (v.default === "latest") {
+        const first = v.values ? all[0] : offered[name];
+        out[name] = { values: first != null ? [first] : [], all: false };
+      } else out[name] = { values: [v.default], all: false };
+    }
+    return out;
+  }, [declared, q, opts, offered]);
+  const value = useMemo<Scope>(() => ({ declared, bound, chosen, set, options: (n) => opts[n], offer, hover }),
+    [declared, bound, chosen, set, opts, offer, hover]);
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
+}
+
+export const useScope = () => useContext(ScopeContext);
+
+/** The time hovered on the dashboard's shared axis (B5), and who hovered it. */
+export function useHovered(): { t: number | null; from: string; set: (t: number | null, from: string) => void; store: HoverStore } {
+  const { hover } = useScope();
+  const t = useSyncExternalStore(hover.subscribe, () => hover.t);
+  const from = useSyncExternalStore(hover.subscribe, () => hover.from);
+  return { t, from, set: (x, f) => hover.set(x, f), store: hover };
+}
+
+/** The variables a text names: SQL's `:NAME`, PromQL's and the event query's `$NAME` (of those declared, and `row`). */
+export function named(text: unknown, names: string[], source: string): string[] {
+  if (typeof text !== "string") return [];
+  return names.filter((n) => new RegExp(source === "sql" ? `:${n}\\b` : `\\$(${n}\\b|\\{${n}\\})`).test(text));
+}
+
+/** A query's `vars`: each variable it names, as its source takes it (SQL: one value or none, null; all is null too). */
+export function varsFor(text: unknown, source: string, bound: Record<string, Bound>): Record<string, string[]> | undefined {
+  const names = named(text, Object.keys(bound), source);
+  if (!names.length) return undefined;
+  return Object.fromEntries(names.map((n) => [n, source === "sql" && bound[n].all ? [] : bound[n].values]));
+}
+
+/** A panel's `$NAME` words (`item: $session`, a repeated copy's `$row`) filled with the variable's one value; one with
+ *  none, or several, is left as written (asked null). */
+export function wordsOf(bound: Record<string, Bound>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [n, b] of Object.entries(bound)) if (b.values.length === 1 && !b.all) out[n] = b.values[0];
+  return out;
+}
+
+/** The scope a panel's own copy is drawn in: its dashboard's, with `row` bound (B9). */
+export function RowScope({ row, children }: { row: string; children: ReactNode }) {
+  const s = useScope();
+  const value = useMemo<Scope>(() => ({ ...s, bound: { ...s.bound, row: { values: [row], all: false } } }), [s, row]);
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
+}
+
+/** A panel's first row offered as the `latest` of the variable it sets, while it has rows. */
+export function useOffer(name: string | undefined, value: unknown) {
+  const { offer } = useScope();
+  const v = value == null ? null : String(value);
+  useEffect(() => { if (name) offer(name, v); }, [name, v, offer]);
+}
