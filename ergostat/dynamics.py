@@ -329,6 +329,8 @@ def dynamics(g: dict, model) -> dict:
                       "goal": name, "of": of, "setpoint": sp, "desired": want, "valueText": _timed(goal, want), "switching": sw,
                       "systems": where, "description": goal.description if goal else c.get("description", "")})
         err = lp.get("error", c.get("error"))
+        if err is None and goal is not None and lp.get("value") is not None and not goal.per:
+            err = goal.hold.error(lp["value"])     # an open loop's discrepancy is still desired − actual, known
         over = excess(spec, name)
         if over and err is not None:
             err = -err

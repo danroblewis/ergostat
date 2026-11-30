@@ -182,6 +182,37 @@ def test_a_loop_s_mark_is_inside_it_clear_of_everything(graphs):
     assert not any(meet(mark, rect(c)) for c in lay["children"]) and not any(meet(mark, lb) for _, lb in label_boxes(lay))
 
 
+def test_a_goal_on_an_auxiliary_draws_actual_gap_then_desired_neither_link_through_the_other():
+    """A goal on an auxiliary (oldest-task-running ≤ 45m): the actual, its excess, then the desired level, side by side
+    in the band, so the actual's + link and the desired's − link each reach the excess alone (the engineer found the
+    actual's link drawn through the desired's label, which read as the desired's sign)."""
+    nodes = [{"id": "stock:running", "kind": "stock", "label": "running", "unit": "tasks", "valueText": "19"},
+             {"id": "flow:in", "kind": "valve", "label": "in", "rate": 1, "rateText": "1/h"},
+             {"id": "cloud:in", "kind": "cloud", "label": ""},
+             {"id": "stock:oldest", "kind": "auxiliary", "label": "oldest", "valueText": "0.629", "unit": "hours"},
+             {"id": "desired:g", "kind": "auxiliary", "label": "desired oldest", "role": "desired", "of": "oldest", "valueText": "45m"},
+             {"id": "gap:g", "kind": "auxiliary", "label": "excess oldest", "role": "gap", "of": "oldest", "valueText": "0"}]
+    edges = [{"id": "pipe:a", "kind": "pipe", "source": "cloud:in", "target": "flow:in"},
+             {"id": "pipe:b", "kind": "pipe", "source": "flow:in", "target": "stock:running"},
+             {"id": "connector:stock:running->stock:oldest", "kind": "connector", "source": "stock:running", "target": "stock:oldest", "polarity": "+"},
+             {"id": "connector:stock:oldest->gap:g", "kind": "connector", "source": "stock:oldest", "target": "gap:g", "polarity": "+"},
+             {"id": "connector:desired:g->gap:g", "kind": "connector", "source": "desired:g", "target": "gap:g", "polarity": "-", "goalSeeking": True}]
+    [lay] = chain_layout.layout([{"graph": {"nodes": nodes, "edges": edges}}])
+    b = boxes(lay)
+    assert centre(b["stock:oldest"])[0] < centre(b["gap:g"])[0] < centre(b["desired:g"])[0]
+    for e in lay["edges"]:
+        if not e["id"].startswith("connector:"):
+            continue
+        pts = points(e)
+        for aux in ("stock:oldest", "desired:g", "gap:g"):
+            if aux in e["id"]:
+                continue
+            x, y, w, h = rect(b[aux])
+            for p, q in zip(pts, pts[1:]):
+                seg = (min(p[0], q[0]), min(p[1], q[1]), abs(p[0] - q[0]) + 0.01, abs(p[1] - q[1]) + 0.01)
+                assert not meet(seg, (x + 1, y + 1, w - 2, h - 2), 0), f"{e['id']} runs through {aux}"
+
+
 def test_a_few_hundred_parts_lay_out_at_once():
     """A chain of 80 stocks, each with an inflow from a cloud and an outflow to one, a link from each stock to its next
     flow: 560 parts and over 700 lines."""

@@ -163,6 +163,20 @@ def test_the_chain_has_every_move_of_the_record_so_each_stock_balances(seeded):
     assert not [s for s, r in residuals.items() if s.startswith("tasks-") and r["significant"]]
 
 
+def test_each_goal_s_excess_is_actual_minus_desired_signed_and_read_though_nothing_acts(seeded):
+    """Sterman's goal gap for a ceiling: excess = actual − desired, the actual into it +, the desired −, for a goal on
+    a stock and one on an auxiliary alike; its value known from the reading though no valve acts on it (the engineer
+    found "–" on both, a reading and a setpoint drawn beside it)."""
+    from ergostat.web.server import Live, api
+    p, _ = seeded
+    g = api(Live(p), "graph", {"view": ["dynamics"]})
+    sign = {(e["source"], e["target"]): e.get("polarity") for e in g["edges"]}
+    nodes = {n["id"]: n for n in g["nodes"]}
+    for goal, of in (("tasks-provisioning-held", "tasks-provisioning"), ("tasks-running-on-time", "oldest-task-running")):
+        assert sign[(f"stock:{of}", f"gap:{goal}")] == "+" and sign[(f"desired:{goal}", f"gap:{goal}")] == "-"
+        assert nodes[f"gap:{goal}"]["label"] == f"excess {of}" and nodes[f"gap:{goal}"]["valueText"] == "0"   # (met)
+
+
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
     its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events

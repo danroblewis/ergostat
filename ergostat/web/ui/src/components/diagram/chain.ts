@@ -302,6 +302,11 @@ export function layoutChain(g: any, perRowAsked?: number): Layout {
       auxAt[a] = { r, x: xs.reduce((p, q) => p + q, 0) / xs.length };
     }
   }
+  for (const a of auxes) {      // a goal on an auxiliary, in the band beside it: actual, its gap, then the desired level,
+    const n = byId[a], s = n.of != null ? `stock:${n.of}` : "";   // so neither link into the gap runs through the other
+    if ((n.role !== "desired" && n.role !== "gap") || rowOf[s] != null || !auxAt[s]) continue;
+    auxAt[a] = { r: auxAt[s].r, x: auxAt[s].x + (n.role === "gap" ? 0.5 : 1) };
+  }
   rows.forEach((row, ri) => {
     const mine = auxes.filter((a) => auxAt[a]?.r === ri).sort((p, q) => auxAt[p].x - auxAt[q].x || rank[p] - rank[q]);
     let right = -Infinity;
