@@ -1254,8 +1254,8 @@ def detail(events, spec, id: str, until: float | None = None, history: int | Non
     that matches: ``projection``), its fields, its moves, each field's history (its latest ``history`` changes, and how
     many there were), what was refused, and its record; ``projections``, every projection that sees the id. None when
     nothing is recorded about it, or ``kind`` does not match it."""
-    k = projection(spec, id, kind)
-    if kind is not None and k is None:
+    k = projection(spec, id, kind) if kind is not None else projection_holding(events, spec, id)
+    if kind is not None and k is None:      # (none named: also one keyed by its events' data, i-0abc or an ARN)
         return None
     evs = events_for(events, k, id, until, spec=spec)
     if not evs:
