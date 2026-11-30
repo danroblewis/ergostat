@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
+import { wordsOf } from "../../diagram/DiagramPanel";
+import { useModelAnswer } from "../../diagram/useModelAnswer";
+import { ModelNotes, QueryEditor } from "../../query";
+import { useScope } from "../../../state/variables";
 import { useApi } from "../../../hooks/useApi";
 import { diagramHref, diagramOf } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
@@ -46,8 +50,33 @@ function KindHead({ kind, schema, onKind }: { kind: string; schema?: KindSchema;
   );
 }
 
+/** The page's words a model query may name as variables, beside the dashboard's own (and a repeated copy's `$row`). */
+const MODEL_WORDS = ["system", "item", "agent", "goal", "projection", "session", "row"];
+
+/** A diagram's model query: the query box (components/query), and beneath it its answer's shape and size and what it
+ *  compiled (ModelNotes), asked as the panel asks it. */
+function DiagramQuery({ d, words, about, set, bind, onCopy }: {
+  d: PanelDef; words: ReactNode; about: string; set: (k: string, v: unknown) => void; bind?: Record<string, string>;
+  onCopy?: (d: PanelDef) => void;
+}) {
+  const q = d.query && typeof d.query === "object" ? d.query : {};
+  const text = String(q.model || "");
+  const asked = useModelAnswer(`${d.id || "panel"}-editor`, text.trim() ? text : "", wordsOf(filled(d, bind)), {}, null);
+  const declared = Object.keys(useScope().declared);
+  return (
+    <div className="pe-model" title={about}>
+      <span>{words} (a model query)</span>
+      <QueryEditor source="model" value={text} label="Model query" placeholder="$system | drop where internal | as dynamics"
+        variables={[...new Set([...declared, ...MODEL_WORDS])]} onChange={(t) => set("query", { ...q, model: t })} />
+      <ModelNotes result={asked.data?.meta?.query === text ? asked.data : undefined} onCopy={onCopy} />
+      <span className="pe-help muted small">{about}</span>
+    </div>
+  );
+}
+
 /** A panel's own form, from its kind's schema: its shared options (title, note, size...) and its own. */
-function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void }) {
+function KindForm({ d, schema, set, bind, onCopy }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
+  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void }) {
   const typed = (k: string, o: Option, raw: string): unknown => {
     if (raw.trim() === "") return undefined;
     if (o.type === "number") return Number.isFinite(+raw) ? +raw : raw;
@@ -88,15 +117,7 @@ function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k
         options={[{ value: "", label: "(as the panel chooses)" }, ...(o.words || [])]} /></label>;
     }
     if (k === "query" && d.panel === "diagram") {   // a diagram's model query, as text (its words beside it kept)
-      const q = d.query && typeof d.query === "object" ? d.query : {};
-      return (
-        <label key={k} title={o.about} className="pe-model">{words} (a model query)<br />
-          <textarea aria-label="Model query" rows={3} spellCheck={false} value={String(q.model || "")}
-            placeholder="$system | drop where internal | as dynamics"
-            onChange={(e) => set("query", { ...q, model: e.target.value })} />
-          <span className="pe-help muted small">{o.about}</span>
-        </label>
-      );
+      return <DiagramQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} />;
     }
     return (
       <label key={k} title={o.about}>{words}<br />
@@ -143,8 +164,10 @@ function YamlView({ d, onChange }: { d: PanelDef; onChange: (d: PanelDef) => voi
   );
 }
 
-export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
+export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   def: PanelDef; adding?: boolean; bind?: Record<string, string>; onSave: (d: PanelDef) => void; onCancel: () => void;
+  /** a model query's compiled query started as a panel of its own on the dashboard ("Copy as a custom panel") */
+  onCopy?: (d: PanelDef) => void;
 }) {
   const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
   const [d, setD] = useState<PanelDef>(() => ({ ...def }));
@@ -158,7 +181,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
   };
   const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} />;
   if (d.panel === "query") {
-    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel}
+    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel} onCopy={onCopy}
       onSave={(x) => onSave({ ...normalizePanel(x), id: def.id, fit: d.fit, quiet: d.quiet })} />;
   }
   const set = (k: string, v: unknown) => {
@@ -176,7 +199,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel }: {
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
       <ErrorNote error={kinds.error} />
-      {schema ? <KindForm d={d} schema={schema} set={set} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
       <YamlView key={yamlKey} d={d} onChange={setD} />
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
         <PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} />

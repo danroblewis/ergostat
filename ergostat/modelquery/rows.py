@@ -173,7 +173,9 @@ def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, 
             if c in r:
                 continue
             how = READINGS.get(n.kind, {}).get(c)
-            r[c] = how[2](a, n) if how else n.props.get(c)
+            if how and how[0] == COMPUTED:
+                a.computed_reading(n.id, c)
+            r[c] = a.reading(n.id, c, how[2], a, n) if how else n.props.get(c)
         rows.append(r)
     return Rows("parts", cols, rows, of=list(ids))
 

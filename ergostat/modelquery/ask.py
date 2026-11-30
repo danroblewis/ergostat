@@ -22,7 +22,10 @@ class Asker:
         self.spec = getattr(self.model, "spec", None)
         self.since, self.until, self.points, self.deadline, self.past = since, until, points, deadline, past
         self.compiled: list[dict] = []
+        self.computed: list[dict] = []          # the readings ergostat computes itself (no query text): part, reading
         self.notes: list[str] = []
+        self.about: tuple[str, str] | None = None    # the part and the reading being read: what each query is for
+        self.dry = False                        # written only, never asked (the readings a drawing's parts carry)
         self._snap = None
 
     @property
@@ -40,14 +43,31 @@ class Asker:
             self.notes.append(words)
 
     def _kept(self, source: str, text: str, params: dict | None = None) -> None:
-        x = {"source": source, "text": text, **({"params": params} if params else {})}
+        x = {"source": source, "text": text, **({"params": params} if params else {}),
+             **({"part": self.about[0], "reading": self.about[1]} if self.about else {})}
         if x not in self.compiled:
             self.compiled.append(x)
+
+    def computed_reading(self, part: str, reading: str) -> None:
+        """A reading ergostat computes itself (the snapshot, state.py, stuck.py): no query text to show."""
+        x = {"part": part, "reading": reading}
+        if x not in self.computed:
+            self.computed.append(x)
+
+    def reading(self, part: str, reading: str, how, *args):
+        """``how(*args)``, the queries it writes kept as this part's reading's (``part``, ``reading`` in compiled)."""
+        was, self.about = self.about, (part, reading)
+        try:
+            return how(*args)
+        finally:
+            self.about = was
 
     def sql(self, text: str, params: dict) -> tuple[list[str], list[tuple]] | None:
         """The rows of a SQL query this query wrote (``params`` bound, never written in); None when it cannot be
         asked (said in ``notes``)."""
         self._kept("sql", text, params)
+        if self.dry:
+            return None
         from ..datasources import SourceError
         from ..datasources import sql as source
         if self.seconds() <= 0:
@@ -65,6 +85,8 @@ class Asker:
         """The answer of a PromQL query this query wrote, over the window (``times``, ``series``); None when it cannot
         be asked (said in ``notes``)."""
         self._kept("promql", text)
+        if self.dry:
+            return None
         from .. import datasources
         if self.seconds() <= 0:
             self.note("promql: busy: this request ran out of time; try again")
@@ -96,6 +118,8 @@ class Asker:
         were recorded, a session read whole), through the record's index (eventquery.listed); None when it cannot be
         asked."""
         self._kept("events", text)
+        if self.dry:
+            return None
         from ..eventquery import QueryError, listed
         if self.seconds() <= 0:
             self.note("events: busy: this request ran out of time; try again")

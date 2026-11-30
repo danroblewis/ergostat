@@ -215,7 +215,7 @@ def test_the_panel_editor_offers_exactly_the_two_sources_and_shows_what_a_shortc
     source.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelectorAll(\"select[aria-label='Source'] option\").length >= 2",
                          timeout=WAIT)
-    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["promql", "sql", "model"]
+    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["promql", "sql", "events", "model"]
     source.select_option("sql")
     pg.locator("select[aria-label='Query']").first.select_option("counts")
     pg.wait_for_selector(".pe-compiled code", timeout=WAIT)               # the preview asks on its own: no button
@@ -274,6 +274,48 @@ def test_the_sql_editor_highlights_completes_a_view_at_the_cursor_and_the_previe
     pg.keyboard.press("Escape")                                             # closes the popup, not the panel editor
     popup.wait_for(state="hidden", timeout=WAIT)
     assert editor.count() == 1
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_the_model_query_editor_completes_underlines_and_shows_what_it_compiled(browser, site):
+    """The model query in the query box (docs/bible/proposals/model-query.md 5.8): no form controls beside it; after
+    `| around stock.` the model's stocks at the cursor; a bad step underlined with the reason said; beneath the box the
+    answer's shape and size, and Compiled, folded, by source, the computed readings said as ergostat's own."""
+    pg = opened(browser, site + "/goals")
+    editor = new_query(pg)
+    editor.locator("select[aria-label='Source']").first.select_option("model")
+    assert editor.locator("select[aria-label='Query']").count() == 0           # the text alone
+    text = editor.locator(".qe .cm-content").first
+    text.wait_for(timeout=WAIT)
+    text.click()
+    pg.keyboard.type("all | around stock.")
+    popup = pg.locator(".cm-tooltip-autocomplete")
+    popup.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => document.querySelector('.cm-tooltip-autocomplete')?.textContent.includes('inbox')",
+                         timeout=WAIT)                                           # the model's stocks
+    assert editor.locator(".qe .mq-step").first.inner_text() == "around"        # the step, highlighted
+    pg.keyboard.type("inbox within 1")
+    pg.keyboard.press("Escape")
+    meta = editor.locator("[data-testid='mq-meta']")
+    meta.wait_for(timeout=WAIT)
+    assert meta.inner_text().startswith("dynamics · ") and " parts" in meta.inner_text()
+    fold = editor.locator("details.mq-compiled")
+    assert fold.get_attribute("open") is None                                   # folded
+    fold.locator("summary").click()
+    assert "Compiled" in fold.locator("summary").inner_text()
+    assert fold.locator(".mq-src").all_inner_texts()[-1] == "Computed by ergostat"
+    assert fold.get_by_text("no text: computed by ergostat").count() >= 1
+    assert "stock.inbox · level over the window" in fold.inner_text()
+    fold.get_by_role("button", name="Copy as a custom panel").first.click()
+    fold.get_by_role("status").wait_for(timeout=WAIT)                           # a panel of its own, not linked
+    text.click()
+    pg.keyboard.press("ControlOrMeta+a")
+    pg.keyboard.type("all | bogus")
+    editor.locator(".qe .cm-lintRange-error").first.wait_for(timeout=WAIT)       # underlined where it is
+    problem = editor.locator("[data-testid='qe-problem']")
+    problem.wait_for(timeout=WAIT)
+    assert "a step goes here" in problem.inner_text() and "'bogus'" in problem.inner_text()
     assert settled(pg) == []
     pg.close()
 

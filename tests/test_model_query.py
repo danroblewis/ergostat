@@ -415,3 +415,71 @@ dashboards:
     with pytest.raises(mdl.ModelError) as e:
         mdl.load(d)
     assert 'query: {model: "all | goal pending-short | as control"}' in str(e.value)
+
+
+# ---- the editor (5.8): what it completes and checks as typed, what it shows beneath the box
+def test_the_vocabulary_is_the_models_words_for_the_editor_to_complete(chirp):
+    from ergostat.modelquery.complete import vocabulary
+    v = vocabulary(chirp[0].model)
+    assert v["systems"] == ["chirp", "modelling"]
+    assert v["steps"]["select"][:3] == ["connecting", "path", "around"] and "states" in v["steps"]["expand"]
+    assert v["steps"]["shape"] == ["where", "show", "sort", "first"] and v["steps"]["as"] == ["as"]
+    assert "dynamics" in v["shapes"] and "blocks" not in v["shapes"] and v["edges"][0] == "flow"
+    stocks = {x["name"]: x["detail"] for x in v["parts"]["stock"]}
+    assert stocks["tasks-pending"].startswith("stock · chirp")
+    assert "pending-short" in [x["name"] for x in v["parts"]["goal"]]
+    assert v["props"]["kind"][0] == "stock" and v["props"]["state"] == ["met", "correcting", "stuck", "unmeasured"]
+    assert "ai" in v["props"]["rung"] and v["props"]["in"] == ["chirp", "modelling"]
+
+
+@pytest.mark.parametrize("text, at, words", [
+    ("chirp | arund stock.tasks-pending", [8, 13], "a step goes here"),
+    ("chirp | keep stock.nowhere", [13, 26], "stock.nowhere is not a part of the model"),
+    ("nosuch | as table", [0, 6], "nosuch is not a system of the model"),
+    ("chirp | goal nope", [13, 17], "nope is not a goal of the model"),
+    ("chirp | fold nowhere", [13, 20], "nowhere is not a system"),
+    ("chirp | as blocks", [11, 17], "as blocks is as control now"),
+])
+def test_the_check_as_typed_says_why_and_where(chirp, text, at, words):
+    from ergostat.modelquery.complete import problem
+    got = problem(chirp[0].model, text)
+    assert got["at"] == at and words in got["reason"]
+    assert problem(chirp[0].model, "$system | around $stock within 1 | as dynamics") is None
+
+
+def test_api_query_check_answers_the_span_and_reason(chirp):
+    p, live = chirp
+    got = _answer(live, "query/check", {"source": ["model"], "text": ["chirp | keep stock.nowhere"]}, p)
+    assert got == {"error": "stock.nowhere is not a part of the model", "error_span": [13, 26]}
+    assert _answer(live, "query/check", {"source": ["model"], "text": ["chirp | as table"]}, p) == {}
+
+
+def test_each_compiled_query_says_its_part_and_reading_and_the_computed_are_listed(chirp):
+    got = ask(chirp, "chirp | keep flow.task-arrivals, stock.tasks-pending | as series")
+    assert {"source": "promql", "text": "task_arrivals", "part": "flow.task-arrivals",
+            "reading": "rate over the window"} in got["compiled"]
+    got = ask(chirp, "chirp | where kind = goal | show state, keeps | as table")
+    assert {"part": "goal.pending-short", "reading": "state"} in got["computed"]
+    assert got["parts"] == 1 and got["of_parts"] > got["parts"]
+
+
+def test_a_drawing_lists_its_parts_readings_written_never_asked(chirp, monkeypatch):
+    from ergostat import datasources
+    asked = []
+    monkeypatch.setattr(datasources, "query", lambda *a, **k: asked.append(a) or {"series": []})
+    got = ask(chirp, "chirp | around stock.tasks-running within 1")
+    assert got["shape"] == "dynamics" and asked == []                    # written for the editor, not asked
+    readings = {(c["part"], c["reading"]) for c in got["compiled"] if "part" in c}
+    assert ("stock.tasks-running", "level over the window") in readings
+    assert {"part": "stock.tasks-running", "reading": "level"} in got["computed"]
+    assert {"part": "flow.task-starts", "reading": "rate"} in got["computed"]
+
+
+def test_the_events_source_answers_a_log_of_the_window(chirp):
+    p, live = chirp
+    asked = {"queries": [{"id": "a", "source": "events", "text": "type == 'task.started'"},
+                         {"id": "b", "source": "events", "text": "type == "}], "since": 7200}
+    q = base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()
+    got = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
+    assert got["a"]["shape"] == "log" and {e["item"] for e in got["a"]["events"]} == {"task/1", "task/3"}
+    assert got["b"]["error"].startswith("events: ") and got["b"]["error_kind"] == "refused"

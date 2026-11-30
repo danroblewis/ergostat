@@ -26,6 +26,18 @@
 .qe .qe-box .tok-comment { color: var(--muted); font-style: italic; }
 .qe .qe-box .tok-invalid { color: var(--bad); }
 
+/* the model query's syntax (modelQuery.ts): greyscale weights and the page's ink tones, never a hue */
+.qe .qe-box .mq-step { color: var(--ink); font-weight: 600; }
+.qe .qe-box .mq-word { color: var(--ink-2); }
+.qe .qe-box .mq-pipe { color: var(--ancillary); }
+.qe .qe-box .mq-kind { color: var(--muted); }
+.qe .qe-box .mq-name, .qe .qe-box .mq-value { color: var(--ink); }
+.qe .qe-box .mq-prop { color: var(--ink-2); font-style: italic; }
+.qe .qe-box .mq-var { color: var(--ink-2); text-decoration: underline dotted var(--ancillary); text-underline-offset: 3px; }
+.qe .qe-box .mq-comment { color: var(--muted); }
+.qe .qe-box[data-language="model"] .cm-cursor { border-left-color: var(--accent); }
+.qe-msg { margin: var(--sp-1) 0 0; color: var(--bad); }
+
 /* the completion popup, a lint mark and its words */
 .qe .qe-box .cm-tooltip { background: var(--bg); color: var(--ink); border: var(--hair) solid var(--line-strong); border-radius: var(--radius);
   box-shadow: var(--shadow-menu); font-family: var(--mono); font-size: var(--text-sm); }
@@ -46,6 +58,17 @@
 .qe-preview-empty { margin: 0; padding: var(--sp-3); border: var(--hair) dashed var(--line); border-radius: var(--radius); }
 .qe-flush { margin: 0; }
 .qe-compiled-text { white-space: pre-wrap; word-break: break-word; }
+/* beneath a model query's box: its answer's shape and size, and what it compiled, folded, by source */
+.mq-notes { display: grid; gap: var(--sp-1); min-width: 0; }
+.mq-meta { margin: 0; color: var(--ink-2); }
+.mq-compiled > summary { cursor: pointer; font-size: var(--text-sm); color: var(--ink-2); }
+.mq-cmp { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mq-src { font-size: var(--text-sm); font-weight: 600; color: var(--ink); padding-top: var(--sp-1); }
+.mq-row { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline;
+  padding: var(--sp-0) 0; border-bottom: var(--hair) solid var(--line); font-size: var(--text-sm); }
+.mq-row code { white-space: pre-wrap; word-break: break-word; }
+.mq-who { color: var(--ink-2); }
+.mq-copy { font: inherit; font-size: var(--text-sm); border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; white-space: nowrap; }
 /* the Events dashboard's query: the workbench's box, one line high, as wide as the filter bar lets it */
 .events-query { flex: 1 1 24em; min-width: 16em; }
 .events-query .qe .qe-box .cm-scroller { min-height: 0; }

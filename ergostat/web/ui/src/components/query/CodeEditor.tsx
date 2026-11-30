@@ -11,6 +11,7 @@ import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { PromQLExtension } from "@prometheus-io/codemirror-promql";
 import { suggestClient } from "./promqlClient";
 import { addEvents, addShape, emptyShape, expressionCompletion, expressionLanguage, type Shape } from "./expression";
+import { emptyVocabulary, modelQueryLanguage, type Vocabulary } from "./modelQuery";
 import type { CodeEditorProps } from "./types";
 
 /* A query's text in CodeMirror 6: highlighted (lezer's tokens, drawn as tok-* classes by query-editor.css from the
@@ -18,15 +19,18 @@ import type { CodeEditorProps } from "./types";
    Escape to close it). SQL completes the views the SQL source reads and their columns (/api/query/fields lists them)
    and SQL's keywords; PromQL is the Prometheus project's own language package, its metric names, label names and
    label values asked of the source (/api/query/suggest), its functions and keywords its own. An expression of the
-   event (expression.ts) completes the paths and values of the events it is given and the record's shape. Loaded lazily
-   (index.tsx), so the rest of the page does not carry it. */
+   event (expression.ts) completes the paths and values of the events it is given and the record's shape. The model
+   query (modelQuery.ts) completes the model's words, and what is wrong with it is underlined where it is (``problems``
+   with ``at``). Loaded lazily (index.tsx), so the rest of the page does not carry it. */
 
-function language(source: CodeEditorProps["source"], views: Record<string, string[]> | undefined, shape?: () => Shape): Extension {
+interface Known { shape: () => Shape; vocabulary: () => Vocabulary; variables: () => string[] }
+
+function language(source: CodeEditorProps["source"], views: Record<string, string[]> | undefined, k: Known): Extension {
   if (source === "sql") return sql({ dialect: SQLite, schema: views || {}, upperCaseKeywords: false });
-  if (source === "yaml") return [yaml(), lintGutter()];
-  if (source === "model") return [];                          // the model query: plain text (highlighting: a later phase)       // a projection's definition (its check errors on their lines)
+  if (source === "yaml") return [yaml(), lintGutter()];       // a projection's definition (its check errors on their lines)
+  if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables);
   if (source === "expression") {                              // an expression of the event (a projection's query)
-    return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(shape || emptyShape) })];
+    return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(k.shape) })];
   }
   return new PromQLExtension().setComplete({ remote: suggestClient(source) }).asExtension();
 }
@@ -34,7 +38,8 @@ function language(source: CodeEditorProps["source"], views: Record<string, strin
 // a function's name (PromQL's rate, sum...) a class of its own: classHighlighter calls it a variable
 const functions = tagHighlighter([{ tag: tags.function(tags.variableName), class: "tok-function" }]);
 
-export default function CodeEditor({ source, value, onChange, views, label, placeholder, problems, events, shape, onSubmit }: CodeEditorProps) {
+export default function CodeEditor({ source, value, onChange, views, label, placeholder, problems, events, shape, onSubmit,
+  vocabulary, variables }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
@@ -51,6 +56,10 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
     if (shape) addShape(sh, shape);
     known.current = sh;
   }, [events, shape]);
+  const words = useRef<Vocabulary>(emptyVocabulary());   // what a model query completes, as it is now
+  words.current = vocabulary || words.current;
+  const vars = useRef<string[]>([]);
+  vars.current = variables || [];
 
   useEffect(() => {
     const v = new EditorView({
@@ -65,8 +74,7 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
             { key: "Enter", run: (v) => { const s = submitted.current; if (!s) return false; s(v.state.doc.toString()); return true; } },
             ...historyKeymap, ...defaultKeymap]),
           syntaxHighlighting(functions), syntaxHighlighting(classHighlighter),
-          lang.current.of(language(source, views, () => known.current)),
-          EditorView.lineWrapping,
+          lang.current.of(language(source, views, { shape: () => known.current, vocabulary: () => words.current, variables: () => vars.current })),          EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": label || `${source} query`, spellcheck: "false" }),
           placeholder ? placeholderText(placeholder) : [],
           EditorView.updateListener.of((u) => { if (u.docChanged && !outside.current) changed.current(u.state.doc.toString()); }),
@@ -80,7 +88,7 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
   }, []);
 
   useEffect(() => {                                   // the views arrive after the editor is made
-    if (source === "sql") view.current?.dispatch({ effects: lang.current.reconfigure(language(source, views)) });
+    if (source === "sql") view.current?.dispatch({ effects: lang.current.reconfigure(language(source, views, { shape: emptyShape, vocabulary: emptyVocabulary, variables: () => [] })) });
   }, [source, views]);
 
   useEffect(() => {                                   // a text set from outside (a shortcut chosen, a source changed)
@@ -96,6 +104,12 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
     if (!v || !problems) return;
     const doc = v.state.doc;
     v.dispatch(setDiagnostics(v.state, problems.map((p) => {
+      if (p.at) {                                     // where it is, by character (a model query's span)
+        const from = Math.min(Math.max(0, p.at[0]), doc.length);
+        const to = Math.min(Math.max(from, p.at[1]), doc.length);
+        return { from: to > from ? from : Math.max(0, from - 1), to: to > from ? to : Math.max(from, Math.min(doc.length, from + 1)),
+          severity: "error" as const, message: p.message };
+      }
       const line = doc.line(Math.min(Math.max(1, p.line || 1), doc.lines));
       return { from: line.from, to: line.to, severity: "error" as const, message: p.message };
     })));

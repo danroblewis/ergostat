@@ -302,6 +302,27 @@ def _from_source(p, q: SourceQuery, since: float, until: float, points: int, wor
     #                                                   (read from the text as sent: a window may be a variable)
 
 
+EVENTS = "events"           # the record's query language (eventquery.py): the third source, a log of the window's events
+MOST_EVENTS = 200
+
+
+def _events(p, q: SourceQuery, since: float, until: float, work: Work) -> dict:
+    """An events-language query: the newest MOST_EVENTS events in the window it holds for, read through the record's
+    index (eventquery.listed), never a scan; the dashboard's variables given as its ``$NAME``s."""
+    from ..eventquery import QueryError, listed
+    if not q.text.strip():
+        return {"id": q.id, "error": "events: the query text is empty; write it in the events language",
+                "error_kind": "refused", "read_log": False}
+    if work.late():
+        return {"id": q.id, "error": f"events: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
+    try:
+        got = listed(p.events, q.text, spec=getattr(p.model, "spec", None), n=MOST_EVENTS, since=since, until=until,
+                     given=q.given)
+    except QueryError as e:
+        return {"id": q.id, "error": f"events: {e}", "error_kind": "refused", "read_log": False}
+    return {"id": q.id, "shape": "log", "events": got["events"], "total": got.get("total"), "read_log": False}
+
+
 def _refused(q, e: datasources.SourceError) -> dict:
     return {"id": q.id, "error": f"{q.source}: {e}", "error_kind": e.kind, "read_log": False,
             **({"error_at": list(e.at)} if e.at else {}), **({"error_code": e.code} if e.code else {})}
@@ -376,6 +397,7 @@ def answer(live, p, raw: str | None, reader: bool = False) -> dict:
             else _model(live, p, q, since, until, asked.points, asked.until is not None, work)
             if isinstance(q, SourceQuery) and q.source == MODEL
             else _reader_refused(q) if isinstance(q, SourceQuery) and reader
+            else _events(p, q, since, until, work) if isinstance(q, SourceQuery) and q.source == EVENTS
             else _from_source(p, q, since, until, asked.points, work, reader) if isinstance(q, SourceQuery)
             else _graph(p, q, since, until, asked.until is not None, work) if q.source == "graph"
             else _one(live, p, q, since, until, asked.points, first, work) if plain(q)

@@ -1,0 +1,189 @@
+import { StreamLanguage, syntaxHighlighting, type StringStream } from "@codemirror/language";
+import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import type { Extension } from "@codemirror/state";
+import { Tag, tagHighlighter } from "@lezer/highlight";
+
+/* The model query (docs/bible/proposals/model-query.md 5.8; ergostat/modelquery): drawn by a small StreamLanguage in
+   greyscale weights and the page's ink tones (query-editor.css, the mq-* classes): the steps heavier, a part's kind
+   lighter than its name, properties in italic, variables underlined, the pipes and comments light. Completed at the
+   cursor from the model's words (GET /api/query/fields, the model source's `vocabulary`: modelquery/complete.py):
+   at the start the systems; after `|` the steps, grouped as the grammar groups them (select, expand, shape, as);
+   after a part's kind and `.` the model's parts of that kind; after `where` the properties, then their values;
+   after `as` the data shapes; after `$` the dashboard's variables and the page's words. What is wrong is the
+   server's to say (GET /api/query/check, and the answer's error_span), underlined where it is. */
+
+export interface Vocabulary {
+  systems: string[];
+  steps: { select: string[]; expand: string[]; shape: string[]; as: string[] };
+  shapes: string[];
+  edges: string[];
+  kinds: string[];
+  props: Record<string, string[]>;
+  parts: Record<string, { name: string; detail?: string }[]>;
+}
+
+export const emptyVocabulary = (): Vocabulary => ({ systems: [], steps: { select: [], expand: [], shape: [], as: ["as"] },
+  shapes: [], edges: [], kinds: [], props: {}, parts: {} });
+
+// the grammar's own words beside the steps (parse.py): drawn in the lighter ink
+const WORDS = new Set(["within", "along", "to", "where", "edges", "and", "or", "not", "in", "all"]);
+const PART_STEPS = new Set(["connecting", "path", "around", "keep"]);
+const NAMED_STEPS: Record<string, string> = { goal: "goal", projection: "projection", budget: "budget" };
+
+const T = { step: Tag.define(), word: Tag.define(), pipe: Tag.define(), kind: Tag.define(), name: Tag.define(),
+  prop: Tag.define(), variable: Tag.define(), comment: Tag.define(), value: Tag.define() };
+
+interface St { first: boolean; atStep: boolean; step: string; wantProp: boolean; inPart: boolean; kinds: Set<string>; steps: Set<string> }
+
+function modelLanguage(get: () => Vocabulary) {
+  return StreamLanguage.define<St>({
+    name: "model-query",
+    startState: () => ({ first: true, atStep: false, step: "", wantProp: false, inPart: false, kinds: new Set(), steps: new Set() }),
+    copyState: (s) => ({ ...s }),
+    token(stream: StringStream, st: St): string | null {
+      if (stream.eatSpace()) return null;
+      const v = get();
+      if (stream.peek() === "#") { stream.skipToEnd(); return "comment"; }
+      if (stream.eat("|")) { st.atStep = true; st.step = ""; st.wantProp = false; return "pipe"; }
+      if (stream.match(/^\$[A-Za-z0-9_-]*/)) { st.first = false; st.wantProp = false; return "variable"; }
+      const q = stream.peek();
+      if (q === "'" || q === '"') {
+        stream.next();
+        while (!stream.eol() && stream.next() !== q) { /* to its close */ }
+        st.wantProp = false;
+        return "value";
+      }
+      if (st.inPart) {                                       // a part's name, after its kind and the dot
+        st.inPart = false;
+        if (stream.match(/^[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/)) return "name";
+      }
+      const kinds = v.kinds.length ? v.kinds : ["stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "projection", "budget"];
+      const kind = stream.match(new RegExp(`^(?:${kinds.join("|")})\\.`), false);
+      if (kind && !st.atStep && !st.first) {
+        stream.match(/^[a-z]+\./);
+        st.inPart = true;
+        return "kind";
+      }
+      if (stream.match(/^[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/)) {
+        const w = stream.current();
+        if (st.first) { st.first = false; return "name"; }
+        if (st.atStep) {
+          st.atStep = false;
+          st.step = w;
+          st.wantProp = w === "where";
+          return "step";
+        }
+        if (w === "where") { st.wantProp = true; return "word"; }
+        if (w === "and" || w === "or" || w === "not") { st.wantProp = true; return "word"; }
+        if (st.wantProp) { st.wantProp = false; return "prop"; }
+        if (WORDS.has(w)) return "word";
+        return /^\d+$/.test(w) ? "value" : "name";
+      }
+      const c = stream.next();
+      if (c === "(") st.wantProp = st.step === "where" || st.step === "drop";
+      return "pipe";
+    },
+    tokenTable: { step: T.step, word: T.word, pipe: T.pipe, kind: T.kind, name: T.name, prop: T.prop, variable: T.variable,
+      comment: T.comment, value: T.value },
+    languageData: { commentTokens: { line: "#" }, closeBrackets: { brackets: ["(", "'", '"'] } },
+  });
+}
+
+const highlight = tagHighlighter([
+  { tag: T.step, class: "mq-step" }, { tag: T.word, class: "mq-word" }, { tag: T.pipe, class: "mq-pipe" },
+  { tag: T.kind, class: "mq-kind" }, { tag: T.name, class: "mq-name" }, { tag: T.prop, class: "mq-prop" },
+  { tag: T.variable, class: "mq-var" }, { tag: T.comment, class: "mq-comment" }, { tag: T.value, class: "mq-value" },
+]);
+
+// ---- completing at the cursor
+
+const TOKEN = /#[^\n]*|\$[A-Za-z0-9_-]*|'[^']*'?|"[^"]*"?|!=|[|,()=~-]|[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/g;
+
+/** The text before the cursor as the words and symbols it is made of (comments left out). */
+export function tokensOf(text: string): string[] {
+  return [...text.matchAll(TOKEN)].map((m) => m[0]).filter((t) => !t.startsWith("#"));
+}
+
+const starts = (name: string, typed: string) => name.toLowerCase().startsWith(typed.toLowerCase());
+const opt = (label: string, detail: string, section?: string, extra: Partial<Completion> = {}): Completion =>
+  ({ label, detail, type: "keyword", ...(section ? { section } : {}), ...extra });
+// a part's kind with its dot, then the parts of that kind offered at once
+const kindOpt = (k: string): Completion => ({ label: `${k}.`, detail: "a part's kind", type: "type",
+  apply: (view, _c, from, to) => { view.dispatch({ changes: { from, to, insert: `${k}.` }, selection: { anchor: from + k.length + 1 } }); startCompletion(view); } });
+
+/** What may be written at the cursor: ``get()`` the model's words then, ``variables()`` the names a `$` may take. */
+export function modelCompletion(get: () => Vocabulary, variables: () => string[]) {
+  return (ctx: CompletionContext): CompletionResult | null => {
+    const before = ctx.state.doc.sliceString(0, ctx.pos);
+    const line = before.slice(before.lastIndexOf("\n") + 1);
+    if (/#/.test(line.replace(/'[^']*'|"[^"]*"/g, ""))) return null;          // in a comment
+    const v = get();
+    const typed = (/[$A-Za-z0-9_.\-/:@*?[\]]*$/.exec(before) || [""])[0];
+    const all = tokensOf(before.slice(0, before.length - typed.length));
+    const from = ctx.pos - typed.length;
+    const vars = (): Completion[] => variables().map((n) => opt(`$${n}`, "a variable", undefined, { type: "variable" }));
+    const list = (opts: Completion[], at = from, text = typed): CompletionResult | null => {
+      const got = opts.filter((o) => starts(o.label, text) && o.label !== text);
+      return got.length || ctx.explicit ? { from: at, options: got, filter: false } : null;
+    };
+    if (typed.startsWith("$")) return list(vars());
+    const dot = /^([a-z]+)\.(.*)$/.exec(typed);
+    if (dot && (v.parts[dot[1]] || v.kinds.includes(dot[1]))) {               // stock.|  the model's stocks
+      const kind = dot[1];
+      return list((v.parts[kind] || []).map((p) => opt(p.name, p.detail || kind, undefined, { type: "variable" })),
+        from + kind.length + 1, dot[2]);
+    }
+    if (!all.length) return list([...v.systems.map((s) => opt(s, "a system")), opt("all", "every system"), ...vars()]);
+    const pipe = all.lastIndexOf("|");
+    if (pipe < 0) return null;                                                 // (the start is written)
+    const seg = all.slice(pipe + 1);
+    const last = seg[seg.length - 1];
+    if (!seg.length) {                                                          // | ...  the steps
+      const g = v.steps;
+      return list([...g.select.map((s) => opt(s, "select", "select")), ...g.expand.map((s) => opt(s, "expand", "expand")),
+        ...g.shape.map((s) => opt(s, "shape", "shape")), ...g.as.map((s) => opt(s, "the answer's shape", "as"))]);
+    }
+    const step = seg[0];
+    const props = () => Object.keys(v.props).map((p) => opt(p, "a property", undefined, { type: "property" }));
+    const values = (prop: string) => (prop === "name" || prop === "id"
+      ? Object.entries(v.parts).flatMap(([k, ps]) => ps.map((p) => opt(prop === "id" ? `${k}.${p.name}` : p.name, k)))
+      : (v.props[prop] || []).map((x) => opt(x, prop)));
+    if (step === "as") return seg.length === 1 ? list(v.shapes.map((s) => opt(s, "a data shape"))) : null;
+    if (step === "where" || (step === "drop" && seg[1] === "where")) {
+      if (["where", "and", "or", "not", "("].includes(last)) return list(props());
+      if (["=", "!=", "~"].includes(last)) return list(values(seg[seg.length - 2]));
+      if (last === "in" && seg[seg.length - 2] === "in") return list(values("in"));
+      if (last === "in") return list(v.systems.map((s) => opt(s, "a system")));
+      if (last === "(" || last === ",") {
+        const open = seg.lastIndexOf("(");
+        if (open > 1 && seg[open - 1] === "in") return list(values(seg[open - 2]));
+      }
+      return list([opt("and", ""), opt("or", "")]);
+    }
+    if (step === "drop" && seg.length === 1) return list([opt("where", "remove the parts that match"), opt("edges", "remove edges of these kinds")]);
+    if (last === "along" || last === "edges" || (last === "," && (seg.includes("along") || seg.includes("edges")))) {
+      return list(v.edges.map((e) => opt(e, "an edge kind")));
+    }
+    if (PART_STEPS.has(step)) {
+      if (last === step || last === "," || last === "to") return list([...v.kinds.map(kindOpt), ...vars()]);
+      if (last === "within") return null;
+      const more = step === "around" ? [opt("within", "stocks away"), opt("along", "edge kinds")]
+        : step === "path" ? [opt(seg.includes("to") ? "along" : "to", "")] : step === "connecting" ? [opt("along", "edge kinds")] : [];
+      return list(more);
+    }
+    if (NAMED_STEPS[step] && seg.length === 1) {
+      return list([...(v.parts[NAMED_STEPS[step]] || []).map((p) => opt(p.name, p.detail || step)), ...vars()]);
+    }
+    if ((step === "fold" || step === "open") && (seg.length === 1 || last === ",")) {
+      return list([...(seg.length === 1 ? [opt("all", "every system")] : []), ...v.systems.map((s) => opt(s, "a system"))]);
+    }
+    if (step === "item" && seg.length === 1) return list(vars());
+    return null;
+  };
+}
+
+/** The model query's language: its highlighting, and its completion from ``get()`` and ``variables()``. */
+export function modelQueryLanguage(get: () => Vocabulary, variables: () => string[]): Extension {
+  const lang = modelLanguage(get);
+  return [lang, syntaxHighlighting(highlight), lang.data.of({ autocomplete: modelCompletion(get, variables) })];
+}

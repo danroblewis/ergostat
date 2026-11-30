@@ -511,7 +511,7 @@ def as_series(st: State, at) -> dict:
         for c in cols:
             if c not in R.READINGS.get(n.kind, {}) and not (n.kind == "goal" and c == "u"):
                 continue
-            got, role = _one_series(a, g, n, c, gr)
+            got, role = a.reading(n.id, f"{c} over the window", _one_series, a, g, n, c, gr)
             out.append({"name": f"{n.id} {c}" if len(cols) > 1 or shown else n.id, "part": n.id, "reading": c,
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         **({} if got is not None else {"note": "no series"})})
@@ -725,6 +725,34 @@ HANDLERS = {"table": as_table, "document": as_document, "log": as_log, "distribu
             "series": as_series, "graph": as_graph}
 
 
+MOST_DESCRIBED = 60         # a drawing's parts whose readings are written out for the editor, at most
+OVER_THE_WINDOW = {"stock": "level", "auxiliary": "value", "flow": "rate"}
+
+
+def describe(a: Asker, g: ModelGraph, ids) -> None:
+    """The readings a drawing's parts carry (5.6), written, never asked: each compiled one's query kept in
+    ``compiled`` with its part and reading, each computed one in ``computed``; the editor shows them (5.8). A drawing
+    reads its numbers from the moment's snapshot, so nothing more is asked of a source for it."""
+    gr = None
+    was, a.dry = a.dry, True
+    try:
+        for i in sorted(ids)[:MOST_DESCRIBED]:
+            n = g.nodes[i]
+            for c, (cls, _, how) in R.READINGS.get(n.kind, {}).items():
+                if cls == R.COMPUTED:
+                    a.computed_reading(n.id, c)
+                elif cls == R.COMPILED:
+                    a.reading(n.id, c, how, a, n)
+            if n.kind in OVER_THE_WINDOW:
+                if gr is None:
+                    from ..query.buckets import grid
+                    gr = grid(a.since, a.until, a.points)
+                c = OVER_THE_WINDOW[n.kind]
+                a.reading(n.id, f"{c} over the window", _one_series, a, g, n, c, gr)
+    finally:
+        a.dry = was
+
+
 def classes(answer: dict) -> dict:
     """Each reading's class, as the answer's columns say them (compiled, literal, computed)."""
     return {c["name"]: c["class"] for c in answer.get("columns") or [] if isinstance(c, dict) and "class" in c}
@@ -740,11 +768,13 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     shape, at = _shape(q, st)
     if shape in VIEWS:
         got = as_drawing(st, shape, at, values)
+        describe(a, st.g, st.sel.parts)
     elif shape in HANDLERS:
         got = HANDLERS[shape](st, at)
     else:
         raise QueryError(f"as {shape}: this shape is not answered by a model query yet "
                          f"(it answers {', '.join(ANSWERED)})", at)
     notes = [*st.sel.notes, *a.notes]
-    return {**got, "compiled": a.compiled, "readings": classes(got), "parts": len(st.sel.parts),
+    return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": len(st.sel.parts),
+            "of_parts": len(start_parts(st.g, a.spec, st.sel.start)),
             **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}

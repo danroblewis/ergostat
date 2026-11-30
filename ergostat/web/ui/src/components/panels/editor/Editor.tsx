@@ -3,13 +3,18 @@ import { Button, ErrorNote, Select } from "../../ui";
 import { useApi } from "../../../hooks/useApi";
 import { allowed, FAMILY, needsOf, withDefaults, type FormOption } from "../../../lib/forms";
 import { normalizeForm, type Panel, type Query, type Result } from "../../../lib/query";
-import { LivePreview, QueryEditor } from "../../query";
+import { LivePreview, ModelNotes, QueryEditor } from "../../query";
+import { useScope } from "../../../state/variables";
+import type { PanelDef } from "../types";
+
+/** The page's words a model query may name as variables, beside the dashboard's own (and a repeated copy's `$row`). */
+const WORDS = ["system", "item", "agent", "goal", "projection", "session", "row"];
 
 /* The panel editor's form for a chart of queries (panel-editor.js, in part; PanelEditor.tsx chooses it, its kind's
    head over it): a panel's title, note, form and size, and its queries. ergostat has two
    data sources, promql (every metric) and sql (all item data), and /api/query/fields lists exactly those two under
    datasources, each saying whether it can be asked now and, when not, why: an unavailable one is shown, disabled, with
-   that reason. A query is written in its source's language, or made from one of the shortcuts that write it (item
+   that reason (four, NOTES.md *Four sources*: promql, sql, events and the model query). A query is written in its source's language, or made from one of the shortcuts that write it (item
    fields, moves, items per state and events write SQL; a metric series writes PromQL); a shortcut's answer says what
    it asked (``compiled``), shown under the preview, so it is plainly just SQL or PromQL. The preview is always drawn,
    asked again a moment after each change (components/query, LivePreview). A diagram is a kind of its own (PanelEditor). */
@@ -17,7 +22,11 @@ import { LivePreview, QueryEditor } from "../../query";
 /* Each shortcut, the source it writes its query for, and its words. */
 const SHORTCUTS: [string, string, string][] = [["items", "sql", "Item fields"], ["moves", "sql", "Item moves"],
   ["counts", "sql", "Items per state"], ["events", "sql", "Events"], ["series", "promql", "Metric series"]];
-const sourceOf = (q: Query): string => SHORTCUTS.find(([k]) => k === q.source)?.[1] ?? (q.source === "ergostat" ? "promql" : q.source);
+/** The events language's own query (written as text), not the "Events" shortcut (which writes SQL). */
+const eventsText = (q: Query) => q.source === "events" && typeof q.text === "string";
+const isShortcut = (q: Query) => SHORTCUTS.some(([k]) => k === q.source) && !eventsText(q);
+const sourceOf = (q: Query): string => (eventsText(q) ? "events"
+  : SHORTCUTS.find(([k]) => k === q.source)?.[1] ?? (q.source === "ergostat" ? "promql" : q.source));
 const AGGS = ["count", "sum", "avg", "min", "max", "last", "p50", "p90", "p95", "p99"];
 const TRANSFORMS: [string, string][] = [["none", "None"], ["rate", "Rate"], ["delta", "Change per step"], ["cumulative", "Running total"], ["moving_avg", "Moving average"]];
 const MEASURES: [string, string][] = [["entries", "Entries"], ["exits", "Exits"], ["time_in_state", "Time in state"]];
@@ -40,8 +49,10 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
   );
 }
 
-export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
+export function Editor({ panel, adding, kindPicker, after, onSave, onCancel, onCopy }: {
   panel: Panel; adding?: boolean; kindPicker?: ReactNode; after?: ReactNode; onSave: (p: Panel) => void; onCancel: () => void;
+  /** a model query's compiled query started as a panel of its own, beside this one (the dashboard's) */
+  onCopy?: (d: PanelDef) => void;
 }) {
   const [p, setP] = useState<Panel>(() => { const x = JSON.parse(JSON.stringify(panel)); const n = normalizeForm(x); return { ...x, form: n.form, options: n.options }; });
   const [results, setResults] = useState<Result[] | undefined>(undefined);
@@ -85,6 +96,7 @@ export function Editor({ panel, adding, kindPicker, after, onSave, onCancel }: {
         <h3 style={{ margin: 0 }}>Queries</h3>
         {p.queries.map((q, i) => (
           <QueryRow key={i} q={q} fields={fields.data} sources={sourceOptions} listed={listed || []}
+            result={results?.find((r) => r.id === (q.id ?? String(i)))} onCopy={onCopy}
             onChange={(x) => setQuery(i, x)} onRemove={() => set({ queries: p.queries.filter((_, n) => n !== i) })} />
         ))}
         <div><Button onClick={addQuery} disabled={p.queries.length >= 12}>Add query</Button></div>
@@ -135,12 +147,13 @@ function saved(p: Panel): Panel {
   return { ...rest, title: p.title.trim() || "Untitled" };
 }
 
-function QueryRow({ q, fields, sources, listed, onChange, onRemove }: {
+function QueryRow({ q, fields, sources, listed, result, onCopy, onChange, onRemove }: {
   q: Query; fields: any; sources: { value: string; label: string; disabled?: boolean; title?: string }[]; listed: DataSource[];
-  onChange: (q: Query) => void; onRemove: () => void;
+  result?: Result; onCopy?: (d: PanelDef) => void; onChange: (q: Query) => void; onRemove: () => void;
 }) {
   const src = sourceOf(q);
-  const shortcut = SHORTCUTS.some(([k]) => k === q.source);
+  const shortcut = isShortcut(q);
+  const own = src === "model" || src === "events";   // a language of its own: the text alone, no form controls
   const ds = shortcut ? undefined : listed.find((d) => d.name === src);   // written in the source's own language
   const set = (patch: Record<string, any>) => onChange({ ...q, ...patch });
   const named = fields?.sources?.[q.source]?.projections || fields?.sources?.items?.projections || {};
@@ -160,13 +173,13 @@ function QueryRow({ q, fields, sources, listed, onChange, onRemove }: {
             onChange({ id: q.id, label: q.label, source: e.target.value, text: q.text ?? "" });
           }} />
         </label>
-        <label>Query<br />
+        {!own && <label>Query<br />
           <Select value={ds ? "" : q.source} aria-label="Query" options={shortcuts} onChange={(e) => {
             const k = e.target.value;
             onChange(!k ? { id: q.id, label: q.label, source: src, text: q.text ?? "" } : { id: q.id, label: q.label, source: k, agg: k === "series" ? "last" : "count", transform: "none" });
           }} />
-        </label>
-        <label>Label<br /><input value={q.label || ""} onChange={(e) => set({ label: e.target.value || undefined })} /></label>
+        </label>}
+        {!own && <label>Label<br /><input value={q.label || ""} onChange={(e) => set({ label: e.target.value || undefined })} /></label>}
         {!ds && ["items", "moves", "counts"].includes(q.source) && (
           <label>Projection<br /><Select value={q.projection || ""} onChange={(e) => set({ projection: e.target.value, state: undefined, field: undefined })}
             options={[{ value: "", label: "Choose…" }, ...projections.map((k) => ({ value: k, label: k }))]} /></label>
@@ -202,19 +215,34 @@ function QueryRow({ q, fields, sources, listed, onChange, onRemove }: {
         )}
         <Button variant="ghost" onClick={onRemove}>Remove query</Button>
       </div>
-      {ds && <TextQuery source={ds} text={q.text || ""} onChange={(text) => set({ text })} />}
+      {ds && <TextQuery source={ds} text={q.text || ""} result={result} onCopy={onCopy} onChange={(text) => set({ text })} />}
     </fieldset>
   );
 }
 
-/* A query in its source's own language, highlighted and completed as it is typed (components/query). */
-function TextQuery({ source, text, onChange }: { source: DataSource; text: string; onChange: (t: string) => void }) {
-  const promql = /promql/i.test(source.language);
+const PLACEHOLDERS: Record<string, string> = {
+  promql: 'rate(http_requests_total[5m])   ·   {__name__=~".+"} lists every metric',
+  sql: "select state, count(*) as n from item_list group by state",
+  expression: "type == 'valve.opened'",
+  model: "$system | drop where internal | as dynamics",
+};
+
+/* A query in its source's own language, highlighted and completed as it is typed (components/query); a model query's
+   answer's shape and size and what it compiled beneath it (ModelNotes). */
+function TextQuery({ source, text, result, onCopy, onChange }: {
+  source: DataSource; text: string; result?: Result; onCopy?: (d: PanelDef) => void; onChange: (t: string) => void;
+}) {
+  const lang = /promql/i.test(source.language) ? "promql" : source.name === "model" ? "model" : source.name === "events" ? "expression" : "sql";
+  const declared = Object.keys(useScope().declared);
+  // the answer's own word on the text it answered (a property a kind does not hold): underlined where it is
+  const answered = result?.error && result.meta?.query === text && Array.isArray(result.error_span)
+    ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined;
   return (
     <div className="pe-text">
       <span>{source.language} <span className="muted small">({source.name})</span></span>
-      <QueryEditor source={promql ? "promql" : /model/i.test(source.name) ? "model" : "sql"} value={text} onChange={onChange} label={`${source.language} query`}
-        placeholder={promql ? 'rate(http_requests_total[5m])   ·   {__name__=~".+"} lists every metric' : "select state, count(*) as n from item_list group by state"} />
+      <QueryEditor source={lang} value={text} onChange={onChange} label={lang === "model" ? "Model query" : `${source.language} query`}
+        placeholder={PLACEHOLDERS[lang]} problems={answered} variables={lang === "model" ? [...new Set([...declared, ...WORDS])] : undefined} />
+      {lang === "model" && <ModelNotes result={result?.meta?.query === text ? result : undefined} onCopy={onCopy} />}
     </div>
   );
 }

@@ -171,7 +171,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bind)),
     bar: <>{bar}{error && <ErrorNote error={error} />}</>,
     tools,
-    dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bind} onSave={put} onCancel={() => setOpen(null)} />,
+    dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bind} onSave={put} onCancel={() => setOpen(null)}
+      onCopy={(d) => change((ps) => [...ps, { ...d, id: fresh().id }])} />,   // a compiled query, a panel of its own
     begin,
     variables: base?.variables,
   };

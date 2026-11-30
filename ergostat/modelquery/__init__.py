@@ -7,7 +7,8 @@ event queries its answer needs, asks them, and answers in one of the Bible's dat
 - select.py: the selecting steps, ``where`` on parts, the stubs a cut leaves;
 - rows.py: the readings of each part in their three classes, and the expand steps;
 - ask.py: what it asks of PromQL, SQL and the record, kept in ``compiled``;
-- answer.py: the pipeline, and one handler a data shape (``as``).
+- answer.py: the pipeline, and one handler a data shape (``as``);
+- complete.py: what the editor completes (the model's words) and checks as it is typed.
 
 ``GET /api/query`` asks one as ``{source: "model", text, vars, params}`` (query/engine.py)."""
 
@@ -65,26 +66,8 @@ def from_address(address: str, system: str | None = None, model=None) -> str:
 
 def check(model, text: str) -> str | None:
     """Why a model query written in a panel cannot be read, or names what the model does not have; None when it can.
-    Variables are not looked up here (their values come with each request)."""
-    from .graph import graph_of
-    from .parse import SHAPES
-    try:
-        q = parse(text)
-    except QueryError as e:
-        return f"{e.reason} (at character {e.at[0] + 1 if e.at else 1})"
-    g = graph_of(model)
-    spec = getattr(model, "spec", None)
-    systems = set(getattr(spec, "systems", None) or ()) | set(model.system_names())
-    if q.start.kind == "word" and q.start.text != "all" and q.start.text not in systems:
-        return f"{q.start.text} is not a system of the model (its systems: {', '.join(sorted(systems)) or 'none'}; or all)"
-    for s in q.steps:
-        for v in s.args.get("parts") or ():
-            if v.kind == "word" and v.text not in g.nodes:
-                return f"{v.text} is not a part of the model (at character {v.at[0] + 1})"
-        v = s.args.get("name")
-        if v is not None and v.kind == "word" and s.name in ("goal", "projection", "budget") \
-                and f"{s.name}.{v.text}" not in g.nodes:
-            return f"{v.text} is not a {s.name} of the model (at character {v.at[0] + 1})"
-        if s.name == "as" and s.args["shape"] not in SHAPES:
-            return f"as {s.args['shape']}: not a data shape"
-    return None
+    Variables are not looked up here (their values come with each request). The editor's check as typed (complete.py
+    ``problem``), its place said in words."""
+    from .complete import problem
+    got = problem(model, text)
+    return None if got is None else f"{got['reason']} (at character {got['at'][0] + 1})"

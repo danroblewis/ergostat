@@ -61,7 +61,10 @@ header's project list and `ergostat snapshot`.
         query/               QueryEditor (a query's text in CodeMirror, highlighted and completed at the cursor:
                              SQL's views and columns from /api/query/fields, PromQL's names from /api/query/suggest;
                              its own chunk, loaded lazily; source="yaml" too, with check's errors on their lines:
-                             `problems`) and LivePreview (a panel asked again 400 ms after a change)
+                             `problems`; source="model": the model's words from /api/query/fields' vocabulary,
+                             checked as typed by /api/query/check, its span underlined: modelQuery.ts) and LivePreview
+                             (a panel asked again 400 ms after a change; ModelNotes: a model query's shape and size
+                             and what it compiled, beneath its box)
         diagram/             imported from "components/diagram" (it brings ELK): Diagram (asks for its own graph:
                              <Diagram view="blocks" system="x" />), DiagramCanvas (draws a graph a page has), the
                              three drawings, useDiagramLayout, usePanZoom, a part's panels (usePartPanels)

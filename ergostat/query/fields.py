@@ -84,9 +84,10 @@ def _read(p) -> dict:
 
 
 def fields(live, p, reader: bool = False) -> dict:
-    """``datasources``: ergostat's two sources, ``promql`` and ``sql``, always both, each saying whether it can be asked
-    now and, when not, why (datasources.listed), the SQL one its ``views`` and their columns (what its editor
-    completes); ``reader``: anyone under a public name, who may ask neither (SPEC
+    """``datasources``: ergostat's four sources (NOTES.md, *Four sources*), ``promql``, ``sql``, ``events`` and
+    ``model``, each saying whether it can be asked now and, when not, why (datasources.listed), the SQL one its
+    ``views`` and their columns, the model query's its ``vocabulary`` (what each one's editor completes); ``reader``:
+    anyone under a public name, who may ask none but the model query (SPEC
     §4e). The built-in kinds under ``sources`` are query generators over them (sources.py)."""
     key = ("query-fields", int(time.time() // KEEP), getattr(live, "mtime", None))
     got = live.cached(key)
@@ -99,6 +100,12 @@ def fields(live, p, reader: bool = False) -> dict:
         if d["name"] == datasources.SQL and d["available"] and spec is not None:
             from ..datasources._itemviews import views
             d["views"] = {v: list(cs) for v, cs in views(spec).items()}
-    listed.append({"name": "model", "type": "model", "language": "model query", "available": True})   # the fourth
-    #   source (modelquery/): it writes its own PromQL, SQL and event queries, so anyone may ask it
+    listed.append({"name": "events", "type": "events", "language": "events language", "available": not reader,
+                   **({"reason": datasources.READER} if reader else {})})   # the record's (eventquery.py), the third
+    model = {"name": "model", "type": "model", "language": "model query", "available": True}   # the fourth source
+    #   (modelquery/): it writes its own PromQL, SQL and event queries, so anyone may ask it
+    if p.model is not None:             # the model's words, what its editor completes (modelquery/complete.py)
+        from ..modelquery.complete import vocabulary
+        model["vocabulary"] = vocabulary(p.model)
+    listed.append(model)
     return {**got, "datasources": listed}

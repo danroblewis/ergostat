@@ -777,6 +777,11 @@ def _query(live: Live, p, parts: list, q: dict, reader: bool = False):
         return values(p, (q.get("q") or [None])[0], reader)
     if name == "suggest":
         return _suggest(p, q, reader)
+    if name == "check":                            # a model query checked as it is typed (modelquery/complete.py)
+        from ..modelquery.complete import problem
+        text = (q.get("text") or [""])[0]
+        got = problem(p.model, text) if (q.get("source") or ["model"])[0] == "model" and p.model is not None else None
+        return {"error": got["reason"], "error_span": got["at"]} if got else {}
     return answer(live, p, (q.get("q") or [None])[0], reader) if name is None else None
 
 
