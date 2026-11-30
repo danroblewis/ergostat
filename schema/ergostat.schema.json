@@ -728,7 +728,6 @@
             "diagram",
             "ladder",
             "agents",
-            "daemons",
             "agent-summary",
             "agent-what",
             "agent-definition",
@@ -763,11 +762,9 @@
             "feedback-loops",
             "control-loops",
             "diagram-projections",
-            "quiet-systems",
             "goal-runbook",
             "goal-parts",
             "goal-control",
-            "goal-stuck",
             "goal-error",
             "goal-acting",
             "goal-measure",
@@ -1089,12 +1086,6 @@
             "propertyNames": {
               "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "system", "title"]
             }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "daemons"}}},
-          "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
@@ -1590,12 +1581,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "quiet-systems"}}},
-          "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "goal-runbook"}}},
           "then": {
             "required": ["goal"],
@@ -1611,13 +1596,6 @@
         },
         {
           "if": {"properties": {"panel": {"const": "goal-control"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-stuck"}}},
           "then": {
             "required": ["goal"],
             "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}

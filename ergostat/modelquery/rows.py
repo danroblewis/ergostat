@@ -142,6 +142,99 @@ def _defined(a: Asker, n: Node, what: str) -> str | None:
     return None if k.open else k.id
 
 
+# ---- the readings only the engine's snapshot holds (computed by ergostat: no query text): a goal's time off and back
+#      in, a sensor's health, a block's failing run, open fault and raised alarm, a daemon's state, a system's quiet
+def _goal(a: Asker, n: Node, key: str):
+    return _loop(a, n).get(key)
+
+
+def _sensor_health(a: Asker, n: Node) -> dict:
+    """A sensor's reads as the snapshot holds them: ``failing`` (its newest read failed: why, how many in a row, when it
+    last read), ``unmeasurable`` (nothing to measure yet: why), else ``reads``; ``never read`` when it has no reading."""
+    for x in a.snap.get("sensors_failing") or ():
+        if x.get("sensor") == n.name:
+            return {"health": "failing", "why": x.get("why") or "", "in a row": x.get("in_a_row"),
+                    "last read": x.get("last_read")}
+    for x in a.snap.get("sensors_unmeasurable") or ():
+        if x.get("sensor") == n.name:
+            return {"health": "unmeasurable", "why": x.get("why") or "", "last read": None}
+    store = getattr(a.p, "measurements", None)
+    got = store.latest(f"sensor/{n.name}", a.until) if store is not None else None
+    return {"health": "reads" if got else "never read", "why": None, "last read": got[0] if got else None}
+
+
+def _agent(a: Asker, n: Node) -> dict:
+    return (a.snap.get("agents") or {}).get(n.name) or {}
+
+
+def _failing(a: Asker, n: Node) -> str | None:
+    """Why a block's last run failed (its note), while it is failing; none when its last run did not fail."""
+    x = _agent(a, n)
+    if not x.get("failing"):
+        return None
+    return ((x.get("last") or {}).get("data") or {}).get("note") or "failed"
+
+
+def _fault(a: Asker, n: Node) -> str | None:
+    """The engine's own faults open now on a block's steps (its costs, claims, workspace's release: faults.py), each
+    "WHAT failing since HH:MM: WHY"; none open: none."""
+    import time as _t
+    out = []
+    for part, x in sorted((a.snap.get("faults") or {}).items()):
+        if part.startswith(f"block/{n.name}/"):
+            since = _t.strftime("%H:%M", _t.localtime(float(x.get("since") or a.until)))
+            out.append(f"{x.get('what') or part} failing since {since}: {x.get('why')}")
+    return "; ".join(out) or None
+
+
+def _alarm(a: Asker, n: Node) -> str | None:
+    """An alarm block raised now: since when, what it watches and its bound (state.alarms); none when it is not."""
+    import time as _t
+    x = (a.snap.get("alarms") or {}).get(n.name)
+    if not x:
+        return None
+    return f"raised since {_t.strftime('%H:%M', _t.localtime(float(x['since'])))}: {x.get('watches')} {x.get('bound')}"
+
+
+def _daemon(a: Asker, n: Node) -> dict:
+    """A daemon as the engine last saw it (daemons.json): a warm one's processes together (supervise.of_daemon), their
+    runs in flight, restarts, CPU and memory summed."""
+    from ..daemons.supervise import of_daemon
+    d = dict(of_daemon(a.snap.get("daemons") or {}, n.name))
+    subs = d.get("processes") or {}
+    for k in ("in_flight", "cpu", "memory", "restarts_total"):
+        if k not in d and subs:
+            vals = [v.get(k) for v in subs.values() if isinstance(v.get(k), int | float)]
+            d[k] = sum(vals) if vals else None
+    if subs and "users" not in d:
+        d["users"] = sorted({u for v in subs.values() for u in v.get("users") or ()})
+    return d
+
+
+def _daemon_alarm(a: Asker, n: Node) -> str | None:
+    """Its latest alarm (given up, or restarting too often), within the last hour (as the status says it)."""
+    al = _daemon(a, n).get("alarm") or {}
+    return al.get("why") if al and a.until - float(al.get("at") or 0) < 3600 else None
+
+
+def _mb(v):
+    return None if not isinstance(v, int | float) else round(v / 1e6, 1)
+
+
+def _quiet(a: Asker, n: Node) -> str | None:
+    """A quiet system's sentence (state.quiet: every goal of it and of the systems within it met, and what its blocks
+    work on now); none when one is not, or it holds none."""
+    from ..state import quiet
+    return quiet(a.p, a.snap, n.name)
+
+
+def _goals_of(a: Asker, n: Node) -> int:
+    """The goals it holds, and those of the systems within it."""
+    spec = a.spec
+    inside = (lambda s: n.name in spec.chain(s)) if spec is not None else (lambda s: s == n.name)
+    return sum(1 for lp in (a.snap.get("loops") or {}).values() if lp.get("system") and inside(lp["system"]))
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -152,7 +245,11 @@ READINGS: dict[str, dict[str, tuple]] = {
     "parameter": {"value": (LITERAL, "number", lambda a, n: n.props.get("value"))},
     "sensor": {"latest": (COMPILED, "number", lambda a, n: a.now(
         f"last_over_time({selector(a.spec, 'sensor/' + n.name)}[{_window(a)}])")),
-               "measures": (LITERAL, "text", lambda a, n: n.props.get("measures"))},
+               "measures": (LITERAL, "text", lambda a, n: n.props.get("measures")),
+               "health": (COMPUTED, "text", lambda a, n: _sensor_health(a, n)["health"]),
+               "failing": (COMPUTED, "text", lambda a, n: _sensor_health(a, n)["why"]),
+               "failed in a row": (COMPUTED, "number", lambda a, n: _sensor_health(a, n).get("in a row")),
+               "last read": (COMPUTED, "time", lambda a, n: _sensor_health(a, n)["last read"])},
     "valve": {"position": (COMPILED, "number", lambda a, n: a.now(
         f"last_over_time(ergostat_valve_position{{valve={label(n.name)}}}[{_window(a)}])")),
               "openings": (COMPILED, "number", lambda a, n: _openings(a, [n.name])),
@@ -167,17 +264,46 @@ READINGS: dict[str, dict[str, tuple]] = {
              "y": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
              "e": (COMPUTED, "number", lambda a, n: _loop(a, n).get("error")),
              "acting": (COMPUTED, "text", _acting),
-             "stuck at": (COMPUTED, "text", _stuck)},
+             "stuck at": (COMPUTED, "text", _stuck),
+             "why": (COMPUTED, "text", lambda a, n: _goal(a, n, "why")),
+             "how far": (COMPUTED, "text", lambda a, n: _goal(a, n, "off_by_words")),
+             "time off": (COMPUTED, "share", lambda a, n: _goal(a, n, "off_share")),
+             "off since": (COMPUTED, "time", lambda a, n: _goal(a, n, "off_since")),
+             "back in": (COMPUTED, "duration", lambda a, n: _goal(a, n, "back_in")),
+             "slowest back": (COMPUTED, "duration", lambda a, n: _goal(a, n, "back_in_slowest")),
+             "times off": (COMPUTED, "number", lambda a, n: _goal(a, n, "times_off")),
+             "answers in": (COMPUTED, "duration", lambda a, n: _goal(a, n, "answers_in")),
+             "acted": (COMPUTED, "bool", lambda a, n: _goal(a, n, "observed"))},
     "block": {"rung": (LITERAL, "text", lambda a, n: n.props.get("rung")),
               "type": (LITERAL, "text", lambda a, n: n.props.get("type")),
               "model": (LITERAL, "text", lambda a, n: n.props.get("model")),
               "runs today": (COMPILED, "number", _runs_today),
               "spend today": (COMPILED, "number", lambda a, n: a.now(_spend([n.name]))),
               "recorded": (COMPILED, "number", _recorded),
-              "a minute": (COMPILED, "number", lambda a, n: _recorded(a, n, 60.0))},
+              "a minute": (COMPILED, "number", lambda a, n: _recorded(a, n, 60.0)),
+              "failing": (COMPUTED, "text", _failing),
+              "fault": (COMPUTED, "text", _fault),
+              "alarm": (COMPUTED, "text", _alarm),
+              "running since": (COMPUTED, "time", lambda a, n: _agent(a, n).get("running_since"))},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},
+    "daemon": {"state": (COMPUTED, "text", lambda a, n: _daemon(a, n).get("state") or "not started"),
+               "why": (COMPUTED, "text", lambda a, n: _daemon(a, n).get("why") or None),
+               "serves": (COMPUTED, "list", lambda a, n: list(_daemon(a, n).get("users") or n.props.get("blocks") or [])),
+               "restarts": (COMPUTED, "number", lambda a, n: _daemon(a, n).get("restarts")),
+               "restarts in all": (COMPUTED, "number", lambda a, n: _daemon(a, n).get("restarts_total")),
+               "last line": (COMPUTED, "time", lambda a, n: _daemon(a, n).get("last_line")),
+               "in flight": (COMPUTED, "number", lambda a, n: _daemon(a, n).get("in_flight")),
+               "concurrency": (COMPUTED, "number", lambda a, n: _daemon(a, n).get("concurrency") or n.props.get("concurrency")),
+               "cpu": (COMPUTED, "duration", lambda a, n: _daemon(a, n).get("cpu")),
+               "memory": (COMPUTED, "number", lambda a, n: _mb(_daemon(a, n).get("memory"))),
+               "alarm": (COMPUTED, "text", _daemon_alarm),
+               "object": (LITERAL, "text", lambda a, n: f"ergostat.daemon/{n.name}"),
+               "run": (LITERAL, "text", lambda a, n: n.props.get("run"))},
+    "system": {"quiet": (COMPUTED, "text", _quiet),
+               "goals": (COMPUTED, "number", _goals_of),
+               "description": (LITERAL, "text", lambda a, n: n.props.get("description") or "")},
     "projection": {"items now": (COMPILED, "number", _counted),
                    "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
                    "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
@@ -239,6 +365,7 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
 
 
 NO_ROWS = {"states": ("state", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
+           "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -254,6 +381,68 @@ def no_rows(step: str, after) -> Rows:
         elif x.name not in ("where", "first"):
             break
     return Rows(step, [col(n, cls=COMPILED) for n in names], [])
+
+
+def _goals(g: ModelGraph, parts: set[str], step: str, at) -> list[str]:
+    gs = sorted(g.nodes[i].name for i in parts if g.nodes[i].kind == "goal")
+    if not gs:
+        raise QueryError(f"{step} follows a goal: select one first (goal NAME)", at)
+    return gs
+
+
+MISSING = ("stuck", "correcting")
+
+
+def steps(a: Asker, goals: list[str]) -> Rows:
+    """Each goal's loop step by step while it misses its setpoint (stuck or correcting): its blocks' runs, the changes
+    they made by what became of them, the stock (stuck.py, kept in the snapshot with its loop), each with ``stuck`` (it
+    stops there), ``first`` (the step its loop stops at, or is at: what the goal says) and ``link`` (the page of what
+    it is about); a goal met or unmeasured has none. Computed by ergostat: no query text."""
+    rows = []
+    for name in goals:
+        lp = (a.snap.get("loops") or {}).get(name) or {}
+        word = lp.get("word")
+        if word not in MISSING:
+            continue
+        a.computed_reading(f"goal.{name}", "steps")
+        st = lp.get("stuck") or {}
+        got = list(st.get("steps") or [])
+        if not got:                                  # (nothing acts for it, or its loop cannot be followed: said)
+            got = [{"step": "loop", "says": st.get("says") or lp.get("why") or "nothing acts for it", "stuck": True,
+                    "link": st.get("link")}]
+        stop = st.get("says")
+        for x in got:
+            rows.append({"goal": name, "word": word, "step": x.get("step"), "says": x.get("says"),
+                         "stuck": bool(x.get("stuck")), "first": bool(stop) and x.get("says") == stop,
+                         "stops": ("it stops here" if word == "stuck" else "it is here") if bool(stop) and x.get("says") == stop
+                         else "stuck" if x.get("stuck") else None, "link": x.get("link")})
+    cols = [col("step", role="dim", cls=COMPUTED), col("says", cls=COMPUTED), col("stuck", "bool", cls=COMPUTED),
+            col("first", "bool", cls=COMPUTED), col("stops", cls=COMPUTED), col("link", cls=COMPUTED),
+            col("word", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("steps", cols, rows)
+
+
+def funnel(a: Asker, goals: list[str]) -> Rows:
+    """A goal's maker of changes' steps as a funnel, while it misses: drafted (every change it made over the last day),
+    then how many reached each step forward (judged, passed the judge, waiting for you or after, written), and those
+    that stopped on the way, by what stopped them (correction.funnel, from stuck.py's counts). Computed by ergostat."""
+    from ..correction import funnel as of
+    rows = []
+    for name in goals:
+        lp = (a.snap.get("loops") or {}).get(name) or {}
+        if lp.get("word") not in MISSING:
+            continue
+        a.computed_reading(f"goal.{name}", "funnel")
+        for x in of(lp.get("stuck")) or ():
+            rows.append({"goal": name, "step": x["step"], "says": x["says"], "changes": x["n"],
+                         "stopped by": [f"{p['n']} {p['says']}" for p in x.get("parts") or ()], "link": x.get("link")})
+    cols = [col("step", role="dim", cls=COMPUTED), col("says", cls=COMPUTED), col("changes", "number", "measure", COMPUTED),
+            col("stopped by", "list", cls=COMPUTED), col("link", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("funnel", cols, rows)
 
 
 def _blocks(g: ModelGraph, parts: set[str], step: str, at) -> list[str]:
@@ -503,6 +692,14 @@ ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col
                 "first": ("l.first", col("first", "time")), "last": ("l.last", col("last", "time"))}
 ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
              "events": ("l.events", col("events", "number", "measure"))}  #  and how many events it has taken)
+# (computed by ergostat for each row read, only when named: why it is not done, as `ergostat why` says it, of the record
+#  as it is now; its completion estimate, the forecast's, of now only)
+ITEM_COMPUTED = {"waiting": col("waiting", cls=COMPUTED), "next": col("next", cls=COMPUTED),
+                 "why": col("why", cls=COMPUTED), "evidence": col("evidence", "list", cls=COMPUTED),
+                 "expected done": col("expected done", "time", cls=COMPUTED),
+                 "expected by": col("expected by", "time", cls=COMPUTED),
+                 "expected why": col("expected why", cls=COMPUTED)}
+MOST_WHYS = 20          # the items asked why at most (each a walk of what holds it): a table's first rows
 FIELD_TYPES = {"number": "number", "integer": "number", "duration": "duration", "time": "time", "boolean": "bool",
                "map": "json", "text": "text", "values": "text", "list": "list"}
 
@@ -530,11 +727,12 @@ def field_sql(name_param: str) -> str:
 
 
 def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str | None = None, params: dict | None = None,
-          order: str | None = None, types: dict[str, str | None] | None = None) -> Rows:
+          order: str | None = None, types: dict[str, str | None] | None = None, named: list[str] | None = None) -> Rows:
     """A projection's items: ``id``, ``state``, ``first`` and ``last``, and the ``fields`` named after it (its fields,
     ``entered``, ``events``: each its SQL), each a column when it is ``shown``; ``where`` and ``order`` the SQL the
     steps after it were compiled to (``params`` their words, and the fields' names, bound), so the source answers them
-    before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``."""
+    before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``; the computed
+    columns ``named`` (why it is not done, its estimate: ``ITEM_COMPUTED``) added to the rows read."""
     params = {"projection": k, **(params or {})}
     types = types or {}
     sel = [f"{expr} as {_quoted(n)}" for n, (expr, _) in ITEM_COLUMNS.items()]
@@ -560,7 +758,61 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
             ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
         if n in shown:
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None))
+    computed = [n for n in (named or ()) if n in ITEM_COMPUTED]
+    if computed:
+        _item_computed(a, k, rows, computed)
+        cols += [ITEM_COMPUTED[n] for n in computed if n in shown]
     return Rows("items", cols, rows, projection=k)
+
+
+def _why_of(a: Asker, item: str) -> dict | None:
+    """``why.answer`` of one item, as the record is now; none at a past moment, for ergostat's own bookkeeping (its to
+    move), or for an item done or with nothing known holding it."""
+    if a.past or str(item).startswith("ergostat."):
+        return None
+    from ..why import answer
+    try:
+        w = answer(a.p, item)
+    except Exception as e:                            # (never the answer's undoing)
+        a.note(f"why: cannot say ({type(e).__name__})")
+        return None
+    r = (w or {}).get("root") or {}
+    if not w or not w.get("known") or w.get("done") or not r or r.get("kind") == "unknown":
+        return None
+    return w
+
+
+def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None:
+    """The computed columns named, on the rows read: why (the first MOST_WHYS rows; the rest none, said in notes) and
+    the completion estimate (one forecast for them all)."""
+    whys = [n for n in names if n in ("waiting", "next", "why", "evidence")]
+    eta = [n for n in names if n.startswith("expected")]
+    if whys:
+        for j, r in enumerate(rows):
+            w = _why_of(a, str(r["id"])) if j < MOST_WHYS else None
+            root = (w or {}).get("root") or {}
+            r["waiting"] = root.get("says") if w else None
+            r["next"] = (f"{root.get('owner')} to {root.get('action')}" + (f": {root['command']}" if root.get("command")
+                                                                          else "")) if w else None
+            r["why"] = w.get("summary") if w else None
+            r["evidence"] = [x.get("says") for x in (w.get("evidence") or [])][:6] if w else None
+        if len(rows) > MOST_WHYS:
+            a.note(f"why: said for the first {MOST_WHYS} items only")
+        a.computed_reading(f"projection.{k}", "why")
+    if eta:
+        est = None
+        if not a.past and a.p is not None:
+            try:
+                from ..web.eta_api import estimates
+                est = estimates(a.p, a.model, None)
+            except Exception as e:
+                a.note(f"expected: cannot say ({type(e).__name__})")
+        got = (est or {}).get("items") or {}
+        for r in rows:
+            x = got.get(str(r["id"])) or {}
+            r["expected done"], r["expected by"] = x.get("p50"), x.get("p90")
+            r["expected why"] = x.get("why") or x.get("said")
+        a.computed_reading(f"projection.{k}", "expected done")
 
 
 def _quoted(n: str) -> str:

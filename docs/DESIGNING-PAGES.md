@@ -93,7 +93,8 @@ Bible names and `DRAW` does not have is not built: do not write it.
 Each component's built options, one line each (`DRAW` says what each does):
 
 - **`table`**: `columns` (each `{name, title, format, unit, to}`; formats `text`, `number`, `duration`, `time`,
-  `ago`, `share`, `bar`, `histogram`, `list`, `link` with `to: item | projection | agent | goal`, `rung`, `code`,
+  `ago`, `share`, `bar`, `histogram`, `list`, `link` with `to: item | projection | agent | goal | path` (path: the
+  value is an address ergostat wrote, a step's or a finding's), `rung`, `code`,
   `json`), `rows`, `caption`, `key`, `emphasis`, `flex`, `empty`, `sortable`, `search`, `page`.
 - **`stat`**: `value`, `label`, `unit`, `format` (number, duration, share, ago), `href`, `empty`. One tile a row.
 - **`time-chart`**: `style` (line, step, area, stacked, bars, points), `bucket` (seconds a point), `split` (role, unit), `series`, `legend` (end,
@@ -161,13 +162,15 @@ query  = start { "|" step } ;            start = SYSTEM | all | $system
 select = connecting PART, PART [along KINDS] | path PART to PART | around PART [within N]
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
-expand = states | stays | fields | items | moves | runs | sessions | events | definition | inbox
+expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
+       | steps | funnel
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | distribution | graph | dynamics | control | process | log | document
 ```
 
 A part is `KIND.NAME` (`stock.tasks-pending`, `block.ec2-feed`, `projection.ergostat.unexplained`) or a variable
-holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, projection, budget.
+holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, projection, budget,
+daemon, system (the last two parts for their readings only: never drawn, no edges).
 Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#` starts a comment; `as` comes last.
 
 - **`where`** is the one filter: on parts before an expand, on the expanded rows after. On parts it tests `kind`,
@@ -177,9 +180,17 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 - **`show`** names readings of parts, or columns of expanded rows; a column may be several words (`stuck at`).
   The readings of each part (proposal [5.6](bible/proposals/model-query.md#56-the-readings-each-part-carries)): every
   part `id`, `kind`, `name`, `system`; stock `level`, `unit`; flow `rate`, `how`, `disturbance`; goal `state`,
-  `keeps`, `r` (setpoint), `y`, `e`, `value`, `acting`, `stuck at` (and `u` in a series); block `rung`, `type`,
-  `model`, `recorded`, `a minute`, `runs today`, `spend today`; budget `spent`, `cap`, `covers`; projection
-  `items now`, `states`; sensor `latest`; valve `position`, `openings`.
+  `keeps`, `r` (setpoint), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `how far`, `time off` (a share of the
+  window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series); block
+  `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
+  `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
+  `running since`; budget `spent`, `cap`, `covers`; projection `items now`, `states`; sensor `latest`, `health`
+  (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read`; valve `position`,
+  `openings`; daemon `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`,
+  `concurrency`, `cpu`, `memory` (MB), `alarm`, `object` (its `ergostat.daemon/NAME`), `run`; system `quiet` (its
+  sentence while every goal in it is met; none else), `goals`, `description`. The ones only the engine's snapshot
+  holds are class *computed* (no query text under the box); a `where` tests any of them (`where kind = daemon and
+  alarm`, `where kind = system and quiet`).
 - **The expand steps**, each following a link the model holds and answering these columns as built:
 
 | step | from | columns |
@@ -187,13 +198,15 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `states` | a projection | state, items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state |
 | `stays` | items | id, lane (the state), start, end |
 | `fields` | a projection | field, type, key, distinct, empty |
-| `items` | a projection | id, state, first, last, and any field of it a `show`, `sort` or `where` names |
+| `items` | a projection (or one item: `item $item \| items`) | id, state, first, last, and any field of it a `show`, `sort` or `where` names; computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
 | `moves` | a projection | from, to, count, median time |
 | `runs` | blocks | id, block, started, ended, outcome, cost, session |
 | `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
 | `events` | blocks (as sources), items, sessions | the log shape (`as log`), or a count a step (`as series`) |
 | `definition` | a projection, block or goal | its YAML as written (`as document`) |
 | `inbox` | parts | id, state, type, subject, from, age, verbs |
+| `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
+| `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 
 - **`as`** names a data shape, never a component. `pivot`, `schema`, `points` and `response` are read but not
   answered yet: ask a different shape, or SQL.

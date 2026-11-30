@@ -36,7 +36,7 @@ dashboards:
   goals:
     title: My goals
     panels:
-      - {panel: quiet-systems, quiet: true}
+      - {panel: ladder, quiet: true}
       - {panel: goals, columns: all, fit: true}
   one-agent:
     title: One agent
@@ -118,7 +118,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
     ("columns: [goal, status, value]", "columns: [goal, nope]", "bad-dashboard"),
-    ("{panel: quiet-systems, quiet: true}", "{panel: quiet-systems, quiet: maybe}", "bad-dashboard"),
+    ("{panel: ladder, quiet: true}", "{panel: ladder, quiet: maybe}", "bad-dashboard"),
 ])
 def test_a_wrong_nav_page_or_binding_is_an_error(tmp_path, old, new, code):
     board = BOARD.replace(old, new, 1)

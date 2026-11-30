@@ -18,7 +18,6 @@ PANELS = """\
       - {panel: legend, view: blocks, size: s}
       - {panel: feedback-loops, system: desk}
       - {panel: control-loops}
-      - {panel: quiet-systems, fit: true}
       - {panel: goal-runbook, goal: short-queue}
       - {panel: goal-parts, goal: short-queue}
       - {panel: goal-control, goal: short-queue, size: full}
@@ -34,7 +33,7 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     d = spec.dashboards["watch"]
     assert [(p.panel, p.params) for p in d.panels] == [
         ("attention", {"show": ["waiting", "off"]}), ("legend", {"view": "blocks"}),
-        ("feedback-loops", {"system": "desk"}), ("control-loops", {}), ("quiet-systems", {"fit": True}),
+        ("feedback-loops", {"system": "desk"}), ("control-loops", {}),
         ("goal-runbook", {"goal": "short-queue"}), ("goal-parts", {"goal": "short-queue"}),
         ("goal-control", {"goal": "short-queue"})]
 
@@ -50,7 +49,6 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     ("{panel: feedback-loops, system: desk}", "{panel: feedback-loops, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: feedback-loops, system: desk}", "{panel: feedback-loops, system: 4}", "bad-dashboard", ""),
     ("{panel: control-loops}", "{panel: control-loops, system: floor}", "unknown-ref", "system.floor"),
-    ("{panel: quiet-systems, fit: true}", "{panel: quiet-systems, system: desk}", "unknown-key", ""),
     ("{panel: goal-runbook, goal: short-queue}", "{panel: goal-runbook, goal: nope}", "unknown-ref", "goal.nope"),
     ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts}", "bad-dashboard", ""),
     ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts, goal: [short-queue]}", "bad-dashboard", ""),
@@ -73,7 +71,7 @@ def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monk
     at = time.time() - 5
     got = api(live, "dashboard/watch", {"at": [str(at)]})
     assert [x["panel"]["panel"] for x in got["panels"]] == ["attention", "legend", "feedback-loops", "control-loops",
-                                                             "quiet-systems", "goal-runbook", "goal-parts",
+                                                             "goal-runbook", "goal-parts",
                                                              "goal-control"]
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
@@ -84,7 +82,6 @@ def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monk
     alone = api(live, "graph", {**q, "view": ["dynamics"], "system": ["desk"]})
     assert (by["feedback-loops"]["causalLoops"], by["feedback-loops"]["nodes"]) == (alone["causalLoops"], alone["nodes"])
     assert by["control-loops"]["kind"] == "blocks" and "short-queue" in by["control-loops"]["loops"]
-    assert [s["name"] for s in by["quiet-systems"]] == [s["name"] for s in api(live, "systems", q)]
     assert by["goal-runbook"]["stock"] == "queue" and by["goal-runbook"] == by["goal-parts"]
     assert [p["kind"] for p in by["goal-parts"]["parts"]] == ["sensor", "controller"]
     assert by["goal-control"] == api(live, "loop-control", {**q, "goal": ["short-queue"]})

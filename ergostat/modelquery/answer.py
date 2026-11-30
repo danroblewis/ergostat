@@ -193,7 +193,7 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
     return [(c.prop, c.at)]
 
 
-def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
+def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None) -> tuple[R.Rows, int]:
     """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
     field named by a ``show``, ``sort`` or ``where`` read with them, and the ``where`` steps right after it and the first
     ``sort`` asked of the source itself (compiled to SQL, their words bound), so a filter or an order is never cut short
@@ -201,7 +201,7 @@ def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
     the rows, and how many of the steps after it the source took."""
     a, b = st.a, st.b
     types, open_ = R.item_fields(a.spec, k)
-    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *types}
+    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types}
     named: list[str] = []
     shown: list[str] = []
     later = []
@@ -225,7 +225,8 @@ def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
             elif x.name != "where":
                 raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events"
                                  + "".join(f", {f}" for f in types) + ")", at)
-    fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS))
+    computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED))
+    fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in R.ITEM_COMPUTED))
     for n in fields:
         types.setdefault(n, None)
     expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items()}
@@ -233,7 +234,7 @@ def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
     for f in fields:
         if f not in expr:                            # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
-    wheres: list[str] = []
+    wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []
     took = 0
     for x in later:                                  # the where steps right after it, while each compiles
         if x.name != "where":
@@ -247,7 +248,8 @@ def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
     rest = [x for x in later[took:] if x.name in ("sort", "first")]
     if rest and rest[0].name == "sort":
         order = _sql_order(rest[0].args["columns"], expr, types, params)
-    return R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types), took
+    return R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
+                   computed), took
 
 
 def _bound(params: dict, prefix: str, v) -> str:
@@ -307,6 +309,12 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     if s.name in ("states", "fields", "moves", "items", "kinds"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
+        if s.name == "items" and sel.item is not None:     # item X | items: the item's own row, in its projection
+            if not sel.projections:                  # (an item no projection reads: no row, never an error)
+                st.rows = R.no_rows("items", steps[i + 1:])
+                return 0
+            st.rows, took = _items(st, sel.projections[0], steps, i, sel.item)
+            return took
         if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
             st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
             return 0
@@ -323,6 +331,14 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows = R.kinds(a, ks[0])
         else:
             st.rows, took = _items(st, ks[0], steps, i)
+    elif s.name in ("steps", "funnel"):
+        if prev is not None:
+            raise QueryError(f"{s.name} follows a goal, not rows of {prev.kind}", s.at)
+        if not sel.parts:
+            st.rows = R.no_rows(s.name, steps[i + 1:])
+            return 0
+        gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
+        st.rows = (R.steps if s.name == "steps" else R.funnel)(a, gs)
     elif s.name == "stays":
         if prev is None or prev.kind != "items":
             raise QueryError("stays follows items: projection NAME | items | stays", s.at)

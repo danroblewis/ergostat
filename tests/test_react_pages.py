@@ -641,7 +641,7 @@ def test_the_daemons_panel_links_each_daemon_to_its_object(browser, tmp_path):
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + "/agents")
-        link = pg.locator("tr[data-daemon=tail] a")
+        link = pg.locator("[data-panel=daemons] tr[data-row='ergostat.daemon/tail'] a")   # (the model query's daemon)
         link.wait_for(timeout=WAIT)
         assert link.get_attribute("href").endswith("/ergostat.daemon/tail")
         link.click()

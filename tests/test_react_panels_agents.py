@@ -24,14 +24,13 @@ dashboards:
     panels:
       - {panel: ladder, title: Ladder, size: full, fit: true}
       - {panel: agents, title: Every agent, size: full, fit: true}
-      - {panel: daemons, title: Daemons, size: m}
       - {panel: agent-what, agent: worker, size: m}
       - {panel: agent-definition, agent: worker, size: m}
       - {panel: agent-place, agent: worker, size: m}
       - {panel: agent-runs, agent: worker, size: full, fit: true}
       - {panel: agent-log, agent: worker, size: m}
 """
-KINDS = ("ladder", "agents", "daemons", "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")
+KINDS = ("ladder", "agents", "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")
 
 
 @pytest.fixture(scope="module")

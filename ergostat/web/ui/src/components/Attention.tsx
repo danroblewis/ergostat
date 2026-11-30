@@ -185,15 +185,3 @@ export function ControlLoops({ g, onGoal }: { g: any; onGoal: (goal: string) => 
   );
 }
 
-/** Each closed system whose every goal holds, in its own sentence (/api/systems's quiet). */
-export function QuietSystems({ systems, none }: { systems: any[]; none?: ReactNode }) {
-  const quiet = (systems || []).filter((s) => s.quiet);
-  return (
-    <div className="quiet-systems">
-      {!quiet.length && none}
-      {quiet.map((s) => (
-        <p key={s.name} className="quiet-line" data-system={s.name}><b>{s.name}</b>: {s.quiet}</p>
-      ))}
-    </div>
-  );
-}

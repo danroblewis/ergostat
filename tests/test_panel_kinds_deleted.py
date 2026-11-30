@@ -23,18 +23,18 @@ def test_no_deleted_kind_is_a_kind_or_offered_to_the_editor():
 
 @pytest.mark.parametrize("kind", sorted(d.DELETED))
 def test_a_deleted_kind_is_an_error_that_says_the_panel_to_write(tmp_path, kind):
-    word = d.DELETED[kind][0]
-    got = errors(tmp_path, HEAD + f"      - {{panel: {kind}, {word}: {WORDS[word]}}}\n")
+    word = d.DELETED[kind][0]                     # (none: a kind about no one part, its panel as it is)
+    got = errors(tmp_path, HEAD + f"      - {{panel: {kind}{f', {word}: {WORDS[word]}' if word else ''}}}\n")
     assert [p.code for p in got] == ["bad-dashboard"], got
     said = str(got[0])
-    assert f"'{kind}' is not a kind of panel any more: write {{panel: " in said and WORDS[word] in said, said
+    assert f"'{kind}' is not a kind of panel any more: write {{panel: " in said and (not word or WORDS[word] in said), said
     assert got[0].where and got[0].where.line == len(HEAD.splitlines()) + 1
 
 
 @pytest.mark.parametrize("kind", sorted(d.DELETED))
 def test_the_panel_it_says_checks_as_written(tmp_path, kind):
     word = d.DELETED[kind][0]
-    said = d.instead(kind, {word: WORDS[word]})
+    said = d.instead(kind, {word: WORDS[word]} if word else {})
     panel = re.sub(r"\s*\([^()]*\)$", "", said).replace("STATE", "doing")       # (its words after it, a placeholder)
     assert yaml.safe_load(panel)["panel"] in d.KINDS
     assert errors(tmp_path, HEAD + f"      - {panel}\n") == []

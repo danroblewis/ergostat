@@ -26,13 +26,11 @@ dashboards:
       - {panel: legend, title: Reading blocks, view: blocks, size: s}
       - {panel: feedback-loops, title: Feedback, size: s}
       - {panel: control-loops, title: Control, size: s}
-      - {panel: quiet-systems, title: Quiet, size: s}
       - {panel: goal-runbook, title: Runbook, goal: inbox-short, size: m}
       - {panel: goal-parts, title: Parts, goal: inbox-short, size: m}
       - {panel: goal-control, title: Its control, goal: inbox-short, size: full, fit: true}
 """
-KINDS = ("attention", "legend", "feedback-loops", "control-loops", "quiet-systems", "goal-runbook", "goal-parts",
-         "goal-control")
+KINDS = ("attention", "legend", "feedback-loops", "control-loops", "goal-runbook", "goal-parts", "goal-control")
 
 
 @pytest.fixture
@@ -62,7 +60,6 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     assert pg.locator(".panel-kind-legend .legend svg").count() >= 2                     # the block diagram's marks
     pg.locator(".panel-kind-control-loops button.looprow[data-loop='inbox-short']").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-feedback-loops .looprow, .panel-kind-feedback-loops .muted").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-quiet-systems .quiet-systems").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-runbook .runbook-line").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-parts table.parts tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-control .control-box, .panel-kind-goal-control p.muted").first.wait_for(timeout=WAIT)
@@ -118,7 +115,10 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
         # its own page: its correction at work, each a panel (SPEC §8, A goal's page)
         pg = opened(browser, url + "/goals/inbox-short")
         pg.locator("[data-goal-error] [data-allowed]").first.wait_for(timeout=WAIT)      # where it should be, shaded
-        pg.locator("[data-goal-stuck][data-word='stuck']").first.wait_for(timeout=WAIT)
+        steps = pg.locator("[data-panel=stuck].panel-kind-table")    # its loop step by step: a table of the model
+        steps.locator("tr", has_text="the worker has never run").first.wait_for(timeout=WAIT)   # query's steps
+        assert "it stops here" in steps.locator("tr", has_text="the worker has never run").first.inner_text()
+        assert steps.locator("a", has_text="the worker has never run").first.get_attribute("href").endswith("/worker")
         pg.locator("[data-goal-acting] [data-actor='worker']").first.wait_for(timeout=WAIT)
         assert pg.locator("[data-goal-measure] [data-measured-from]").first.get_attribute("data-measured-from") == "outside"
         assert "stuck" in pg.locator(".panel-kind-goal-error .status").first.inner_text()

@@ -24,7 +24,6 @@ dashboards:
     panels:
       - {panel: ladder, title: The ladder, size: full, fit: true}
       - {panel: agents, size: full}
-      - {panel: daemons, size: m}
       - {panel: agent-what, agent: worker, size: m}
       - {panel: agent-definition, agent: worker}
       - {panel: agent-place, agent: worker, fit: true}
@@ -51,7 +50,7 @@ def test_each_agents_kind_declared_checks_and_keeps_its_agent(tmp_path, capsys):
     assert main(["-C", str(d), "check"]) == 0, capsys.readouterr().out
     spec, _ = read(d / "ergostat.yaml")
     got = [(p.panel, p.params) for p in spec.dashboards["crew"].panels]
-    assert got == [("ladder", {"fit": True}), ("agents", {}), ("daemons", {}), ("agent-what", {"agent": "worker"}),
+    assert got == [("ladder", {"fit": True}), ("agents", {}), ("agent-what", {"agent": "worker"}),
                    ("agent-definition", {"agent": "worker"}), ("agent-place", {"agent": "worker", "fit": True}),
                    ("agent-runs", {"agent": "worker"}), ("agent-log", {"agent": "drop"})]
 
@@ -63,7 +62,6 @@ def test_each_agents_kind_declared_checks_and_keeps_its_agent(tmp_path, capsys):
     ("{panel: agent-log, agent: drop}", "{panel: agent-log, agent: 3}", "bad-dashboard", ""),
     ("{panel: agent-definition, agent: worker}", "{panel: agent-definition}", "bad-dashboard", ""),
     ("{panel: agents, size: full}", "{panel: agents, rung: 1}", "unknown-key", ""),
-    ("{panel: daemons, size: m}", "{panel: daemons, agent: worker}", "unknown-key", ""),
     ("{panel: ladder, title: The ladder, size: full, fit: true}", "{panel: ladder, fit: tall}", "bad-dashboard", ""),
 ])
 def test_a_wrong_parameter_or_an_agent_not_in_the_model_is_an_error_at_its_line(tmp_path, old, new, code, about):
@@ -90,9 +88,8 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint_does(tmp_path, mon
     agents = server.api(live, "agents", q)
     assert set(agents) >= {"worker", "drop"}
     assert by[0] == ("ladder", agents) and by[1] == ("agents", agents)
-    assert by[2] == ("daemons", server.api(live, "daemons", q))
     worker = server.api(live, "agents/worker", q)
     assert worker["runs"] == 1 and [e["data"]["note"] for e in worker["recent"]] == ["5 handled"]
-    for kind, answer in by[3:7]:
+    for kind, answer in by[2:6]:
         assert answer == worker, kind
-    assert by[7] == ("agent-log", server.api(live, "agents/drop", q))
+    assert by[6] == ("agent-log", server.api(live, "agents/drop", q))

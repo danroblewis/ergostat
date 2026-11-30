@@ -601,5 +601,33 @@ that answered "not answered yet" have their handlers (modelquery/answer.py), eac
   (Bode, Nyquist, pole-zero) `as response`; C15 Distribution (histogram, box) `as distribution`; C17 Candlestick
   `as series` asked as candles (tests/test_react_model_forms.py, each drawn from a model query on a served model).
 
+**The snapshot's values as readings (an addition, 2026-11-29, round 3 of the panels' consolidation).** What only the
+engine's snapshot or status holds is read as readings of the part it belongs to, class **computed** (state.py,
+stuck.py, faults.py, daemons/supervise.py: no query text; listed in `computed`), never as a view of its own (the Bible's
+appendix B *Snap* views were not made):
+
+| part | readings added | from |
+|---|---|---|
+| goal | `why`, `how far` (its off-by words), `time off` (the window's share), `off since`, `back in` (the median time back), `slowest back`, `times off`, `answers in` (off to its valve's first opening), `acted` (its sensor read and its controller or valve acted in the window) | the snapshot's loop |
+| sensor | `health` (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read` | `sensors_failing`, `sensors_unmeasurable`, its newest reading |
+| block | `failing` (why its last run failed), `fault` (the engine's faults open on its steps: its costs, claims, workspace), `alarm` (an alarm block raised: since when, what it watches, its bound), `running since` | the snapshot's agents, `faults.json`, `alarms` |
+| daemon (a part kind: each `daemons:` entry, in the system of the first block it serves) | `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`, `concurrency`, `cpu`, `memory` (MB), `alarm` (within the hour); literal `object` (`ergostat.daemon/NAME`), `run` | `daemons.json` as the engine last wrote it, a warm one's processes together (`of_daemon`) |
+| system (a part kind: each system, in itself and the systems it is within) | `quiet` (its sentence while every goal in it and within it is met, `state.quiet`; none else), `goals`; literal `description` | the snapshot's loops |
+
+- **Daemons and systems are parts for their readings only**: no edges, never drawn (a drawing takes its own kinds of
+  part), so `$system | as dynamics` draws what it drew; `fold` and `in` still speak of systems (5.1).
+- **Two expand steps follow a goal**, each to rows while it misses (stuck or correcting; met or unmeasured: none, so
+  a `quiet` panel is not drawn): `steps`, its loop step by step (step, says, stuck, first, stops, link: stuck.py's, kept
+  with its loop), and `funnel`, its maker of changes' steps (step, says, changes, stopped by, link: correction.funnel).
+- **An item's why and estimate are columns of `items`**, computed when a `show`, `sort` or `where` names them:
+  `waiting`, `next`, `why`, `evidence` (`ergostat why`'s answer, of the record as it is now; none at a past moment,
+  for ergostat's own bookkeeping, or for an item done or held by nothing known; the first 20 rows), and `expected
+  done`, `expected by`, `expected why` (the forecast's p50, p90 and why, of now only). `item $item | items` is the one
+  item's row in its projection (none: an item no projection reads).
+
+What is still not read (the kinds it keeps, docs/roadmap/panels-consolidation.md): a goal's performance (the
+background's loop analysis), the loop analysis's proposals to accept or dismiss, and the status's housekeeping that is
+about no part (messages, leases, workspaces, reports, relation cycles, remotes).
+
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

@@ -34,7 +34,7 @@ MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS = {"goals": "loops", "chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
-PATHS.update({"ladder": "agents", "agents": "agents", "daemons": "daemons", **{k: "agents/{agent}" for k in (
+PATHS.update({"ladder": "agents", "agents": "agents", **{k: "agents/{agent}" for k in (
     "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
               "projection-model": "projections/{projection}",
@@ -46,9 +46,8 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
 PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "diagram-projections": "graph",
-              "quiet-systems": "systems",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
-              "goal-stuck": "loops/{goal}", "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
+              "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
               "goal-measure": "loops/{goal}"})   # attention
 PATHS.update({"glance": "items-overview", "runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)

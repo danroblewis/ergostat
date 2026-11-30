@@ -64,7 +64,6 @@ KINDS = {
 KINDS.update({
     "ladder": {"system"},                                 # GET /api/agents: how many on each rung, and the exceptions
     "agents": {"system"},                                 # GET /api/agents: every agent by rung (a system's), their cost
-    "daemons": set(),                                     # GET /api/daemons
     "agent-summary": {"agent"},                           # GET /api/agents/AGENT: its kind by rung, where it serves
     "agent-what": {"agent"},                              # GET /api/agents/AGENT (and its files): what it is, by rung
     "agent-definition": {"agent"},                        # GET /api/agents/AGENT: its block as written
@@ -237,17 +236,15 @@ KINDS.update({
     "control-loops": {"system", "views"},                 # GET /api/graph?view=blocks: its control loops (alike)
     "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
     #                                                       since when, and the states items are in now (alike)
-    "quiet-systems": set(),                               # GET /api/systems: each quiet system's sentence
     "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
     "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
-    "goal-stuck": {"goal"},                               # GET /api/loops/GOAL: its correction step by step, while it misses
     "goal-error": {"goal"},                               # GET /api/loops/GOAL: its value, where it should be shaded, its trend
     "goal-acting": {"goal"},                              # GET /api/loops/GOAL: what acts on it, each with its rung and runs
     "goal-measure": {"goal"},                             # GET /api/loops/GOAL: its sensor, what its stock is measured from
 })
 NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
-                                   "goal-control": "goal", "goal-stuck": "goal", "goal-error": "goal",
+                                   "goal-control": "goal", "goal-error": "goal",
                                    "goal-acting": "goal", "goal-measure": "goal"}
 CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a parameter → the words it may be
                      "views": ("dynamics", "blocks", "process"),
@@ -263,7 +260,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
-                            "or goal), rung, code (a list: each value in code), json; none: what a cell with no "
+                            "or goal, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
                             "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
                             "dashes, numbers or columns; style: bars, a bar a bucket; y: {max: N} a bucket above it "
@@ -533,7 +530,7 @@ CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION, "columns": GOAL_COLUMNS,   # a
 # Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
 # word as the panel says it, {B} where a model query is sent it). A dashboard that still names one is a model error
 # that says this panel (no shim).
-DELETED: dict[str, tuple[str, str]] = {
+DELETED: dict[str, tuple[str | None, str]] = {
     "items": ("projection", '{panel: table, query: {model: "all | projection {P} | items | where state = STATE | as '
                             'table"{B}}} (a filter on its moves: {sql: ...} over transitions)'),
     "scope": ("goal", '{panel: time-chart, query: {model: "all | goal {P} | show r, y, e, u | as series"{B}}, draw: '
@@ -557,6 +554,15 @@ DELETED: dict[str, tuple[str, str]] = {
                                         'draw: {select: {set: state}}} (with variables: {state: {values: none}} on its '
                                         'dashboard: a state chosen filters what reads $state; without select, a state '
                                         'leads to its list)'),
+    # (round 3: the engine's snapshot read as the model query's readings, of the parts they belong to)
+    "daemons": (None, '{panel: table, query: {model: "all | where kind = daemon | show name, object, state, why, '
+                      'serves, restarts, last line, in flight, concurrency, cpu, memory, alarm | as table"}, quiet: '
+                      'true}'),
+    "quiet-systems": (None, '{panel: table, query: {model: "all | where kind = system and quiet | show name, quiet | '
+                            'as table"}, quiet: true}'),
+    "goal-stuck": ("goal", '{panel: table, query: {model: "all | goal {P} | steps | as table"{B}}, quiet: true} '
+                           '(and its changes as a funnel: {panel: table, query: {model: "all | goal {P} | funnel | as '
+                           'table"{B}}, quiet: true})'),
 }
 
 
@@ -564,6 +570,8 @@ def instead(kind: str, x: dict) -> str:
     """The panel a deleted kind's use is written as now, with the panel's own projection, item or goal (else the
     page's word for it: $projection, $item, $goal)."""
     word, panel = DELETED[kind]
+    if word is None:                                  # (about no one part: the panel as it is)
+        return panel
     v = x.get(word)
     if v is None and word == "projection" and isinstance(x.get("projections"), list) and x["projections"]:
         v = x["projections"][0]
@@ -588,7 +596,6 @@ ABOUT = {
                "cell's size.",
     "ladder": "How many agents are on each rung of the ladder, from AI agent down to rule, and which are retired.",
     "agents": "Every agent by its rung, with how many runs it made and what they cost.",
-    "daemons": "The warm daemons: each one's state, its processes, the runs it served and its restarts.",
     "agent-summary": "One agent's kind by its rung, and where it serves.",
     "agent-what": "What one agent is: its prompt, its program or its rule, by its rung.",
     "agent-definition": "One agent's block as written in the model.",
@@ -625,11 +632,9 @@ ABOUT = {
     "feedback-loops": "The feedback loops the Dynamics diagram finds, each with its polarity and its parts.",
     "control-loops": "The control loops the Blocks diagram draws, each with its goal and what acts for it.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
-    "quiet-systems": "The systems whose every goal holds, each in one sentence.",
     "goal-runbook": "One goal's runbook: what to do when it misses, its remedy and its numbers.",
     "goal-parts": "One goal's parts along its loop: its sensor, controller, valves and stock.",
     "goal-control": "One goal's control loop as a block diagram, and the changes proposed for it.",
-    "goal-stuck": "One goal's correction step by step while it misses, and where it stops.",
     "goal-error": "One goal's value over the window, the region it should be in shaded, and its trend.",
     "goal-acting": "What acts on one goal, each with its rung and its runs.",
     "goal-measure": "What measures one goal: its sensor, and what its stock is measured from.",

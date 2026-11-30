@@ -178,7 +178,7 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     assert "    dashboards:\n      list:\n" in block and "\n        panels:\n" in block and "Each ticket is a request." in block
     assert '"projection": "$projection"' in block                       # ergostat's panels, as written for any projection
     pg.reload()
-    pg.wait_for_function("() => document.querySelector('#main').innerText.includes('Each ticket is a request.')", timeout=WAIT)
+    pg.wait_for_function("() => !!document.querySelector('#main')?.innerText.includes('Each ticket is a request.')", timeout=WAIT)   # (none yet while it reloads)
     pg.locator(".panel.panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)   # bound to ticket
     _edit(pg)
     pg.get_by_role("button", name="Reset to ergostat's").click()

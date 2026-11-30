@@ -81,20 +81,3 @@ export function GoalMeasure({ lp }: { lp: any }) {
   );
 }
 
-/** A maker of changes' steps so far, as a funnel: drafted, judged, past the judge, waiting for you or after, written,
- *  and those stopped on the way. */
-export function GoalFunnel({ funnel }: { funnel: any[] }) {
-  const most = Math.max(1, ...funnel.map((r) => r.n));
-  return (
-    <table className="goal-funnel" data-goal-funnel><tbody>
-      {funnel.map((r) => (
-        <tr key={r.step} data-step={r.step}>
-          <td>{r.says}</td>
-          <td className="num">{r.n}</td>
-          <td className="funnel-bar"><span style={{ width: `${(100 * r.n) / most}%` }} className={r.step === "stopped" ? "stopped" : undefined} /></td>
-          <td>{r.parts?.length ? <Muted>{r.parts.map((x: any) => `${x.n} ${x.says}`).join(", ")}</Muted> : null}</td>
-        </tr>
-      ))}
-    </tbody></table>
-  );
-}

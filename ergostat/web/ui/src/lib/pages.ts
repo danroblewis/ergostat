@@ -79,10 +79,13 @@ const listOf = (projection: string, items: string, own: PanelDef[] = [], after: 
  *  model's housekeeping and the suggestions; after its states, the quiet systems and every goal as the loops read
  *  now. */
 export const GOAL = "ergostat.goal";
+/** The quiet systems (the model query's system parts): each whose every goal is met, in its sentence. */
+const QUIET_SYSTEMS = "all | where kind = system and quiet | show name, quiet | as table";
 export const GOALS_PANELS: PanelDef[] = listOf(GOAL, "Each goal's object", [
   full({ panel: "attention", id: "attention", show: ["off", "housekeeping", "suggestions"], system: "$system" }),
 ], [
-  full({ panel: "quiet-systems", id: "quiet", title: "Quiet systems", quiet: true }),
+  full({ panel: "table", id: "quiet", title: "Quiet systems", quiet: true, query: { model: QUIET_SYSTEMS },
+    draw: { columns: [{ name: "name", title: "system" }, { name: "quiet", title: "" }], flex: "quiet" } }),
   full({ panel: "goals", id: "goals", title: "Every goal", columns: "all", system: "$system" }),
 ]);
 
@@ -90,11 +93,21 @@ export const GOALS_PANELS: PanelDef[] = listOf(GOAL, "Each goal's object", [
  *  rung: idle, failing, retired), with the agents' own panels: the ladder, every agent by rung with what its
  *  runs cost in the window, and the daemons (drawn when there are any). */
 export const AGENT = "ergostat.agent";
+/** The daemons (the model query's daemon parts, as the engine last saw each: a warm one's processes together). */
+const DAEMONS = "all | where kind = daemon | show name, object, state, why, serves, restarts, last line, in flight, "
+  + "concurrency, cpu, memory, alarm | as table";
 export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [
   full({ panel: "ladder", id: "ladder", title: "The ladder", system: "$system" }),
 ], [
   full({ panel: "agents", id: "agents", title: "Agents, by rung", system: "$system" }),
-  full({ panel: "daemons", id: "daemons", title: "Daemons" }),
+  full({ panel: "table", id: "daemons", title: "Daemons", quiet: true, query: { model: DAEMONS },
+    note: "Long-lived processes the blocks' runs and the sensors' readings are handed to. Their CPU and memory are the "
+      + "process's, sampled; an item's run is charged its wall time only.",
+    draw: { columns: [{ name: "object", title: "daemon", format: "link", to: "item", text: "{name}" }, "state",
+      { name: "why", none: "" }, { name: "serves", format: "list" }, { name: "restarts", format: "number" },
+      { name: "last line", format: "ago" }, { name: "in flight", text: "{in flight} of {concurrency}" },
+      { name: "cpu", title: "CPU", format: "duration" }, { name: "memory", format: "number", unit: "MB" },
+      { name: "alarm", none: "" }], flex: "why" } }),
 ]);
 
 /** A system's Inbox: the built-in projection ergostat.inbox's list page (what it is, its graph of states, its items):
@@ -172,10 +185,25 @@ export const AGENT_PANELS: PanelDef[] = [
  *  should be shaded and whether it is closing; while it misses, its loop's steps and a maker of changes' funnel; what
  *  acts on it, with its runs; what measures it), its runbook, its spans of each state, its loop alone on the diagram,
  *  its parts along the loop, its control loop, its crossings and decisions. */
+/** While a goal misses its setpoint (stuck or correcting): its loop step by step (the model query's `steps`: its
+ *  blocks' runs, the changes they made, the stock; the step it stops at, or is at, said), and its maker of changes'
+ *  steps as a funnel (`funnel`); neither drawn while it is met or unmeasured (quiet). */
+const GOAL_STEPS: PanelDef[] = [
+  full({ panel: "table", id: "stuck", title: "Its correction, step by step", quiet: true,
+    note: "while it misses its setpoint: where its loop stops, or where its correction is",
+    query: { model: "all | goal $goal | steps | as table" },
+    draw: { columns: [{ name: "link", title: "step", format: "link", to: "path", text: "{says}" }, { name: "stops", title: "", none: "" }],
+      flex: "link" } }),
+  full({ panel: "table", id: "funnel", title: "Its changes so far", quiet: true,
+    query: { model: "all | goal $goal | funnel | as table" },
+    draw: { columns: [{ name: "link", title: "changes", format: "link", to: "path", text: "{says}" },
+      { name: "changes", format: "bar" }, { name: "stopped by", format: "list", none: "" }] } }),
+];
+
 export const GOAL_PANELS: PanelDef[] = [
   full({ panel: "item-summary", id: "summary", item: "$item" }),
   full({ panel: "goal-error", id: "value", title: "Its value, where it should be shaded", goal: "$goal" }),
-  full({ panel: "goal-stuck", id: "stuck", goal: "$goal", quiet: true }),
+  ...GOAL_STEPS,
   half({ panel: "goal-acting", id: "acting", title: "What acts on it", goal: "$goal" }),
   half({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),

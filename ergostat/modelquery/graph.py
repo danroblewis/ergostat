@@ -9,7 +9,10 @@ Its nodes are model parts only, each ``kind.name`` as the model names it:
 - ``block``: an agent, with its rung (``person``, ``ai``, ``narrow-ai``, ``decision``, ``program``, ``rule``) and the
   daemon ergostat runs for it (``daemon``: a collector's), if any;
 - ``goal``, ``projection`` and ``budget`` (a cap the model declares: ``budget.daily`` the model's own day budget, and a
-  template's caps, modelling's ``ai-daily`` and ``draft-budget``, with the blocks each covers).
+  template's caps, modelling's ``ai-daily`` and ``draft-budget``, with the blocks each covers);
+- ``daemon`` (a long-lived runner the model declares, ``daemons:``, with the blocks it serves) and ``system`` (a system
+  the model declares, in itself and the systems it is within): parts for their readings only (the engine's state of a
+  daemon, a system's quiet sentence), never drawn and with no edges; ``fold`` and ``in`` still speak of systems.
 
 Its edges, each of one kind: ``flow`` (a stock to its outflow, an inflow to its stock), ``information`` (what a flow or
 an auxiliary is driven by, with its sign; a parameter its equation names), ``signal`` (a stock or flow to its sensor,
@@ -24,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 NODE_KINDS = ("stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "projection",
-              "budget")
+              "budget", "daemon", "system")
 EDGE_KINDS = ("flow", "information", "signal", "fills", "counts")
 RUNG_WORDS = {"narrow": "narrow-ai", "narrow_ai": "narrow-ai"}
 BUDGET_VALUES = ("ai-daily", "draft-budget")       # a template's caps (its values), each a budget of its system's blocks
@@ -148,6 +151,7 @@ def build(model) -> ModelGraph:
         g.add("valve", n, (b.system if b is not None else None) or sys_of(model.flows.get(v.flow)) or sys_of(v),
               flow=v.flow, agent=v.agent)
     _budgets(g, sp, blocks)
+    _daemons_and_systems(g, sp, model, blocks)
 
     def at(name: str) -> str | None:                  # a stock's, an auxiliary's or a flow's node, by its name
         return next((f"{k}.{name}" for k in ("stock", "auxiliary", "flow") if f"{k}.{name}" in g.nodes), None)
@@ -228,6 +232,19 @@ def _budgets(g: ModelGraph, spec, blocks: dict) -> None:
             if isinstance(v, int | float) and not isinstance(v, bool) and f"budget.{k}" not in g.nodes:
                 covers = sorted(n for n, x in blocks.items() if system in spec.chain(x.system))
                 g.add("budget", k, system, cap=float(v), covers=covers, by=f"{system}.{k}")
+
+
+def _daemons_and_systems(g: ModelGraph, spec, model, blocks: dict) -> None:
+    """Each daemon the model declares (in the system of the first block it serves, by name), and each system."""
+    for n, d in (getattr(spec, "daemons", None) or {}).items():
+        serves = sorted(b for b, x in blocks.items() if _daemon_of(x) == n)
+        g.add("daemon", n, blocks[serves[0]].system if serves else None, run=getattr(d, "run", None),
+              concurrency=getattr(d, "concurrency", None), warm=bool(getattr(d, "warm", False)), blocks=serves)
+    names = list(getattr(spec, "systems", None) or ()) if spec is not None else []
+    names += [s for s in (model.system_names() if hasattr(model, "system_names") else ()) if s not in names]
+    for s in names:
+        x = (getattr(spec, "systems", None) or {}).get(s) if spec is not None else None
+        g.add("system", s, s, description=getattr(x, "description", None) or "")
 
 
 def graph_of(model) -> ModelGraph:

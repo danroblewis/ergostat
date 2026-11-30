@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ago, bytesText, costText, cpuText, op, tokensText, usd, windowNote } from "../../lib/format";
+import { bytesText, costText, cpuText, op, tokensText, usd, windowNote } from "../../lib/format";
 import { agentHref, itemHref } from "../../lib/hrefs";
 import { RUNG_HINT, RUNG_NAMES } from "../../lib/rung";
 import { useStatus } from "../../state/status";
@@ -128,34 +128,3 @@ export function AgentsTable({ agents, caption = "Agents, by rung", mark, label }
   );
 }
 
-/** The daemons' note: what they are, and how their CPU and memory are counted. */
-export const DaemonsNote = () => (
-  <Note>Long-lived processes the blocks' runs and the sensors' readings are handed to. Their CPU and memory are the process's, sampled; an item's run is charged its wall time only.</Note>
-);
-
-/** The long-lived runners, as the engine last saw them: state, users, restarts, last line, what is in flight. */
-export function DaemonsTable({ daemons }: { daemons: Record<string, any> }) {
-  const ds = Object.entries(daemons || {});
-  if (!ds.length) return <p className="muted">No daemons in the model.</p>;
-  return (
-    <Table caption="Daemons">
-      <Table.Head>
-        {["daemon", "state", "serves", "restarts", "last line", "in flight", "CPU", "memory"].map((c, i) => <Table.Th key={c} num={i > 2}>{c}</Table.Th>)}
-      </Table.Head>
-      <Table.Body>
-        {ds.map(([n, d]) => (
-          <tr key={n} data-daemon={n}>
-            <td className="nowrap" title={d.run || ""}><AppLink to={itemHref(`ergostat.daemon/${n.replace(/#[^#]*$/, "")}`)}><b>{n}</b></AppLink></td>
-            <td title={d.why || ""}><span className={d.state === "running" ? "s-holding" : "s-off"}>{d.state}</span>{d.alarm && <span className="s-off" title={d.alarm.why}> alarm</span>}</td>
-            <td className="muted">{(d.users || []).length > 3 ? `${d.users.length} parts` : (d.users || []).join(", ")}</td>
-            <td className="num" title={`${d.restarts_total} in all`}>{String(d.restarts)}</td>
-            <td className="num nowrap">{d.last_line ? ago(d.last_line) : "–"}</td>
-            <td className="num">{`${d.in_flight} of ${d.concurrency}`}</td>
-            <td className="num">{cpuText(d.cpu)}</td>
-            <td className="num">{bytesText(d.memory)}</td>
-          </tr>
-        ))}
-      </Table.Body>
-    </Table>
-  );
-}

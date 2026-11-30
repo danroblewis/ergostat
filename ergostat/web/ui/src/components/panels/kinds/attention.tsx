@@ -1,17 +1,16 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { PanelFrame } from "../../charts/PanelView";
 import { GRAPH_EVERY, graphParams, viewOf, type AddressView } from "../../diagram/address";
 import { usePartPanels } from "../../diagram/PartDetail";
 import { AppLink } from "../../ui";
 import { ago } from "../../../lib/format";
 import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
-import { Attention, ControlLoops, FeedbackLoops, feedbackCount, Legend, LEGEND_TYPE, QuietSystems, type AttentionPart } from "../../Attention";
+import { Attention, ControlLoops, FeedbackLoops, feedbackCount, Legend, LEGEND_TYPE, type AttentionPart } from "../../Attention";
 import { useDetail } from "../../Detail";
-import { GoalDetail, GoalStuck } from "../../GoalDetail";
+import { GoalDetail } from "../../GoalDetail";
 import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
-import { GoalActing, GoalError, GoalFunnel, GoalMeasure } from "../../GoalCorrection";
+import { GoalActing, GoalError, GoalMeasure } from "../../GoalCorrection";
 import { Async } from "../../ui";
 import { scopedBy } from "../../../lib/scoped";
 import { projectionsOfId } from "../../../lib/routes";
@@ -19,7 +18,7 @@ import { useDashboards } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import type { PanelBodyProps, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
-import { asQueryPanel, paramsOf } from "./core";
+import { paramsOf } from "./core";
 
 /* The attention group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its attention block): what
    asks for the owner, how to read a drawing, the loops a view draws, the quiet systems, and one goal's runbook, parts
@@ -119,47 +118,11 @@ function DiagramProjectionsBody(p: PanelBodyProps) {
 }
 const NO_SYSTEMS = { toggleSystem: () => {}, drill: () => {} };
 
-/** The quiet systems; `quiet` (a page's): not drawn at all while no system is quiet. */
-function QuietSystemsFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
-  const systems = usePanelApi<any[]>("systems", {}, every, refreshKey);
-  if (def.quiet && !(systems.data || []).some((s) => s.quiet)) return null;
-  return (
-    <PanelFrame panel={asQueryPanel(def)} tools={tools} className="panel-kind-quiet-systems">
-      <div className="panel-table">
-        <Async state={systems}>{(d) => <QuietSystems systems={d} none={<p className="muted">No system is quiet now.</p>} />}</Async>
-      </div>
-    </PanelFrame>
-  );
-}
-
 const goalPath = (def: PanelBodyProps["def"]) => (def.goal ? `loops/${encodeURIComponent(def.goal)}` : null);
 
 function GoalRunbookBody({ def, every, refreshKey }: PanelBodyProps) {
   const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
   return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalRunbook name={def.goal} lp={d} />}</Async></div>;
-}
-
-/** How its correction is going, while it misses its setpoint (correcting or stuck): its loop's steps (stuck.py: kept
- *  current, read with its loop), the first that stops said first, and a maker of changes' steps as a funnel; `quiet`:
- *  not drawn while the goal is met or unmeasured. */
-function GoalStuckFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  const word = lp.data?.word;
-  const missing = word === "stuck" || word === "correcting";
-  if (def.quiet && !missing) return null;
-  return (
-    <PanelFrame panel={asQueryPanel({ ...def, title: def.title || (word === "stuck" ? "Where its loop stops" : "Its correction, step by step") })} tools={tools} className="panel-kind-goal-stuck">
-      <div className="panel-table">
-        <Async state={lp} what="Goal">{(d) => (
-          <>
-            {d.stuck?.says || d.stuck?.steps?.length ? <GoalStuck stuck={d.stuck} word={d.word} />
-              : <p className="muted">{d.word === "stuck" ? d.why || "Nothing acts for it." : d.word === "correcting" ? "Its loop is acting on it." : "It is met: nothing to correct."}</p>}
-            {d.funnel?.length ? <><h3>Its changes so far</h3><GoalFunnel funnel={d.funnel} /></> : null}
-          </>
-        )}</Async>
-      </div>
-    </PanelFrame>
-  );
 }
 
 /** A goal's value over the window, where it should be shaded, and whether it is closing. */
@@ -197,11 +160,9 @@ export const ATTENTION: Record<string, PanelKind> = {
   "feedback-loops": { label: "Feedback loops", Body: FeedbackLoopsBody },
   "control-loops": { label: "Control loops", Body: ControlLoopsBody },
   "diagram-projections": { label: "The process map's projections", Body: DiagramProjectionsBody },
-  "quiet-systems": { label: "Quiet systems", Frame: QuietSystemsFrame },
   "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
   "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },
   "goal-control": { label: "A goal's control loop", needs: "goal", Body: GoalControlBody },
-  "goal-stuck": { label: "A goal's correction, step by step, while it misses", needs: "goal", Frame: GoalStuckFrame },
   "goal-error": { label: "A goal's value, where it should be shaded", needs: "goal", Body: GoalErrorBody },
   "goal-acting": { label: "What acts on a goal, and its runs", needs: "goal", Body: GoalActingBody },
   "goal-measure": { label: "What measures a goal", needs: "goal", Body: GoalMeasureBody },

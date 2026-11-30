@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../../lib/api";
-import { AgentsTable, CostNote, DaemonsNote, DaemonsTable, LadderLine } from "../../agents/AgentsLists";
+import { AgentsTable, CostNote, LadderLine } from "../../agents/AgentsLists";
 import { Definition, LogTail, logFile, noSpec, Place, RUNG_SECTION, Runs, rungOf, Serves, WhatItIs } from "../../agents/AgentSections";
 import { engagedText } from "../../agents/agentParts";
 import { Meta } from "../../controls";
@@ -14,7 +14,7 @@ import { usePanelApi } from "../usePanelApi";
 import { asQueryPanel } from "./core";
 
 /* The agents group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its agents block): the Agents
-   page's ladder, agents table and daemons, and each section of an agent's own page, for the agent its `agent` names. */
+   page's ladder and agents table, and each section of an agent's own page, for the agent its `agent` names. */
 
 /** Whether an answer says the agent is not the model's (its endpoint's 404). */
 export const noAgent = (e: Error | null | undefined) => !!e && (e instanceof ApiError && e.status === 404 || /not in this snapshot/.test(e.message));
@@ -37,11 +37,6 @@ function AgentsBody({ def, every, refreshKey }: PanelBodyProps) {
         mark={(n) => ancillaryMark(s, "agents", n)} label={s ? (n) => s.label("agents", n) : undefined} /><CostNote /></>}</Async>
     </div>
   );
-}
-
-function DaemonsBody({ every, refreshKey }: PanelBodyProps) {
-  const got = usePanelApi<Record<string, any>>("daemons", {}, every, refreshKey);
-  return <div className="panel-table"><DaemonsNote /><Async state={got}>{(d) => <DaemonsTable daemons={d} />}</Async></div>;
 }
 
 type Part = { a: any; name: string; def: PanelDef; every?: number | null; refreshKey?: unknown };
@@ -101,7 +96,6 @@ function SummaryPart({ a, every, refreshKey }: Part) {
 export const AGENTS: Record<string, PanelKind> = {
   ladder: { label: "The ladder: agents on each rung", Body: LadderBody },
   agents: { label: "Agents, by rung, with what their runs cost", Body: AgentsBody },
-  daemons: { label: "Daemons", Body: DaemonsBody },
   "agent-summary": agentKind("An agent: its kind, by its rung, and where it serves", () => "The agent", SummaryPart),
   "agent-what": agentKind("What an agent is", (a) => RUNG_SECTION[rungOf(a) ?? 5] || "Its law", WhatPart),
   "agent-definition": agentKind("An agent's definition", () => "Its definition", ({ a }) => <Definition a={a} />),

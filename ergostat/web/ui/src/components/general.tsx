@@ -252,6 +252,7 @@ function linkTo(to: string | undefined, v: string): string | null {
   if (to === "projection") return projectionHref(v);
   if (to === "agent") return agentHref(v);
   if (to === "goal") return goalHref(v);
+  if (to === "path") return v.startsWith("/") ? v : null;          // (an address ergostat wrote: a step's, a finding's)
   return null;
 }
 
