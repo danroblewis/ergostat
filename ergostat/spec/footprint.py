@@ -122,6 +122,17 @@ def _attempts(history: list[dict]) -> list[int]:
     return out
 
 
+def _holds(where: dict | None, fields: dict) -> bool:
+    """Whether an item's fields hold a sensor's ``where:`` (each field, dotted for a nested one, one of its values)."""
+    for f, want in (where or {}).items():
+        v = fields
+        for k in str(f).split("."):
+            v = v.get(k) if isinstance(v, dict) else None
+        if str(v) not in {str(x) for x in (want if isinstance(want, list) else [want])}:
+            return False
+    return True
+
+
 def item_path(spec, it) -> list[dict]:
     """An item's moves as ordered steps through the model: each state it was in (``leased`` is not a step: the lease
     is the step's ``block``), the stock that counts it there and the flow that counted it in, the block that took it
@@ -130,7 +141,9 @@ def item_path(spec, it) -> list[dict]:
     fp = kind_footprint(spec, it.kind or "") or {"counted_in": [], "taken_by": [], "goals": []}
     stocks, flows = {}, {}
     for c in fp["counted_in"]:
-        if c["kind"] == "flow" and c.get("entering"):
+        # (the flow counting it in: of those entering the state, the first whose where its fields hold, as
+        #  changes-made-by-drafter counts a change made by the drafter, never changes-made, which counts the improver's)
+        if c["kind"] == "flow" and c.get("entering") and _holds(c.get("where"), it.fields):
             flows.setdefault(c["entering"], c["name"])
         elif c["kind"] != "flow":
             for s in c["states"] or [m["to"] for m in it.moves]:

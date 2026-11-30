@@ -1192,7 +1192,7 @@ def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
         # named by the projection its change drafts, its source a line of its own; one not drafted yet by its source
         # (never by its item's hash)
         out.append({"projection": name or (f"source: {source}" if source else str(id_)), "item": id_, "type": type_,
-                    "source": f"source: {source}" if name and source else None,
+                    **({"source": f"source: {source}"} if name and source else {}),
                     "system": g.nodes[b].system if b and b in g.nodes else None, "says": says, "drafting": state})
     return out
 

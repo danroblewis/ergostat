@@ -79,8 +79,21 @@ def test_a_projection_being_drafted_is_named_by_the_projection_its_change_drafts
     by = {x["projection"]: x for x in got["pending"]}
     assert {"instance", "volume", "source: rds-feed"} <= set(by), list(by)
     assert by["instance"]["source"] == "source: ec2-feed" and by["volume"]["source"] == "source: ebs-feed"
-    assert by["source: rds-feed"]["source"] is None
+    assert "source" not in by["source: rds-feed"]
     assert not any("ergostat.unexplained/" in k for k in by)
+
+
+def test_a_change_s_path_comes_in_by_the_flow_whose_where_it_holds(seeded):
+    """A model change made by the drafter came into pending-changes by changes-made-by-drafter (its sensor's where:
+    made_by: drafter), never by changes-made (the improver's), the first flow entering made."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    got = answer(Live(p), p, "all | item $item | as dynamics", {"item": "ergostat.model-change/7f3a9c"}, now - 900, now,
+                 60, time.monotonic() + 30)
+    flows = {n["id"] for n in got["nodes"] if n.get("kind") == "valve"}
+    assert "flow:changes-made-by-drafter" in flows and "flow:changes-made" not in flows, flows
+    assert all(e.get("polarity") in ("+", "-") for e in got["edges"] if e["kind"] == "connector" and not e.get("cut"))
 
 
 V1_CHAIN = ("modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, "
