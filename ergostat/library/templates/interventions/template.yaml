@@ -74,7 +74,7 @@ auxiliaries:
       every: ${count-every}
   intervention-trend:
     unit: interventions/day/week
-    description: a rise in the interventions per day beyond the record's noise (SPEC §12p), else 0
+    description: a rise in the interventions per day beyond the record's noise, else 0
     driven-by: +auxiliary.interventions-per-day
     sensor:
       builtin: ergostat.interventions.trend

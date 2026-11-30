@@ -107,7 +107,7 @@ def test_the_switch_to_v1(browser, site):
     choice = pg.locator("#when select[aria-label='Page design']")
     choice.wait_for(timeout=WAIT)
     choice.select_option("v1")
-    present(pg, "Your events, and what modelling does with them", "What unexplained-events holds")
+    present(pg, "Your events, and what modelling does with them: events-explained", "What unexplained-events holds")
     assert "design=v1" in pg.url
     choice.select_option("current")
     present(pg, "At a glance")
@@ -119,10 +119,10 @@ def test_the_switch_to_v1(browser, site):
 def test_v1_overview(browser, site):
     pg = opened(browser, site + "/overview?design=v1")
     assert crumbs(pg)[-1] == "Overview" and pg.locator(".page > h1").count() == 0   # the head a panel's, not the page's
-    present(pg, "Your events, and what modelling does with them",
+    present(pg, "Your events, and what modelling does with them: events-explained",
             "Your events, by source", "Levels", "Rates", "What unexplained-events holds")
-    panel(pg, "Your events, and what modelling does with them").locator("svg").first.wait_for(timeout=WAIT)
-    panel(pg, "Your events, and what modelling does with them").locator(".diagram-legend[data-legend=dynamics]").wait_for(timeout=WAIT)
+    panel(pg, "Your events, and what modelling does with them: events-explained").locator("svg").first.wait_for(timeout=WAIT)
+    panel(pg, "Your events, and what modelling does with them: events-explained").locator(".diagram-legend[data-legend=dynamics]").wait_for(timeout=WAIT)
     panel(pg, "Your events, by source").locator("a", has_text="ec2-feed").wait_for(timeout=WAIT)
     held = panel(pg, "What unexplained-events holds")
     held.locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)      # (a model query: its fields)

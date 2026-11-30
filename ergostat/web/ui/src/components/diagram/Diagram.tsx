@@ -70,7 +70,8 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
   const detail = useDetail();
   const got = graphOf(view, data);
   const g = useMemo(() => {
-    const drawn = view === "dynamics" && draw ? drawnDynamics(got, draw) : got;
+    // every rate in one time unit a diagram (an hour, unless its draw says another): never /h, /min and /day mixed
+    const drawn = view === "dynamics" ? drawnDynamics(got, { per: "h", ...(draw || {}) }) : got;
     return reduced ? reduce(drawn, view) : drawn;
   }, [got, view, reduced, draw]);
 

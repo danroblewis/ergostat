@@ -159,6 +159,18 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
     return go(diagramHref({ system: s }), s in t.scopes ? without("system") : search);
   }
   if (head === "loops") return go(scopeHref("", "goals"));
+  // a short address of a goal or an agent (/goals/NAME, /tasks/goals/NAME: written without its system's whole path),
+  // at its one page when the model has one of that name
+  const [seg, name] = parts.slice(-2);
+  if (parts.length >= 2 && (seg === "goals" || seg === "agents")) {
+    const to = seg === "goals" ? (name in t.goals ? goalHref(name) : null) : (name in t.agents ? agentHref(name) : null);
+    if (to && to !== pathname) return go(to);
+  }
+  // a system named by its own name alone (/tasks/overview for /chirp/tasks/overview): at its whole path
+  if (head && head in t.scopes && t.scopes[head].path !== `/${head}`) {
+    const to = `${t.scopes[head].path.replace(/\/$/, "")}/${rest.map(encodeURIComponent).join("/")}`;
+    if (to !== pathname) return go(to);
+  }
   if (head === "agent" && rest.length) return go(agentHref(rest.join("/")));
   if (head === "agent") return go(scopeHref("", "agents"));
   if (head === "agents" && rest.length === 1) return <Agent key={rest[0]} name={rest[0]} />;   // one the model has not: said

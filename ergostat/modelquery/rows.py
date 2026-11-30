@@ -817,17 +817,27 @@ def loops(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
     """The feedback loops (the Dynamics diagram's R1, B1) through the parts selected, a row each: its tag, its name,
     its polarity (R reinforcing, B balancing, ? not known), the goal it closes, whether the diagram names it or counts
     it minor, its parts, the goals it passes through and the systems its parts are in. From the model alone (its
-    causal links): computed by ergostat once per model, never the record."""
+    causal links): computed by ergostat once per model, never the record. ``link``: the loop drawn alone (Diagrams,
+    ``around=feedback/TAG``)."""
+    from urllib.parse import urlencode
+
+    from ..spec import routes
     spec = a.spec
     rows = []
     if spec is not None:
         for r in _feedback(spec, a.model):
             mine = [p for p in r["parts"] if p in parts or (p.startswith("goal.") and f"controller.{p[5:]}" in parts)]
             if mine:
-                rows.append({**r, "systems": sorted({x for p in r["parts"] for x in (g.chains.get(p) or ())})})
+                systems = sorted({x for p in r["parts"] for x in (g.chains.get(p) or ())})
+                # the loop drawn alone on the Diagrams of the system it is in (the deepest all its parts share)
+                at = next((s for s in sorted(systems, key=len, reverse=True)
+                           if all(s in (g.chains.get(p) or ()) for p in r["parts"] if g.chains.get(p))), "")
+                link = routes.link(spec, "/diagram?" + urlencode({**({"system": at} if at else {}),
+                                                                  "around": f"feedback/{r['loop']}"}))
+                rows.append({**r, "systems": systems, "link": link})
     cols = [col("loop", role="dim", cls=COMPUTED), col("name", cls=COMPUTED), col("polarity", cls=COMPUTED),
             col("closes", cls=COMPUTED), col("drawn", cls=COMPUTED), col("parts", "list", cls=COMPUTED),
-            col("goals", "list", cls=COMPUTED), col("systems", "list", cls=COMPUTED)]
+            col("goals", "list", cls=COMPUTED), col("systems", "list", cls=COMPUTED), col("link", cls=COMPUTED)]
     return Rows("loops", cols, rows)
 
 
@@ -1351,7 +1361,7 @@ def _ranges(blocks: list[str], column: str) -> tuple[str, dict]:
     for i, b in enumerate(blocks):
         params.update(_range(b, i))
         ors.append(f"({column} >= :lo{i} and {column} < :hi{i})")
-    return "(" + " or ".join(ors) + ")", params
+    return "(" + (" or ".join(ors) or "0") + ")", params          # (no block: none)
 
 
 def _field(alias: str, name: str, proj: str = ":projection") -> str:
@@ -1544,6 +1554,7 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     about no part, only at the top level (``all``, or ``$system`` there). Read from the snapshot: no query text."""
     from .. import state as stt
     from ..runner import running_pid
+    from ..spec import routes
     from ..spec.items import projections_of
     snap = a.snap
     got = stt.attention(snap, bool(running_pid(a.p)) and snap.get("live", True), a.model)
@@ -1574,10 +1585,11 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
                 else "fault" if x.get("level") == "bad" else "hint" if group == "suggestion" else "note"))
         link = (f"/goals/{x['goal']}" if x.get("goal") and not x.get("link") and not x.get("item")
                 else f"/item/{item}" if item and not x.get("link") else x.get("link"))
+        link, stops = (routes.link(a.spec, v) for v in (link, x.get("stuck_link")))   # at their systems' addresses
         out[group].append({"group": group, "level": x.get("level"), "word": word, "what": x.get("what") or "",
                            "about": part or item, "link": link,
                            "says": re.sub(r"\. ergostat inbox .*$", "", str(x.get("says") or "")),
-                           "stops at": x.get("stuck"), "stops at link": x.get("stuck_link"),
+                           "stops at": x.get("stuck"), "stops at link": stops,
                            "acting": x.get("acting"), "diagnosis in": x.get("diagnosis_in"),
                            "modelling": bool(x.get("modelling"))})
     for k in ("stuck", "correcting"):                    # (modelling's own goals after the system's)

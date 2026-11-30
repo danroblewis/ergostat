@@ -40,7 +40,7 @@ def panel(pg, title: str):
 
 def test_v1_overview_diagram_sized_window_whole_tables_and_head(browser, site):
     pg = opened(browser, site + "/overview?design=v1")
-    d = panel(pg, "Your events, and what modelling does with them")
+    d = panel(pg, "Your events, and what modelling does with them: events-explained")
     d.locator(".viewport .node").first.wait_for(timeout=WAIT)
     settled(pg)
     k = float(re.search(r"scale\(([\d.]+)\)", d.locator(".viewport").get_attribute("transform")).group(1))
@@ -64,10 +64,10 @@ def test_v1_overview_diagram_sized_window_whole_tables_and_head(browser, site):
 
 def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(browser, site):
     pg = opened(browser, site + "/overview?design=v1")
-    d = panel(pg, "Your events, and what modelling does with them")
+    d = panel(pg, "Your events, and what modelling does with them: events-explained")
     d.locator(".viewport .node").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('article.panel[aria-label=\"Your events, and what modelling does "
-                         "with them\"] .viewport')?.textContent.includes('source: ec2-feed')", timeout=WAIT)
+                         "with them: events-explained\"] .viewport')?.textContent.includes('source: ec2-feed')", timeout=WAIT)
     text = d.locator(".viewport").text_content()
     assert "source: ebs-feed" in text and "source: rds-feed" in text           # the tally's sources, each a pipe
     assert "no source read yet" not in text
@@ -85,7 +85,7 @@ def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(
 
 def test_v1_overview_marks_its_two_loops_every_sign_and_one_rate_unit(browser, site):
     pg = opened(browser, site + "/overview?design=v1")
-    d = panel(pg, "Your events, and what modelling does with them")
+    d = panel(pg, "Your events, and what modelling does with them: events-explained")
     d.locator(".sd-loop-mark").first.wait_for(timeout=WAIT)
     settled(pg)
     marks = sorted(d.locator(".sd-loop-mark").all_text_contents())

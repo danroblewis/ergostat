@@ -399,7 +399,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                          "drawn faded, not reached; none, entered)}"),
         "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count)}"),
         "counts": ("flag", "the numbers in the boxes and on the edges (none: shown; false: the graph alone)"),
-        "select": ("data", "a node's click: {set: VARIABLE, from: id or label} (B2: the panels reading it ask again; a "
+        "select": ("data", "a node's click: {set: VARIABLE, from: id or label} (the panels reading it ask again; a "
                            "second click clears it), or link (a state's list, a part's page)"),
         "empty": ("text", "the words when there is nothing to draw"),
     },
@@ -447,7 +447,7 @@ DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "hide_unreached": ("flag", "states no item has entered are left out, and named under the map"),
     "grid": ("number", "the column grid, px (152: a 104 px box and a 48 px gap), shared by a page's diagrams"),
     "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}] (none: the steps the model "
-                             "declares for the projection, its owner's step the owner's, spec/steps.py), suppliers: [{name, into, who, "
+                             "declares for the projection, its owner's step the owner's), suppliers: [{name, into, who, "
                              "says}], owner: {states, after, before} or true, queues, bottleneck, ladder (or {label: "
                              "TEXT}, a rung's words from its item's {field}s), sources, written (each true or {name, "
                              "says})}: each step's data box (who fills it and its rung, in work, done, cycle p50), "
@@ -653,7 +653,7 @@ ABOUT = {
     "states": "How many of a projection's items were in each state over the window, stacked.",
     "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
     "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
-             "histogram, Bode...: web/ui/src/lib/forms.ts).",
+             "histogram, Bode...).",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
@@ -694,13 +694,13 @@ ABOUT = {
     "goal-acting": "What acts on one goal, each with its rung and its runs.",
     "goal-measure": "What measures one goal: its sensor, and what its stock is measured from.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
-             "link, a state's chip, a rung...): the Design Bible's C1.",
+             "link, a rung...).",
     "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",
     "bars": "A bar a row of a query's answer, its length a measure, or a range (the median solid, the 90th "
             "percentile lighter), with the numbers said beside it.",
     "time-chart": "Behaviour over time, a query's series: each kind (levels, rates, counts) its own pane in ink, a "
                   "setpoint dashed, times marked; a goal's time response (r, y, e, u on one axis); or a control "
-                  "chart with its natural process limits: the Design Bible's C3.",
+                  "chart with its natural process limits.",
     "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open, outlined), "
              "in lanes or one band, a write a tick, the spans a column marks in full ink.",
     "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON, code or a log's "
@@ -708,7 +708,7 @@ ABOUT = {
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
            "narrowing it), runs of alike events folded; a filter bar; an item's history with what each event changed.",
     "graph": "Nodes and edges a query answers (a projection's states and moves: projection P | moves | as graph), "
-             "laid out in layers, each node's measure in its box and each edge's count on it: the Design Bible's C6.",
+             "laid out in layers, each node's measure in its box and each edge's count on it.",
     "transcript": "An AI session as the conversation it was: what was said as Markdown, each tool call a line that "
                   "opens to its input, a long result cut, thinking folded, each turn's tokens and cost beside it.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
@@ -736,7 +736,7 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "state": ("list", "only items in these states"),
     "n": ("number", "how many rows at most"),
     "goal": ("name", "the goal ($goal: the page's)"),
-    "form": ("choice", "the chart family that draws its answer (one its shape allows: lib/forms.ts)"),
+    "form": ("choice", "the chart family that draws its answer (one its shape allows)"),
     "options": ("data", "its chart family's own options (style, stacking, bins, whiskers...)"),
     "queries": ("data", "its queries, each in PromQL or SQL"),
     "display": ("data", "its unit and display options"),

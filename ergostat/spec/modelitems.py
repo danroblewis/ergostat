@@ -54,7 +54,7 @@ def goal_kind() -> ItemKind:
                     "correcting once it misses it (its loop's turn to act), stuck when a block serving it fails while "
                     "it is correcting (correcting again once one runs), removed when it leaves the model; what it "
                     "keeps, its value and how far off at its last crossing, its system and its loop's blocks (built "
-                    "in, SPEC §8; its page says the live word, stuck.py's steps)",
+                    "in; its page says the live word, and the steps where its loop stops)",
                     finished=["removed"], moves_from={G_ADDED: ("removed",), G_STUCK: ("correcting",), G_ACTING: ("stuck",)},
                     quiet_from=(G_STUCK, G_ACTING))
 
@@ -65,7 +65,7 @@ def agent_kind() -> ItemKind:
     return ItemKind(AGENT, f"{AGENT}/*", list(AGENT_STATES), on, ["rung", "type", "schedule", "last_run", "outcome"], {},
                     None, "each agent of the model, always with its rung: idle, failing after a run that failed, "
                     " or retired, the work designed out (a success); its schedule, what it serves, its last "
-                    "run (built in, SPEC §9.1)",
+                    "run (built in)",
                     finished=["retired"], moves_from={A_ADDED: ("retired",)})
 
 

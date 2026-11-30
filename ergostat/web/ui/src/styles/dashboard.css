@@ -108,7 +108,11 @@
 .page:has(.panel-full .page-head) > .page-edit:not(:has(.dash-edit-bar)) { position: absolute; z-index: 2; top: var(--sp-5); right: var(--sp-6); margin: 0; }
 .page-edit:empty { display: none; }
 /* the nav bar's + for a new dashboard: seen on hover or focus, at the end of its dashboards */
-#nav .nav-new { opacity: 0; min-height: 0; padding: 0 var(--sp-1); color: var(--ink-2); transition: opacity 120ms; }
+#nav .nav-new { opacity: 0; min-height: 0; padding: 0 var(--sp-1); color: var(--ink-2); transition: opacity 120ms; position: relative; }
+/* what the + makes, said under it while it is pointed at or focused: never taking the nav bar's room */
+#nav .nav-new-words { display: none; position: absolute; top: 100%; left: 0; z-index: 5; white-space: nowrap;
+  font-size: var(--text-sm); padding: 2px var(--sp-1); background: var(--bg); border: var(--hair) solid var(--line); }
+#nav .nav-new:hover .nav-new-words, #nav .nav-new:focus-visible .nav-new-words { display: block; }
 #nav:hover .nav-new, #nav .nav-new:focus-visible { opacity: 1; }
 @media (pointer: coarse) { #nav .nav-new { opacity: 1; } }
 #nav .nav-ask { display: inline-flex; gap: var(--sp-1); align-items: center; }

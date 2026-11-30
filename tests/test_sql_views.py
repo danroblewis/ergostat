@@ -100,6 +100,7 @@ def test_the_index_connection_refuses_a_read_outside_the_view_tables(p, spy, mon
                  "select count(*) as n from numbers", 'select count(*) as n from "left"', "select load_extension('x')"]:
         r = ask(p, text)
         assert r.get("error_kind") == "refused" and "only a SELECT of the views" in r["error"], (text, r)
+        assert "the views: transitions, item_fields" in r["error"] and "model_contains" in r["error"]   # (said)
     assert [len(r) for r in spy] == [1] * 8                         # (each was run on the index, and refused there)
     # What the check is for: the tables the views read are readable here, so on the index alone they would answer.
     assert rows(p, "select count(*) as n from main.items") == [["1", 5]]

@@ -23,7 +23,7 @@ from .spec_cmds import cmd_block, cmd_convert, cmd_discover, cmd_explain, cmd_fi
 from .status import cmd_check, cmd_status
 from .system import cmd_loop, cmd_system
 
-HELP = """ergostat closes control loops around scheduled work, and finds the ones that are missing.
+HELP = """ergostat closes control loops around work and the event streams it leaves, and finds the ones that are missing.
 
 usage: ergostat [TOPIC] [NAME] [FLAGS]
 
@@ -70,9 +70,9 @@ AI sessions and programs: where they work and what they may do
 see it
   system         Draw a system (--blocks: each loop as a block diagram; --wiring: who talks to whom)
   loop           The feedback loops: what each holds, how far off, each part along it
-  item           The items (ticket/12): each one's projection, state and fields, folded from its events; --search WORDS
+  item           The items (instance/i-0a1, order/12): each one's projection, state and fields, folded from its events; --search WORDS
                  (ID --near [N], ID --path B, ID --about: what its relations and mentions reach, 2,000 items at most)
-  why            Why an item is not done (why ticket/12): the cause followed to its root, who must act, the evidence
+  why            Why an item is not done (why order/12): the cause followed to its root, who must act, the evidence
   lease          The leases on items: who holds what, until when, and the dead letters (ITEM --redrive)
   decisions      The owner's decisions: extract them from transcripts, confirm, dismiss, supersede
   corrections    The owner's corrections: confirm, dismiss, retire; scan the record for them
@@ -107,6 +107,7 @@ flags
 
 examples
   ergostat                        What needs attention
+  ergostat run                    Record the event streams, run the loops, serve the page
   ergostat check                  Is the model whole?
   ergostat explain goal.disk      One goal: what measures it, what serves it, what it is doing
   ergostat findings               What is worth a look
@@ -171,7 +172,7 @@ def build() -> argparse.ArgumentParser:
                                                          "between a run and its checks)")
     ms = topic("message", cmd_message, "Send the work in flight a message, routed to what it concerns", named=False)
     ms.add_argument("text", nargs="*", metavar="TEXT", help="what you say, verbatim")
-    ms.add_argument("--about", action="append", metavar="ITEM|PART", help="what it is about (ticket/12, block.developer, "
+    ms.add_argument("--about", action="append", metavar="ITEM|PART", help="what it is about (order/12, block.developer, "
                                                                             "stock.inbox); again for more")
     ms.add_argument("--as", dest="by", metavar="WHO", help="who sends it (default: owner)")
     ms.add_argument("--reopen", action="store_true", help="reopen the finished items it is about, whatever the policy")

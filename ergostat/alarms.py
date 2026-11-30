@@ -36,7 +36,7 @@ def kind():
     return ItemKind(ALARM, f"{ALARM}/*", list(STATES), dict(zip(TYPES, STATES, strict=True)),
                     ["block", "watches", "value", "bound", "raised", "cleared", "lasted"], {}, None,
                     "one raising of an alarm block: what it watched, the value and the threshold it crossed, why, when "
-                    "it was raised and cleared, and how long it lasted (built in, SPEC §9.2)",
+                    "it was raised and cleared, and how long it lasted (built in)",
                     sealed=TYPES, finished=["cleared"], prefix="block")
 
 

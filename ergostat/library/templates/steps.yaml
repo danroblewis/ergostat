@@ -81,10 +81,10 @@ params:
     description: how long an AI agent step's run may go silent before its lease expires (else the AI tier's, 40m)
   workspace:
     type: map
-    description: 'a pool of workspaces the AI agent steps work in, one per item, kept across its steps and attempts and cleaned once it is done (SPEC §12k): repo (required), size, branch, base, pool'
+    description: 'a pool of workspaces the AI agent steps work in, one per item, kept across its steps and attempts and cleaned once it is done: repo (required), size, branch, base, pool'
   actions:
     type: list
-    description: 'the gated actions the AI agent steps may ask for (SPEC §12k), each {name, run, gate, args, class, description, wait, timeout, in}; a step names those it may use under actions:'
+    description: 'the gated actions the AI agent steps may ask for, each {name, run, gate, args, class, description, wait, timeout, in}; a step names those it may use under actions:'
   unstick:
     default: Items were set aside after a step failed on them every try. Look at each, fix its cause, then give it another go (ergostat lease ITEM --redrive), or finish it yourself.
     description: what a person is asked about the dead letters; false for nobody

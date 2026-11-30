@@ -139,3 +139,14 @@ def test_the_pages_helpers_answer_every_shared_case_as_pythons_do(tmp_path):
                     "not strip types (22.6 or later does)")
     assert run.returncode == 0, run.stderr
     assert [(a, g) for a, g in zip(ask, json.loads(run.stdout))] == list(zip(ask, want))
+
+
+def test_a_short_goal_or_agent_link_ergostat_writes_is_at_its_systems_address(tmp_path):
+    from ergostat.spec.routes import link
+    d = tmp_path / "factory"
+    d.mkdir()
+    spec, _ = read(write(d, MODELS["factory"]["files"]))
+    assert link(spec, "/goals/full") == "/factory/intake/goals/full"       # the attention table's goal links
+    assert link(spec, "/goals/full?window=1h") == "/factory/intake/goals/full?window=1h"
+    assert link(spec, "/agents/ops") == "/agents/ops"
+    assert link(spec, "/goals/no-such") == "/goals/no-such"                # one the model has not: as it is

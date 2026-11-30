@@ -31,6 +31,7 @@ export function modelFromAddress(view: ViewKey, q: URLSearchParams): { text: str
     const kind = at >= 0 ? around.slice(0, at) : "", name = at >= 0 ? around.slice(at + 1) : around;
     const depth = Math.max(0, Math.min(20, Math.round(Number(q.get("depth") || 1) || 1)));
     if (kind === "loop") steps.push(`goal ${word(name)}`);
+    else if (kind === "feedback") steps.push(`loop ${word(name)}`);   // a feedback loop, by its name or its tag (R1)
     else { vars.around = [name]; steps.push(`around $around within ${depth}`); }
   }
   if (view !== "process" && q.get("item")) { vars.item = [q.get("item")!]; steps.push("item $item"); }

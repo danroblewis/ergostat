@@ -42,14 +42,14 @@ def _kind(name: str, states: list[str], show: list[str], description: str, fold:
 def decision_kind() -> ItemKind:
     return _kind(DECISION, DECISION_STATES, ["decision", "scope", "proposed_by"],
                  "what the owner decided, with their words, its reasons and the alternatives rejected: proposed (by "
-                 "the extractor or a person), confirmed by the owner, superseded only with a reason (built in, SPEC §5a)",
+                 "the extractor or a person), confirmed by the owner, superseded only with a reason (built in)",
                  DECISION_FOLD)
 
 
 def correction_kind() -> ItemKind:
     return _kind(CORRECTION, CORRECTION_STATES, ["correction", "kind_of_work", "repeats"],
                  "a correction the owner gave, in their words, and the kind of work it applies to: proposed from the "
-                 "record or a transcript, confirmed by the owner; a repeat is linked to the first (built in, SPEC §5a)",
+                 "record or a transcript, confirmed by the owner; a repeat is linked to the first (built in)",
                  CORRECTION_FOLD)
 
 

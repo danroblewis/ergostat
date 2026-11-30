@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AgentLink } from "./links";
-import { Async, Button, Dl, Muted, Rich, StatusWord } from "./ui";
+import { AppLink, Async, Button, Dl, Muted, Rich, StatusWord } from "./ui";
+import { diagramHref, routeTable } from "../lib/hrefs";
 import { useApi, type ApiState } from "../hooks/useApi";
 import { apiPost, isPublic } from "../lib/api";
 import { ago, dur, FLAP_AT, fmt, holdText, op, rateText, shareText } from "../lib/format";
@@ -167,6 +168,7 @@ export function GoalRunbook({ name, lp }: { name: string; lp: any }) {
   const windowWords = recorded < (lp.until - lp.since) * 0.95 ? `of the ${dur(recorded)} recorded` : "of the window";
   const word = goalWord(lp);
   const remedies = (lp.hints || []).filter((x: any) => x.about === "loop").map((x: any) => op(x.says));
+  const system = routeTable()?.goals[name]?.defined_in ?? "";     // its loops drawn on its own system's Diagrams
   return (
     <>
       <Runbook lp={lp} at={at} />
@@ -190,7 +192,10 @@ export function GoalRunbook({ name, lp }: { name: string; lp: any }) {
       ]} />
       {lp.control_loop && (
         <p className="goal-loops">Feedback loops: {(lp.feedback_loops || []).length
-          ? lp.feedback_loops.map((c: any) => `${c.label} ${c.name}`).join(", ") : <Muted>none</Muted>} (Dynamics) · Control loop: {lp.control_loop.controllers.join(", ") || name} (Blocks)</p>
+          ? lp.feedback_loops.map((c: any, i: number) => <span key={c.label}>{i ? ", " : ""}<AppLink
+              to={diagramHref({ system, around: `feedback/${c.label}` })} title="Draw this loop alone (Dynamics)">{c.label} {c.name}</AppLink></span>)
+          : <Muted>none</Muted>} (Dynamics) · Control loop: <AppLink to={diagramHref({ view: "blocks", system, around: `loop/${name}` })}
+            title="Draw this loop alone (Blocks)">{lp.control_loop.controllers.join(", ") || name}</AppLink> (Blocks)</p>
       )}
     </>
   );

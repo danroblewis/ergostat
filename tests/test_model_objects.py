@@ -147,3 +147,5 @@ def test_the_nav_bars_counts_are_each_built_in_projections_objects(p):
     got = ws._answer(Live(), "projection-counts", {})
     assert got[modelitems.GOAL] == len(p.model.spec.goals) and "ergostat.run" in got
     assert all(n.startswith("ergostat.") for n in got)
+    # nothing in this model lists the unexplained events (modelling's drafting is off): none, never a 0 read as "all done"
+    assert got.get("ergostat.unexplained", None) is None

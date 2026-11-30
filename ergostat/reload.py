@@ -128,7 +128,7 @@ def kind():
     return ItemKind(RELOAD, f"{RELOAD}/*", ["refused", "taken"], {REFUSED: "refused", MODEL_TAKEN: "taken"},
                     ["where", "banner", "running", "refused_for"], {}, None,
                     "each time the model's files were refused: their errors, where, the version still running, until "
-                    "the files loaded again and how long that took (built in, SPEC §9.1)",
+                    "the files loaded again and how long that took (built in)",
                     sealed=(REFUSED, MODEL_TAKEN), finished=["taken"])
 
 

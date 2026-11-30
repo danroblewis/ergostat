@@ -387,10 +387,15 @@ def modelling_request_kind() -> ItemKind:
     on = {f"{MODELLING_REQUEST}.raised": "open", f"{MODELLING_REQUEST}.reopened": "open", f"{MODELLING_REQUEST}.proposed": "proposed",
           f"{MODELLING_REQUEST}.held": "held", f"{MODELLING_REQUEST}.answered": "answered",
           f"{MODELLING_REQUEST}.dismissed": "dismissed"}
-    return ItemKind(MODELLING_REQUEST, f"{MODELLING_REQUEST}/*", list(MODELLING_REQUEST_STATES), on,
-                    ["code", "about", "source", "tier", "change"], {}, None,
-                    "work for the modelling subsystem: a finding, a chain finding, a coherence mismatch or a craft note "
-                    "check reports, held until it is answered (built in, SPEC §12e)")
+    from .handlers import compile_value
+    k = ItemKind(MODELLING_REQUEST, f"{MODELLING_REQUEST}/*", list(MODELLING_REQUEST_STATES), on,
+                 ["code", "about", "source", "tier", "change"], {}, None,
+                 "work for the modelling subsystem: a finding, a chain finding, a coherence mismatch or a craft note "
+                 "check reports, held until it is answered (built in)")
+    # its name, never its hash: what it asks about (events-unexplained: ec2-feed aws.eventbridge; a finding: its part)
+    k.display = compile_value('code + ": " + (group.source + " " + group.type if group else about)', {},
+                              ("code", "group", "about", "key"))
+    return k
 
 
 def unexplained_kind() -> ItemKind:
@@ -401,9 +406,10 @@ def unexplained_kind() -> ItemKind:
     on = {f"{UNEXPLAINED}.{s}": s for s in UNEXPLAINED_STATES}
     return ItemKind(UNEXPLAINED, f"{UNEXPLAINED}/*", list(UNEXPLAINED_STATES), on,
                     ["source", "type", "count", "round", "latest"], {}, None,
-                    "a group of events no projection takes, by source and type: its count, its examples, and its "
-                    "progress toward a projection that takes it: a draft with the judge, the reviewer or the owner, "
-                    "sent back, held, ignored or explained (built in, under use: modelling, SPEC §12e)",
+                    "an unexplained-events item: the events of one source and type that no projection takes, its "
+                    "count, its examples, and its progress toward a projection that takes them: a draft with the "
+                    "judge, the reviewer or the owner, sent back, held, ignored or explained (built in, under use: "
+                    "modelling)",
                     sealed=True, finished=["explained", "ignored"],
                     # (its change: the model-change drafted for it, a link the item index keeps: follow change)
                     relations={"change": Relation("change", [MODEL_CHANGE], inverse="change_of")})
@@ -418,8 +424,7 @@ def finding_kind() -> ItemKind:
     return ItemKind(FINDING, f"{FINDING}/*", list(FINDING_STATES), on, ["code", "about", "level", "says", "where"], {},
                     None, "each thing check finds about the model (a finding, a craft note), or a model measure counts "
                     "(a goal whose loop has no process, a stock with a significant residual): what it is about, what it "
-                    "says, where; open while found, resolved when not, dismissed while its request is (built in, SPEC "
-                    "§12e)", sealed=True, finished=["resolved", "dismissed"])
+                    "says, where; open while found, resolved when not, dismissed while its request is (built in)", sealed=True, finished=["resolved", "dismissed"])
 
 
 def model_change_kind() -> ItemKind:
@@ -428,7 +433,7 @@ def model_change_kind() -> ItemKind:
     return ItemKind(MODEL_CHANGE, f"{MODEL_CHANGE}/*", list(MODEL_CHANGE_STATES), on,
                     ["title", "kind", "made_by", "confidence", "verdict"], {}, None,
                     "every change to the model: made by a block, ergostat's own finders or the owner; checked, judged, "
-                    "reviewed (passed, sent back to its author, or rejected) and accepted or not (built in, SPEC §12e)",
+                    "reviewed (passed, sent back to its author, or rejected) and accepted or not (built in)",
                     finished=list(MODEL_CHANGE_FINISHED))
 
 
@@ -436,7 +441,7 @@ def claim_kind() -> ItemKind:
     on = {f"{CLAIM}.{s}": s for s in CLAIM_STATES}
     return ItemKind(CLAIM, f"{CLAIM}/*", list(CLAIM_STATES), on, ["says", "about", "block", "kind", "why"], {}, None,
                     "what a block said it did (a claim line), checked by ergostat against the record and the world: "
-                    "verified, contradicted, or unchecked (built in, SPEC §12g)")
+                    "verified, contradicted, or unchecked (built in)")
 
 
 def message_kind() -> ItemKind:
@@ -444,14 +449,14 @@ def message_kind() -> ItemKind:
     return ItemKind(MESSAGE, f"{MESSAGE}/*", list(MESSAGE_STATES), on, ["text", "by", "matched", "outcome"], {},
                     None, "the owner's messages: received, routed to the work in flight they concern, and delivered to it "
                     "(a running session's next turn, a run's context, a follow-up on finished work), or unrouted "
-                    "(built in, SPEC §12h)", fold={"deliveries": "append", "answers": "append"})
+                    "(built in)", fold={"deliveries": "append", "answers": "append"})
 
 
 def action_kind() -> ItemKind:
     on = {f"{ACTION}.{s}": s for s in ACTION_STATES}
     return ItemKind(ACTION, f"{ACTION}/*", list(ACTION_STATES), on, ["action", "item", "gate", "by", "approved by", "command", "exit"], {},
                     None, "a gated action an AI session or a program asked for: approved by its gate (auto) or the owner, or denied; "
-                    "then ran or failed, its output given back (built in, SPEC §12k)", fold={"deliveries": "append"},
+                    "then ran or failed, its output given back (built in)", fold={"deliveries": "append"},
                     final={"denied": {"ran": "ran despite denial", "failed": "ran despite denial"}})   # (SPEC §12r)
 
 
@@ -471,7 +476,7 @@ def session_kind() -> ItemKind:
     on = {"session.started": "running", "session.ran": "ran", "session.failed": "failed", "session.lost": "lost"}
     return ItemKind(SESSION, f"{SESSION}/*", list(SESSION_STATES), on, ["role", "model", "turns", "cost_usd", "seconds"],
                     {"transcript": "claude-session"}, None,
-                    "an AI session a run started: its conversation, model, turns and cost (built in, SPEC §12h)",
+                    "an AI session a run started: its conversation, model, turns and cost (built in)",
                     fold={"messages": "append", "tool_calls": "append", "tool_results": "append", "thinking": "append",
                           "tokens_in": "sum", "tokens_out": "sum"}, finished=["ran", "failed", "lost"], lost=["failed", "lost"])
 
@@ -489,7 +494,7 @@ def inbox_kind() -> ItemKind:
     return ItemKind(INBOX, f"{INBOX}/*", list(INBOX_STATES), on, ["summary", "class", "by", "answered", "note"], {},
                     None, "each thing the inbox asked of a person: what was asked and why, when, and how it was "
                     "answered (approved, denied, done), by whom and with what note, or superseded: it stopped being "
-                    "asked unanswered (built in, SPEC §12o)", sealed=True, finished=INBOX_STATES[1:])
+                    "asked unanswered (built in)", sealed=True, finished=INBOX_STATES[1:])
 
 
 STEPTEST = "ergostat.steptest"      # the built-in projection: one step test of a loop, offered to its end (SPEC §12d)
@@ -521,7 +526,7 @@ def fit_kind() -> ItemKind:
     return ItemKind(FIT, f"{FIT}/*", ["fitted"], {"ergostat.model.fitted": "fitted"},
                     ["version", "nmse", "r2", "mape", "window"], {}, None,
                     "a model version's fit to the record: the total and each stock's, recorded when it moves beyond "
-                    "noise (built in, SPEC §12e)", sealed=True)
+                    "noise (built in)", sealed=True)
 
 
 def parameter_kind() -> ItemKind:
@@ -531,7 +536,7 @@ def parameter_kind() -> ItemKind:
     return ItemKind(PARAMETER, f"{PARAMETER}/*", ["estimated"], {"ergostat.parameter.estimated": "estimated"},
                     ["parameter", "value", "old", "se", "n", "scope"], {}, None,
                     "a parameter's estimate from the record: each change of it, old to new, with how sure and the "
-                    "evidence (built in, SPEC §12e)", sealed=True)
+                    "evidence (built in)", sealed=True)
 
 
 BYPASS = "ergostat.bypass"        # the built-in projection: the owner's bypass lease on a class (SPEC §12k)
@@ -554,7 +559,7 @@ def intervention_class_kind() -> ItemKind:
     return ItemKind(INTERVENTION_CLASS, f"{INTERVENTION_CLASS}/*", list(INTERVENTION_CLASS_STATES), on,
                     ["class", "cause", "count", "hours", "rank"], {}, None,
                     "a class of intervention (approvals, requests, alarms, notifications) to model away: its cause and "
-                    "candidate remedies; resolved only when its process no longer needs a person (built in, SPEC §12p)")
+                    "candidate remedies; resolved only when its process no longer needs a person (built in)")
 
 
 def workspace_kind() -> ItemKind:
@@ -562,7 +567,7 @@ def workspace_kind() -> ItemKind:
           f"{WORKSPACE}.quarantined": "quarantined", f"{WORKSPACE}.freed": "free"}
     return ItemKind(WORKSPACE, f"{WORKSPACE}/*", list(WORKSPACE_STATES), on, ["pool", "item", "branch", "dir", "why"], {},
                     None, "one workspace of a pool: free, in use by an item's run, held for an item under review, or "
-                    "quarantined (dirty or broken, never reused) (built in, SPEC §12k)")
+                    "quarantined (dirty or broken, never reused) (built in)")
 
 
 def verdict_kind() -> ItemKind:
@@ -570,7 +575,7 @@ def verdict_kind() -> ItemKind:
     return ItemKind(VERDICT, f"{VERDICT}/*", list(VERDICT_STATES), on, ["work", "verdict", "why", "block"], {}, None,
                     "the intent judge's verdict on a piece of work that said it was done: held to its done-when, the "
                     "confirmed decisions and corrections in its scope and the owner's messages about it; met, unmet, "
-                    "contradicted or unjudged, with evidence; overruled by the owner, or missed (built in, SPEC §12i)")
+                    "contradicted or unjudged, with evidence; overruled by the owner, or missed (built in)")
 
 
 @dataclass

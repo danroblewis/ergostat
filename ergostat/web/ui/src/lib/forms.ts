@@ -164,7 +164,9 @@ export function what(r: Result): string {
   if (r.shape === "points") return r.order === "time" ? "points in time order" : "points";
   if (r.shape === "distribution") return `a distribution as ${r.form}${r.over_time ? " over time" : ""}`;
   if (r.shape === "graph") return `a ${r.kind} graph of ${plural(r.nodes?.id?.length || 0, "node")} and ${plural(r.edges?.id?.length || 0, "edge")}`;
-  return (r.has || []).includes("system") ? "a model's response" : "a frequency response from data";
+  if (r.shape === "log") return `a log of the record's events (${plural(((r as any).events || []).length, "event")}): a Log panel draws it, or ask for counts (| events | as series)`;
+  if (r.shape === "response") return (r.has || []).includes("system") ? "a model's response" : "a frequency response from data";
+  return `an answer of the shape ${r.shape}`;
 }
 /** What a family needs, in words (the editor says it beside a family the answer does not allow). */
 export const needsOf = (f: Family) => list(Object.entries(f.shapes).map(([s, c]) => wanted(s, c!)));

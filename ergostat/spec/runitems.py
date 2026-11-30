@@ -40,7 +40,7 @@ def run_kind(sessions=("session",)) -> ItemKind:
     return ItemKind(RUN, f"{RUN}/*", list(STATES), on,
                     ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said"], {}, None,
                     "one run of a machine block: what started it, how it ended, what it moved, cost and said, and its "
-                    "log while kept; folded from its agent.started and agent.ran or agent.failed (built in, SPEC §9.1)",
+                    "log while kept; folded from its agent.started and agent.ran or agent.failed (built in)",
                     fold={"sessions": "union"}, relations={"sessions": Relation("sessions", list(sessions))} if sessions else {},
                     finished=list(FINISHED), lost=["failed"], prefix="block")
 

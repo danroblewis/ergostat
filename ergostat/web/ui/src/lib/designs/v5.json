@@ -5,7 +5,8 @@
   "items.ergostat.unexplained.response": "the item's count field over time: the model query answers no item's field as a series",
   "items.ergostat.unexplained.findings": "the reviewer's findings of the change named by the item's change field: the model query follows no item's field to another item, and SQL's json_each is refused, so each finding is read by its place",
   "items.ergostat.unexplained.draft": "the change's draft (its edit's diff, else the YAML of the one projection it drafted, read by its key): as for findings",
-  "projection.takes": "the events its kinds take and its remainder (projection_events): the model query has no reading of a projection's remainder"
+  "projection.takes": "the events its kinds take and its remainder (projection_events): the model query has no reading of a projection's remainder",
+  "overview.ai-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true"
  },
  "pages": {
   "overview": {
@@ -22,6 +23,21 @@
      "draw": {
       "format": "fields",
       "crumbs": "address"
+     }
+    },
+    {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
      }
     },
     {
@@ -129,15 +145,14 @@
      "says": {
       "from": "y",
       "text": [
-       "So far: unexplained-events holds {value|number} events no projection takes now; the goal keeps it at 0, and each change written is marked where it took its events out.",
-       "Not measurable yet: modelling's sensor has not read unexplained-events."
+       "So far: unexplained-events holds {value|number} events no projection takes now; the goal keeps it at 0, and each change written is marked where it took its events out."
       ]
      },
      "note": "unexplained-events, the stock of events no projection takes, stepped, its setpoint 0 dashed; each model change written marked where it took its events out.",
      "query": [
       {
        "id": "y",
-       "model": "all | keep stock.unexplained-events | as series"
+       "model": "all | where kind = stock and name = unexplained-events | as series"
       },
       {
        "id": "written",

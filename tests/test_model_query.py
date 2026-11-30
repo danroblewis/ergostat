@@ -302,6 +302,18 @@ def test_events_where_is_asked_of_the_index(chirp):
     assert got["compiled"][0]["text"].endswith("and type == 'feed.saw'")
 
 
+def test_events_of_a_selection_that_kept_no_block_are_none_never_an_error(chirp):
+    # a system with no block of its own (modelling's, every block of it internal): no events, said as such
+    for shape in ("series", "log"):
+        got = ask(chirp, f"chirp | where kind = block and name = no-such-block | events | as {shape}")
+        assert "error" not in got and got["shape"] == shape, got
+    for step in ("runs", "sessions"):
+        got = ask(chirp, f"chirp | where kind = block and name = no-such-block | {step} | as table")
+        assert "error" not in got and got["rows"] == [], got
+    with pytest.raises(Exception, match="select them first"):        # parts kept, none a block: still said
+        ask(chirp, "chirp | where kind = goal | events | as log")
+
+
 # ---- the readings, in their three classes (5.6), and one handler a shape
 def test_part_rows_carry_their_readings_with_their_class(chirp):
     got = ask(chirp, "chirp | where kind = goal | show state, keeps, value, acting, r | as table")

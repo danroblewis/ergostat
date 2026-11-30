@@ -50,7 +50,8 @@ def _refusal(e: sqlite3.Error, why: list, seconds: float) -> SourceError:
     if "too big" in words:
         return SourceError("limit", f"the query made a value over the {_itemviews.MOST_VALUE // 2**20} MB allowed")
     if "prohibited" in words or "not authorized" in words:
-        return SourceError("refused", f"only a SELECT through the views is allowed ({words})")
+        return SourceError("refused", f"only a SELECT through the views is allowed ({words}; the views: "
+                                     f"{_itemviews.VIEWS_SAID})")
     return SourceError("refused", words)
 
 

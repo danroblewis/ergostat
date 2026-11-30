@@ -56,8 +56,11 @@ function Stock({ n, w, h }: { n: any; w: number; h: number }) {
       <text x={w / 2} y={bare ? h / 2 + 4 : SD_STOCK.NAME} textAnchor="middle" className="t-label sd-name sd-stock-name">{nameOf(n)}</text>
       {!bare && (
         <text x={w / 2} y={SD_STOCK.LEVEL} textAnchor="middle" className="sd-value live">
-          <tspan className="sd-level">{v}</tspan>
-          {unit ? <tspan className="sd-unit" dx={5}>{unit}</tspan> : sdNoUnit(n) && <tspan className="sd-nounit" dx={5}>unit ?</tspan>}
+          {/* no level read: said in words, never a dash beside a unit (– 1 would read as minus one) */}
+          {v === "–" ? <tspan className="sd-unit">not read</tspan> : <>
+            <tspan className="sd-level">{v}</tspan>
+            {unit && unit !== "1" ? <tspan className="sd-unit" dx={5}>{unit}</tspan> : !unit && sdNoUnit(n) && <tspan className="sd-nounit" dx={5}>unit ?</tspan>}
+          </>}
         </text>
       )}
       {sdStockLines(n).map((t, i) => (

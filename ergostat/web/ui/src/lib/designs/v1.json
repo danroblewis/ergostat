@@ -19,6 +19,21 @@
      }
     },
     {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
+     }
+    },
+    {
      "panel": "diagram",
      "id": "dynamics",
      "title": "Your events, and what modelling does with them",
@@ -39,6 +54,30 @@
       "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here.",
       "per": "h",
       "legend": true
+     },
+     "repeat": {
+      "by": {
+       "model": "all | where kind = goal and name = events-explained | as table"
+      }
+     }
+    },
+    {
+     "panel": "diagram",
+     "size": "full",
+     "id": "dynamics-off",
+     "title": "Modelling's loops",
+     "note": "its drafting is off (ai: false): the loop that keeps your events explained is drawn here when it is on; these are the loops that run without AI",
+     "query": {
+      "model": "modelling | as dynamics"
+     },
+     "draw": {
+      "per": "h",
+      "legend": true
+     },
+     "repeat": {
+      "by": {
+       "sql": "select 'off' as row where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_goals where goal = 'events-explained')"
+      }
      }
     },
     {
@@ -1033,6 +1072,8 @@
  },
  "why_sql": {
   "agent.sessions": "the changes each session made: model changes whose made move falls in the session's span, by the block that made them (a join across two projections by time, which the model query does not say)",
-  "agent.spend": "a session's cost and turns are fields of its item, a point at its start: SQL reads them"
+  "agent.spend": "a session's cost and turns are fields of its item, a point at its start: SQL reads them",
+  "overview.ai-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true",
+  "overview.dynamics-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true"
  }
 }

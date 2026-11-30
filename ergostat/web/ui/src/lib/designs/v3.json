@@ -1,7 +1,8 @@
 {
  "about": "Design v3, process first (Story 1): modelling's work drawn as a value-stream map (its steps, who fills each, what waits between them and how long), each source's arrivals as an individuals chart with its natural limits, a goal's page as the steps of its loop with Little's law per step, and a projection's states as a process map with Little's law per state. Configuration only: each panel a query (a model query wherever the model can say it) and a component with its options, as a dashboard under dashboards: would declare it.",
  "why_sql": {
-  "goal.journey": "a lane named by the item's source field: `stays` names a lane by the item's id"
+  "goal.journey": "a lane named by the item's source field: `stays` names a lane by the item's id",
+  "overview.ai-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true"
  },
  "pages": {
   "overview": {
@@ -18,6 +19,21 @@
      "draw": {
       "format": "fields",
       "crumbs": "address"
+     }
+    },
+    {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
      }
     },
     {

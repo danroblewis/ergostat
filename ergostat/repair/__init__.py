@@ -20,6 +20,6 @@ def failure_kind() -> ItemKind:
                     ["block", "error", "count", "tests", "risk"], {"input": "json"}, sealed=True,
                     description="a program's failing runs, one item a signature (its block, program, exception type and "
                     "innermost project frame, from a Python, Node, Java or Go trace), triaged and repaired when the "
-                    "model uses repair; a good run's swallowed error is noted, never opened (built in, SPEC §12r)",
+                    "model uses repair; a good run's swallowed error is noted, never opened (built in)",
                     fold={"count": "sum", "first_seen": "first", "swallowed": "sum"},
                     moves_from={f"{FAILURE}.{e}": s for e, s in FROM.items()})

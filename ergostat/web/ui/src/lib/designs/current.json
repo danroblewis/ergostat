@@ -5,6 +5,21 @@
    "title": "Overview",
    "panels": [
     {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
+     }
+    },
+    {
      "panel": "table",
      "id": "goals",
      "title": "Goals",
@@ -259,12 +274,16 @@
       "{#rows} feedback loops"
      ],
      "query": {
-      "model": "$system | loops | show loop, name, polarity, closes, drawn | as table"
+      "model": "$system | loops | show loop, name, polarity, closes, drawn, link | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "loop"
+        "name": "link",
+        "title": "loop",
+        "format": "link",
+        "to": "path",
+        "text": "{loop}"
        },
        {
         "name": "name"
@@ -344,16 +363,6 @@
      "size": "m",
      "fit": true,
      "projection": "ergostat.goal"
-    },
-    {
-     "panel": "table",
-     "id": "schema",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "preset": "projection-schema",
-      "projection": "ergostat.goal"
-     }
     },
     {
      "panel": "table",
@@ -533,6 +542,16 @@
      }
     },
     {
+     "panel": "table",
+     "id": "schema",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-schema",
+      "projection": "ergostat.goal"
+     }
+    },
+    {
      "panel": "query",
      "id": "events",
      "size": "m",
@@ -598,16 +617,6 @@
      "size": "m",
      "fit": true,
      "projection": "ergostat.agent"
-    },
-    {
-     "panel": "table",
-     "id": "schema",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "preset": "projection-schema",
-      "projection": "ergostat.agent"
-     }
     },
     {
      "panel": "ladder",
@@ -692,6 +701,16 @@
        }
       ],
       "flex": "why"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-schema",
+      "projection": "ergostat.agent"
      }
     },
     {
@@ -1282,6 +1301,14 @@
      "projection": "$projection"
     },
     {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Items",
+     "size": "full",
+     "fit": true,
+     "projection": "$projection"
+    },
+    {
      "panel": "table",
      "id": "schema",
      "size": "m",
@@ -1423,14 +1450,6 @@
        "preset": "projection-arrivals"
       }
      ]
-    },
-    {
-     "panel": "item-list",
-     "id": "items",
-     "title": "Items",
-     "size": "full",
-     "fit": true,
-     "projection": "$projection"
     }
    ],
    "variables": {

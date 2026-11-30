@@ -18,6 +18,21 @@
      }
     },
     {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
+     }
+    },
+    {
      "panel": "table",
      "id": "sources",
      "says": [
@@ -896,6 +911,7 @@
   }
  },
  "why_sql": {
-  "goal.steps-acted": "who held each model change, by its state (a lane a step's block): the model query names no lane by a state's holder"
+  "goal.steps-acted": "who held each model change, by its state (a lane a step's block): the model query names no lane by a state's holder",
+  "overview.ai-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true"
  }
 }

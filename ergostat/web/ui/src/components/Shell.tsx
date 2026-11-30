@@ -143,7 +143,7 @@ function NewDashboard() {
   if (isPublic()) return null;
   return (
     <button type="button" className="ghost nav-new" title="A new dashboard: saved under a name, it is in the nav bar"
-      aria-label="New dashboard" onClick={() => navigate(pathname + search, { state: { newDashboard: Date.now() } })}>+</button>
+      aria-label="New dashboard" onClick={() => navigate(pathname + search, { state: { newDashboard: Date.now() } })}>+<span className="nav-new-words">new dashboard</span></button>
   );
 }
 
@@ -167,7 +167,7 @@ function NewProjection({ scope, path, taken }: { scope: string; path: string; ta
   if (!asking) {
     return (
       <button type="button" className="ghost nav-new" title="A new projection: named, then defined and tried on its own page"
-        aria-label="New projection" onClick={() => setAsking(true)}>+</button>
+        aria-label="New projection" onClick={() => setAsking(true)}>+<span className="nav-new-words">new projection</span></button>
     );
   }
   return (
@@ -214,12 +214,12 @@ function ProjectionNav({ projections, carried, scoped }: { projections: Projecti
 }
 
 /** "ergostat ▾": the model's other built-in projections (ergostat.*, but the Inbox's, the Goals' and the Agents', which
- *  are pages of their own), each by its plain title with how many objects it has now (GET /api/projection-counts),
+ *  are pages of their own), each by its plain title with how many objects it has now (GET /api/projection-counts; none when 0, "not counted" when nothing in the model makes them),
  *  leading to its list page; as the model compiles them, so a new built-in is here by itself. */
 function ErgostatMenu({ projections, carried, scoped }: { projections: ProjectionRoute[]; carried: string; scoped: Scoped | null }) {
   const navigate = useNavigate();
   const { at } = useAddress();
-  const counts = useApi<Record<string, number>>("projection-counts", {}, { every: 15000, window: false });
+  const counts = useApi<Record<string, number | null>>("projection-counts", {}, { every: 15000, window: false });
   const here = at && (at.kind === "projection" || at.kind === "item") ? at.name : null;
   const words = (p: ProjectionRoute) => p.title || title(p.name.slice("ergostat.".length));
   return (
@@ -228,7 +228,9 @@ function ErgostatMenu({ projections, carried, scoped }: { projections: Projectio
       {[...projections].sort((a, b) => words(a).localeCompare(words(b))).map((p) => (
         <Menu.Item key={p.name} checked={p.name === here} onSelect={() => navigate(projectionHref(p.name, "", scoped?.system) + carried)}>
           <span data-projection={p.name} title={p.name}>{words(p)}</span>
-          {counts.data?.[p.name] != null && <span className="nav-count"> {counts.data[p.name]}</span>}
+          {counts.data && p.name in counts.data && (counts.data[p.name] == null
+            ? <span className="nav-count muted" title="Nothing in the model makes these: modelling's drafting is off (ai: false)"> not counted</span>
+            : counts.data[p.name] ? <span className="nav-count"> {counts.data[p.name]}</span> : null)}
         </Menu.Item>
       ))}
     </Menu>

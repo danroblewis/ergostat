@@ -79,6 +79,15 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
   );
 }
 
+/** A summing junction's sign on a wire into it (+ or −), as a textbook draws it: beside the arrow head, on the side
+ *  away from the wire's turn. */
+function SumSign({ pts, sign }: { pts: { x: number; y: number }[]; sign: string }) {
+  const b = pts[pts.length - 1], a = pts[pts.length - 2];
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / len, dy = (b.y - a.y) / len;
+  const x = b.x - dx * 14 - dy * 9, y = b.y - dy * 14 + dx * 9 + 4;
+  return <text x={x} y={y} textAnchor="middle" className="lr-sign bd-sum-sign" data-sign={sign}>{sign === "-" ? "−" : sign}</text>;
+}
+
 export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Acts }) {
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const edgeById: Record<string, any> = Object.fromEntries(g.edges.map((e: any) => [e.id, e]));
@@ -95,6 +104,7 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
             <g key={le.id} className="edge bd-edge" data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
               <path d={roundedPath(pts, 4)} className="bd-wire" />
               <path d={arrowHead(pts, 8)} className="bd-head" />
+              {e.sign && byId[e.target]?.kind === "sum" && <SumSign pts={pts} sign={e.sign} />}
               {at && (
                 <text x={at.x} y={at.y} textAnchor="middle" className="bd-sym bd-signal" fontSize={12}>
                   <tspan className="bd-mi">{sig.sym}</tspan>
@@ -265,7 +275,7 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         <g className="lr-dist" data-sig="d">
           <title>{`d, what no valve controls (${row.d.names.join(", ")}): ${dv}`}</title>
           <Wire pts={[[cx2, 26], [cx2, RB.Y - RB.SUM / 2]]} light />
-          <text x={cx2 + 8} y={RB.Y - 20} className="lr-sign">{row.d.signs.length === 1 ? sign(row.d.signs[0]) : "+"}</text>
+          <text x={cx2 + 8} y={RB.Y - 20} className="lr-sign">{row.d.signs.every((x: number) => x < 0) ? "−" : row.d.signs.every((x: number) => x > 0) ? "+" : "±"}</text>
           <text x={cx2 - 12} y={48} textAnchor="middle" className="lr-sym lr-light">d</text>
           <text x={cx2 + 12} y={14} className="lr-val">{row.d.names.join(", ")}</text>
           {values && <text x={cx2 + 12} y={30} className="lr-val">{dv}</text>}

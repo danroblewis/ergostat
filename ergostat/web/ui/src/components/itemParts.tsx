@@ -391,11 +391,34 @@ export function historyOf(log: LogEntry[]): Entry[] {
 }
 
 /** A value in a change, shortly: a map or a list said by its size, the rest as a field's value is in a cell. */
+/** A list's or a map's values in words, as a person reads them (a review: "verdict revise · summary two findings ·
+ *  findings: time: fold by the event's time; key: ..."): its words first (says, summary, why...), never its keys alone. */
+const WORDS = ["says", "summary", "why", "reason", "text", "title", "name"];
+export function saidOf(v: unknown, depth = 0): string {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.map((x) => saidOf(x, depth + 1)).filter(Boolean).join("; ");
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const ks = Object.keys(o);
+    if (depth > 0) {             // an element of a list: its label, then its words
+      const words = WORDS.find((k) => typeof o[k] === "string");
+      const label = ks.find((k) => k !== words && typeof o[k] === "string");
+      if (words) return label ? `${o[label]}: ${o[words]}` : String(o[words]);
+    }
+    return ks.map((k) => {
+      const x = o[k];
+      return Array.isArray(x) ? `${k}: ${saidOf(x, depth + 1)}` : x && typeof x === "object" ? `${k}: ${saidOf(x, depth + 1)}` : `${k} ${x}`;
+    }).join(" · ");
+  }
+  return String(v);
+}
+
 function Brief({ name, v }: { name: string; v: unknown }) {
-  if (Array.isArray(v)) return <span className="muted">{v.length ? `a list of ${v.length}` : "an empty list"}</span>;
+  if (Array.isArray(v) && !v.length) return <span className="muted">an empty list</span>;
+  if (v && typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length) return <span className="muted">an empty map</span>;
   if (v && typeof v === "object") {
-    const ks = Object.keys(v);
-    return <span className="muted" title={ks.join(", ")}>{ks.length ? `${ks.slice(0, 3).join(", ")}${ks.length > 3 ? ", …" : ""}` : "an empty map"}</span>;
+    const said = saidOf(v);
+    return <span title={said}>{said.length > 240 ? `${said.slice(0, 239)}…` : said}</span>;
   }
   return <FieldValue name={name} value={v} cell />;
 }

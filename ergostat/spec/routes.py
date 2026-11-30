@@ -475,8 +475,8 @@ def events_of(spec, system: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 def link(spec, path: str | None) -> str | None:
     """A link ergostat writes (an inbox entry's, a why's evidence) at its canonical address: ``/item/ID`` at its
-    projection's (``/factory/ticket/12``; one no projection, or several, see stays ``/item/ID``), ``/agent/NAME`` at
-    the agent's, ``/diagram?...`` at the Diagrams of the system it names (``system=``), ``/record?...`` at
+    projection's (``/factory/ticket/12``; one no projection, or several, see stays ``/item/ID``), ``/agent/NAME``,
+    ``/agents/NAME`` and ``/goals/NAME`` at the agent's or goal's (``/factory/goals/NAME``), ``/diagram?...`` at the Diagrams of the system it names (``system=``), ``/record?...`` at
     ``/events?...``. Anything else is returned as it is."""
     if not path or spec is None or not path.startswith("/"):
         return path
@@ -493,6 +493,10 @@ def link(spec, path: str | None) -> str | None:
         return got + tail if got else path
     if base.startswith("/agent/"):
         got = href(t, {"kind": "agent", "name": unquote(base[len("/agent/"):])})
+        return got + tail if got else path
+    short = base.split("/")
+    if len(short) == 3 and short[1] in ("goals", "agents") and short[2]:   # /goals/NAME, /agents/NAME: at its system's
+        got = href(t, {"kind": "goal" if short[1] == "goals" else "agent", "name": unquote(short[2])})
         return got + tail if got else path
     if base == "/diagram":
         from urllib.parse import parse_qsl, urlencode

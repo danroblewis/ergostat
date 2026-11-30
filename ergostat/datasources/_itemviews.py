@@ -100,6 +100,8 @@ MODEL = {                                               # (made from the model: 
     "model_contains": ("system", "kind", "name", "ancillary"),
 }
 KIND_COLUMNS = ("id", "state", "first", "last", "entered", "events")
+# the views a refusal names, so the one who wrote it knows what it may read
+VIEWS_SAID = ", ".join([*STABLE, *MODEL, *FORECAST])
 FUNCTIONS = frozenset((
     "abs char coalesce concat concat_ws format glob hex ifnull iif instr length like likely unlikely likelihood lower "
     "ltrim max min nullif octet_length printf quote replace round rtrim sign substr substring trim typeof unicode upper "
@@ -342,7 +344,7 @@ def _authorizer(why: list, readable, functions=FUNCTIONS, own: set | None = None
     unsure, ctes = set(), set()
 
     def denied(what: str) -> int:
-        why.append(("refused", f"only a SELECT of the views is allowed, and this {what}"))
+        why.append(("refused", f"only a SELECT of the views is allowed, and this {what} (the views: {VIEWS_SAID})"))
         return sqlite3.SQLITE_DENY
 
     def allowed(action, a, b, db, inside):
@@ -402,7 +404,8 @@ def check(spec, deadline: float, text: str, params: dict, why: list, forecast: d
         c.set_authorizer(None)
         own = names | {n for n in auth.unsure & auth.ctes if not _resolves(c, n)}
         if bad := sorted(auth.unsure - own):
-            why.append(("refused", f"only a SELECT of the views is allowed, and this reads main.{bad[0]}"))
+            why.append(("refused", f"only a SELECT of the views is allowed, and this reads main.{bad[0]} "
+                                   f"(the views: {VIEWS_SAID})"))
         if why or time.monotonic() > deadline:
             raise sqlite3.OperationalError("interrupted")
         return own

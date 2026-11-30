@@ -440,13 +440,17 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks, not rows of {prev.kind}", s.at)
         whole = s.name == "sessions" and sel.parts == set(g.nodes)      # all | sessions: every session
-        bs = None if whole else R._blocks(g, sel.parts, s.name, s.at)
+        # a selection that kept no block (where kind = block, and nothing acts for a goal): none, never an error
+        bs = None if whole else [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at)
         ids = _pushed_id(steps, i, b)
         st.rows = (R.runs if s.name == "runs" else R.sessions)(a, bs, ids)
         took = int(ids is not None)
     elif s.name == "events":
         if prev is None:
             about = [(g.nodes[x].kind, g.nodes[x].name) for x in sorted(sel.parts) if g.nodes[x].kind == "block"]
+            if not about and not sel.parts:          # a selection that kept nothing (no block of its own here): no
+                st.rows = R.Rows("events", [], [], log=[], doc={"total": 0, "how": "no block selected here"})   # events
+                return 0
             if not about:
                 raise QueryError("events follows blocks (as sources), items or sessions: select them first", s.at)
         elif prev.kind in ("items", "sessions", "runs"):
@@ -924,6 +928,8 @@ def _counted_series(st: State, gr, at) -> dict:
     """A block's events (as a source) as a series: how many it recorded a step, a series a block (kind count), from
     the record's index (eventquery.by_source), never the record."""
     doc = st.rows.doc or {}
+    if doc.get("how") == "no block selected here":     # (no block of its own here: no series, never an error)
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "events"}
     blocks = [name for kind, name in doc.get("about") or [] if kind == "block"]
     if not blocks or len(blocks) != len(doc.get("about") or []):
         raise QueryError("as series counts blocks' events (as sources): | where kind = block | events | as series", at)

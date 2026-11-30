@@ -1,9 +1,10 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, ErrorNote, Select } from "../../ui";
 import { useApi } from "../../../hooks/useApi";
 import { allowed, FAMILY, needsOf, withDefaults, type FormOption } from "../../../lib/forms";
 import { normalizeForm, type Panel, type Query, type Result } from "../../../lib/query";
+import { charted, usePresets } from "../../../lib/presets";
 import { LivePreview, ModelNotes, QueryEditor } from "../../query";
 import { useScope } from "../../../state/variables";
 import type { PanelDef } from "../types";
@@ -60,6 +61,14 @@ export function Editor({ panel, adding, kindPicker, after, onSave, onCancel, onC
 }) {
   const [p, setP] = useState<Panel>(() => { const x = JSON.parse(JSON.stringify(panel)); const n = normalizeForm(x); return { ...x, form: n.form, options: n.options }; });
   const [results, setResults] = useState<Result[] | undefined>(undefined);
+  // a query naming a preset opens as the query it is (its expansion, written out and editable as any other)
+  const presets = usePresets();
+  useEffect(() => {
+    if (presets && p.queries.some((q) => q.preset != null)) setP((x) => {
+      const named = x.queries.map((q) => (q.preset != null ? presets[q.preset] : undefined)).find(Boolean);   // its words kept
+      return { ...x, title: x.title || named?.title || "", note: x.note || named?.note, queries: charted(x.queries, presets) };
+    });
+  }, [presets]); // eslint-disable-line react-hooks/exhaustive-deps
   const fields = useApi<any>("query/fields", {}, { window: false });
   const listed: DataSource[] | undefined = fields.data?.datasources;
 
@@ -165,8 +174,9 @@ function QueryRow({ q, fields, sources, listed, result, onCopy, onChange, onRemo
   const projection = fields?.sources?.items?.projections?.[q.projection] || fields?.sources?.[q.source]?.projections?.[q.projection];
   const states: string[] = projection?.states || [];
   const known = sources.some((s) => s.value === src);
-  const opts = known ? sources : [...sources, { value: src, label: `${src} (not offered by this server)` }];
-  const shortcuts = [{ value: "", label: `Written in ${listed.find((d) => d.name === src)?.language ?? src}` },
+  // (said only once the server has listed its sources: never while they are still being asked for)
+  const opts = known || !src ? sources : [...sources, { value: src, label: sources.length ? `${src} (not offered by this server)` : src }];
+  const shortcuts = [{ value: "", label: src ? `Written in ${listed.find((d) => d.name === src)?.language ?? src}` : "Choose a source" },
     ...SHORTCUTS.filter(([k, s]) => s === src && fields?.sources?.[k]).map(([k, , label]) => ({ value: k, label }))];
   return (
     <fieldset className="pe-query" style={{ border: "var(--hair) solid var(--line)", borderRadius: "var(--radius)", padding: "var(--sp-2)", display: "grid", gap: "var(--sp-2)" }}>

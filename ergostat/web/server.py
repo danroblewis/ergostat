@@ -37,6 +37,8 @@ FILE_LIMIT = 20 * 1024 * 1024        # a file an item names is shown up to this 
 KEPT_MOST = 256                      # the answers kept (Live.keep): the least recently used goes first
 # every path but the server's own (/api, /static, /remote: spec/dashboards.py RESERVED) is the page, whose routes the
 # model names: its dashboards, its projections and their items, then ergostat's own pages (web/ui/src/lib/routes.ts, SPEC §4f)
+UNCOUNTED = ("ergostat.unexplained",)   # built-ins whose objects only a stock that lists them makes (modelling's events
+#                                     loop, with ai: true): none, the nav bar's count is none, never a 0 read as "all done"
 NOT_PAGES = ("/favicon.ico", "/robots.txt")   # what browsers and crawlers ask for by themselves: never the page
 APP = "app/index.html"               # the page: the React app (web/ui), built into static/app
 
@@ -892,8 +894,11 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                           for k in (spec.items.values() if spec else [])]}      # declared: the model's, not ergostat's own
     if head == "projection-counts":                # the nav bar's: how many objects each of ergostat's own projections
         from ..spec import items as its            # has now, from the item index (never the record, never a snapshot)
-        spec = getattr(m, "spec", None)
-        return {n: its.in_states(p.events, spec, n)[0] for n in (spec.items if spec else {}) if n.startswith("ergostat.")}
+        spec = getattr(m, "spec", None)                    # none (null): nothing in the model makes its objects, so
+        made = {(s.items or {}).get("projection") for s in (spec.stocks.values() if spec else [])}   # 0 would read as
+        return {n: (its.in_states(p.events, spec, n)[0]          # "all done" (modelling's drafting off, ai: false)
+                    if n not in UNCOUNTED or n in made else None)
+                for n in (spec.items if spec else {}) if n.startswith("ergostat.")}
     if head == "route-table":                      # the page's addresses per system (SPEC §4f, Addresses): read by
         from ..spec.routes import kept_table               # web/ui/src/lib/systemRoutes.ts, by the same rules as Python's
         return kept_table(getattr(m, "spec", None))

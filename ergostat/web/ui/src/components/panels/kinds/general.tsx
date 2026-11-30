@@ -18,6 +18,7 @@ import { ItemHistory, type LogEntry } from "../../itemParts";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
+import { fill } from "../../../lib/says";
 import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote, Pager } from "../../controls";
@@ -48,7 +49,9 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey });
-  const results = panels.length ? byPanel.get(panels[0].id) : undefined;
+  // none until its first answer comes (split gives [] before it): loading, never an answer of no shape drawn as wrong
+  const got = panels.length ? byPanel.get(panels[0].id) : undefined;
+  const results = got && !got.length && panels[0].queries?.some((q) => !q.hidden) ? undefined : got;
   const by = new Map((results || []).map((r) => [String(r.id), r]));
   const draw: Record<string, any> = { ...(presets ? drawOf(def.query, presets) : {}), ...(def.draw || {}) };
   return { preset: presetOf(def.query, presets), draw, results, by, error, loading, problem: exp?.error, ready: !!presets };
@@ -210,7 +213,10 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
                   : <span>each event's own item</span>}
               </p>
             )}
-            {c.draw.caption && head && <p className="table-caption muted" data-caption>{filledIn(String(c.draw.caption), h)}</p>}
+            {c.draw.caption && head && (() => {             // said only when its row has every {column}: never a template
+              const t = fill(String(c.draw.caption), h);
+              return t ? <p className="table-caption muted" data-caption>{t}</p> : null;
+            })()}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
                 empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
@@ -718,14 +724,14 @@ function DecisionsFrame({ def, every, refreshKey, tools }: FrameProps) {
 }
 
 export const GENERAL: Record<string, PanelKind> = {
-  table: { label: "Table (the Design Bible's C1)", needs: "query", Frame: TableFrame },
-  stat: { label: "Stat tiles (C2)", needs: "query", Frame: StatFrame },
-  bars: { label: "Bars (C4)", needs: "query", Frame: BarsFrame },
-  "time-chart": { label: "Time chart (C3)", needs: "query", Frame: TimeChartFrame },
-  spans: { label: "Spans over time (C5)", needs: "query", Frame: SpansFrame },
-  log: { label: "Log of the record's events (C7)", needs: "query", Frame: LogFrame },
-  graph: { label: "Graph (C6)", needs: "query", Frame: GraphFrame },
-  document: { label: "Document (C8)", needs: "query", Frame: DocumentFrame },
-  decisions: { label: "Decisions (C12)", needs: "query", Frame: DecisionsFrame },
-  transcript: { label: "Transcript of an AI session (C18)", needs: "query", Frame: TranscriptFrame },
+  table: { label: "Table", needs: "query", Frame: TableFrame },
+  stat: { label: "Stat tiles", needs: "query", Frame: StatFrame },
+  bars: { label: "Bars", needs: "query", Frame: BarsFrame },
+  "time-chart": { label: "Time chart", needs: "query", Frame: TimeChartFrame },
+  spans: { label: "Spans over time", needs: "query", Frame: SpansFrame },
+  log: { label: "Log of the record's events", needs: "query", Frame: LogFrame },
+  graph: { label: "Graph", needs: "query", Frame: GraphFrame },
+  document: { label: "Document", needs: "query", Frame: DocumentFrame },
+  decisions: { label: "Decisions", needs: "query", Frame: DecisionsFrame },
+  transcript: { label: "Transcript of an AI session", needs: "query", Frame: TranscriptFrame },
 };

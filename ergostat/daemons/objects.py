@@ -25,7 +25,7 @@ def kind():
                     ["pid", "restarts", "serves", "alarm", "why", "log"], {}, None,
                     "one daemon: running, restarting, given up or stopped; its pid, restarts, the blocks and sensors "
                     "it serves, its alarm and why, and its log while kept; its history its starts, restarts, failures "
-                    "and stops (built in, SPEC §9.7)", sealed=True)
+                    "and stops (built in)", sealed=True)
 
 
 def base_of(name: str) -> str:

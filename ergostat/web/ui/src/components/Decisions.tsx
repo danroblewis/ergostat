@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { apiPost } from "../lib/api";
 import { clock, dur, fmt, nowS } from "../lib/format";
+import { agentHref, routeTable } from "../lib/hrefs";
 import { useStatus } from "../state/status";
 import { Code } from "./Markdown";
 import { DiffView, unifiedLines } from "./general";
@@ -149,7 +150,7 @@ export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: st
         <span className="chip wait-type" data-type-word>{TYPE_WORD[type] || type}</span>
         {e.subject ? <code className="wait-subject" data-subject>{e.subject}</code> : null}
         <span className="wait-meta">
-          {e.from?.name ? <>from <b data-from>{e.from.name}</b>{e.from.rung ? <span className="muted"> ({e.from.rung})</span> : null} · </> : null}
+          {e.from?.name ? <>from <b data-from>{routeTable()?.agents[e.from.name] ? <AppLink to={agentHref(e.from.name)}>{e.from.name}</AppLink> : e.from.name}</b>{e.from.rung ? <span className="muted"> ({e.from.rung})</span> : null} · </> : null}
           waiting {dur(e.age)}
         </span>
       </div>

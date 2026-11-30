@@ -83,8 +83,10 @@ def _sensor(spec, what) -> dict | None:
     every = f"every {human(x.every)}" if x.every else "on a cron schedule" if x.cron else ""
     if x.manual:
         fn, rung, how = "read", "person", "read by hand"
-    elif x.items:
-        fn, rung, how = "count", "projection", every
+    elif x.items:                        # what it measures of the items: an age (oldest), a mean... or a count
+        m = str(x.items.get("measure") or "count")
+        fn = {"oldest": "age", "count": "count"}.get(m, m)
+        rung, how = "projection", every
     elif x.builtin:
         fn, rung, how = "measure", "built-in measure", every
     elif x.changes:

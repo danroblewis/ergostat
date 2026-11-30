@@ -13,7 +13,9 @@
   "items.ergostat.model-change.draft": "the draft against the model as written: a field's JSON beside model_projections (a join)",
   "items.ergostat.unexplained.steps": "the moves it made in order, from transitions: the model's stays name lanes by state, not the step's event",
   "items.ergostat.unexplained.drafts": "the change drafted for it, followed from its change field to an item of ergostat.model-change (a join)",
-  "items.ergostat.unexplained.count": "its count over time, from item_numbers: the model has no series of one item's field"
+  "items.ergostat.unexplained.count": "its count over time, from item_numbers: the model has no series of one item's field",
+  "overview.ai-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true",
+  "goals.dynamics-off": "the model query cannot ask whether a part is absent: modelling's drafter is in the model only with ai: true"
  },
  "pages": {
   "overview": {
@@ -31,6 +33,21 @@
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
+     }
+    },
+    {
+     "panel": "document",
+     "id": "ai-off",
+     "title": "Modelling",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
      }
     },
     {
@@ -172,11 +189,16 @@
      "fit": true,
      "note": "unexplained-events between its arrivals and the events a written projection takes, a minute",
      "query": {
-      "model": "all | goal events-explained | as dynamics"
+      "model": "all | goal $row | as dynamics"
      },
      "draw": {
       "per": "min",
       "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
+     },
+     "repeat": {
+      "by": {
+       "model": "all | where kind = goal and name = events-explained | as table"
+      }
      }
     },
     {
@@ -187,7 +209,7 @@
      "quiet": true,
      "note": "events-explained: each block's name, rung and what it does now",
      "query": {
-      "model": "all | goal events-explained | as control"
+      "model": "all | goal $row | as control"
      },
      "draw": {
       "layout": "row",
@@ -196,7 +218,12 @@
       "mark": true,
       "notes": "stuck"
      },
-     "compact": true
+     "compact": true,
+     "repeat": {
+      "by": {
+       "model": "all | where kind = goal and name = events-explained | as table"
+      }
+     }
     },
     {
      "panel": "document",
@@ -246,6 +273,11 @@
      "draw": {
       "levels-only": true,
       "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
+     },
+     "repeat": {
+      "by": {
+       "model": "all | where kind = goal and name = events-explained | as table"
+      }
      }
     }
    ]
@@ -443,6 +475,30 @@
       ],
       "per": "min",
       "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
+     },
+     "repeat": {
+      "by": {
+       "model": "all | where kind = goal and name = events-explained | as table"
+      }
+     }
+    },
+    {
+     "panel": "diagram",
+     "size": "full",
+     "fit": true,
+     "id": "dynamics-off",
+     "title": "Modelling's loops",
+     "note": "its drafting is off (ai: false): the loop that keeps your events explained is drawn here when it is on; these are the loops that run without AI",
+     "query": {
+      "model": "modelling | as dynamics"
+     },
+     "draw": {
+      "per": "min"
+     },
+     "repeat": {
+      "by": {
+       "sql": "select 'off' as row where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_goals where goal = 'events-explained')"
+      }
      }
     },
     {
