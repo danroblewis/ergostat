@@ -94,7 +94,7 @@ def test_v1_overview_marks_its_two_loops_every_sign_and_one_rate_unit(browser, s
     rates = [t for t in d.locator(".viewport text.sd-value").all_text_contents() if re.match(r"^[\d.,]+/", t)]
     assert rates and all(t.endswith("/h") for t in rates), rates                  # one rate unit, said once
     said = " ".join(d.locator(".viewport text").all_text_contents())             # (a merged stub names them on hover)
-    assert "changes-made-by-redesigner" not in said and "3 more inflows" in said
+    assert "changes-made-by-redesigner" not in said and "4 more inflows" in said   # (the owner's own among them)
     assert settled(pg) == []
     pg.close()
 

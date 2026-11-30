@@ -323,8 +323,13 @@ const isCounted = (count: unknown, id: string) => count === true || (Array.isArr
  *  a query's `group` heads its tiles. */
 function tableTiles(def: PanelDef, c: ReturnType<typeof useComponent>): Row[] {
   const d = c.draw;
+  // `label`: a column, or a list of them, the first with words (a projection's title, else its name)
+  const labelled = (row: Row, label?: string) => {
+    const ls: string[] = Array.isArray(d.label) ? d.label.map(String) : d.label ? [String(d.label)] : label ? [label] : [];
+    return ls.length ? ls.map((l) => row[l]).find((v) => v != null && v !== "") : undefined;
+  };
   const one = (row: Row, cols: string[], e: Record<string, any>, label?: string): Row => ({
-    ...row, value: row[d.value || cols[cols.length - 1]], label: (d.label || label) ? row[d.label || label!] : undefined,
+    ...row, value: row[d.value || cols[cols.length - 1]], label: labelled(row, label),
     href: d.href ? row[d.href] : e.href, group: (d.group ? row[d.group] : undefined) ?? e.group,
   });
   if (d.rows) { const { columns, rows } = rowsOf(c.by.get(String(d.rows))); return rows.map((r) => one(r, columns, {})); }

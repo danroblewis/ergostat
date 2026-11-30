@@ -165,9 +165,9 @@ def test_the_events_explained_chain_draws_only_what_it_means(seeded):
     got = answer(Live(p), p, V1_CHAIN, {}, now - 900, now, 60, time.monotonic() + 30)
     stubs = {n["id"]: n for n in got["nodes"] if n.get("role") == "stub"}
     assert set(stubs) == {"stub:cut:stock:pending-changes:in", "stub:cut:flow.changes-superseded"}
-    assert stubs["stub:cut:stock:pending-changes:in"]["label"] == "3 more inflows"
+    assert stubs["stub:cut:stock:pending-changes:in"]["label"] == "4 more inflows"     # (the owner's own among them)
     assert set(stubs["stub:cut:stock:pending-changes:in"]["names"]) == {"changes-made", "changes-made-by-modeller",
-                                                                         "changes-made-by-redesigner"}
+                                                                         "changes-made-by-redesigner", "changes-made-by-owner"}
     conns = {(e["source"], e["target"]): e for e in got["edges"] if e["kind"] == "connector" and not e.get("cut")}
     assert all(e["polarity"] in ("+", "-") for e in conns.values())
     assert ("stock:pending-changes", "flow:changes-accepted") not in conns        # (the judge starts what waits)

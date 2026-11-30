@@ -290,7 +290,15 @@ flows:
     sensor:
       projection: ergostat.model-change
       entering: made
-      where: {made_by: [improver, improver-by-hand, ergostat, owner]}
+      where: {made_by: [improver, improver-by-hand, ergostat]}
+      over: ${over}
+  changes-made-by-owner:
+    to: pending-changes
+    description: changes the owner made by hand (a projection, a goal or a dashboard saved on the page); no block of modelling's makes them, so no valve is drawn on them
+    sensor:
+      projection: ergostat.model-change
+      entering: made
+      where: {made_by: owner}
       over: ${over}
   changes-made-by-fixer:
     if: ${rules}

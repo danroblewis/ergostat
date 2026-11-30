@@ -1368,6 +1368,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if not sel.goals and (sel.narrowed or sel.removed or sel.internal):   # (the goals the steps left, not all)
             rows = [r for r in rows if f"goal.{r.get('goal')}" in sel.parts]
         got = {**got, "rows": rows}
+    if hide and not got.get("nodes") and not got.get("subset"):    # (never "the model is empty": modelling's is left out)
+        got = {**got, "subset": {"says": "No part of your own model here yet: modelling's own upkeep is left out "
+                                         "(Diagrams draws it, as a box of its own)"}}
     if sel.narrowed and not got.get("nodes") and not got.get("subset"):   # (never "the model is empty": what it chose has none)
         got = {**got, "subset": {"says": f"None of the parts this query selects is drawn in the {view} view"}}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}

@@ -258,6 +258,10 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
         return scoped_in(spec, n.kind, n.name)
     if prop == "internal":
         from ..fold import upkeep
+        if n.kind == "projection":        # ergostat's own (ergostat.*, session, sealed, a template's), as the process map
+            from .answer import own_projection
+            if not own_projection(spec, n.name) and n.name in (getattr(spec, "items", None) or {}):
+                return True
         return any(upkeep(spec, s) for s in g.chains.get(nid, ()))
     if prop in ("rung", "daemon"):
         return n.props.get(prop) if n.kind == "block" else None

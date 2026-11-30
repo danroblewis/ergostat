@@ -56,7 +56,8 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert tile.locator("a").get_attribute("href").endswith("/ticket")
     assert "unfinished of" in tile.inner_text()
     assert tile.locator(".stat-segments > span").count() >= 1
-    glance.locator(".stat-group[data-group='Health'] [data-tile='ergostat.run']").wait_for(timeout=WAIT)
+    glance.locator(".stat-group[data-group='Health'] [data-tile='Runs']").wait_for(timeout=WAIT)   # its title, never its id
+    assert "ergostat." not in glance.inner_text()                     # (round 3: ergostat.agent, .daemon, .finding as text)
     pg.locator("[data-panel='health']").get_by_text("No alarm, fault, failing sensor or daemon down.").wait_for(timeout=WAIT)
     # what it costs, right after the goals: a row of AI spend, CPU and memory over the window, each its own chart (the
     # model query's costs, a line its own and one each internal subsystem), and what consumed the most

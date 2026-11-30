@@ -196,26 +196,29 @@
       {
        "id": "work",
        "group": "Its work",
-       "model": "$system | where kind = projection | drop where internal | drop where name = session | where objects | show name, by state, objects, open | as table"
+       "model": "$system | where kind = projection | drop where internal | drop where name = session | where objects | show name, title, by state, objects, open | as table"
       },
       {
        "id": "inbox",
        "group": "Modelling",
-       "model": "all | where kind = projection and name = ergostat.inbox | show name, objects, open | as table"
+       "model": "all | where kind = projection and name = ergostat.inbox | show name, title, objects, open | as table"
       },
       {
        "id": "modelling",
        "group": "Modelling",
-       "model": "$system | where kind = projection and name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, objects, open | as table"
+       "model": "$system | where kind = projection and name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
       },
       {
        "id": "runs",
        "group": "Health",
-       "model": "all | where kind = projection and name = ergostat.run | show name, open, arrived | as table"
+       "model": "all | where kind = projection and name = ergostat.run | show name, title, open, arrived | as table"
       }
      ],
      "draw": {
-      "label": "name",
+      "label": [
+       "title",
+       "name"
+      ],
       "href": "name",
       "to": "projection",
       "of": [
@@ -404,7 +407,7 @@
      "id": "projection",
      "repeat": {
       "by": {
-       "model": "all | where kind = projection and scope = $system and not name in (ergostat.run, ergostat.inbox, ergostat.goal, ergostat.agent) | show quiet | where not quiet | as table"
+       "model": "all | where kind = projection and scope = $system | drop where internal | show quiet | where not quiet | as table"
       }
      },
      "panels": [
@@ -484,13 +487,28 @@
      ]
     },
     {
+     "panel": "document",
+     "id": "no-projection",
+     "title": "No projection yet",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select 'No projection is defined here yet, so none takes the ' || n || ' events ' || srcs || ' recorded in the window: each is on the Events page, and a projection (the + in the nav bar) folds them into objects.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
+     },
+     "draw": {
+      "format": "markdown",
+      "column": "says"
+     }
+    },
+    {
      "panel": "table",
      "id": "quiet",
      "title": "Nothing in the window",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = projection and scope = $system and not name in (ergostat.run, ergostat.inbox, ergostat.goal, ergostat.agent) | show title, quiet | where quiet | as table"
+      "model": "all | where kind = projection and scope = $system | drop where internal | show title, quiet | where quiet | as table"
      },
      "draw": {
       "columns": [
@@ -504,9 +522,9 @@
          "{name}"
         ]
        }
-      ],
-      "empty": "Every projection here took events in the window."
-     }
+      ]
+     },
+     "quiet": true
     }
    ]
   },

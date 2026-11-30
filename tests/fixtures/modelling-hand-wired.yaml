@@ -90,6 +90,13 @@ flows:
       projection: ergostat.model-change
       entering: checked
       over: 10m
+  changes-made-by-owner:                      # the owner's own, by hand: no block's
+    to: pending-changes
+    sensor:
+      projection: ergostat.model-change
+      entering: made
+      where: {made_by: owner}
+      over: 10m
   changes-superseded:                         # made against a version of the model since changed
     from: pending-changes
     driven-by: +stock.pending-changes

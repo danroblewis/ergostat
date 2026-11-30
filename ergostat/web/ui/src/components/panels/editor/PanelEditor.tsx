@@ -595,7 +595,8 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
         {notDiagram
           ? <p className="note pe-form-needs" role="status" data-testid="pe-kind-needs">{notDiagram}</p>
-          : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}
+          // (a quiet panel previewed even with nothing to say: what it says then, never an empty preview)
+          : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), quiet: undefined, id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}
       </section>
       {schema?.draw && (d.panel === "diagram"
         ? <DrawForm d={d} options={schema.draw} set={set} view={viewOfQuery(String((d.query as any)?.model || "$system | as dynamics"))} />
