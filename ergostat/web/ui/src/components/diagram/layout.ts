@@ -111,8 +111,13 @@ export function hullsOf(g: any, children: Placed[]): Hull[] {
     const mine = children.filter((c) => (byId[c.id]?.systems || []).includes(name));
     if (!mine.length) continue;
     const pad = 16;
-    const x0 = Math.min(...mine.map((c) => c.x)) - pad, y0 = Math.min(...mine.map((c) => c.y)) - pad - 14;
-    const x1 = Math.max(...mine.map((c) => c.x + c.width)) + pad, y1 = Math.max(...mine.map((c) => c.y + c.height + (c.labels?.length ? 30 : 0))) + pad;
+    // each part with its labels (an inflow's name stacked over its valve, say): the frame's name above them all
+    const lbs = (c: Placed) => (c.labels || []).filter((l: any) => l.width != null && l.x != null && l.y != null);
+    const left = (c: Placed) => Math.min(c.x, ...lbs(c).map((l: any) => c.x + l.x));
+    const top = (c: Placed) => Math.min(c.y, ...lbs(c).map((l: any) => c.y + l.y));
+    const right = (c: Placed) => Math.max(c.x + c.width, ...lbs(c).map((l: any) => c.x + l.x + l.width));
+    const x0 = Math.min(...mine.map(left)) - pad, y0 = Math.min(...mine.map(top)) - pad - 14;
+    const x1 = Math.max(...mine.map(right)) + pad, y1 = Math.max(...mine.map((c) => c.y + c.height + (c.labels?.length ? 30 : 0))) + pad;
     out.push({ name, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
   }
   return out;
@@ -239,7 +244,8 @@ export const BD_TIER: Record<string, string> = { person: "person", ai: "AI agent
 export const symText = (fn: any) => `${fn?.sym || ""}${fn?.sub || ""}${fn?.arg ? `(${fn.arg})` : ""}`;
 export function bdCaption(n: any): string {
   const fn = n.fn || {}, tier = n.tier ? BD_TIER[n.tier] || n.tier : "";
-  if (fn.name) return [n.label, fn.kind || tier].filter(Boolean).join(" · ");
+  // its name, its kind where that says more than the name (a judge named judge: not twice), and its rung (invariant 4)
+  if (fn.name) return [n.label, fn.kind && fn.kind !== n.label && fn.kind !== tier ? fn.kind : null, tier].filter(Boolean).join(" · ");
   return tier;
 }
 export function bdSize(n: any): [number, number] {

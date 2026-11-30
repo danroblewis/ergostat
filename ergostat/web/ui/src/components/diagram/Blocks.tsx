@@ -84,7 +84,9 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
 function SumSign({ pts, sign }: { pts: { x: number; y: number }[]; sign: string }) {
   const b = pts[pts.length - 1], a = pts[pts.length - 2];
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / len, dy = (b.y - a.y) / len;
-  const x = b.x - dx * 14 - dy * 9, y = b.y - dy * 14 + dx * 9 + 4;
+  const c = pts[pts.length - 3];                 // where the wire came from before its last turn: the sign on the other side
+  const side = c && ((c.x - a.x) * -dy + (c.y - a.y) * dx) > 0 ? -1 : 1;
+  const x = b.x - dx * 14 - dy * 9 * side, y = b.y - dy * 14 + dx * 9 * side + 4;
   return <text x={x} y={y} textAnchor="middle" className="lr-sign bd-sum-sign" data-sign={sign}>{sign === "-" ? "−" : sign}</text>;
 }
 

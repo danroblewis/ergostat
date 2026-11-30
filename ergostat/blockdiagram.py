@@ -10,9 +10,10 @@ What each part of the model becomes:
   is the controller's output u, and a block that reads its goal's error and steps a setting on a
   schedule is integral action, C(z) = K_i T z/(z − 1) (it acts at once on the error it has read).
 - A **process** is the part of the world between what the blocks move and what they read. A stock
-  whose flows are all inputs (moved by blocks, or disturbances) is an integrator, 1/s, with its
-  flows summed in front of it (each a + or −). Anything else (flows that follow others,
-  auxiliaries) is not identified, and is grouped by system: outputs that share inputs are one
+  is an integrator, 1/s, with its flows summed in front of it (each a + or −); those of its flows that
+  follow other signals come through G(s), not identified (a stock alone in its loop, its integrator drawn
+  as known whether or not a disturbance enters it). Anything else (auxiliaries, and stocks that share
+  their inputs) is not identified, and is grouped by system: outputs that share inputs are one
   multi-input multi-output block, with its inputs and outputs gathered into vectors (Simulink's
   mux and demux), unless drawing them one by one takes fewer lines. Its transfer matrix has a zero only
   where no path inside it leads from the input to the output.
@@ -871,7 +872,7 @@ class _Diagram:
         kind, name = o.split(".", 1)
         flows = self.causes(o)
         dist = [(f, sg) for f, sg in flows if self.disturbance(f)]
-        if kind == "stock" and dist:                   # what is known drawn as known: d at its own junction, then 1/s
+        if kind == "stock" and flows:                  # what is known drawn as known: G, d at its own junction, 1/s
             return self.split_stock(o, [k for k in ins if not any(k == f for f, _ in dist)], flows, dist)
         nid = f"proc:{o}"
         t = self.s.measured(kind)[name]
@@ -903,13 +904,14 @@ class _Diagram:
                   says=f"integrator: the sum of its inputs over time, y_{name} = ∫ q dt.", part=o,
                   rows=[["output", f"y_{name}"], ["unit", st.unit], ["now", self.now(o)], ["description", st.description]])
         self.produce(o, nid, o)
-        self.node(sid, kind="sum", role="process-sum", system=st.system, label=f"Σ {name}",
-                  math=[mt(f"the input of P_{name}: what G_{name} puts out, and the disturbances, each with its sign")],
-                  says=f"sums the inputs of the integrator P_{name}: {', '.join(driven)} (through G) and the disturbances, "
-                       "each with its sign.")
-        self.produce(f"psum:{o}", sid, "q")
-        self.sig[f"psum:{o}"] = {"key": f"psum:{o}", "sym": "", "sub": "", "what": "net flow"}
-        self.wire(f"psum:{o}", nid, self.port(nid, "in", "q"))
+        if dist:                                       # (no disturbance: G's output is the integrator's input)
+            self.node(sid, kind="sum", role="process-sum", system=st.system, label=f"Σ {name}",
+                      math=[mt(f"the input of P_{name}: what G_{name} puts out, and the disturbances, each with its sign")],
+                      says=f"sums the inputs of the integrator P_{name}: {', '.join(driven)} (through G) and the "
+                           "disturbances, each with its sign.")
+            self.produce(f"psum:{o}", sid, "q")
+            self.sig[f"psum:{o}"] = {"key": f"psum:{o}", "sym": "", "sub": "", "what": "net flow"}
+            self.wire(f"psum:{o}", nid, self.port(nid, "in", "q"))
         if driven:
             u = row(*[x for i, k in enumerate(ins) for x in ((mo(",") if i else None), sym(self.signal(k)["sym"], k.split(".",
                     1)[1])) if x])
@@ -925,7 +927,10 @@ class _Diagram:
                 self.wire(k, gid, self.port(gid, "in", k))
             self.produce(f"gen:{o}", gid, "q")
             self.sig[f"gen:{o}"] = {"key": f"gen:{o}", "sym": "q", "sub": name, "what": "flow"}
-            self.wire(f"gen:{o}", sid, self.port(sid, "in", "q", "W", "+"), "+")
+            if dist:
+                self.wire(f"gen:{o}", sid, self.port(sid, "in", "q", "W", "+"), "+")
+            else:
+                self.wire(f"gen:{o}", nid, self.port(nid, "in", "q"))
         for i, (f, sg) in enumerate(dist):
             side = "W" if not driven and i == 0 else "N" if i % 2 == 0 else "S"
             sign = "+" if sg > 0 else "−"
@@ -958,17 +963,22 @@ class _Diagram:
                f"its {len(members)} outputs share their {len(ins)} inputs")
         def vec(ks):
             return ["mrow", mo("["), ["mtable", *[["mtr", ["mtd", sym(self.signal(k)["sym"], k.split(".", 1)[1])]] for k in ks]], mo("]")]
+        inside = sorted(set(members).union(*(info[o][0] for o in members)))
+        stocks = [x for x in inside if x.startswith("stock.")]
+        known = (f"Inside it {len(stocks)} stock{'s' if len(stocks) != 1 else ''}, each an integrator (1/s) of its "
+                 "flows; how those flows follow their inputs is not identified, so neither is any entry of its transfer "
+                 "matrix" if stocks else "Its dynamics are not identified")
         self.node(nid, kind="block", role="process", system=system, label=pid, mimo=[len(members), len(ins)],
-                  inside=sorted(set(members).union(*(info[o][0] for o in members))),      # (correspond.py: what it holds)
-                  fn={"sym": "P", "sub": pid, "arg": "s", "expr": f"{len(members)}×{len(ins)}, not identified", "linear": None,
-                          "bold": True},
+                  inside=inside,                                                            # (correspond.py: what it holds)
+                  fn={"sym": "P", "sub": pid, "arg": "s", "expr": f"{len(members)}×{len(ins)}, "
+                      + ("its flows not identified" if stocks else "not identified"), "linear": None, "bold": True},
                   math=[eq(sym("y", None, None, True), row(sym("P", None, "s", True), sym("u", None, None, True))),
                         eq(vec(members), row(["mrow", mo("["), ["mtable", *rowsm], mo("]")], vec(ins))),
                         mt(f"each entry not identified; 0 where no path inside {system or 'it'} leads from the input to the "
                            "output (a structural zero); a sign where every path has that sign")],
-                  says=f"the process inside {system or 'the model'}, multi-input multi-output: {why}. "
-                       "Its dynamics are not identified; the matrix says which input reaches which output.",
-                  pattern={o: {i: sorted(v) for i, v in pattern[o].items()} for o in members},
+                  says=f"the process inside {system or 'the model'}, multi-input multi-output: {why}. {known}. Its "
+                       "structure below says which input reaches which output (0 where no path leads), and with what sign.",
+                  pattern={o: {i: sorted(v) for i, v in pattern[o].items()} for o in members}, pattern_in=list(ins),
                   rows=[["outputs", ", ".join(o.split(".", 1)[1] for o in members)],
                         ["inputs", ", ".join(i.split(".", 1)[1] for i in ins)], ["why one block", why]])
         mux = dmx = None
@@ -1395,7 +1405,7 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
             boxes[r] = {"id": r, "kind": "block", "role": "subsystem", "system": spec.within.get(name), "label": name,
                         "ins": [], "outs": [], "parts": 0, "loops": [],
                         "fn": {**sysfn(name), "linear": None}, "ports": cls[name]["ports"],
-                        "says": d.system_says(name) and d.system_says(name) + ". ",
+                        "says": d.system_says(name) and d.system_says(name).rstrip().rstrip(".") + ". ",
                         "subsystems": spec.subsystems(name), "inner": inner, "system_name": name,
                         "remote": remote_box(spec, name), "upkeep": upkeep(spec, name)}
         if r.startswith("sys:"):
@@ -1483,6 +1493,11 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
     for b in boxes.values():
         name = b["system_name"]
         fn = b["fn"]
+        # p×m as drawn: its outputs by its inputs, each vector its signals (the engineer read "0×3" on a block drawn
+        # with three goals' references in and their three outputs out: its outputs no other system reads still leave it)
+        fn["p"] = sum(x.get("n") or 1 for x in b["outs"]) or fn["p"]
+        fn["m"] = sum(x.get("n") or 1 for x in b["ins"]) or fn["m"]
+        fn["expr"] = f"{fn['p']}×{fn['m']}"
         fn["bold"] = fn["m"] > 1 or fn["p"] > 1
         q, L = (sym(fn["letter"], name, fn["arg"], fn["bold"]), fn["letter"]) if fn["letter"] else (mt(name), name)
         ds = sum(p["as"] == "d" for p in b["ports"])

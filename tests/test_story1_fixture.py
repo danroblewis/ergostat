@@ -177,6 +177,25 @@ def test_each_goal_s_excess_is_actual_minus_desired_signed_and_read_though_nothi
         assert nodes[f"gap:{goal}"]["label"] == f"excess {of}" and nodes[f"gap:{goal}"]["valueText"] == "0"   # (met)
 
 
+def test_the_blocks_say_what_they_know_every_stock_an_integrator_a_module_its_drawn_outputs_by_inputs(seeded):
+    """The engineer's Blocks findings: P_pending-changes "not identified" beside P_changes-testing = 1/s (every stock
+    is an integrator, its flows that follow other signals through G); the modelling module "0×3" though drawn with
+    three references in and three outputs out; its description ending "allows.."; a MIMO block whose panel promised a
+    matrix it did not show (its structure and inputs now sent with it)."""
+    from ergostat.web.server import Live, api
+    p, _ = seeded
+    live = Live(p)
+    top = {n["id"]: n for n in api(live, "graph", {"view": ["blocks"]})["nodes"]}
+    mod = top["sys:modelling"]
+    assert mod["fn"]["expr"] == "3×3" and ".." not in mod["says"]
+    inner = api(live, "graph", {"view": ["blocks"], "system": ["modelling"]})["nodes"]
+    stocks = [n for n in inner if n["id"].startswith("proc:stock.")]
+    assert stocks and all(n["fn"]["expr"] == "1/s" for n in stocks)
+    ptasks = next(n for n in top.values() if n.get("mimo"))
+    assert ptasks["pattern_in"] == ["flow.tasks-arrived"] and set(ptasks["pattern"]) == {"stock.tasks-provisioning", "auxiliary.oldest-task-running"}
+    assert "integrator (1/s)" in ptasks["says"]
+
+
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
     its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events

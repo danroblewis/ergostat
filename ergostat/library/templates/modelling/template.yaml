@@ -408,7 +408,9 @@ flows:
     if: ${ai}
     unless: ${review.when|auto} == off
     from: passed-changes
-    description: passed changes the reviewer rejected or sent back to their author with its findings
+    # (a change sent back is finished, as every decided change is: its author drafts a new one with the findings, so
+    #  the rework loop closes through changes-made-by-drafter's driven-by, never by the same change back in pending)
+    description: "passed changes the reviewer rejected or sent back with its findings: each finished there; its author drafts a new change (the rework)"
     driven-by: +stock.passed-changes
     sensor:
       projection: ergostat.model-change

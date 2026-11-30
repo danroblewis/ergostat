@@ -153,6 +153,25 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
 const BD_KIND: Record<string, string> = { controller: "Controller", process: "Process", sensor: "Sensor", comparator: "Comparator",
   disturbance: "Disturbance", output: "Output", reference: "Reference", subsystem: "System", collector: "Collector" };
 
+/** A MIMO process's transfer matrix, its structure only: each output (a row) by each input (a column), 0 where no path
+ *  inside leads from the input to the output, its sign where every path has one, ± where they differ. */
+function Structure({ pattern, ins }: { pattern: Record<string, Record<string, number[]>>; ins: string[] }) {
+  const short = (k: string) => k.split(".").slice(1).join(".") || k;
+  const cell = (s: number[] | undefined) => !s || !s.length ? "0" : s.length === 1 ? (s[0] > 0 ? "+" : MINUS) : "±";
+  return (
+    <>
+      <h3>Its transfer matrix, structure</h3>
+      <table className="bd-structure">
+        <thead><tr><th>output \ input</th>{ins.map((i) => <th key={i} className="num">{short(i)}</th>)}</tr></thead>
+        <tbody>{Object.entries(pattern).map(([o, row]) => (
+          <tr key={o}><td>{short(o)}</td>{ins.map((i) => <td key={i} className="num">{cell(row[i])}</td>)}</tr>))}</tbody>
+      </table>
+      <p className="muted small">0: no path inside leads from the input to the output; + or {MINUS}: every path has that sign;
+        ±: paths of both signs. The entries themselves are not identified.</p>
+    </>
+  );
+}
+
 export function BlockPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: string) => void; drill: (s: string) => void } }) {
   const fn = n.fn || {};
   const title = fn.sym ? <>{fn.sym}{fn.sub && <sub>{fn.sub}</sub>}{fn.arg && `(${fn.arg})`}</> : fn.name || n.label;
@@ -164,6 +183,7 @@ export function BlockPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: stri
       <h2>{title}</h2>
       {n.says && <p className="what"><Rich text={n.says} /></p>}
       {model.length > 0 && <><h3>In the model</h3><Fields caption="In the model" fields={model.map(([k, v]: any) => [k, typeof v === "string" ? <Rich text={v} /> : String(v)])} /></>}
+      {n.pattern && (n.pattern_in || []).length > 0 && <Structure pattern={n.pattern} ins={n.pattern_in} />}
       {me && <p><AppLink to={agentHref(me)}>{me}</AppLink></p>}
       {(n.loops || []).length > 0 && <><h3>In the control loop{n.loops.length > 1 ? "s" : ""} of</h3><p>{n.loops.join(", ")}</p></>}
       {n.role === "subsystem" && (

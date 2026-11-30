@@ -281,6 +281,8 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
               onClick={() => acts.pick(n)} onDoubleClick={(ev) => { if (n.kind === "system") { ev.stopPropagation(); acts.toggleSystem(n.label); } }}>
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
               <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />
+              {/* its label's whole box takes the click, not only the strokes of its letters */}
+              {lb && lines.length > 0 && <rect className="label-hit" x={lb.x} y={lb.y} width={lb.width} height={lb.height || lines.length * 16 + 4} fill="transparent" />}
               {lb && lines.map((l, i) => (
                 <LabelLine key={i} l={l} x={lb.align === "start" ? lb.x : lb.align === "end" ? lb.x + lb.width : lb.x + lb.width / 2} y={lb.y + 13 + i * 16}
                   anchor={lb.align === "start" || lb.align === "end" ? lb.align : "middle"} cloud={n.kind === "cloud"} />

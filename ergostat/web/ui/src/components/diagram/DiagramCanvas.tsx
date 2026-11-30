@@ -77,10 +77,17 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
     const k = Math.max(FLOOR, Math.min(1, W / Math.max(b.width, 1)));
     return Math.round(Math.min(grow, Math.max(fitTop + FOOT + 48, b.height * k + fitTop + FOOT)));
   };
+  const wrapRef = useRef<HTMLDivElement>(null);
+  /** the room at the top the fit leaves: fitTop, or more when what is drawn over the canvas (a toolbar that wrapped to
+   *  two lines, say) reaches lower, so the drawing's top-left is never under it */
+  const topRoom = (): number => {
+    const over = wrapRef.current?.querySelector<HTMLElement>(":scope > .toolbar");
+    return over ? Math.max(fitTop, over.offsetTop + over.offsetHeight + 12) : fitTop;
+  };
   const showWhole = (b: ReturnType<typeof boundsOf>) => {
     const h = heightFor(b);
     if (h != null) setTall(h);
-    pz.fit(b, fitTop, grow ? FLOOR : 0, h);
+    pz.fit(b, topRoom(), grow ? FLOOR : 0, h);
   };
   useEffect(() => {
     if (!lay) return;
@@ -92,7 +99,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const empty = emptyText(g, view);
 
   return (
-    <div className={`canvas-wrap${grow ? " canvas-sized" : ""}${className ? ` ${className}` : ""}`}
+    <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
       <svg ref={svgRef} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>

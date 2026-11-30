@@ -719,7 +719,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'goal')) as goals"
+      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_goals g where g.system = :system or exists (select 1 from model_contains c where c.system = :system and c.kind || '.' || c.name = g.of))) as goals"
      },
      "draw": {
       "format": "fields",
