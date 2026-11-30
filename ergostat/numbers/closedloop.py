@@ -180,6 +180,11 @@ class Shadow:
                 if n in self.builtins and v is not None:
                     setattr(self.builtins[n], k, deque(v) if k == "line" else v)
 
+    def fresh_only(self, _b, _now: float):
+        """Its ``get`` as given: a shadow's signals are what it was handed, none past a sensor's clock (an error
+        budget's ``Engine.fresh_only`` drops the stale ones; here there are none)."""
+        return self.get
+
     def say(self, _text: str) -> None:
         pass
 
