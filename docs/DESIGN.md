@@ -398,7 +398,7 @@ a textbook block diagram, monochrome, functions in the blocks. This section is a
 around them, and their chrome and type.
 
 **Decisions.** Every value below is a custom property in the one token block at the top of
-`ergostat/web/static/style.css`; nothing else in that file may write a colour, a font size, a
+`ergostat/web/ui/src/styles/style.css`; nothing else in that file may write a colour, a font size, a
 radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it).
 
 - **Type.** One typeface for everything, the platform's own UI face (`system-ui`: San Francisco,

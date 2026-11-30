@@ -79,7 +79,7 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   shapes and the renderings (components) that draw them, and which renderings each shape allows. A component draws
   data of a shape, configured by options; it never fetches its own data. For an agent:
   - **Before any UI change, read it**: find the shape the data has and a component that draws it.
-  - **Configure, don't code:** a use is a query (SQL or PromQL), a component and its options, in YAML. A new option
+  - **Configure, don't code:** a use is a query (a model query first; SQL, PromQL or the events language for the edge cases), a component and its options, in YAML. A new option
     on a component is ordinary reviewed code; a new `.tsx` under `components/`, or an endpoint a panel would call,
     means stop (its section 4.2).
   - **Never add a component or a shape yourself.** If none fits, stop and propose it to the owner; an addition is
