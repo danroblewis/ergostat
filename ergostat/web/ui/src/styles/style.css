@@ -320,8 +320,12 @@ details.suggest .hint { margin-top: var(--sp-3); }
 .set-chip.bad { color: var(--bad); }
 /* the Items page's lists fit their width: a field's text wraps onto more lines, never cut; on a phone, the item, its
    state and how long it has been in it */
-table.projection-items th { white-space: normal; }
-table.projection-items td.cell { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-width: 6em; }
+/* a projection's items (ItemsTable), as every table (C1): one line a row; the item column cut short with an ellipsis,
+   its whole id on hover; a field's cell cut at its own width */
+table.projection-items th, table.projection-items td { white-space: nowrap; }
+table.projection-items td.items-id .cell-cut { display: block; max-width: min(var(--cell-flex-max), 40cqw); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+table.projection-items td.cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18em; }
 @media (max-width: 700px) { table.projection-items tr > :nth-child(n+3):not(.keep) { display: none; } }
 .item-set table.item-list td.cell, .taken-list table.item-list td.cell { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taken-list .taken-head { margin-bottom: var(--sp-1); }
@@ -953,7 +957,7 @@ pre.code code.hljs { background: transparent; padding: 0; }
 .md { line-height: 1.55; overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 /* an agent's page (agent.js): its sections read down; its code scrolls in its own box, never the page */
-.agent-page { max-width: 1100px; min-width: 0; }
+.agent-page { min-width: 0; }
 .agent-page section { min-width: 0; }
 .agent-page pre, .agent-page .table-wrap, .agent-page .md { max-width: 100%; overflow-x: auto; }
 .agent-page pre.log-tail { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1277,11 +1281,13 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .wait-fold { border-top: var(--hair) solid var(--line); padding: var(--sp-3) 0; margin: 0; }
 .wait-held { color: var(--muted); font-size: var(--text-sm); margin: var(--sp-1) 0; }
 /* the general components (components/general.tsx) */
-/* C1, a table: as wide as its content, never wrapped (every cell on one line, as wide as its widest; numbers to the
-   right), one column (`flex`, else the widest words) cut short with an ellipsis, its full words on hover; one still
-   wider than its panel scrolls in its own box (.table-wrap) */
-.general-table { width: auto; max-width: none; border-collapse: collapse; font-size: var(--text-sm); }
-.general-table th, .general-table td { text-align: left; padding: var(--sp-0) var(--sp-4) var(--sp-0) 0; vertical-align: middle;
+/* C1, a table: as wide as its content (in a wide panel, l or full, the panel's width), never wrapped (every cell on
+   one line, as wide as its widest; numbers to the right), one column (`flex`, else the widest words) cut short with an
+   ellipsis, its full words on hover; one still wider than its panel scrolls in its own box (.table-wrap). The page's
+   text size, rows with room between them. */
+.general-table { width: auto; max-width: none; border-collapse: collapse; font-size: var(--text); }
+.panel-l .general-table, .panel-full .general-table { width: 100%; }
+.general-table th, .general-table td { text-align: left; padding: calc(var(--sp-1) + var(--sp-0)) var(--sp-4) calc(var(--sp-1) + var(--sp-0)) 0; vertical-align: middle;
   border-bottom: 1px solid var(--line); white-space: nowrap; }
 .general-table th:last-child, .general-table td:last-child { padding-right: 0; }
 .general-table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1313,8 +1319,10 @@ svg .node.unmeasurable text { fill: var(--muted); }
 /* a projection's graph of states (StateGraph.tsx): chips placed over an SVG of the moves made between them */
 .state-graph { margin: var(--sp-1) 0 0; max-width: 100%; overflow-x: auto; }
 .state-graph .sg-canvas { position: relative; }
+.state-graph .sg-under { pointer-events: none; }
+.state-graph .sg-under > .stbox { pointer-events: auto; }
 .state-graph .sg-canvas svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.state-graph .sg-canvas > .stbox { position: absolute; box-sizing: border-box; display: flex; align-items: center;
+.state-graph .sg-canvas .stbox { position: absolute; box-sizing: border-box; display: flex; align-items: center;
   white-space: nowrap; overflow: hidden; border: 1px solid var(--line); background: var(--bg); padding: 0 var(--sp-1); }
 .state-graph .stbox.final { border: 3px double var(--line-strong); }
 .state-graph .sg-edge path, .state-graph .sg-entry path { fill: none; stroke: var(--muted); stroke-width: 1.2; }

@@ -13,7 +13,7 @@ import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
 import { nameAt, PAGED, resolve, type RouteTable } from "../lib/systemRoutes";
 import { useAddress, useDashboards, type DashboardListed } from "../state/dashboards";
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
-import { WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
+import { isWindow, WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
 import { Menu } from "./Menu";
 
 /* The app's frame: the header (brand, the System tree, run state, what waits for the owner, the chosen system's nav
@@ -25,8 +25,8 @@ import { Menu } from "./Menu";
    one greyer; those with one `group:` one menu labelled by the group) and the hover + for a new one. */
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { since } = useTime();
-  const carried = since === "1h" ? "" : `?window=${since}`;   // the window chosen, carried to the page gone to
+  const { since, whole } = useTime();
+  const carried = since === "1h" || whole ? "" : `?window=${since}`;   // the window chosen, carried to the page gone to (the whole record: not)
   const { list, projections, table } = useDashboards();
   const { scope, at } = useAddress();
   const s = scopedBy(table, scope);
@@ -342,10 +342,12 @@ function ThemeChoice() {
 
 /* the window the page looks over, and the moment it shows: the slider's right end is now (live) */
 function WindowMenu() {
-  const { since, at, seconds, setSince, setAt } = useTime();
+  const { since, at, seconds, whole, setSince, setAt } = useTime();
   const { status } = useStatus();
-  const r = status?.window === seconds ? recordedShort(status) : null;
-  const label = (at ? `${since} to ${clock(at)}` : `Last ${since}`) + (r != null ? ` (${dur(r)} recorded)` : "");
+  const r = !whole && status?.window === seconds ? recordedShort(status) : null;
+  const words = isWindow(since) ? since : dur(seconds);
+  const label = whole && !at ? `Since the record began (${dur(seconds)})`
+    : (at ? `${words} to ${clock(at)}` : `Last ${words}`) + (r != null ? ` (${dur(r)} recorded)` : "");
   const now = Date.now() / 1000;
   const lo = Math.max(now - seconds * 3, status?.first || now - seconds);
   const hi = now;

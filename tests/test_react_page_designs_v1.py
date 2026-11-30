@@ -125,7 +125,7 @@ def test_v1_overview(browser, site):
     panel(pg, "Your events, by source").locator("a", has_text="ec2-feed").wait_for(timeout=WAIT)
     held = panel(pg, "What unexplained-events holds")
     held.locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)      # (a model query: its fields)
-    assert held.locator("td[data-col='count']", has_text="4136").count() == 1
+    assert held.locator("td[data-col='count']", has_text="4,136").count() == 1      # (thousands separated)
     assert "ergostat.unexplained/" not in held.inner_text()             # a row opens its page; its id is not written
     assert settled(pg) == []
     pg.close()

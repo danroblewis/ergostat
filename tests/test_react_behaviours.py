@@ -132,6 +132,7 @@ def test_a_drag_across_time_sets_the_page_s_window(browser, site):
     pg = opened(browser, site + "/used")
     band = panel(pg, "Its states").locator(".item-timeline-band[data-brush]")
     band.wait_for(timeout=WAIT)
+    settled(pg)                     # the panels above as tall as what they say (sized to it): measured once they have
     band.scroll_into_view_if_needed()
     box = band.bounding_box()
     y = box["y"] + box["height"] / 2

@@ -42,6 +42,10 @@ export interface DiagramProps {
   draw?: ProcessDraw | DynamicsDraw | null;
   /** what a click on a state, or an item named in one, does on that grid (B2, B1) */
   gridActs?: GridActs;
+  /** sized to the drawing at the scale it is drawn (DiagramCanvas's grow), at most this tall; ``height`` then unused */
+  grow?: number;
+  /** no "Open on the Diagram page" over it: whatever holds it has the link (a panel's head) */
+  unlinked?: boolean;
 }
 
 export function Diagram(props: DiagramProps) {
@@ -61,7 +65,7 @@ export function Diagram(props: DiagramProps) {
   return <ElkDiagram {...props} />;
 }
 
-function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0 }: DiagramProps) {
+function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0, grow, unlinked = false }: DiagramProps) {
   const draw = drawn0 as DynamicsDraw | undefined;
   const detail = useDetail();
   const got = graphOf(view, data);
@@ -83,16 +87,16 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
   const said: string[] = [...(data?.notes || []), ...(data?.said || [])];
 
   return (
-    <figure className={`diagram-embed${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`} style={{ height }}>
-      <DiagramCanvas g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`}
+    <figure className={`diagram-embed${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`} style={grow ? undefined : { height }}>
+      <DiagramCanvas grow={grow} g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`}
         labelledBy={title ? captionId : undefined}
         acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
         waiting={error ? error : "Loading…"}>
-        {(!reduced || title || system !== system0) && (
+        {((!reduced && !unlinked) || title || system !== system0) && (
           <div className="toolbar">
             {title && <figcaption id={captionId} className="caption">{title}</figcaption>}
             {system !== system0 && <button type="button" onClick={() => drill(system0)}>Back to {system0 || "everything"}</button>}
-            {!reduced && <AppLink to={diagramHref({ view, system })} className="small">Open on the Diagram page</AppLink>}
+            {!reduced && !unlinked && <AppLink to={diagramHref({ view, system })} className="small">Open on the Diagram page</AppLink>}
           </div>
         )}
       </DiagramCanvas>

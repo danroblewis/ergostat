@@ -11,6 +11,15 @@
 .panel.panel-fit .panel-body { overflow: visible; }
 .panel.panel-form-diagram { --panel-h: calc(var(--sp-7) * 9); }            /* a diagram is taller than a chart */
 .panel.panel-form-diagram.panel-tall { --panel-h: calc(var(--sp-7) * 13); }
+/* a diagram panel sized to its drawing (DiagramCanvas's grow: at full size, or as small as its width needs but never
+   below 0.8; at most about a screen, then it pans), not fitted into a fixed box: a small drawing a small panel; one on
+   a column grid (the Process map's, the value stream) as tall as it is, to the same cap */
+.panel.panel-form-diagram:not(.panel-diagram-controls) { height: auto; }
+.panel.panel-form-diagram:not(.panel-diagram-controls) .diagram-grid { max-height: calc(var(--sp-7) * 19); }
+/* documents (C8), stat tiles (C2) and a projection's summary: as tall as what they say, never a box of whitespace */
+.panel.panel-kind-document, .panel.panel-kind-stat, .panel.panel-kind-projection-summary { height: auto; }
+.panel.panel-kind-document > .panel-body > .panel-table, .panel.panel-kind-stat > .panel-body > .panel-table,
+.panel.panel-kind-projection-summary > .panel-body > .panel-table { overflow: visible; }
 .panel-form-stat:not(.panel-tall) { --panel-h: calc(var(--sp-7) * 4); }
 .panel-s { grid-column: span 4; } .panel-m { grid-column: span 6; } .panel-l { grid-column: span 8; } .panel-full { grid-column: span 12; }
 @media (max-width: 900px) { .panel-s, .panel-m { grid-column: span 6; } .panel-l, .panel-full { grid-column: span 12; } }
@@ -40,7 +49,10 @@
 .general-fields-row dt { color: var(--muted); font-size: var(--text-sm); }
 .general-fields-row dd { margin: 0; }
 /* C8 as the page's head (crumbs): its breadcrumbs, its name after its kind in small grey type, its facts beside it */
-.page-head { margin: 0; }
+.page-head { margin: 0; padding-right: calc(var(--sp-7) * 1.5); }       /* (the page's Edit sits at its right) */
+/* the page's head panel: no rule above it (the page's top is its edge) and no empty title row */
+.panel:has(.page-head) { border-top: 0; }
+.panel:has(.page-head) > .panel-head:not(:has(button, .panel-title, .panel-note)) { display: none; }
 .page-crumbs { color: var(--muted); margin: 0 0 var(--sp-1); }
 .page-head-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-5); }
 .page .page-head-name { margin: 0; font-size: var(--text-xl); font-weight: 600; overflow-wrap: anywhere; }
@@ -111,14 +123,14 @@
 .panel-spark-line { fill: none; stroke: var(--spark, var(--ink)); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .panel-spark-fill { fill: var(--spark, var(--ink)); opacity: 0.08; }
 
-.panel-table { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; font-size: var(--text-sm); }
+.panel-table { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; font-size: var(--text); }
 .panel-data-table th { position: sticky; top: 0; z-index: 1; padding: var(--sp-1) var(--sp-2); background: var(--bg); border-bottom: var(--hair) solid var(--line-strong);
   color: var(--muted); font-weight: 500; text-align: left; white-space: nowrap; }
 .panel-data-table th button { padding: 0; color: inherit; background: none; border: 0; font: inherit; cursor: pointer; }
 .panel-data-table th button:hover { color: var(--accent); }
 .panel-data-table th[aria-sort="ascending"] button::after { content: " \2191"; }
 .panel-data-table th[aria-sort="descending"] button::after { content: " \2193"; }
-.panel-data-table td { padding: var(--sp-1) var(--sp-2); border-bottom: var(--hair) solid var(--line); white-space: nowrap; }
+.panel-data-table td { padding: calc(var(--sp-1) + var(--sp-0)) var(--sp-2); border-bottom: var(--hair) solid var(--line); white-space: nowrap; }
 .panel-data-table tbody tr:hover td { background: var(--fill); }
 .panel-table-name { max-width: calc(var(--sp-7) * 4); overflow: hidden; text-overflow: ellipsis; }
 .panel-table-name .panel-swatch { margin-right: var(--sp-1); }

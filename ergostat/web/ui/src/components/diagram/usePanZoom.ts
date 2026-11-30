@@ -43,15 +43,19 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>) {
   }, []);
   const onPointerUp = useCallback(() => { drag.current = null; }, []);
 
-  /** Show the box ``b`` whole, centred (at most at full size). */
-  const fit = useCallback((b: { x: number; y: number; width: number; height: number } | null, top = 80) => {
+  /** Show the box ``b`` whole, centred (at most at full size, at least at ``floor``: what is still too big is shown from
+   *  its top left, to pan to the rest). ``h`` is the canvas's height when it is being sized to the drawing and is not
+   *  yet laid out at it. */
+  const fit = useCallback((b: { x: number; y: number; width: number; height: number } | null, top = 80, floor = 0, h?: number) => {
     const svg = svgRef.current;
     if (!svg || !b) return;
     const r = svg.getBoundingClientRect();
-    const W = r.width - 40, H = r.height - top - 60;
-    const k = Math.min(1, W / Math.max(b.width, 1), H / Math.max(b.height, 1));
+    const W = r.width - 40, H = (h ?? r.height) - top - 60;
+    const k = Math.max(floor, Math.min(1, W / Math.max(b.width, 1), H / Math.max(b.height, 1)));
     moved.current = false;
-    setView({ k, x: 20 + (W - b.width * k) / 2 - b.x * k, y: top + (H - b.height * k) / 2 - b.y * k });
+    const x = b.width * k > W ? 20 - b.x * k : 20 + (W - b.width * k) / 2 - b.x * k;
+    const y = b.height * k > H ? top - b.y * k : top + (H - b.height * k) / 2 - b.y * k;
+    setView({ k, x, y });
   }, [svgRef]);
 
   const zoomBy = useCallback((f: number) => {

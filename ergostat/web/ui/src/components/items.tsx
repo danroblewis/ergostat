@@ -69,11 +69,14 @@ export function ProjectionGraph({ k, state, onState, counts = true, reached = fa
 }
 
 /** A field's value, shortly: a time as a stamp, a number formatted, an object as JSON, a long text as Markdown. */
+/** A number that names a thing rather than counts it (a pid, a port, a year, an id): written as it is, never "4,242". */
+const ID_FIELD = /(^|_)(pid|port|year|id|code|number)$/i;
+
 export function FieldValue({ name, value, cell }: { name: string; value: unknown; cell?: boolean }): ReactNode {
   if (value == null || value === "") return <span className="muted">–</span>;
   const t = timeField(name, value);
   if (t) return <span title={String(value)}>{t}</span>;
-  if (typeof value === "number") return <>{fmt(value)}</>;
+  if (typeof value === "number") return <>{ID_FIELD.test(name) && Number.isInteger(value) ? String(value) : fmt(value)}</>;
   if (typeof value === "boolean") return <>{String(value)}</>;
   if (typeof value === "string") {
     if (/^https?:\/\//.test(value)) return <a href={value} target="_blank" rel="noopener noreferrer">{cell ? short(value) : value}</a>;
@@ -92,11 +95,23 @@ export const isShort = (v: unknown) =>
 const isNum = (its: any[], f: string) =>
   its.some((i) => typeof i.fields?.[f] === "number") && its.every((i) => i.fields?.[f] == null || typeof i.fields[f] === "number");
 
-/** One projection's items under its chosen fields (pages.js tableOf): a header's click sorts by that field. */
+/** Whether a field only says again what the item column says: its key, the item's id (or its name, or the id's last
+ *  part after its projection's prefix) in every item that has it. */
+export const repeatsId = (items: any[], f: string): boolean => {
+  const has = items.filter((i) => i.fields?.[f] != null && i.fields[f] !== "");
+  return has.length > 0 && has.every((i) => {
+    const v = String(i.fields[f]), id = String(i.id);
+    return v === id || v === i.name || id.endsWith(`/${v}`);
+  });
+};
+
+/** One projection's items under its chosen fields (pages.js tableOf): a header's click sorts by that field. As every
+ *  table (C1): each cell on one line; the item column the one cut short with an ellipsis, its whole id on hover; a
+ *  field that repeats the item's id (its key) not drawn again. */
 export function ItemsTable({ items, show, sort, onSort, caption }: {
   items: any[]; show: string[]; sort?: string; onSort?: (s: string) => void; caption: string;
 }) {
-  const fields = show.filter((f) => f !== "lease");
+  const fields = show.filter((f) => f !== "lease" && !repeatsId(items, f));
   const nums = new Set(fields.filter((f) => isNum(items, f)));
   const by = (sort || "").replace(/^-/, ""), down = (sort || "").startsWith("-");
   const etaCol = items.some((i) => i.eta);
@@ -126,9 +141,10 @@ export function ItemsTable({ items, show, sort, onSort, caption }: {
       <Table.Body>
         {items.map((i) => (
           <Table.Row key={`${i.projection}:${i.id}`} to={itemHref(i.id, undefined, i.projection)}>
-            <Table.Td className="nowrap">
-              <Link to={itemHref(i.id, undefined, i.projection)} className="plain" title={i.name ? i.id : undefined}><b>{i.name || i.id}</b></Link>
-              {i.name && <span className="muted small item-key"> {i.id}</span>}
+            <Table.Td className="nowrap items-id">
+              <Link to={itemHref(i.id, undefined, i.projection)} className="plain cell-cut" title={i.name ? `${i.name}: ${i.id}` : i.id}>
+                <b>{i.name || i.id}</b>{i.name && <span className="muted small item-key"> {i.id}</span>}
+              </Link>
             </Table.Td>
             <Table.Td className="nowrap">{i.state || <span className="muted">–</span>}</Table.Td>
             {fields.map((f) => (

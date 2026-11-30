@@ -1,0 +1,96 @@
+# Story 1 at 15 minutes: the four AWS simulators' project (tests/fixtures/story1/build.py seeds its record).
+# Served by scripts/story1_serve.py with no blocks run and no AI called.
+# The four AWS simulators as daemon program blocks, for a model whose modelling drafts projections from their
+# events. Copy the *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example).
+# Each daemon is a collector: ergostat starts it once and records every event line it prints. The first tick
+# prints the --backfill (6 h of history) at once, then about every 10 s what EventBridge has delivered since.
+name: chirp
+
+uses:
+  modelling:
+    use: modelling
+    with:
+      ai: true
+      accept: all
+
+daemons:                     # each a collector: started once, its events recorded as it prints them
+  ec2-feed:
+    run: python3 ec2_stream.py live --state .ec2-sim.json --speed 60 --every 10 --backfill 6h --seed 1
+    description: a simulated EC2 fleet
+  ebs-feed:
+    run: python3 ebs_stream.py live --state .ebs-sim.json --speed 60 --every 10 --backfill 6h --seed 2 --ec2 .ec2-sim.json
+    description: simulated EBS volumes, on the EC2 fleet's instances
+  ecs-feed:
+    run: python3 ecs_stream.py live --state .ecs-sim.json --speed 60 --every 10 --backfill 6h --seed 3
+    description: simulated ECS tasks
+  rds-feed:
+    run: python3 rds_stream.py live --state .rds-sim.json --speed 60 --every 10 --backfill 6h --seed 4
+    description: simulated RDS DB instances
+
+blocks:                      # a program block naming a daemon, with no schedule: the daemon's collector
+  ec2-feed: {type: program, daemon: ec2-feed, description: "EC2 instance events (simulated)"}
+  ebs-feed: {type: program, daemon: ebs-feed, description: "EBS volume events (simulated)"}
+  ecs-feed: {type: program, daemon: ecs-feed, description: "ECS task events (simulated)"}
+  rds-feed: {type: program, daemon: rds-feed, description: "RDS DB instance events (simulated)"}
+
+projections:
+  task:
+    query: source == 'ecs-feed'
+    key: taskArn
+    time: data.time
+    fields:
+      taskArn: text
+      state: {values: [provisioning, pending, activating, running, deactivating, stopping, deprovisioning, stopped]}
+      cluster: text
+      group: text
+      task_definition: text
+      launch_type: text
+      cpu: text
+      memory: text
+      stop_code: text
+      requested_by: text
+      account: text
+      region: text
+    events:
+      state-changed:
+        when: data['detail-type'] == 'ECS Task State Change'
+        taskArn: data.detail.taskArn
+        state: lower(data.detail.lastStatus)
+        group: data.detail.group
+        launch_type: data.detail.launchType
+        cpu: data.detail.cpu
+        memory: data.detail.memory
+        stop_code: data.detail.stopCode
+        account: data.account
+        region: data.region
+      run-requested:
+        when: data.detail.eventName == 'RunTask'
+        taskArn: each(data.detail.responseElements.tasks, 'taskArn')
+        requested_by: data.detail.userIdentity.arn
+      stop-requested:
+        when: data.detail.eventName == 'StopTask'
+        taskArn: data.detail.requestParameters.task
+        requested_by: data.detail.userIdentity.arn
+stocks:
+  tasks-pending:
+    system: chirp
+    unit: tasks
+    sensor: {projection: task, state: [provisioning, pending, activating]}
+  tasks-running:
+    system: chirp
+    unit: tasks
+    sensor: {projection: task, state: running}
+flows:
+  task-launches:
+    system: chirp
+    to: tasks-pending
+    sensor: {projection: task, entering: provisioning}
+  task-starts:
+    system: chirp
+    from: tasks-pending
+    to: tasks-running
+    sensor: {projection: task, entering: running}
+  task-stops:
+    system: chirp
+    from: tasks-running
+    sensor: {projection: task, entering: stopped}

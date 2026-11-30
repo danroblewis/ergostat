@@ -40,6 +40,9 @@ export function wordsOf(def: PanelDef): Record<string, unknown> {
   return out;
 }
 
+/** The tallest a diagram panel grows to its drawing (then it pans): about a screen. */
+const GROW = 900;
+
 export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode }) {
   const text = String((def.query && typeof def.query === "object" ? def.query.model : "") || "$system | as dynamics");
   const words = wordsOf(def);
@@ -58,11 +61,11 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
   return (
     <PanelFrame panel={{ id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: "diagram", queries: [] } as any}
-      tools={<>{def.compact ? link : null}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
+      tools={<>{def.controls ? null : link}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
       {def.controls ? <AddressDiagram system={system0} />
         : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
-        : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} height="100%" className="in-panel"
+        : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact} draw={view === "process" ? def.draw : view === "dynamics" ? drawOf(draw) : null} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
     </PanelFrame>

@@ -23,13 +23,13 @@
      "id": "dynamics",
      "title": "Your events, and what modelling does with them",
      "size": "full",
-     "note": "modelling's stocks and flows, each rate over the window; its feedback loops marked",
+     "note": "the loop that keeps your events explained: each source's arrivals, the changes drafted to take them; modelling's other loops are on its Diagrams",
      "query": {
-      "model": "modelling | as dynamics"
+      "model": "modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
       "loops": [
-       "all"
+       "events-explained"
       ],
       "subscript": {
        "flow": "unexplained-arrived",

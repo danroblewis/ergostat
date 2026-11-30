@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BlocksDrawing } from "./Blocks";
 import { DynamicsDrawing, type Acts } from "./Dynamics";
 import type { DynamicsDraw } from "./dynamicsDraw";
@@ -31,7 +31,15 @@ export interface DiagramCanvasProps {
   children?: ReactNode;
   /** the Dynamics view's drawing options (dynamicsDraw.ts: loops, layout, per-row) */
   draw?: DynamicsDraw;
+  /** sized to the drawing, not fitted into its box: the canvas as tall as the drawing at the scale it is drawn (full
+   *  size, or as small as the width needs but never below FLOOR), at most this many pixels (then panned) */
+  grow?: number;
 }
+
+/** The least scale a drawing sized to its panel is drawn at: below it, its words are too small to read; it pans. */
+export const FLOOR = 0.8;
+/** The room the fit leaves under a drawing (the zoom box) and at its sides. */
+const FOOT = 60, SIDES = 40;
 
 export function exportSvg(svg: SVGSVGElement | null, file: string) {
   if (!svg) return;
@@ -50,24 +58,38 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw }: DiagramCanvasProps) {
+export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow }: DiagramCanvasProps) {
   const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
   const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
   const { lay, key, error } = useDiagramLayout(g, view, show, snake);
   const svgRef = useRef<SVGSVGElement>(null);
   const pz = usePanZoom(svgRef);
   const fittedFor = useRef("");
+  const [tall, setTall] = useState<number | null>(null);
+  /** the canvas's height for the drawing ``b`` when it is sized (grow): the drawing at the scale its width allows */
+  const heightFor = (b: ReturnType<typeof boundsOf>): number | undefined => {
+    if (!grow || !b) return undefined;
+    const W = (svgRef.current?.getBoundingClientRect().width || 0) - SIDES;
+    const k = Math.max(FLOOR, Math.min(1, W / Math.max(b.width, 1)));
+    return Math.round(Math.min(grow, Math.max(fitTop + FOOT + 48, b.height * k + fitTop + FOOT)));
+  };
+  const showWhole = (b: ReturnType<typeof boundsOf>) => {
+    const h = heightFor(b);
+    if (h != null) setTall(h);
+    pz.fit(b, fitTop, grow ? FLOOR : 0, h);
+  };
   useEffect(() => {
     if (!lay) return;
     if (fittedFor.current !== scope || !pz.moved.current) {
-      pz.fit(boundsOf(lay), fitTop);
+      showWhole(boundsOf(lay));
       fittedFor.current = scope;
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const empty = emptyText(g, view);
 
   return (
-    <div className={`canvas-wrap${className ? ` ${className}` : ""}`}>
+    <div className={`canvas-wrap${grow ? " canvas-sized" : ""}${className ? ` ${className}` : ""}`}
+      style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
       <svg ref={svgRef} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
@@ -79,7 +101,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
       {children}
       <div className="zoom">
         <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => pz.zoomBy(1 / 1.2)}>−</button>
-        <button type="button" title="Show it whole" onClick={() => pz.fit(boundsOf(lay), fitTop)}>Fit</button>
+        <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
         <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => pz.zoomBy(1.2)}>+</button>
         {file && (
           <>

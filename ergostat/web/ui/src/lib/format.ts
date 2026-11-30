@@ -3,7 +3,8 @@
 const MINUS = "−";
 export const DASH = "–";
 
-/** Integers as they are (thousands separated from 10,000), others to three significant figures, a real minus. */
+/** Integers as they are (thousands separated from 1,000), others to three significant figures, a real minus; never in
+ *  scientific notation (a small number as its decimals, to two significant figures: 0.00000086). */
 export function fmt(x: unknown): string {
   if (x == null) return "?";
   if (typeof x !== "number") return String(x);
@@ -11,11 +12,12 @@ export function fmt(x: unknown): string {
   let n = x;
   if (Math.abs(n) < 1e-9) n = 0;
   let t: string;
-  if (Number.isInteger(n)) t = Math.abs(n) >= 10000 ? n.toLocaleString("en-US") : String(n);
+  if (Number.isInteger(n)) t = Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
   else if (Math.abs(n) >= 100) {
     const r = Math.round(n);
-    t = Math.abs(r) >= 10000 ? r.toLocaleString("en-US") : String(r);
-  } else t = String(+n.toPrecision(3));
+    t = Math.abs(r) >= 1000 ? r.toLocaleString("en-US") : String(r);
+  } else if (Math.abs(n) < 0.001) t = n.toFixed(Math.min(20, 1 - Math.floor(Math.log10(Math.abs(n)))));
+  else t = String(+n.toPrecision(3));
   return t.replace(/^-/, MINUS);
 }
 

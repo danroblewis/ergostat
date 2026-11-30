@@ -14,7 +14,25 @@ import { projectionHref } from "../lib/hrefs";
 
 export type Move = { from: string | null; to: string; n: number };
 
-const COL_GAP = 56, ROW_H = 24, ROW_GAP = 8, ENTRY = 30, CH = 7.2, PAD = 22, BACK = 16;
+const COL_GAP = 56, ROW_H = 24, ROW_GAP = 8, ENTRY = 30, CH = 8.4, PAD = 22, BACK = 16;
+/** An edge's count: its words this tall, and this wide a character (the canvas's small type, --canvas-sm). */
+const LABEL_H = 12, LABEL_CH = 6.6, LANE = 14;
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+/** How wide a chip's words are drawn (the page's type, its count bold): measured, so a chip is never narrower than its
+ *  name (UPPER CASE is wider than an estimate); an estimate where nothing can measure. */
+function wordsWidth(s: string): number {
+  if (measurer === undefined) {
+    try {
+      measurer = document.createElement("canvas").getContext("2d");
+      if (measurer) {
+        const css = getComputedStyle(document.body);
+        measurer.font = `600 ${css.getPropertyValue("--text").trim() || "14px"} ${css.getPropertyValue("--font").trim() || "system-ui, sans-serif"}`;
+      }
+    } catch { measurer = null; }
+  }
+  return measurer ? measurer.measureText(s).width : s.length * CH;
+}
 
 export type Layout = {
   nodes: { st: string; x: number; y: number; w: number; rank: number; reached: boolean }[];
@@ -87,7 +105,7 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
     if (r > 0) col.sort((a, b) => Number(!active.has(a)) - Number(!active.has(b)) || bary(a) - bary(b) || idx(a) - idx(b));
     col.forEach((s, i) => row.set(s, i));
   });
-  const wOf = (s: string) => Math.round(((how.label ? how.label(s) : s).length + String(counts[s] || 0).length) * CH + PAD);
+  const wOf = (s: string) => Math.ceil(wordsWidth(`${counts[s] || 0} ${how.label ? how.label(s) : s}`) + PAD);
   const hasBack = moved.some((m) => back.has(`${m.from}\u0000${m.to}`));
   if (how.down) {                                      // a rank a row, top to bottom; a move back drawn at the right
     const y0 = entries.length ? ENTRY : 0;
@@ -207,11 +225,68 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   const entry = (n: { x: number; y: number; w: number }) => (L.down
     ? { d: `M${n.x + n.w / 2},${n.y - ENTRY + 2} L${n.x + n.w / 2},${n.y - 1}`, x: n.x + n.w / 2 + 6, y: n.y - ENTRY / 2 + 4, anchor: "start" }
     : { d: `M${n.x - ENTRY + 2},${mid(n)} L${n.x - 1},${mid(n)}`, x: n.x - ENTRY / 2, y: mid(n) - 4, anchor: "middle" });
+  // each move's path and where its count goes: in the gap just after its source (a move that skips columns too, never
+  // over a chip), then moved down a line at a time until it overlaps no count already placed
+  const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const place = (lx: number, ly: number, anchor: string, words: string) => {
+    const w = words.length * LABEL_CH;
+    const x0 = anchor === "middle" ? lx - w / 2 : anchor === "end" ? lx - w : lx;
+    let y = ly;
+    for (let i = 0; i < 12 && taken.some((t) => x0 < t.x1 + 3 && x0 + w > t.x0 - 3 && y - LABEL_H < t.y1 && y > t.y0); i++) y += LABEL_H;
+    taken.push({ x0, x1: x0 + w, y0: y - LABEL_H, y1: y });
+    return y;
+  };
+  // a move that skips columns: an arc over the chips on a lane of its own (no two arcs that overlap on one lane), its
+  // count at the arc's top, leaving the right half of its source's top and coming down into the left half of its
+  // target's, each at its own place there
+  const skipping = L.down ? [] : L.edges.filter((e) => !e.back && at.get(e.to)!.rank - at.get(e.from)!.rank > 1)
+    .sort((x, y) => (at.get(x.to)!.rank - at.get(x.from)!.rank) - (at.get(y.to)!.rank - at.get(y.from)!.rank)
+      || at.get(x.from)!.rank - at.get(y.from)!.rank);
+  const lane = new Map<object, number>(), lanes: [number, number][][] = [];
+  for (const e of skipping) {
+    const r0 = at.get(e.from)!.rank, r1 = at.get(e.to)!.rank;
+    let i = lanes.findIndex((l) => l.every(([s, t]) => r1 <= s || t <= r0));
+    if (i < 0) { i = lanes.length; lanes.push([]); }
+    lanes[i].push([r0, r1]);
+    lane.set(e, i);
+  }
+  const outs = new Map<string, number>(), ins = new Map<string, number>();
+  const nth = (m: Map<string, number>, k: string) => { const n = m.get(k) || 0; m.set(k, n + 1); return n; };
+  const oy = lanes.length ? (lanes.length + 1) * LANE : 0;      // the room the arcs take over the chips
+  const drawn = L.edges.map((e) => {
+    const a = at.get(e.from)!, b = at.get(e.to)!;
+    let d: string, lx: number, ly: number, anchor = "middle";
+    if (L.down && e.back) {                     // at the right, bottom to top
+      const x1 = a.x + a.w, x2 = b.x + b.w, y1 = mid(a), y2 = mid(b), r = L.width - 4;
+      d = `M${x1},${y1} C${r},${y1} ${r},${y2} ${x2 + 1},${y2}`;
+      lx = r - 2; ly = (y1 + y2) / 2; anchor = "end";
+    } else if (L.down) {
+      const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y - 1, c = (y2 - y1) / 2;
+      d = `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}`;
+      lx = (x1 + x2) / 2 + 6; ly = (y1 + y2) / 2 + 4; anchor = "start";
+    } else if (e.back) {                        // under the chips, right to left
+      const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y + ROW_H;
+      d = `M${x1},${y1} C${x1},${bottom} ${x2},${bottom} ${x2},${y2 + 1}`;
+      lx = (x1 + x2) / 2; ly = bottom - 2;
+    } else if (lane.has(e)) {                   // over the chips, on its lane
+      const x1 = a.x + a.w * 0.55 + nth(outs, e.from) * 7, x2 = b.x + b.w * 0.45 - nth(ins, e.to) * 7;
+      const yl = -(lane.get(e)! + 1) * LANE, y1 = a.y, y2 = b.y - 1, r = 4;
+      d = `M${x1},${y1} V${yl + r} Q${x1},${yl} ${x1 + r},${yl} H${x2 - r} Q${x2},${yl} ${x2},${yl + r} V${y2}`;
+      lx = (x1 + x2) / 2; ly = yl - 2;
+    } else {
+      const x1 = a.x + a.w, x2 = b.x - 1, y1 = mid(a), y2 = mid(b), c = (x2 - x1) / 2;
+      d = `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`;
+      lx = (x1 + x2) / 2; ly = (y1 + y2) / 2 - 4;
+    }
+    return { e, d, lx, ly: numbered ? place(lx, ly, anchor, edgeSaid(e)) : ly, anchor };
+  });
+  const tall = Math.max(L.height, ...drawn.map((x) => x.ly + 4));
   return (
     <Scrolled moves={moves.length}>
       {L.nodes.length > 0 && (
-        <div className="sg-canvas" style={{ width: L.width, height: L.height }} data-layout={L.down ? "down" : "right"}>
-          <svg width={L.width} height={L.height} aria-hidden="true">
+        <div className="sg-canvas" style={{ width: L.width, height: tall + oy }} data-layout={L.down ? "down" : "right"}>
+          <div className="sg-under" style={{ position: "absolute", left: 0, top: oy, width: L.width, height: tall }}>
+          <svg width={L.width} height={tall} aria-hidden="true">
             <defs>
               <marker id="sg-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L8,4 L0,8 z" className="sg-head" />
@@ -226,36 +301,16 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
                 </g>
               );
             })}
-            {L.edges.map((e) => {
-              const a = at.get(e.from)!, b = at.get(e.to)!;
-              let d: string, lx: number, ly: number, anchor = "middle";
-              if (L.down && e.back) {                     // at the right, bottom to top
-                const x1 = a.x + a.w, x2 = b.x + b.w, y1 = mid(a), y2 = mid(b), r = L.width - 4;
-                d = `M${x1},${y1} C${r},${y1} ${r},${y2} ${x2 + 1},${y2}`;
-                lx = r - 2; ly = (y1 + y2) / 2; anchor = "end";
-              } else if (L.down) {
-                const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y - 1, c = (y2 - y1) / 2;
-                d = `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}`;
-                lx = (x1 + x2) / 2 + 6; ly = (y1 + y2) / 2 + 4; anchor = "start";
-              } else if (e.back) {                        // under the chips, right to left
-                const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y + ROW_H;
-                d = `M${x1},${y1} C${x1},${bottom} ${x2},${bottom} ${x2},${y2 + 1}`;
-                lx = (x1 + x2) / 2; ly = bottom - 2;
-              } else {
-                const x1 = a.x + a.w, x2 = b.x - 1, y1 = mid(a), y2 = mid(b), c = (x2 - x1) / 2;
-                d = `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`;
-                lx = (x1 + x2) / 2; ly = (y1 + y2) / 2 - 4;
-              }
-              return (
-                <g key={`${e.from}>${e.to}`} className={`sg-edge${e.back ? " back" : ""}`} data-from={e.from} data-to={e.to} data-n={e.n}>
-                  <title>{`${said(e.from)} → ${said(e.to)}: ${edgeSaid(e)}${how.edgeLabel ? "" : ` time${e.n === 1 ? "" : "s"}`}`}</title>
-                  <path d={d} markerEnd="url(#sg-head)" />
-                  {numbered && <text x={lx} y={ly} textAnchor={anchor}>{edgeSaid(e)}</text>}
-                </g>
-              );
-            })}
+            {drawn.map(({ e, d, lx, ly, anchor }) => (
+              <g key={`${e.from}>${e.to}`} className={`sg-edge${e.back ? " back" : ""}`} data-from={e.from} data-to={e.to} data-n={e.n}>
+                <title>{`${said(e.from)} → ${said(e.to)}: ${edgeSaid(e)}${how.edgeLabel ? "" : ` time${e.n === 1 ? "" : "s"}`}`}</title>
+                <path d={d} markerEnd="url(#sg-head)" />
+                {numbered && <text x={lx} y={ly} textAnchor={anchor}>{edgeSaid(e)}</text>}
+              </g>
+            ))}
           </svg>
           {L.nodes.map((n) => chip(n.st, { left: n.x, top: n.y, width: n.w, height: ROW_H }, !n.reached))}
+          </div>
         </div>
       )}
     </Scrolled>
