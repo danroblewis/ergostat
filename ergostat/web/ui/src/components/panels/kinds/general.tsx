@@ -341,7 +341,7 @@ function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
         const col = c.draw.column || columns[0];
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
-          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} />);
+          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout} />);
       }}
     </Framed>
   );

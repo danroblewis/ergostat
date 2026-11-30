@@ -262,7 +262,7 @@ def test_part_rows_carry_their_readings_with_their_class(chirp):
     got = ask(chirp, "chirp | where kind = goal | show state, keeps, value, acting, r | as table")
     assert got["readings"] == {"id": "literal", "state": "computed", "keeps": "literal", "value": "computed",
                                "acting": "computed", "r": "literal"}
-    assert got["rows"][0][:3] == ["goal.pending-short", got["rows"][0][1], "stock.tasks-pending"]
+    assert got["rows"][0][:3] == ["goal.pending-short", got["rows"][0][1], "tasks-pending ≤ 10"]   # its words, never a part's id
     budget = ask(chirp, "modelling | budget ai-daily | show spent, cap | as table")
     assert budget["readings"] == {"id": "literal", "spent": "compiled", "cap": "literal"} and budget["rows"][0][2] == 10.0
     assert budget["compiled"][0]["source"] == "promql" and "ergostat_run_cost_usd" in budget["compiled"][0]["text"]

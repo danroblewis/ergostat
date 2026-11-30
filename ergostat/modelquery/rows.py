@@ -58,11 +58,34 @@ def _acting(a: Asker, n: Node) -> str:
 
 
 def _stuck(a: Asker, n: Node) -> str | None:
+    """Where a stuck or correcting goal's loop is (stuck.py); none for a goal met or unmeasured: nothing stops it."""
+    if _loop(a, n).get("word") not in ("stuck", "correcting"):
+        return None
     from ..stuck import of
     try:
         return (of(a.p, a.snap, n.name) or {}).get("says")
     except Exception as e:                          # (never the answer's undoing)
         return f"cannot say ({type(e).__name__})"
+
+
+def _keeps(a: Asker, n: Node) -> str | None:
+    """What a goal keeps, in its words (``unanswered-requests at 0``, ``model-error ≤ 0.05``), never a part's id."""
+    from ..state import keeps_words, never_negative
+    of = str(n.props.get("of") or "")
+    stock = of.split(".", 1)[1] if "." in of else of
+    if not stock:
+        return None
+    counted = bool(a.spec is not None and never_negative(a.spec, stock))
+    return keeps_words(stock, str(n.props.get("hold") or ""), counted).removeprefix("keeps ")
+
+
+def _setpoint(a: Asker, n: Node) -> str | None:
+    """A goal's setpoint as the textbooks write it (≤ 0, ≥ 2), from the model."""
+    gl = (a.spec.goals or {}).get(n.name) if a.spec is not None else None
+    if gl is None:
+        return n.props.get("hold")
+    from ..blockdiagram import _hold
+    return _hold(gl)
 
 
 def _openings(a: Asker, valves) -> int | None:
@@ -88,7 +111,7 @@ def _range(block: str, i: int | str = "") -> dict:
 def _spend(blocks) -> str:
     bs = sorted(blocks)
     sel = f"ergostat_run_cost_usd{{block={label(bs[0])}}}" if len(bs) == 1 else f"ergostat_run_cost_usd{{block=~{regex(bs)}}}"
-    return f"sum(sum_over_time({sel}[1d]))"
+    return f"sum(sum_over_time({sel}[1d])) or vector(0)"          # (no run today: 0 spent, not unknown)
 
 
 def _counted(a: Asker, n: Node) -> int | None:
@@ -98,6 +121,12 @@ def _counted(a: Asker, n: Node) -> int | None:
         return None
     done = set(getattr((a.spec.items or {}).get(n.name), "finished", None) or ())
     return sum(c for s, c in got[1] if s not in done)
+
+
+def _recorded(a: Asker, n: Node, last: float | None = None) -> int | None:
+    """The events a block (as a source) recorded in the window, or in its last ``last`` seconds."""
+    got = a.counted([n.name], a.until - last if last else a.since)
+    return None if got is None else got[n.name]["total"]
 
 
 READINGS: dict[str, dict[str, tuple]] = {
@@ -119,9 +148,9 @@ READINGS: dict[str, dict[str, tuple]] = {
         a, (a.model.controllers[n.name].drives if n.name in a.model.controllers else ()))),
                    "holds": (LITERAL, "text", lambda a, n: n.props.get("holds"))},
     "goal": {"state": (COMPUTED, "text", lambda a, n: _loop(a, n).get("word") or "unmeasured"),
-             "keeps": (LITERAL, "text", lambda a, n: n.props.get("of")),
+             "keeps": (LITERAL, "text", lambda a, n: _keeps(a, n)),
              "value": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
-             "r": (LITERAL, "text", lambda a, n: n.props.get("hold")),
+             "r": (LITERAL, "text", lambda a, n: _setpoint(a, n)),
              "y": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
              "e": (COMPUTED, "number", lambda a, n: _loop(a, n).get("error")),
              "acting": (COMPUTED, "text", _acting),
@@ -130,7 +159,9 @@ READINGS: dict[str, dict[str, tuple]] = {
               "type": (LITERAL, "text", lambda a, n: n.props.get("type")),
               "model": (LITERAL, "text", lambda a, n: n.props.get("model")),
               "runs today": (COMPILED, "number", _runs_today),
-              "spend today": (COMPILED, "number", lambda a, n: a.now(_spend([n.name])))},
+              "spend today": (COMPILED, "number", lambda a, n: a.now(_spend([n.name]))),
+              "recorded": (COMPILED, "number", _recorded),
+              "a minute": (COMPILED, "number", lambda a, n: _recorded(a, n, 60.0))},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},

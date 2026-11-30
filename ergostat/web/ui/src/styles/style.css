@@ -179,9 +179,9 @@ a.runstate:hover { text-decoration: underline; }
 .bar nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
 .bar nav .nav-bar-sep { align-self: center; width: 1px; height: 1.2em; background: var(--line, var(--muted)); margin: 0 var(--sp-2); }
 #when .menu-btn { font-size: var(--text-sm); }
-#when { display: flex; align-items: center; gap: var(--sp-3); }
+#when { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 #when .design-choice { white-space: nowrap; }
-#when .design-choice select { font-size: var(--text-sm); padding: 0 var(--sp-1); }
+#when .design-choice select { font-size: var(--text-sm); padding: 0 var(--sp-1); max-width: 6em; }
 #when .menu-btn.past { color: var(--accent); }
 
 main { grid-column: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }

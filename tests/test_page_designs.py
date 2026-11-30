@@ -85,3 +85,47 @@ def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     assert set(s["pages"]) == {"overview", "goals", "goal", "projection", "diagrams"}
     f = model(tmp_path, yaml.safe_dump({"dashboards": boards}, sort_keys=False, allow_unicode=True))
     assert [str(e) for e in errors(f)] == []
+
+
+# ---- what v2's pages read, said as it is (the live check of 2026-11-29)
+@pytest.fixture(scope="module")
+def chirp(tmp_path_factory):
+    import time as _t
+    f = model(tmp_path_factory.mktemp("answers"))
+    p = Project(mdl.load(f.parent))
+    now = _t.time()
+    for i in range(5):
+        p.events.add("aws.eventbridge", item=f"i-{i}", source="ec2-feed", data={"n": i}, at=now - 30 - 120 * i)
+    p.events.add("aws.eventbridge", item="i-x", source="ec2-feed/ec2", at=now - 10)
+    p.events.add("aws.eventbridge", item="v-1", source="ebs-feed", at=now - 7200)       # before the window
+    return p, Live(p), now
+
+
+def ask(chirp, text, values=None):
+    import time as _t
+    from ergostat.modelquery.answer import answer
+    p, live, now = chirp
+    return answer(live, p, text, {"system": "", **(values or {})}, now - 3600, now, 60, _t.monotonic() + 10, False)
+
+
+def test_each_blocks_events_are_counted_from_the_index_in_the_window_and_its_last_minute(chirp):
+    got = ask(chirp, "all | keep block.ec2-feed | show recorded, a minute | as table")
+    assert got["rows"] == [["block.ec2-feed", 6, 2]]
+    assert all(c["source"] == "events" for c in got["compiled"])
+    s = ask(chirp, "all | keep block.ec2-feed | events | as series")
+    (one,) = s["series"]
+    assert one["kind"] == "count" and sum(v or 0 for v in one["values"]) == 6 and s["unit"] == "events"
+
+
+def test_a_series_of_parts_the_model_has_not_is_not_measurable_yet_never_an_error(chirp):
+    got = ask(chirp, "all | where kind = stock and name = nowhere | as series")
+    assert got["series"] == [] and "not measurable yet" in got["empty"]
+
+
+def test_a_goal_says_what_it_keeps_in_words_and_where_it_is_stuck_only_when_it_is(chirp):
+    got = ask(chirp, "all | where kind = goal | show keeps, r, state, stuck at | as table")
+    rows = {r[0]: r[1:] for r in got["rows"]}
+    assert rows["goal.requests-handled"][:2] == ["unanswered-requests at 0", "≤ 0"]
+    assert all(r[3] is None for r in rows.values() if r[2] not in ("stuck", "correcting"))
+    doc = ask(chirp, "all | goal $goal | where kind = goal | show state, keeps | as document", {"goal": "model-fits"})
+    assert list(doc["value"]) == ["state", "keeps"]                     # no part's id among its fields

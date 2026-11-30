@@ -42,6 +42,8 @@ def site(tmp_path_factory):
     for n, states in ((1, ("arrived", "started")), (2, ("arrived",)), (3, ("arrived", "started", "stopped"))):
         for j, s in enumerate(states):
             p.events.add(f"task.{s}", item=f"task/{n}", data={"cost": n}, at=now - 600 + 60 * n + 10 * j)
+    for i in range(7):                                                # a collector's events, as it prints them
+        p.events.add("aws.eventbridge", item=f"i-{i}", source="ec2-feed", data={"n": i}, at=now - 40 - 100 * i)
     p.events.add("ergostat.unexplained.unexplained", item=GROUP, source="ergostat", at=now - 500,
                  data={"source": "ec2-feed", "type": "aws.eventbridge", "count": 4136})
     p.events.add("ergostat.unexplained.sent-back", item=GROUP, source="ergostat", at=now - 200,
@@ -84,8 +86,20 @@ def test_the_switch_changes_the_overview_and_goes_back(browser, site):
 
 def test_v2_overview(browser, site):
     pg = opened(browser, site + "/overview?design=v2")
-    present(pg, "Your events, by source", "What modelling has made of them", "Events no projection takes",
-            "Its loops", "AI today")
+    present(pg, "Your events, by source", "Events arriving, by source", "What modelling has made of them",
+            "Events no projection takes", "Its loops", "AI today")
+    src = panel(pg, "Your events, by source")
+    src.locator("td[data-col='recorded']", has_text="7").wait_for(timeout=WAIT)
+    panel(pg, "Events arriving, by source").locator("svg").first.wait_for(timeout=WAIT)
+    ai = panel(pg, "AI today")
+    ai.locator("[data-layout='row']").wait_for(timeout=WAIT)
+    assert "budget." not in ai.inner_text()
+    loops = panel(pg, "Its loops")
+    loops.locator("td[data-col='keeps']", has_text="unanswered-requests at 0").wait_for(timeout=WAIT)
+    assert "stock." not in loops.inner_text()
+    unexplained = panel(pg, "Events no projection takes")                 # not measurable here: said, never failing
+    unexplained.get_by_text("not measurable yet").first.wait_for(timeout=WAIT)
+    assert unexplained.locator("[role=alert], .lvl-error").count() == 0
     panel(pg, "What modelling has made of them").locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)
     panel(pg, "Its loops").locator("a", has_text="events-explained").wait_for(timeout=WAIT)
     assert settled(pg) == []
@@ -105,6 +119,9 @@ def test_v2_goals_is_one_loop_a_goal(browser, site):
 def test_v2_one_goals_loop(browser, site):
     pg = opened(browser, site + "/modelling/goals/events-explained?design=v2")
     present(pg, "Where it stands", "Its loop", "Its response", "What acted", "The controller's runs")
+    head = panel(pg, "Where it stands").locator("[data-layout='row']")
+    head.wait_for(timeout=WAIT)
+    assert "goal." not in head.inner_text() and "stock." not in head.inner_text()
     panel(pg, "Its loop").locator("svg.lr[data-goal='events-explained']").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
@@ -140,3 +157,32 @@ def test_v2_diagrams(browser, site):
     pg.locator("article.panel svg").first.wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
+
+
+def test_the_header_is_one_line_and_a_panel_is_no_card(browser, site):
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    pg.goto(site + "/modelling/goals/events-explained?design=v2")
+    panel(pg, "Its loop").wait_for(timeout=WAIT)
+    bar = pg.locator("header.bar").bounding_box()
+    assert bar["height"] < 60, bar                                       # one line at 1280
+    style = panel(pg, "Its loop").evaluate("x => { const s = getComputedStyle(x); return [s.borderLeftWidth, "
+                                           "s.borderTopWidth, s.borderTopLeftRadius, s.boxShadow] }")
+    assert style[0] == "0px" and style[1] == "1px" and style[2] == "0px" and style[3] == "none", style
+    pg.close()
+
+
+def test_with_no_groups_the_groups_table_never_says_every_event_is_taken(browser, tmp_path_factory):
+    d = tmp_path_factory.mktemp("nogroups") / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/overview?design=v2")
+        g = panel(pg, "What modelling has made of them")
+        g.get_by_text("No group of unexplained events recorded").wait_for(timeout=WAIT)
+        assert "Every event" not in g.inner_text()
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

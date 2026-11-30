@@ -18,7 +18,7 @@ export const isDesign = (v: unknown): v is Design => typeof v === "string" && (D
 
 /** A design's words in the header's select. */
 export const DESIGN_WORDS: Record<Design, string> = {
-  current: "current", v1: "v1, stocks and flows first", v2: "v2, control first", v3: "v3, process first",
+  current: "current", v1: "v1", v2: "v2", v3: "v3",
 };
 
 /** A set of default dashboards: the pages it draws its own way, and the item pages of the projections it gives one. */

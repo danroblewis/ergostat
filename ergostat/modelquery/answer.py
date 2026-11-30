@@ -242,6 +242,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if all(c[0] == "time" for c in sorts):
                 n = max(1, steps[j + k].args["n"])
         st.rows = R.events(a, about or [], terms, n, whole=sessions)
+        st.rows.doc = {**(st.rows.doc or {}), "about": about or [], "terms": terms}
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
@@ -395,9 +396,12 @@ def as_document(st: State, at) -> dict:
                 "columns": [R.col("text", cls=R.LITERAL)], "rows": [[d["text"]]]}
     if len(rows.rows) != 1:
         raise QueryError(f"as document draws one row (a part's fields, a definition); these are {len(rows.rows)}", at)
-    value = {k: v for k, v in rows.rows[0].items() if k in rows.names()}
-    return {"shape": "document", "format": "fields", "value": value, "columns": rows.columns,
-            "rows": [[value.get(n) for n in rows.names()]]}
+    names = rows.names()
+    if st.rows is None and "id" not in (st.shown or []):     # a part's id is the query's word, never its fields'
+        names = [n for n in names if n != "id"]
+    value = {k: rows.rows[0].get(k) for k in names}
+    return {"shape": "document", "format": "fields", "value": value,
+            "columns": [c for c in rows.columns if c["name"] in names], "rows": [[value.get(n) for n in names]]}
 
 
 def as_log(st: State, at) -> dict:
@@ -504,6 +508,8 @@ def as_series(st: State, at) -> dict:
                 out = [{"name": r["state"], "values": empty, "role": "level", "kind": "level", "note": "no series read"}
                        for r in st.rows.rows]
             return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "items"}
+        if st.rows.kind == "events":
+            return _counted_series(st, gr, at)
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)
     shown = st.shown
     for i in sorted(st.sel.parts):
@@ -519,10 +525,32 @@ def as_series(st: State, at) -> dict:
             out.append({"name": f"{n.id} {c}" if len(cols) > 1 or shown else n.id, "part": n.id, "reading": c,
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         **({} if got is not None else {"note": "no series"})})
+    if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
+                "empty": "not measurable yet: the model has none of the parts it asks for"}
     if not out:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
                          "valves, goals' r, y and u, blocks' spend, budgets)", at)
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+def _counted_series(st: State, gr, at) -> dict:
+    """A block's events (as a source) as a series: how many it recorded a step, a series a block (kind count), from
+    the record's index (eventquery.by_source), never the record."""
+    doc = st.rows.doc or {}
+    blocks = [name for kind, name in doc.get("about") or [] if kind == "block"]
+    if not blocks or len(blocks) != len(doc.get("about") or []):
+        raise QueryError("as series counts blocks' events (as sources): | where kind = block | events | as series", at)
+    if doc.get("terms"):
+        raise QueryError("as series counts each block's events whole: a where on them is not counted yet", at)
+    end = st.a.until                      # (the last point holds the newest events: those of the step to now)
+    got = st.a.counted(blocks, end - gr.step * gr.n, gr.step, gr.n, end)
+    out = []
+    for b in blocks:
+        bs = (got or {}).get(b, {}).get("points")
+        out.append({"name": b, "part": f"block.{b}", "reading": "recorded", "values": bs if bs else [None] * gr.n,
+                    "role": "count", "kind": "count", **({} if bs else {"note": "no series"})})
+    return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "events"}
 
 
 RESPONSE = ("r", "y", "e", "u")           # a goal's time response: setpoint, measurement, error, the controller's output

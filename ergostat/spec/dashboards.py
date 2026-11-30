@@ -340,6 +340,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "format": ("text", "markdown, yaml, json, code or fields (each column a name and its value)"),
         "column": ("text", "the column holding the text (none: the first)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
+        "layout": ("choice", "fields only: row, the fields as one row of labelled values (a page's head facts); none: "
+                             "a name and its value a line"),
     },
     "log": {
         "fold": ("flag", "runs of identical events folded into one row, opened beside the page"),
@@ -370,6 +372,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
+    "document": {"layout": ("row",)},
 }
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when

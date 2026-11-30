@@ -316,8 +316,8 @@ function InboxCount() {
 function DesignChoice() {
   const { design, setDesign } = useDesign();
   return (
-    <label className="design-choice small muted" title="The set of default dashboards the pages are drawn with; your own dashboards always win">
-      Page design{" "}
+    <label className="design-choice small muted" title="Page design: the set of default dashboards the pages are drawn with (v1 stocks and flows first, v2 control first, v3 process first); your own dashboards always win">
+      Design{" "}
       <select value={design} onChange={(e) => { if (isDesign(e.target.value)) setDesign(e.target.value); }} aria-label="Page design">
         {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_WORDS[d]}</option>)}
       </select>

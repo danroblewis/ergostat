@@ -139,6 +139,23 @@ class Asker:
             return None
 
 
+    def counted(self, sources: list[str], since: float, step: float | None = None, points: int = 0,
+                until: float | None = None) -> dict | None:
+        """How many events each source (a block, as a source) recorded from ``since`` to the window's end, a bucket of
+        ``step`` seconds too, ``points`` of them ending at ``until``, (eventquery.by_source: the index's own (source, time) index, never the
+        record); None when it cannot be asked."""
+        for s in sources:
+            self._kept("events", f"source == {s!r} or source.startswith({(s + '/')!r})")
+        if self.dry:
+            return None
+        from ..eventquery import by_source
+        try:
+            return by_source(self.p.events, sources, since, self.until if until is None else until, step, points)
+        except Exception as e:
+            self.note(f"events: could not be counted ({type(e).__name__}: {e})")
+            return None
+
+
 WINDOW_WORDS = ("since", "until", "step")       # the window: every SQL query is asked with them (datasources/sql.py)
 
 

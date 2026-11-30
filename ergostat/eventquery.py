@@ -45,6 +45,7 @@ create table if not exists meta (key text primary key, value);
 create table if not exists paths (id integer primary key, path text unique not null);
 create table if not exists ev (seq integer primary key, id text, time real, type text, item text, source text, data text);
 create index if not exists ev_time on ev(time);
+create index if not exists ev_source_time on ev(source, time);
 create table if not exists post (p integer not null, v text not null, seq integer not null);
 create index if not exists post_pv on post(p, v, seq);
 create virtual table if not exists txt using fts5(t, tokenize='trigram case_sensitive 1', content='', detail=full);
@@ -661,6 +662,34 @@ def scope_terms(scope: dict) -> list[str]:
         ors = [f"glob(key, {str(g)!r})" for g in globs] + \
               [f"source == {str(s)!r} or source.startswith({str(s) + '/'!r})" for s in sources]
         out.append("(" + " or ".join(ors) + ")" if ors else "false")
+    return out
+
+
+def by_source(events, sources: list[str], since: float, until: float, step: float | None = None,
+              points: int = 0) -> dict:
+    """How many events each source (a block's name: its events' ``source``, or ``NAME/...``) recorded in the window,
+    from the index's (source, time) index: each source's window read alone, never the record. ``step`` and
+    ``points``: counted too a point of a time grid ending at ``until``, each point the events in the step before it
+    ({source: {"total": N, "points": [N, ...]}}, oldest first)."""
+    out: dict = {}
+    with _LOCK:
+        ix = index_for(events)
+        for s in sources:
+            counts = [0] * points
+            total = 0
+            for lo, hi in ((s, s), (s + "/", s + "/\U0010ffff")):
+                if step and points:
+                    rows = ix.db.execute("select cast((? - time) / ? as integer) as b, count(*) from ev where source >= ? "
+                                         "and source <= ? and time > ? and time <= ? group by b",
+                                         (until, step, lo, hi, since, until)).fetchall()
+                    for b, c in rows:
+                        if 0 <= b < points:
+                            counts[points - 1 - b] += c
+                        total += c
+                else:
+                    total += ix.db.execute("select count(*) from ev where source >= ? and source <= ? and time > ? "
+                                           "and time <= ?", (lo, hi, since, until)).fetchone()[0]
+            out[s] = {"total": total, **({"points": counts} if step and points else {})}
     return out
 
 

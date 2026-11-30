@@ -363,9 +363,17 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
 }
 
 /** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked. */
-export function DocumentView({ text, row, format, fold }: { text?: unknown; row?: Row; format?: string; fold?: string }) {
+export function DocumentView({ text, row, format, fold, layout }: { text?: unknown; row?: Row; format?: string; fold?: string;
+  /** fields only: row, one row of labelled values (a page's head facts) */
+  layout?: string }) {
   let body: ReactNode;
-  if (format === "fields") body = (
+  if (format === "fields" && layout === "row") body = (
+    <dl className="general-fields-row" data-layout="row">
+      {Object.entries(row || {}).filter(([, v]) => v != null && v !== "").map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>))}
+    </dl>
+  );
+  else if (format === "fields") body = (
     <dl className="dl general-fields">
       {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}
     </dl>

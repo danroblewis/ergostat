@@ -1,8 +1,10 @@
 /* chart panels (panels.js): design tokens only. The legend sits beside the plot and nothing sits on it */
-.panel-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-3); align-items: stretch; }
+/* a panel is its title and what it shows under a hairline rule: no box, no radius, no card (invariant 13, DESIGN.md
+   §8.1 "Surfaces": no cards, no boxes in boxes) */
+.panel-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); align-items: stretch; }
 .panel { --panel-h: calc(var(--sp-7) * 6); --legend-w: calc(var(--side-w) * 0.72);
   container-type: inline-size; display: flex; flex-direction: column; min-width: 0; height: var(--panel-h); overflow: hidden;
-  background: var(--bg); border: var(--hair) solid var(--line); border-radius: var(--radius-menu); color: var(--ink); }
+  background: var(--bg); border: 0; border-top: var(--hair) solid var(--line); border-radius: 0; color: var(--ink); }
 .panel[hidden], .panel [hidden] { display: none; }
 .panel-tall { --panel-h: calc(var(--sp-7) * 9); }
 .panel.panel-fit { height: auto; }                                          /* as tall as what it shows */
@@ -18,9 +20,9 @@
   .panel-form-table { height: auto; max-height: var(--panel-h); }
 }
 
-.panel-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); }
+.panel-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-3) 0 var(--sp-2); }
 .panel-names { flex: 1 1 auto; min-width: 0; }
-.panel-title { margin: 0; overflow: hidden; font-size: var(--text); font-weight: 600; line-height: var(--leading); text-overflow: ellipsis; white-space: nowrap; }
+.panel-title { margin: 0; overflow: hidden; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); text-overflow: ellipsis; white-space: nowrap; }
 .panel-note { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .panel-readout { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
   text-overflow: ellipsis; white-space: pre; }
@@ -30,7 +32,12 @@
 .panel-flag.is-late { color: var(--warn); background: var(--warn-wash); }
 .panel-flag.is-error { color: var(--bad); background: var(--bad-wash); }
 
-.panel-body { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0 var(--sp-2) var(--sp-2) var(--sp-3); }
+.panel-body { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0 0 var(--sp-2); }
+/* a document's fields as one row of labelled values (draw: {layout: row}): a page's head facts */
+.general-fields-row { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin: 0; }
+.general-fields-row > div { display: inline-flex; gap: var(--sp-2); align-items: baseline; }
+.general-fields-row dt { color: var(--muted); font-size: var(--text-sm); }
+.general-fields-row dd { margin: 0; }
 .panel-chart { display: flex; flex: 1 1 auto; gap: var(--sp-3); min-height: 0; min-width: 0; }
 .panel-plot-col { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
 .panel-plot { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }
