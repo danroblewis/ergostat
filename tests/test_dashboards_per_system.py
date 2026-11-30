@@ -53,7 +53,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
   desk-view:
     system: desk
     panels:
-      - {panel: agents, system: $system, size: full}
+      - {panel: projections, system: $system, size: full}
       - {panel: events, system: $system}
       - {panel: chart, system: $system}
 """
@@ -116,7 +116,7 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
     p = Project(mdl.load(tmp_path))
     main = p.model.path.read_text()
     draft = {"name": "overview", "system": "desk", "title": "Overview",
-             "panels": [{"panel": "agents", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "projections", "system": "$system", "size": "full"}]}
     got = display.save(p, draft, snap())
     assert got["dashboard"] == "desk.overview" and p.model.path.read_text() == main
     sub = (tmp_path / "desk.yaml").read_text()
@@ -131,7 +131,7 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
 def test_save_writes_a_system_without_a_file_of_its_own_into_the_main_file_with_system(tmp_path):
     p = project(tmp_path)
     draft = {"name": "goals", "system": "desk", "title": "Goals",
-             "panels": [{"panel": "agents", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "projections", "system": "$system", "size": "full"}]}
     display.save(p, draft, snap())
     text = p.model.path.read_text()
     assert '  goals:\n    system: "desk"\n' in text

@@ -66,7 +66,7 @@ dashboards:
       - {panel: goal-control, goal: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: projection-model, projection: ticket, size: m}
-      - {panel: goal-crossings, goal: short-queue, note: its crossings}
+      - {panel: events, about: short-queue, note: its events}
       - {panel: cycle-time, projection: ticket, size: s}
       - {panel: items-by-projection}
       - {panel: projections}
@@ -298,7 +298,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds["cycle-time"]["pending"] and kinds["cycle-time"]["moment"] == got["moment"] \
         and "answer" not in kinds["cycle-time"]
-    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "goal-crossings", "items-by-projection", "projections",
+    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "events", "items-by-projection", "projections",
                                               "note")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
