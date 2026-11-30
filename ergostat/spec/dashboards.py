@@ -51,7 +51,7 @@ KINDS = {
     "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
     #                                                       /api/query); form: a chart family (FORMS), options: its own
-    "diagram": {"query", "system", "controls", "compact"},   # a model query ({model: TEXT}: modelquery/), drawn by
+    "diagram": {"query", "system", "controls", "compact", "draw"},   # a model query ({model: TEXT}: modelquery/), drawn by
     #                                                       the page from its answer (GET /api/query); compact: drawn
     #                                                       reduced to read at a cell's size; system: the system drawn,
     #                                                       the query's $system; controls: its view's tabs and the
@@ -352,14 +352,28 @@ KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
 DRAW["diagram"] = {
     "layout": ("text", "row: each goal's loop as one textbook row, r → Σ → controller → actuators → Σ ← d → process → "
                        "y, the sensor on the return path below, the same geometry for every loop; system (none): the "
-                       "whole control system, as the Diagrams page draws it"),
+                       "whole control system, as the Diagrams page draws it. Dynamics: chain (none: left to right), or "
+                       "snake: rows of per-row stocks, each row turning back at the edge, a flow that skips stocks "
+                       "dropping between the rows"),
     "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone"),
     "live": ("flag", "a block working now drawn heavier (status by weight, never colour)"),
     "mark": ("data", "the current step of a stuck or correcting loop, drawn heavier with its word: true (where its "
                      "steps say it is), or {part, says} (a block's name, process, sensor or valve, and the word)"),
     "notes": ("text", "stuck: one line under the loop, where it is stuck or what it is doing"),
+    # C9 Dynamics' (the Bible's C9; the component sheet K-Dynamics, v1's proposals 2, 3 and 9): how the answer is
+    # drawn, never what is selected (that is its model query's steps)
+    "loops": ("list", "Dynamics: the feedback loops marked, each with its tag (B1, R1) and its name muted: their "
+                      "names, tags or goals, or all (none: no loop marked)"),
+    "subscript": ("data", "Dynamics: an SD array, {flow: NAME, by: FIELD}: one pipe a value of the field, each "
+                          "labelled NAME[FIELD: VALUE] with its number, from the query beside the model query with id "
+                          "subscript (a row or a series a value); the array's label always says its field"),
+    "pending": ("flag", "Dynamics: a dashed frame, with words, for each projection that counts no stock or flow yet "
+                        "(never drawn as failing)"),
+    "levels-only": ("flag", "Dynamics: the stocks and their levels alone (Level 1): no valves, flow names or rates, no "
+                            "information links; a stock named without its chain's prefix (its full name on hover)"),
+    "per-row": ("number", "Dynamics: the stocks in a snake's row (4)"),
 }
-DIAGRAM_DRAW = {"layout": ("row", "system"), "values": ("live", "none"), "notes": ("stuck",)}
+DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live", "none"), "notes": ("stuck",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
@@ -546,8 +560,10 @@ KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
                       "list of them, each with an id"),
     "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
 KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (docs/bible/proposals/model-query.md), "
-                                             "like {model: \"$system | drop where internal | as dynamics\"}"),
-                           "draw": ("data", "how the Blocks or Process diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
+                                             "like {model: \"$system | drop where internal | as dynamics\"}; or a list: "
+                                             "the model query and, each with an id, the queries its drawing reads (a "
+                                             "subscript's)"),
+                           "draw": ("data", "how the diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
                                     + ")")}
 
 
@@ -975,6 +991,8 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
             ok = _component_query(c, spec, v, what, w, binds, mine) and ok
+        elif k == "query" and kind == "diagram" and isinstance(v, list):    # its model query, and what it draws
+            ok = _diagram_queries(c, spec, v, what, w, binds, mine) and ok   # beside it (a subscript's, by id)
         elif k == "query" and kind == "diagram":
             ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
         elif k == "draw" and kind in DRAW:
@@ -1157,7 +1175,8 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
                 and all(isinstance(x, str) and x for x in m.values())):
             c.err(f"{what}.draw.mark: true, or {{part: NAME, says: WORDS}}", w, "bad-dashboard")
             return False
-        return _diagram_draw(c, {k: x for k, x in v.items() if k in DRAW_DIAGRAM}, what, w)
+        return _diagram_draw(c, {k: x for k, x in v.items() if k in DRAW_DIAGRAM}, what, w) and \
+            _dynamics_draw(c, v, what, w)
     if v.get("answer") is not None and v["answer"] not in ANSWERS:
         c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
         return False
@@ -1209,6 +1228,45 @@ def _diagram_draw(c, v, what: str, w) -> bool:
     for k in ("queues", "bottleneck", "ladder"):
         if k in vs and not isinstance(vs[k], bool):
             return bad(f".value_stream.{k}: true or false")
+    return True
+
+
+def _diagram_queries(c, spec, v: list, what: str, w, binds: tuple, own: tuple) -> bool:
+    """A diagram's ``query:`` as a list: its one model query (``{model: TEXT}``), and the queries by id its drawing
+    reads beside it (a subscript's elements: ``{id: subscript, promql: ...}``), each a component's query."""
+    models = [e for e in v if isinstance(e, dict) and "model" in e]
+    rest = [e for e in v if not (isinstance(e, dict) and "model" in e)]
+    if len(models) != 1:
+        c.err(f"{what}.query: one model query ({{model: TEXT}}), and beside it the queries its drawing reads, each with "
+              "an id", w, "bad-dashboard")
+        return False
+    if any(not isinstance(e, dict) or e.get("id") in (None, "") for e in rest):
+        c.err(f"{what}.query: each query beside the model query has an id (the drawing reads it by id: subscript)", w,
+              "bad-dashboard")
+        return False
+    if not _model_query(c, spec, {k: x for k, x in models[0].items() if k != "id"}, what, w, binds, own=own):
+        return False
+    return not rest or _component_query(c, spec, rest, what, w, binds, own)
+
+
+def _dynamics_draw(c, v: dict, what: str, w) -> bool:
+    """A diagram's ``draw:`` options for C9 Dynamics, each of its type."""
+    def bad(why: str) -> bool:
+        c.err(f"{what}.draw{why}", w, "bad-dashboard")
+        return False
+    for k in ("pending", "levels-only"):
+        if k in v and not isinstance(v[k], bool):
+            return bad(f".{k}: true or false")
+    if "per-row" in v and (isinstance(v["per-row"], bool) or not isinstance(v["per-row"], int)
+                           or not 2 <= v["per-row"] <= 12):
+        return bad(".per-row: a whole number from 2 to 12")
+    if "loops" in v and names(v["loops"]) is None:
+        return bad(".loops: all, or a list of loop names (B1, events-explained)")
+    s = v.get("subscript")
+    if s is not None and not (isinstance(s, dict) and isinstance(s.get("flow"), str) and s["flow"]
+                              and isinstance(s.get("by"), str) and s["by"] and set(s) <= {"flow", "by", "query", "unit"}):
+        return bad(".subscript: {flow: NAME, by: FIELD} (query: the id of the query its values are from, subscript; "
+                   "unit: what its numbers are in)")
     return True
 
 

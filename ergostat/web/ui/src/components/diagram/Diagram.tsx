@@ -2,7 +2,9 @@ import { useCallback, useMemo } from "react";
 import { diagramHref } from "../../lib/hrefs";
 import { useDetail } from "../Detail";
 import { AppLink } from "../ui";
+import type { Result } from "../../lib/query";
 import { DiagramCanvas } from "./DiagramCanvas";
+import { drawnDynamics, type DynamicsDraw } from "./dynamicsDraw";
 import { usePartPanels } from "./PartDetail";
 import { ProcessGridDrawing, ValueStreamDrawing, type GridActs } from "./Process";
 import { onGrid, type ProcessDraw } from "./processGrid";
@@ -38,21 +40,23 @@ export interface DiagramProps {
   reduced?: boolean;
   /** the Process map's options (a diagram panel's `draw:`): any of them draws it on a fixed column grid, or as a value
    *  stream (processGrid.ts), not laid out by ELK */
-  draw?: ProcessDraw | null;
+  draw?: ProcessDraw | DynamicsDraw | null;
   /** what a click on a state, or an item named in one, does on that grid (B2, B1) */
   gridActs?: GridActs;
+  /** the answers of the panel's other queries, by id, that the Dynamics view's options read (a subscript's) */
+  beside?: Map<string, Result>;
 }
 
 export function Diagram(props: DiagramProps) {
   const { data, error, view = "dynamics", draw, className, reduced = false } = props;
-  if (view === "process" && onGrid(draw)) {
+  if (view === "process" && onGrid(draw as ProcessDraw | null | undefined)) {
     const g = graphOf(view, data);
     return (
       <figure className={`diagram-embed diagram-grid${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`}>
         {props.title && <figcaption className="caption">{props.title}</figcaption>}
         {!g ? <p className="pm-grid-empty">{error || "Loading…"}</p>
-          : draw!.value_stream ? <ValueStreamDrawing g={g} draw={draw!} acts={props.gridActs} />
-          : <ProcessGridDrawing g={g} draw={draw!} compact={reduced} acts={props.gridActs} />}
+          : (draw as ProcessDraw).value_stream ? <ValueStreamDrawing g={g} draw={draw as ProcessDraw} acts={props.gridActs} />
+          : <ProcessGridDrawing g={g} draw={draw as ProcessDraw} compact={reduced} acts={props.gridActs} />}
         {g && (data?.notes || []).length > 0 && <p className="muted small diagram-said">{data.notes.join(" · ")}</p>}
       </figure>
     );
@@ -60,10 +64,14 @@ export function Diagram(props: DiagramProps) {
   return <ElkDiagram {...props} />;
 }
 
-function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false }: DiagramProps) {
+function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0, beside }: DiagramProps) {
+  const draw = drawn0 as DynamicsDraw | undefined;
   const detail = useDetail();
   const got = graphOf(view, data);
-  const g = useMemo(() => (reduced ? reduce(got, view) : got), [got, view, reduced]);
+  const g = useMemo(() => {
+    const drawn = view === "dynamics" && draw ? drawnDynamics(got, draw, beside) : got;
+    return reduced ? reduce(drawn, view) : drawn;
+  }, [got, view, reduced, draw, beside]);
 
   const toggleSystem = useCallback((name: string) => {
     const now = new Set<string>(g?.open || []);
@@ -81,7 +89,7 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
     <figure className={`diagram-embed${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`} style={{ height }}>
       <DiagramCanvas g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`}
         labelledBy={title ? captionId : undefined}
-        acts={{ pick, toggleSystem, drill, sel: detail.key }} fitTop={title ? 36 : 12} onBackground={detail.close}
+        acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
         waiting={error ? error : "Loading…"}>
         {(!reduced || title || system !== system0) && (
           <div className="toolbar">

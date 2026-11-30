@@ -243,13 +243,19 @@ def _run(live, p, panel: Panel, q: dict, snap):
         return {"text": panel.params.get("text", "")}
     if panel.panel == "diagram":                   # its model query (modelquery/), asked as the page asks it
         x = panel.params["query"]
+        beside = []                                # (a list: its model query, and the queries its drawing reads)
+        if isinstance(x, list):
+            from ..query.presets import expand
+            beside = [{k: v for k, v in e.items() if k != "id"} | {"id": e["id"]}
+                      for e in expand([e for e in x if "model" not in e])]
+            x = next(e for e in x if "model" in e)
         words = {k: v for k, v in x.items() if k not in ("model", "id", "params")}
         system = panel.params.get("system")
         if isinstance(system, str) and not system.startswith("$"):
             words.setdefault("system", system)
         words = {k: v for k, v in {**words, **(x.get("params") or {})}.items()
                  if not (isinstance(v, str) and v.startswith("$"))}
-        asked = {"queries": [{"id": "diagram", "source": "model", "text": x["model"], "params": words}],
+        asked = {"queries": [{"id": "diagram", "source": "model", "text": x["model"], "params": words}, *beside],
                  "since": float((q.get("since") or [86400])[0])}
         return _answer(live, "query", {"q": [base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()]}, p, snap)
     if panel.panel == "log":                       # the record's events, as the event query finds them (D3)

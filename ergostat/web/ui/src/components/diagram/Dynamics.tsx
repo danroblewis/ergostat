@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
 import { measuredItemsHref, measuredWords } from "../../lib/stocks";
 import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWidth } from "./geom";
-import { nameOf, portSide, sdAuxLines, sdLabelLines, sdNoUnit, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout } from "./layout";
+import { loopMarks, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
+import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
 
 /* The Dynamics view: stocks, flows (pipes with their valves), clouds, auxiliaries, connectors, and closed systems as
    modules with their connection points (dynamics.js's SD_DRAW and sdEdgeContent). Class names are the old page's. */
@@ -40,18 +41,36 @@ function MeasuredMark({ n }: { n: any }) {
   );
 }
 
+/** A stock as v1's proposal 9 draws it: a rectangle, its name (13, 600), its level (22) with its unit muted, and at
+ *  most two short lines under it. */
 function Stock({ n, w, h }: { n: any; w: number; h: number }) {
-  const v = sdValue(n);
+  const bare = !sdValue(n);
+  const { v, unit } = sdLevel(n);
   return (
     <g>
       <rect className="hit sd-stock" width={w} height={h} strokeDasharray={n.outside ? "5 4" : undefined} />
       <MeasuredMark n={n} />
-      <text x={w / 2} y={v ? 19 : h / 2 + 4} textAnchor="middle" className="t-label sd-name">{nameOf(n)}</text>
-      {v && (
-        <text x={w / 2} y={34} textAnchor="middle" className="t-sub sd-value live">
-          {v}{sdNoUnit(n) && <tspan className="sd-nounit"> unit ?</tspan>}
+      <text x={w / 2} y={bare ? h / 2 + 4 : SD_STOCK.NAME} textAnchor="middle" className="t-label sd-name sd-stock-name">{nameOf(n)}</text>
+      {!bare && (
+        <text x={w / 2} y={SD_STOCK.LEVEL} textAnchor="middle" className="sd-value live">
+          <tspan className="sd-level">{v}</tspan>
+          {unit ? <tspan className="sd-unit" dx={5}>{unit}</tspan> : sdNoUnit(n) && <tspan className="sd-nounit" dx={5}>unit ?</tspan>}
         </text>
       )}
+      {sdStockLines(n).map((t, i) => (
+        <text key={i} x={w / 2} y={SD_STOCK.LEVEL + 16 + i * SD_STOCK.LINE} textAnchor="middle" className="t-sub sd-stock-line">{t}</text>
+      ))}
+    </g>
+  );
+}
+
+/** A projection that counts no stock or flow yet: a dashed frame with words, never drawn as failing. */
+function Pending({ n, w, h }: { n: any; w: number; h: number }) {
+  return (
+    <g className="sd-pending" data-pending={n.label}>
+      <rect className="hit sd-pending-frame" width={w} height={h} rx={2} />
+      <text x={12} y={22} className="sd-pending-name">{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>
+      <text x={12} y={40} className="t-sub sd-pending-says">{n.says}</text>
     </g>
   );
 }
@@ -70,15 +89,42 @@ function Aux({ n, w, h }: { n: any; w: number; h: number }) {
   );
 }
 
-function Valve({ w, h }: { w: number; h: number }) {
-  const pipe = `M0,${h / 2} H${w}`;
+/** A valve: a filled bowtie on its pipe, 18 by 14 (turned for a pipe that runs down). */
+function Valve({ n, w, h, vertical }: { n: any; w: number; h: number; vertical?: boolean }) {
+  const pipe = `M0,${h / 2} H${w}`, cx = w / 2, cy = h / 2;
   return (
-    <g>
+    <g transform={vertical ? `rotate(90 ${cx} ${cy})` : undefined}>
       <rect className="hit" x={-2} y={-2} width={w + 4} height={h + 4} rx={6} fill="transparent" stroke="transparent" />
       <path d={pipe} className="sd-pipe-out" />
       <path d={pipe} className="sd-pipe-in" />
-      <path className="sd-valve" d={`M6,9 L${w / 2},${h / 2} L6,${h - 9} Z M${w - 6},9 L${w / 2},${h / 2} L${w - 6},${h - 9} Z`} />
+      <path className="sd-valve" d={`M${cx - 9},${cy - 7} L${cx},${cy} L${cx - 9},${cy + 7} Z M${cx + 9},${cy - 7} L${cx},${cy} L${cx + 9},${cy + 7} Z`} />
     </g>
+  );
+}
+
+/** A line of a part's label: a flow's name (600), its rung word and block (the rung word muted), or its rate. */
+function LabelLine({ l, x, y, anchor, cloud }: { l: SdLine; x: number; y: number; anchor: "start" | "middle"; cloud: boolean }) {
+  if (l.kind === "block") {
+    return (
+      <text x={x} y={y} textAnchor={anchor} className="t-sub sd-flow-block">
+        <tspan className="sd-rung">{l.rung} block </tspan><tspan className="sd-block-name">{l.block}</tspan>
+      </text>
+    );
+  }
+  const cls = cloud || l.kind === "muted" ? "t-sub sd-shadow" : l.kind === "name" ? "t-label sd-name sd-flow-name" : "t-sub sd-value live";
+  return <text x={x} y={y} textAnchor={anchor} className={cls}>{l.text}</text>;
+}
+
+/** A feedback loop marked where its parts are: ↻, its tag, then its name muted. */
+function LoopMarkAt({ m, lay }: { m: LoopMark; lay: Layout }) {
+  const boxes = lay.children.filter((c) => m.parts.includes(c.id));
+  if (!boxes.length) return null;
+  const x = boxes.reduce((s, c) => s + c.x + c.width / 2, 0) / boxes.length;
+  const y = boxes.reduce((s, c) => s + c.y + c.height / 2, 0) / boxes.length + 34;
+  return (
+    <text x={x} y={y} textAnchor="middle" className="sd-loop-mark" data-loop={m.id}>
+      <tspan className="sd-loop-sym">↻</tspan><tspan className="sd-loop-tag" dx={4}>{m.tag}</tspan><tspan className="sd-loop-name" dx={5}>{m.name}</tspan>
+    </text>
   );
 }
 
@@ -139,11 +185,12 @@ function System({ n, w, h, acts }: { n: any; w: number; h: number; acts: Acts })
   );
 }
 
-function Part({ n, w, h, acts }: { n: any; w: number; h: number; acts: Acts }) {
+function Part({ n, w, h, acts, vertical }: { n: any; w: number; h: number; acts: Acts; vertical?: boolean }) {
   switch (n.kind) {
     case "stock": return <Stock n={n} w={w} h={h} />;
     case "auxiliary": return <Aux n={n} w={w} h={h} />;
-    case "valve": case "disturbance": return <Valve w={w} h={h} />;
+    case "valve": case "disturbance": return <Valve n={n} w={w} h={h} vertical={vertical} />;
+    case "pending": return <Pending n={n} w={w} h={h} />;
     case "cloud": return <Cloud w={w} h={h} />;
     case "system": return <System n={n} w={w} h={h} acts={acts} />;
     case "terminal": return <Terminal n={n} w={w} h={h} />;
@@ -161,7 +208,7 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
     let body = e.arrow ? shortened(pts, 14) : pts;
     if (two) body = shortened(body.slice().reverse(), 14).reverse();
     const bd = roundedPath(body, 10);
-    const head = { fill: "var(--sd-paper)", stroke: "var(--sd-ink)", strokeWidth: 1.6, strokeLinejoin: "round" as const };
+    const head = { fill: "var(--sd-ink)", stroke: "none" };     // a filled head (v1's proposal 9)
     return (
       <g className={cls} data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
         <path d={bd} className="pipe-out" />
@@ -187,7 +234,8 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
   );
 }
 
-export function DynamicsDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Acts }) {
+export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; acts: Acts; draw?: DynamicsDraw }) {
+  const marks = loopMarks(g, draw?.loops);
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const { status } = useStatus();   // a part whose sensor's newest read failed is drawn unmeasured
   const failing = (n: any) => { const xs = failingOf(status, n.kind === "valve" || n.kind === "disturbance" ? `flow:${n.flow || n.label}` : n.id);
@@ -217,15 +265,16 @@ export function DynamicsDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: A
             <g key={n.id} className={`node k-${n.kind}${acts.sel === n.id ? " sel" : ""}${failing(n) ? " unmeasured" : notYet(n) ? " unmeasurable" : ""}`} transform={`translate(${ln.x},${ln.y})`} data-id={n.id}
               onClick={() => acts.pick(n)} onDoubleClick={(ev) => { if (n.kind === "system") { ev.stopPropagation(); acts.toggleSystem(n.label); } }}>
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
-              <Part n={n} w={ln.width} h={ln.height} acts={acts} />
-              {lb && lines.map((t: string, i: number) => (
-                <text key={i} x={lb.x + lb.width / 2} y={lb.y + 13 + i * 16} textAnchor="middle"
-                  className={n.kind === "cloud" ? "t-sub sd-shadow" : i === 0 ? "t-label sd-name" : "t-sub sd-value live"}>{t}</text>
+              <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />
+              {lb && lines.map((l, i) => (
+                <LabelLine key={i} l={l} x={lb.align === "start" ? lb.x : lb.x + lb.width / 2} y={lb.y + 13 + i * 16}
+                  anchor={lb.align === "start" ? "start" : "middle"} cloud={n.kind === "cloud"} />
               ))}
             </g>
           );
         })}
       </g>
+      {marks.length > 0 && <g className="sd-loop-marks">{marks.map((m) => <LoopMarkAt key={m.id} m={m} lay={lay} />)}</g>}
     </>
   );
 }

@@ -37,12 +37,42 @@ export function sdAuxLines(n: any): string[] {
   if (n.role === "decision") return [nameOf(n)];
   return [nameOf(n), sdValue(n), n.exogenous ? "(exogenous)" : null, n.noFeedback ? "→ no feedback" : null].filter(Boolean) as string[];
 }
-export function sdLabelLines(n: any): string[] {
-  if (n.kind === "valve" || n.kind === "disturbance") return n.bare ? [nameOf(n)] : [nameOf(n), n.rate == null ? "not measured" : n.rateText];
-  if (n.kind === "cloud" && n.beyond) return [`<${n.beyond}>`];
-  if (n.kind === "cloud" && n.from) return [`from ${n.from}`];
+/** The rung's word, as a flow's label says who moves it ("program block ec2-feed": invariant 4, never just "agent"). */
+export const RUNG_WORD: Record<string, string> = { person: "person", ai: "AI", "narrow-ai": "narrow AI", decision: "decision", program: "program", rule: "rule" };
+/** One short line of a flow's label (v1's proposal 9: name; rung word and block; rate, never a " · " chain). */
+export interface SdLine { text: string; kind: "name" | "block" | "value" | "muted"; rung?: string; block?: string }
+const line = (text: string, kind: SdLine["kind"]): SdLine => ({ text, kind });
+/** A flow's name, as an SD array's element says its field: NAME[FIELD: VALUE], or NAME[FIELD] for the whole array. */
+export function sdFlowName(n: any): string {
+  const s = n.subscript;
+  return s ? `${nameOf(n)}[${s.value == null ? s.by : `${s.by}: ${s.value}`}]` : nameOf(n);
+}
+/** The lines under a part: a flow's name, its rung word and block, its rate, each a line of its own. */
+export function sdLabelLines(n: any): SdLine[] {
+  if (n.kind === "valve" || n.kind === "disturbance") {
+    if (n.bare) return [line(sdFlowName(n), "name")];
+    const b = n.block?.name ? [{ text: `${RUNG_WORD[n.block.rung] || n.block.rung || ""} block ${n.block.name}`.trim(), kind: "block" as const,
+      rung: RUNG_WORD[n.block.rung] || n.block.rung || "", block: n.block.name }] : [];
+    const rate = n.subscript && n.subscript.value == null ? line(`no ${n.subscript.by} read yet`, "muted")
+      : line(n.rate == null && !n.subscript ? "not measured" : n.rateText || "not measured", "value");
+    return [line(sdFlowName(n), "name"), ...b, rate];
+  }
+  if (n.kind === "cloud" && n.beyond) return [line(`<${n.beyond}>`, "muted")];
+  if (n.kind === "cloud" && n.from) return [line(`from ${n.from}`, "muted")];
   return [];
 }
+/** A stock's short lines under its level (at most two): its goal's setpoint. */
+export function sdStockLines(n: any): string[] {
+  if (n.level || n.bare) return [];
+  return (n.goals || []).slice(0, 2).map((x: any) => `goal ${x.name}: ${x.setpoint}`);
+}
+/** A stock's level and its unit, apart (the level drawn large, the unit muted beside it). */
+export function sdLevel(n: any): { v: string; unit: string } {
+  return { v: n.valueText && n.valueText !== "?" ? n.valueText : "–", unit: (n.unit || "").trim() };
+}
+/* the readable stock (v1's proposal 9): its name 13/600, its level 22 with its unit, at most two short lines */
+export const SD_STOCK = { NAME: 20, LEVEL: 46, LINE: 16, H: 58, PAD: 28 };
+const W13 = CH * 13 / 12, W22 = CH * 22 / 12 * 0.95;
 export const portSide = (p: any): "west" | "east" => p.at || (p.side === "in" ? "west" : "east");
 export function systemSize(n: any): [number, number] {
   const ports = n.ports || [];
@@ -53,7 +83,12 @@ export function systemSize(n: any): [number, number] {
   return [w, Math.max(96, SYS_TOP + Math.max(side("west").length, side("east").length) * SYS_ROW + 6 + (n.inner?.length ? 16 : 0))];
 }
 export function sdSize(n: any): [number, number] {
-  if (n.kind === "stock") return [Math.max(96, textWidth(nameOf(n)) * 1.05 + 28, textWidth(sdValue(n) + (sdNoUnit(n) ? " unit ?" : "")) + 28), 44];
+  if (n.kind === "stock") {
+    const { v, unit } = sdLevel(n), lines = sdStockLines(n);
+    return [Math.round(Math.max(120, nameOf(n).length * W13 + SD_STOCK.PAD, v.length * W22 + (unit || "unit ?").length * W13 + 6 + SD_STOCK.PAD,
+      ...lines.map((x) => textWidth(x) + SD_STOCK.PAD))), SD_STOCK.H + lines.length * SD_STOCK.LINE];
+  }
+  if (n.kind === "pending") return [Math.max(textWidth(n.label) * 1.1 + textWidth(" no stocks yet") + 24, textWidth(n.says) + 24), 58];
   if (n.kind === "auxiliary") {
     const lines = sdAuxLines(n);
     return [Math.max(...lines.map((t, i) => textWidth(t) * (i === 0 ? 1.02 : 0.92))) + 10, 6 + lines.length * 14];
@@ -142,13 +177,14 @@ export function flowOrder(g: any): string[] {
   return order;
 }
 
-export async function layoutDynamics(g: any): Promise<Layout> {
+export async function layoutDynamics(g: any, snake?: { perRow: number }): Promise<Layout> {
+  if (snake) return (await import("./snake")).layoutSnake(g, snake.perRow);
   const ids = new Set(g.nodes.map((n: any) => n.id));
   const rank = Object.fromEntries(flowOrder(g).map((id, i) => [id, i]));
   g = { ...g, nodes: [...g.nodes].sort((a: any, b: any) => rank[a.id] - rank[b.id]) };
   const children = g.nodes.map((n: any) => {
     const [w, h] = sdSize(n);
-    const lines = sdLabelLines(n);
+    const lines = sdLabelLines(n).map((l) => l.text);
     const node: any = { id: n.id, width: w, height: h, layoutOptions: { "elk.portConstraints": "FIXED_SIDE" } };
     if (lines.length) node.labels = [{ text: lines.join("\n"), width: Math.max(...lines.map(textWidth)) + 4, height: lines.length * 16,
       layoutOptions: { "elk.nodeLabels.placement": "OUTSIDE V_BOTTOM H_CENTER" } }];

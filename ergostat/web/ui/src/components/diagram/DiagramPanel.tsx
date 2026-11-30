@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
+import type { Query } from "../../lib/query";
 import { PanelFrame } from "../charts/PanelView";
 import type { PanelDef } from "../panels/types";
 import { useOffer, useScope, varsFor } from "../../state/variables";
@@ -9,6 +10,7 @@ import { AppLink } from "../ui";
 import { AddressDiagram } from "./AddressDiagram";
 import { LoopRows } from "./Blocks";
 import { Diagram } from "./Diagram";
+import { drawOf } from "./dynamicsDraw";
 import { openStep, viewOfQuery, withStep } from "./model";
 import { useModelAnswer } from "./useModelAnswer";
 import type { GridActs } from "./Process";
@@ -22,11 +24,22 @@ import type { GridActs } from "./Process";
    `compact: true` it is drawn reduced (reduce.ts), its head a link to the whole one: a system's Overview's three.
    The Blocks diagram's `draw: {layout: row}` draws each goal's loop as one textbook row (Blocks.tsx LoopRows) from
    the answer's `rows`, with `values`, `live`, `mark` and `notes`; `compact` then the sums, actuators and stock alone.
-   The dashboard's variables its text names (a repeated copy's `$row`) are sent as its vars, bound by the server. */
+   The dashboard's variables its text names (a repeated copy's `$row`) are sent as its vars, bound by the server.
+   The Dynamics view's `draw:` (dynamicsDraw.ts: loops, subscript, pending, levels-only, layout: snake, per-row); its
+   query may be a list, the model query and beside it the queries by id its drawing reads (a subscript's). */
+
+/** A diagram's query entries: its model query, and the SQL or PromQL queries beside it, each with its id. */
+export function entriesOf(def: PanelDef): { model: Record<string, any>; beside: Query[] } {
+  const all: any[] = Array.isArray(def.query) ? def.query : [def.query];
+  const model = all.find((e) => e && typeof e === "object" && e.model != null) || {};
+  const beside = all.filter((e) => e && typeof e === "object" && e !== model && (e.sql != null || e.promql != null))
+    .map((e) => ({ id: String(e.id), source: e.sql != null ? "sql" : "promql", text: String(e.sql ?? e.promql) }));
+  return { model, beside };
+}
 
 /** The page's words a model query entry names (those still `$WORD`: none given), and the panel's `system`. */
 export function wordsOf(def: PanelDef): Record<string, unknown> {
-  const q = def.query && typeof def.query === "object" ? def.query : {};
+  const q = entriesOf(def).model;
   const out: Record<string, unknown> = {};
   for (const k of PARAMS) if (q[k] != null) out[k] = q[k];
   Object.assign(out, q.params || {});
@@ -37,7 +50,8 @@ export function wordsOf(def: PanelDef): Record<string, unknown> {
 }
 
 export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode }) {
-  const text = String((def.query && typeof def.query === "object" ? def.query.model : "") || "$system | as dynamics");
+  const { model, beside } = entriesOf(def);
+  const text = String(model.model || "$system | as dynamics");
   const words = wordsOf(def);
   const system0 = String(words.system || "");
   const [system, setSystem] = useState(system0);
@@ -46,8 +60,9 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const view = viewOfQuery(text);
   const asked = open != null ? withStep(text, openStep(open)) : text;
   const { bound } = useScope();
-  const got = useModelAnswer(def.id || "diagram", def.controls ? "" : asked, { ...words, system }, varsFor(asked, "model", bound) || {});
-  const draw = def.draw && typeof def.draw === "object" ? def.draw : {};
+  const got = useModelAnswer(def.id || "diagram", def.controls ? "" : asked, { ...words, system }, varsFor(asked, "model", bound) || {},
+    undefined, undefined, beside);
+  const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = view === "blocks" && draw.layout === "row";
   const acts = useGridActs(def, got.data);
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
@@ -58,7 +73,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
         : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} height="100%" className="in-panel"
-            reduced={!!def.compact} draw={view === "process" ? def.draw : null} gridActs={acts} onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
+            reduced={!!def.compact} draw={view === "process" ? def.draw : view === "dynamics" ? drawOf(draw) : null} gridActs={acts}
+            beside={got.beside} onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
     </PanelFrame>
   );
 }

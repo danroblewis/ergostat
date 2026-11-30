@@ -740,16 +740,16 @@ svg.sd .node .sd-value { font-size: var(--canvas-sm); font-variant-numeric: tabu
 svg.sd .node .sd-exo { font-style: italic; font-size: var(--canvas-sm); }
 svg.sd .node .sd-nounit { fill: var(--sd-muted); font-style: italic; }
 svg.sd .node .sd-shadow { fill: var(--sd-muted); font-size: var(--canvas); }
-svg.sd .sd-stock { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.6; }
+svg.sd .sd-stock { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.5; }
 /* what a stock is measured from (SPEC §6): a little list for a projection's items, an arrow in for outside */
 svg.sd .sd-measured path { fill: none; stroke: var(--sd-muted); stroke-width: 1.3; stroke-linecap: round; }
 svg.sd .sd-measured.linked { cursor: pointer; }
 svg.sd .sd-measured.linked:hover path { stroke: var(--sd-ink); }
 svg.sd .sd-shadow-stock { fill: none; stroke: var(--sd-muted); stroke-width: 1; stroke-dasharray: 3 2; }
 svg.sd .sd-aux { fill: var(--sd-paper); fill-opacity: 0.9; stroke: transparent; }
-svg.sd .sd-valve { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.5; stroke-linejoin: round; }
-svg.sd .sd-pipe-out { fill: none; stroke: var(--sd-ink); stroke-width: 8; }
-svg.sd .sd-pipe-in { fill: none; stroke: var(--sd-paper); stroke-width: 4.4; }
+svg.sd .sd-valve { fill: var(--sd-ink); stroke: none; }      /* a filled bowtie (v1 proposal 9) */
+svg.sd .sd-pipe-out { fill: none; stroke: var(--sd-ink); stroke-width: 6; }
+svg.sd .sd-pipe-in { fill: none; stroke: var(--sd-paper); stroke-width: 2; }
 svg.sd .sd-cloud { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.2; }
 svg.sd .sd-module { fill: var(--sd-paper); stroke: var(--frame-mark); stroke-width: 1.2; }
 svg.sd .sd-module.sys-off { stroke: var(--sd-ink); stroke-width: 2; }      /* a goal in it off */
@@ -762,16 +762,36 @@ svg.sd .node .sd-spark-scale { fill: var(--sd-muted); font-size: var(--canvas-sm
 svg.sd .node .sd-spark-line { fill: none; stroke: var(--sd-ink); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 /* an open system: a sector, framed by its corners as in every view, its name small */
 svg.sd .sys-hull text { font-size: var(--canvas-sm); font-weight: 500; fill: var(--sd-muted); }
-svg.sd .edge .pipe-out { stroke: var(--sd-ink); stroke-width: 8; }
-svg.sd .edge .pipe-in { stroke: var(--sd-paper); stroke-width: 4.4; }
+svg.sd .edge .pipe-out { stroke: var(--sd-ink); stroke-width: 6; }      /* a double line: 6 ink, 2 paper */
+svg.sd .edge .pipe-in { stroke: var(--sd-paper); stroke-width: 2; }
 /* information, not material: connectors, shadows and stubs in the ink's second tone; a goal's gap driving its flow full ink */
-svg.sd .edge .sd-connector { stroke: var(--sd-ink-2); stroke-width: 1.1; }
+svg.sd .edge .sd-connector { stroke: var(--sd-ink-2); stroke-width: 1.5; }
 svg.sd .edge .sd-head { fill: var(--sd-ink-2); stroke: none; }
 svg.sd .edge .sd-connector.sd-drive { stroke: var(--sd-ink); }
 svg.sd .edge .sd-head.sd-drive { fill: var(--sd-ink); }
 svg.sd .node.k-terminal .sd-shadow { fill: var(--sd-ink-2); }
 svg.sd .edge .sd-connector.driven-by { stroke-dasharray: 6 4; }
 svg.sd .edge .polarity { fill: var(--sd-ink); font-size: var(--canvas-lg); font-weight: 700; stroke: var(--sd-paper); stroke-width: 3px; stroke-linejoin: round; }
+/* the readable stock and flow (C9; v1 proposal 9): a stock's name 13/600 and its level 22 with its unit muted; a flow's
+   label in short lines under its valve (its name 600, its rung word muted then its block, its rate) */
+svg.sd .node .sd-stock-name { font-size: var(--canvas-lg); font-weight: 600; }
+svg.sd .node .sd-level { font-size: var(--text-xl); font-weight: 600; fill: var(--sd-ink); }
+svg.sd .node .sd-unit { font-size: var(--canvas-lg); fill: var(--sd-muted); }
+svg.sd .node .sd-stock-line { font-size: var(--canvas); }
+svg.sd .node .sd-flow-name { font-weight: 600; font-size: var(--canvas); }
+svg.sd .node .sd-flow-block { font-size: var(--canvas); }
+svg.sd .node .sd-flow-block .sd-rung { fill: var(--sd-muted); }
+svg.sd .node .sd-flow-block .sd-block-name { fill: var(--sd-ink); }
+svg.sd .node .sd-value { font-size: var(--canvas); }
+/* a projection with no chain yet: a dashed frame and words, never failing */
+svg.sd .sd-pending-frame { fill: var(--sd-paper); stroke: var(--sd-muted); stroke-width: 1; stroke-dasharray: 5 4; }
+svg.sd .node .sd-pending-name { font-size: var(--canvas-lg); font-weight: 600; }
+svg.sd .node .sd-pending-says { font-size: var(--canvas); }
+/* a feedback loop marked: ↻, its tag in ink, its name muted */
+svg.sd .sd-loop-mark { font-size: var(--canvas); paint-order: stroke; stroke: var(--sd-paper); stroke-width: 3px; stroke-linejoin: round; }
+svg.sd .sd-loop-mark .sd-loop-sym { font-size: var(--canvas-lg); fill: var(--sd-ink); }
+svg.sd .sd-loop-mark .sd-loop-tag { font-weight: 600; fill: var(--sd-ink); }
+svg.sd .sd-loop-mark .sd-loop-name { fill: var(--sd-muted); }
 svg.sd .node:hover .hit, svg.sd .node.sel .hit { stroke: var(--accent); }
 svg.sd .edge.lit .pipe-out, svg.sd .edge.in-loop .pipe-out { stroke: var(--accent); }
 svg.sd .edge.lit .sd-connector, svg.sd .edge.in-loop .sd-connector { stroke: var(--accent-2); stroke-width: 2.2; }

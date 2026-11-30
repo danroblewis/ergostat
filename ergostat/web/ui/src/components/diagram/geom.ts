@@ -40,10 +40,10 @@ export function arrowHead(pts: Pt[], size = 7): string {
   return `M${bx + px},${by + py} L${b.x},${b.y} L${bx - px},${by - py} Z`;
 }
 
-/** A flow's hollow head, wider than its pipe. */
+/** A flow's filled head, wider than its pipe (14 by 14 on a 6 px pipe). */
 export function pipeHead(pts: Pt[]): string {
   const a = pts[pts.length - 2], b = pts[pts.length - 1];
-  const ang = Math.atan2(b.y - a.y, b.x - a.x), L = 15, Wd = 9;
+  const ang = Math.atan2(b.y - a.y, b.x - a.x), L = 14, Wd = 7;
   const bx = b.x - L * Math.cos(ang), by = b.y - L * Math.sin(ang);
   const px = -Math.sin(ang) * Wd, py = Math.cos(ang) * Wd;
   return `M${bx + px},${by + py} L${b.x},${b.y} L${bx - px},${by - py} Z`;

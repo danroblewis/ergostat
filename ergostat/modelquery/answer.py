@@ -654,6 +654,7 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         got = _dropped_edges(got, sel.dropped_edges)
         if sel.cut and sel.narrowed:      # (the addresses' own selections drawn as they drew them)
             got = _stubbed(got, g, cut)
+        got = _readable(got, g, sel, spec)
     if view == "blocks" and block_parts is not None and spec is not None:
         _whole_loops(got, spec, block_parts)
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
@@ -683,6 +684,35 @@ def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
     blocks = {n.name: {"rung": n.props.get("rung"), "model": n.props.get("model")}
               for n in g.nodes.values() if n.kind == "block"}
     return {"states": states, "ladder": ladder, "blocks": blocks}
+
+
+def _readable(got: dict, g: ModelGraph, sel: Selection, spec) -> dict:
+    """What C9 Dynamics says beside its parts, from the model (the Design Bible C9; v1's proposal 9): each valve's block
+    and its rung (its label's second line: ``program block ec2-feed``), and ``pending``, each projection selected that
+    counts no stock or flow yet (drawn, with ``draw: {pending: true}``, as a dashed frame with words: never failing).
+    The model's own lookups only: no record read."""
+    nodes = []
+    for n in got.get("nodes", []):
+        v = g.nodes.get(f"valve.{n.get('valve')}") if n.get("kind") == "valve" and n.get("valve") else None
+        b = g.nodes.get(f"block.{v.props.get('agent')}") if v is not None and v.props.get("agent") else None
+        nodes.append({**n, "block": {"name": b.name, "rung": b.props.get("rung") or b.props.get("type")}}
+                     if b is not None else n)
+    # (one that counts nothing and says no system has none yet, "other": drawn with the whole of any system, never with
+    # a narrowed query)
+    from ..spec.ir import SESSION, template_made
+    from ..spec.item_systems import OTHER
+    kinds = getattr(spec, "items", None) or {}
+
+    def own(name: str) -> bool:                 # the model's own projection: not ergostat's, nor a template's
+        k = kinds.get(name)
+        return not (name.startswith("ergostat.") or name == SESSION or k is None or k.sealed or template_made(k))
+    ks = sel.parts | ({i for i, x in g.nodes.items() if x.kind == "projection" and x.system in (None, OTHER)}
+                      if not sel.narrowed else set())
+    pending = [{"projection": g.nodes[i].name, "system": g.nodes[i].system,
+                "says": "no stock or flow counts it yet: its chain is not drafted"}
+               for i in sorted(ks) if g.nodes[i].kind == "projection" and own(g.nodes[i].name)
+               and not g.neighbours(i, ("counts",), "out")]
+    return {**got, "nodes": nodes, "pending": pending}
 
 
 def _corresponded(got: dict, model) -> dict:

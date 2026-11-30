@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { BlocksDrawing } from "./Blocks";
 import { DynamicsDrawing, type Acts } from "./Dynamics";
+import type { DynamicsDraw } from "./dynamicsDraw";
 import { ProcessDrawing } from "./Process";
 import { usePanZoom } from "./usePanZoom";
 import { boundsOf, emptyText, useDiagramLayout, type ViewKey } from "./useLayout";
@@ -28,6 +29,8 @@ export interface DiagramCanvasProps {
   onBackground?: () => void;
   className?: string;
   children?: ReactNode;
+  /** the Dynamics view's drawing options (dynamicsDraw.ts: loops, layout, per-row) */
+  draw?: DynamicsDraw;
 }
 
 export function exportSvg(svg: SVGSVGElement | null, file: string) {
@@ -47,8 +50,10 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children }: DiagramCanvasProps) {
-  const { lay, key, error } = useDiagramLayout(g, view, show);
+export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw }: DiagramCanvasProps) {
+  const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
+  const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
+  const { lay, key, error } = useDiagramLayout(g, view, show, snake);
   const svgRef = useRef<SVGSVGElement>(null);
   const pz = usePanZoom(svgRef);
   const fittedFor = useRef("");
@@ -68,7 +73,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
           {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} />
             : view === "process" ? <ProcessDrawing g={g} lay={lay} acts={acts} show={show} />
-              : <DynamicsDrawing g={g} lay={lay} acts={acts} />)}
+              : <DynamicsDrawing g={g} lay={lay} acts={acts} draw={draw} />)}
         </g>
       </svg>
       {children}
