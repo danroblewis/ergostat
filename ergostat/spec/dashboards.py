@@ -77,7 +77,7 @@ NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-wha
 
 # ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
 _ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
-_ONE_ITEM = ("item-summary", "item-why", "item-relations", "item-fields")
+_ONE_ITEM = ("item-summary", "item-why", "item-fields")
 KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
@@ -86,7 +86,6 @@ KINDS.update({
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
-    "item-state-timeline": _ITEM,                         # GET /api/items/ITEM: its states over time, a band
     "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
     #                                                       over time (field: that one; else each that changed twice)
     "item-events-histogram": _ITEM,                       # GET /api/items/ITEM?buckets=30: its events per time
@@ -102,7 +101,7 @@ KINDS.update({
 })
 NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
                                "projection-summary": "projection",
-                               **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
+                               **{k: "item" for k in _ONE_ITEM},
                                "item-field-chart": "item", "item-events-histogram": "item",
                                "projection-fields": "projection", "item-compare": "item"}
 
@@ -132,7 +131,6 @@ CHECKS_ITEMS = {
     "projections": {"states": _one_of("all", "groups")},
     "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
     **{k: {"item": _text} for k in _ONE_ITEM},
-    "item-state-timeline": {"item": _text},
     "item-field-chart": {"item": _text, "field": _text},
     "item-events-histogram": {"item": _text},
     "item-compare": {"item": _text},
@@ -731,6 +729,13 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                'table"{B}}, draw: {columns: [{name: link, title: when, format: link, to: path, text: '
                                '"{time|time}"}, {name: crossing}, {name: value, format: number}, {name: how far, none: '
                                '""}], empty: It did not cross its bound in the window.}}'),
+    # (round 6: one item's spans and relations, the model query's, from its fold)
+    "item-state-timeline": ("item", '{panel: spans, query: {preset: item-state-timeline, item: {P}}} (the model query '
+                                    '"all | item {P} | items | spans | as table": its moves, else its state field\'s '
+                                    'changes, each with what moved it)'),
+    "item-relations": ("item", '{panel: table, query: {preset: item-relations, item: {P}}, says: ["Waiting on {waiting '
+                               'on}: not finished yet.", "Nothing it waits on is unfinished ({waits on})."], quiet: true} '
+                               '(the model query "all | item {P} | items | relations | as table")'),
     # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
     "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
                                 'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
@@ -813,8 +818,6 @@ ABOUT = {
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",
-    "item-relations": "One item's relations to other items.",
-    "item-state-timeline": "One item's states over time, as a band.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
     "item-events-histogram": "One item's events over time, counted per bucket by kind.",
     "projection-fields": "Each field of one projection's items, and how its values are spread over the newest items.",

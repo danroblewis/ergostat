@@ -723,6 +723,13 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   newest first, `time`, `crossing` (missed or met), `value`, `how far` (from the crossing's own data, its setpoint
   and error then, in its unit's words) and `link` (the Events page about it from it to the next); computed, read
   as /api/loops/G reads them (state.crossings_of: the record's index by key and type).
+  Two expand steps after one item's row, each read from its fold (spec/items: that item's events, never the
+  record's): `spans` (`item I | items | spans`: each state it entered, oldest first, `start` and `end`, open while it
+  is there unless it is a finished state, `by` its projection's kind of event, `source`, `why` its data says, `moved`
+  those in words, `event`; from its moves, else its `state` field's changes) and `relations` (`item I | items |
+  relations`: a row a related item both ways, `relation`, `rule` precedence, parent or derived, `way`, `other`,
+  `name`, `title`, `projection`, `state`, `done`, `waiting`, and on every row `waiting on` and `waits on` for a
+  panel's words). The presets `item-state-timeline` and `item-relations` are these; both kinds are deleted.
 - **Round 6 of phase 6 (2026-11-30):** a projection's state says its `stage` (`states | show state, stage`): waiting
   (its first state and those a block takes from), working, stopped (paused, dead) or done (its finished states), from
   the model alone (rows.stage_of, the Overview's grouping); `states | show stage, items | as series` sums its states

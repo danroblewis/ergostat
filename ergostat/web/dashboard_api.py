@@ -40,8 +40,8 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
               "item-why": "why", "item-summary": "items/{item}",
-              "item-relations": "items/{item}", "item-fields": "items/{item}",
-              "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
+              "item-fields": "items/{item}",
+              "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events"})   # record

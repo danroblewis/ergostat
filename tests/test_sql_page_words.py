@@ -51,9 +51,9 @@ def test_check_says_a_page_word_the_page_cannot_give(tmp_path):
     assert got == [], got
     got = board(tmp_path, "    page: goal\n    panels:\n      - {panel: table, query: {sql: \"select :goal\", goal: $goal}}\n")
     assert any("drop goal:" in m for m in got), got               # (the old key beside it: refused, no shim)
-    got = board(tmp_path, "    panels:\n      - {panel: table, query: {preset: item-relations}}\n")
-    assert any(":item" in m and "has no item" in m for m in got), got
-    got = board(tmp_path, "    page: item\n    panels:\n      - {panel: table, query: {preset: item-relations}}\n")
+    got = board(tmp_path, "    panels:\n      - {panel: table, query: {preset: projection-stays}}\n")
+    assert any(":projection" in m and "has no projection" in m for m in got), got
+    got = board(tmp_path, "    page: projection\n    panels:\n      - {panel: table, query: {preset: projection-stays}}\n")
     assert got == [], got
     got = board(tmp_path, "    panels:\n      - {panel: bars, query: [{id: a, sql: \"select :agent as a\"}]}\n")
     assert any(":agent (line 1 of its SQL)" in m for m in got), got

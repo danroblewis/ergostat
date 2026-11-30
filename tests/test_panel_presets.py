@@ -137,16 +137,18 @@ def test_arrivals_and_finishes_say_what_items_flow_said(p):
 
 def test_an_item_s_relations_and_states_say_what_its_page_said(p):
     got = asked(p, "item-relations", item="ticket/1")["0"]
-    assert got == [{"relation": "parent", "way": "it names", "other": "ticket/0", "state": "done"}]
+    assert [(r["relation"], r["way"], r["other"], r["state"], r["done"]) for r in got] == \
+        [("parent", "it names", "ticket/0", "done", True)]
     was = old(p, "items/ticket%2F0")["relations"]                                # both ways, as its page said
     named = asked(p, "item-relations", item="ticket/0")["0"]
     assert sorted(r["other"] for r in named if r["way"] == "names it") == sorted(x for v in was["in"].values() for x in v) \
         == ["ticket/1", "ticket/2"]
     spans = asked(p, "item-state-timeline", item="ticket/0")["0"]
     item = old(p, "items/ticket%2F0")
-    assert [s["label"] for s in spans] == [m["to"] for m in item["moves"]]
+    assert [s["state"] for s in spans] == [m["to"] for m in item["moves"]]
     assert [s["start"] for s in spans] == [m["time"] for m in item["moves"]]
-    assert spans[-1]["end"] is None and spans[0]["end"] == spans[1]["start"]
+    assert spans[0]["end"] == spans[1]["start"]
+    assert spans[-1]["end"] == max(spans[-1]["start"], item["last"])       # (done: to its last event, as its band was)
 
 
 def test_the_inbox_s_decisions_are_what_ergostat_inbox_lists(tmp_path):

@@ -237,52 +237,6 @@ export function ItemWhy({ why }: { why: any }) {
   );
 }
 
-const relationRows = (r: any): [string, string[], any][] => !r ? [] : [
-  ...Object.entries<string[]>(r.out || {}).map(([n, ids]) => [n, ids, r.relations?.[n]] as [string, string[], any]),
-  ...Object.entries<string[]>(r.in || {}).map(([n, ids]) => [n, ids, null] as [string, string[], any]),
-];
-
-/** Whether it names, or is named by, anything. */
-export const hasRelations = (d: any) => relationRows(d.relations).length > 0;
-
-/** Its relations both ways (pages.js relationsView): what it names, and what names it, each related item's state. */
-export function ItemRelations({ d }: { d: any }) {
-  const r = d.relations, k = d.projection_of;
-  const rows = relationRows(r);
-  if (!rows.length) return <p className="muted">It names no other item, and none names it.</p>;
-  return (
-    <>
-      {r.waiting?.length ? <Note><b>Waiting on </b>{r.waiting.join(", ")}: not finished yet.</Note>
-        : r.relations && Object.values<any>(r.relations).some((x) => x.precedence) ? <Note>Nothing it waits on is unfinished.</Note> : null}
-      <Table caption="Relations" className="fields relations">
-        <Table.Body>
-          {rows.map(([n, ids, rel]) => (
-            <tr key={n}>
-              <th scope="row">
-                {n.replace(/_/g, " ")}
-                <span className="muted small rule">{rel ? (rel.precedence ? " precedence" : rel.group ? " parent" : "") : " derived"}</span>
-              </th>
-              <td>
-                {ids.map((i, j) => {
-                  const x = r.items?.[i];
-                  return (
-                    <span key={i} className="rel-item">
-                      {j > 0 && <br />}
-                      <Link to={itemHref(i, undefined, x?.projection)} title={x?.name ? i : undefined}>{x?.name || i}</Link>
-                      <span className="muted">{x ? ` ${x.done ? "✓ " : ""}${x.state || ""}${x.title ? " · " + x.title : ""}` : " not recorded"}</span>
-                    </span>
-                  );
-                })}
-              </td>
-            </tr>
-          ))}
-        </Table.Body>
-      </Table>
-      {k && <Note>All of them in <a href={`${projectionHref(k.name, "view=graph")}`}>the graph</a>.</Note>}
-    </>
-  );
-}
-
 /** A string that names an item of one of the model's projections (not the item `self`): its id. */
 const itemNamed = (v: unknown, self?: string) =>
   typeof v === "string" && v !== self && /^[^\s/]+\/\S+$/.test(v) && projectionsOfId(v).length > 0 ? v : null;

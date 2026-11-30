@@ -1136,6 +1136,55 @@ def refused(events, spec, item: str, until: float | None = None) -> list[dict] |
     return [dict(r) for r in reversed(it.refused)]
 
 
+SPANS_MOST = 500          # an item's spans read at most (its latest moves, or its state field's latest changes)
+
+
+def _why_said(e: dict) -> str:
+    """What an event says of why it moved its item, in a line: its data's ``because``, ``why``, ``note`` or ``says``."""
+    x = e.get("data") if isinstance(e.get("data"), dict) else {}
+    return next((str(x[k]).strip() for k in ("because", "why", "note", "says") if isinstance(x.get(k), str) and x[k].strip()), "")
+
+
+def spans(events, spec, item: str, until: float | None = None) -> dict | None:
+    """One item's states over time (``item I | items | spans``, the model query's): each state it entered, when, and
+    the event that moved it there (its kind, type, source and why), from its moves; an item with none (its projection
+    declares no states) from its ``state`` field's changes. The latest ``SPANS_MOST``, oldest first, with ``last`` (its
+    latest event's time). From its fold as its history keeps it: that one item's events, never the record's. None when
+    nothing is recorded about it."""
+    k = projection_holding(events, spec, item)
+    evs, it = _folded(events, spec, k, item, until)
+    if it is None:
+        return None
+    if it.moves:
+        steps = [{"time": m["time"], "to": str(m["to"]), "event": m.get("event"), "type": m.get("type"),
+                  "source": m.get("source")} for m in it.moves[-SPANS_MOST:]]
+        by = "moves"
+    else:
+        cs = [c for c in it.history("state").get("state", []) if c.get("op") != "refused" and c.get("path") == "/state"
+              and c.get("after") is not None]
+        steps = [{"time": c["time"], "to": c["after"] if isinstance(c["after"], str) else json.dumps(c["after"]),
+                  "event": c.get("event"), "type": c.get("type")} for c in cs[-SPANS_MOST:]]
+        by = "state field"
+    want = {s["event"] for s in steps if s.get("event")}
+    named = {e.get("id"): e for e in _kinds_named(k, [e for e in evs if e.get("id") in want])}
+    for s in steps:
+        e = named.get(s.get("event")) or {}
+        s["kind"] = e.get("kind")
+        s["source"] = s.get("source") or e.get("source")
+        s["why"] = _why_said(e) or None
+    return {"steps": steps, "last": it.last, "from": by, "projection": k.name if k else None}
+
+
+def relations(events, spec, item: str, until: float | None = None) -> dict | None:
+    """One item's relations both ways (``item I | items | relations``, the model query's): ``related`` of its fold
+    (what its fields name, what names it through the item index's links), each related item's projection, state, name,
+    title and whether it is done, what it waits on that is not, and each of its projection's relations' rule. None when
+    nothing is recorded about it or it has none."""
+    k = projection_holding(events, spec, item)
+    _evs, it = _folded(events, spec, k, item, until)
+    return None if it is None else related(events, spec, it, k)
+
+
 def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int = 0,
             until: float | None = None) -> dict | None:
     """One item's history a page at a time, as a log's model query answers it (``item I | items | events``, the

@@ -3,39 +3,14 @@ import { dur, fmt, stamp, timeField } from "../../lib/format";
 import { Chart } from "./Chart";
 import { areaVar, lineInk } from "./inks";
 
-/* One item's own history as charts (the item-state-timeline, item-field-chart and item-events-histogram panels): its
-   states as a band over time, each numeric field's values at each change, and its events per time bucket by kind. Each
-   is worked out from the item's answers (GET /api/items/ID: its moves, its fields' history; ?buckets=30: its events
-   counted) and draws
-   nothing when there is nothing to show (`stateSpans`, `numericSeries`, `eventBuckets` say whether there is). */
+/* One item's own history as charts (the item-field-chart and item-events-histogram panels): each numeric field's
+   values at each change, and its events per time bucket by kind. Each is worked out from the item's answers (GET
+   /api/items/ID: its fields' history; ?buckets=30: its events counted) and draws nothing when there is nothing to show
+   (`numericSeries`, `eventBuckets` say whether there is). Its states over time are a Spans panel of the model query's
+   `item I | items | spans` (the item-state-timeline kind, deleted). */
 
 const NUMERIC = new Set(["number", "integer", "duration"]);
 const TIMES = new Set(["time", "timestamp", "date", "datetime"]);   // (a time is not a number to chart)
-
-export interface Span { state: string; from: number; to: number; event?: string; type?: string; kind?: string; source?: string; why?: string }
-
-/** Its states' spans, oldest first, from entered to left (the last to `now`, or to its last event when it is in a final
- *  state), each with the event that moved it there; from its moves, else from its `state` field's changes. Empty: it
- *  has no states over time to show. */
-export function stateSpans(d: any, now: number): Span[] {
-  const steps: { time: number; to: string; event?: string; type?: string; kind?: string; source?: string; why?: string }[] = (d?.moves || []).length
-    ? d.moves.map((m: any) => ({ time: m.time, to: String(m.to), event: m.event, type: m.type, kind: m.kind, source: m.source, why: m.why }))
-    : (d?.history?.state || []).filter((c: any) => c.after != null && c.op !== "refused")
-      .map((c: any) => ({ time: c.time, to: typeof c.after === "string" ? c.after : JSON.stringify(c.after), event: c.event, type: c.type }));
-  if (!steps.length) return [];
-  const final: string[] = d?.projection_of?.final || [];
-  const last = steps[steps.length - 1];
-  const end = final.includes(last.to) ? Math.max(last.time, d.last ?? last.time) : Math.max(now, last.time);
-  return steps.map((s, i) => ({ state: s.to, from: s.time, to: i + 1 < steps.length ? steps[i + 1].time : end,
-    event: s.event, type: s.type, kind: s.kind, source: s.source, why: s.why }));
-}
-
-/** Its states in the projection's order (any it reached that is not declared, after them). */
-function stateOrder(d: any, spans: Span[]): string[] {
-  const declared: string[] = d?.projection_of?.states || [];
-  const seen = [...new Set(spans.map((s) => s.state))];
-  return [...declared.filter((s) => seen.includes(s)), ...seen.filter((s) => !declared.includes(s))];
-}
 
 /** An event's name on an item's page: the projection's kind of event that took it, else its type (less the
  *  projection's name, when the type begins with it: `ergostat.modelling-request.proposed` is `proposed`). */
@@ -43,67 +18,6 @@ export function eventName(e: any, projection?: string | null): string {
   if (e?.kind) return String(e.kind);
   const t = String(e?.type || "event");
   return projection && t.startsWith(projection + ".") ? t.slice(projection.length + 1) : t;
-}
-
-/** What an event says of why it moved its item, in a line: its data's `because`, `why`, `note` or `says`. */
-export function eventWhy(e: any): string {
-  const x = e?.data || {};
-  const w = [x.because, x.why, x.note, x.says].find((v) => typeof v === "string" && v.trim());
-  return w ? String(w) : "";
-}
-
-/** How a span was entered: the event that moved it there (its move says the event's kind, source and why). */
-function moved(d: any, s: Span): string {
-  const by = s.kind || s.type ? eventName({ kind: s.kind, type: s.type }, d?.projection) : "";
-  return [by && `by ${by}${s.source ? ` (from ${s.source})` : ""}`, s.why || ""].filter(Boolean).join(": ");
-}
-
-/** Its states as one band over time, each value its grey, and the time spent in each. A span hovered says its state,
- *  when, for how long and the event that moved it there (and why); chosen, it says so under the band. */
-export function StateTimeline({ d, now }: { d: any; now: number }) {
-  const [on, setOn] = useState<number | null>(null);
-  const spans = stateSpans(d, now);
-  if (!spans.length) return null;
-  const order = stateOrder(d, spans);
-  const declared: string[] = d?.projection_of?.states || [];
-  // each state a grey of its own (never a hue: invariant 13), stepping in the order they are declared, then met
-  const known = [...declared, ...order.filter((s) => !declared.includes(s))];
-  const col = (s: string) => areaVar(known.indexOf(s), known.length);
-  const t0 = spans[0].from, t1 = Math.max(spans[spans.length - 1].to, t0 + 1), whole = t1 - t0;
-  const spent = Object.fromEntries(order.map((s) => [s, spans.filter((x) => x.state === s).reduce((a, x) => a + (x.to - x.from), 0)]));
-  const says = (s: Span) => `${s.state}: from ${stamp(s.from)} for ${dur(s.to - s.from)}` + (moved(d, s) ? `, moved here ${moved(d, s)}` : "");
-  const chosen = on != null ? spans[on] : null;
-  return (
-    <div className="item-timeline">
-      <div className="item-timeline-band" role="img" aria-label={`Its states over time: ${spans.map((s) => s.state).join(", ")}`}>
-        {spans.map((s, i) => (
-          <span key={`${s.from}|${i}`} className={`item-timeline-span${on === i ? " on" : ""}`} data-state={s.state}
-            data-event={s.event || undefined} title={says(s)} onClick={() => setOn(on === i ? null : i)}
-            style={{ left: `${(100 * (s.from - t0)) / whole}%`, width: `${Math.max(0.3, (100 * (s.to - s.from)) / whole)}%`, background: col(s.state) }} />
-        ))}
-      </div>
-      <div className="item-timeline-axis muted small"><span>{stamp(t0)}</span><span>{stamp(t1)}</span></div>
-      {chosen && <p className="item-timeline-said small" data-testid="state-said">
-        <span className="item-swatch" style={{ background: col(chosen.state) }} /><b>{chosen.state}</b>: from {stamp(chosen.from)} for{" "}
-        {dur(chosen.to - chosen.from)}{moved(d, chosen) ? <>, moved here {moved(d, chosen)}</> : null}
-        {chosen.event && <>{" "}<a href={`#event-${chosen.event}`} onClick={(ev) => {
-          const at = document.getElementById(`event-${chosen.event}`);
-          if (at) { ev.preventDefault(); at.scrollIntoView({ block: "center" }); }
-        }}>in its history</a></>}</p>}
-      <table className="item-timeline-spent" aria-label="Time in each state">
-        <tbody>
-          {order.map((s) => (
-            <tr key={s} data-state={s}>
-              <th scope="row"><span className="item-swatch" style={{ background: col(s) }} />{s}</th>
-              <td className="num">{dur(spent[s])}</td>
-              <td className="num muted">{Math.round((100 * spent[s]) / whole)}%</td>
-              <td className="num muted">{spans.filter((x) => x.state === s).length}×</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 /** The fields worth asking the history of: declared numeric (number, integer, duration) or a number now, changed at

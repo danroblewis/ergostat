@@ -1731,7 +1731,11 @@
      "quiet": true,
      "query": {
       "preset": "item-relations"
-     }
+     },
+     "says": [
+      "Waiting on {waiting on}: not finished yet.",
+      "Nothing it waits on is unfinished ({waits on})."
+     ]
     },
     {
      "panel": "item-fields",

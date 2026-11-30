@@ -66,6 +66,7 @@ def test_every_component_draws_its_query_s_answer(browser, board):
     pg.locator(".panel-kind-stat .panel-stat-num").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-bars tr[data-state]").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-spans .item-timeline-span").first.wait_for(timeout=WAIT)
+    assert "moved here by" in (pg.locator(".panel-kind-spans .item-timeline-span").first.get_attribute("title") or "")
     doc = pg.locator(".panel-kind-document details")                              # folded until asked
     doc.locator("summary").click()
     doc.locator("pre code").wait_for(timeout=WAIT)

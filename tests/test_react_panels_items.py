@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "time-chart", "projection-model", "item-summary", "item-why",
-         "item-relations", "item-fields", "log", "projection-fields", "item-compare",
+         "item-fields", "log", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
 dashboards:
@@ -37,7 +37,7 @@ dashboards:
       - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/1}
-      - {panel: item-relations, item: ticket/1}
+      - {panel: table, title: Its relations, query: {preset: item-relations, item: ticket/1}, quiet: true}
       - {panel: item-fields, item: ticket/1}
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
       - {panel: projection-fields, projection: ticket}
@@ -191,7 +191,7 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator(".panel-kind-item-compare tr[data-state=working]").wait_for(timeout=WAIT)   # how it compares: so far
     pg.locator(".panel-kind-item-events-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)   # counted by the server
-    assert pg.locator(".panel-kind-item-relations").count() == 0                   # no relations: not drawn
+    pg.locator(".panel[data-panel=relations]").wait_for(state="detached", timeout=WAIT)   # no relations: not drawn (quiet)
     went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more
     assert went.count() == 2 and "item=ticket" in (went.first.get_attribute("href") or "")
     # one history: no separate moves, events or changes; each entry its event, with the move and the fields it changed

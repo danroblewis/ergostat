@@ -1109,8 +1109,9 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 > 2026-11-30, awaiting the owner's review): its chart families are components. `diagram` is kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
 > replace and keep it: `projection-fields` (the schema preset lacks each field's description, fold, `from:`, values not
-> of its type, keys and lengths) and the `item-relations` and `item-state-timeline` presets (the waiting note and each
-> relation's rule; the band from a `state` field's changes and the moving event's why).
+> of its type, keys and lengths). The `item-relations` and `item-state-timeline` presets were short too (the waiting
+> note and each relation's rule; the band from a `state` field's changes and the moving event's why) until round 6
+> of phase 6 read them as the model query's `relations` and `spans` after one item: both kinds are deleted.
 
 Legend: **(a)** a preset: its query and its component; **(b)** custom, keep, with why. *Dup* marks kinds that are
 the same use as another. *View* marks a query that reads a proposed view (C.0). *Snap* marks data that today lives
@@ -1151,11 +1152,11 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `projection P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
 | 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) |
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) |
-| 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* |
+| 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* | **Deleted** (round 6): C1 of preset `item-relations`, `item $item \| items \| relations` (each related item's name, title, state, the relation's rule, what it waits on) |
 | 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) |
 | 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | **Deleted** (round 5): C1 of `item I \| items \| refused \| as table` (the item's fold, one item's events), `quiet` |
 | 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
-| 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` |
+| 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` | **Deleted** (round 6): C5 of preset `item-state-timeline`, `item $item \| items \| spans` (its moves, else its `state` field's changes; what moved it on hover) |
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
 | 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
 | 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* |

@@ -942,10 +942,17 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
     return ks
 
 
+SPANS = ("state", "start", "end", "by", "source", "why", "moved", "event")
+
+
+RELATIONS = ("relation", "rule", "way", "other", "name", "title", "projection", "state", "done", "waiting",
+             "waiting on", "waits on")
+
+
 NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
-           "decisions": ("decision", "count", "link"), "crossings": ("time", "crossing", "value", "how far", "link"),
+           "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -1072,6 +1079,77 @@ def refused(a: Asker, ids: list[str], at) -> Rows:
              "link": (f"/events?match={quote(str(r.get('type') or ''), safe='')}&from={r['time']}&to={r['time']}"
                       if r.get("time") is not None else None)} for r in got[:MOST_ROWS]]
     return Rows("refused", cols, rows)
+
+
+def item_spans(a: Asker, ids: list[str], at) -> Rows:
+    """One item's states over time, oldest first: each ``state`` it entered, from ``start`` to ``end`` (the next one's
+    start; the last open, drawn to now, unless it is a finished state: then its latest event's time), what moved it
+    there (``by`` its projection's kind of event, else the event's type; its ``source``; ``why`` its data says;
+    ``moved`` those in words: by approve (from alice): looks good) and the ``event``. From its moves, else its
+    ``state`` field's changes (a projection that declares no states). Read from its fold (spec/items.spans): one
+    item's events, never the record's."""
+    cols = [col("state", role="lane"), col("start", "time", "start"), col("end", "time", "end"), col("by", role="dim"),
+            col("source", role="dim"), col("why"), col("moved", cls=COMPUTED), col("event")]
+    if len(ids) > 1:
+        raise QueryError(f"spans follows one item (its fold): item I | items | spans; these are {len(ids)}", at)
+    if not ids:
+        return Rows("spans", cols, [])
+    a.computed_reading(f"item.{ids[0]}", "spans")
+    got = a.item_part("spans", ids[0]) or {}
+    steps = got.get("steps") or []
+    k = got.get("projection")
+    done = finished_of(a, k) if k and steps else set()
+    rows = []
+    for i, x in enumerate(steps):
+        end = steps[i + 1]["time"] if i + 1 < len(steps) else (max(x["time"], got.get("last") or x["time"])
+                                                                 if x["to"] in done else None)
+        t = str(x.get("type") or "")
+        by = x.get("kind") or (t[len(k) + 1:] if k and t.startswith(k + ".") else t) or None
+        words = " ".join(w for w in (f"by {by}" if by else "", f"(from {x['source']})" if x.get("source") else "") if w)
+        rows.append({"state": x["to"], "start": x["time"], "end": end, "by": by, "source": x.get("source"),
+                     "why": x.get("why"), "moved": ": ".join(w for w in (words, x.get("why") or "") if w) or None,
+                     "event": x.get("event")})
+    return Rows("spans", cols, rows, projection=k)
+
+
+def relations(a: Asker, ids: list[str], at) -> Rows:
+    """One item's relations both ways, a row a related item: its ``relation`` (named as its projection names it, or
+    the inverse's name for one that names it), the relation's ``rule`` (precedence: it waits on it; parent: it is
+    its group's; derived: the other names it), ``way`` (it names, names it), the ``other`` item's id, ``name``,
+    ``title``, ``projection`` and ``state``, whether it is ``done``, and whether this one is ``waiting`` on it (it
+    waits on it by precedence and it is not done). Every row also says ``waiting on`` (the names of those it waits on
+    that are not done; none when none) and ``waits on`` (those it waits on by precedence at all), a panel's words
+    ("Waiting on X: not finished yet"). Read as its page reads them (spec/items.relations: its fold, and the item
+    index's links for what names it), never the record."""
+    cols = [col("relation", role="dim"), col("rule", role="dim", cls=COMPUTED), col("way", role="dim", cls=COMPUTED),
+            col("other", role="link"), col("name", cls=COMPUTED), col("title"), col("projection", role="dim"),
+            col("state", role="dim"), col("done", "bool", cls=COMPUTED), col("waiting", "bool", cls=COMPUTED),
+            col("waiting on", cls=COMPUTED), col("waits on", cls=COMPUTED)]
+    if len(ids) > 1:
+        raise QueryError(f"relations follows one item: item I | items | relations; these are {len(ids)}", at)
+    if not ids:
+        return Rows("relations", cols, [])
+    a.computed_reading(f"item.{ids[0]}", "relations")
+    r = a.item_part("relations", ids[0]) or {}
+    items, rels, waiting = r.get("items") or {}, r.get("relations") or {}, r.get("waiting") or []
+    said = lambda i: (items.get(i) or {}).get("name") or i                       # noqa: E731
+    prec = [i for n, x in rels.items() if x.get("precedence") for i in (r.get("out") or {}).get(n, [])]
+    rows = []
+    for way, part in (("it names", r.get("out") or {}), ("names it", r.get("in") or {})):
+        for n, others in part.items():
+            rel = rels.get(n) if way == "it names" else None
+            rule = ("precedence" if rel.get("precedence") else "parent" if rel.get("group") else None) if rel else "derived"
+            for i in others:
+                x = items.get(i) or {}
+                rows.append({"relation": n.replace("_", " "), "rule": rule, "way": way, "other": i, "name": x.get("name"),
+                             "title": x.get("title") or None, "projection": x.get("projection"),
+                             "state": x.get("state") if x else "not recorded", "done": bool(x.get("done")),
+                             "waiting": way == "it names" and i in waiting})
+    on = ", ".join(said(i) for i in dict.fromkeys(waiting)) or None
+    every = ", ".join(said(i) for i in dict.fromkeys(prec)) or None
+    for x in rows:
+        x["waiting on"], x["waits on"] = on, every
+    return Rows("relations", cols, rows[:MOST_ROWS])
 
 
 def funnel(a: Asker, goals: list[str]) -> Rows:

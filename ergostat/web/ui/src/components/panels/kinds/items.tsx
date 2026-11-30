@@ -3,11 +3,11 @@ import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
 import {
-  bucketWords, eventBuckets, EventsHistogram, FieldCharts, numericCandidates, numericSeries, StateTimeline, stateSpans,
+  bucketWords, eventBuckets, EventsHistogram, FieldCharts, numericCandidates, numericSeries,
 } from "../../charts/ItemCharts";
 import { PanelFrame } from "../../charts/PanelView";
 import {
-  hasRelations, ItemFields, ItemRelations, ItemSummary, ItemWhy, whySays,
+  ItemFields, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
 import { ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview } from "../../projectionParts";
@@ -18,7 +18,9 @@ import { asQueryPanel } from "./core";
 
 /* The items group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its items block): the
    projections' overview, every projection's newest, a projection's model, and each part of one item (a projection's
-   list is a table of its items now: the item-list kind, deleted). Each asks its own endpoint with exactly its
+   list is a table of its items now: the item-list kind, deleted; an item's states over time and its relations are a
+   Spans and a Table panel of the model query's `item I | items | spans` and `relations`: item-state-timeline and
+   item-relations, deleted). Each asks its own endpoint with exactly its
    parameters, unless the page has asked the same (panels/shared.tsx).
 
    A page binds a panel with keys of its own, never declared in the model: `quiet` (a part with nothing to say is not
@@ -157,26 +159,9 @@ const ofItem = (def: PanelDef, d: any) => {
   return projection ? { projection } : {};
 };
 
-/** The most of a field's latest changes the band (its `state` field's) and the charts (each numeric field's) ask:
- *  what they draw, never a busy item's whole history (its answer's moves are its latest 500 too). */
-const BAND_MOST = 500, CHART_MOST = 200;
-
-/** Its states over time, a band; from its moves (else its `state` field's changes, asked for). */
-function ItemStateTimelineFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const { at } = useTime();
-  const now = at ?? Date.now() / 1000;
-  const got = useItem(def, every, refreshKey);
-  const byField = !!got.data && !(got.data.moves || []).length && (got.data.changes?.state || 0) > 0;
-  const hist = usePanelAnswer<any>(byField ? pathOf("items", def.item) : null,
-    { ...ofItem(def, got.data), history: "state", last: BAND_MOST }, every, refreshKey);
-  const d = byField ? hist.data : got.data;
-  const state = byField ? { data: hist.data, error: hist.error ?? got.error } : got;
-  return (
-    <ItemPart def={def} title="Its states over time" tools={tools} got={state} nothing={(x) => !stateSpans(x, now).length}>
-      {() => (stateSpans(d, now).length ? <StateTimeline d={d} now={now} /> : <p className="muted">It has no states over time.</p>)}
-    </ItemPart>
-  );
-}
+/** The most of a field's latest changes the charts (each numeric field's) ask: what they draw, never a busy item's
+ *  whole history. */
+const CHART_MOST = 200;
 
 /** Each declared field's unit, where the projection gives one. */
 const unitsOf = (d: any): Record<string, string> => Object.fromEntries(Object.entries<any>(d?.projection_of?.fields || {})
@@ -201,7 +186,6 @@ function ItemFieldChartFrame({ def, every, refreshKey, tools }: FrameProps) {
 }
 
 const ItemSummaryFrame = part("Summary", (d) => <ItemSummary d={d} />);
-const ItemRelationsFrame = part("Relations", (d) => <ItemRelations d={d} />, (d) => !hasRelations(d));
 const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
 
 /** Its events per time bucket, by kind, as the server counts them (GET /api/items/ID?buckets=30: never its events
@@ -225,9 +209,7 @@ export const ITEMS: Record<string, PanelKind> = {
   "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
-  "item-relations": { label: "An item: its relations", needs: "item", Frame: ItemRelationsFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },
-  "item-state-timeline": { label: "An item: its states over time", needs: "item", Frame: ItemStateTimelineFrame },
   "item-field-chart": { label: "An item: its numeric fields over time", needs: "item", Frame: ItemFieldChartFrame },
   "item-events-histogram": { label: "An item: its events over time, by kind", needs: "item", Frame: ItemEventsHistogramFrame },
 };

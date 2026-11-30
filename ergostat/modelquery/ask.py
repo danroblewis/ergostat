@@ -186,6 +186,20 @@ class Asker:
             self.note(f"refused: {item}'s fold could not be read ({type(e).__name__}: {e})")
             return None
 
+    def item_part(self, what: str, item: str) -> dict | None:
+        """One item's ``spans`` or ``relations`` (spec/items.spans, spec/items.relations): from its fold as its history
+        keeps it, costing that item's events only, never the record's. None when it cannot be read (said in
+        ``notes``) or it has none."""
+        self._kept("events", f"key == {text(item)}")
+        if self.dry:
+            return None
+        from ..spec import items
+        try:
+            return getattr(items, what)(self.p.events, self.spec, item, until=self.until if self.past else None)
+        except Exception as e:
+            self.note(f"{what}: {item}'s fold could not be read ({type(e).__name__}: {e})")
+            return None
+
     def counted(self, sources: list[str], since: float, step: float | None = None, points: int = 0,
                 until: float | None = None) -> dict | None:
         """How many events each source (a block, as a source) recorded from ``since`` to the window's end, a bucket of

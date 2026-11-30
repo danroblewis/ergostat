@@ -59,7 +59,7 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
 
     assert settled(pg, 2500) == []
     assert pg.locator(".panel-kind-item-why").count() == 0                   # ergostat's own: no "Why isn't this done?"
-    for kind in ("item-summary", "item-fields", "log", "item-state-timeline", "item-events-histogram"):
+    for kind in ("item-summary", "item-fields", "log", "spans", "item-events-histogram"):
         assert pg.locator(f".panel-kind-{kind}").count() <= 1, kind          # no part twice
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
