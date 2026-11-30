@@ -146,6 +146,23 @@ def test_the_fixers_chain_its_two_goals_met_and_one_decision_waiting(seeded):
     assert d.fields["title"].startswith("Goal tasks-pending-held") and d.fields["verbs"] == ["approve", "deny"]
 
 
+def test_the_chain_has_every_move_of_the_record_so_each_stock_balances(seeded):
+    """Every move the record shows is a flow of the chain, the rare one too (tasks failing in pending go straight to
+    deprovisioning): the engineer found tasks-pending's outflow short of its inflow at a level of 0, and a residual on
+    the Goals page the diagram did not draw. Now no task stock has a residual its flows leave unexplained."""
+    from ergostat.numbers import chaindraft as cd
+    from ergostat.web.server import Live
+    p, now = seeded
+    spec = p.model.spec
+    rec = cd.record_of(p, spec, "task")
+    drawn = {(spec.flows[f].source, spec.flows[f].target) for f in spec.flows if f.startswith("tasks-")}
+    for (a, b), n in rec["raw"].items():
+        if n:
+            assert (f"tasks-{a}" if a else None, f"tasks-{b}") in drawn, (a, b, n)
+    residuals = Live(p).snapshot(p, 900, None)["residuals"]
+    assert not [s for s, r in residuals.items() if s.startswith("tasks-") and r["significant"]]
+
+
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
     its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events

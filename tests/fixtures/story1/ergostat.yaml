@@ -148,8 +148,8 @@ stocks:
     sensor: {projection: task, state: stopped}
 
 flows:
-  # the fixer's chain of task (chaindraft.draft), its main path: the moves along the states' order; the
-  # record's rarer moves (a state skipped, out of order) left out, as the owner keeps the chain readable
+  # the fixer's chain of task (chaindraft.draft): every move the record shows, the rarer one too (about 5% of tasks
+  # fail in pending and go straight to deprovisioning), so each stock's flows explain its count
   tasks-arrived:
     to: tasks-provisioning
     system: tasks
@@ -169,8 +169,16 @@ flows:
     system: tasks
     description: tasks moving from pending to activating
     driven-by: +stock.tasks-pending
-    equation: stock.tasks-pending / tasks-pending-time
+    equation: tasks-pending-to-activating-share * stock.tasks-pending / tasks-pending-time
     sensor: {projection: task, entering: activating, from: pending}
+  tasks-pending-to-deprovisioning:
+    from: tasks-pending
+    to: tasks-deprovisioning
+    system: tasks
+    description: tasks moving from pending to deprovisioning
+    driven-by: +stock.tasks-pending
+    equation: (1 - tasks-pending-to-activating-share) * stock.tasks-pending / tasks-pending-time
+    sensor: {projection: task, entering: deprovisioning, from: pending}
   tasks-activating-to-running:
     from: tasks-activating
     to: tasks-running
@@ -227,6 +235,13 @@ parameters:
     estimate: true
     system: tasks
     description: "the mean time a task stays in pending before it moves on, from 955 stays in the record (median 1.001s)"
+  tasks-pending-to-activating-share:
+    value: 0.9518
+    unit: share
+    range: [0, 1]
+    estimate: true
+    system: tasks
+    description: the share of tasks leaving pending that go to activating, from 909 of 955 moves in the record
   tasks-activating-time:
     value: 1.001s
     unit: h
