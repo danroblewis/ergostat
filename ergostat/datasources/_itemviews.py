@@ -25,7 +25,9 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
   top-level field as a word (query/labels.py ``word``: an empty or missing one ``none``, a list or a map ``many``).
 - ``item_state_groups(id, projection, state_group)``: each item's stage in its group's progress (spec/grouptally.py), made in
   Python when a text names it.
-- ``events(type, source, at, n)``: how many events of each type and source the index folded in the minute ending ``at``.
+- ``events(type, source, at, n)``: how many events of each type and source were recorded in the minute ending ``at``
+  (every event, about an item or not, by its own time; transcript lines aside), as the index counts them as they
+  arrive: ``select source, sum(n) as n from events where at > :since group by source`` is the events per source.
 - ``item_links(id, projection, relation, target)``: each item's relations to other items (a relation field's).
 - ``projection_steps(projection, from_state, to_state, n)``: how many times a projection's items moved from one state to
   another (``from_state`` null: arrived), as the index counts them while it folds.

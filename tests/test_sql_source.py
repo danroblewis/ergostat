@@ -297,6 +297,16 @@ def test_exact_medians_and_percentiles_match_the_hand_worked_record(p):
     assert r.get("error_kind") == "refused" and "0 to 100" in r["error"], r
 
 
+def test_the_events_view_counts_every_event_recorded_by_source_not_only_those_about_items(p):
+    """Events per source (usersim3, first-timer): a source's events about no item (a cloud feed's) are counted too."""
+    for i in range(3):
+        p.events.add("aws.eventbridge", source="ec2-feed", data={"n": i}, at=T + 10 * i)
+    p.events.add("aws.eventbridge", source="rds-feed", data={}, at=T + 5)
+    got = {r[0]: r[1] for r in rows(p, "select source, sum(n) as n from events group by source order by source")}
+    assert got["ec2-feed"] == 3 and got["rds-feed"] == 1, got
+    assert got[""] == len(EVENTS), got           # (the tickets' events, recorded with no source)
+
+
 def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_and_columns(p):
     r = ask(p, "select :until - :step as time, 1 as one")
     assert r["shape"] == "series" and r["series"][0]["name"] == "one" and 1.0 in r["series"][0]["values"], r

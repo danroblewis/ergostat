@@ -17,7 +17,9 @@ counters (events, rebuilds) keep ``ergostat_``.
 - ``ergostat_item_lead_seconds{kind,to}``: a histogram of how long items took from their arrival to reaching a
   state, observed on that move (``to="done"``: the lead time);
 - ``ergostat_item_field_total{kind,field}``: what items' numeric fields went up by, added (a fall is not counted);
-- ``ergostat_events_total{type,source}``: the events the index folded (those about items);
+- ``ergostat_events_total{type,source}``: every event recorded, by its type and source (a block's name: ``sum by
+  (source) (increase(ergostat_events_total[1h]))`` is the events each source recorded in the hour), transcript lines
+  and roll-up snapshots aside;
 - ``ergostat_item_index_rebuilds_total``: times the index was made again (below): no balance is owed across one.
 
 Each pass checks that between the minute written last and its own last, each gauge's change is its net transitions
@@ -68,7 +70,7 @@ HELP = {
     STAY: "How long a projection's items stayed in a state, observed when they leave it: an item still in the state is not "
           "counted, so this cannot see stuck work (ask the item views in SQL, open items censored, for that).",
     FIELD: "What a projection's items' numeric field went up by, added over its items (a fall is not counted).",
-    EVENTS: "Events about items the index folded, by type and source.",
+    EVENTS: "Events recorded, by type and source (the block that recorded them), about an item or not.",
     REBUILT: "Times the item index was made again (a projection edited, a new layout, a damaged file, a reindex): its gauge "
              "is counted afresh while each counter is held, so across one a gauge's change need not equal its net "
              "transitions.",

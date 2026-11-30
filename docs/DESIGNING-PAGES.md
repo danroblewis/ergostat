@@ -421,7 +421,7 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 - **`as`** names a data shape, never a component. Every shape in the grammar is answered (`as pivot`, `as schema`,
   `as points` and `as response` too: fac1139a4).
 
-### Ten worked examples, one per common panel
+### Eleven worked examples, one per common panel
 
 Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its model query answers there (as
 `tests/test_page_designs.py`'s `ask` asks it); the words come from the page's address (section 6).
@@ -518,6 +518,20 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
       query: {model: "all | projection $projection | as process"}
       draw: {node: {wip: true, median: true}, counts: true, empty: "No object has entered a state yet."}
     ```
+
+11. **Events per source** (Bars): how many events each source recorded in the window, the first panel most people
+    want. A source is a block (its events' `source`), so the model query reads the blocks and their `recorded`:
+    ```yaml
+    - panel: bars
+      title: Events per source
+      query: {model: "$system | drop where internal | where kind = block | show name, recorded | sort -recorded | as table"}
+      draw: {category: name, value: recorded, format: number, empty: "No source has recorded an event in this window."}
+    ```
+    The same in SQL, from the `events` view (every event recorded, counted by type and source per minute as it
+    arrives, never a read of the record): `select source, sum(n) as n from events where at > :since and at <= :until
+    group by source order by n desc`, `draw: {category: source, value: n}`; by type, `group by type`. In PromQL:
+    `sum by (source) (increase(ergostat_events_total[$window]))`. Over time, a series a source, as in example 6, or in
+    Bars with `reduce: sum` (each bar the series' total over the window, not its last point).
 
 More in the designs themselves (`ergostat/web/ui/src/lib/designs/v1.json` to `v5.json`): a transcript
 (`all | sessions | where id = $item | events | as log`), a projection's objects with their fields

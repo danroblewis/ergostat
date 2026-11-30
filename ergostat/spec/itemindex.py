@@ -32,7 +32,8 @@ folds only what is newer than it.
   events are taken out: a projection's events over time read only its window's
   minutes (``itemstats.py``), never the record.
 - ``event_counts`` and ``carried``, for the item metrics (``itemmetrics.py``): how many events of each type and
-  source were folded in each minute (kept when events are taken out), and what the items a prune forgot had counted.
+  source were recorded in each minute (every event, about an item or not, but transcript lines and roll-up
+  snapshots; kept when events are taken out), and what the items a prune forgot had counted.
 
 In memory, only items still open are kept folded (their fold state, a few thousand at most, the
 latest touched): an item in a finished state, or with no event for ``storage: items: idle``, is
@@ -85,7 +86,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 18                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 19                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -95,7 +96,8 @@ VERSION = 18                # of the index's layout: a different one is rebuilt 
 #                             15: kind_events counts each projection's remainder, ev REMAINDER; 16: a projection naming
 #                             its events' own time, time:, times its moves by it, a state delivered late placed;
 #                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
-#                             end folded into its run, lease_end and given_back)
+#                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
+#                             recorded, about an item or not)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -614,16 +616,17 @@ class Index:
         self.emit_from = int(mark)
         self._numbered()
         every = reads_all(self.spec)                        # a projection keyed by its events' data: every event read
-        new = events.query(n=None, after_seq=seq, skip=skip, first=CHUNK) if every else \
-            events.of_items(None, after_seq=seq, skip=skip, limit=CHUNK)
-        top = max([seq, *(e["seq"] for e in new)])
-        finished = len(new) < CHUNK
+        read = events.query(n=None, after_seq=seq, skip=skip, first=CHUNK)   # every event: each counted (event_counts)
+        new = read if every else [e for e in read if "/" in str(e.get("item") or "")]
+        top = max([seq, *(e["seq"] for e in read)])
+        finished = len(read) < CHUNK
         if finished:
             top = max(top, last)                            # every item event up to ``last`` is folded
         got, other = projections.loose(events, seq, top, CHUNK)
         if len(got) >= CHUNK:                             # as many of the status's own: up to the last of them
             top, finished = got[-1]["seq"], False
             new = [e for e in new if e["seq"] <= top]
+            read = [e for e in read if e["seq"] <= top]
         runs = [e for e in other if e["type"] in runitems.TYPES] if RUN in (self.kinds or {}) else []
         if runs and last - top > CHUNK:                     # far behind (built again): only what the cap would keep
             floor = self._run_floor(events, last)
@@ -634,6 +637,7 @@ class Index:
             runs += runitems.lease_ends(events, [e for e in new if e.get("type") == runitems.LEASE_ENDED])
         want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
         own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
+        self._count(read)
         self._fold(new + runs + own)                        # (and each goal's and agent's: modelitems.py)
         if runs:
             self._cap_runs({e["data"]["block"] for e in runs if e["data"].get("block")})
@@ -707,6 +711,20 @@ class Index:
                                     (pre, pre[:-1] + chr(ord(pre[-1]) + 1), runitems.KEPT)).fetchall()
         self._take_out(gone)
 
+    def _count(self, read: list[dict]) -> None:
+        """Every event recorded (about an item or not; no transcript line, no roll-up snapshot) counted by its type and
+        source in the minute ending at its own time (itemmetrics.py, the SQL ``events`` view): what was read to fold,
+        each event once, never the record again."""
+        per: dict[tuple, int] = {}                           # (type, source, minute): events counted
+        for e in read:
+            if e["type"] != SNAPSHOT:
+                k = (e["type"], e.get("source") or "", math.ceil(e["time"] / 60) * 60.0)
+                per[k] = per.get(k, 0) + 1
+        if per:
+            self.db.executemany("insert into event_counts(type, source, at, n) values (?,?,?,?) "
+                                "on conflict(type, source, at) do update set n = n + excluded.n",
+                                [(*k, n) for k, n in per.items()])
+
     def _fold(self, new: list[dict]) -> None:
         by: dict[tuple, list[dict]] = {}                     # an item: (projection, id), and its events
         left: dict[tuple, int] = {}                          # (projection, minute): its remainder's events counted
@@ -722,13 +740,6 @@ class Index:
                                 "on conflict(kind, at, ev) do update set n = n + excluded.n", [(*k, n) for k, n in left.items()])
         if not by:
             return
-        per: dict[tuple, int] = {}                           # (type, source, minute): events counted (itemmetrics.py)
-        for e in new:
-            if e["type"] != SNAPSHOT and not e.get(RUN_MARK) and not e.get(OWN_MARK):   # (a reading: counted as its event)
-                k = (e["type"], e.get("source") or "", math.ceil(e["time"] / 60) * 60.0)
-                per[k] = per.get(k, 0) + 1
-        self.db.executemany("insert into event_counts(type, source, at, n) values (?,?,?,?) "
-                            "on conflict(type, source, at) do update set n = n + excluded.n", [(*k, n) for k, n in per.items()])
         self._count_kinds(by)
         keys = list(by)
         published: list[dict] = []

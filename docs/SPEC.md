@@ -1220,7 +1220,7 @@ turns into the projection's name as it writes (`promnames.item_labels`):
 | `PROJECTION_time_in_state_seconds` (histogram: `_bucket{le}`, `_sum`, `_count`) | `state` | how long items stayed in a state, **observed when they leave it**: an item still in it is not counted, so it cannot see stuck work (for that, SQL over the item views with open items) |
 | `PROJECTION_lead_seconds` (histogram: `_bucket{le}`, `_sum`, `_count`) | `to` | how long items took from their arrival to reaching a state, observed on that move: `histogram_quantile(0.9, sum by (le) (rate(change_request_lead_seconds_bucket{to="prod"}[1h])))` is the 90th percentile lead time to prod. Both histograms' buckets run from 0.1 s to 30 days, so a factory's seconds-long steps and a ticket's days are both told apart |
 | `PROJECTION_field_total` (counter) | `field` | what items' numeric fields (§5a, *numbers*) went up by, added; a fall is not counted |
-| `ergostat_events_total` (counter) | `type`, `source` | the events about items that the index folded (no transcript lines, no roll-up snapshots) |
+| `ergostat_events_total` (counter) | `type`, `source` | every event recorded, about an item or not, by its type and the source (block) that recorded it: `sum by (source) (increase(ergostat_events_total[1h]))` is the events per source in the hour (no transcript lines, no roll-up snapshots) |
 | `ergostat_item_index_rebuilds_total` (counter) | none | times the index was made again (below); written from the first minute, at 0 |
 
 With the two edges named, a gauge's change over a window is its net transitions: `increase(...{to="S"}) -
@@ -1875,8 +1875,9 @@ just SQL or PromQL and can ask the same text of the source itself (`:since` and 
     `.0`, a list or a map `many`).
   - `item_state_groups(id, projection, state_group)`: each item's stage in its group's progress (section 5a, *Progress per
     group*), made in Python when the text names it.
-  - `events(type, source, at, n)`: how many events of each type and source the item index folded in each minute ending
-    `at` (what `events` reads; kept when events are taken out).
+  - `events(type, source, at, n)`: how many events of each type and source were recorded in each minute ending `at`
+    (every event, about an item or not, by its own time; no transcript lines), as the item index counts them as they
+    arrive (kept when events are taken out).
   - One view per projection, named for the projection with `-` read as `_`: `(id, state, first, last, entered, events, ...)`,
     then the projection's `show:` fields that are plain words, read from the projection's own table of the index. A projection whose name is not then a plain word, or that is named
     like a view above, has none.

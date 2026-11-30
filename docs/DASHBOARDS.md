@@ -165,7 +165,7 @@ answer carries what it asked (`compiled`), shown under the editor's preview. Tha
 it of the source yourself, and change it, when the shortcut does not say what you want.
 
 - `items`, `moves`, `counts` and `events` write SQL over the item views (`item_numbers`, `transitions`, `events`).
-  Cheap: an indexed read per query. `events` counts what the index folded per minute, so it never reads the event log.
+  Cheap: an indexed read per query. `events` counts every event recorded per minute as the index reads it, so it never reads the event log again.
 - `series` writes PromQL (`avg_over_time({series="..."}[STEP])`, by its `agg`), bucketed by VictoriaMetrics. Cheap,
   and a long window reads no more rows.
 - A request stops starting queries after 10 s; what is left answers *busy*, and the page asks again shortly.
