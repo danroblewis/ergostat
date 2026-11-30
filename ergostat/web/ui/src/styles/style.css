@@ -640,8 +640,6 @@ svg.design .edge path.head { fill: var(--ink); }
 .hull.frame-modelling > rect.frame { stroke-dasharray: 4 3; }
 .sys-hull-label, .pm-frame > .pm-title, .bd-frame > text { paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
 .sys-hull text { fill: var(--muted); font-size: var(--canvas); font-weight: 600; }
-.badge text { fill: var(--ink); font-size: var(--canvas-sm); font-weight: 600; }
-.badge .rung-letter, .rung-letter { fill: var(--bg); font-weight: 600; }
 .sys-btn { cursor: pointer; }
 .sys-btn rect { fill: transparent; stroke: none; }
 .sys-btn text { font-size: var(--canvas-sm); fill: var(--ink-2); }

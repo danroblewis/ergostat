@@ -13,6 +13,9 @@ Every page and diagram looks as a professional system dynamics, control or proce
 textbook: the rules of `docs/DESIGN.md` §8.1 (flat, greyscale, hue only for off and warnings, the accent for
 interaction only, chart lines in ink, no chips, pills, badges, cards or shadows). It was written only in DESIGN.md
 and never reached CLAUDE.md, so later work brought colour back; the owner made it an invariant.
+- **A rung in a diagram is greyscale** (2026-11-29, the owner: "if they were pillboxes then they are still okay as
+  pillboxes if they are grayscale"). Checked: every diagram says a rung in grey words (`--muted`, `--ink` in both
+  themes); the unused `.badge` rules, a letter in the paper's colour on a filled badge, are gone.
 
 ## Work
 
