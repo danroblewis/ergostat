@@ -404,7 +404,9 @@ def unexplained_kind() -> ItemKind:
                     "a group of events no projection takes, by source and type: its count, its examples, and its "
                     "progress toward a projection that takes it: a draft with the judge, the reviewer or the owner, "
                     "sent back, held, ignored or explained (built in, under use: modelling, SPEC §12e)",
-                    sealed=True, finished=["explained", "ignored"])
+                    sealed=True, finished=["explained", "ignored"],
+                    # (its change: the model-change drafted for it, a link the item index keeps: follow change)
+                    relations={"change": Relation("change", [MODEL_CHANGE], inverse="change_of")})
 
 
 def finding_kind() -> ItemKind:
@@ -1096,6 +1098,17 @@ class Frozen:
 
 
 @dataclass
+class ProcessStep:
+    """One step of a projection's work (spec/steps.py): its name (Draft), the states its items are worked in, the
+    states they wait in before it (its queue), and who fills it (a block, or the owner)."""
+
+    name: str
+    states: list[str] = field(default_factory=list)
+    queue: list[str] = field(default_factory=list)
+    by: str | None = None
+
+
+@dataclass
 class Relation:
     """A projection's typed relation to other items (SPEC §5a, *Relations*): a field holding the ids it relates to, folded as a
     set. Never enforced: what it says is read, for derived state, the critical path and the Items page's views."""
@@ -1182,6 +1195,9 @@ class ItemKind:
     # the field the first part of an id after the kind's own holds (``ergostat.run/<block>/<run>``: ``block``): a
     # set of its items with ``where`` on it alone is an id range of the index, never every item read (runitems.py)
     prefix: str | None = None
+    # its steps (``steps:``, or a ``processes:`` entry naming it: spec/steps.py): which of its states make up each step
+    # of its work and who fills it, in order; none: the model names no steps
+    steps: list = field(default_factory=list, compare=False)
 
     match = None                   # (the old syntax's; never set)
 

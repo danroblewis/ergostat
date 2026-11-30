@@ -432,7 +432,8 @@ DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "times": ("text", "on each move, the time in the state before it: none, median, or p90 (the median and the 90th)"),
     "hide_unreached": ("flag", "states no item has entered are left out, and named under the map"),
     "grid": ("number", "the column grid, px (152: a 104 px box and a 48 px gap), shared by a page's diagrams"),
-    "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}], suppliers: [{name, into, who, "
+    "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}] (none: the steps the model "
+                             "declares for the projection, its owner's step the owner's, spec/steps.py), suppliers: [{name, into, who, "
                              "says}], owner: {states, after, before} or true, queues, bottleneck, ladder (or {label: "
                              "TEXT}, a rung's words from its item's {field}s), sources, written (each true or {name, "
                              "says})}: each step's data box (who fills it and its rung, in work, done, cycle p50), "

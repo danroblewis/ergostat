@@ -59,7 +59,7 @@ def built(d: Path) -> Project:
         for j, s in enumerate(states):
             p.events.add(f"{UX}.{s}", item=f"{UX}/{src}", source="ergostat", at=now - 900 + 30 * n + 120 * j,
                          data={"source": src, "type": "aws.eventbridge", "count": 1000 + n,
-                               **({"round": 1} if s == "sent-back" else {}), **({"change": f"mc-000{n}"} if j else {})})
+                               **({"round": 1} if s == "sent-back" else {}), **({"change": f"{MC}/mc-000{n}"} if j else {})})
     p.events.add(f"{MC}.made", item=f"{MC}/mc-0000", source="drafter", at=now - 780,
                  data={"title": "projection instance", "made_by": "drafter", "kind": "structure"})
     p.events.add(f"{MC}.reviewed", item=f"{MC}/mc-0000", source="model-reviewer", at=now - 545,
@@ -120,7 +120,8 @@ def test_v3_overview(browser, site):
     assert "AI" in vs.locator(".pm-vs-step[data-step=Review]").text_content()                 # who fills it, its rung
     assert vs.locator(".pm-vs-owner").count() == 1 and vs.locator(".pm-vs-ladder").count() == 1
     unexplained = panel(pg, "Each source's unexplained events, and where they are")
-    unexplained.locator("td", has_text="Draft, round 2").wait_for(timeout=WAIT)
+    unexplained.locator("td[data-col='step']", has_text="Draft").first.wait_for(timeout=WAIT)   # the model's step
+    assert unexplained.locator("td[data-col='step']", has_text="before Draft").count() == 1       # rds-feed's wait
     assert settled(pg) == []
     pg.close()
 
@@ -131,7 +132,9 @@ def test_v3_a_goal_as_the_steps_of_its_loop(browser, site):
     present(pg, "Its steps now", "Each unexplained-events item's journey through the steps",
             "Little's law per step", "Is its loop working?")
     little = panel(pg, "Little's law per step")
-    little.locator("td", has_text="waiting before Draft").wait_for(timeout=WAIT)
+    little.locator("td", has_text="before Draft").wait_for(timeout=WAIT)          # its steps, as the model names them
+    steps = panel(pg, "Its steps now")
+    steps.get_by_text("Judge", exact=True).first.wait_for(timeout=WAIT)
     assert panel(pg, "item's journey").get_by_text("source: rds-feed").count() >= 1
     assert settled(pg) == []
     pg.close()
@@ -153,6 +156,10 @@ def test_v3_a_projection(browser, site):
             "Its objects", "Its schema")
     fold_rules(pg)
     schema_evidence(pg)
+    held = panel(pg, "What it holds")                        # the projection's own readings (a model query)
+    held.locator("dt", has_text="kinds of event").wait_for(timeout=WAIT)
+    assert held.locator("dt", has_text="objects").count() >= 1 and held.locator("dt", has_text="arrivals").count() == 1
+    panel(pg, "The flow into it").locator("svg").first.wait_for(timeout=WAIT)          # its arrivals, as series
     panel(pg, "How its objects move").locator(".pm-grid-state[data-state=running]").wait_for(timeout=WAIT)
     little = panel(pg, "Little's law per state")
     little.locator("td", has_text="pending").first.wait_for(timeout=WAIT)
@@ -180,7 +187,8 @@ def test_v3_an_unexplained_events_item(browser, site):
     pg.locator("[data-page-head] h1", has_text="source: ec2-feed").wait_for(timeout=WAIT)   # by its fields
     present(pg, "Its journey through the steps", "The change drafted for it",
             "Why it came back: the reviewer's findings")
-    panel(pg, "Why it came back").get_by_text("fold by the event's own time").wait_for(timeout=WAIT)
+    panel(pg, "Why it came back").get_by_text("fold by the event's own time").wait_for(timeout=WAIT)   # follow, field
+    panel(pg, "The change drafted for it").get_by_text("projection instance").wait_for(timeout=WAIT)
     head = pg.locator("[data-page-head]")                    # its head: a model query of the item's fields
     assert head.locator("[data-kind]").inner_text().strip() == UX and head.locator("dt", has_text="round").count() == 1
     first = head.locator("dt", has_text="first").locator("xpath=following-sibling::dd")      # a time, written as one

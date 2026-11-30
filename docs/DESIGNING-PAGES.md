@@ -163,7 +163,7 @@ select = connecting PART, PART [along KINDS] | path PART to PART | around PART [
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
-       | steps | funnel
+       | steps | funnel | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | distribution | graph | dynamics | control | process | log | document
 ```
@@ -184,7 +184,9 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series); block
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
-  `running since`; budget `spent`, `cap`, `covers`; projection `items now`, `states`; sensor `latest`, `health`
+  `running since`; budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
+  finished), `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
+  hour over the window; `show arrivals | as series`: its objects arriving a step, a count); sensor `latest`, `health`
   (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read`; valve `position`,
   `openings`; daemon `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`,
   `concurrency`, `cpu`, `memory` (MB), `alarm`, `object` (its `ergostat.daemon/NAME`), `run`; system `quiet` (its
@@ -195,10 +197,12 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 
 | step | from | columns |
 |---|---|---|
-| `states` | a projection | state, items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state |
+| `states` | a projection (or a goal's loop: the projection its stock counts) | state, step (the model's, below), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state |
 | `stays` | items | id, lane (the state), start, end |
 | `fields` | a projection | field, type, key, distinct, empty |
-| `items` | a projection (or one item: `item $item \| items`) | id, state, first, last, and any field of it a `show`, `sort` or `where` names; computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
+| `items` | a projection (or one item: `item $item \| items`; or a goal's loop) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
+| `follow FIELD` | items | the items a relation the projection declares names (`relations:`; `ergostat.unexplained`'s `change`, to `ergostat.model-change`), as `items` answers them: `items \| where id = $item \| follow change \| show title, state` |
+| `field PATH` | items | a list or map field as rows: a row an element of a list (a map's keys its columns, else `value`), one row of a map; `field review.findings`, `field edit`; `item` the item each came from, when more than one |
 | `moves` | a projection | from, to, count, median time |
 | `runs` | blocks | id, block, started, ended, outcome, cost, session |
 | `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
@@ -208,6 +212,12 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 
+- **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it
+  (`steps: {Draft: {queue: [unexplained], states: [sent-back], by: drafter}, ...}`), or a `processes:` entry says it
+  for a projection the model does not define (modelling's `unexplained-stream`, for `ergostat.unexplained`). Then
+  `states` and `items` say each state's `step` (a queue's state: `before Draft`; none: null, so `where step` keeps
+  the stepped ones), and a value stream (`draw: {value_stream: ...}` with no `steps:`) draws the model's steps, the
+  owner's (`by: owner`) as the owner's step. Never type the step words in a design.
 - **`as`** names a data shape, never a component. `pivot`, `schema`, `points` and `response` are read but not
   answered yet: ask a different shape, or SQL.
 
@@ -321,11 +331,12 @@ Fall back to SQL, PromQL or the events language only when the model query cannot
 revision 4's *Kept out*):
 
 - joins, `by`, `sum` and arithmetic across rows (SQL's job, by design);
-- following an item's field to another item (a model change named by an unexplained-events item's `change` field);
 - a lane or a label taken from an item's field (`stays` names lanes by state, rows by id);
-- words the model has no word for (a state's step word: "Draft, round 2");
-- arrivals a step over time (`moves` answers counts over the window, not a series);
-- several readings that no one expand step answers (objects, events taken and fields together).
+- a field's part inside `show` (`show review.round`: `field review | show round` is its own rows).
+
+Answered since the owner's approval (2026-11-29): following a relation to the items it names (`follow`), a list or
+map field as rows (`field`), the steps the model names (`step`, a value stream's steps) and a projection's own
+readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`, and arrivals as a series).
 
 Every shape is answered: `as pivot`, `as schema`, `as points` and `as response` too (fac1139a4).
 

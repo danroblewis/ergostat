@@ -242,7 +242,13 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
   const states: Record<string, StateReading[]> = g?.states || {};
   const projections = Object.keys(states);
   const blocks = g?.blocks || {};
-  const raw = (vs.steps && vs.steps.length ? vs.steps : (projections[0] ? states[projections[0]].filter((r) => !r.finished).map((r) => r.state) : []))
+  // the steps: the draw's own, else those the model declares (the answer's `steps`, a projection's: spec/steps.py),
+  // the owner's among them drawn as the owner's step; else each unfinished state its own step
+  const declared: VsStep[] = projections.flatMap((p) => ((g?.steps || {})[p] || []) as VsStep[]);
+  const own = !(vs.steps && vs.steps.length) && declared.length > 0;
+  const ownerStep = own ? declared.find((s) => s.who === "owner") : undefined;
+  const raw = (vs.steps && vs.steps.length ? vs.steps : own ? declared.filter((s) => s !== ownerStep)
+    : (projections[0] ? states[projections[0]].filter((r) => !r.finished).map((r) => r.state) : []))
     .map(stepOf);
   const find = (s: string, k?: string | null): [string, StateReading] | null => {
     for (const p of k ? [k] : projections) {
@@ -297,7 +303,11 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
   const below = rowY + 96 + 16 + (returns.length ? returns.length * STRIP + 16 : 0);
   let owner: ValueStream["owner"] = null;
   if (vs.owner) {
-    const o = typeof vs.owner === "object" ? vs.owner : {};
+    const given = typeof vs.owner === "object" ? vs.owner : {};
+    // (the model's owner's step: its states, between the steps declared either side of it)
+    const at = ownerStep ? declared.indexOf(ownerStep) : -1;
+    const o = { states: given.states ?? ownerStep?.states, after: given.after ?? (at > 0 ? declared[at - 1].name : undefined),
+                before: given.before ?? (at >= 0 && at + 1 < declared.length ? declared[at + 1].name : undefined) };
     const after = o.after ? steps.findIndex((s) => s.name === o.after) : Math.max(0, steps.length - 2);
     const before = o.before ? steps.findIndex((s) => s.name === o.before) : steps.length - 1;
     const now = sum((o.states || []).map((x) => find(x)?.[1].now));

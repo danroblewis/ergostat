@@ -77,7 +77,7 @@ ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "me
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
 ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
                       "finished", "lost", "moves-from", "if-unchanged", "attention", "pipeline", "risk-score", "group", "emit",
-                      "dashboards"}
+                      "dashboards", "steps"}
 STOCK_KEYS = COMMON | {"unit", "limit", "initial", "sensors", "sensor", "cumulative", "inferred", "rate-unit", "observe", "formerly",
                            "items"}
 LINK_KEYS = {"cause", "instant", "description", "inferred"}   # a driven-by written out: the cause, and what is said of the link
@@ -1257,6 +1257,8 @@ class Compiler:
         if emits:
             em.check(self, k, m.at("emit") or m.where)
             k.emit_version = em.version(k, getattr(spec, "functions_hash", ""))
+        from .steps import compile_steps
+        k.steps = compile_steps(self, m.get("steps"), list(states), f"{what}.steps", m.at("steps") or m.where)
         return k
 
     def display_name(self, m: Map, what: str, declared: dict):
@@ -1609,6 +1611,8 @@ class Compiler:
         spec.items[CONTEXT] = context_kind()                 # built in: each use of a recipe, and its outcome (SPEC §12j)
         from ..reports.kind import builtin as report_kinds
         spec.items.update(report_kinds())                    # built in: reports upstream, for the owner (SPEC §12m)
+        from .steps import processes
+        processes(self, spec)                                # a projection's steps declared beside it (spec/steps.py)
         self.parameters(spec)
         for name, m, what in self.named("stocks"):
             self.keys(m, STOCK_KEYS, what)
@@ -1809,6 +1813,8 @@ class Compiler:
         from .joins import check_joins
         from .relations import check_relations
         check_relations(self, spec)
+        from .steps import check_steps
+        check_steps(self, spec)
         check_joins(self, spec)
         self.references(spec)
         compute.pools_used(self, spec)                       # runs-on: a pool there is, its blocks in one shard (§9.8)

@@ -124,10 +124,10 @@ def build(dest: Path, now: float | None = None) -> Project:
         src = ((e[0].get("data") or {}).get("source")) if e else None
         if src == "ec2-feed":
             p.events.add("ergostat.unexplained.sent-back", item=i, source="ergostat", at=at(8.6),
-                         data={"round": 2, "latest": "fold by the event's time", "change": "7f3a9c"})
+                         data={"round": 2, "latest": "fold by the event's time", "change": "ergostat.model-change/7f3a9c"})
         if src == "ebs-feed":
             p.events.add("ergostat.unexplained.reviewing", item=i, source="ergostat", at=at(12),
-                         data={"round": 1, "latest": "the judge passed it", "change": "b41e07"})
+                         data={"round": 1, "latest": "the judge passed it", "change": "ergostat.model-change/b41e07"})
 
     for cid, proj, made, steps in (("3a11c0", "task", 2, [("testing", 4), ("passed", 5), ("accepted", 8)]),
                                    ("7f3a9c", "instance", 5, [("testing", 6), ("passed", 7), ("reviewing", 7.5),

@@ -194,7 +194,8 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
     return [(c.prop, c.at)]
 
 
-def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None) -> tuple[R.Rows, int]:
+def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None,
+           within: tuple[str, dict] | None = None) -> tuple[R.Rows, int]:
     """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
     field named by a ``show``, ``sort`` or ``where`` read with them, and the ``where`` steps right after it and the first
     ``sort`` asked of the source itself (compiled to SQL, their words bound), so a filter or an order is never cut short
@@ -202,7 +203,8 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     the rows, and how many of the steps after it the source took."""
     a, b = st.a, st.b
     types, open_ = R.item_fields(a.spec, k)
-    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types}
+    stepped = R.step_names(a.spec, k)                # (its steps, as the model names them: a step column)
+    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step"}
     named: list[str] = []
     shown: list[str] = []
     later = []
@@ -224,18 +226,25 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             if c in known or open_:
                 named.append(c)
             elif x.name != "where":
-                raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events"
+                raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, step"
                                  + "".join(f", {f}" for f in types) + ")", at)
     computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED))
     fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in R.ITEM_COMPUTED))
     for n in fields:
         types.setdefault(n, None)
     expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items()}
-    params: dict = {}
+    params: dict = dict(within[1]) if within else {}
     for f in fields:
-        if f not in expr:                            # (a field: its subquery, its name bound)
+        if f == "step" and "step" not in R.item_fields(a.spec, k)[0]:   # (its step: its state's, bound; none: null)
+            expr[f] = "(case l.state " + " ".join(
+                f"when :{_bound(params, 'stp', s)} then :{_bound(params, 'stp', n)}" for s, n in stepped.items()) + " end)" \
+                if stepped else "null"
+            types["step"] = "text"
+        elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []
+    if within:                                       # (the items a relation of other rows names: follow)
+        wheres.append(within[0])
     took = 0
     for x in later:                                  # the where steps right after it, while each compiles
         if x.name != "where":
@@ -319,7 +328,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
             st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
             return 0
-        ks = R._projections(g, prev, sel.parts, s.name, s.at)
+        ks = R._projections(g, prev, sel.parts, s.name, None if sel.goals else s.at)
+        if not ks:                                   # (a goal's loop no projection counts: no rows, never an error)
+            st.rows = R.no_rows(s.name, steps[i + 1:])
+            return 0
         if s.name == "states":
             st.rows = R.states(a, ks)
         elif len(ks) > 1:
@@ -340,6 +352,21 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             return 0
         gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
         st.rows = (R.steps if s.name == "steps" else R.funnel)(a, gs)
+    elif s.name == "follow":
+        if prev is None or prev.kind != "items":
+            raise QueryError("follow follows items' relation: projection NAME | items | follow FIELD", s.at)
+        to, rel = R.relation_of(a.spec, prev.projection, b.text(s.args["name"]), s.args["name"].at)
+        ids = _ids_of(prev)[:R.MOST_ROWS]
+        params = {"rel_projection": prev.projection, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
+        inside = ", ".join(f":rel_id{j}" for j in range(len(ids))) or "null"
+        within = ("l.id in (select k.target from item_links k where k.projection = :rel_projection "
+                  f"and k.relation = :rel_name and k.id in ({inside}))", params)
+        st.rows, took = _items(st, to, steps, i, within=within)
+    elif s.name == "field":
+        if prev is None or prev.kind != "items":
+            raise QueryError("field turns items' list or map field into rows: projection NAME | items | field FIELD "
+                             "(a part of it: field review.findings)", s.at)
+        st.rows = R.field_rows(a, prev.projection, _ids_of(prev), b.text(s.args["path"]), s.args["path"].at)
     elif s.name == "stays":
         if prev is None or prev.kind != "items":
             raise QueryError("stays follows items: projection NAME | items | stays", s.at)
@@ -472,6 +499,8 @@ def _where(st: State, s: Step) -> None:
         st.sel.parts = {i for i in st.sel.parts if test(cond, lambda p_, at, i=i: value(i, p_, at), b,
                                                          lambda i=i: g.chains.get(i, []))}
         return
+    if st.rows.kind == "field" and not st.rows.rows:   # (a field no item holds yet: nothing to test)
+        return
     names = set(st.rows.names()) | {k for r in st.rows.rows for k in r}
 
     def held(r):
@@ -495,8 +524,13 @@ def _show(st: State, s: Step) -> None:
     if st.rows.kind == "states" and cols == ["items"]:      # a projection's states over time: as series
         st.shown = ["items"]
         return
+    if st.rows.kind == "field" and not st.rows.rows:   # (a field no item holds yet: its columns as shown, no rows)
+        st.rows.columns = [R.col(c) for c in cols]
+        st.shown = cols
+        return
     names = st.rows.names()
-    keep_first = [n for n in names[:1] if n not in cols]   # the row's own name (its category, its id) kept first
+    # the row's own name (its category, its id) kept first; a field's rows are its elements: as shown
+    keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" else []
     for c in cols:
         c2 = R.ALIASES.get(c, c) if c not in names else c
         if c2 not in names:
@@ -733,6 +767,7 @@ def as_series(st: State, at) -> dict:
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         # (a level's unit as the model declares it: what split: unit panes it by, each headed with it)
                         **({"unit": n.props["unit"]} if role == "level" and n.props.get("unit") else {}),
+                        **({"unit": "objects"} if n.kind == "projection" else {}),
                         **({} if got is not None else {"note": "no series"})})
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
@@ -905,6 +940,8 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
     if n.kind == "budget" and c == "spent":
         got = _series_of(a, R._spend(n.props.get("covers") or ["-"]))
         return (got[0][1] if got else None), "level"
+    if n.kind == "projection" and c == "arrivals":   # its objects arriving a bucket (their first move)
+        return R.arrivals_series(a, n.name, gr), "count"
     if n.kind == "goal" and c == "r":
         hold = n.props.get("hold") or ""
         try:
@@ -1089,7 +1126,9 @@ def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
         ladder += R.ladder(a, name, [mine] if mine else R.ladder_ids(a, name))
     blocks = {n.name: {"rung": n.props.get("rung"), "model": n.props.get("model")}
               for n in g.nodes.values() if n.kind == "block"}
-    out = {"states": states, "ladder": ladder, "blocks": blocks}
+    from ..spec.steps import as_answer
+    steps = {k: got_ for k in states if (got_ := as_answer((a.spec.items or {}).get(k)))}   # (the model's step names)
+    out = {"states": states, "ladder": ladder, "blocks": blocks, "steps": steps}
     drawn_ = [str(k.get("name") or "") for k in got.get("projections") or []]
     if drawn_ and a.spec is not None and not any(own_projection(a.spec, k) for k in drawn_):
         out.update(_stream_ends(a, g))

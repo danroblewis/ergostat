@@ -788,6 +788,14 @@ model) or **computed** (ergostat's own number). Since a674527d1 `items` carry th
 (where, sort and show compiled into their SQL), `states` carry Little's law (arrivals, wip L and stay W = L / λ over
 the window) and a level over time from the spans, never the record.
 
+- **Approved and built 2026-11-29** (the owner: *"if you want me to approve model query extensions, then yes"*;
+  the proposal's section 12): `follow FIELD` after `items`, to the items a relation the projection declares names
+  (compiled through `item_links`, bound; `ergostat.unexplained` declares `change` a relation to
+  `ergostat.model-change`), and `field PATH`, a list or map field as rows (`field review.findings`); step names in the
+  model (a projection's `steps:`, or a `processes:` entry for one the model does not define: spec/steps.py, checked),
+  so `states` and `items` carry a `step` column and C11's value stream reads its steps from the model; and a
+  projection part's readings `objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals` (an hour; `as
+  series` a count a step). A goal's loop answers `states` and `items` of the projection its stock counts.
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
 - **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never

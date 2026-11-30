@@ -1,15 +1,7 @@
 {
  "about": "Design v3, process first (Story 1): modelling's work drawn as a value-stream map (its steps, who fills each, what waits between them and how long), each source's arrivals as an individuals chart with its natural limits, a goal's page as the steps of its loop with Little's law per step, and a projection's states as a process map with Little's law per state. Configuration only: each panel a query (a model query wherever the model can say it) and a component with its options, as a dashboard under dashboards: would declare it.",
  "why_sql": {
-  "overview.unexplained": "a state's step word (Draft, round 2; you, to decide): the model has no word for the step that holds a state",
-  "goal.steps": "a state's step word, and only for the goal whose stock counts ergostat.unexplained: the model query has neither",
-  "goal.journey": "a lane named by the item's source field: `stays` names a lane by the item's id",
-  "goal.little": "a state's step word, and only for the goal whose stock counts ergostat.unexplained: as for steps (its L, λ and W are `states`' wip, arrivals and stay)",
-  "projection.counts": "objects, events taken, kinds of event and fields together: no one expand step answers them",
-  "projection.inflow": "arrivals a step over time: `moves` answers each move's count over the window, not a series",
-  "items.ergostat.unexplained.change": "the change named by the item's change field: the model query follows no item's field to another item",
-  "items.ergostat.unexplained.findings": "the change's review field (its findings): as for change",
-  "items.ergostat.unexplained.draft": "the change's edit field (its diff): as for change"
+  "goal.journey": "a lane named by the item's source field: `stays` names a lane by the item's id"
  },
  "pages": {
   "overview": {
@@ -131,49 +123,12 @@
      "title": "Modelling's value stream",
      "size": "full",
      "fit": true,
-     "note": "each unexplained-events item (ergostat.unexplained: a source's events that no projection takes), from the queue before Draft to written; a step: who fills it (block, rung), in work now, done, cycle p50; ▵ what waits before it, the count and the oldest wait",
+     "note": "each unexplained-events item (ergostat.unexplained: a source's events that no projection takes), from the queue before Draft to written, in the steps the model declares (modelling's processes: unexplained-stream); a step: who fills it (block, rung), in work now, done, cycle p50; ▵ what waits before it, the count and the oldest wait",
      "query": {
       "model": "all | keep projection.ergostat.unexplained | as process"
      },
      "draw": {
       "value_stream": {
-       "steps": [
-        {
-         "name": "Draft",
-         "projection": "ergostat.unexplained",
-         "queue": [
-          "unexplained"
-         ],
-         "states": [
-          "sent-back"
-         ],
-         "who": "drafter"
-        },
-        {
-         "name": "Judge",
-         "projection": "ergostat.unexplained",
-         "states": [
-          "judging"
-         ],
-         "who": "judge"
-        },
-        {
-         "name": "Review",
-         "projection": "ergostat.unexplained",
-         "states": [
-          "reviewing"
-         ],
-         "who": "model-reviewer"
-        },
-        {
-         "name": "Write",
-         "projection": "ergostat.unexplained",
-         "states": [
-          "explained"
-         ],
-         "who": "judge"
-        }
-       ],
        "suppliers": [
         {
          "name": "fixer",
@@ -181,13 +136,7 @@
          "says": "its changes, by rule"
         }
        ],
-       "owner": {
-        "states": [
-         "waiting"
-        ],
-        "after": "Review",
-        "before": "Write"
-       },
+       "owner": true,
        "queues": true,
        "bottleneck": true,
        "ladder": {
@@ -205,9 +154,9 @@
      "title": "Each source's unexplained events, and where they are",
      "size": "full",
      "fit": true,
-     "note": "a row an unexplained-events item (the events of one source and type that no projection takes): its state, and the step that holds it; a click opens it",
+     "note": "a row an unexplained-events item (the events of one source and type that no projection takes): its state, and the step that holds it (the model's steps); a click opens it",
      "query": {
-      "sql": "select max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then cast(f.value as integer) end) as events, l.state, case l.state when 'unexplained' then 'waiting before Draft' when 'sent-back' then 'Draft, round ' || coalesce(max(case when f.field = 'round' then f.value end) + 1, 2) when 'judging' then 'Judge' when 'reviewing' then 'Review' when 'waiting' then 'you, to decide' when 'explained' then 'written' when 'held' then 'held' when 'ignored' then 'ignored by you' end as step, l.entered as since, l.id from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' group by l.id order by l.entered"
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table"
      },
      "draw": {
       "columns": [
@@ -219,7 +168,7 @@
         "title": "events"
        },
        {
-        "name": "events",
+        "name": "count",
         "title": "no projection takes",
         "format": "number"
        },
@@ -228,10 +177,17 @@
        },
        {
         "name": "step",
-        "title": "the step that holds it"
+        "title": "the step that holds it",
+        "none": ""
        },
        {
-        "name": "since",
+        "name": "round",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "entered",
+        "title": "since",
         "format": "ago"
        }
       ],
@@ -268,15 +224,15 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the unexplained-events items this goal's stock counts, by the step that holds them",
+     "note": "the items this goal's stock counts, by the step that holds them (the steps its projection declares)",
      "query": {
-      "sql": "select case state when 'unexplained' then 'waiting before Draft' when 'sent-back' then 'sent back, to draft again' when 'judging' then 'with the judge' when 'reviewing' then 'with the reviewer' when 'waiting' then 'waiting for you' when 'explained' then 'written' when 'held' then 'held' when 'ignored' then 'ignored' end as label, count(*) as value, min(entered) as since from item_list where projection = 'ergostat.unexplained' and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') group by state order by min(entered)",
-      "goal": "$goal"
+      "model": "all | goal $goal | states | where step | show step, items now, median stay | as table"
      },
      "draw": {
-      "of": "the oldest since {since|clock}",
-      "value": "value",
-      "label": "label"
+      "value": "items now",
+      "label": "step",
+      "format": "number",
+      "of": "its median stay {median stay|duration}"
      }
     },
     {
@@ -337,10 +293,9 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "over the window: L the mean number in the state, λ what left it a minute, W = L ÷ λ, against the mean and p50 of the stays that ended; a W well above the mean is an open wait",
+     "note": "over the window, each state of a step its projection declares: L the mean number in it, λ what arrived an hour, W = L ÷ λ, against the median and p90 of its stays; a W well above the median is an open wait",
      "query": {
-      "sql": "select case s.state when 'unexplained' then 'waiting before Draft' when 'sent-back' then 'Draft (sent back)' when 'judging' then 'Judge' when 'reviewing' then 'Review' when 'waiting' then 'you' when 'held' then 'held' end as step, sum(case when s.\"left\" is null then 1 else 0 end) as now, sum(max(0, min(coalesce(s.\"left\", :until), :until) - max(s.entered, :since))) / (:until - :since) as L, 60.0 * sum(case when s.\"left\" >= :since and s.\"left\" <= :until then 1 else 0 end) / (:until - :since) as lam, sum(max(0, min(coalesce(s.\"left\", :until), :until) - max(s.entered, :since))) / nullif(sum(case when s.\"left\" >= :since and s.\"left\" <= :until then 1 else 0 end), 0) as W, avg(case when s.\"left\" >= :since then s.\"left\" - s.entered end) as mean, percentile(case when s.\"left\" >= :since then s.\"left\" - s.entered end, 50) as p50 from item_spans s join model_states m on m.projection = s.projection and m.state = s.state where s.projection = 'ergostat.unexplained' and m.finished = 0 and s.entered <= :until and (s.\"left\" is null or s.\"left\" >= :since) and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') group by s.state order by min(m.ord)",
-      "goal": "$goal"
+      "model": "all | goal $goal | states | where step and not finished | show step, items now, wip, arrivals, stay, median stay, p90 stay | as table"
      },
      "draw": {
       "columns": [
@@ -348,32 +303,35 @@
         "name": "step"
        },
        {
-        "name": "now",
+        "name": "state"
+       },
+       {
+        "name": "items now",
         "title": "in it now",
         "format": "number"
        },
        {
-        "name": "L",
+        "name": "wip",
         "title": "L, mean in it",
         "format": "number"
        },
        {
-        "name": "lam",
-        "title": "λ, left a minute",
+        "name": "arrivals",
+        "title": "λ, arrived an hour",
         "format": "number"
        },
        {
-        "name": "W",
+        "name": "stay",
         "title": "W = L ÷ λ",
         "format": "duration"
        },
        {
-        "name": "mean",
-        "title": "mean of the ended",
+        "name": "median stay",
+        "title": "p50 stay",
         "format": "duration"
        },
        {
-        "name": "p50",
+        "name": "p90 stay",
         "format": "duration"
        }
       ]
@@ -508,20 +466,19 @@
      "fit": true
     },
     {
-     "panel": "stat",
+     "panel": "document",
      "id": "counts",
      "title": "What it holds",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'objects' as label, count(*) as value from item_list where projection = :projection union all select 'not finished', count(*) from item_list l where l.projection = :projection and l.state not in (select state from model_states where projection = :projection and finished = 1) union all select 'events taken', coalesce(sum(events), 0) from item_list where projection = :projection union all select 'kinds of event', count(*) from (select 1 from projection_events where projection = :projection and at >= :since group by kind) union all select 'fields', count(*) from model_fields where projection = :projection",
-      "projection": "$projection"
+      "model": "all | projection $projection | where kind = projection | show objects, open, events taken, kinds of event, fields, arrivals | as document"
      },
      "draw": {
-      "value": "value",
-      "label": "label",
-      "format": "number"
-     }
+      "format": "fields",
+      "layout": "row"
+     },
+     "note": "its objects, those not finished, the events it took in the window, its kinds of event and fields as the model defines them, and its objects arriving an hour"
     },
     {
      "panel": "table",
@@ -759,10 +716,7 @@
      "note": "objects arriving a minute: the centre line the mean, dashed the natural limits (mean ± 2.66 × the mean moving range)",
      "query": {
       "id": "arrived",
-      "sql": "select cast(at / :step as integer) * :step + :step as time, 'arrived' as label, count(*) as value from transitions where projection = :projection and from_state is null and at > :since and at <= :until group by 1 order by 1",
-      "projection": "$projection",
-      "kind": "count",
-      "unit": "objects"
+      "model": "all | projection $projection | where kind = projection | show arrivals | as series"
      },
      "draw": {
       "style": "points",
@@ -954,8 +908,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | show title, kind, made_by, state, verdict | as document"
      },
      "draw": {
       "format": "fields",
@@ -964,19 +917,28 @@
      }
     },
     {
-     "panel": "document",
+     "panel": "table",
      "id": "findings",
      "title": "Why it came back: the reviewer's findings",
      "size": "m",
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select coalesce(json_extract(f.value, '$.summary'), '') || char(10) || char(10) || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[0].says'), '') || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[1].says'), '') || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[2].says'), '') || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[3].says'), '') || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[4].says'), '') || coalesce(char(10) || '- ' || json_extract(f.value, '$.findings[5].says'), '') as text from item_fields f where f.projection = 'ergostat.model-change' and f.field = 'review' and f.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | field review.findings | show check, says | as table"
      },
      "draw": {
-      "format": "markdown"
-     }
+      "columns": [
+       {
+        "name": "check",
+        "format": "code"
+       },
+       {
+        "name": "says"
+       }
+      ],
+      "flex": "says"
+     },
+     "note": "each finding of the reviewer's on the change drafted for it"
     },
     {
      "panel": "document",
@@ -986,12 +948,12 @@
      "fit": true,
      "note": "the change's edit to the model, as a diff",
      "query": {
-      "sql": "select json_extract(f.value, '$.diff') as diff from item_fields f where f.projection = 'ergostat.model-change' and f.field = 'edit' and json_extract(f.value, '$.diff') is not null and f.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | field edit | show diff | as document"
      },
      "draw": {
       "format": "code",
-      "empty": "No edit is recorded on its change yet."
+      "empty": "No edit is recorded on its change yet.",
+      "column": "diff"
      }
     },
     {

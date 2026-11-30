@@ -629,5 +629,46 @@ What is still not read (the kinds it keeps, docs/roadmap/panels-consolidation.md
 background's loop analysis), the loop analysis's proposals to accept or dismiss, and the status's housekeeping that is
 about no part (messages, leases, workspaces, reports, relation cycles, remotes).
 
+**Three extensions (approved 2026-11-29, built).** The owner: *"if you want me to approve model query extensions, then
+yes."* Each says what the model gives meaning to, so the designs' SQL that said it by hand is gone (v3.json's
+`why_sql` entries for them removed):
+
+- **`follow FIELD`** (an expand step after `items`): from each row to the item its field names, allowed only where the
+  projection declares the field a relation (`relations:`; a link the item index keeps both ways), compiled through
+  `item_links` with the relation, the projection and the rows' ids bound, into the target projection's `items` (so a
+  `where`, `show` and `sort` after it read its fields as `items` does). `ergostat.unexplained` declares `change` a
+  relation to `ergostat.model-change`. `items | where id = $item | follow change | show title, state | as document`.
+  A field no relation is declared on is an error naming the relations it has.
+- **`field PATH`** (after `items`, or `follow`): a list or map field as rows, `PATH` the field and its part
+  (`review.findings`, `edit`, `review.findings[0]`): a row an element of a list (a map's keys its columns, anything
+  else `value`), one row of a map, none for an item that holds none (and a `show` after it names its columns, so the
+  panel says its empty words). Compiled SQL over `item_fields` (`json_extract` at the bound path); `item` is the item
+  each row came from, when they are of more than one. A field the projection declares as other than a list or map is
+  an error.
+- **Step names in the model.** A projection may say which of its states make up each step of its work and who fills
+  it, and a `processes:` entry says it for one the model does not define (ergostat's own):
+
+  ```yaml
+  processes:
+    unexplained-stream:                 # the modelling template's
+      projection: ergostat.unexplained
+      steps:
+        Draft: {queue: [unexplained], states: [sent-back], by: drafter}
+        Judge: {states: [judging], by: judge}
+        Review: {states: [reviewing], by: model-reviewer}
+        you: {states: [waiting], by: owner}
+        Write: {states: [explained], by: judge}
+  ```
+
+  Checked (spec/steps.py): each state one of the projection's and in one step only, `by` a block or `owner`, a
+  projection given steps once. `states` and `items` then carry a `step` column (a step's states its name, its queue's
+  `before NAME`, a state in none null: `where step` keeps the stepped), its words bound in SQL; the process answer
+  carries `steps`, which C11's value stream draws when its `draw` gives none (the `by: owner` step as the owner's).
+  A goal's loop answers `states` and `items` of the projection its stock counts (the `counts` edge, which a stock's
+  `items:` now makes too), and none when nothing counts it: `goal $goal | states | where step`.
+- **A projection's readings:** `objects` (compiled SQL), `open` (not finished), `events taken` (in the window, from
+  the index's per-kind counts), `kinds of event` and `fields` (literal: as the model defines them), `arrivals` (its
+  objects' first moves an hour over the window); `show arrivals | as series` is a count a bucket, grouped in SQL.
+
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

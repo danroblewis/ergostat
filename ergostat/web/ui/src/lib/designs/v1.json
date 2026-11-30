@@ -457,13 +457,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects, printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is not null)) as \"events taken\", printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is null)) as \"none takes\", (select printf('%.1f', 1.0 * sum(n) / max(1, (select count(*) from item_list where projection = :projection))) from projection_events where projection = :projection and kind is not null) as \"events an object\"",
-      "projection": "$projection"
+      "model": "all | projection $projection | where kind = projection | show name, objects, open, events taken, kinds of event, fields | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
-      "crumbs": "address"
+      "crumbs": "address",
+      "kind": "projection"
      }
     },
     {
@@ -850,16 +850,17 @@
      "fit": true,
      "note": "the item of ergostat.model-change drafted for it; a row opens the change's page",
      "query": {
-      "sql": "select l.id, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | show title, made_by, state | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "what"
+        "name": "title",
+        "title": "what"
        },
        {
-        "name": "made by",
+        "name": "made_by",
+        "title": "made by",
         "format": "link",
         "to": "agent"
        },
@@ -969,8 +970,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select json_extract(value, '$.verdict') as verdict, json_extract(value, '$.why') as why, json_extract(value, '$.by') as by from item_fields where id = :item and field = 'verdict' and value is not null",
-      "item": "$item"
+      "model": "all | projection ergostat.model-change | items | where id = $item | field verdict | show verdict, why, by | as document"
      },
      "draw": {
       "format": "fields",
@@ -988,8 +988,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select json_extract(value, '$.findings[0].check') as \"check\", json_extract(value, '$.findings[0].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[0]') is not null union all select json_extract(value, '$.findings[1].check') as \"check\", json_extract(value, '$.findings[1].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[1]') is not null union all select json_extract(value, '$.findings[2].check') as \"check\", json_extract(value, '$.findings[2].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[2]') is not null union all select json_extract(value, '$.findings[3].check') as \"check\", json_extract(value, '$.findings[3].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[3]') is not null union all select json_extract(value, '$.findings[4].check') as \"check\", json_extract(value, '$.findings[4].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[4]') is not null union all select json_extract(value, '$.findings[5].check') as \"check\", json_extract(value, '$.findings[5].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[5]') is not null union all select json_extract(value, '$.findings[6].check') as \"check\", json_extract(value, '$.findings[6].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[6]') is not null union all select json_extract(value, '$.findings[7].check') as \"check\", json_extract(value, '$.findings[7].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[7]') is not null",
-      "item": "$item"
+      "model": "all | projection ergostat.model-change | items | where id = $item | field review.findings | show check, says | as table"
      },
      "draw": {
       "columns": [

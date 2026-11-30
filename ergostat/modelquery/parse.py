@@ -13,7 +13,8 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     drop       = "drop" ( "where" cond | "edges" kinds ) ;
     fold, open = KEYWORD ( "all" | system { "," system } ) ;   (* open: the page's address's open=, section 7 *)
     expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
-               | "definition" | "inbox" | "steps" | "funnel" ;
+               | "definition" | "inbox" | "steps" | "funnel" | "follow" field | "field" path ;
+    path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
     shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
                | "first" int ;
     as         = "as" shape-name ;
@@ -34,7 +35,7 @@ from .graph import EDGE_KINDS, NODE_KINDS
 
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "projection", "budget", "keep", "drop", "fold", "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
-          "steps", "funnel")
+          "steps", "funnel", "follow", "field")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
@@ -302,6 +303,10 @@ class _Parser:
             a["along"] = self.along()
         elif name in ("goal", "loop", "item", "projection", "budget"):
             a["name"] = self.value(f"the {name}'s name")
+        elif name == "follow":
+            a["name"] = self.value("the relation's field (follow change)")
+        elif name == "field":
+            a["path"] = self.value("the field, and its part (field review.findings)")
         elif name == "keep":
             if self.tok.kind == "word" and self.tok.text == "where":
                 self.fail("keep names parts; a filter is its own step, where (revision 4)")

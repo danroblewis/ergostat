@@ -3039,6 +3039,14 @@ with no `to=`, more than one of `near=`, `path=` and `about=` (the CLI's flags l
 (`at=`) is refused (exit 2, 400), never answered with a default (only
 no depth at all is 1; the API reads an empty `depth=` as none).
 
+**Steps.** A projection may name the steps of its work: which of its states make up each and who fills it,
+`steps: {Triage: {states: [new], by: triager}, Build: {queue: [ready], states: [building], by: builder}}` (`queue`:
+the states its items wait in before the step; `by`: a block, or `owner`). A `processes:` entry says it for a
+projection the model does not define, ergostat's own (`processes: {NAME: {projection: ergostat.unexplained, steps:
+{...}}}`; the modelling template declares `unexplained-stream`). Checked: each state one of the projection's and in one
+step only, `by` a block or `owner`, a projection given steps once. Read, never enforced: the model query's `states`
+and `items` say each state's `step`, and the Process map's value stream draws them (spec/steps.py).
+
 **Why it is not done.** `ergostat why ID [--json]`, `GET /api/why?item=ID` and MCP's `why` answer one question for
 any item, as the record is now (`--at`, `at=` are refused), from the item index and the model only (`ergostat/why/`;
 nothing in it names a projection, state or block of any model). The item's page shows it first, as *Why isn't this done?*,

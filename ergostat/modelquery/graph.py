@@ -199,7 +199,7 @@ def build(model) -> ModelGraph:
             if k and (m := at(s.of.name)):
                 g.link(f"projection.{k}", m, "counts")
         for n, x in stocks.items():
-            k = (getattr(x, "items", None) or {}).get("projection")
+            k = (getattr(x, "items", None) or {}).get("kind")      # (a stock's items: {kind, state}, as compiled)
             if k and (m := at(n)):
                 g.link(f"projection.{k}", m, "counts")
     for nid, x in g.nodes.items():

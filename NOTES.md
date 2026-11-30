@@ -170,6 +170,12 @@ a disturbance is added to the model.
 - **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
   projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
   beside the query, bound): its graph of states and its states over time draw the draft's states and moves.
+- **Three model query extensions** (2026-11-29, the owner's approval: *"if you want me to approve model query
+  extensions, then yes"*; docs/bible/proposals/model-query.md section 12): `follow FIELD` (to the items a relation the
+  projection declares names, never any field) and `field PATH` (a list or map field as rows); **steps** in the model
+  (a projection's `steps:`, or a `processes:` entry for one the model does not define: which states make up each step
+  and who fills it), read as a `step` column and by the value stream, so a design never types the step words; and a
+  projection's own readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`).
 - **The Transcript is a component** (2026-11-29, the owner's decision; Design Bible C18, D8): an AI session's record
   drawn as a conversation, on a session's page and beside a table of a block's sessions.
 - **A session opens its own page** (2026-11-29, the owner's decision: "if I am on a page for an ai agent called drafter,

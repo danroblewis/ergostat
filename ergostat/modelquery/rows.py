@@ -7,6 +7,7 @@ wrote, in ``compiled``), **literal** (from the model) or **computed** (ergostat'
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -140,6 +141,55 @@ def _defined(a: Asker, n: Node, what: str) -> str | None:
     if what == "key":
         return ", ".join(str(x) for x in k.key) if k.key else "each event's own item"
     return None if k.open else k.id
+
+
+def _kind(a: Asker, n: Node):
+    return (a.spec.items or {}).get(n.name) if a.spec is not None else None
+
+
+def _one_number(a: Asker, sql: str, params: dict) -> float | None:
+    got = a.sql(sql, params)
+    return got[1][0][0] if got and got[1] else None
+
+
+ARRIVALS_SQL = ("select count(*) from transitions where projection = :projection and from_state is null "
+                "and at > :since and at <= :until")
+
+
+def _arrivals(a: Asker, n: Node) -> float | None:
+    """Its objects arriving an hour over the window (their first move: from no state)."""
+    got = _one_number(a, ARRIVALS_SQL, {"projection": n.name})
+    return None if got is None else HOUR * float(got) / max(1.0, a.until - a.since)
+
+
+def arrivals_series(a: Asker, k: str, gr) -> list[float] | None:
+    """Its objects arriving in each bucket of the grid ``gr`` (counted in SQL by the bucket, never read one by one)."""
+    got = a.sql("select cast((at - :start) / :width as integer) as b, count(*) as n from transitions "
+                "where projection = :projection and from_state is null and at > :since and at <= :until group by b",
+                {"projection": k, "start": gr.start, "width": gr.step})
+    if got is None:
+        return None
+    vals = [0.0] * gr.n
+    for b, c in got[1]:
+        if b is not None:
+            vals[min(gr.n - 1, max(0, int(b)))] += float(c or 0)
+    return vals
+
+
+def _kinds_of_event(a: Asker, n: Node) -> int | None:
+    """The kinds of event it defines (``events:``; ergostat's own: the types it moves on)."""
+    k = _kind(a, n)
+    if k is None:
+        return None
+    return len(k.kinds) if k.handlers is not None else len(k.on or {})
+
+
+def _fields_of(a: Asker, n: Node) -> int | None:
+    """The fields the model gives its objects: those it declares (or shows, and keys by), and its state."""
+    k = _kind(a, n)
+    if k is None:
+        return None
+    return len(item_fields(a.spec, n.name)[0]) + (1 if k.states else 0)
 
 
 # ---- the readings only the engine's snapshot holds (computed by ergostat: no query text): a goal's time off and back
@@ -305,13 +355,24 @@ READINGS: dict[str, dict[str, tuple]] = {
                "goals": (COMPUTED, "number", _goals_of),
                "description": (LITERAL, "text", lambda a, n: n.props.get("description") or "")},
     "projection": {"items now": (COMPILED, "number", _counted),
+                   # (what it holds, approved 2026-11-29: its objects, those not finished, the events it took in the
+                   #  window, its kinds of event and fields as the model defines them, and its arrivals an hour)
+                   "objects": (COMPILED, "number", lambda a, n: _one_number(
+                       a, "select count(*) from item_list where projection = :projection", {"projection": n.name})),
+                   "open": (COMPILED, "number", _counted),
+                   "events taken": (COMPILED, "number", lambda a, n: _one_number(
+                       a, "select coalesce(sum(n), 0) from projection_events where projection = :projection "
+                          "and kind is not null and at > :since - 60 and at <= :until", {"projection": n.name})),
+                   "kinds of event": (LITERAL, "number", _kinds_of_event),
+                   "fields": (LITERAL, "number", _fields_of),
+                   "arrivals": (COMPILED, "number", _arrivals),
                    "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
                    "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
                    "id pattern": (LITERAL, "text", lambda a, n: _defined(a, n, "id pattern")),
                    "states": (LITERAL, "number", lambda a, n: len(getattr((a.spec.items or {}).get(n.name), "states", ()) or ()))},
 }
 SERIES_OF = {"stock": "level", "flow": "rate", "auxiliary": "value", "sensor": "latest", "valve": "position",
-             "block": "spend today", "budget": "spent"}
+             "block": "spend today", "budget": "spent", "projection": "arrivals"}
 ALIASES = {"items": "items now", "spend": "spend today", "setpoint": "r", "error": "e"}
 
 
@@ -358,13 +419,19 @@ def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, 
 
 # ---- the expand steps (section 12): each follows a link the model holds, and writes its own query
 def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, at) -> list[str]:
+    """The projections selected; none selected, those counting a selected stock (else a selected flow): a goal's loop,
+    the projection its stock counts."""
     ks = sorted(g.nodes[i].name for i in parts if g.nodes[i].kind == "projection")
-    if not ks:
+    for kind in ("stock", "flow"):
+        if not ks:
+            ks = sorted({g.nodes[x].name for i in parts if g.nodes[i].kind == kind
+                         for x, _e in g.neighbours(i, ("counts",), "in")})
+    if not ks and at is not None:                    # (at None: a goal's loop, which may hold none: no rows)
         raise QueryError(f"{step} follows a projection: select one first (projection NAME)", at)
     return ks
 
 
-NO_ROWS = {"states": ("state", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
+NO_ROWS = {"states": ("state", "step", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
@@ -496,6 +563,10 @@ def states(a: Asker, ks: list[str]) -> Rows:
             if len(ks) > 1:
                 r["projection"] = k
         got.columns.append(col("finished", "bool", cls=LITERAL))
+        stepped = step_names(a.spec, k)              # (each state's step, as the model names its steps; none: null)
+        for r in got.rows:
+            r["step"] = stepped.get(r["state"])
+        got.columns.insert(1, col("step", role="dim", cls=LITERAL))
         if out is None:
             out = got
         else:
@@ -503,6 +574,91 @@ def states(a: Asker, ks: list[str]) -> Rows:
     if len(ks) > 1:
         out.columns.insert(0, col("projection", role="dim", cls=LITERAL))
     return out
+
+
+def step_names(spec, k: str) -> dict[str, str]:
+    """Each of a projection's states' step, as the model names its steps (spec/steps.py: a step's states its name, its
+    queue's ``before NAME``); none when it names none."""
+    from ..spec.steps import step_of
+    return step_of((getattr(spec, "items", None) or {}).get(k))
+
+
+def relation_of(spec, k: str, name: str, at) -> tuple[str, str]:
+    """The projection a projection's relation ``name`` names, and the relation: ``follow`` follows a relation the model
+    declares (a link the item index keeps), never any field."""
+    kind = (getattr(spec, "items", None) or {}).get(k)
+    rels = getattr(kind, "relations", None) or {}
+    r = rels.get(name)
+    if r is None:
+        raise QueryError(f"follow follows a relation: {k} declares none named {name} (its relations: "
+                         f"{', '.join(sorted(rels)) or 'none'})", at)
+    if r.remote or len(r.kinds) != 1:
+        raise QueryError(f"follow follows a relation to one projection of the model; {k}'s {name} names "
+                         f"{', '.join(r.kinds)}", at)
+    return r.kinds[0], name
+
+
+PATH_PART = re.compile(r"\.([A-Za-z0-9_\-]+)|\[(\d+)\]")
+
+
+def _json_path(rest: str, at) -> str:
+    """``.findings[0].says`` as SQLite's JSON path, each key quoted: ``$."findings"[0]."says"``."""
+    out, i = "$", 0
+    while i < len(rest):
+        m = PATH_PART.match(rest, i)
+        if m is None:
+            raise QueryError(f"{rest[i:]!r} is not a part of a field: .KEY or [N] (review.findings, edit.diff)", at)
+        out += f'."{m.group(1)}"' if m.group(1) is not None else f"[{m.group(2)}]"
+        i = m.end()
+    return out
+
+
+def field_rows(a: Asker, k: str, ids: list[str], path: str, at) -> Rows:
+    """One list or map field of items as rows (approved 2026-11-29): ``review.findings`` the field ``review``'s
+    ``findings``, a row an element (a map's keys its columns; anything else its ``value``); a map, one row of its keys;
+    an item with none, no row. Compiled SQL over ``item_fields``, the field, its path and the items' ids bound; the
+    columns typed by their values; ``item`` the item each row came from, when they are of more than one."""
+    m = re.match(r"[^.\[]+", path or "")
+    if m is None:
+        raise QueryError("field names a field of the items (field review.findings)", at)
+    name, jp = m.group(0), _json_path(path[m.end():], at)
+    types, open_ = item_fields(a.spec, k)
+    if not open_ and name not in types:
+        raise QueryError(f"{name} is not a field of {k}'s items ({', '.join(types) or 'none'})", at)
+    if types.get(name) not in (None, "list", "json"):
+        raise QueryError(f"{name} is a {types[name]} field of {k}'s items: field turns a list or a map into rows", at)
+    ids = ids[:MOST_ROWS]
+    params = {"projection": k, "field": name, "path": jp, **{f"id{i}": x for i, x in enumerate(ids)}}
+    inside = ", ".join(f":id{i}" for i in range(len(ids))) or "null"
+    got = a.sql("select f.id as id, json_type(f.value, :path) as type, json_extract(f.value, :path) as value "
+                "from item_fields f where f.projection = :projection and f.field = :field "
+                f"and f.id in ({inside}) and json_valid(f.value) order by f.id", params)
+    rows: list[dict] = []
+    for item, ty, v in (got[1] if got else []):
+        if ty is None or ty == "null":
+            continue
+        if ty in ("array", "object"):
+            try:
+                v = json.loads(v)
+            except (TypeError, ValueError):
+                continue
+        for x in (v if ty == "array" else [v]):
+            r = dict(x) if isinstance(x, dict) else {"value": x}
+            rows.append({"item": item, **{str(c): y for c, y in r.items() if c != "item"}})
+            if len(rows) >= MOST_ROWS:
+                break
+    names: list[str] = []
+    for r in rows:
+        names += [c for c in r if c not in names and c != "item"]
+    cols = [col("item", role="link")] if len({r["item"] for r in rows}) > 1 else []
+    for c in names:
+        vals = [r.get(c) for r in rows if r.get(c) is not None]
+        ty = ("bool" if vals and all(isinstance(v, bool) for v in vals) else
+              "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else
+              "list" if vals and all(isinstance(v, list) for v in vals) else
+              "json" if any(isinstance(v, list | dict) for v in vals) else "text")
+        cols.append(col(c, ty, "measure" if ty == "number" else None))
+    return Rows("field", cols, rows, projection=k)
 
 
 def states_series(a: Asker, k: str, wanted: list[str], times: list[float]) -> dict[str, list[float]] | None:

@@ -63,10 +63,13 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     assert spans and all(left is None or left >= entered for entered, left in spans)
     v3 = json.loads((Path(__file__).parent.parent / "ergostat/web/ui/src/lib/designs/v3.json").read_text())
     [little] = [x for x in v3["pages"]["goal"]["panels"] if x.get("id") == "little"]
-    cols, rows = sql.rows(p, p.model.spec, little["query"]["sql"], {**w, "goal": "events-explained"}, 10)
-    got = [dict(zip(cols, r, strict=True)) for r in rows]
-    assert got and all(r["L"] >= 0 for r in got), got
-    assert any(r["step"] == "waiting before Draft" for r in got)
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    a = answer(Live(p), p, little["query"]["model"], {"goal": "events-explained"}, w["since"], w["until"], 60,
+               time.monotonic() + 30)
+    got = [dict(zip([c["name"] for c in a["columns"]], r, strict=True)) for r in a["rows"]]
+    assert got and all(r["wip"] >= 0 for r in got), got
+    assert any(r["step"] == "before Draft" for r in got)          # (the step the model names: modelling's process)
 
 
 def test_a_projection_being_drafted_is_named_by_the_projection_its_change_drafts(seeded):

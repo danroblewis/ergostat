@@ -68,7 +68,7 @@ def site(tmp_path_factory):
                        "review": {"verdict": "revise", "summary": "two findings", "by": "model-reviewer",
                                   "findings": [{"check": "time", "says": "fold by the event's time"}]}})
     p.events.add("ergostat.unexplained.sent-back", item=ITEM, source="ergostat", at=now - 200,
-                 data={"round": 2, "latest": "fold by the event's time", "change": "7f3a9c"})
+                 data={"round": 2, "latest": "fold by the event's time", "change": "ergostat.model-change/7f3a9c"})
     run = p.events.add("agent.started", item="drafter", source="ergostat", data={"trigger": "schedule"})["id"]
     p.events.add("session.started", item=SESSION, source="drafter", causedby=run, data={"role": "drafter", "model": "haiku"})
     seen: set = set()
