@@ -73,6 +73,8 @@ def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(
     assert "no source read yet" not in text
     lv = panel(pg, "Levels")
     lv.locator(".tc-pane").first.wait_for(timeout=WAIT)
+    # (model-error's series answers after the others on a busy machine: its pane is waited for, never read early)
+    lv.locator(".tc-pane .tc-head", has_text="dimensionless").first.wait_for(state="attached", timeout=WAIT)
     heads = lv.locator(".tc-pane .tc-head").all_inner_texts()
     assert heads and "1" not in heads and all(h.strip() for h in heads), heads      # never a bare number, never none
     # model-error's unit, 1: read (the fit the Fit page shows), its pane headed in words, never a bare "1"

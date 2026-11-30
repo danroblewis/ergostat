@@ -125,6 +125,9 @@ def pytest_configure(config):
     if os.environ.get("ERGOSTAT_COVERAGE"):            # the line tracer, only when asked for (dev/README.md, Coverage)
         from tests import coverage_lines
         coverage_lines.register(config)
+    # the workers started after this (xdist), and the page servers' many threads in them, share two malloc arenas
+    # (glibc): an arena per thread kept each one's freed pages, a browser worker's RSS the high-water of all of them
+    os.environ.setdefault("MALLOC_ARENA_MAX", "2")
     _vm_start(config)
 
 
@@ -243,6 +246,34 @@ def pytest_runtest_call(item):
                     c.close()
                 except Exception:               # (already closed, or the browser gone)
                     pass
+
+
+def _trim():
+    """glibc's malloc_trim, or None (not Linux, or no glibc)."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import ctypes
+        return ctypes.CDLL("libc.so.6").malloc_trim
+    except (OSError, AttributeError):
+        return None
+
+
+_TRIM = _trim()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    """After a page test whose module is done (its server and project torn down), what they freed is given back to the
+    system (Linux): the page server's threads each work in a malloc arena of their own, and glibc keeps a freed
+    arena's pages, so a browser worker's RSS was the high-water of every module it ran (900 MB each, four of them)."""
+    try:
+        return (yield)
+    finally:
+        if _TRIM is not None and _drives_browser(item) and getattr(nextitem, "module", None) is not item.module:
+            import gc
+            gc.collect()
+            _TRIM(0)
 
 
 _MADE: list[list[Path]] = []          # the directories tmp_path_factory.mktemp made in each fixture setup under way

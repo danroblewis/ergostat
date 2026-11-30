@@ -224,7 +224,9 @@ def test_the_panel_editor_offers_the_four_sources_the_model_query_first(browser,
     editor.wait_for(timeout=WAIT)
     source = editor.locator("select[aria-label='Query source']").first
     source.wait_for(timeout=WAIT)
-    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["model", "sql", "promql", "events"]
+    values = source.locator("option").evaluate_all("os => os.map(o => o.value)")
+    assert values[:4] == ["model", "sql", "promql", "events"]          # the sources; then the presets to start from
+    assert all(v.startswith("start-from:") for v in values[4:])
     assert editor.get_by_label("Kind of panel").input_value() == "table"
     assert editor.locator("option[value=query]").count() == 0
     assert pg.get_by_role("button", name="Preview").count() == 0
