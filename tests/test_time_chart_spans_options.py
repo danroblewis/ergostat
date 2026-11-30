@@ -63,7 +63,7 @@ def test_the_designs_options_load(tmp_path):
 
 @pytest.mark.parametrize("draw, says", [
     ("{mode: replay}", "draw.mode: one of chart, response"),
-    ("{style: wiggle}", "draw.style: one of line, step"),
+    ("{style: wiggle}", "draw.style: one of line, smooth, step"),
     ("{split: hue}", "draw.split: one of role, unit"),
     ("{legend: left}", "draw.legend: one of end, below, none"),
     ("{limits: sigma}", "draw.limits: one of none, xmr"),

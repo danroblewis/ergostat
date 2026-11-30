@@ -221,7 +221,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 - **`graph`** (`as graph`, as `all | projection $projection | moves | as graph` answers): `layout` (right, down),
   `node` (`{label, value, finished, faded}`: each a field), `edge` (`{label}`), `counts`, `select` (`link`, or
   `{set: VARIABLE, from: id | label}`), `empty`.
-- **`log`**: `fold`, `compact`, `empty`, `filter` (the filter bar: any of query, unexplained, scope, runs),
+- **`log`**: `fold`, `compact`, `empty`, `address` (the filter kept in the page's address, so a link opens the same
+  view), `read` (the line saying how its query was read: how many match, from the index, how long), `filter` (the filter bar: any of query, unexplained, scope, runs, remotes),
   `changes` (each event's move and field changes: an item's history), `page` (N events a page, with Prev and Next).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:

@@ -4,9 +4,9 @@
   {
    "name": "factory",
    "files": {
-    "ergostat.yaml": "name: routes\ninclude: [factory.yaml, intake.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  qa: {within: factory, description: checks the work}\n  delivery: {within: factory, description: ships it}\nprojections:\n  ticket: {fields: {state: {values: [new, shipped]}}, system: intake}\n  note: {fields: {state: {values: [open]}}, system: qa}\n  report: {query: \"glob(key, 'report/*')\", fields: {state: {values: [sent]}}, system: delivery}\n  run: {query: \"glob(key, 'run/*')\", fields: {state: {values: [going]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}\n  shipped: {system: delivery, unit: tickets, sensor: {projection: ticket, state: shipped}}\n  notes-open: {system: qa, unit: notes, sensor: {projection: note, state: open}}\n  reports-sent: {unit: reports, sensor: {projection: report, state: sent}}\n  runs: {unit: runs, sensor: {projection: run, state: going}}\nflows:\n  take-in: {system: intake, to: arrived}\ngoals:\n  full: {system: intake, stock: arrived, hold: \"<= 50\"}\nblocks:\n  gate: {system: intake, type: program, run: echo 1, in: goal.full, out: flow.take-in, agent: ops}\nagents:\n  ops: {kind: program}\ndashboards:\n  weekly:\n    panels:\n      - {panel: chart, refs: stock.runs}\n",
-    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  board:\n    panels:\n      - {panel: chart, refs: stock.shipped}\n  overview:\n    panels:\n      - {panel: chart, refs: stock.arrived}\n",
-    "intake.yaml": "defaults:\n  system: intake\ndashboards:\n  ticket:\n    panels:\n      - {panel: chart, refs: stock.arrived}\n"
+    "ergostat.yaml": "name: routes\ninclude: [factory.yaml, intake.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  qa: {within: factory, description: checks the work}\n  delivery: {within: factory, description: ships it}\nprojections:\n  ticket: {fields: {state: {values: [new, shipped]}}, system: intake}\n  note: {fields: {state: {values: [open]}}, system: qa}\n  report: {query: \"glob(key, 'report/*')\", fields: {state: {values: [sent]}}, system: delivery}\n  run: {query: \"glob(key, 'run/*')\", fields: {state: {values: [going]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}\n  shipped: {system: delivery, unit: tickets, sensor: {projection: ticket, state: shipped}}\n  notes-open: {system: qa, unit: notes, sensor: {projection: note, state: open}}\n  reports-sent: {unit: reports, sensor: {projection: report, state: sent}}\n  runs: {unit: runs, sensor: {projection: run, state: going}}\nflows:\n  take-in: {system: intake, to: arrived}\ngoals:\n  full: {system: intake, stock: arrived, hold: \"<= 50\"}\nblocks:\n  gate: {system: intake, type: program, run: echo 1, in: goal.full, out: flow.take-in, agent: ops}\nagents:\n  ops: {kind: program}\ndashboards:\n  weekly:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.runs | as series\"}}\n",
+    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  board:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.shipped | as series\"}}\n  overview:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n",
+    "intake.yaml": "defaults:\n  system: intake\ndashboards:\n  ticket:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n"
    },
    "resolve": [
     [
@@ -475,7 +475,7 @@
    "name": "order",
    "files": {
     "ergostat.yaml": "name: order\ninclude: [factory.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  ticket: {within: factory, description: a subsystem named as a projection}\n  work: {within: factory, description: named as a top-level projection}\nprojections:\n  ticket: {fields: {state: {values: [new]}}, system: intake}\n  work: {query: \"glob(key, 'work/*')\", fields: {state: {values: [a]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}\n  seen: {unit: tickets, sensor: {projection: ticket, state: new}}\n  doing: {unit: things, sensor: {projection: work, state: a}}\n  held: {system: work, unit: things, sensor: {manual: true}}\nflows:\n  pull: {system: intake, from: doing, to: arrived}\n",
-    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  intake-board:\n    panels:\n      - {panel: chart, refs: stock.arrived}\n"
+    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  intake-board:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n"
    },
    "resolve": [
     [
@@ -692,7 +692,7 @@
    "name": "unreachable",
    "files": {
     "ergostat.yaml": "name: unreachable\ninclude: [factory.yaml]\nsystems:\n  factory: {}\n  review: {within: factory}\n  goals: {within: factory}\n  api: {}\nprojections:\n  events: {query: \"glob(key, 'ev/*')\", fields: {state: {values: [a]}}}\n  static: {query: \"glob(key, 'st/*')\", fields: {state: {values: [a]}}}\nstocks:\n  seen: {unit: events, sensor: {projection: events, state: a}}\n  waiting: {system: review, unit: things, sensor: {manual: true}}\n",
-    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  review:\n    panels:\n      - {panel: chart, refs: stock.waiting}\n"
+    "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  review:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.waiting | as series\"}}\n"
    },
    "resolve": [
     [

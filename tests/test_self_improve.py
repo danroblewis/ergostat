@@ -303,7 +303,7 @@ def test_a_model_with_no_equations_wakes_modelling_whatever_the_fit_says_and_it_
     have = {(r["code"], r["about"]): r for r in rq.current(p)}
     fit = have[("fit-unknown", "model")]                                # the fit cannot be read: that is work, said why
     assert "equation" in fit["says"] and fit["tier"] == "ai"
-    assert ("no-equation", "flow.working") in have and got["open"] >= 5
+    assert ("no-equation", "flow.working") in have and got["open"] + got["waiting"] >= 5   # (ai off: held for the owner)
     made, _ = ru.propose(p, [r for r in rq.current(p) if r["tier"] == "rule"] + ru.unitless(p), most=20)
     kinds = {raw["kind"] for _, raw in made}
     assert "unit" in kinds                                             # proposals, though model-fits says nothing
