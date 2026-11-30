@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { usePanelAnswer } from "../panels/shared";
 import { diagramHref } from "../../lib/hrefs";
 import { useStatus } from "../../state/status";
 import { useDetail } from "../Detail";
@@ -8,6 +7,8 @@ import { Menu } from "../Menu";
 import { Segmented } from "../controls";
 import { Tabs } from "../ui";
 import { GRAPH_EVERY, graphParams, viewOf } from "./address";
+import { modelFromAddress } from "./model";
+import { useModelAnswer } from "./useModelAnswer";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { usePartPanels } from "./PartDetail";
 import { graphOf, type ViewKey } from "./useLayout";
@@ -49,7 +50,11 @@ export function AddressDiagram({ system = "" }: { system?: string }) {
     });
   }, [setQ]);
 
-  const st = usePanelAnswer<any>("graph", params, GRAPH_EVERY);
+  // the address read as the model query it is (model.ts), asked of /api/query; the Process view's own choices (by,
+  // paths) are its drawing's, sent beside it
+  const asked = modelFromAddress(view, q);
+  const vars = { ...asked.vars, ...(view === "process" ? Object.fromEntries(["by", "paths"].filter((k) => q.get(k)).map((k) => [k, [q.get(k)!]])) : {}) };
+  const st = useModelAnswer("address-diagram", asked.text, { system }, vars, GRAPH_EVERY);
   const g = graphOf(view, st.data);
 
   const toggleSystem = useCallback((name: string) => {
@@ -90,7 +95,7 @@ export function AddressDiagram({ system = "" }: { system?: string }) {
       <DiagramCanvas g={g} view={view} show={show} acts={{ pick, toggleSystem, drill, sel: detail.key }}
         scope={`${view}|${system}|${around}|${item}|${projection}`}
         labelledBy="diagram-caption" file={file} onBackground={detail.close}
-        waiting={st.error ? <>The server is not answering. Is ergostat still running? ({st.error.message})</> : "Loading…"}>
+        waiting={st.error ? <>{st.error}</> : "Loading…"}>
         <div className="toolbar">
           <Tabs label="View" tabs={VIEWS} value={view} onChange={(v) => go({ view: v })} />
           <span className="sep" />

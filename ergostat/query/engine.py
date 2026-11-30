@@ -319,6 +319,41 @@ def _graph(p, q: Query, since: float, until: float, past: bool, work: Work) -> d
 
 
 READER_REFUSED = datasources.READER
+MODEL = "model"             # the model query (ergostat/modelquery): it writes the queries it asks, so a reader is answered
+
+
+def _model(live, p, q: SourceQuery, since: float, until: float, points: int, past: bool, work: Work) -> dict:
+    """A model query (modelquery/answer.py), its variables bound from the page's words (``params``) and the
+    dashboard's variables (``vars``, each its first value), kept like the rest under the data's versions."""
+    from ..modelquery import QueryError
+    from ..modelquery.answer import answer as model_answer
+    values = {k: str(v) for k, v in q.params if v is not None}
+    values.update({k: v[0] for k, v in q.vars if v})
+    ev, ms = p.events, getattr(p, "measurements", None)
+    version = (ev.generation() if hasattr(ev, "generation") else None, ev.last_seq() if hasattr(ev, "last_seq") else None,
+               ms.version() if hasattr(ms, "version") else None)
+    kept = _kept(live)
+    key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version)
+    if (got := kept.get(key)) is not None:
+        return {"id": q.id, **got[0]}
+    if work.late():
+        return {"id": q.id, "error": f"model: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
+    try:
+        got = model_answer(live, p, q.text, values, since, until, points, work.deadline, past)
+    except QueryError as e:
+        at = e.at or (0, 0)
+        line = q.text.count("\n", 0, at[0]) + 1
+        column = at[0] - (q.text.rfind("\n", 0, at[0]) + 1) + 1
+        return {"id": q.id, "error": f"model: {e.reason}", "error_kind": "refused", "error_span": list(at),
+                "error_at": [line, column], "read_log": False}
+    except Unanswerable as e:
+        return {"id": q.id, "error": f"model: {e}", "read_log": False}
+    except Exception as e:                            # one query's failure is its own: the others still answer
+        log.warning("ergostat: model query %s failed: %s", q.id, e, exc_info=True)
+        return {"id": q.id, "error": f"model: could not be answered ({type(e).__name__}: {e})", "read_log": False}
+    got = {**got, "read_log": False}
+    kept.put(key, got)
+    return {"id": q.id, **got}
 
 
 def answer(live, p, raw: str | None, reader: bool = False) -> dict:
@@ -338,6 +373,8 @@ def answer(live, p, raw: str | None, reader: bool = False) -> dict:
     for i, q in enumerate(asked.queries):
         out[i] = frames.framed(
             {"id": q.id, "error": q.error, "read_log": False} if isinstance(q, Refused)
+            else _model(live, p, q, since, until, asked.points, asked.until is not None, work)
+            if isinstance(q, SourceQuery) and q.source == MODEL
             else _reader_refused(q) if isinstance(q, SourceQuery) and reader
             else _from_source(p, q, since, until, asked.points, work, reader) if isinstance(q, SourceQuery)
             else _graph(p, q, since, until, asked.until is not None, work) if q.source == "graph"

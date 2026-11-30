@@ -26,7 +26,8 @@ type Kinds = Record<string, KindSchema>;
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
 const SHARED_WORDS: Record<string, string> = { title: "Title", note: "Note", size: "Size", fit: "As tall as what it shows", quiet: "Not drawn while it has nothing to say" };
 /** What a kind starts with when it is chosen: what it cannot do without, where there is a plain first choice. */
-const STARTS: Record<string, Partial<PanelDef>> = { diagram: { address: "/diagrams" }, query: { form: "line", queries: [] } };
+const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "$system | as dynamics", system: "$system" } },
+  query: { form: "line", queries: [] } };
 const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 
 /** The kind's head: its name, a select of every kind, and what it shows. */
@@ -86,14 +87,15 @@ function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k
       return <label key={k} title={o.about}>{words}<br /><Select aria-label={label} value={asText(d[k])} onChange={(e) => set(k, e.target.value || undefined)}
         options={[{ value: "", label: "(as the panel chooses)" }, ...(o.words || [])]} /></label>;
     }
-    if (k === "address") {                  // a diagram's: its view chosen here, the rest of the address as written
-      const a = diagramOf(String(d.address || "/diagrams"));
+    if (k === "query" && d.panel === "diagram") {   // a diagram's model query, as text (its words beside it kept)
+      const q = d.query && typeof d.query === "object" ? d.query : {};
       return (
-        <span key={k} className="pe-address">
-          <label title="the diagram drawn">View<br /><Select aria-label="View" value={a.view} options={VIEWS.map(([value, l]) => ({ value, label: l }))}
-            onChange={(e) => set("address", diagramHref({ ...a, view: e.target.value as typeof a.view }).replace(/^\/diagram(?=[?]|$)/, "/diagrams"))} /></label>
-          <label title={o.about}>{words}<br /><input aria-label={label} value={asText(d[k])} onChange={(e) => set(k, typed(k, o, e.target.value))} /></label>
-        </span>
+        <label key={k} title={o.about} className="pe-model">{words} (a model query)<br />
+          <textarea aria-label="Model query" rows={3} spellCheck={false} value={String(q.model || "")}
+            placeholder="$system | drop where internal | as dynamics"
+            onChange={(e) => set("query", { ...q, model: e.target.value })} />
+          <span className="pe-help muted small">{o.about}</span>
+        </label>
       );
     }
     return (
@@ -106,7 +108,7 @@ function KindForm({ d, schema, set }: { d: PanelDef; schema: KindSchema; set: (k
       </label>
     );
   };
-  const own = Object.entries(schema.params).filter(([, o]) => o.type !== "data");
+  const own = Object.entries(schema.params).filter(([k, o]) => o.type !== "data" || (k === "query" && d.panel === "diagram"));
   return (
     <>
       <div className="pe-fields">{Object.entries(schema.shared).filter(([, o]) => o.type !== "data")   /* (on:, repeat: in its YAML) */

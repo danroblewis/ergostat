@@ -1,4 +1,4 @@
-import { diagramHref } from "../../lib/hrefs";
+import { modelFromAddress } from "../diagram/model";
 import type { DashboardDef, PanelDef } from "./types";
 
 /* A panel as written anywhere, made one shape: a draft kept by an older page (a query panel with no `panel`, a
@@ -10,7 +10,10 @@ export function normalizePanel(x: any, i = 0): PanelDef {
     if (p.form === "diagram") {
       const d = p.diagram || {};
       p.panel = "diagram";
-      p.address = p.address || diagramHref({ view: d.view, system: d.system, item: d.item, projection: d.projection });
+      const q = new URLSearchParams(Object.entries({ item: d.item, projection: d.projection }).filter(([, v]) => v) as [string, string][]);
+      const view = d.view === "blocks" || d.view === "process" ? d.view : "dynamics";
+      p.query = { model: modelFromAddress(view, q).text.replace(/\$item\b/, JSON.stringify(d.item || "")) };
+      if (d.system) p.system = d.system;
       delete p.diagram; delete p.form; delete p.queries;
     } else p.panel = "query";
   }
@@ -19,16 +22,13 @@ export function normalizePanel(x: any, i = 0): PanelDef {
   return p;
 }
 
-/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it; a diagram's address may
- *  write one inside it (`/diagram?around=loop/$goal`). */
+/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it (a model query's text keeps
+ *  its own: they are its variables, bound by the server from the words beside it). */
 export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  const inner = (v: unknown) => (typeof v === "string"
-    ? v.replace(/\$([a-z]+)/g, (m, w: string) => (bind[w] != null ? encodeURIComponent(bind[w]) : m)) : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["sql", "promql", "events", "text"].includes(k) ? v : fill(v)])) : e);
-  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "address" ? inner(v)
-    : k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
+    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["model", "sql", "promql", "events", "text"].includes(k) ? v : fill(v)])) : e);
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
 }
 
 export function normalizeDashboard(d: any): DashboardDef {

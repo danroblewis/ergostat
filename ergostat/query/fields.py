@@ -99,4 +99,6 @@ def fields(live, p, reader: bool = False) -> dict:
         if d["name"] == datasources.SQL and d["available"] and spec is not None:
             from ..datasources._itemviews import views
             d["views"] = {v: list(cs) for v, cs in views(spec).items()}
+    listed.append({"name": "model", "type": "model", "language": "model query", "available": True})   # the fourth
+    #   source (modelquery/): it writes its own PromQL, SQL and event queries, so anyone may ask it
     return {**got, "datasources": listed}

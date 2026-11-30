@@ -820,7 +820,6 @@
         "followed": {"type": "string"},
         "search": {"type": "string"},
         "fit": {"type": "boolean"},
-        "address": {"type": "string", "pattern": "^/diagram"},
         "agent": {"anyOf": [{"$ref": "#/$defs/name"}, {"const": "$agent"}]},
         "item": {"type": "string", "minLength": 1},
         "q": {"type": "string", "minLength": 1},
@@ -1104,11 +1103,10 @@
         {
           "if": {"properties": {"panel": {"const": "diagram"}}},
           "then": {
-            "required": ["address"],
+            "required": ["query"],
             "propertyNames": {
               "enum": [
                 "panel",
-                "address",
                 "axis",
                 "compact",
                 "controls",
@@ -1116,6 +1114,7 @@
                 "live",
                 "note",
                 "on",
+                "query",
                 "quiet",
                 "repeat",
                 "size",

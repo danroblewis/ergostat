@@ -213,7 +213,7 @@ function TextQuery({ source, text, onChange }: { source: DataSource; text: strin
   return (
     <div className="pe-text">
       <span>{source.language} <span className="muted small">({source.name})</span></span>
-      <QueryEditor source={promql ? "promql" : "sql"} value={text} onChange={onChange} label={`${source.language} query`}
+      <QueryEditor source={promql ? "promql" : /model/i.test(source.name) ? "model" : "sql"} value={text} onChange={onChange} label={`${source.language} query`}
         placeholder={promql ? 'rate(http_requests_total[5m])   ·   {__name__=~".+"} lists every metric' : "select state, count(*) as n from item_list group by state"} />
     </div>
   );

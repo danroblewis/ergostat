@@ -94,7 +94,7 @@ DIAGRAMS = """\
   diagrams:
     title: Diagrams
     panels:
-      - {panel: diagram, address: /diagrams, system: $system, controls: true, size: full}
+      - {panel: diagram, query: {model: "$system | as dynamics"}, system: $system, controls: true, size: full}
       - {panel: legend, title: How to read it, size: m, fit: true}
       - {panel: feedback-loops, views: [dynamics], system: $system, size: m, fit: true}
       - {panel: control-loops, views: [blocks], system: $system, size: m, fit: true}
@@ -116,7 +116,7 @@ def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, m
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["diagrams"]
     assert [(p.panel, p.params) for p in d.panels] == [
-        ("diagram", {"address": "/diagrams", "system": "$system", "controls": True}), ("legend", {"fit": True}),
+        ("diagram", {"query": {"model": "$system | as dynamics"}, "system": "$system", "controls": True}), ("legend", {"fit": True}),
         ("feedback-loops", {"fit": True, "views": ["dynamics"], "system": "$system"}),
         ("control-loops", {"fit": True, "views": ["blocks"], "system": "$system"}),
         ("diagram-projections", {"fit": True, "views": "process", "system": "$system"})]

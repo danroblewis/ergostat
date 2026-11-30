@@ -192,7 +192,7 @@ function NotDrawn({ def }: PanelBodyProps) {
 /** Every kind of panel, by its name in `dashboards:`. */
 export const CORE: Record<string, PanelKind> = {
   query: { label: "Query (PromQL or SQL)", needs: "queries", Frame: QueryFrame },
-  diagram: { label: "Diagram", needs: "address", Frame: ({ def, tools }) => (
+  diagram: { label: "Diagram (a model query, drawn)", needs: "query", Frame: ({ def, tools }) => (
     <Suspense fallback={<PanelFrame panel={asQueryPanel(def)} tools={tools} className="panel-form-diagram"><Loading /></PanelFrame>}>
       <DiagramPanel def={def} tools={tools} />
     </Suspense>) },

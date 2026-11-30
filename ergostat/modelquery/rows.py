@@ -1,0 +1,405 @@
+"""The rows a model query makes (docs/bible/proposals/model-query.md 5.6 and section 12): its parts with their
+readings, or what an expand step follows a link the model holds to (a projection's states, fields, items and moves;
+items' stays; blocks' runs and sessions; the events of blocks, items and sessions; a part's definition as written; the
+Inbox's entries). Each reading and each column says its class: **compiled** (a PromQL, SQL or event query this query
+wrote, in ``compiled``), **literal** (from the model) or **computed** (ergostat's own number: no query text)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+from .ask import Asker, label, regex, selector, text
+from .graph import ModelGraph, Node
+from .parse import QueryError
+
+COMPILED, LITERAL, COMPUTED = "compiled", "literal", "computed"
+RUN = "ergostat.run"
+INBOX = "ergostat.inbox"
+MOST_ROWS = 500
+MOST_IDS = 50
+DAY = 86400.0
+
+
+@dataclass
+class Rows:
+    """Rows of one kind (``parts``, or the expand step that made them): typed columns, each with its role and
+    class, and the rows as maps; a log's events, a document's text."""
+    kind: str
+    columns: list[dict]
+    rows: list[dict]
+    projection: str | None = None
+    log: list[dict] | None = None
+    doc: dict | None = None
+    of: list[str] = field(default_factory=list)
+
+    def names(self) -> list[str]:
+        return [c["name"] for c in self.columns]
+
+
+def col(name: str, type_: str = "text", role: str | None = None, cls: str = COMPILED, unit: str = "") -> dict:
+    return {"name": name, "type": type_, **({"role": role} if role else {}), "class": cls, **({"unit": unit} if unit else {})}
+
+
+def _window(a: Asker) -> str:
+    return f"{max(1, int(a.until - a.since))}s"
+
+
+# ---- the readings of each kind of part (5.6): column → (class, type, how it is read)
+def _loop(a: Asker, n: Node) -> dict:
+    return (a.snap.get("loops") or {}).get(n.name) or {}
+
+
+def _acting(a: Asker, n: Node) -> str:
+    from ..stuck import actors
+    return ", ".join(actors(a.spec, a.model, n.name, _loop(a, n)) or [])
+
+
+def _stuck(a: Asker, n: Node) -> str | None:
+    from ..stuck import of
+    try:
+        return (of(a.p, a.snap, n.name) or {}).get("says")
+    except Exception as e:                          # (never the answer's undoing)
+        return f"cannot say ({type(e).__name__})"
+
+
+def _openings(a: Asker, valves) -> int | None:
+    vs = list(valves)
+    if not vs:
+        return 0
+    got = a.events("type == 'valve.opened' and (" + " or ".join(f"key == {text(v)}" for v in vs) + ")", 0)
+    return None if got is None else int(got.get("total") or 0)
+
+
+def _runs_today(a: Asker, n: Node) -> int | None:
+    got = a.sql("select count(*) as runs from item_list where projection = :projection and id >= :lo and id < :hi "
+                "and first >= :day", {"projection": RUN, **_range(n.name), "day": a.until - DAY})
+    return got[1][0][0] if got and got[1] else None
+
+
+def _range(block: str, i: int | str = "") -> dict:
+    """A block's runs as the id range they are (``ergostat.run/<block>/...``): ``:lo`` and ``:hi`` bound."""
+    lo = f"{RUN}/{block}/"
+    return {f"lo{i}": lo, f"hi{i}": lo[:-1] + "0"}          # ('0' follows '/')
+
+
+def _spend(blocks) -> str:
+    bs = sorted(blocks)
+    sel = f"ergostat_run_cost_usd{{block={label(bs[0])}}}" if len(bs) == 1 else f"ergostat_run_cost_usd{{block=~{regex(bs)}}}"
+    return f"sum(sum_over_time({sel}[1d]))"
+
+
+def _counted(a: Asker, n: Node) -> int | None:
+    got = a.sql("select state, count(*) as n from item_list where projection = :projection group by state",
+                {"projection": n.name})
+    if got is None:
+        return None
+    done = set(getattr((a.spec.items or {}).get(n.name), "finished", None) or ())
+    return sum(c for s, c in got[1] if s not in done)
+
+
+READINGS: dict[str, dict[str, tuple]] = {
+    "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
+              "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
+    "auxiliary": {"value": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value"))},
+    "flow": {"rate": (COMPUTED, "number", lambda a, n: (a.snap["flows"].get(n.name) or {}).get("rate")),
+             "how": (COMPUTED, "text", lambda a, n: (a.snap["flows"].get(n.name) or {}).get("how")),
+             "disturbance": (LITERAL, "bool", lambda a, n: bool(n.props.get("disturbance")))},
+    "parameter": {"value": (LITERAL, "number", lambda a, n: n.props.get("value"))},
+    "sensor": {"latest": (COMPILED, "number", lambda a, n: a.now(
+        f"last_over_time({selector(a.spec, 'sensor/' + n.name)}[{_window(a)}])")),
+               "measures": (LITERAL, "text", lambda a, n: n.props.get("measures"))},
+    "valve": {"position": (COMPILED, "number", lambda a, n: a.now(
+        f"last_over_time(ergostat_valve_position{{valve={label(n.name)}}}[{_window(a)}])")),
+              "openings": (COMPILED, "number", lambda a, n: _openings(a, [n.name])),
+              "flow": (LITERAL, "text", lambda a, n: n.props.get("flow"))},
+    "controller": {"decisions": (COMPILED, "number", lambda a, n: _openings(
+        a, (a.model.controllers[n.name].drives if n.name in a.model.controllers else ()))),
+                   "holds": (LITERAL, "text", lambda a, n: n.props.get("holds"))},
+    "goal": {"state": (COMPUTED, "text", lambda a, n: _loop(a, n).get("word") or "unmeasured"),
+             "keeps": (LITERAL, "text", lambda a, n: n.props.get("of")),
+             "value": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
+             "r": (LITERAL, "text", lambda a, n: n.props.get("hold")),
+             "y": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
+             "e": (COMPUTED, "number", lambda a, n: _loop(a, n).get("error")),
+             "acting": (COMPUTED, "text", _acting),
+             "stuck at": (COMPUTED, "text", _stuck)},
+    "block": {"rung": (LITERAL, "text", lambda a, n: n.props.get("rung")),
+              "type": (LITERAL, "text", lambda a, n: n.props.get("type")),
+              "model": (LITERAL, "text", lambda a, n: n.props.get("model")),
+              "runs today": (COMPILED, "number", _runs_today),
+              "spend today": (COMPILED, "number", lambda a, n: a.now(_spend([n.name])))},
+    "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
+               "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
+               "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},
+    "projection": {"items now": (COMPILED, "number", _counted),
+                   "states": (LITERAL, "number", lambda a, n: len(getattr((a.spec.items or {}).get(n.name), "states", ()) or ()))},
+}
+SERIES_OF = {"stock": "level", "flow": "rate", "auxiliary": "value", "sensor": "latest", "valve": "position",
+             "block": "spend today", "budget": "spent"}
+ALIASES = {"items": "items now", "spend": "spend today", "setpoint": "r", "error": "e"}
+
+
+def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, at: dict) -> Rows:
+    """The parts as rows: ``id``, ``kind``, ``name`` and ``system`` and, given ``shown``, those readings (a column a
+    part's kind does not hold is null for it; one no kind holds is an error at ``at[column]``)."""
+    kinds = {g.nodes[i].kind for i in ids}
+    if shown is None:
+        shown = []
+    names = []
+    for c in shown:
+        c2 = ALIASES.get(c, c)
+        if c2 not in ("id", "kind", "name", "system") and not any(c2 in READINGS.get(k, {}) for k in kinds) \
+                and not any(c2 in g.nodes[i].props for i in ids):
+            held = sorted({x for k in kinds for x in READINGS.get(k, {})})
+            raise QueryError(f"{c} is not a reading of these parts ({', '.join(held) or 'none'})", at.get(c))
+        names.append(c2)
+    cols = [col("id", cls=LITERAL, role="link")]
+    if not shown:                                   # (shown: its id and those; else what each part is)
+        cols += [col("kind", cls=LITERAL, role="dim"), col("name", cls=LITERAL), col("system", cls=LITERAL)]
+    for c in names:
+        if c == "id":
+            continue
+        if c in ("kind", "name", "system"):
+            cols.append(col(c, cls=LITERAL))
+            continue
+        cls, ty = next(((r[0], r[1]) for k in kinds if (r := READINGS.get(k, {}).get(c))), (LITERAL, "text"))
+        cols.append(col(c, ty, "measure" if ty == "number" else None, cls))
+    rows = []
+    for i in ids:
+        n = g.nodes[i]
+        r = {"id": n.id, "kind": n.kind, "name": n.name, "system": n.system or ""}
+        for c in names:
+            if c in r:
+                continue
+            how = READINGS.get(n.kind, {}).get(c)
+            r[c] = how[2](a, n) if how else n.props.get(c)
+        rows.append(r)
+    return Rows("parts", cols, rows, of=list(ids))
+
+
+# ---- the expand steps (section 12): each follows a link the model holds, and writes its own query
+def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, at) -> list[str]:
+    ks = sorted(g.nodes[i].name for i in parts if g.nodes[i].kind == "projection")
+    if not ks:
+        raise QueryError(f"{step} follows a projection: select one first (projection NAME)", at)
+    return ks
+
+
+def _blocks(g: ModelGraph, parts: set[str], step: str, at) -> list[str]:
+    bs = sorted(g.nodes[i].name for i in parts if g.nodes[i].kind == "block")
+    if not bs:
+        raise QueryError(f"{step} follows blocks: select them first (keep block.NAME)", at)
+    return bs
+
+
+def _sql_rows(a: Asker, kind: str, sql: str, params: dict, cols: list[dict], projection=None) -> Rows:
+    got = a.sql(sql, params)
+    names = [c["name"] for c in cols]
+    rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
+    return Rows(kind, cols, rows, projection=projection)
+
+
+def states(a: Asker, ks: list[str]) -> Rows:
+    out = None
+    for k in ks:
+        sql = ('select st.state as state, '
+               '(select count(*) from item_list l where l.projection = :projection and l.state = st.state) as "items now", '
+               '(select median(coalesce(sp."left", :until) - sp.entered) from item_spans sp where sp.projection = :projection '
+               'and sp.state = st.state and (sp."left" is null or sp."left" >= :since)) as "median stay", '
+               '(select percentile(coalesce(sp."left", :until) - sp.entered, 90) from item_spans sp '
+               'where sp.projection = :projection and sp.state = st.state and (sp."left" is null or sp."left" >= :since)) '
+               'as "p90 stay" from model_states st where st.projection = :projection order by st.ord')
+        cols = [col("state", role="category"), col("items now", "number", "measure"),
+                col("median stay", "duration", "lo", unit="s"), col("p90 stay", "duration", "hi", unit="s")]
+        got = _sql_rows(a, "states", sql, {"projection": k}, cols, k)
+        done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+        for r in got.rows:
+            r["finished"] = r["state"] in done
+            if len(ks) > 1:
+                r["projection"] = k
+        got.columns.append(col("finished", "bool", cls=LITERAL))
+        if out is None:
+            out = got
+        else:
+            out.rows += got.rows
+    if len(ks) > 1:
+        out.columns.insert(0, col("projection", role="dim", cls=LITERAL))
+    return out
+
+
+def fields(a: Asker, k: str) -> Rows:
+    sql = ('select f.field as field, f.type as type, f.is_key as "key", '
+           '(select count(distinct v.value) from item_fields v where v.projection = :projection and v.field = f.field) '
+           'as "distinct", (select count(*) from item_list l where l.projection = :projection) - '
+           '(select count(*) from item_fields v where v.projection = :projection and v.field = f.field) as empty '
+           'from model_fields f where f.projection = :projection order by f.field')
+    return _sql_rows(a, "fields", sql, {"projection": k},
+                     [col("field", role="dim"), col("type"), col("key", "bool"), col("distinct", "number", "measure"),
+                      col("empty", "number", "measure")], k)
+
+
+def items(a: Asker, k: str, ids: list[str] | None) -> Rows:
+    params: dict = {"projection": k}
+    where = ""
+    if ids is not None:
+        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
+        where = " and l.id in (" + ", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) + ")" if ids else " and 0"
+    sql = (f"select l.id as id, l.state as state, l.first as first, l.last as last from item_list l "
+           f"where l.projection = :projection{where} order by l.last desc limit {MOST_ROWS}")
+    return _sql_rows(a, "items", sql, params, [col("id", role="link"), col("state", role="dim"), col("first", "time"),
+                                                col("last", "time")], k)
+
+
+def stays(a: Asker, k: str, ids: list[str]) -> Rows:
+    ids = ids[:MOST_IDS]
+    params = {"projection": k, **{f"id{i}": x for i, x in enumerate(ids)}}
+    inside = ", ".join(f":id{i}" for i in range(len(ids))) or "null"
+    sql = (f'select id, state as lane, entered as start, "left" as "end" from item_spans '
+           f"where projection = :projection and id in ({inside}) order by id, entered")
+    return _sql_rows(a, "stays", sql, params, [col("id", role="link"), col("lane", role="lane"),
+                                                col("start", "time", "start"), col("end", "time", "end")], k)
+
+
+def moves(a: Asker, k: str) -> Rows:
+    sql = ('select s.from_state as "from", s.to_state as "to", s.n as count, '
+           '(select median(sp."left" - sp.entered) from item_spans sp where sp.projection = :projection '
+           'and sp.state = s.from_state and sp."left" is not null and sp."left" >= :since) as "median time" '
+           'from projection_steps s where s.projection = :projection order by s.n desc')
+    return _sql_rows(a, "moves", sql, {"projection": k}, [col("from", role="dim"), col("to", role="dim"),
+                                                           col("count", "number", "measure"),
+                                                           col("median time", "duration", "measure", unit="s")], k)
+
+
+def _ranges(blocks: list[str], column: str) -> tuple[str, dict]:
+    params: dict = {}
+    ors = []
+    for i, b in enumerate(blocks):
+        params.update(_range(b, i))
+        ors.append(f"({column} >= :lo{i} and {column} < :hi{i})")
+    return "(" + " or ".join(ors) + ")", params
+
+
+def _field(alias: str, name: str, proj: str = ":projection") -> str:
+    return f"(select f.value from item_fields f where f.projection = {proj} and f.id = {alias}.id and f.field = '{name}')"
+
+
+def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
+    inside, params = _ranges(blocks, "l.id")
+    if ids is not None:
+        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
+        inside += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
+    sql = (f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
+           f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, "
+           f"(select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
+           f"and k.relation = 'sessions') as session from item_list l where l.projection = :projection and {inside} "
+           f"order by l.first desc limit {MOST_ROWS}")
+    got = _sql_rows(a, "runs", sql, {"projection": RUN, **params},
+                    [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
+                     col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session")], RUN)
+    from ..spec.runitems import run_of
+    for r in got.rows:
+        r["block"] = (run_of(r["id"]) or ("", ""))[0]
+        if isinstance(r.get("cost"), str):
+            try:
+                r["cost"] = float(r["cost"])
+            except ValueError:
+                r["cost"] = None
+    got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
+    return got
+
+
+def sessions(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
+    from ..spec.ir import SESSION
+    inside, params = _ranges(blocks, "k.id")
+    own = ""
+    if ids is not None:
+        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
+        own = " and s.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
+    sql = (f"select s.id as id, s.first as started, s.last - s.first as took, {_field('s', 'turns', ':sessions')} as turns, "
+           f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost "
+           f"from item_list s where s.projection = :sessions{own} and s.id in (select k.target from item_links k "
+           f"where k.projection = :projection and k.relation = 'sessions' and {inside}) order by s.first desc limit 200")
+    return _sql_rows(a, "sessions", sql, {"projection": RUN, "sessions": SESSION, **params},
+                     [col("id", role="link"), col("started", "time"), col("took", "duration", unit="s"),
+                      col("turns", "number"), col("tokens", "number"), col("cost", "number", unit="usd")], SESSION)
+
+
+EVENT_PROPS = {"type": "type", "source": "source", "item": "key", "key": "key"}
+
+
+def event_terms(cond) -> str | None:
+    """A ``where`` after ``events`` as the events language says it, so the record's index answers it; None when it
+    holds a test the language has no word for (then it is held against the rows read)."""
+    if cond.op in ("and", "or"):
+        parts = [event_terms(c) for c in cond.args]
+        return None if None in parts else "(" + f" {cond.op} ".join(parts) + ")"
+    if cond.op == "not":
+        inner = event_terms(cond.args[0])
+        return None if inner is None else f"not ({inner})"
+    if cond.op == "test":
+        return "unexplained()" if cond.prop == "unexplained" else None
+    if cond.op == "cmp" and cond.prop in EVENT_PROPS and cond.value[1].kind != "var":
+        op, v = cond.value
+        path = EVENT_PROPS[cond.prop]
+        return f"glob({path}, {text(v.text)})" if op == "~" else f"{path} {'==' if op == '=' else '!='} {text(v.text)}"
+    return None
+
+
+def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int) -> Rows:
+    """``about``: (kind, name) of blocks (as sources), items and sessions (by their key)."""
+    ors = []
+    for kind, name in about:
+        if kind == "block":
+            ors.append(f"source == {text(name)} or source.startswith({text(name + '/')}) or key == {text(name)}")
+        else:
+            ors.append(f"key == {text(name)}")
+    if not ors:
+        raise QueryError("events follows blocks, items or sessions: select them first")
+    q = " and ".join([f"({' or '.join(ors)})", *terms])
+    got = a.events(q, n) or {"events": [], "total": 0}
+    evs = [{k: e.get(k) for k in ("seq", "id", "time", "type", "item", "source", "causedby", "data")} for e in got["events"]]
+    rows = [{**e, "unexplained": None} for e in evs]
+    return Rows("events", [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json")],
+                rows, log=evs, doc={"total": got.get("total"), "how": "from the record's index"})
+
+
+def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
+    """Its text as written: a projection's definition, a block's or a goal's YAML from its file (literal)."""
+    out = []
+    for i in sorted(parts):
+        n = g.nodes[i]
+        txt = None
+        if n.kind == "projection":
+            from ..datasources._itemviews import model_rows
+            txt = next((r[5] for r in model_rows(a.spec)["model_projections"] if r[0] == n.name), None)
+        elif n.kind in ("block", "goal"):
+            from ..web.agent_spec import _source
+            x = (a.spec.blocks if n.kind == "block" else a.spec.goals).get(n.name)
+            if x is not None:
+                txt = _source(SimpleNamespace(where=x.where, implied=getattr(x, "implied", False), name=x.name))[0]
+        else:
+            continue
+        out.append({"id": n.id, "text": txt})
+    if not out:
+        raise QueryError("definition follows a projection, a block or a goal: select one first")
+    return Rows("definition", [col("text", cls=LITERAL), col("id", cls=LITERAL)], out,
+                doc={"format": "yaml", "text": "\n\n".join(r["text"] or "" for r in out)})
+
+
+def inbox(a: Asker, state: str | None) -> Rows:
+    params: dict = {"projection": INBOX}
+    extra = ""
+    if state is not None:
+        params["state"] = state
+        extra = " and l.state = :state"
+    sql = (f"select l.id as id, l.state as state, {_field('l', 'class')} as type, {_field('l', 'summary')} as subject, "
+           f"{_field('l', 'by')} as \"from\", :until - l.first as age from item_list l where l.projection = :projection"
+           f"{extra} order by l.first desc limit {MOST_ROWS}")
+    got = _sql_rows(a, "inbox", sql, params, [col("id", role="link"), col("state", role="dim"), col("type"),
+                                               col("subject"), col("from"), col("age", "duration", unit="s")], INBOX)
+    for r in got.rows:
+        r["verbs"] = ["approve", "deny"] if r["state"] == "waiting" else []
+    got.columns.append(col("verbs", "list", "actions", COMPUTED))
+    a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
+    return got

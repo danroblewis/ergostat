@@ -577,6 +577,71 @@ def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     return {**got, "about": {"item": item, "projection": kind, "says": says}}
 
 
+def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str | None = None, parts: set[str] | None = None,
+          sub: dict | None = None, want: set[str] | None = None, hide: set[str] | None = None, whole: bool = True,
+          block_parts: set[str] | None = None, process: dict | None = None) -> dict:
+    """One of the three drawings of the model, of the parts chosen: ``GET /api/graph``'s, and a model query's ``as
+    dynamics``, ``as control`` and ``as process`` (modelquery/shapes.py), drawn by the same code. ``parts``: the flat
+    model's parts drawn (None: every one); ``whole``: the whole system, folded by its systems from ``system`` (its
+    focus); ``sub``: what an item passed through or a projection touches (``_subset``), its marks drawn; ``want``: the
+    systems open (None: the default); ``hide``: the systems left out; ``block_parts``: the model's parts
+    (``kind.name``) whose goals' loops the Blocks view draws, each whole; ``process``: the Process view's
+    ``projections``, ``by`` and ``paths``."""
+    m = p.model
+    from ..runner import running_pid
+    att = st.attention(snap, bool(running_pid(p)) and snap["live"], m)
+    if view in ("process", "wiring"):    # the process map (the wiring it replaced still reaches it)
+        process = process or {}
+        # read again every 5s at most (on a long record it takes a second); a past moment's, kept
+        key = ("process", snap["window"], snap["at"] if at is not None else int(time.time() // 5), live.mtime,
+               system, process.get("projections"), process.get("by"), process.get("paths"))
+        got = live.cached(key)
+        if got is None:
+            got = _process(p, m, snap, {k: [v] for k, v in process.items() if v is not None}, system)
+            live.keep(key, got)
+        return {**got, "attention": att}
+    if sub is not None and not sub["parts"]:
+        return {"kind": view or "dynamics", "nodes": [], "edges": [], "subset": sub["about"], "attention": att}
+    if view == "blocks":                 # the control view: the whole control system as a block diagram
+        from ..blockdiagram import diagram
+        laws = _laws(p, getattr(m, "spec", None))   # external blocks' identified laws, once fitted (SPEC §12d)
+        g = diagram(m, {**snap, "laws": laws or {}}, want, system, block_parts, hide)
+        if sub and not g["nodes"]:
+            sub["about"]["says"] += ": in no control loop"
+        return {**g, "attention": att, **({"subset": sub["about"]} if sub else {})}
+    from ..dynamics import attention as sd_attention
+    from ..dynamics import dynamics, finish
+    from ..fold import fold
+    sd = view == "dynamics"          # the system dynamics view: drawn from the same graph
+    if sd:
+        att = sd_attention(att, snap)       # (in its own words)
+    tree = getattr(getattr(m, "spec", None), "systems", None)
+    if tree and whole:      # systems as parts: boxed, opened, or drilled into (whatever it reaches outside)
+        g = graph.control(m, snap, graph.select(m) if parts is None else parts, graph.readings(p, at))
+        reads = None
+        if getattr(m.spec, "remotes", None):     # when what remotes' boxes show last read (SPEC §4c)
+            from ..remote.measures import read_times
+            reads = read_times(p, m.spec, snap["at"])
+        g = finish(fold(dynamics(g, m), m, want, system, reads, hide)) if sd else fold(g, m, want, system, reads, hide)
+        if hide:                                 # a goal of a system left out: not this drawing's
+            g["loops"] = {k: lp for k, lp in (g.get("loops") or {}).items()
+                          if not (k in m.spec.goals and hide & set(m.spec.chain(m.spec.goals[k].system)))}
+        for n in g.get("nodes", []):             # a closed system's sentence when every goal of it holds (state.quiet)
+            if n.get("kind") == "system":
+                n["quiet"] = st.quiet(p, snap, n["label"])
+        from ..shown import shorten  # a part inside its own system's box: its short name (SPEC §2a)
+        return {**shorten(g, m.spec), "attention": att}
+    sel = graph.select(m, system) if parts is None else parts
+    g = graph.control(m, snap, sel, graph.readings(p, at))
+    for n in g["nodes"] if sub else ():          # an item's marks: its steps' numbers on each stock, runs on each valve
+        what = n["id"].split(":", 1)[1]
+        if n["kind"] in ("stock", "auxiliary") and what in sub["numbers"]:
+            n["path"] = sub["numbers"][what]
+        elif n["kind"] == "valve" and what in sub["attempts"]:
+            n["attempts"] = sub["attempts"][what]
+    return {**(dynamics(g, m) if sd else g), "attention": att, **({"subset": sub["about"]} if sub else {})}
+
+
 def _estimates(p, m, snap: dict, whatif: str | None) -> dict | None:
     """The completion estimates (``eta_api``), of now only: a moment travelled to has none."""
     if abs(time.time() - snap["at"]) >= 5:
@@ -919,64 +984,21 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if one("internal") == "hide" and getattr(m, "spec", None) is not None:
             from ..fold import internal_below
             hide = internal_below(m.spec, system) or None
-        from ..runner import running_pid
-        att = st.attention(snap, bool(running_pid(p)) and snap["live"], m)
-        if one("view") in ("process", "wiring"):    # the process map (the wiring it replaced still reaches it)
-            # read again every 5s at most (on a long record it takes a second); a past moment's, kept
-            key = ("process", snap["window"], snap["at"] if at is not None else int(time.time() // 5), live.mtime,
-                   system, one("projections"), one("by"), one("paths"))
-            got = live.cached(key)
-            if got is None:
-                got = _process(p, m, snap, q, system)
-                live.keep(key, got)
-            return {**got, "attention": att}
+        opened = q.get("open")
+        want = None if opened is None else {x for x in (opened[0] or "").split(",") if x}
+        view = one("view")
+        if view in ("process", "wiring"):
+            return drawn(live, p, snap, at, "process", system=system,
+                         process={k: one(k) for k in ("projections", "by", "paths")})
         sub = _subset(p, getattr(m, "spec", None), snap, one("item"), one("projection")) \
             if one("item") or one("projection") else None   # what an item passed through, or what a projection touches
-        if sub is not None and not sub["parts"]:
-            return {"kind": one("view") or "dynamics", "nodes": [], "edges": [], "subset": sub["about"], "attention": att}
-        if one("view") == "blocks":                 # the control view: the whole control system as a block diagram
-            from ..blockdiagram import diagram
-            opened = q.get("open")
-            want = None if opened is None else {x for x in (opened[0] or "").split(",") if x}
-            laws = _laws(p, getattr(m, "spec", None))   # external blocks' identified laws, once fitted (SPEC §12d)
-            g = diagram(m, {**snap, "laws": laws or {}}, want, system, sub and sub["parts"], hide)
-            if sub and not g["nodes"]:
-                sub["about"]["says"] += ": in no control loop"
-            return {**g, "attention": att, **({"subset": sub["about"]} if sub else {})}
-        from ..dynamics import attention as sd_attention
-        from ..dynamics import dynamics, finish
-        from ..fold import fold
-        sd = one("view") == "dynamics"          # the system dynamics view: drawn from the same graph
-        if sd:
-            att = sd_attention(att, snap)       # (in its own words)
-        tree = getattr(getattr(m, "spec", None), "systems", None)
-        if tree and not around and sub is None:      # systems as parts: boxed, opened, or drilled into (whatever it reaches outside)
-            g = graph.control(m, snap, graph.select(m), graph.readings(p, at))
-            opened = q.get("open")
-            want = None if opened is None else {x for x in (opened[0] or "").split(",") if x}
-            reads = None
-            if getattr(m.spec, "remotes", None):     # when what remotes' boxes show last read (SPEC §4c)
-                from ..remote.measures import read_times
-                reads = read_times(p, m.spec, snap["at"])
-            g = finish(fold(dynamics(g, m), m, want, system, reads, hide)) if sd else fold(g, m, want, system, reads, hide)
-            if hide:                                 # a goal of a system left out: not this drawing's
-                g["loops"] = {k: lp for k, lp in (g.get("loops") or {}).items()
-                              if not (k in m.spec.goals and hide & set(m.spec.chain(m.spec.goals[k].system)))}
-            for n in g.get("nodes", []):             # a closed system's sentence when every goal of it holds (state.quiet)
-                if n.get("kind") == "system":
-                    n["quiet"] = st.quiet(p, snap, n["label"])
-            from ..shown import shorten  # a part inside its own system's box: its short name (SPEC §2a)
-            return {**shorten(g, m.spec), "attention": att}
-        drawn = sub and {x.split(".", 1)[1] for x in sub["parts"] if x.split(".", 1)[0] in ("stock", "auxiliary", "flow")}
-        sel = graph.select(m, system, around, int(one("depth") or 1), drawn)
-        g = graph.control(m, snap, sel, graph.readings(p, at))
-        for n in g["nodes"] if sub else ():          # an item's marks: its steps' numbers on each stock, runs on each valve
-            what = n["id"].split(":", 1)[1]
-            if n["kind"] in ("stock", "auxiliary") and what in sub["numbers"]:
-                n["path"] = sub["numbers"][what]
-            elif n["kind"] == "valve" and what in sub["attempts"]:
-                n["attempts"] = sub["attempts"][what]
-        return {**(dynamics(g, m) if sd else g), "attention": att, **({"subset": sub["about"]} if sub else {})}
+        whole = not around and sub is None
+        parts = None
+        if not whole and view != "blocks":
+            touched = sub and {x.split(".", 1)[1] for x in sub["parts"] if x.split(".", 1)[0] in ("stock", "auxiliary", "flow")}
+            parts = graph.select(m, system, around, int(one("depth") or 1), touched)
+        return drawn(live, p, snap, at, view, system=system, parts=parts, sub=sub, want=want, hide=hide, whole=whole,
+                     block_parts=sub and sub["parts"])
     if head == "systems":
         return [{"name": s, "description": m.systems[s].description if s in m.systems else "",
                  "parts": len(m.members(s)), "loops": [n for n in snap["loops"] if n in m.members(s)],

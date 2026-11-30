@@ -11,7 +11,7 @@ from pathlib import Path
 from .parse import PARAMS
 
 PATH = Path(__file__).resolve().parent.parent / "web" / "presets.yaml"
-SOURCES = ("sql", "promql")         # a query entry's text, by the source it is asked of
+SOURCES = ("sql", "promql", "model")   # a query entry's text, by the source it is asked of (model: modelquery/)
 ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", *PARAMS}
 
 
@@ -56,7 +56,7 @@ def expand(v) -> list[dict]:
         if not isinstance(e, dict):
             raise BadPreset(f"query[{i}]: a map: {{sql: ...}}, {{promql: ...}} or {{preset: NAME, ...its words}}")
         if extra := sorted(set(e) - ENTRY):
-            raise BadPreset(f"query[{i}]: {extra[0]!r} is not a key of a query (sql, promql, preset, id, and the page's "
+            raise BadPreset(f"query[{i}]: {extra[0]!r} is not a key of a query (model, sql, promql, preset, id, and the page's "
                             f"words: {', '.join(PARAMS)})")
         words = {k: e[k] for k in PARAMS if k in e}
         words.update(e.get("params") or {})

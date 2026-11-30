@@ -224,7 +224,8 @@ def test_the_fields_list_exactly_the_two_sources_each_saying_whether_it_answers(
     got = api(Live(p), "query/fields", {})["datasources"]
     views = got[1].pop("views")                     # the SQL views and their columns, what its editor completes
     assert got == [{"name": "promql", "type": "promql", "language": "PromQL", "available": True},
-                   {"name": "sql", "type": "sql", "language": "SQL", "available": True}]
+                   {"name": "sql", "type": "sql", "language": "SQL", "available": True},
+                   {"name": "model", "type": "model", "language": "model query", "available": True}]
     assert views["transitions"][:3] == ["id", "projection", "at"] and "item_list" in views
     assert prom not in json.dumps(api(Live(p), "query/fields", {}))
     p.measurements.base = f"http://127.0.0.1:{free_port()}"
@@ -258,7 +259,7 @@ def test_a_sensor_still_reads_an_external_system_under_sources_and_no_panel_asks
     assert p.model.spec.sources["ext"].type == "prometheus"
     [r] = ask(p, {"source": "ext", "text": "up"})
     assert r["error_kind"] == "unknown" and "'ext' is neither" in r["error"]
-    assert [x["name"] for x in api(Live(p), "query/fields", {})["datasources"]] == ["promql", "sql"]
+    assert [x["name"] for x in api(Live(p), "query/fields", {})["datasources"]] == ["promql", "sql", "model"]
     for ts in sorted((ROOT / "ergostat" / "web" / "ui" / "src" / "pages" / "dashboard").rglob("*.ts*")):
         text = ts.read_text().lower()                                       # nothing in the page names a type
         assert "prometheus" not in text, ts
@@ -294,8 +295,9 @@ def test_an_anonymous_public_reader_is_refused_a_source_and_nothing_is_sent(tmp_
         assert "error" not in own                                            # a built-in shortcut still answers
         assert Stub.seen == []                                               # nothing was sent to the source
         listed = get("/api/query/fields", PUBLIC)["datasources"]
-        assert [x["name"] for x in listed] == ["promql", "sql"] and not any(x["available"] for x in listed)
-        assert all("public name" in x["reason"] for x in listed)
+        assert [x["name"] for x in listed] == ["promql", "sql", "model"] and not any(x["available"] for x in listed[:2])
+        assert listed[2]["available"]                                        # the model query writes its own queries
+        assert all("public name" in x["reason"] for x in listed[:2])
         src, _ = get(f"/api/query?q={q}")["results"]                          # the owner, on this machine, as before
         assert "error" not in src and len(Stub.seen) == 1
         assert all(x["available"] for x in get("/api/query/fields")["datasources"])

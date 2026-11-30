@@ -22,7 +22,7 @@ def snap() -> dict:
 def test_a_draft_with_a_diagram_a_note_and_goals_is_kept_as_written_and_checks(tmp_path):
     p = project(tmp_path)
     draft = {"title": "Ops", "panels": [
-        {"id": "p1", "panel": "diagram", "title": "The system", "size": "full", "address": "/diagram?view=blocks"},
+        {"id": "p1", "panel": "diagram", "title": "The system", "size": "full", "query": {"model": "all | as control"}},
         {"id": "p2", "panel": "note", "title": "Read me", "text": "What this board is for", "size": "s"},
         {"id": "p3", "panel": "goals", "title": "Goals", "size": "m", "tall": True},
         DRAFT["panels"][0]]}
@@ -31,23 +31,25 @@ def test_a_draft_with_a_diagram_a_note_and_goals_is_kept_as_written_and_checks(t
     assert main(["-C", str(tmp_path), "check"]) == 0
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["ops"]
     assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("note", "s"), ("goals", "m-tall"), ("query", "m-tall")]
-    assert d.panels[0].params == {"address": "/diagram?view=blocks"} and d.panels[1].params == {"text": "What this board is for"}
+    assert d.panels[0].params == {"query": {"model": "all | as control"}} and d.panels[1].params == {"text": "What this board is for"}
     assert "id" not in d.panels[0].params                          # the page's handle is never written
 
 
-def test_a_diagram_panel_answers_its_address_and_one_not_a_diagram_address_is_refused(tmp_path):
+def test_a_diagram_panel_answers_its_model_query_and_one_with_an_address_is_refused(tmp_path):
     p = project(tmp_path)
-    x = display.keep(p, {"title": "Pic", "panels": [{"panel": "diagram", "address": "/diagram?view=process"}]})
+    x = display.keep(p, {"title": "Pic", "panels": [{"panel": "diagram", "query": {"model": "all | as process"}}]})
     pr.accept(p, x["id"], snap(), by="owner")
     p2 = Project(mdl.load(tmp_path))
     from ergostat.web.server import Live
     got = dashboard_api.answer(Live(p2), p2, "pic", {}, wait=True)
-    assert got["panels"][0]["answer"] == {"address": "/diagram?view=process"}
-    bad = {"title": "Bad", "panels": [{"panel": "diagram", "address": "https://elsewhere.example/"}]}
+    r = got["panels"][0]["answer"]["results"][0]
+    assert r["shape"] == "process" and r["kind"] == "process" and r["meta"]["source"] == "model"
+    bad = {"title": "Bad", "panels": [{"panel": "diagram", "address": "/diagram?view=blocks"}]}
     try:
         display.keep(p2, bad)
+        raise AssertionError("kept")
     except pr.ProposalError as e:
-        assert "Diagram address" in str(e)
+        assert "a diagram panel needs query:" in str(e)          # (a draft keeps a kind's own keys alone)
     else:
         raise AssertionError("a diagram panel that is not a Diagram address was kept")
 
@@ -75,11 +77,11 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     jsonschema = __import__("pytest").importorskip("jsonschema")
     s = json.loads((Path(__file__).parent.parent / "schema" / "ergostat.schema.json").read_text())
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
-    good = [{"panel": "diagram", "address": "/diagram?view=blocks", "fit": True}, {"panel": "agent-runs", "agent": "worker"},
+    good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "agent-runs", "agent": "worker"},
             {"panel": "item-fields", "item": "ticket/1"}, {"panel": "events", "match": "valve.*", "runs": True},
             {"panel": "attention", "show": ["waiting", "off"]}, {"panel": "legend", "view": "blocks"}]
     for x in good:
         assert not list(v.iter_errors(x)), x
-    for x in ({"panel": "agent-runs"}, {"panel": "legend", "view": "sideways"}, {"panel": "diagram", "address": "http://x"},
+    for x in ({"panel": "agent-runs"}, {"panel": "legend", "view": "sideways"}, {"panel": "diagram", "address": "/diagram"},
               {"panel": "events", "agent": "worker"}):
         assert list(v.iter_errors(x)), x

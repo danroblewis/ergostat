@@ -86,8 +86,9 @@ def test_each_projection_card_carries_its_moves(runs):
 
 
 @pytest.mark.parametrize("panel, bad", [("{panel: chart, parts: stocks, system: desk}", False), ("{panel: chart, parts: levels, system: desk}", True),
-                                        ("{panel: diagram, address: /diagrams, compact: true}", False),
-                                        ("{panel: diagram, address: /diagrams, compact: yes please}", True),
+                                        ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: true}", False),
+                                        ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: yes please}", True),
+                                        ("{panel: diagram, address: /diagrams, compact: true}", True),
                                         ("{panel: runs, n: 5}", False), ("{panel: glance, system: nowhere}", True)])
 def test_parts_compact_runs_and_glance_are_checked(tmp_path, panel, bad):
     got = errors(tmp_path, MODEL + f"""

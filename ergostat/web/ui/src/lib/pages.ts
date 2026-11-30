@@ -23,9 +23,10 @@ export const OVERVIEW_PANELS: PanelDef[] = [
   full({ panel: "goals", id: "goals", title: "Goals", system: "$system" }),
   full({ panel: "costs", id: "costs", title: "What it costs", system: "$system" }),
   full({ panel: "glance", id: "glance", title: "At a glance", system: "$system" }),
-  sys({ panel: "diagram", id: "dynamics", title: "Stocks and flows", address: "/diagrams", compact: true }),
-  sys({ panel: "diagram", id: "blocks", title: "Control loops", address: "/diagrams?view=blocks", compact: true }),
-  sys({ panel: "diagram", id: "process", title: "Process map", address: "/diagrams?view=process", compact: true, size: "full" }),
+  sys({ panel: "diagram", id: "dynamics", title: "Stocks and flows", compact: true,
+    query: { model: "$system | drop where internal | drop edges information | as dynamics" } }),
+  sys({ panel: "diagram", id: "blocks", title: "Control loops", compact: true, query: { model: "$system | drop where internal | as control" } }),
+  sys({ panel: "diagram", id: "process", title: "Process map", compact: true, size: "full", query: { model: "$system | as process" } }),
   { panel: "chart", id: "stocks", title: "Its stocks: levels over the window", system: "$system", parts: "stocks", size: "m" },
   { panel: "chart", id: "flows", title: "Its flows: rates over the window", system: "$system", parts: "flows", size: "m" },
   full({ panel: "runs", id: "runs", system: "$system" }),
@@ -103,7 +104,7 @@ export const EVENTS_PANELS: PanelDef[] = [
  *  feedback loops, the Blocks view's control loops, the Process view's projections), each drawn for its `views:`. */
 const beside = (d: PanelDef): PanelDef => ({ size: "m", fit: true, system: "$system", ...d });
 export const DIAGRAMS_PANELS: PanelDef[] = [
-  { panel: "diagram", id: "diagram", address: "/diagrams", system: "$system", controls: true, size: "full" },
+  { panel: "diagram", id: "diagram", query: { model: "$system | as dynamics" }, system: "$system", controls: true, size: "full" },
   beside({ panel: "legend", id: "legend", title: "How to read it", system: undefined }),
   beside({ panel: "feedback-loops", id: "feedback-loops", title: "Feedback loops", views: ["dynamics"] }),
   beside({ panel: "control-loops", id: "control-loops", title: "Control loops", views: ["blocks"] }),
@@ -161,7 +162,7 @@ export const GOAL_PANELS: PanelDef[] = [
   full({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
   timeline(),
-  { panel: "diagram", id: "loop", title: "Its loop alone", address: "/diagram?around=loop/$goal", size: "l" },
+  { panel: "diagram", id: "loop", title: "Its loop alone", query: { model: "all | goal $goal | as dynamics", goal: "$goal" }, size: "l" },
   full({ panel: "goal-parts", id: "parts", goal: "$goal" }),
   full({ panel: "goal-control", id: "control", goal: "$goal" }),
   full({ panel: "goal-crossings", id: "crossings", goal: "$goal" }),

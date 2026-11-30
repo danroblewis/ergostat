@@ -1,0 +1,91 @@
+# The model query's fixture (tests/test_model_query.py; docs/bible/proposals/model-query.md, the proposal's own
+# examples): chirp, a system of two stocks along three flows, held by one goal, beside modelling with its AI on.
+name: chirp-demo
+
+systems:
+  chirp:
+    description: what arrives, waits, runs and stops
+
+projections:
+  task:
+    query: key.startswith('task/')
+    fields:
+      state:
+        values: [pending, running, stopped]
+      cost:
+        type: number
+    events:
+      task-arrived:
+        when: type == 'task.arrived'
+        '...': data
+        state: set('pending')
+      task-started:
+        when: type == 'task.started'
+        '...': data
+        state: set('running')
+      task-stopped:
+        when: type == 'task.stopped'
+        '...': data
+        state: set('stopped')
+
+stocks:
+  tasks-pending:
+    system: chirp
+    unit: tasks
+    sensor:
+      projection: task
+      state: pending
+  tasks-running:
+    system: chirp
+    unit: tasks
+    sensor:
+      projection: task
+      state: running
+
+flows:
+  task-arrivals:
+    system: chirp
+    to: tasks-pending
+    sensor:
+      projection: task
+      entering: pending
+  task-starts:
+    system: chirp
+    from: tasks-pending
+    to: tasks-running
+    sensor:
+      projection: task
+      entering: running
+  task-stops:
+    system: chirp
+    from: tasks-running
+    sensor:
+      projection: task
+      entering: stopped
+
+goals:
+  pending-short:
+    system: chirp
+    stock: tasks-pending
+    hold: "<= 10"
+    tolerance: 2
+
+blocks:
+  starter:
+    type: program
+    system: chirp
+    goal: pending-short
+    until: "<= 5"
+    run: echo 1
+    out: flow.task-starts
+  ec2-feed:
+    type: program
+    system: chirp
+    run: echo 2
+    every: 1m
+    out: flow.task-arrivals
+
+uses:
+  modelling:
+    use: modelling
+    with: {ai: true}

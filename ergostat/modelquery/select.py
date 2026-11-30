@@ -1,0 +1,253 @@
+"""The selecting steps of a model query (docs/bible/proposals/model-query.md 5.4, 5.5): each takes the parts the last
+left and leaves fewer, on the model's graph (graph.py).
+
+- ``connecting a, b, ...``: the parts named and every part on a **walk** between two of them, ``along`` (flow, unless
+  said): reachable from one and reaching the other, two breadth-first searches a pair (a simple path would be NP-hard).
+  Along signals every goal's loop is a cycle, so two stocks of one loop connected along signals and flows are the
+  whole loop.
+- ``path a to b``: the fewest edges, ``along`` flow and information unless said; ties by the parts' names.
+- ``around a within n``: the parts at most n **stocks** away (a stock-to-flow-to-stock step is one): the flows,
+  auxiliaries and roles of a kept stock come with it, and the blocks, goals and projections beside them (never walked
+  through: a block that fills roles in many loops does not bring them all); along every edge kind unless said.
+- ``goal g``: its control loop (its stock, sensors, controller, valves, every flow of the stock and its valve, the goal,
+  and the blocks filling those roles); ``loop R1``: a feedback loop's parts; ``item``, ``projection``: what one item
+  passed through, what a projection counts; ``budget b``: the budget part; ``keep``: the parts named.
+- ``drop where``: the matching parts removed (each kept neighbour gets a stub); ``drop edges``: edges of those kinds.
+- ``fold``, ``open``: systems drawn as one box, or opened (the page's address's ``open=``).
+
+A cut is marked, never silent: ``stubs`` lists, for each kept part, each neighbour it lost (and, after ``drop edges``,
+each dropped edge of a part left with no line)."""
+
+from __future__ import annotations
+
+import fnmatch
+from dataclasses import dataclass, field
+
+from .graph import EDGE_KINDS, ModelGraph
+from .parse import Cond, QueryError, Val
+
+PROPS = ("kind", "name", "in", "internal", "rung", "inferred", "state", "system", "id")
+INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
+GOAL_STATES = ("met", "correcting", "stuck", "unmeasured")
+ENDS = ("block", "goal", "projection", "budget")     # around: kept with the part beside them, never walked through
+
+
+@dataclass
+class Selection:
+    """What the selecting steps leave: the parts, the edge kinds dropped, and what the drawing takes from them."""
+    start: str | None                       # the system the query starts from (None: all)
+    parts: set[str]
+    narrowed: bool = False                  # a step other than drop, fold or open chose parts
+    cut: bool = False                       # a step the addresses had no word for chose them: its stubs are drawn
+    dropped_edges: set[str] = field(default_factory=set)
+    removed: set[str] = field(default_factory=set)       # dropped by drop where
+    internal: bool = False                  # drop where internal: ergostat's own systems left out (fold.internal_below)
+    open_: set[str] | None = None
+    folded: set[str] = field(default_factory=set)
+    open_all: bool = False
+    item: str | None = None                 # what an item passed through (server._subset)
+    projection: str | None = None
+    projections: list[str] = field(default_factory=list)
+    goals: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+class Binding:
+    """The request's values for the query's variables: each a text, never read as query text."""
+
+    def __init__(self, values: dict[str, str]):
+        self.values = values
+
+    def text(self, v: Val) -> str:
+        if v.kind != "var":
+            return v.text
+        if v.text not in self.values or self.values[v.text] in (None, ""):
+            raise QueryError(f"${v.text} has no value here (the page's words, or the dashboard's variables)", v.at)
+        return str(self.values[v.text])
+
+
+def part_of(g: ModelGraph, b: Binding, v: Val) -> str:
+    """The part a value names: ``kind.name`` as written, or a variable holding a whole part or a bare name."""
+    t = b.text(v)
+    if t in g.nodes:
+        return t
+    kind, dot, name = t.partition(".")
+    if v.kind == "var" and not (dot and f"{kind}.{name}" in g.nodes):
+        got = g.find(t)
+        if got:
+            return got
+    raise QueryError(f"{t} is not a part of the model" + ("" if dot else f" (a part is KIND.NAME: stock.{t}?)"), v.at)
+
+
+def start_parts(g: ModelGraph, spec, start: str | None) -> set[str]:
+    if start is None:
+        return set(g.nodes)
+    return {n for n, ch in g.chains.items() if start in ch}
+
+
+def _reach(g: ModelGraph, a: str, kinds, within: set[str], direction: str) -> set[str]:
+    seen, todo = {a}, [a]
+    while todo:
+        x = todo.pop()
+        for y, _ in g.neighbours(x, kinds, direction):
+            if y in within and y not in seen:
+                seen.add(y)
+                todo.append(y)
+    return seen
+
+
+def connecting(g: ModelGraph, named: list[str], kinds, within: set[str]) -> set[str]:
+    """The named parts and every part on some walk from one to another (reach(a) ∩ coreach(b), each ordered pair)."""
+    out = set(named)
+    fwd = {a: _reach(g, a, kinds, within, "out") for a in named}
+    back = {a: _reach(g, a, kinds, within, "in") for a in named}
+    for a in named:
+        for b in named:
+            if a != b and b in fwd[a]:
+                out |= fwd[a] & back[b]
+    return out
+
+
+def path(g: ModelGraph, a: str, b: str, kinds, within: set[str]) -> list[str]:
+    """The fewest edges from a to b, ties broken by the parts' names: each step to the smallest name still on a
+    shortest path (distances to b counted backwards first)."""
+    dist, todo = {b: 0}, [b]
+    while todo:
+        nxt = []
+        for x in todo:
+            for y, _ in g.neighbours(x, kinds, "in"):
+                if y in within and y not in dist:
+                    dist[y] = dist[x] + 1
+                    nxt.append(y)
+        todo = nxt
+    if a not in dist:
+        return []
+    out = [a]
+    while out[-1] != b:
+        here = out[-1]
+        out.append(min(y for y, _ in g.neighbours(here, kinds, "out") if dist.get(y) == dist[here] - 1))
+    return out
+
+
+def around(g: ModelGraph, a: str, n: int, kinds, within: set[str]) -> set[str]:
+    """The parts at most ``n`` stocks away from ``a``: a breadth-first search in which entering a stock costs one and
+    any other part nothing (so a kept stock's flows, auxiliaries and roles come with it)."""
+    dist = {a: 0}
+    todo = [a]
+    while todo:                                  # 0-1 BFS, by layers of cost
+        x = todo.pop(0)
+        if x != a and g.nodes[x].kind in ENDS:  # (a block, a goal, a projection comes with its part, and ends there)
+            continue
+        for y, _ in g.neighbours(x, kinds, "both"):
+            if y not in within:
+                continue
+            d = dist[x] + (1 if g.nodes[y].kind == "stock" else 0)
+            if d <= n and d < dist.get(y, n + 1):
+                dist[y] = d
+                (todo.insert(0, y) if d == dist[x] else todo.append(y))
+    return set(dist)
+
+
+def goal_loop(g: ModelGraph, model, name: str) -> set[str]:
+    """A goal's control loop, as ``around=loop/NAME`` drew it (graph.select), with the goal and its roles' blocks."""
+    lp = model.loop(name)
+    if lp is None:
+        return set()
+    others = model.flows_of(lp.stock)
+    ids = {f"stock.{lp.stock}" if f"stock.{lp.stock}" in g.nodes else f"auxiliary.{lp.stock}", f"controller.{name}",
+           f"goal.{name}", *(f"sensor.{s}" for s in lp.sensors), *(f"valve.{v}" for v in lp.valves),
+           *(f"flow.{f}" for f in lp.flows), *(f"flow.{f.name}" for f in others),
+           *(f"valve.{v.name}" for f in others if (v := model.valve_of(f.name)))}
+    ids = {x for x in ids if x in g.nodes}
+    for x in list(ids):
+        ids |= {s for s, e in g.neighbours(x, ("fills",), "in")}
+    return ids
+
+
+def feedback_loop(g: ModelGraph, model, name: str) -> set[str] | None:
+    """A feedback loop's parts, by its name or its Dynamics label (R1, B2)."""
+    from ..dynamics import drawn_labels
+    from ..graph import causal_loops
+    spec = getattr(model, "spec", None)
+    every = causal_loops(model)
+    tags = drawn_labels(spec, every) if spec is not None else {}
+    for c in every:
+        if name in (c["name"], tags.get(c["name"])):
+            out = set()
+            for p in c["parts"]:
+                if p in g.nodes:
+                    out.add(p)
+                elif p.startswith("goal.") and f"controller.{p[5:]}" in g.nodes:
+                    out |= {p, f"controller.{p[5:]}"} & set(g.nodes)
+            return out
+    return None
+
+
+# ---- where: a part's properties
+def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, at: tuple[int, int]):
+    n = g.nodes[nid]
+    if prop == "kind":
+        return n.kind
+    if prop in ("name", "id"):
+        return n.name if prop == "name" else n.id
+    if prop in ("system",):
+        return n.system or ""
+    if prop == "internal":
+        from ..fold import upkeep
+        return any(upkeep(spec, s) for s in g.chains.get(nid, ()))
+    if prop == "rung":
+        return n.props.get("rung") if n.kind == "block" else None
+    if prop == "inferred":
+        if n.kind not in INFERRED_ON:
+            raise QueryError(f"inferred is not held for a {n.kind} yet (only stocks, flows, auxiliaries, parameters "
+                             "and information edges say whether they were declared or inferred)", at)
+        return bool(n.props.get("inferred"))
+    if prop == "state":
+        if n.kind != "goal":
+            return None
+        lp = (snap_loops or {}).get(n.name) or {}
+        return lp.get("word") or "unmeasured"
+    if prop in n.props:
+        return n.props[prop]
+    raise QueryError(f"{prop} is not a property of a part ({', '.join(PROPS)})", at)
+
+
+def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:
+    """A condition held against one row: ``value_of(prop, at)`` its value."""
+    if cond.op == "and":
+        return all(test(c, value_of, b, chains_of) for c in cond.args)
+    if cond.op == "or":
+        return any(test(c, value_of, b, chains_of) for c in cond.args)
+    if cond.op == "not":
+        return not test(cond.args[0], value_of, b, chains_of)
+    if cond.op == "test":
+        return bool(value_of(cond.prop, cond.at))
+    if cond.op == "in":
+        got = value_of(cond.prop, cond.at)
+        return str(got) in {b.text(v) for v in cond.value}
+    op, v = cond.value
+    want = b.text(v)
+    if cond.prop == "in" and chains_of is not None:
+        return want in chains_of()
+    got = value_of(cond.prop, cond.at)
+    got = "" if got is None else str(got).lower() if isinstance(got, bool) else str(got)
+    if op == "~":
+        return fnmatch.fnmatchcase(got, want)
+    return (got == want) if op == "=" else (got != want)
+
+
+def stubs(g: ModelGraph, sel: Selection) -> list[dict]:
+    """Each kept part's lost neighbours (one a part, by the edge's kind), and for a part left with no line after
+    ``drop edges`` each edge dropped: what a drawing marks at the boundary, so nothing reads as disconnected."""
+    kept, out = sel.parts, []
+    live = [k for k in EDGE_KINDS if k not in sel.dropped_edges]
+    for nid in sorted(kept):
+        for y, e in g.neighbours(nid, live, "both"):
+            if y not in kept:
+                out.append({"part": nid, "neighbour": y, "edge": e.kind, "direction": "out" if e.source == nid else "in",
+                            "says": f"{e.kind} {'to' if e.source == nid else 'from'} {g.nodes[y].name}"})
+        if sel.dropped_edges and not any(y in kept for y, _ in g.neighbours(nid, live, "both")):
+            for y, e in g.neighbours(nid, sel.dropped_edges, "both"):
+                out.append({"part": nid, "neighbour": y, "edge": e.kind, "direction": "out" if e.source == nid else "in",
+                            "dropped": True, "says": f"{e.kind} {'to' if e.source == nid else 'from'} {g.nodes[y].name}"})
+    return out

@@ -25,7 +25,7 @@ export interface Preset {
 export type Presets = Record<string, Preset>;
 
 /** One entry of a panel's `query:`: text in a source's language, a preset, or a source query as sent. */
-export type Entry = Record<string, any> & { id?: string; sql?: string; promql?: string; preset?: string };
+export type Entry = Record<string, any> & { id?: string; model?: string; sql?: string; promql?: string; preset?: string };
 
 let asked: Promise<Presets> | null = null;
 let known: Presets | null = null;
@@ -68,12 +68,14 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
       if (!p) return { queries, error: `${e.preset} is not a preset (known: ${Object.keys(presets).join(", ")})` };
       const w = words(e);
       for (const q of p.query) queries.push({ ...q, params: w });
+    } else if (e.model != null) {          // a model query (the fourth source): its words its variables
+      queries.push({ id: String(e.id ?? i), source: "model", text: String(e.model), params: words(e) });
     } else if (e.sql != null || e.promql != null) {
       queries.push({ id: String(e.id ?? i), source: e.sql != null ? "sql" : "promql", text: String(e.sql ?? e.promql), params: words(e) });
     } else if (e.source) {
       const { preset: _p, ...rest } = e;
       queries.push({ ...rest, source: String(e.source), id: String(e.id ?? i), params: words(e) });
-    } else return { queries, error: `query ${i + 1}: sql:, promql: or preset:` };
+    } else return { queries, error: `query ${i + 1}: model:, sql:, promql: or preset:` };
   }
   return { queries };
 }

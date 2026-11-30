@@ -23,7 +23,8 @@ import type { CodeEditorProps } from "./types";
 
 function language(source: CodeEditorProps["source"], views: Record<string, string[]> | undefined, shape?: () => Shape): Extension {
   if (source === "sql") return sql({ dialect: SQLite, schema: views || {}, upperCaseKeywords: false });
-  if (source === "yaml") return [yaml(), lintGutter()];       // a projection's definition (its check errors on their lines)
+  if (source === "yaml") return [yaml(), lintGutter()];
+  if (source === "model") return [];                          // the model query: plain text (highlighting: a later phase)       // a projection's definition (its check errors on their lines)
   if (source === "expression") {                              // an expression of the event (a projection's query)
     return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(shape || emptyShape) })];
   }

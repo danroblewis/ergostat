@@ -21,6 +21,7 @@ from . import sampling
 from .verdicts import reason, verdict
 
 SHAPES = ("series", "table", "points", "distribution", "response", "graph")
+MODEL_SHAPES = ("dynamics", "control", "process", "log", "document")   # a model query's (modelquery/answer.py)
 TWO_SIGNALS = ["input", "output"]
 CANDLE = ["open", "high", "low", "close"]
 FRAME_KEYS = ("shape", "roles", "order", "form", "has", "columns", "dims", "measures", "rows", "kind")
@@ -33,7 +34,7 @@ def _rows(series: list[dict]) -> list[list]:
 
 def describe(got: dict, agg: str | None = None) -> dict:
     """An answer's frame, read from how the engine built it. ``agg``: the query's; a count in bins is a distribution."""
-    if got.get("shape") in SHAPES:                     # a data source's, typed already
+    if got.get("shape") in SHAPES or got.get("shape") in MODEL_SHAPES:   # a data source's (a model query's), typed
         return {k: got[k] for k in FRAME_KEYS if k in got}
     if "frequency" in got:
         return {"shape": "response", "has": ["frequency", "system"] if got.get("poles") is not None else ["frequency"]}
@@ -71,6 +72,9 @@ def _n(got: dict) -> int:
     not counted), a graph's nodes, a response's frequencies."""
     if got.get("shape") == "graph":
         return len(got["nodes"]["id"])
+    if got.get("shape") in MODEL_SHAPES:               # a drawing's parts, a log's events, a document
+        held = got.get("events") if got.get("shape") == "log" else got.get("nodes")
+        return len(held) if isinstance(held, list) else int(got.get("shape") == "document")
     if got.get("shape") == "table":                    # (a data source's: rows, no series)
         k = len(got.get("dims") or [])
         return sum(v is not None for r in got.get("rows") or [] for v in r[k:])
@@ -87,7 +91,7 @@ def framed(got: dict, q, window: float | None = None) -> dict:
             "provenance": got.get("provenance") or ("declared" if method == "model" else "derived" if method == "empirical"
                                                     else "observed")}
     if got.get("error"):
-        return {**{k: got[k] for k in ("id", "error", "error_kind", "error_at", "read_log") if k in got},
+        return {**{k: got[k] for k in ("id", "error", "error_kind", "error_at", "error_span", "read_log") if k in got},
                 "meta": {**meta, "verdict": _verdict(got)}}
     sampled, said = sampling.ledger(got, q, window)
     meta.update(verdict=_verdict(got, said), n=_n(got), n_effective=None, sampling=sampled)

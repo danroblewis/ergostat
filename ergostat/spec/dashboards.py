@@ -51,11 +51,11 @@ KINDS = {
     "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
     #                                                       /api/query); form: a chart family (FORMS), options: its own
-    "diagram": {"address", "system", "controls", "compact"},   # a Diagram address, drawn by the page (GET /api/graph);
-    #                                                       compact: the same diagram reduced (flows or signals
-    #                                                       alone, ergostat's own subsystems left out: internal=hide);
-    #                                                       system: the system drawn, over the address's; controls: its
-    #                                                       view's tabs and the system drawn its own, kept in the address
+    "diagram": {"query", "system", "controls", "compact"},   # a model query ({model: TEXT}: modelquery/), drawn by
+    #                                                       the page from its answer (GET /api/query); compact: drawn
+    #                                                       reduced to read at a cell's size; system: the system drawn,
+    #                                                       the query's $system; controls: its view's tabs and the
+    #                                                       system drawn its own, kept in the page's address
 }
 # ---- the agents group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/agents.tsx): KIND → its parameters
 KINDS.update({
@@ -316,12 +316,12 @@ KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
-NEEDS = {"query": "queries", "diagram": "address", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
+NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
          "items": "projection", "note": "text", **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
-TEXTS = {"text", "address", "moved", "moved_since", "moved_until", "through", "followed", "search"}
+TEXTS = {"text", "moved", "moved_since", "moved_until", "through", "followed", "search"}
 LISTS = {"refs", "goals", "projections", "state", "where"}     # a list, or one string (comma-separated as the address writes it)
 LISTS |= LISTS_ATTENTION | {"columns", "resources"}
 # a goals panel's columns (web/ui/src/components/GoalsTable.tsx ALL_COLUMNS), or all of them
@@ -345,8 +345,9 @@ ABOUT = {
     "timeline": "The items of some projections along time, a lane each.",
     "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
              "histogram, Bode...: web/ui/src/lib/forms.ts).",
-    "diagram": "One of the three diagrams (Dynamics, Blocks or Process) as the Diagrams page draws it; reduced: its "
-               "flows and signals alone, with ergostat's own subsystems left out, to read at a cell's size.",
+    "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
+               "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
+               "cell's size.",
     "ladder": "How many agents are on each rung of the ladder, from AI agent down to rule, and which are retired.",
     "agents": "Every agent by its rung, with how many runs it made and what they cost.",
     "daemons": "The warm daemons: each one's state, its processes, the runs it served and its restarts.",
@@ -451,7 +452,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "queries": ("data", "its queries, each in PromQL or SQL"),
     "display": ("data", "its unit and display options"),
     "layout": ("data", "where it sits on the grid"),
-    "address": ("text", "the diagram drawn: a Diagrams address, like /diagrams?view=blocks"),
     "controls": ("flag", "with the Diagrams page's controls of its own (views, the system drawn, zoom, export)"),
     "compact": ("flag", "reduced: the same diagram with its flows or signals alone, without information links or "
                         "labels, and ergostat's own subsystems left out; pans and zooms like the whole one"),
@@ -491,9 +491,11 @@ WORDS_AXIS = ("share",)
 # a kind's own meaning of an option another kind takes too (an events panel's query is the event query's text; a
 # component's, its SQL, PromQL or preset)
 KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
-    "query": ("data", "its query: {sql: TEXT}, {promql: TEXT} or {preset: NAME, ...its words}, or a list of them, each "
-                      "with an id"),
+    "query": ("data", "its query: {model: TEXT}, {sql: TEXT}, {promql: TEXT} or {preset: NAME, ...its words}, or a "
+                      "list of them, each with an id"),
     "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
+KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (docs/bible/proposals/model-query.md), "
+                                             "like {model: \"$system | drop where internal | as dynamics\"}")}
 
 
 def option_of(kind: str, k: str) -> tuple[str, str]:
@@ -840,6 +842,12 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
     if kind not in KINDS:
         c.err(f"{what}.panel: {kind!r} is not a kind of panel (known: {', '.join(KINDS)})", at("panel"), "bad-dashboard")
         return None
+    if kind == "diagram" and "address" in x:            # (no compatibility: the model query it is, said)
+        from ..modelquery import from_address
+        said = from_address(str(x.get("address") or ""), None if str(x.get("system", "")).startswith("$") else x.get("system"))
+        c.err(f"{what}.address: a diagram panel holds a model query now: write query: {{model: {json.dumps(said)}}}",
+              at("address"), "bad-dashboard")
+        return None
     c.keys(x, PANEL_KEYS | KINDS[kind], f"{what} ({kind})")
     _words(c, x, ("title", "note"), what)
     size = x.get("size", "m")
@@ -913,6 +921,8 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
             ok = _component_query(c, spec, v, what, w, binds, mine) and ok
+        elif k == "query" and kind == "diagram":
+            ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
         elif k == "draw" and kind in COMPONENTS:
             ok = _draw(c, kind, v, what, w) and ok
         elif k in ("display", "layout", "options") and not isinstance(v, dict):
@@ -933,11 +943,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             continue
         params.setdefault(k, v)
         ok = _refs(c, spec, exists, k, v, params, what, w) and ok
-    if ok and kind == "diagram" and not (str(params.get("address", "")).split("?")[0].rstrip("/") + "/").endswith(
-            ("/diagram/", "/diagrams/")):                 # a system's Diagrams (/SYSTEM/diagrams), or the old /diagram
-        c.err(f"{what}.address: a Diagram address, a system's Diagrams, like /diagrams?view=blocks or /SYSTEM/diagrams", at("address"),
-              "bad-dashboard")
-        ok = False
     if ok and kind == "items" and not any(str(v).startswith("$") for v in params.values()):
         from .item_sets import BadSet, parse
         try:
@@ -1019,12 +1024,36 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
         return False
     if not _words_bound(c, got, f"{what}.query", w, binds, own):
         return False
+    for e in got:
+        if isinstance(e, dict) and "model" in e and not _model_query(c, spec, e, what, w, binds, entry=True, own=own):
+            return False
     try:
         flat = expand(got)
     except BadPreset as e:
         c.err(f"{what}.{e}", w, "bad-dashboard")
         return False
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w)
+
+
+def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
+    """A model query (``{model: TEXT}``: modelquery/), a diagram's or a component's: its text read, the parts,
+    goals, projections and budgets it names the model's (the flat model, once it is made: ``check``)."""
+    from ..query.parse import PARAMS
+    if not isinstance(v, dict) or not isinstance(v.get("model"), str) or not v["model"].strip() or \
+            (not entry and set(v) - {"model", "id", "params", *PARAMS}):
+        c.err(f"{what}.query: {{model: TEXT}}, the model query, like {{model: \"$system | as dynamics\"}}", w,
+              "bad-dashboard")
+        return False
+    if not _words_bound(c, [{k: x for k, x in v.items() if k != "model"}], f"{what}.query", w, binds, own):
+        return False
+    from ..modelquery import parse
+    from ..modelquery.parse import QueryError
+    try:
+        parse(v["model"])
+    except QueryError as e:
+        c.err(f"{what}.query.model: {e.reason} (at character {(e.at or (0, 0))[0] + 1})", w, "bad-dashboard")
+        return False
+    return True
 
 
 LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the event record's (D3), as GET /api/events

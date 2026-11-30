@@ -1,0 +1,133 @@
+"""What a model query asks of the other three sources (docs/bible/proposals/model-query.md section 2, 5.6): the PromQL,
+SQL and event queries it writes, each kept in ``compiled`` (shown read-only, never edited), asked within the request's
+budget. SQL binds every word it uses as a parameter and reads the stable views by ``projection = :projection`` (a
+projection's own view is never named: ``ergostat.*`` projections have none); events are asked through the record's own
+index (eventquery.py), never a scan; PromQL is asked of VictoriaMetrics as every panel's is. Nothing here reads the
+record whole, so what a query costs does not grow with the record."""
+
+from __future__ import annotations
+
+import time
+
+from ..query.buckets import grid
+
+
+class Asker:
+    """One model query's asking: the project, the window, the budget, and what it asked (``compiled``) and could not
+    (``notes``, once per reason)."""
+
+    def __init__(self, live, p, since: float, until: float, points: int, deadline: float, past: bool):
+        self.live, self.p = live, p
+        self.model = p.model
+        self.spec = getattr(self.model, "spec", None)
+        self.since, self.until, self.points, self.deadline, self.past = since, until, points, deadline, past
+        self.compiled: list[dict] = []
+        self.notes: list[str] = []
+        self._snap = None
+
+    @property
+    def snap(self) -> dict:
+        """The moment's snapshot (state.py), made once a request, shared with the page's other asks (Live.snapshot)."""
+        if self._snap is None:
+            self._snap = self.live.snapshot(self.p, self.until - self.since, self.until if self.past else None)
+        return self._snap
+
+    def seconds(self) -> float:
+        return max(0.0, self.deadline - time.monotonic())
+
+    def note(self, words: str) -> None:
+        if words not in self.notes:
+            self.notes.append(words)
+
+    def _kept(self, source: str, text: str, params: dict | None = None) -> None:
+        x = {"source": source, "text": text, **({"params": params} if params else {})}
+        if x not in self.compiled:
+            self.compiled.append(x)
+
+    def sql(self, text: str, params: dict) -> tuple[list[str], list[tuple]] | None:
+        """The rows of a SQL query this query wrote (``params`` bound, never written in); None when it cannot be
+        asked (said in ``notes``)."""
+        self._kept("sql", text, params)
+        from ..datasources import SourceError
+        from ..datasources import sql as source
+        if self.seconds() <= 0:
+            self.note("sql: busy: this request ran out of time; try again")
+            return None
+        try:
+            return source.rows(self.p, self.spec, text, {**params, "since": self.since, "until": self.until,
+                                                       "step": (self.until - self.since) / max(1, self.points - 1)},
+                               min(self.seconds(), 10.0))
+        except SourceError as e:
+            self.note(f"sql: {e}")
+            return None
+
+    def promql(self, text: str) -> dict | None:
+        """The answer of a PromQL query this query wrote, over the window (``times``, ``series``); None when it cannot
+        be asked (said in ``notes``)."""
+        self._kept("promql", text)
+        from .. import datasources
+        if self.seconds() <= 0:
+            self.note("promql: busy: this request ran out of time; try again")
+            return None
+        try:
+            return datasources.query(self.spec, "promql", text, grid(self.since, self.until, self.points),
+                                     self.seconds(), None, store=getattr(self.p, "measurements", None), project=self.p)
+        except datasources.SourceError as e:
+            self.note(f"promql: {e}")
+            return None
+        except Exception as e:                        # (its type only: the words may hold the source's address)
+            self.note(f"promql: could not be read ({type(e).__name__})")
+            return None
+
+    def now(self, text: str) -> float | None:
+        """A PromQL query's newest value in the window (its series summed), or None."""
+        got = self.promql(text)
+        if not got:
+            return None
+        cols = [s.get("values") or [] for s in got.get("series") or []]
+        for i in range(max((len(c) for c in cols), default=0) - 1, -1, -1):
+            vals = [c[i] for c in cols if i < len(c) and c[i] is not None]
+            if vals:
+                return float(sum(vals))
+        return None
+
+    def events(self, text: str, n: int) -> dict | None:
+        """The newest ``n`` events the events-language query ``text`` holds for in the window, through the record's
+        index (eventquery.listed); None when it cannot be asked."""
+        self._kept("events", text)
+        from ..eventquery import QueryError, listed
+        if self.seconds() <= 0:
+            self.note("events: busy: this request ran out of time; try again")
+            return None
+        try:
+            return listed(self.p.events, text, spec=self.spec, n=n, since=self.since, until=self.until)
+        except QueryError as e:
+            self.note(f"events: {e}")
+            return None
+        except Exception as e:
+            self.note(f"events: could not be read ({type(e).__name__}: {e})")
+            return None
+
+
+def label(v: str) -> str:
+    """A label value as PromQL writes it in a selector."""
+    return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def regex(names) -> str:
+    """Names as one PromQL regex (``=~``), each matched as itself."""
+    import re
+    return label("|".join(re.escape(str(n)) for n in names))
+
+
+def text(v: str) -> str:
+    """A text as the events language writes it (a Python literal: never read as the language)."""
+    return repr(str(v))
+
+
+def selector(spec, series: str) -> str:
+    """A series' PromQL selector, under the model's own names (promnames.py)."""
+    from ..promnames import names_for
+    got = names_for(spec).labels(series)
+    name = got.pop("__name__")
+    return name + ("{" + ", ".join(f"{k}={label(v)}" for k, v in sorted(got.items())) + "}" if got else "")

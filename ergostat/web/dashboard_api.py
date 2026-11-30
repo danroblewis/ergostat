@@ -241,8 +241,17 @@ def _run(live, p, panel: Panel, q: dict, snap):
     from .server import _answer
     if panel.panel == "note":
         return {"text": panel.params.get("text", "")}
-    if panel.panel == "diagram":                   # drawn by the page, which asks for its graph itself
-        return {"address": panel.params.get("address", "")}
+    if panel.panel == "diagram":                   # its model query (modelquery/), asked as the page asks it
+        x = panel.params["query"]
+        words = {k: v for k, v in x.items() if k not in ("model", "id", "params")}
+        system = panel.params.get("system")
+        if isinstance(system, str) and not system.startswith("$"):
+            words.setdefault("system", system)
+        words = {k: v for k, v in {**words, **(x.get("params") or {})}.items()
+                 if not (isinstance(v, str) and v.startswith("$"))}
+        asked = {"queries": [{"id": "diagram", "source": "model", "text": x["model"], "params": words}],
+                 "since": float((q.get("since") or [86400])[0])}
+        return _answer(live, "query", {"q": [base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()]}, p, snap)
     if panel.panel == "log":                       # the record's events, as the event query finds them (D3)
         x = panel.params["query"]
         asked = {"query": x["events"], "n": x.get("n", 80), **{k: x[k] for k in ("item", "system", "match") if x.get(k)}}

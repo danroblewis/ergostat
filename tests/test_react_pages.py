@@ -190,7 +190,7 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
                          ".includes('diagrams')", timeout=WAIT)   # what the kind shows, in a sentence (once
     #                                                                /api/panel-kinds has answered: a race under load)
     editor.get_by_label("Title").fill("Control")
-    editor.get_by_label("View").select_option("blocks")
+    editor.get_by_label("Model query").fill("all | as control")             # its model query, as text
     assert editor.get_by_role("button", name="Add query").count() == 0           # a diagram asks no query
     editor.get_by_role("button", name="Save panel").click()
     added = pg.locator(".panel.panel-form-diagram[aria-label='Control']")
@@ -203,7 +203,7 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
 
 
 def test_the_panel_editor_offers_exactly_the_two_sources_and_shows_what_a_shortcut_asked(browser, site):
-    """The Source select lists promql and sql and nothing else (NOTES.md, 2026-11-25); a shortcut's preview shows the
+    """The Source select lists the sources a panel query is written in, promql, sql and model (NOTES.md, Four sources); a shortcut's preview shows the
     SQL it wrote."""
     pg = opened(browser, site + "/events")
     heading(pg)
@@ -215,7 +215,7 @@ def test_the_panel_editor_offers_exactly_the_two_sources_and_shows_what_a_shortc
     source.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelectorAll(\"select[aria-label='Source'] option\").length >= 2",
                          timeout=WAIT)
-    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["promql", "sql"]
+    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["promql", "sql", "model"]
     source.select_option("sql")
     pg.locator("select[aria-label='Query']").first.select_option("counts")
     pg.wait_for_selector(".pe-compiled code", timeout=WAIT)               # the preview asks on its own: no button
@@ -398,7 +398,7 @@ dashboards:
       - {panel: states, title: Ticket states, projection: ticket, size: m}
       - {panel: cycle-time, title: Ticket cycle time, projection: ticket, size: m}
       - {panel: items, title: Open tickets, projection: ticket, size: full}
-      - {panel: diagram, title: Blocks, address: "/diagram?view=blocks", size: full}
+      - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
 """
 
 
@@ -429,6 +429,36 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg.locator(".panel.panel-form-diagram svg.canvas.bd g.node").first.wait_for(timeout=WAIT)
     assert settled(pg, 2500) == []
     pg.close()
+
+
+MODEL_DIAGRAMS = """
+dashboards:
+  pics:
+    title: Pictures
+    panels:
+      - {panel: diagram, title: Its stocks and flows, query: {model: "all | drop edges information | as dynamics"}, size: m}
+      - {panel: diagram, title: Its loop, query: {model: "all | goal inbox-short | as control"}, size: m}
+      - {panel: diagram, title: Its tickets, query: {model: "all | projection ticket | as process"}, size: full}
+      - {panel: diagram, title: Around the inbox, query: {model: "all | around stock.inbox within 1 | as dynamics"},
+         compact: true, size: m}
+"""
+
+
+@pytest.mark.parametrize("title, drawn", [("Its stocks and flows", "svg.canvas g.node"), ("Its loop", "svg.canvas.bd g.node"),
+                                          ("Its tickets", "svg.canvas g.node"), ("Around the inbox", "svg.canvas g.node")])
+def test_a_diagram_panel_draws_each_view_from_its_model_query(browser, tmp_path, title, drawn):
+    p = project_with_items(tmp_path / EXAMPLE)
+    p.model.path.write_text(p.model.path.read_text() + MODEL_DIAGRAMS)
+    p = Project(mdl.load(p.model.path.parent))
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/pics")
+        pg.locator(f".panel.panel-form-diagram[aria-label='{title}'] {drawn}").first.wait_for(timeout=WAIT)
+        assert settled(pg, 1500) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 # ---- a projection tried before it is written (SPEC §5a, Trying a projection): the nav bar's +, the Definition editor
