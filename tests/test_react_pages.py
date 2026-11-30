@@ -138,7 +138,8 @@ def test_the_dashboard_editor_page_is_gone(browser, site):
 def _only_panels(pg) -> list[str]:
     """What the page draws outside its panels: nothing but its editing bar (and its heading)."""
     return pg.evaluate("""() => [...document.querySelector('#main .page').children]
-        .filter((x) => !x.matches('.page-edit, .panel-grid, h1, .page-head, header'))
+        .flatMap((x) => x.matches('.dash-arrange') ? [...x.children] : [x])   // the panels' arranging area (edit mode)
+        .filter((x) => !x.matches('.page-edit, .panel-grid, h1, .page-head, header, .dash-drop'))
         .map((x) => x.className || x.tagName)""")
 
 
