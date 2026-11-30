@@ -45,7 +45,7 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
-PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "diagram-projections": "graph",
+PATHS.update({"attention": "status", "diagram-projections": "graph",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
               "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
               "goal-measure": "loops/{goal}"})   # attention
@@ -53,7 +53,7 @@ PATHS.update({"glance": "items-overview", "runs": "runs", "costs": "costs"})   #
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "glance", "runs")
-FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["blocks"]}, "diagram-projections": {"view": ["process"]},
+FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
@@ -122,7 +122,7 @@ def _kinds() -> dict:
     return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
                    **({"draw": {k: draw_option(kind, k) for k in sd.DRAW[kind]}} if kind in sd.DRAW else {}),
-                   "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet", *behaviours(kind))}}
+                   "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet", "views", *behaviours(kind))}}
             for kind, params in sd.KINDS.items()}
 
 

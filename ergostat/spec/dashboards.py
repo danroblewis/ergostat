@@ -39,10 +39,11 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
-PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says"}   # fit: as tall as what it
-#                                                  shows (a page made of panels); quiet: not drawn while it has nothing to
-#                                                  say (an item's part, quiet systems); on, axis, repeat, live: what it
-#                                                  does when used (the behaviours: ON_EVENTS below)
+PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views"}   # fit: as tall
+#                                                  as what it shows (a page made of panels); quiet: not drawn while it has
+#                                                  nothing to say (an item's part, quiet systems); on, axis, repeat, live:
+#                                                  what it does when used (the behaviours: ON_EVENTS below); views: drawn
+#                                                  only beside these of the address's diagrams (the Diagrams page's lists)
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
     "note": {"text"},
@@ -229,13 +230,9 @@ def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
 KINDS.update({
     "attention": {"show", "system"},                      # GET /api/status (its attention), these parts or all; a
     #                                                       system's: what is about a part it contains
-    "legend": {"view", "views"},                          # drawn by the page: how to read that view's drawing (none:
-    #                                                       the address's ?view=); views: drawn for those of the address's alone
-    "feedback-loops": {"system", "views"},                # GET /api/graph?view=dynamics: its feedback loops (views: of
-    #                                                       the diagram the address names, as the Diagrams page draws it)
-    "control-loops": {"system", "views"},                 # GET /api/graph?view=blocks: its control loops (alike)
     "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
-    #                                                       since when, and the states items are in now (alike)
+    #                                                       since when, and the states items are in now (views: drawn
+    #                                                       beside the diagram the address names, and reading it)
     "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
     "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
@@ -246,8 +243,7 @@ KINDS.update({
 NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
                                    "goal-control": "goal", "goal-error": "goal",
                                    "goal-acting": "goal", "goal-measure": "goal"}
-CHOICES_ATTENTION = {"view": ("dynamics", "blocks", "process"),             # a parameter → the words it may be
-                     "views": ("dynamics", "blocks", "process"),
+CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process"),            # a parameter → the words it may be
                      "show": ("waiting", "off", "housekeeping", "suggestions")}
 LISTS_ATTENTION = {"show", "views"}
 
@@ -492,6 +488,9 @@ DRAW["diagram"] = {
                     "and /UNIT alone, so the diagram says one unit"),
     "spark": ("text", "Dynamics: level, each stock's level over the window drawn under it (its behaviour over time, "
                       "stepped, in ink, at the stock's width), with its range and its value now; none: not drawn"),
+    # every view's: how to read it, drawn with it (the legend kind's, deleted in round 4)
+    "legend": ("flag", "how to read the view it draws, under the drawing: each of its marks and what it means (with "
+                       "controls: the view the address names)"),
 }
 DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live", "none"), "notes": ("stuck",),
                 "per": ("min", "h", "day"), "spark": ("level",)}
@@ -519,9 +518,9 @@ DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
     "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
-    "blocks": ("layout", "values", "live", "mark", "notes"),
-    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per", "spark"),
-    "process": tuple(DRAW_DIAGRAM)}
+    "blocks": ("layout", "values", "live", "mark", "notes", "legend"),
+    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per", "spark", "legend"),
+    "process": (*DRAW_DIAGRAM, "legend")}
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
@@ -576,6 +575,14 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "goal-stuck": ("goal", '{panel: table, query: {model: "all | goal {P} | steps | as table"{B}}, quiet: true} '
                            '(and its changes as a funnel: {panel: table, query: {model: "all | goal {P} | funnel | as '
                            'table"{B}}, quiet: true})'),
+    # (round 4: the diagrams' legend option; the model's feedback loops as rows, its control loops its goals)
+    "legend": (None, '{panel: diagram, query: {model: "$system | as dynamics"}, draw: {legend: true}} (the legend is '
+                     'an option of the diagram it explains: draw: {legend: true} on that diagram panel)'),
+    "feedback-loops": (None, '{panel: table, query: {model: "$system | loops | show loop, name, polarity, closes, '
+                             'drawn | as table"}, views: [dynamics]}'),
+    "control-loops": (None, '{panel: table, query: {model: "$system | where kind = goal | show name, state, keeps, r, '
+                            'value | as table"}, draw: {columns: [{name: name, format: link, to: goal}, state, keeps, '
+                            'r, value]}, views: [blocks]}'),
 }
 
 
@@ -641,9 +648,6 @@ ABOUT = {
     "goal-crossings": "When one goal's value crossed its setpoint in the window.",
     "goal-decisions": "One goal's controller's decisions in the window.",
     "attention": "What asks for the owner: goals stuck (and where each loop stops), housekeeping and suggestions.",
-    "legend": "How to read one of the three diagrams: its shapes, lines and colours.",
-    "feedback-loops": "The feedback loops the Dynamics diagram finds, each with its polarity and its parts.",
-    "control-loops": "The control loops the Blocks diagram draws, each with its goal and what acts for it.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "goal-runbook": "One goal's runbook: what to do when it misses, its remedy and its numbers.",
     "goal-parts": "One goal's parts along its loop: its sensor, controller, valves and stock.",
@@ -727,7 +731,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "filter": ("flag", "with its filter box"),
     "sessions": ("name", "the conversation of this agent's latest AI session, a run's, or a session's ($agent, $item)"),
     "show": ("choice", "which parts are shown (none: all)"),
-    "view": ("choice", "the diagram it is about (none: the address's)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
     "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
                    "hover: detail, drag: window}"),
@@ -1226,7 +1229,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = False
         elif x[flag]:
             params[flag] = True
-    for k in sorted(KINDS[kind] & set(x)):
+    for k in sorted((KINDS[kind] | {"views"}) & set(x)):
         v, w = x[k], at(k)
         if isinstance(v, str) and v.startswith("$"):      # taken from the page's address (page:), or a variable
             if v[1:] in mine:
@@ -1484,9 +1487,10 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             if o in v and v[o] not in words and not (o == "notes" and v[o] is True):
                 c.err(f"{what}.draw.{o}: one of {', '.join(words)}", w, "bad-dashboard")
                 return False
-        if "live" in v and not isinstance(v["live"], bool):
-            c.err(f"{what}.draw.live: true or false", w, "bad-dashboard")
-            return False
+        for flag in ("live", "legend"):
+            if flag in v and not isinstance(v[flag], bool):
+                c.err(f"{what}.draw.{flag}: true or false", w, "bad-dashboard")
+                return False
         m = v.get("mark")
         if m is not None and not isinstance(m, bool) and not (
                 isinstance(m, dict) and "part" in m and set(m) <= {"part", "says"}

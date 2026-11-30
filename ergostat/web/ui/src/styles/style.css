@@ -397,6 +397,7 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .legend { font-size: var(--text-sm); display: grid; grid-template-columns: var(--sp-6) auto; gap: var(--sp-1) var(--sp-2); align-items: center; color: var(--ink-2); margin-top: var(--sp-2); }
 .legend svg { display: block; }
 .legend .sym { font-style: italic; color: var(--ink); text-align: center; }
+.diagram-legend { padding: var(--sp-2) var(--sp-3) 0; }
 .legend .kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 
 /* the detail panel: a part, a loop, an agent; it takes the side panel's place, never covers it */

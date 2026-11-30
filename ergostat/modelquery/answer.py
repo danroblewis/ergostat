@@ -413,6 +413,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             return 0
         gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
         st.rows = (R.steps if s.name == "steps" else R.funnel)(a, gs)
+    elif s.name == "loops":
+        if prev is not None:
+            raise QueryError(f"loops follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
+        st.rows = R.loops(a, g, sel.parts)
     elif s.name == "follow":
         if prev is None or prev.kind != "items":
             raise QueryError("follow follows items' relation: projection NAME | items | follow FIELD", s.at)

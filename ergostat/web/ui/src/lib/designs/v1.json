@@ -37,16 +37,9 @@
        "by": "source"
       },
       "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here.",
-      "per": "h"
+      "per": "h",
+      "legend": true
      }
-    },
-    {
-     "panel": "legend",
-     "id": "legend",
-     "title": "How to read it",
-     "view": "dynamics",
-     "size": "m",
-     "fit": true
     },
     {
      "panel": "table",
@@ -707,17 +700,11 @@
       "pending": true,
       "loops": [
        "all"
-      ]
+      ],
+      "legend": true
      },
      "title": "Its stocks and flows",
      "note": "each projection's chain; a dashed frame for a projection whose chain is not drafted yet"
-    },
-    {
-     "panel": "legend",
-     "id": "legend",
-     "title": "How to read it",
-     "size": "m",
-     "fit": true
     },
     {
      "panel": "time-chart",

@@ -437,6 +437,7 @@ NO_ROWS = {"states": ("state", "step", "items now", "median stay", "p90 stay", "
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
+LOOPS = ("loop", "name", "polarity", "closes", "drawn", "parts", "goals", "systems")
 
 
 def no_rows(step: str, after) -> Rows:
@@ -557,6 +558,47 @@ def funnel(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("funnel", cols, rows)
+
+
+def _feedback(spec, model) -> list[dict]:
+    """The model's feedback loops as the Dynamics diagram tags them (R1, B1: the minor ones last), each with the goal it
+    is the goal-seeking loop of; worked out once per model (kept in its lookups, as graph.causal_loops is)."""
+    kept = spec.lookups().kept
+    if "modelquery.loops" not in kept:
+        from ..dynamics import _decisions, _loop_nodes, _routes, labels, seeking
+        from ..graph import causal_loops
+        from ..spec.causal import links
+        routes, decide = _routes(spec), _decisions(spec, links(spec))
+        causal = [{**c, "nodes": _loop_nodes(c, decide, routes)} for c in causal_loops(model)]
+        seeks = seeking(spec, causal)
+        for c in causal:
+            c["minor"] = not (c["name"] in spec.named_loops or c["name"] in seeks)
+            c["seeks"] = seeks.get(c["name"])
+        tags = labels(causal)
+        kept["modelquery.loops"] = sorted(
+            ({"loop": tags[c["name"]], "name": c["name"], "polarity": c.get("polarity") or "?",
+              "closes": c["seeks"] or c.get("goal"), "drawn": "minor" if c["minor"] else "named",
+              "parts": list(c.get("parts") or ()), "goals": list(c.get("goals") or ())} for c in causal),
+            key=lambda r: (r["drawn"] == "minor", r["loop"][:1], int(r["loop"][1:]) if r["loop"][1:].isdigit() else 0))
+    return kept["modelquery.loops"]
+
+
+def loops(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
+    """The feedback loops (the Dynamics diagram's R1, B1) through the parts selected, a row each: its tag, its name,
+    its polarity (R reinforcing, B balancing, ? not known), the goal it closes, whether the diagram names it or counts
+    it minor, its parts, the goals it passes through and the systems its parts are in. From the model alone (its
+    causal links): computed by ergostat once per model, never the record."""
+    spec = a.spec
+    rows = []
+    if spec is not None:
+        for r in _feedback(spec, a.model):
+            mine = [p for p in r["parts"] if p in parts or (p.startswith("goal.") and f"controller.{p[5:]}" in parts)]
+            if mine:
+                rows.append({**r, "systems": sorted({x for p in r["parts"] for x in (g.chains.get(p) or ())})})
+    cols = [col("loop", role="dim", cls=COMPUTED), col("name", cls=COMPUTED), col("polarity", cls=COMPUTED),
+            col("closes", cls=COMPUTED), col("drawn", cls=COMPUTED), col("parts", "list", cls=COMPUTED),
+            col("goals", "list", cls=COMPUTED), col("systems", "list", cls=COMPUTED)]
+    return Rows("loops", cols, rows)
 
 
 def _blocks(g: ModelGraph, parts: set[str], step: str, at) -> list[str]:

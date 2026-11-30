@@ -79,9 +79,9 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
     good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "agent-runs", "agent": "worker"},
             {"panel": "item-fields", "item": "ticket/1"}, {"panel": "events", "match": "valve.*", "runs": True},
-            {"panel": "attention", "show": ["waiting", "off"]}, {"panel": "legend", "view": "blocks"}]
+            {"panel": "attention", "show": ["waiting", "off"]}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
     for x in good:
         assert not list(v.iter_errors(x)), x
-    for x in ({"panel": "agent-runs"}, {"panel": "legend", "view": "sideways"}, {"panel": "diagram", "address": "/diagram"},
+    for x in ({"panel": "agent-runs"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
               {"panel": "events", "agent": "worker"}):
         assert list(v.iter_errors(x)), x

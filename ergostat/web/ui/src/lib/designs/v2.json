@@ -726,7 +726,8 @@
      "size": "full",
      "draw": {
       "layout": "snake",
-      "pending": true
+      "pending": true,
+      "legend": true
      },
      "title": "Dynamics",
      "note": "each projection's chain: its stocks and flows, each rate as its sensor reads it"
@@ -776,13 +777,6 @@
      "on": {
       "click": "link"
      }
-    },
-    {
-     "panel": "legend",
-     "id": "legend",
-     "title": "How to read it",
-     "size": "m",
-     "fit": true
     }
    ]
   }

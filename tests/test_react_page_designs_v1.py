@@ -119,9 +119,10 @@ def test_the_switch_to_v1(browser, site):
 def test_v1_overview(browser, site):
     pg = opened(browser, site + "/overview?design=v1")
     assert crumbs(pg)[-1] == "Overview" and pg.locator(".page > h1").count() == 0   # the head a panel's, not the page's
-    present(pg, "Your events, and what modelling does with them", "How to read it",
+    present(pg, "Your events, and what modelling does with them",
             "Your events, by source", "Levels", "Rates", "What unexplained-events holds")
     panel(pg, "Your events, and what modelling does with them").locator("svg").first.wait_for(timeout=WAIT)
+    panel(pg, "Your events, and what modelling does with them").locator(".diagram-legend[data-legend=dynamics]").wait_for(timeout=WAIT)
     panel(pg, "Your events, by source").locator("a", has_text="ec2-feed").wait_for(timeout=WAIT)
     held = panel(pg, "What unexplained-events holds")
     held.locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)      # (a model query: its fields)
@@ -216,8 +217,9 @@ def test_v1_inbox(browser, site):
 def test_v1_diagrams(browser, site):
     pg = opened(browser, site + "/diagrams?design=v1")
     assert crumbs(pg)[-1] == "Diagrams"
-    present(pg, "Its stocks and flows", "How to read it", "Levels", "Rates")
+    present(pg, "Its stocks and flows", "Levels", "Rates")
     panel(pg, "Its stocks and flows").locator("svg").first.wait_for(timeout=WAIT)
+    panel(pg, "Its stocks and flows").locator(".diagram-legend[data-legend=dynamics] .legend").wait_for(timeout=WAIT)
     # pending: a dashed frame for the projection still being drafted for ec2-feed's events, named by the projection its
     # change drafts (instance), its source under it, saying where it is
     frame = panel(pg, "Its stocks and flows").locator(".sd-pending[data-pending='instance']")

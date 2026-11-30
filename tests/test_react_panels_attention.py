@@ -23,14 +23,15 @@ dashboards:
     title: Watch board
     panels:
       - {panel: attention, title: Asks for me, size: m}
-      - {panel: legend, title: Reading blocks, view: blocks, size: s}
-      - {panel: feedback-loops, title: Feedback, size: s}
-      - {panel: control-loops, title: Control, size: s}
+      - {panel: diagram, title: Blocks, query: {model: "all | as control"}, draw: {legend: true}, size: m}
+      - {panel: table, title: Feedback, query: {model: "all | loops | show loop, name, polarity, closes, drawn | as table"}, size: s}
+      - {panel: table, title: Control, query: {model: "all | where kind = goal | show name, state, keeps, r, value | as table"},
+         draw: {columns: [{name: name, format: link, to: goal}, state, keeps, r, value]}, size: s}
       - {panel: goal-runbook, title: Runbook, goal: inbox-short, size: m}
       - {panel: goal-parts, title: Parts, goal: inbox-short, size: m}
       - {panel: goal-control, title: Its control, goal: inbox-short, size: full, fit: true}
 """
-KINDS = ("attention", "legend", "feedback-loops", "control-loops", "goal-runbook", "goal-parts", "goal-control")
+KINDS = ("attention", "goal-runbook", "goal-parts", "goal-control")
 
 
 @pytest.fixture
@@ -57,14 +58,17 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     att = pg.locator(".panel-kind-attention")
     att.get_by_text("Goals stuck").wait_for(timeout=WAIT)
     assert att.locator("#may-do, #waiting").count() == 1
-    assert pg.locator(".panel-kind-legend .legend svg").count() >= 2                     # the block diagram's marks
-    pg.locator(".panel-kind-control-loops button.looprow[data-loop='inbox-short']").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-feedback-loops .looprow, .panel-kind-feedback-loops .muted").first.wait_for(timeout=WAIT)
+    legend = pg.locator(".panel-form-diagram .diagram-legend[data-legend='blocks']")    # the diagram's legend option:
+    legend.locator(".legend svg").nth(1).wait_for(timeout=WAIT)                        # the block diagram's marks
+    assert "How to read the block diagram" in legend.inner_text()
+    control = pg.locator(".panel-kind-table", has_text="Control")                     # the control loops: the goals
+    control.locator("a", has_text="inbox-short").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table", has_text="Feedback").locator("tbody tr, .muted").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-runbook .runbook-line").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-parts table.parts tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-control .control-box, .panel-kind-goal-control p.muted").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-control-loops button.looprow[data-loop='inbox-short']").click()   # a goal opens beside it
-    pg.locator("h2", has_text="inbox-short").first.wait_for(timeout=WAIT)
+    control.locator("a", has_text="inbox-short").first.click()                        # a goal's link: its page
+    pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)
     assert settled(pg, 2500) == []
     pg.close()
 
@@ -74,7 +78,7 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
 def test_the_diagram_side_list_reads_the_diagram_only(browser, site, view, own):  # noqa: F811
     pg = opened(browser, f"{site}/diagram?view={view}")
     heading(pg, "#diagram-caption")
-    pg.get_by_text("How to read it").first.wait_for(timeout=WAIT)
+    pg.locator(f".diagram-legend[data-legend={view}]").first.wait_for(timeout=WAIT)   # the diagram's legend
     pg.get_by_text(own).first.wait_for(timeout=WAIT)
     side = pg.locator(".diagram")
     for gone in ("Goals stuck", "Model housekeeping", "Suggestions", "Waiting for you", "Nothing waits for you"):

@@ -6,8 +6,8 @@ import { goalsOff, waitsOnYou, type Status } from "../state/status";
 import { AppLink, Fold } from "./ui";
 
 /* What asks for the owner's attention (/api/status's attention, or a graph's in its own words), and the lists a
-   diagram is read with: the parts of the Diagram page's side list, and of the attention, legend, feedback-loops,
-   control-loops and quiet-systems panels. */
+   diagram is read with: the parts of the Diagram page's side list, of the attention panel and of a diagram's legend (draw:
+   {legend: true}). */
 
 /** The parts of the attention, in the order they are drawn: what waits for the owner, the goals off, the model's
     housekeeping, the suggestions. */
@@ -152,36 +152,4 @@ export function Legend({ view }: { view: string }) {
   );
 }
 
-/** The feedback loops a stock and flow diagram (its graph, /api/graph?view=dynamics) draws, each with its polarity. */
-export function FeedbackLoops({ g }: { g: any }) {
-  const causal: any[] = g?.causalLoops || [];
-  return (
-    <>
-      {!causal.length && <div className="muted">No feedback loops in view.</div>}
-      {causal.map((c) => (
-        <div key={c.name} className="looprow"><b>{c.polarity || "?"}</b> {c.name}{c.goal ? <span className="muted"> · closes {c.goal}</span> : null}</div>
-      ))}
-    </>
-  );
-}
-
-/** How many feedback loops a stock and flow diagram draws, in words. */
-export const feedbackCount = (g: any): string =>
-  g?.loopCount ? `${g.loopCount.named} named, ${g.loopCount.minor} minor` : String((g?.causalLoops || []).length);
-
-/** The control loops a block diagram (its graph, /api/graph?view=blocks) draws: each goal, its status, what it holds. */
-export function ControlLoops({ g, onGoal }: { g: any; onGoal: (goal: string) => void }) {
-  const loops = Object.entries(g?.loops || {});
-  return (
-    <>
-      {!loops.length && <div className="muted">No control loops in view.</div>}
-      {loops.map(([name, lp]: [string, any]) => (
-        <button key={name} type="button" className="looprow" data-loop={name} onClick={() => onGoal(name)}>
-          <b>{name}</b> <span className={`status s-${lp.status}`}>{lp.status}</span>
-          <div className="sub">{lp.stock} {lp.setpoint}{lp.value != null ? `, now ${lp.value}` : ""}</div>
-        </button>
-      ))}
-    </>
-  );
-}
 

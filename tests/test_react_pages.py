@@ -150,21 +150,22 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     heading(pg, "#diagram-caption")
     pg.locator(".panel.panel-diagram-controls svg.canvas g.node").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel.panel-diagram-controls .toolbar [aria-label='System']").count() == 1
-    pg.locator(".panel-kind-legend .legend").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-feedback-loops").wait_for(timeout=WAIT)        # the Dynamics view's own list
-    assert pg.locator(".panel-kind-control-loops, .panel-kind-diagram-projections").count() == 0
+    pg.locator(".panel-diagram-controls .diagram-legend[data-legend='dynamics'] .legend").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='feedback-loops']").wait_for(timeout=WAIT)        # the Dynamics view's own list
+    assert pg.locator("[data-panel='control-loops'], .panel-kind-diagram-projections").count() == 0
     assert _only_panels(pg) == []
     pg.get_by_role("tab", name="Blocks").click()
     pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
-    pg.locator(".panel-kind-control-loops").wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-feedback-loops").count() == 0
+    pg.locator("[data-panel='control-loops']").wait_for(timeout=WAIT)
+    pg.locator(".diagram-legend[data-legend='blocks']").wait_for(timeout=WAIT)   # its legend follows the address's view
+    assert pg.locator("[data-panel='feedback-loops']").count() == 0
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
     removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
     assert removes.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == [
-        "Remove diagram", "Remove How to read it", "Remove Feedback loops", "Remove Control loops", "Remove Projections"]
+        "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections"]
     pg.get_by_role("button", name="Cancel", exact=True).click()
-    pg.wait_for_function("() => !document.querySelector(\".panel-kind-feedback-loops\")", timeout=WAIT)
+    pg.wait_for_function("() => !document.querySelector(\"[data-panel='feedback-loops']\")", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 

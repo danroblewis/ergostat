@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
 import { PanelFrame } from "../charts/PanelView";
 import type { PanelDef } from "../panels/types";
 import { useOffer, useScope, varsFor } from "../../state/variables";
+import { Legend, LEGEND_TYPE } from "../Attention";
 import { AppLink } from "../ui";
+import { viewOf } from "./address";
 import { AddressDiagram } from "./AddressDiagram";
 import { LoopRows } from "./Blocks";
 import { Diagram } from "./Diagram";
@@ -26,7 +28,8 @@ import type { GridActs } from "./Process";
    the answer's `rows`, with `values`, `live`, `mark` and `notes`; `compact` then the sums, actuators and stock alone.
    The dashboard's variables its text names (a repeated copy's `$row`) are sent as its vars, bound by the server.
    The Dynamics view's `draw:` (dynamicsDraw.ts: loops, subscript, pending, levels-only, layout: snake, per-row), each
-   drawn from the model query's answer alone (a subscript from its flow's rate by source). */
+   drawn from the model query's answer alone (a subscript from its flow's rate by source). Every view's `draw:
+   {legend: true}`: how to read the view drawn, under it (with controls, the view the address names). */
 
 /** The page's words a model query entry names (those still `$WORD`: none given), and the panel's `system`. */
 export function wordsOf(def: PanelDef): Record<string, unknown> {
@@ -58,6 +61,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
+  const [q] = useSearchParams();
+  const read = def.controls ? viewOf(q) : view;       // (with controls: the view the address names)
   return (
     <PanelFrame panel={{ id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: "diagram", queries: [] } as any}
       tools={<>{def.controls ? null : link}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
@@ -67,6 +72,12 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact} draw={view === "process" ? def.draw : view === "dynamics" ? drawOf(draw) : null} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
+      {draw.legend === true && (
+        <div className="diagram-legend" data-legend={read}>
+          <p className="muted small">How to read the {LEGEND_TYPE[read] || read}.</p>
+          <Legend view={read} />
+        </div>
+      )}
     </PanelFrame>
   );
 }

@@ -105,36 +105,86 @@
      },
      "system": "$system",
      "controls": true,
-     "size": "full"
+     "size": "full",
+     "draw": {
+      "legend": true
+     }
     },
     {
-     "panel": "legend",
-     "id": "legend",
-     "title": "How to read it",
-     "size": "m",
-     "fit": true
-    },
-    {
-     "panel": "feedback-loops",
+     "panel": "table",
      "id": "feedback-loops",
      "title": "Feedback loops",
      "size": "m",
      "fit": true,
-     "system": "$system",
      "views": [
       "dynamics"
-     ]
+     ],
+     "says": [
+      "{#rows} feedback loops"
+     ],
+     "query": {
+      "model": "$system | loops | show loop, name, polarity, closes, drawn | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "loop"
+       },
+       {
+        "name": "name"
+       },
+       {
+        "name": "polarity"
+       },
+       {
+        "name": "closes",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "drawn"
+       }
+      ],
+      "empty": "No feedback loops in view."
+     }
     },
     {
-     "panel": "control-loops",
+     "panel": "table",
      "id": "control-loops",
      "title": "Control loops",
      "size": "m",
      "fit": true,
-     "system": "$system",
      "views": [
       "blocks"
-     ]
+     ],
+     "query": {
+      "model": "$system | where kind = goal | show name, state, keeps, r, value | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "keeps"
+       },
+       {
+        "name": "r",
+        "title": "setpoint"
+       },
+       {
+        "name": "value",
+        "title": "now"
+       }
+      ],
+      "empty": "No control loops in view."
+     }
     },
     {
      "panel": "diagram-projections",

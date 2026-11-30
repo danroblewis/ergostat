@@ -1,12 +1,12 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { GRAPH_EVERY, graphParams, viewOf, type AddressView } from "../../diagram/address";
+import { GRAPH_EVERY, graphParams, type AddressView } from "../../diagram/address";
 import { usePartPanels } from "../../diagram/PartDetail";
 import { AppLink } from "../../ui";
 import { ago } from "../../../lib/format";
 import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
-import { Attention, ControlLoops, FeedbackLoops, feedbackCount, Legend, LEGEND_TYPE, type AttentionPart } from "../../Attention";
+import { Attention, type AttentionPart } from "../../Attention";
 import { useDetail } from "../../Detail";
 import { GoalDetail } from "../../GoalDetail";
 import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
@@ -21,11 +21,9 @@ import { usePanelApi } from "../usePanelApi";
 import { paramsOf } from "./core";
 
 /* The attention group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its attention block): what
-   asks for the owner, how to read a drawing, the loops a view draws, the quiet systems, and one goal's runbook, parts
-   and control loop. A goal named in any of them opens its detail beside the page, as the goals panel's rows do.
-   The lists beside a diagram (legend, feedback-loops, control-loops, diagram-projections) say with `views:` which
-   of the address's views they are drawn for (EditableDashboard) and then read the diagram the address names; the
-   legend with no `view` is the address's view's. */
+   asks for the owner, the process map's projections, and one goal's runbook, parts and control loop. A goal named in any of them opens its detail beside the page, as the goals panel's rows do.
+   diagram-projections says with `views:` which of the address's views it is drawn for (EditableDashboard: any
+   panel's `views:`) and then reads the diagram the address names. */
 
 const listOf = (v: unknown): string[] | null =>
   Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? v.split(",").map((x) => x.trim()).filter(Boolean) : null;
@@ -52,18 +50,6 @@ function AttentionBody({ def }: PanelBodyProps) {
   );
 }
 
-/** How to read a view: `view`, or with none the view the page's address names (?view=: the Diagrams page's). */
-function LegendBody({ def }: PanelBodyProps) {
-  const [q] = useSearchParams();
-  const view = def.view || viewOf(q);
-  return (
-    <div className="panel-table">
-      <p className="muted small">How to read the {LEGEND_TYPE[view] || view}.</p>
-      <Legend view={view} />
-    </div>
-  );
-}
-
 /** The graph of `view` a diagram's list reads: with `views:` (it is drawn beside the address's diagram) the diagram
  *  the address names (address.ts graphParams: the same question as the diagram's, so a page asking it once hands it
  *  to both), else the system's whole. */
@@ -75,21 +61,6 @@ function useViewGraph(view: AddressView, { def, every, refreshKey }: PanelBodyPr
   const kind = got.data?.kind;          // a shared answer of another view (while the page changes view): not this one
   const ok = !!kind && (view === "dynamics" ? kind !== "process" && kind !== "blocks" : kind === view);
   return { ...got, data: ok ? got.data : undefined };
-}
-
-function FeedbackLoopsBody(p: PanelBodyProps) {
-  const g = useViewGraph("dynamics", p);
-  return (
-    <div className="panel-table">
-      <Async state={g}>{(d) => <><p className="muted small">{feedbackCount(d)}</p><FeedbackLoops g={d} /></>}</Async>
-    </div>
-  );
-}
-
-function ControlLoopsBody(p: PanelBodyProps) {
-  const g = useViewGraph("blocks", p);
-  const onGoal = useOpenGoal();
-  return <div className="panel-table"><Async state={g}>{(d) => <ControlLoops g={d} onGoal={onGoal} />}</Async></div>;
 }
 
 /** The process map's projections (each a link to its list, its items, how it is read), since when the record is read,
@@ -156,9 +127,6 @@ function GoalControlBody({ def, every, refreshKey }: PanelBodyProps) {
 
 export const ATTENTION: Record<string, PanelKind> = {
   attention: { label: "What asks for you", Body: AttentionBody },
-  legend: { label: "How to read a view", Body: LegendBody },
-  "feedback-loops": { label: "Feedback loops", Body: FeedbackLoopsBody },
-  "control-loops": { label: "Control loops", Body: ControlLoopsBody },
   "diagram-projections": { label: "The process map's projections", Body: DiagramProjectionsBody },
   "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
   "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },

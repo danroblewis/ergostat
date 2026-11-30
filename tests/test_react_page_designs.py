@@ -242,7 +242,8 @@ def test_the_owners_own_dashboard_wins_over_every_design(browser, site):
 
 def test_v2_diagrams(browser, site):
     pg = opened(browser, site + "/diagrams?design=v2&builtin=1")
-    present(pg, "Not on the diagram yet", "How to read it")
+    present(pg, "Not on the diagram yet")
+    panel(pg, "Dynamics").locator(".diagram-legend[data-legend=dynamics] .legend").wait_for(timeout=WAIT)   # how to read it
     panel(pg, "Not on the diagram yet").locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)
     pg.locator("article.panel svg").first.wait_for(timeout=WAIT)
     d = panel(pg, "Dynamics")
