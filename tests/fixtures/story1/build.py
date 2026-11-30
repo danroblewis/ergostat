@@ -176,6 +176,7 @@ def build(dest: Path, now: float | None = None) -> Project:
     p.events.add = lambda *a, **k: add(*a, **{"at": t0, **k})     # added with its rung), before its first events
     try:
         history.note(p)
+        p.events.add("ergostat.started", source="ergostat", data={"blocks": sorted(p.model.spec.blocks), "pid": 0})
     finally:
         p.events.add = add
     p.events.add_many(events)

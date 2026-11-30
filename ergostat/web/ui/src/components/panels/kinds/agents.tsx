@@ -7,6 +7,8 @@ import { Meta } from "../../controls";
 import { PanelFrame } from "../../charts/PanelView";
 import { ancillaryMark, scopedBy, type Scoped } from "../../../lib/scoped";
 import { scopeHref } from "../../../lib/hrefs";
+import { usd } from "../../../lib/format";
+import { RUNG_NAMES } from "../../../lib/rung";
 import { useDashboards } from "../../../state/dashboards";
 import { AppLink, Async, ErrorNote, Loading, Rung } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -28,13 +30,45 @@ function LadderBody({ def, every, refreshKey }: PanelBodyProps) {
   return <Async state={got}>{(d) => <LadderLine agents={mine(d, s)} />}</Async>;
 }
 
+/** The agents a system's page leaves out, counted under the systems that hold them (modelling, ergostat's upkeep of
+ *  the model, is its own system, as the diagrams draw it): by system, their rungs and what they cost, each a link. */
+function Elsewhere({ agents, s }: { agents: Record<string, any>; s: Scoped | null }) {
+  const table = useDashboards().table as any;
+  if (!s) return null;
+  const by: Record<string, any[]> = {};
+  for (const [n, a] of Object.entries(agents)) {
+    if (s.has("agents", n)) continue;
+    const at = table?.agents?.[n]?.defined_in;
+    (by[at || "ergostat's own"] ||= []).push(a);
+  }
+  const parts = Object.entries(by).map(([sys, xs]) => {
+    const rungs = RUNG_NAMES.map((k, i) => [k, xs.filter((a) => a.rung === i).length] as const).filter(([, n]) => n)
+      .map(([k, n]) => `${n} ${k}`).join(", ");
+    const spent = xs.reduce((t, a) => t + ((a.use || {}).cost_usd || 0), 0);
+    const n = `${xs.length} agent${xs.length === 1 ? "" : "s"} (${rungs}${spent ? `, ${usd(spent)}` : ", $0"})`;
+    return (
+      <span key={sys}>
+        {sys === "ergostat's own" ? `ergostat's own upkeep, ${n}` : <><AppLink to={scopeHref(sys, "agents")}>{sys === "" ? "the top level" : sys}</AppLink>{`, ${n}`}</>}
+      </span>
+    );
+  });
+  if (!parts.length) return null;
+  return (
+    <p className="note elsewhere-agents">
+      {"Not counted here, each under its own system as the diagrams draw it: "}{parts.map((x, i) => <span key={i}>{i ? "; " : ""}{x}</span>)}
+      {"."}
+    </p>
+  );
+}
+
 function AgentsBody({ def, every, refreshKey }: PanelBodyProps) {
   const got = usePanelApi<Record<string, any>>("agents", {}, every, refreshKey);
   const s = scopedBy(useDashboards().table, def.system);
   return (
     <div className="panel-table">
       <Async state={got}>{(d) => <><AgentsTable agents={mine(d, s)} caption={def.title || "Agents, by rung"}
-        mark={(n) => ancillaryMark(s, "agents", n)} label={s ? (n) => s.label("agents", n) : undefined} /><CostNote /></>}</Async>
+        mark={(n) => ancillaryMark(s, "agents", n)} label={s ? (n) => s.label("agents", n) : undefined} />
+        <Elsewhere agents={d} s={s} /><CostNote /></>}</Async>
     </div>
   );
 }

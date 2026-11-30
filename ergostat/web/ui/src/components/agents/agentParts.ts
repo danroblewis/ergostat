@@ -12,8 +12,18 @@ export const engagedText = (a: any): string => a.collects ? `continuously: its d
   : a.runs_itself ? "on demand, not on a schedule" : "not run by ergostat");
 
 const sched = (a: any) => a.schedule || (a.every ? `every ${dur(a.every)}` : "");
+/** An agent with no run on the record that is not failing, said in grey with why: it acted (its changes say so), or
+ *  ergostat is not running here (``running`` false), so nothing runs it yet. [word, why] */
+export function quiet(a: any, running?: boolean): [string, string] | null {
+  if (a.last || a.collects || a.running_since || !(a.runs_itself || a.every || a.cron)) return null;
+  if (a.acted?.says) return ["no run here", `it ${a.acted.says} over the last day; no run of it is on this record`];
+  if (running === false) return ["not run yet", `ergostat is not running here, so nothing runs it (${sched(a) || "it runs itself"})`];
+  return null;
+}
+
 /** An agent that stands out: it last failed, never ran on its schedule, or ran under half the runs asked. [word, why] */
-export function exception(a: any): [string, string] | null {
+export function exception(a: any, running?: boolean): [string, string] | null {
+  if (quiet(a, running)) return null;
   if (a.collects) {                                 // a collector: no runs; its daemon is what it does
     const d = a.collects;
     if (!d.state || d.state === "running" || String(d.state).startsWith("running")) return null;
@@ -32,6 +42,7 @@ export function exception(a: any): [string, string] | null {
 /** When it last ran, or why that is not asked. */
 export const lastText = (a: any): string => a.collects
   ? (a.collects.last_line ? `last event line ${ago(a.collects.last_line)}` : `daemon ${a.collects.state || "not started"}, no line yet`)
+  : !a.last && !a.running_since && a.acted?.says ? `no run here; ${a.acted.says}`
   : a.runs_itself
   ? (a.running_since ? `running for ${ago(a.running_since).replace(" ago", "")}` : a.last ? ago(a.last.time) : "never ran")
   : a.kind === "person" ? "a person" : "not run here";

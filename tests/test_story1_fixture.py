@@ -294,3 +294,20 @@ def test_the_task_projection_writes_each_field_it_declares_its_events_carry(seed
     assert sample
     assert all(str(x.fields.get("cluster") or "").startswith("arn:aws:ecs:") for x in sample), [x.fields for x in sample[:2]]
     assert all(":task-definition/" in str(x.fields.get("task_definition") or "") for x in sample)
+
+
+def test_agents_that_acted_say_what_they_did_and_the_header_says_what_is_not_running(seeded):
+    """An agent with no run on this record that acted is said by what it did (the fixer made the Inbox's change, the
+    model-reviewer sent one back, the judge judged them), never "never ran"; the improver says its free stand-in runs
+    it; and the status says ergostat is not running here, since its start, and why."""
+    from ergostat.web.server import Live, api
+    p, now = seeded
+    snap = Live(p).snapshot(p, 900, None)
+    ag = snap["agents"]
+    assert ag["fixer"]["acted"]["says"] == "made 1 change" and ag["fixer"]["last"] is None
+    assert ag["model-reviewer"]["acted"]["says"] == "reviewed 1 change"
+    assert ag["judge"]["acted"]["judged"] == 4
+    assert ag["improver"].get("stand_in") and not ag["drafter"].get("stand_in")
+    st = api(Live(p), "status", {})
+    assert not st["running"] and st["engine"]["started"] == pytest.approx(now - 15 * 60, abs=1)
+    assert "its process is gone" in st["engine"]["why"]

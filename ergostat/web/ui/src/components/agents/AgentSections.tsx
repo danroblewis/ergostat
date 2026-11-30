@@ -230,7 +230,7 @@ function RunList({ a, name, every, refreshKey }: { a: any; name: string; every?:
                         <td className="num nowrap">{f.seconds != null ? dur(f.seconds) : "–"}</td>
                         <td className="cell">{f.moved || <Muted>–</Muted>}</td>
                         <td className="cell">{asked.length ? asked.map((x: any, j: number) => <span key={x.id}>{j ? ", " : ""}<AppLink to={itemHref(x.id)} title={x.state}>{x.action || x.id}</AppLink></span>) : <Muted>none</Muted>}</td>
-                        <td className="num nowrap" title={f.cost ? `${f.cost}${f.ai_model ? ", " + f.ai_model : ""}` : ""}>{costText({ cost_usd: f.cost_usd, cost: f.cost, runs: 1 }, a)}{f.cost && f.cost !== "reported" && <Muted> est.</Muted>}</td>
+                        <td className="num nowrap" title={f.cost ? `${f.cost}${f.ai_model ? ", " + f.ai_model : ""}` : ""}>{costText({ cost_usd: f.cost_usd, cost: f.cost, runs: 1, outcome: f.outcome ?? i.state, failed: i.state === "failed", note: f.error, exit: f.exit }, a)}{f.cost && f.cost !== "reported" && <Muted> est.</Muted>}</td>
                         <td className="num">{cpuText(f.cpu)}</td>
                         <td className="num">{bytesText(f.memory)}</td>
                         <td className="cell said" title={f.said || ""}>{said ? (said.length > 120 ? said.slice(0, 117) + "..." : said) : <Muted>nothing</Muted>}</td>

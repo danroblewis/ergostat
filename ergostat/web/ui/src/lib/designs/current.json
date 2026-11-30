@@ -26,7 +26,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -55,7 +55,8 @@
        {
         "name": "value",
         "title": "now",
-        "format": "number"
+        "format": "number",
+        "unit": "{unit}"
        },
        {
         "name": "how far",
@@ -128,7 +129,7 @@
       "to": "projection",
       "of": [
        "unfinished of {objects}",
-       "runs in the window, {open} running now"
+       "runs in the window, {open} begun and not ended"
       ],
       "segments": "by state",
       "hide_zero": true,
@@ -313,7 +314,7 @@
       "blocks"
      ],
      "query": {
-      "model": "$system | where kind = goal | show name, state, keeps, r, value | as table"
+      "model": "$system | where kind = goal | show name, state, keeps, r, value, unit | as table"
      },
      "draw": {
       "columns": [
@@ -335,7 +336,8 @@
        },
        {
         "name": "value",
-        "title": "now"
+        "title": "now",
+        "unit": "{unit}"
        }
       ],
       "empty": "No control loops in view."
@@ -458,7 +460,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -487,7 +489,8 @@
        {
         "name": "value",
         "title": "now",
-        "format": "number"
+        "format": "number",
+        "unit": "{unit}"
        },
        {
         "name": "how far",

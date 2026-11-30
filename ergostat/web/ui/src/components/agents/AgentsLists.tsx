@@ -6,7 +6,7 @@ import { useStatus } from "../../state/status";
 import { WINDOW_WORDS, useTime } from "../../state/time";
 import { Table } from "../Table";
 import { AppLink, Muted, Note } from "../ui";
-import { exception, lastText, rolesText } from "./agentParts";
+import { exception, lastText, quiet, rolesText } from "./agentParts";
 
 /* The Agents page's parts (pages.js pageAgents), each also a kind of panel: the ladder, one list by rung from the most
    general agent to none with what each costs in the window, and the daemons. Each takes /api/agents (or
@@ -18,9 +18,10 @@ type Num = [key: string, head: string, title: string, cell: (u: any) => number |
 /** How many agents fill each rung, most general first, and how many stand out (failed, never ran, behind). */
 export function LadderLine({ agents }: { agents: Record<string, any> }) {
   const of = (i: number) => Object.values(agents).filter((a) => a.rung === i).length;
+  const running = useStatus().status?.running;
   const tally: Record<string, number> = {};
   for (const a of Object.values(agents)) {
-    const x = exception(a);
+    const x = exception(a, running);
     if (x) { const k = x[0].startsWith("behind") ? "behind schedule" : x[0]; tally[k] = (tally[k] || 0) + 1; }
   }
   return (
@@ -53,6 +54,7 @@ export function AgentsTable({ agents, caption = "Agents, by rung", mark, label }
   mark?: (name: string) => { className?: string; title?: string };
   label?: (name: string) => string;
 }) {
+  const running = useStatus().status?.running;
   const of = (i: number) => Object.entries(agents).filter(([, a]) => a.rung === i);
   const groups = COLS.map((k, i) => [i, k, of(i)] as const).filter(([, , xs]) => xs.length);
   const use = (a: any) => a.use || {};
@@ -81,13 +83,14 @@ export function AgentsTable({ agents, caption = "Agents, by rung", mark, label }
             <th colSpan={span} scope="colgroup" data-kind={k}>{`${k} · `}<span className="count">{xs.length}</span><small className="muted">{`  rung ${i}, ${RUNG_HINT[i]}`}</small></th>
           </tr>
           {xs.map(([name, a]) => {
-            const x = exception(a), u = use(a);
+            const x = exception(a, running), q = quiet(a, running), u = use(a);
             return (
               <Fragment key={name}>
                 <Table.Row to={agentHref(name)} {...mark?.(name)}>
                   <Table.Td className="nowrap">
                     <AppLink to={agentHref(name)} className="agent-link"><b>{label?.(name) ?? name}</b></AppLink>
                     {x && <span className="exception" title={x[1]}>{` ${x[0]}`}</span>}
+                    {q && <span className="muted" title={q[1]}>{` ${q[0]}`}</span>}
                   </Table.Td>
                   <Table.Td>
                     {rolesText(a.roles) || <Muted>no roles</Muted>}
@@ -111,6 +114,7 @@ export function AgentsTable({ agents, caption = "Agents, by rung", mark, label }
                   {nums.map(([key, , , v, text]) => <Table.Td key={key} num data-use={key}>{text(v(u))}</Table.Td>)}
                 </Table.Row>
                 {x && <tr className="exception-why"><td colSpan={span}>{x[1]}</td></tr>}
+                {q && <tr className="quiet-why"><td colSpan={span} className="muted small">{q[1]}</td></tr>}
               </Fragment>
             );
           })}

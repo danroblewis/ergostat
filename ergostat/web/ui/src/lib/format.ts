@@ -79,7 +79,8 @@ export const bytesText = (b: number | null | undefined): string =>
 export function costText(u: any, a?: any): string {
   const ai = a && (a.ai ?? [1, 2, 3].includes(a.rung));
   const back = !u.failed && /^workspace pool .* has none free for /.test(u.note || "");
-  const unknown = u.unknown ?? (u.cost_usd == null && !back && (u.failed || u.note || u.exit !== 0) ? 1 : 0);
+  if (u.outcome === "running" && u.cost_usd == null) return "running: not known until it ends";   // (one run, under way)
+  const unknown = u.unknown ?? (u.cost_usd == null && !back && (u.failed || u.note || (u.exit != null && u.exit !== 0)) ? 1 : 0);
   if (u.cost_usd) return usd(u.cost_usd) + (ai && unknown ? ` + not known: ${unknown} failed or stopped` : "");
   if (u.tokens) return u.cost_usd == null ? "not priced" : "$0 reported";
   if (!u.runs) return a && !a.runs_itself ? (a.kind === "person" ? "a person, not priced" : "not run here") : "no runs, $0";

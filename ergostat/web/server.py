@@ -785,6 +785,23 @@ def _held_up(p) -> dict:
     return headline(p)
 
 
+def _not_running(p) -> dict:
+    """What is not running when no engine runs this project, since when and why, from its last start or stop on the
+    record (the header's "Not running since 03:40"): stopped then; started then and its process gone (a crash, a
+    kill: runs it had begun end nowhere); or never started here (the record written elsewhere). Two events read."""
+    last = p.events.query(n=1, type="ergostat.started,ergostat.stopped")
+    if not last:
+        return {"since": None, "why": "ergostat has not run this project here: no engine runs its blocks or reads its "
+                                      "sensors (start it with ergostat run)"}
+    e = last[-1]
+    if e["type"] == "ergostat.stopped":
+        return {"since": e["time"], "why": "ergostat was stopped: no engine runs its blocks or reads its sensors "
+                                           "(start it with ergostat run)"}
+    return {"since": None, "started": e["time"], "why": "ergostat started then, and its process is gone (stopped without saying so, or "
+                                       "killed): no engine runs its blocks or reads its sensors, and a run it had begun "
+                                       "has no end (start it with ergostat run)"}
+
+
 def _query(live: Live, p, parts: list, q: dict, reader: bool = False):
     """Every chart's numbers, read-only, without a snapshot (ergostat/query); a reader is refused a data source."""
     from ..query import answer, fields
@@ -980,6 +997,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                    if at is None and (h := aihold.held(p.dir)) else {}),  # fault (aihold.py)
                 "sensors_unmeasurable": snap.get("sensors_unmeasurable", []),
                 **({"edited": edited} if edited else {}),
+                **({} if running else {"engine": _not_running(p)}),           # what is not running, since when, why
                 **({"held_up": _held_up(p)} if at is None and spec is not None else {}),   # the header's first line
                 "counts": {"loops": len(m.controllers), "stocks": len(m.stocks), "flows": len(m.flows),
                            "agents": len(m.agents), "events": p.events.count(), "measurements": p.measurements.count()},

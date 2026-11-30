@@ -281,6 +281,10 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
                                          "why": None, "because": f"a change cites it: {pr.item_of(c['id'])}"})
                 moved["proposed"] += 1
             continue
+        if x["state"] == "open" and x.get("tier") == "ai" and not rule_own(x) and not ai_tier(spec):
+            event(p, k, "held", {"why": AI_OFF, "tier": "ai", "version": v})   # nothing answers it: the owner's, not a stop
+            moved["held"] += 1
+            continue
         if x["state"] == "held":
             again = x.get("tier") == "rule" and x.get("held_at") and now - float(x["held_at"]) >= AGAIN_AFTER
             if (x.get("version") != v or again) and not x.get("owner"):   # the model has changed since, or (the rule
@@ -321,6 +325,22 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
                                      else "a check finding now, not a request"})
             moved["answered"] += 1
     return {**moved, "open": sum(1 for k in found if (have.get(k) or {}).get("state") not in ("answered", "dismissed"))}
+
+
+AI_OFF = ("it waits for the AI tier, which is off (ai: false under uses: modelling: with:): answer it by hand (ergostat "
+          "check says what it asks), dismiss it, or set ai: true")
+
+
+def ai_tier(spec: Spec) -> bool:
+    """Whether the model runs the ai tier (a block whose run is ``... modelling ai``, the modelling template's
+    ``modeller``, there with ai: true): without it a request only that tier answers is held for the owner (AI_OFF),
+    out of requests-handled's count, never a goal stuck on what the owner turned off; held, it is open again once the
+    model changes (ai: true)."""
+    for b in spec.blocks.values():
+        w = str(b.params.get("run") or "").split()
+        if any(tuple(w[i:i + 2]) == ("modelling", "ai") for i in range(len(w))):
+            return True
+    return False
 
 
 def approvable(spec: Spec, r: dict) -> bool:

@@ -42,6 +42,7 @@ export function GoalActing({ lp }: { lp: any }) {
       {acts.map((a) => (
         <div key={a.name} className="goal-actor" data-actor={a.name}>
           <p><b><AgentLink name={a.name} /></b> <Rung rung={a.rung} /> <Muted>{a.kind || ""}</Muted>
+            {a.stand_in ? <Muted>{" · run by its free stand-in: no AI is called, nothing is spent"}</Muted> : null}
             {a.schedule ? <Muted>{` · ${a.schedule}`}</Muted> : null}
             {a.valves?.length ? <Muted>{` · its valve${a.valves.length > 1 ? "s" : ""} ${a.valves.join(", ")}`}</Muted> : null}
             {a.running_since ? <span className="s-correcting">{` · running for ${dur(Date.now() / 1000 - a.running_since)}`}</span>

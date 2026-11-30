@@ -86,6 +86,7 @@ def acting(p, snap: dict, name: str, until: float) -> list[dict]:
         out.append({"name": a, "kind": getattr(ag, "kind", None), "rung": getattr(ag, "rung", None),
                     "schedule": getattr(ag, "schedule", "") or "", "valves": valves,
                     "running_since": st.get("running_since"), "failing": bool(st.get("failing")),
+                    **({"stand_in": True} if st.get("stand_in") else {}),   # its free stand-in runs it: no AI is called
                     "runs_in_window": st.get("runs") or 0, "runs": runs,
                     "cost_usd": round(sum(x["cost_usd"] or 0 for x in runs), 4) if any(x["cost_usd"] for x in runs) else None})
     return out

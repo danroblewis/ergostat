@@ -248,11 +248,13 @@ function RunState() {
   const { off, upkeep } = goalsOff(st);
   const edited = st.edited;
   const cls = "runstate" + (off || edited ? " bad" : !st.running ? " warn" : "");
-  const said = edited ? "Model errors" : off ? `${off} stuck` : st.running ? "Running" : "Not running";   // ergostat's own upkeep: in the hover, never "0 stuck"
+  const stopped = !st.running && st.engine ? `Not running${st.engine.since ? ` since ${clock(st.engine.since)}` : st.engine.started ? ` (started ${clock(st.engine.started)})` : ""}` : "Not running";   // since when, its why in the hover
+  const said = edited ? "Model errors" : off ? `${off} stuck` : st.running ? "Running" : stopped;   // ergostat's own upkeep: in the hover, never "0 stuck"
   const names = !off ? [] : Object.entries(st.loops || {}).filter(([, l]: [string, any]) => l.word === "stuck" && !l.upkeep).map(([n, l]: [string, any]) => `${n}: stuck${l.why ? `, ${l.why}` : ""}`);
   const tip = [
     edited ? `${edited.banner}:\n${edited.errors.join("\n")}` : off || upkeep ? `${off} goal${off === 1 ? "" : "s"} stuck${st.running ? "" : ", not running"}` : "",
     upkeep ? `model upkeep ${upkeep}` : "",
+    !st.running && st.engine?.why ? `${stopped}: ${st.engine.why}` : "",
     ...names,
   ].filter(Boolean).join("\n");
   if (edited) return <ModelErrors cls={cls} said={said} banner={edited.banner} errors={edited.errors || []} />;

@@ -109,7 +109,7 @@
      ],
      "note": "each goal's value now on its scale; the setpoint is in its words (keeps)",
      "query": {
-      "model": "$system | where kind = goal | show name, system, state, keeps, y, acting, stuck at | sort state | as table"
+      "model": "$system | where kind = goal | show name, system, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -131,7 +131,8 @@
        {
         "name": "y",
         "title": "now",
-        "format": "number"
+        "format": "number",
+        "unit": "{unit}"
        },
        {
         "name": "where",
@@ -142,7 +143,12 @@
          0,
          "auto"
         ],
-        "empty": "not measurable yet"
+        "empty": "not measurable yet",
+        "band": [
+         "allowed lo",
+         "allowed hi"
+        ],
+        "unit": "{unit}"
        },
        {
         "name": "acting",
@@ -311,7 +317,7 @@
      ],
      "note": "each goal's value on its scale, what acts for it and, when stuck, where",
      "query": {
-      "model": "$system | where kind = goal | show name, state, keeps, y, acting, stuck at | sort state | as table"
+      "model": "$system | where kind = goal | show name, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -330,7 +336,8 @@
        {
         "name": "y",
         "title": "now",
-        "format": "number"
+        "format": "number",
+        "unit": "{unit}"
        },
        {
         "name": "where",
@@ -341,7 +348,12 @@
          0,
          "auto"
         ],
-        "empty": "not measurable yet"
+        "empty": "not measurable yet",
+        "band": [
+         "allowed lo",
+         "allowed hi"
+        ],
+        "unit": "{unit}"
        },
        {
         "name": "acting",

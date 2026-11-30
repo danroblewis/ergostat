@@ -52,7 +52,7 @@ export function sdFlowName(n: any): string {
 export function sdLabelLines(n: any): SdLine[] {
   if (n.kind === "valve" || n.kind === "disturbance") {
     if (n.bare) return [line(sdFlowName(n), "name")];
-    const b = n.block?.name ? [{ text: `${RUNG_WORD[n.block.rung] || n.block.rung || ""} block ${n.block.name}`.trim(), kind: "block" as const,
+    const b = n.block?.name ? [{ text: `${RUNG_WORD[n.block.rung] || n.block.rung || ""} block ${n.block.name}${n.block.stand_in ? " (its free stand-in)" : ""}`.trim(), kind: "block" as const,
       rung: RUNG_WORD[n.block.rung] || n.block.rung || "", block: n.block.name }] : [];
     const rate = n.subscript && n.subscript.value == null ? line(`no ${n.subscript.by} read yet`, "muted")
       : line(n.rate == null && !n.subscript ? "not measured" : n.rateText || "not measured", "value");

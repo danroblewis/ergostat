@@ -420,9 +420,13 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                           "last": last_any, "failing": bool(last_any and last_any["type"] == "agent.failed"),
                           "stale": stale, "runs_itself": bool(a.command and a.kind != "person"),
                           "running_since": running_since, "contradicted": len(contradicted.get(a.name, [])),
+                          **({"stand_in": True} if " standin " in f" {a.command or ''} " else {}),   # ergostat's free stand-in runs it
                           "contradicted_latest": (contradicted[a.name][-1]["data"].get("why") if contradicted.get(a.name)
                                                   else None)}
 
+    for name, said in acted_by(project, now).items():   # what each did to the model, its runs on the record or not
+        if name in agents:
+            agents[name]["acted"] = said
     if live:                                          # a residual that came and went leaves a record (invariant 7)
         note_residuals(project, residuals, now)
     snap = {"at": now, "live": live, "window": window, "recorded": max(0.0, now - start) if oldest else 0.0,
@@ -868,6 +872,28 @@ def ladder_hints(project, snap: dict) -> list[dict]:
 
 
 LEVELS = {"bad": 0, "warn": 1, "hint": 2}
+
+
+def acted_by(project, now: float) -> dict[str, dict]:
+    """What each agent did to the model over the last day, from the changes table (the item index's, never the record):
+    the changes it made, reviewed, judged; ``{"made": n, "reviewed": n, "judged": n, "says": "made 3 changes"}``. An
+    agent that acted is never "never ran", whether or not its runs are on the record here."""
+    from .stuck import DAY, changes_of
+    try:
+        made = changes_of(project, now - DAY)
+    except Exception:                                 # (no changes table: nothing said)
+        return {}
+    out: dict[str, dict] = {}
+    for x in made.values():
+        for who, what in ((x.get("made_by"), "made"), ((x.get("review") or {}).get("by"), "reviewed"),
+                          ((x.get("verdict") or {}).get("by"), "judged")):
+            if isinstance(who, str) and who:
+                d = out.setdefault(who, {})
+                d[what] = d.get(what, 0) + 1
+    for d in out.values():
+        d["says"] = ", ".join(f"{w} {n} change{'s' if n != 1 else ''}" for w in ("made", "reviewed", "judged")
+                              if (n := d.get(w)))
+    return out
 
 
 WORDS = ("met", "correcting", "stuck", "unmeasured")     # the words a reader sees for a goal's state (SPEC §8)

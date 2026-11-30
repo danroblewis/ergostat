@@ -446,9 +446,30 @@ def held_request(tmp_path, code: str = "collector-undescribed", ai: bool = True)
     from .test_self_improve import project as poor_project
     p = poor_project(tmp_path, POOR + (MODELLING if ai else MODELLING.replace("      ai: true\n", "")))
     rq.sync(p)
-    r = next(r for r in rq.current(p, ("open",)) if r["code"] == code)
+    r = next(r for r in rq.current(p, ("open", "held")) if r["code"] == code)
     rq.mark(p, r, "held", "acting on its own: a decision for the owner", tier="ai", tried={"ai": 2})
     return p, r, f"request/{r['id']}"
+
+
+def test_with_ai_off_a_request_only_the_ai_tier_answers_is_held_for_the_owner_not_a_goal_stuck(tmp_path):
+    """ai: false: a request only the ai tier answers (a description) is held for the owner at once, saying it waits for
+    AI, which is off, and what to do; it is in the inbox, out of requests-handled's count (never that goal stuck on what
+    the owner turned off); with ai: true it is open for the tier."""
+    from ergostat.numbers import requests as rq
+
+    from .test_modelling_core import MODELLING
+    from .test_self_improve import POOR
+    from .test_self_improve import project as poor_project
+    (tmp_path / "off").mkdir()
+    p = poor_project(tmp_path / "off", POOR + MODELLING.replace("      ai: true\n", ""))
+    rq.sync(p)
+    mine = [r for r in rq.current(p, ("open", "held")) if r.get("tier") == "ai" and not r.get("owner")]
+    assert mine and all(r["state"] == "held" and r["why"] == rq.AI_OFF for r in mine), [(r["code"], r["state"]) for r in mine]
+    assert f"request/{mine[0]['id']}" in {e["id"] for e in entries.entries(p)}
+    (tmp_path / "on").mkdir()
+    q = poor_project(tmp_path / "on", POOR + MODELLING)
+    rq.sync(q)
+    assert any(r.get("tier") == "ai" for r in rq.current(q, ("open",)))
 
 
 def test_a_held_modelling_request_is_dismissed_with_its_note(tmp_path):

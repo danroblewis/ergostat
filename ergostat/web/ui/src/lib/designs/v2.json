@@ -172,7 +172,7 @@
      "fit": true,
      "note": "every goal here and where its loop is",
      "query": {
-      "model": "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table"
+      "model": "$system | where kind = goal | show name, state, keeps, r, y, stuck at, unit | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -195,7 +195,8 @@
        {
         "name": "y",
         "title": "now",
-        "format": "number"
+        "format": "number",
+        "unit": "{unit}"
        },
        {
         "name": "stuck at",

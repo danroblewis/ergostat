@@ -1264,7 +1264,10 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
         v = g.nodes.get(f"valve.{n.get('valve')}") if n.get("kind") == "valve" and n.get("valve") else None
         b = g.nodes.get(f"block.{v.props.get('agent')}") if v is not None and v.props.get("agent") else None
         if b is not None:
-            n = {**n, "block": {"name": b.name, "rung": b.props.get("rung") or b.props.get("type")}}
+            sb = (getattr(spec, "blocks", None) or {}).get(b.name)
+            free = sb is not None and "standin" in str(sb.params.get("run") or "").split()   # its free stand-in: no AI called
+            n = {**n, "block": {"name": b.name, "rung": b.props.get("rung") or b.props.get("type"),
+                                **({"stand_in": True} if free else {})}}
         if n.get("kind") in ("valve", "disturbance") and str(n.get("id", "")).startswith("flow:"):
             by = by_source(a, spec, n["id"].split(":", 1)[1])
             if by is not None:
