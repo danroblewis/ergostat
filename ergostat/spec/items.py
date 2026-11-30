@@ -159,7 +159,20 @@ def events_for(events, k: ItemKind | None, id: str, until: float | None = None, 
         evs = events.query(n=None, item=id, until=until, skip=skip)
         return evs if k is None or (k.query is None and k.handlers is None) else \
             [e for e in evs if k.reads(e) and id in k.keys_of(e)]
+    ix = _index(events, spec, asks_transcript([k])) if spec is not None else None
+    if ix is not None:                     # its events through the item index (each by its id): never the record whole
+        with ix.lock:
+            ids = ix.event_ids(k.name, id)
+        if ids is not None:
+            got = [e for e in (events.get(i) for i in ids) if e is not None]
+            return [e for e in got if (until is None or e["time"] <= until) and not _skipped(e["type"], skip)]
     return [e for e in events.query(n=None, until=until, skip=skip) if k.reads(e) and id in k.keys_of(e)]
+
+
+def _skipped(type_: str, skip) -> bool:
+    """Whether ``events.query``'s ``skip`` leaves an event of this type out (a type, or a prefix ending ``*``)."""
+    import fnmatch
+    return any(fnmatch.fnmatchcase(type_, s) for s in skip or ())
 
 
 def rollup_of(e: dict, kind: str | None) -> tuple[dict, dict]:

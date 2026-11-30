@@ -482,3 +482,28 @@ def test_a_keyed_projection_with_an_undeclared_state_field_is_drawn_by_its_state
     assert api(Live(p), "items-flow", {"projection": ["instance"]})["undeclared"] is True
     from ergostat.spec.items import history                     # its item page's History: its events (it was "nothing")
     assert history(p.events, p.model.spec, "i-1")["total"] == 3
+
+
+def test_a_keyed_item_s_page_reads_its_events_through_the_index_never_the_record_whole(tmp_path, monkeypatch):
+    """Its History and its detail read the events the item index keeps for it (each by its id), never the whole record:
+    a cost that grows with the record slows a long run down."""
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(KEYED))
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    for i in range(1, 41):
+        for s in ("pending", "running"):
+            p.events.add("aws.eventbridge", source="feed", at=now - 60,
+                         data={"detail-type": "change", "detail": {"instance-id": f"i-{i}", "state": s}})
+    from ergostat.spec import items as its
+    its.history(p.events, p.model.spec, "i-1")                  # the index caught up
+    real = p.events.query
+
+    def query(**kw):
+        assert kw.get("n", 100) is not None or kw.get("item") or kw.get("after_seq") is not None, f"the record read whole: {kw}"
+        return real(**kw)
+    monkeypatch.setattr(p.events, "query", query)
+    its._HISTORIES.clear()
+    h = its.history(p.events, p.model.spec, "i-7")
+    assert h["total"] == 2 and [e["move"]["to"] for e in h["events"]] == ["running", "pending"]
+    d = its.detail(p.events, p.model.spec, "i-7", kind="instance")
+    assert d["state"] == "running" and d["events"] == 2

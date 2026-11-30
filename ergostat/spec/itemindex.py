@@ -85,7 +85,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 16                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 17                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -93,7 +93,8 @@ VERSION = 16                # of the index's layout: a different one is rebuilt 
 #                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
 #                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source;
 #                             15: kind_events counts each projection's remainder, ev REMAINDER; 16: a projection naming
-#                             its events' own time, time:, times its moves by it, a state delivered late placed)
+#                             its events' own time, time:, times its moves by it, a state delivered late placed;
+#                             17: item_events, each event of an item a projection keys by its data)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -132,6 +133,7 @@ create table if not exists event_counts (type text not null, source text not nul
 create table if not exists carried (t real, name text, labels text, value real);
 create table if not exists kind_events (kind integer, ev integer, at real, n integer, primary key (kind, at, ev)) without rowid;
 create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
+create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
 """
 UNPROJECTED = "unprojected"    # the table of the ids no projection matches
 ROWS = """
@@ -663,6 +665,7 @@ class Index:
             self.db.executemany("delete from links where rid = ?", gone)
             self.db.executemany("delete from number_log where rid = ?", gone)
             self.db.executemany("delete from numbers where rid = ?", gone)
+            self.db.executemany("delete from item_events where rid = ?", gone)
             for t in self.tables():
                 self.db.executemany(f"delete from {t} where rid = ?", gone)
             dead = {r[0] for r in gone}
@@ -779,6 +782,11 @@ class Index:
             if restored or redo:
                 self._unstep([rid])
                 self.db.execute("delete from moves where rid = ?", (rid,))
+            if k is not None and not k.by_item:            # its events (none names it: keyed by their data), by id
+                if restored:
+                    self.db.execute("delete from item_events where rid = ?", (rid,))
+                self.db.executemany("insert or ignore into item_events(rid, seq, ev) values (?,?,?)",
+                                    [(rid, e.get("seq") or 0, e["id"]) for e in evs])
             self._keep_numbers(rid, it, numbered, renumbered)
             if k is not None and (k.relations or k.about):     # its links, as its fields now hold them
                 self.db.execute("delete from links where rid = ?", (rid,))
@@ -953,6 +961,16 @@ class Index:
             got = {self.name(s) for (s,) in self.db.execute("select state from left where kind = ?", (k,))}
             self._left[kind] = got
         return got
+
+    @_healing
+    def event_ids(self, kind: str, id: str) -> list[str] | None:
+        """The ids of the events projection ``kind`` (one keying its objects by their data) folded into item ``id``, in
+        the record's order; None when the index does not keep them (a projection whose events name their item)."""
+        k = self.kinds.get(kind) if self.kinds else None
+        if k is None or k.by_item or self.known(kind) == -1:
+            return None
+        return [r[0] for r in self.db.execute(f"select e.ev from item_events e join {self.rows(kind)} i on i.rid = e.rid "
+                                              "where i.id = ? order by e.seq", (id,))]
 
     @_healing
     def reached(self, kind: str) -> set[str]:
