@@ -1168,6 +1168,13 @@ READINGS: dict[str, dict[str, tuple]] = {
                    "kinds of event": (LITERAL, "number", _kinds_of_event),
                    "fields": (LITERAL, "number", _fields_of),
                    "arrivals": (COMPILED, "number", _arrivals),
+                   # (round 6: its items finished an hour over the window, as the Overview's card said "out"; and
+                   #  whether it took no event in the window: a quiet one, named in a line, not drawn)
+                   "finished an hour": (COMPILED, "number", lambda a, n: (lambda f: None if f is None else
+                                        HOUR * float(f[0] or 0) / max(1.0, a.until - a.since))(_finished(a, n))),
+                   "quiet": (COMPILED, "bool", lambda a, n: (lambda t: None if t is None else not t)(_one_number(
+                       a, "select coalesce(sum(n), 0) from projection_events where projection = :projection "
+                          "and kind is not null and at > :since - 60 and at <= :until", {"projection": n.name}))),
                    # (its items finished in the window and the median time they took: the old Now chart's line)
                    "finished": (COMPILED, "number", lambda a, n: (lambda f: None if f is None else f[0])(_finished(a, n))),
                    "median took": (COMPILED, "duration", lambda a, n: (lambda f: None if f is None else f[1])(

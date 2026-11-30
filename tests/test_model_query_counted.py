@@ -45,3 +45,20 @@ def test_counted_follows_a_projection_not_rows(tmp_path):
         ask(p, "all | projection nothing | counted | as table")
     with pytest.raises(QueryError, match="follows a projection"):
         ask(p, "all | projection pr | states | counted | as table")
+
+
+def test_a_projections_rate_out_and_whether_it_is_quiet_are_readings(tmp_path):
+    """The Overview's row a projection (round 6: the projections kind deleted): its items finished an hour over the
+    window, and whether it took no event in it (quiet: named in a line, not given a row)."""
+    p = spec_project(tmp_path)
+    now = time.time()
+    for n in range(3):
+        p.events.add("pr.opened", item=f"pr/{n}", at=now - 1800 + n)
+    p.events.add("pr.merged", item="pr/0", at=now - 900)
+    got = rows(ask(p, "all | where kind = projection and name = pr | show finished an hour, quiet | as table"))[0]
+    assert got["quiet"] is False and abs(got["finished an hour"] - 1.0) < 0.01      # one merged (finished) in the hour
+    quiet = ask(p, "all | where kind = projection and name = pr | show quiet | where not quiet | as table")
+    assert len(quiet["rows"]) == 1
+    (tmp_path / "empty").mkdir()
+    p2 = spec_project(tmp_path / "empty")
+    assert rows(ask(p2, "all | where kind = projection and name = pr | show quiet | as table"))[0]["quiet"] is True

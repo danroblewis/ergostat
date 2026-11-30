@@ -68,8 +68,8 @@ dashboards:
       - {panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}
       - {panel: events, about: short-queue, note: its events}
       - {panel: item-fields, item: ticket/1, size: s}
-      - {panel: projections, states: groups}
-      - {panel: projections}
+      - {panel: item-summary, item: ticket/2}
+      - {panel: item-fields, item: ticket/3}
       - {panel: document, draw: {text: "Tickets are counted from their events."}}
 """
 
@@ -139,7 +139,6 @@ def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_
     ("{panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}",
      "{panel: bars, query: {preset: projection-stays, projection: tickets}}",
      "unknown-ref", "projections.tickets"),
-    ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: time-chart, query: {model: \"all | keep stock.queue, flow.closed | as series\"}, size: m}",
      "{panel: chart, refs: [stock.queue]}", "bad-dashboard", ""),
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
@@ -243,7 +242,7 @@ OTHER = MODEL + """\
     title: Another desk
     window: 2h
     panels:
-      - {panel: projections}
+      - {panel: item-summary, item: ticket/2}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: document, draw: {text: other words}}
       - {panel: item-fields, item: ticket/2}
@@ -260,7 +259,7 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "time-chart", "document", "item-fields"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["item-summary", "time-chart", "document", "item-fields"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
@@ -290,7 +289,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     slowed = "item-fields"
 
     def slow(live_, path, *a, **k):                        # the first call of the item-fields panel: held
-        if path.startswith("items/"):
+        if path == "items/ticket%2F3":                     # (the last item-fields panel: kinds keeps the last)
             calls.append(1)
             if len(calls) == 1:
                 gate.wait(10)
@@ -301,7 +300,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
-    assert all("answer" in kinds[k] for k in ("time-chart", "bars", "events", "projections",
+    assert all("answer" in kinds[k] for k in ("time-chart", "bars", "events", "item-summary",
                                               "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
@@ -316,12 +315,12 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     assert again["moment"] == got["moment"] and again["at"] == got["at"]
     assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != slowed] == \
         [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != slowed]
-    held = next(x for x in again["panels"] if x["panel"]["panel"] == slowed)
-    assert held["answer"]["id"] == "ticket/1"                              # answered, of the same moment
+    held = [x for x in again["panels"] if x["panel"]["panel"] == slowed][-1]
+    assert held["answer"]["id"] == "ticket/3"                              # answered, of the same moment
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "projections", "document, draw: {text: n}"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "item-summary, item: ticket/1", "document, draw: {text: n}"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):

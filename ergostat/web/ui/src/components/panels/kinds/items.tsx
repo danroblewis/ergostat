@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
-import { ancillaryMark, scopedBy } from "../../../lib/scoped";
-import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
 import { PanelFrame } from "../../charts/PanelView";
 import {
   ItemFields, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { ProjectionsOverview } from "../../projectionParts";
 import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -38,21 +35,6 @@ function Framed({ def, title, note, tools, children }: { def: PanelDef; title: s
 }
 
 const pathOf = (head: string, name: unknown) => (name ? `${head}/${encodeURIComponent(String(name))}` : null);
-
-// ---- projections
-
-function ProjectionsFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>("items-overview", {}, every, refreshKey, true);
-  const s = scopedBy(useDashboards().table, def.system);      // a system's: those it contains, an ancillary one greyer
-  const of = (d: any) => (s ? { ...d, projections: d.projections.filter((k: any) => s.has("projections", k.name)) } : d);
-  return (
-    <Framed def={def} title="Projections" tools={tools}>
-      <Async state={got}>{(d) => <ProjectionsOverview d={of(d)} all={def.states !== "groups"} flat={!!s}
-        mark={(n) => ancillaryMark(s, "projections", n)} />}</Async>
-    </Framed>
-  );
-}
-
 
 // ---- one item
 
@@ -108,7 +90,6 @@ const ItemSummaryFrame = part("Summary", (d) => <ItemSummary d={d} />);
 const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
 
 export const ITEMS: Record<string, PanelKind> = {
-  projections: { label: "Projections, by system", Frame: ProjectionsFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },

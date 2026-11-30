@@ -729,7 +729,6 @@
         "panel": {
           "enum": [
             "diagram",
-            "projections",
             "item-summary",
             "item-why",
             "item-fields",
@@ -863,29 +862,6 @@
                 "repeat",
                 "says",
                 "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projections"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "states",
                 "system",
                 "title",
                 "views"

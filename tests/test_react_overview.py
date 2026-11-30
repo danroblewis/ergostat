@@ -76,14 +76,16 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert pg.locator("[data-panel='flows'] .tc-pane[data-kind='level']").count() == 0
     # the runs: by outcome over time, each block's row
     pg.locator("[data-panel='runs-blocks'] a", has_text="worker").first.wait_for(timeout=WAIT)
-    # the projections: a card titled by the projection, its graph of states inline, no system heading
-    card = pg.locator(".panel-kind-projections .projection-card[data-projection='ticket']")
-    card.locator(".state-graph").wait_for(timeout=WAIT)
-    assert card.locator(".kname").inner_text().startswith("ticket")
-    assert card.locator("a.pm-link").count() == 0                                # drawn, not linked
-    assert pg.locator(".panel-kind-projections .sys-head").count() == 0
-    chips = set(card.locator(".state-graph [data-state]").evaluate_all("els => els.map(e => e.dataset.state)"))
-    assert chips == {"opened", "working", "done"}, chips                         # the chart's states, the map's alike
+    # the projections: a row each (a repeated row of the model query's), its readings, its graph of states, its
+    # stages over the window
+    counts = pg.locator("[data-panel='counts:projection.ticket']")
+    counts.locator("a[href='/ticket']").first.wait_for(timeout=WAIT)
+    assert "unfinished" in counts.inner_text() and "out, an hour" in counts.inner_text()
+    graph = pg.locator("[data-panel='moves:projection.ticket'] .state-graph")
+    graph.wait_for(timeout=WAIT)
+    chips = set(graph.locator("[data-state]").evaluate_all("els => els.map(e => e.dataset.state)"))
+    assert {"opened", "working", "done"} <= chips, chips
+    pg.locator("[data-panel='stages:projection.ticket'] .time-chart").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
@@ -143,20 +145,14 @@ def test_the_goals_say_what_they_keep_in_words(browser, overview):  # noqa: F811
     pg.close()
 
 
-def test_a_cards_state_graph_stays_within_it_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
+def test_a_projections_graph_stays_within_its_panel_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    card = pg.locator(".panel-kind-projections .projection-card[data-projection='ticket']")
-    card.locator(".state-graph [data-state]").first.wait_for(timeout=WAIT)
-    box = card.bounding_box()
-    g = card.locator(".sg-scroll").bounding_box()
+    panel = pg.locator("[data-panel='moves:projection.ticket']")
+    panel.locator(".state-graph [data-state]").first.wait_for(timeout=WAIT)
+    box = panel.bounding_box()
+    g = panel.locator(".sg-scroll").bounding_box()
     assert g["x"] >= box["x"] - 1 and g["x"] + g["width"] <= box["x"] + box["width"] + 1, (g, box)
-    # its little chart says what it plots, its states named in their colours
-    card.locator(".flow-legend .flow-key").first.wait_for(timeout=WAIT)
-    # the narrowest card: a graph wider than it scrolls and says so
-    pg.set_viewport_size({"width": 420, "height": 900})
-    pg.wait_for_timeout(300)
-    over = card.locator(".sg-scroll").get_attribute("data-overflows")
-    sg = card.locator(".state-graph")
-    if sg.evaluate("e => e.scrollWidth > e.clientWidth + 1"):
-        assert over == "1" and card.locator(".sg-more").count() == 1
+    # its stages over the window, each named in the legend by its grey
+    stages = pg.locator("[data-panel='stages:projection.ticket']")
+    stages.locator(".tc-legend li").first.wait_for(timeout=WAIT)
     pg.close()

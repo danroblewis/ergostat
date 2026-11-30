@@ -68,8 +68,6 @@ NEEDS_AGENTS: dict[str, str] = {}      # (round 6: an agent's page is panels of 
 _ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
 _ONE_ITEM = ("item-summary", "item-why", "item-fields")
 KINDS.update({
-    "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
-    #                                                       system's: those it contains)
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
 })
 # (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
@@ -99,7 +97,6 @@ def _whole(low: int, top: int):
 
 # KIND → {parameter: its check, None or what it must be}: read before the shared checks (which then check its names)
 CHECKS_ITEMS = {
-    "projections": {"states": _one_of("all", "groups")},
     **{k: {"item": _text} for k in _ONE_ITEM},
 }
 
@@ -842,6 +839,12 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                        'counted | as table"{B}}, size: full, draw: {group: [kind], group_head: "{kind}", '
                                        'columns: [{name: link, title: part, format: link, to: path, text: "{name}"}, '
                                        '{name: why}, {name: state, title: "", none: ""}]}}'),
+    # (round 6: a projection's rate out and whether it is quiet, readings; a row repeated by projection)
+    "projections": (None, '{panel: table, query: {model: "all | where kind = projection and scope = $system | show '
+                          'title, not finished, objects, arrivals, finished an hour, quiet | as table"}} (or a row '
+                          'repeated by projection, as the Overview draws them: {row: "{name}", repeat: {by: {model: '
+                          '"... | show quiet | where not quiet | as table"}}, panels: a document of its readings, a '
+                          'graph of all | where id = $row | moves, a stacked time-chart of its states by stage})'),
     # (round 6: a flow's rate as the model query's series where no sensor's series reads it: its items moving, its
     # valves' openings, its declared rate, its stock's changes, as the chart read it (series.rate), said how)
     "chart": (None, '{panel: time-chart, query: {model: "all | where kind in (stock, auxiliary) and scope = $system | '
@@ -883,7 +886,6 @@ ABOUT = {
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
-    "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",
@@ -947,7 +949,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "compact": ("flag", "reduced: the same diagram with its flows or signals alone, without information links or "
                         "labels, and ergostat's own subsystems left out; pans and zooms like the whole one"),
     "agent": ("name", "the agent ($agent: the page's)"),
-    "states": ("choice", "every state, or its groups"),
     "counts": ("flag", "with the number of items on each state and move"),
     "sort": ("text", "the field sorted by (-FIELD: descending)"),
     "item": ("name", "the item, by its id ($item: the page's)"),

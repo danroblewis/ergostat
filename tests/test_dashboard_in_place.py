@@ -203,9 +203,8 @@ def test_the_page_saves_over_http_as_whoever_it_admits(tmp_path):
         listed = json.loads(urllib.request.urlopen(url + "/api/routes").read())
         assert "ticket.list" in [d["name"] for d in listed["dashboards"]]
         kinds = json.loads(urllib.request.urlopen(url + "/api/panel-kinds").read())
-        assert kinds["projections"]["params"]["states"] == {"type": "choice", "words": ["all", "groups"],
-                                                         "many": False, "about": sd.OPTIONS["states"][1]}
-        assert kinds["projections"]["about"] == sd.ABOUT["projections"]
+        assert kinds["item-fields"]["params"]["item"]["type"] == "name"
+        assert kinds["item-fields"]["about"] == sd.ABOUT["item-fields"]
     finally:
         server.shutdown()
         server.server_close()

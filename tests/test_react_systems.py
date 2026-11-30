@@ -137,9 +137,7 @@ def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
     ticket.wait_for(timeout=WAIT)
     assert "ancillary" in ticket.get_attribute("class") and ticket.get_attribute("title") == "defined in intake"
     assert pg.locator("#nav a", has_text="Note").count() == 0               # qa's own stays in qa
-    card = pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]")
-    card.wait_for(timeout=WAIT)
-    assert "ancillary" in card.get_attribute("class")
+    pg.locator("[data-panel='counts:projection.ticket']").wait_for(timeout=WAIT)   # its row on factory's Overview too
     assert settled(pg) == []
     pg.close()
 

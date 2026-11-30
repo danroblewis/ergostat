@@ -20,14 +20,13 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "document", "graph", "time-chart", "table", "item-summary", "item-why",
+KINDS = ("document", "graph", "time-chart", "table", "item-summary", "item-why",
          "item-fields", "log", "bars")
 BOARD = """
 dashboards:
   tickets:
     title: Tickets board
     panels:
-      - {panel: projections, size: full}
       - {panel: table, query: {model: "all | projection $row | items | show id, name, state, its fields, last | as table"}, repeat: {by: {sql: "select distinct projection from item_list order by projection"}}, draw: {columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"]}, state, ..., {name: last, format: ago}], page: 25, search: true, finished: hide}, title: Every projection's items, size: full}
       - {panel: document, query: {model: "all | where kind = projection and name = ticket | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 2, name: name, columns: [{name: name, format: link, to: projection}, {name: objects, title: items}, {name: not finished}]}}
       - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
@@ -74,7 +73,6 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('Tickets board')", timeout=WAIT)
     for kind in KINDS:
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
     pg.locator(".panel[aria-label='Tickets listed'] table tbody tr").first.wait_for(timeout=WAIT)
     # every projection's items: a table repeated by projection, each with its own columns (its fields)
     each = pg.locator(".panel-kind-table[aria-label^=\"Every projection's items\"]", has_text="ticket/1")
@@ -114,12 +112,6 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
         ".panel[data-panel=items] tbody tr", has_text="working").count()                  # and its list filtered
     assert "state working" in pg.locator(".panel[data-panel=items] .panel-chosen").text_content()   # said beside it
     assert settled(pg) == []
-    pg.close()
-    pg = opened(browser, board + "/tickets")                         # the board's projections panel: a card links to /PROJECTION
-    pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
-    card = pg.locator(".projection-card[data-projection=ticket]")
-    assert card.locator("a.kname").get_attribute("href") == "/ticket"
-    card.locator(".state-graph").wait_for(timeout=WAIT)               # its graph of states drawn, not a link to a map
     pg.close()
 
 

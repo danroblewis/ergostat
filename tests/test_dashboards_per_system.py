@@ -53,7 +53,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
   desk-view:
     system: desk
     panels:
-      - {panel: projections, system: $system, size: full}
+      - {panel: diagram, system: $system, query: {model: "$system | as dynamics"}, size: full}
       - {panel: events, system: $system}
       - {panel: diagram, system: $system, query: {model: "$system | as dynamics"}}
 """
@@ -62,7 +62,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
     d = spec.dashboards["desk.desk-view"]                      # a system's: named SYSTEM.NAME, at /desk/desk-view
     assert d.system == "desk" and [x.params.get("system") for x in d.panels] == ["$system"] * 3
     assert resolve(kept_table(spec), "/desk/desk-view")["name"] == "desk.desk-view"
-    _, problems = read(write(tmp_path, text.replace("system: $system, size", "system: nowhere, size")) / "ergostat.yaml")
+    _, problems = read(write(tmp_path, text.replace("system: $system, query: {model: \"$system | as dynamics\"}, size", "system: nowhere, query: {model: \"$system | as dynamics\"}, size")) / "ergostat.yaml")
     assert "'nowhere' is not a system" in " ".join(errors(problems))
 
 
@@ -110,7 +110,8 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
     p = Project(mdl.load(tmp_path))
     main = p.model.path.read_text()
     draft = {"name": "overview", "system": "desk", "title": "Overview",
-             "panels": [{"panel": "projections", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "diagram", "system": "$system", "query": {"model": "$system | as dynamics"},
+                         "size": "full"}]}
     got = display.save(p, draft, snap())
     assert got["dashboard"] == "desk.overview" and p.model.path.read_text() == main
     sub = (tmp_path / "desk.yaml").read_text()
@@ -125,7 +126,8 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
 def test_save_writes_a_system_without_a_file_of_its_own_into_the_main_file_with_system(tmp_path):
     p = project(tmp_path)
     draft = {"name": "goals", "system": "desk", "title": "Goals",
-             "panels": [{"panel": "projections", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "diagram", "system": "$system", "query": {"model": "$system | as dynamics"},
+                         "size": "full"}]}
     display.save(p, draft, snap())
     text = p.model.path.read_text()
     assert '  goals:\n    system: "desk"\n' in text

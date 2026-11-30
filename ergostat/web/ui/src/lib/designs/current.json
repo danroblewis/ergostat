@@ -309,12 +309,113 @@
      }
     },
     {
-     "panel": "projections",
-     "id": "projections",
-     "title": "Its projections",
+     "row": "{name}",
+     "id": "projection",
+     "repeat": {
+      "by": {
+       "model": "all | where kind = projection and scope = $system and not name in (ergostat.run, ergostat.inbox, ergostat.goal, ergostat.agent) | show quiet | where not quiet | as table"
+      }
+     },
+     "panels": [
+      {
+       "panel": "document",
+       "id": "counts",
+       "size": "s",
+       "fit": true,
+       "query": {
+        "model": "all | where id = $row | show name, title, id pattern, not finished, objects, arrivals, finished an hour | as table"
+       },
+       "draw": {
+        "format": "fields",
+        "heading": 3,
+        "name": "name",
+        "columns": [
+         {
+          "name": "name",
+          "title": "",
+          "format": "link",
+          "to": "projection",
+          "text": [
+           "{title}",
+           "{name}"
+          ]
+         },
+         {
+          "name": "id pattern",
+          "title": "",
+          "format": "code"
+         },
+         {
+          "name": "not finished",
+          "title": "unfinished",
+          "format": "number"
+         },
+         {
+          "name": "objects",
+          "title": "of",
+          "format": "number"
+         },
+         {
+          "name": "arrivals",
+          "title": "in, an hour",
+          "format": "number"
+         },
+         {
+          "name": "finished an hour",
+          "title": "out, an hour",
+          "format": "number"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "graph",
+       "id": "moves",
+       "title": "Its states and moves",
+       "size": "s",
+       "fit": true,
+       "query": {
+        "model": "all | where id = $row | moves | as graph"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "stages",
+       "title": "In each stage over the window",
+       "size": "s",
+       "query": {
+        "model": "all | where id = $row | states | show stage, items | as series"
+       },
+       "draw": {
+        "style": "stacked"
+       }
+      }
+     ]
+    },
+    {
+     "panel": "table",
+     "id": "quiet",
+     "title": "Nothing in the window",
      "size": "full",
      "fit": true,
-     "system": "$system"
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = projection and scope = $system and not name in (ergostat.run, ergostat.inbox, ergostat.goal, ergostat.agent) | show title, quiet | where quiet | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "projection",
+        "format": "link",
+        "to": "projection",
+        "text": [
+         "{title}",
+         "{name}"
+        ]
+       }
+      ]
+     }
     }
    ]
   },
