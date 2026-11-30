@@ -87,6 +87,7 @@ class SourceQuery:
     text: str
     vars: tuple = ()        # a dashboard's variables it may use: (name, (value, ...)), ...
     params: tuple = ()      # the page's words it is asked with (PARAMS): (name, value), ...; SQL binds them
+    agg: str | None = None  # a model query's series asked as candles (``ohlc``: a candlestick asks it, lib/forms.ts)
 
     @property
     def given(self) -> dict:
@@ -138,14 +139,18 @@ def source_vars(v, who: str) -> tuple:
 def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if depth:
         raise BadQuery(f"{who}: a data source's query cannot be an X, an input or an output")
-    if extra := sorted(set(d) - {"id", "source", "text", "vars", "params"}):
-        raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text, vars and params)")
     source, text = d.get("source"), d.get("text")
+    keys = {"id", "source", "text", "vars", "params", *(("agg",) if source == "model" else ())}
+    if extra := sorted(set(d) - keys):
+        raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text, vars and params)")
+    if d.get("agg") not in (None, "ohlc"):
+        raise BadQuery(f"{who}: a model query's agg is ohlc (its series as candles), or none")
     if not isinstance(source, str) or not source or len(source) > 200:
         raise BadQuery(f"{who}: source is missing (promql or sql)")
     if not isinstance(text, str):
         raise BadQuery(f"{who}: text must be the query, in the source's own language")
-    return SourceQuery(id_, source, text, source_vars(d.get("vars"), who), source_params(d.get("params"), who))
+    return SourceQuery(id_, source, text, source_vars(d.get("vars"), who), source_params(d.get("params"), who),
+                       d.get("agg"))
 
 
 @dataclass(frozen=True)

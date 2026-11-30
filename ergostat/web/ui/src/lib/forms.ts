@@ -24,7 +24,7 @@ const choice = (key: string, label: string, choices: string[], when?: (o: Record
 const onOff = (key: string, label: string, first = "off") => choice(key, label, first === "off" ? ["off", "on"] : ["on", "off"]);
 const stackedOn = (o: Record<string, any>) => (o.stack || "none") !== "none";
 const coherence = choice("coherence", "Low coherence", ["shade", "hide-low", "off"]);
-const responds = { shapes: { response: { has: "frequency" } }, reshape: "add a frequency response query, of an input and an output or of a goal's model" };
+const responds = { shapes: { response: { has: "frequency" } }, reshape: "ask a model query for a goal's response (goal NAME | as response), or add a frequency response query of an input and an output" };
 /** The server decides whether the record supports a response at all (query/frequency.py); the page only says so. */
 const refusal = (r: Result) => (r.supported === false ? `This data cannot support a frequency response: ${r.refused || "the server gave no reason"}.` : "");
 
@@ -52,7 +52,7 @@ export const FAMILIES: Family[] = [
   { name: "table", label: "Table", group: "single value", shapes: { series: { roles: "none" }, table: {}, graph: {} },
     reshape: "ask for values over time, or a table", options: [] },
   { name: "scatter", label: "Scatter", group: "relationship", shapes: { series: { roles: ["input", "output"] }, table: { dims: 1, measures: 2 }, points: {} },
-    reshape: "add a second query and use it as this one's X",
+    reshape: "ask a model query for two numbers as points (show a, b | as points), or add a second query and use it as this one's X",
     /* a bubble's size and a point's colour come from the items, so they are asked for with the X */
     ask: (q, o) => {
       if (q.x?.type !== "field") return q;
@@ -68,12 +68,12 @@ export const FAMILIES: Family[] = [
       { key: "color_by", label: "Colour by", type: "field", default: "series" },
     ] },
   { name: "phase", label: "Phase portrait", group: "dynamics", shapes: { series: { roles: ["input", "output"] }, points: { order: "time" } },
-    reshape: "add a second query and use it as this one's X, so the two are paired in time",
+    reshape: "ask a model query for two parts' readings as points (keep stock.a, stock.b | as points), or add a second query and use it as this one's X, so the two are paired in time",
     check: (r) => ((r.series || []).some((x: any) => (x.xs || []).filter((v: any, i: number) => v != null && x.values[i] != null).length >= 2)
       ? "" : "A phase portrait needs at least two points in time."),
     options: [onOff("direction", "Direction marks", "on"), onOff("fade", "Fade older points", "on"), onOff("markers", "Start and end", "on")] },
   { name: "histogram", label: "Histogram", group: "distribution", shapes: { series: { roles: "none" }, distribution: { form: ["bins", "samples"] } },
-    reshape: "ask for values over time, or count them in bins",
+    reshape: "ask a model query to spread a number (show cost | as distribution), ask for values over time, or count them in bins",
     ask: (q, o) => (q.x?.type === "bins" && o.bins != null && o.bins !== "auto" ? { ...q, x: { ...q.x, bins: Math.max(1, Math.round(+o.bins)) } } : q),
     options: [
       { key: "bins", label: "Bins", type: "number", min: 1, max: 200, step: 1, default: "auto", auto: true },
@@ -82,7 +82,7 @@ export const FAMILIES: Family[] = [
       choice("stack", "Several series", ["none", "stacked"]),
     ] },
   { name: "box", label: "Box plot", group: "distribution", shapes: { distribution: { form: ["samples", "quartiles"] } },
-    reshape: "ask for each item's value of a numeric field by category (aggregation none)",
+    reshape: "ask a model query to spread a number (show cost | as distribution), or for each item's value of a numeric field by category (aggregation none)",
     /* a numeric field of items is drawn item by item, one box per category: the answer's spread, never an aggregate of it */
     ask: (q) => {
       const type = q.x?.type || "time";
@@ -97,7 +97,7 @@ export const FAMILIES: Family[] = [
       onOff("violin", "Violin"),
     ] },
   { name: "heatmap", label: "Heatmap", group: "distribution", shapes: { points: {}, distribution: { form: ["bins"], over_time: true }, graph: {} },
-    reshape: "plot one numeric field of the items against another, ask for a histogram's buckets by le, or for a graph (its matrix)",
+    reshape: "ask a model query for points (as points), plot one numeric field of the items against another, ask for a histogram's buckets by le, or for a graph (its matrix)",
     options: [
       { key: "y_bins", label: "Y bins", type: "number", min: 2, max: 60, step: 1, default: "auto", auto: true },
       choice("scale", "Colour scale", ["linear", "log"]),
@@ -105,8 +105,10 @@ export const FAMILIES: Family[] = [
       choice("empty", "Empty cells", ["blank", "zero"]),
     ] },
   { name: "candlestick", label: "Candlestick", group: "time", shapes: { series: { roles: ["open", "high", "low", "close"] } },
-    reshape: "set the query's aggregation to ohlc",
-    ask: (q) => ((q.source === "items" || q.source === "series") && (!q.x || q.x.type === "time") ? { ...q, agg: "ohlc", transform: "none" } : q),
+    reshape: "set the query's aggregation to ohlc, or ask a model query for parts' series (as series)",
+    /* a model query is asked for its series as candles (agg: ohlc beside its text: modelquery/answer.py `_candled`) */
+    ask: (q) => (q.source === "model" ? { ...q, agg: "ohlc" }
+      : (q.source === "items" || q.source === "series") && (!q.x || q.x.type === "time") ? { ...q, agg: "ohlc", transform: "none" } : q),
     check: (r) => ((r.series || []).some((x: any) => x.open) ? "" : "A candlestick chart needs open, high, low and close: set the query's aggregation to ohlc."),
     options: [choice("style", "Style", ["candle", "ohlc-bar", "hollow"]), onOff("volume", "Count pane"), choice("up_is", "A rise is", ["good", "bad"])] },
   { name: "bode", label: "Bode plot", group: "dynamics", ...responds, check: refusal,
@@ -115,7 +117,7 @@ export const FAMILIES: Family[] = [
     check: (r) => refusal(r) || ((r.frequency?.re || []).some((v: any) => v != null) ? "" : "This response has no real and imaginary parts to draw."),
     options: [onOff("unit_circle", "Unit circle", "on"), onOff("mirror", "Negative frequencies"), coherence] },
   { name: "pole-zero", label: "Pole-zero map", group: "dynamics", shapes: { response: { has: "system" } },
-    reshape: "ask for a goal's model (source frequency, model: {goal: NAME}), whose response has its poles",
+    reshape: "ask a model query for a goal's response from its process (goal NAME | as response), whose response has its poles",
     check: (r) => ((r.poles?.length || r.zeros?.length) ? "" : "Poles and zeros come only from a model's response."), options: [] },
   { name: "graph", label: "Graph", group: "structure", shapes: { graph: {} }, reshape: "ask for a graph: {\"source\": \"graph\", \"diagram\": \"dependency\"}",
     check: (r) => (r.kind === "sequence" ? "A sequence diagram is drawn on fixed axes, which this panel does not draw: show it as a Table." : ""), options: [] },

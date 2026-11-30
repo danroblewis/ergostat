@@ -736,3 +736,92 @@ def inbox(a: Asker, state: str | None) -> Rows:
     got.columns.append(col("verbs", "list", "actions", COMPUTED))
     a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
     return got
+
+
+# ---- a projection's schema (the Design Bible S9): its definition from the model, what its objects hold from the index
+SCHEMA_BUCKETS = 10                 # a number field's spread, in this many buckets of its range
+SCHEMA_VALUES = 8                   # a word field's spread, its commonest values
+SCHEMA_HELD = ('select field, count(distinct value) as "distinct", count(*) as held '
+               'from item_fields where projection = :projection group by field order by field')
+SCHEMA_ITEMS = "select count(*) as items from item_list where projection = :projection"
+SCHEMA_STATES = ("select state, count(*) as n from item_list where projection = :projection group by state "
+                 "order by n desc, state")
+SCHEMA_VALUES_SQL = (
+    # (each field's commonest values, at most SCHEMA_VALUES a field: one read of the projection's fields)
+    'select field, value, n from (select field, value, count(*) as n, '
+    'row_number() over (partition by field order by count(*) desc, value) as r '
+    'from item_fields where projection = :projection group by field, value) '
+    f'where r <= {SCHEMA_VALUES} order by field, n desc')
+SCHEMA_NUMBERS_SQL = (
+    # (each numeric field's range, median and SCHEMA_BUCKETS buckets of its range: its type the model's)
+    'with v as (select field, cast(value as real) as x from item_fields where projection = :projection and field in '
+    "(select field from model_fields where projection = :projection and type in ('number', 'integer', 'duration', "
+    "'time')) and value is not null), r as (select field, min(x) as lo, max(x) as hi, median(x) as med from v "
+    'group by field) '
+    f'select v.field, r.lo, r.hi, r.med, min({SCHEMA_BUCKETS - 1}, cast((v.x - r.lo) * {SCHEMA_BUCKETS} / '
+    'nullif(r.hi - r.lo, 0) as integer)) as b, count(*) as n from v join r on r.field = v.field group by v.field, b '
+    'order by v.field, b')
+
+
+def schema(a: Asker, k: str) -> dict:
+    """A projection as its definition declares it (literal: the model, as the ``model_*`` views hold it: its id, key,
+    system, states in order with which are finished, and each field's type, values, fold, unit, description, whether it
+    is a key and whether it is computed) beside what its objects hold now (compiled SQL over ``item_fields`` and
+    ``item_list``, ``:projection`` bound): each field's distinct values, how many objects have none (``empty``), and
+    its spread, a distribution cell (S4: a number's buckets with its median, a word's commonest values). A field the
+    objects hold that the definition does not declare is listed with ``declared: false`` (invariant 11)."""
+    from ..datasources._itemviews import model_rows
+    m = model_rows(a.spec)
+    proj = next((r for r in m["model_projections"] if r[0] == k), None)
+    if proj is None:
+        raise QueryError(f"{k} is not a projection of the model")
+    done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+    states = [{"name": s, "ord": o, "finished": s in done} for p, s, o, _f in m["model_states"] if p == k]
+    fields: dict[str, dict] = {}
+    for p, f, ty, values, fold, unit, desc, is_key, computed, from_ in m["model_fields"]:
+        if p == k:
+            fields[f] = {"name": f, "type": ty, "values": json.loads(values) if values else None, "fold": fold,
+                         "unit": unit, "description": desc, "key": bool(is_key), "computed": bool(computed),
+                         "from": from_, "declared": True}
+    params = {"projection": k}
+    counted = a.sql(SCHEMA_ITEMS, params)
+    held = a.sql(SCHEMA_HELD, params)
+    words = a.sql(SCHEMA_VALUES_SQL, params)
+    numbers = a.sql(SCHEMA_NUMBERS_SQL, params)
+    known = held is not None and counted is not None
+    n = (counted[1][0][0] if counted and counted[1] else 0) or 0
+    holds: dict[str, tuple] = {}
+    for f, distinct, count in (held[1] if held else []):
+        holds[f] = (distinct, count)
+        fields.setdefault(f, {"name": f, "type": None, "values": None, "fold": None, "unit": None, "description": None,
+                              "key": False, "computed": False, "from": None, "declared": False})
+    cats: dict[str, list] = {}
+    for f, v, c in (words[1] if words else []):
+        cats.setdefault(f, []).append([v, c])
+    if "state" in fields and "state" not in holds:        # (its state is the item's, in item_list: every object has one)
+        got = a.sql(SCHEMA_STATES, params)
+        if got is not None:
+            cats["state"] = [[s, c] for s, c in got[1]]
+            holds["state"] = (len(got[1]), n)
+    buckets: dict[str, dict] = {}
+    for f, lo, hi, med, b, c in (numbers[1] if numbers else []):
+        d = buckets.setdefault(f, {"lo": lo, "hi": hi, "median": med, "counts": [0] * SCHEMA_BUCKETS})
+        d["counts"][int(b or 0)] += c
+    for f, d in fields.items():
+        distinct, count = holds.get(f, (0, 0))
+        d["distinct"] = distinct if known else None
+        d["empty"] = max(0, n - count) if known else None
+        spread = None
+        if f in buckets:
+            b = buckets[f]
+            w = (b["hi"] - b["lo"]) / SCHEMA_BUCKETS
+            rows = ([[b["lo"] + i * w, b["lo"] + (i + 1) * w, c] for i, c in enumerate(b["counts"])] if w
+                    else [[b["lo"], b["hi"], sum(b["counts"])]])
+            spread = {"kind": "buckets", "rows": rows, "stats": {"min": b["lo"], "median": b["median"], "max": b["hi"]}}
+        elif f in cats:
+            spread = {"kind": "booleans" if d["type"] == "boolean" else "categories", "rows": cats[f]}
+        d["spread"] = None if spread is None else {"shape": "distribution", **spread, "n": count,
+                                                   "nulls": max(0, n - count), "distinct": distinct}
+    return {"projection": k, "id": proj[1], "system": proj[2], "description": proj[3],
+            "key": json.loads(proj[4]) if proj[4] else [], "items": n if counted is not None else None,
+            "states": states, "fields": sorted(fields.values(), key=lambda d: (not d["declared"], d["name"]))}

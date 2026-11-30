@@ -396,15 +396,24 @@ def _model(a: Asking, q: Query) -> dict:
     which Bode and Nyquist draw, and the system with its poles and zeros, which the pole-zero map draws. A process with
     dead time is drawn sampled (a continuous delay has no finite set of poles): at the goal's controller period, or a
     quarter of the dead time, lengthened to keep the dead time within ``lti.MOST_PERIODS`` periods."""
-    from ..control import loop, lti, record
-    from ..datasources import _frames
+    from ..control import loop
     spec = a.spec
     if not q.model or spec is None or q.model not in (getattr(spec, "goals", None) or {}):
         raise Unanswerable(f"goal {q.model!r} is not in the model")
     proc = loop.model_process(spec, q.model)
     if proc is None:
         raise Unanswerable(f"goal {q.model!r} declares no process")
-    sig = record.signals(spec, q.model)
+    got = process_response(spec, q.model, proc, "declared")
+    return {"id": q.id, **{k: v for k, v in got.items() if k not in ("shape", "has")}}
+
+
+def process_response(spec, goal: str, proc: dict, provenance: str) -> dict:
+    """A goal's process (``loop.model_process``, declared, or ``loop.found_process``, identified) worked out: its exact
+    frequency response and the system with its poles and zeros, as the response frame holds them (_frames.answer).
+    Unanswerable when its numbers have no response (lti: a gain of 0, a dead time too long)."""
+    from ..control import lti, record
+    from ..datasources import _frames
+    sig = record.signals(spec, goal)
     theta = proc.get("theta") or 0.0
     dt = max((sig.period if sig else None) or theta / 4, theta / lti.MOST_PERIODS) if theta else None
     try:
@@ -413,8 +422,7 @@ def _model(a: Asking, q: Query) -> dict:
         raise Unanswerable(str(e)) from e
     system = {"form": "ipdt" if proc["form"] == "integrating" else "fopdt", "gain": proc["K"], "tau": proc.get("tau"),
               "delay": theta, "poles": pz["poles"], "zeros": pz["zeros"], **({"dt": pz["dt"]} if pz.get("dt") else {})}
-    out = {"shape": "response", "frequency": fr_, "system": system, "process_from": "declared", "provenance": "declared"}
+    out = {"shape": "response", "frequency": fr_, "system": system, "process_from": provenance, "provenance": provenance}
     if sig is not None:
         out["path"] = {"input": sig.u, "output": sig.y}
-    got = _frames.answer(out, None, 1)
-    return {"id": q.id, **{k: v for k, v in got.items() if k not in ("shape", "has")}}
+    return _frames.answer(out, None, 1)

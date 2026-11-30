@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import shutil
 import time
 from pathlib import Path
@@ -284,7 +285,7 @@ def test_series_distribution_graph_and_document(chirp):
     assert g["shape"] == "graph" and "stock.tasks-pending" in g["nodes"]["id"]
     doc = ask(chirp, "$system | keep $agent | show rung, model, spend today | as document")
     assert doc["format"] == "fields" and doc["value"]["rung"] == "program"
-    with pytest.raises(QueryError, match="not answered by a model query yet"):
+    with pytest.raises(QueryError, match="reads its hierarchy from show"):
         ask(chirp, "chirp | as pivot")
     with pytest.raises(QueryError, match="expand to them first"):
         ask(chirp, "chirp | as log")
@@ -759,3 +760,94 @@ def test_the_index_counts_the_remainder_of_a_projection_read_by_its_ids(tmp_path
     assert [(r[0], r[-1]) for r in got["rows"]] == [("made", 1), ("finished", 1), ("(the remainder)", 2)]
     head = ask((p, Live(p)), "all | projection job | where kind = projection | show query, key, id pattern | as document", {})
     assert head["value"] == {"query": None, "key": "each event's own item", "id pattern": "job/*"}
+
+
+# ---- the shapes answered since (an addition, 2026-11-29: section 12's handlers for S3, S9, S12, S13)
+def test_as_pivot_says_its_hierarchy_by_the_leading_shown_columns(chirp):
+    got = ask(chirp, "chirp | where kind = block | show rung, name, runs today | as pivot")
+    assert got["shape"] == "pivot" and [d["name"] for d in got["dims"]] == ["rung", "name"]
+    assert got["measures"] == [{"name": "runs today", "agg": "sum", "unit": ""}] and got["totals"] is True
+    assert [r[:2] for r in got["rows"]] == [["program", "ec2-feed"], ["program", "starter"],   # (by id: a program first,
+                                            ["rule", "keep-pending-short"]]                   #  its two leaves together)
+    states = ask(chirp, "chirp | projection task | states | show finished, state, items now, median stay | as pivot")
+    assert [m["agg"] for m in states["measures"]] == ["sum", "none"]          # a count is summed, a duration is not
+    assert [r[1] for r in states["rows"]] == ["pending", "running", "stopped"]   # (each a leaf of its group)
+    with pytest.raises(QueryError, match="needs a dimension before its measures"):
+        ask(chirp, "chirp | where kind = block | show runs today | as pivot")
+    with pytest.raises(QueryError, match="after the first measure"):
+        ask(chirp, "chirp | where kind = block | show rung, runs today, name | as pivot")
+
+
+def test_as_schema_is_the_definition_beside_what_the_objects_hold(chirp):
+    got = ask(chirp, "chirp | projection task | as schema")
+    assert got["shape"] == "schema" and got["projection"] == "task" and got["items"] == 3
+    assert [(s["name"], s["ord"]) for s in got["states"]] == [("pending", 0), ("running", 1), ("stopped", 2)]
+    f = {x["name"]: x for x in got["fields"]}
+    assert f["cost"]["type"] == "number" and f["cost"]["declared"] and f["cost"]["empty"] == 0 and f["cost"]["distinct"] == 3
+    assert f["cost"]["spread"]["kind"] == "buckets" and f["cost"]["spread"]["stats"]["median"] == 2
+    assert f["state"]["values"] == ["pending", "running", "stopped"] and f["state"]["spread"]["kind"] == "categories"
+    assert [c["name"] for c in got["columns"]][:2] == ["field", "type"] and len(got["rows"]) == len(got["fields"])
+    assert all(c["source"] == "sql" and c["params"] == {"projection": "task"} for c in got["compiled"])
+    with pytest.raises(QueryError, match="draws one projection"):
+        ask(chirp, "chirp | where kind = stock | as schema")
+
+
+@pytest.fixture
+def measured(tmp_path):
+    """The chirp model, its goal's process declared, with its two stocks read over the last hour, a reading a minute."""
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    f = d / "ergostat.yaml"
+    f.write_text(f.read_text().replace("    tolerance: 2\n", "    tolerance: 2\n    process: {gain: 2, time-constant: 30s}\n", 1))
+    p = Project(mdl.load(d))
+    rows = []
+    for i in range(60):
+        t = NOW - 3540 + 60 * i
+        rows += [("sensor/tasks-pending.main", t, float(i % 12)), ("sensor/tasks-running.main", t, float(30 - i % 7))]
+    p.measurements.add_many(rows)
+    p.measurements.flush()
+    return p, Live(p)
+
+
+def test_as_points_pairs_two_stocks_in_time_x_the_first_named(measured):
+    got = ask(measured, "chirp | keep stock.tasks-running, stock.tasks-pending | as points")
+    assert got["shape"] == "points" and got["order"] == "time"
+    assert got["x"]["part"] == "stock.tasks-running" and got["x"]["unit"] == "tasks"
+    [s] = got["series"]
+    assert s["part"] == "stock.tasks-pending" and len(s["xs"]) == len(s["values"]) == len(s["times"]) > 20
+    assert s["times"] == sorted(s["times"]) and all(24 <= x <= 30 for x in s["xs"])
+    rows = ask(measured, "chirp | projection task | items | show cost, events | as points")
+    assert rows["x"] == {"type": "field", "label": "cost", "unit": "", "scale": "number"} and rows["order"] is None
+    assert rows["series"][0]["ids"] == []                            # (no items in this record)
+    with pytest.raises(QueryError, match="pairs two readings"):
+        ask(measured, "chirp | keep stock.tasks-running | as points")
+
+
+def test_as_series_asked_as_candles_reads_each_bucket_by_victoriametrics(measured):
+    p, live = measured
+    got = answer(live, p, "chirp | keep stock.tasks-pending | as series", {}, NOW - 3600, NOW, 6, time.monotonic() + 10,
+                 agg="ohlc")
+    [s] = got["series"]
+    assert got["roles"][:4] == ["open", "high", "low", "close"] and {"open", "high", "low", "close", "count"} <= set(s)
+    full = [i for i, c in enumerate(s["count"]) if c]
+    assert full and all(s["low"][i] <= s["open"][i] <= s["high"][i] and s["low"][i] <= s["close"][i] <= s["high"][i]
+                        for i in full)
+    texts = [c["text"] for c in got["compiled"]]
+    assert any(t.startswith("first_over_time(tasks_pending[") for t in texts)
+    assert any(t.startswith("count_over_time(") for t in texts)
+
+
+def test_as_response_of_a_declared_process_has_its_poles(measured):
+    got = ask(measured, "chirp | goal pending-short | as response")
+    assert got["shape"] == "response" and got["has"] == ["frequency", "system"] and got["provenance"] == "declared"
+    assert got["frequency"]["magnitude_db"][0] == pytest.approx(20 * math.log10(2), abs=0.05)   # its gain, at low frequency
+    assert got["poles"] == [{"re": pytest.approx(-1 / 30), "im": 0.0}] and got["domain"] == "s"
+    assert {"part": "goal.pending-short", "reading": "response from its declared process"} in got["computed"]
+
+
+def test_as_response_from_the_record_says_when_it_cannot_support_one(chirp):
+    got = ask(chirp, "chirp | goal pending-short | as response")
+    assert got["shape"] == "response" and got["method"] == "empirical" and got["supported"] is False
+    assert got["refused"] and got["frequency"]["hz"] == []
+    with pytest.raises(QueryError, match="one goal's"):
+        ask(chirp, "chirp | where kind = stock | as response")

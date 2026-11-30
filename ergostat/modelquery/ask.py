@@ -7,6 +7,7 @@ record whole, so what a query costs does not grow with the record."""
 
 from __future__ import annotations
 
+import re
 import time
 
 from ..query.buckets import grid
@@ -28,6 +29,8 @@ class Asker:
         self.dry = False                        # written only, never asked (the readings a drawing's parts carry)
         self.page: dict[str, str] = {}          # the page's words and the dashboard's variables it was asked with
         self._snap = None
+        self.candles = False                    # its series asked as candles (a candlestick's agg: ohlc)
+        self.rollup: str | None = None          # the PromQL function each bucket of a series is read by, for a candle
 
     @property
     def snap(self) -> dict:
@@ -87,6 +90,10 @@ class Asker:
     def promql(self, text: str) -> dict | None:
         """The answer of a PromQL query this query wrote, over the window (``times``, ``series``); None when it cannot
         be asked (said in ``notes``)."""
+        if self.rollup:                         # (a candle's open, high, low, close or count: each bucket's, by VictoriaMetrics)
+            step = grid(self.since, self.until, self.points).step
+            plain = re.fullmatch(r"[A-Za-z_:][A-Za-z0-9_:]*(\{[^{}]*\})?", text)
+            text = f"{self.rollup}({text}[{step:g}s])" if plain else f"{self.rollup}(({text})[{step:g}s:])"
         self._kept("promql", text)
         if self.dry:
             return None

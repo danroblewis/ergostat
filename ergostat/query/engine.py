@@ -354,13 +354,14 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     version = (ev.generation() if hasattr(ev, "generation") else None, ev.last_seq() if hasattr(ev, "last_seq") else None,
                ms.version() if hasattr(ms, "version") else None)
     kept = _kept(live)
-    key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version)
+    key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version,
+           q.agg)
     if (got := kept.get(key)) is not None:
         return {"id": q.id, **got[0]}
     if work.late():
         return {"id": q.id, "error": f"model: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
     try:
-        got = model_answer(live, p, q.text, values, since, until, points, work.deadline, past)
+        got = model_answer(live, p, q.text, values, since, until, points, work.deadline, past, agg=q.agg)
     except QueryError as e:
         at = e.at or (0, 0)
         line = q.text.count("\n", 0, at[0]) + 1

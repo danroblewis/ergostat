@@ -569,5 +569,37 @@ Examples, one per component (the owner's list):
   kind names. A projection's parts also read `query`, `key` and `id pattern` (literal): its page's head line,
   `projection $projection | where kind = projection | show query, key, id pattern | as document`.
 
+**Each shape's handler (an addition, 2026-11-29).** Every shape of the Bible's section 2 is now answered; the four
+that answered "not answered yet" have their handlers (modelquery/answer.py), each from what the model gives meaning to:
+
+| `as` | the answer | from | example |
+|---|---|---|---|
+| `pivot` (S3) | `dims` (outermost first), `measures` (each its `agg`), the leaf `rows`, `totals`; `columns` as a table's | the rows the query already has (parts, or expanded rows) | `$system \| where kind = block \| show rung, name, runs today \| as pivot` |
+| `schema` (S9) | the projection's `id`, `key`, `system`, `states` (in order, `finished`), `fields` (type, values, fold, unit, description, `key`, `computed`, `from`, `declared`) with what the objects hold (`distinct`, `empty`, `spread`: a distribution cell), `items`; the fields as a table's `rows` too | literal: the model (the `model_*` views' rows); compiled SQL over `item_fields` and `item_list`, `:projection` bound | `chirp \| projection task \| as schema` |
+| `points` (S12) | `x` and one series of `xs`, `values` (and `times`, `ids`) | of parts: two readings over the window, paired in time, `order: time`; of rows: two numbers of each row, a dot a row | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points`; `projection task \| items \| show cost, events \| as points` |
+| `response` (S13) | `frequency` (hz, magnitude, phase, re, im, coherence) and, from a model, `system` with its `poles` and `zeros` | the goal's declared `process:`, else the process control/loop.py identified (the goal page's analysis, as `/api/loop-control` keeps it) when told apart: worked out exactly (query/shaped.py `process_response`, lti.py); else estimated from the loop's u and y over the window (query/frequency.py); a record that cannot support one is `supported: false` with why | `chirp \| goal pending-short \| as response` |
+
+- **A pivot's hierarchy is said by `show`, never by `by`.** The columns `show` names before its first measure (a
+  number or a duration) are the dimensions, outermost first; the rest are the measures, and a text after a measure is
+  an error that says to show the dimensions first. The leaves are grouped in the order the rows first hold each group,
+  so a `sort` before `as pivot` orders the groups. A count (`number`) is summed at each level (`agg: sum`); a duration
+  (a median stay) is not (`agg: none`), since its sum means nothing. Nothing is added up by the query: the component
+  adds each level's subtotal (Bible S3).
+- **Points pair two readings; X is the first named.** Of parts: X is the first part a `keep` (or `connecting`, `path`,
+  `around`) named, else the first by id, or the first of two readings `show` names of one part (`goal g | show y, u |
+  as points`); a moment where either has no value is left out. Exactly two are needed, and any other number is an error
+  that says so. Of expanded rows: the two numbers `show` names (or the rows' only two), each row's `id` its link.
+- **A distribution now carries its values too** (`form: samples`: the series of its values with their box, as
+  query/shaped.py's category spread answers it), beside its buckets (`kind: buckets`, `rows`), so the Distribution's
+  histogram and box plot draw it as the Bars and a table's cell do.
+- **Candles are a series asked as candles, not a shape.** The candlestick (C17) asks a model query's series with
+  `agg: ohlc` beside its text (the request's, as it asks a series generator: lib/forms.ts `ask`), never in the text:
+  each series a compiled PromQL one reads is then read a bucket at a time by VictoriaMetrics (`first_over_time`,
+  `max_over_time`, `min_over_time`, `last_over_time`, `count_over_time` over the step, each in `compiled`), its roles
+  open, high, low and close. A goal's r, e and u (literal, or from the record) have none.
+- **The chart families take them:** C13 XY (scatter, phase portrait) and C16 Heatmap draw `as points`; C14 Frequency
+  (Bode, Nyquist, pole-zero) `as response`; C15 Distribution (histogram, box) `as distribution`; C17 Candlestick
+  `as series` asked as candles (tests/test_react_model_forms.py, each drawn from a model query on a served model).
+
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

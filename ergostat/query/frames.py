@@ -21,7 +21,7 @@ from . import sampling
 from .verdicts import reason, verdict
 
 SHAPES = ("series", "table", "points", "distribution", "response", "graph")
-MODEL_SHAPES = ("dynamics", "control", "process", "log", "document")   # a model query's (modelquery/answer.py)
+MODEL_SHAPES = ("dynamics", "control", "process", "log", "document", "pivot", "schema")   # a model query's (modelquery/answer.py)
 TWO_SIGNALS = ["input", "output"]
 CANDLE = ["open", "high", "low", "close"]
 FRAME_KEYS = ("shape", "roles", "order", "form", "has", "columns", "dims", "measures", "rows", "kind")
@@ -72,6 +72,11 @@ def _n(got: dict) -> int:
     not counted), a graph's nodes, a response's frequencies."""
     if got.get("shape") == "graph":
         return len(got["nodes"]["id"])
+    if got.get("shape") == "schema":                   # a projection's fields
+        return len(got.get("fields") or [])
+    if got.get("shape") == "pivot":                    # its leaf rows' measures, as a table's
+        k = len(got.get("dims") or [])
+        return sum(v is not None for r in got.get("rows") or [] for v in r[k:])
     if got.get("shape") in MODEL_SHAPES:               # a drawing's parts, a log's events, a document
         held = got.get("events") if got.get("shape") == "log" else got.get("nodes")
         return len(held) if isinstance(held, list) else int(got.get("shape") == "document")

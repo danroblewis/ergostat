@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 
+from ..query.spread import box as spread_box
 from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, ModelGraph, graph_of
@@ -19,7 +20,8 @@ from .parse import EXPAND, SELECT, Query, QueryError, Step, parse
 from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, part_of, path, prop_of,
                      start_parts, stubs, test)
 
-ANSWERED = ("series", "table", "distribution", "graph", "dynamics", "control", "process", "log", "document")
+ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
+            "document", "points", "response")
 SESSION_EVENTS = 1000              # a session's events read at most (its newest), for its transcript
 VIEWS = {"dynamics": "dynamics", "control": "blocks", "process": "process"}
 FLAT = ("stock", "auxiliary", "flow", "sensor", "controller", "valve")
@@ -36,6 +38,7 @@ class State:
         self.shown_at: dict = {}
         self.sub: dict | None = None
         self.order: list[str] | None = None
+        self.named: list[str] = []          # the parts a step named, in the order it named them (as points: X first)
 
 
 def _start(q: Query, g: ModelGraph, a: Asker, b: Binding) -> str | None:
@@ -76,6 +79,7 @@ def _select(st: State, s: Step) -> None:
             got = around(g, named[0], s.args["within"], [k for k in _kinds(s, EDGE_KINDS) if k in live], sel.parts)
         else:
             got = set(named)
+        st.named = list(dict.fromkeys(named))
         sel.parts = got
         sel.narrowed = sel.cut = True
     elif s.name == "goal":
@@ -590,8 +594,14 @@ def as_distribution(st: State, at) -> dict:
     c = want[0]
     vals = [float(r[c]) for r in st.rows.rows if isinstance(r.get(c), int | float)]
     nulls = sum(1 for r in st.rows.rows if r.get(c) is None)
-    out = {"shape": "distribution", "kind": "buckets", "form": "bins", "of": c, "n": len(vals), "nulls": nulls,
-           "distinct": len(set(vals)), "rows": []}
+    unit = next((x.get("unit") or "" for x in st.rows.columns if x["name"] == c), "")
+    # (its buckets for the Bars and a table's cell; its values, a bounded sample of at most the rows read, for the
+    #  Distribution's histogram and box plot: the form ``samples``, as query/shaped.py's category spread answers it)
+    out = {"shape": "distribution", "kind": "buckets", "form": "samples", "of": c, "n": len(vals), "nulls": nulls,
+           "distinct": len(set(vals)), "rows": [], "unit": unit,
+           "x": {"type": "category", "label": c, "unit": "", "scale": "category", "distribution": True},
+           "series": [{"name": c, "xs": [c] * len(vals), "values": sorted(vals), "ids": None,
+                       **({"box": spread_box(vals)} if vals else {})}]}
     if vals:
         lo, hi = min(vals), max(vals)
         k = 10 if hi > lo else 1
@@ -644,7 +654,39 @@ def as_series(st: State, at) -> dict:
     if not out:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
                          "valves, goals' r, y and u, blocks' spend, budgets)", at)
+    if a.candles:
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": _candled(st, out, gr), "unit": "",
+                "roles": list(CANDLE)}
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+CANDLE = {"open": "first_over_time", "high": "max_over_time", "low": "min_over_time", "close": "last_over_time",
+          "count": "count_over_time"}
+
+
+def _candled(st: State, out: list[dict], gr) -> list[dict]:
+    """Each series a compiled PromQL one reads (a stock's, a flow's, a sensor's, a valve's, a goal's y, a block's
+    spend, a budget's spent) as candles: each bucket's open, high, low and close and how many readings it held, worked
+    out by VictoriaMetrics (``first_over_time`` and the rest over the bucket's step: one query each, kept in
+    ``compiled``), as query/sources.py ``series_candles`` reads a series'. A goal's r (literal), e and u (from the
+    record) have none, and are left as they are."""
+    a, g = st.a, st.g
+    for s in out:
+        n = g.nodes.get(s.get("part") or "")
+        c = R.ALIASES.get(s.get("reading") or "", s.get("reading") or "")
+        if n is None or (n.kind == "goal" and c != "y") or n.kind not in ("stock", "auxiliary", "flow", "goal", "sensor",
+                                                                         "valve", "block", "budget"):
+            continue
+        got: dict = {}
+        for role, fn in CANDLE.items():
+            a.rollup = fn
+            try:
+                got[role], _ = a.reading(n.id, f"{c} {role} each bucket", _one_series, a, g, n, c, gr)
+            finally:
+                a.rollup = None
+        if got["close"] is not None:
+            s.update({k: v or [None] * gr.n for k, v in got.items()})
+    return out
 
 
 def _states_series(st: State, gr, at) -> dict:
@@ -1040,8 +1082,198 @@ def _whole_loops(got: dict, spec, chosen: set[str]) -> None:
         got["said"] = [*got.get("said", []), *said]
 
 
+MEASURES = ("number", "duration")         # a pivot's measures, and the columns points pair
+
+
+def as_pivot(st: State, at) -> dict:
+    """S3: the rows (parts, or expanded rows) as a table whose leading dimensions form a hierarchy. The hierarchy is
+    said by ``show``, without a ``by``: the columns it names before its first measure are the dimensions, outermost
+    first, and the rest the measures (``show rung, name, runs today``: rung, then name, then runs today). The rows
+    are the leaves, grouped by the dimensions in the order the rows first hold each (a ``sort`` before it orders the
+    groups); a measure that is a count is summed at each level (``agg: sum``), a duration is not (``agg: none``)."""
+    rows = st.rows if st.rows is not None else _parts_rows(st)
+    if not st.shown:
+        raise QueryError("as pivot reads its hierarchy from show: its dimensions outermost first, then its measures "
+                         "(show rung, name, runs today)", at)
+    have = rows.names()
+    names = [c if c in have else R.ALIASES.get(c, c) for c in st.shown]
+    by = {c["name"]: c for c in rows.columns}
+    for c, n in zip(st.shown, names, strict=True):
+        if n not in by:
+            raise QueryError(f"{c} is not a column of these rows ({', '.join(have)})", st.shown_at.get(c) or at)
+    k = next((i for i, n in enumerate(names) if by[n].get("type") in MEASURES), len(names))
+    dims, measures = names[:k], names[k:]
+    if not dims:
+        raise QueryError("as pivot needs a dimension before its measures: show the words it groups by first", at)
+    if not measures:
+        raise QueryError("as pivot needs a measure after its dimensions: a number to add up at each level", at)
+    for n in measures:
+        if by[n].get("type") not in MEASURES:
+            raise QueryError(f"as pivot: {n} is a {by[n].get('type')}, after the first measure; show the dimensions "
+                             "first, then the measures", st.shown_at.get(n) or at)
+    first: dict = {}
+    for i, r in enumerate(rows.rows):
+        for j in range(1, len(dims) + 1):
+            first.setdefault(tuple(r.get(d) for d in dims[:j]), i)
+    leaves = sorted(range(len(rows.rows)), key=lambda i: tuple(
+        first[tuple(rows.rows[i].get(d) for d in dims[:j])] for j in range(1, len(dims) + 1)) + (i,))
+    cols = [{**by[d], "role": "dim"} for d in dims] + [{**by[m], "role": "measure"} for m in measures]
+    return {"shape": "pivot", "dims": [{"name": d, "type": by[d].get("type") or "text"} for d in dims],
+            "measures": [{"name": m, "agg": "sum" if by[m].get("type") == "number" else "none",
+                          "unit": by[m].get("unit") or ""} for m in measures],
+            "rows": [[rows.rows[i].get(n) for n in (*dims, *measures)] for i in leaves], "totals": True,
+            "columns": cols, "total": len(leaves), "of": rows.kind}
+
+
+def _unit_of(g: ModelGraph, s: dict) -> str:
+    n = g.nodes.get(s.get("part") or "")
+    return s.get("unit") or (n.props.get("unit") if n is not None and s.get("reading") not in ("u", "rate") else "") or ""
+
+
+def as_points(st: State, at) -> dict:
+    """S12: one observation a row, X and Y both numbers. Of parts, two readings over the window, paired in time and
+    time-ordered (a phase portrait: one stock against another, ``keep stock.a, stock.b | as points``, or two readings
+    of one part, ``goal g | show y, u | as points``): X the first part named (then by id), or the first reading
+    shown; a step where either has no value is left out. Of expanded rows, a dot a row: X and Y the two numbers
+    ``show`` names (``items | show size, cost``), each row's id its link."""
+    g = st.g
+    if st.rows is not None:
+        rows = st.rows
+        by = {c["name"]: c for c in rows.columns}
+        shown = [c if c in by else R.ALIASES.get(c, c) for c in (st.shown or [])]
+        nums = [n for n in shown if by.get(n, {}).get("type") in MEASURES] if shown else \
+            [c["name"] for c in rows.columns if c.get("type") in MEASURES]
+        if len(nums) != 2:
+            raise QueryError(f"as points pairs two numbers of each row, X then Y: show them (these rows' numbers: "
+                             f"{', '.join(c['name'] for c in rows.columns if c.get('type') in MEASURES) or 'none'})", at)
+        x, y = nums
+        held = [r for r in rows.rows if isinstance(r.get(x), int | float) and isinstance(r.get(y), int | float)]
+        return {"shape": "points", "order": None, "x": {"type": "field", "label": x, "unit": by[x].get("unit") or "",
+                                                         "scale": "number"},
+                "unit": by[y].get("unit") or "", "of": rows.kind,
+                "series": [{"name": y, "xs": [r[x] for r in held], "values": [r[y] for r in held],
+                            "ids": [r.get("id") for r in held] if "id" in by else None, "times": None}]}
+    got = as_series(st, at)
+    order = {p: i for i, p in enumerate(st.named)}
+    series = sorted(got["series"], key=lambda s: order.get(s.get("part"), len(order)))   # (stable: then by id)
+    if len(series) != 2:
+        raise QueryError(f"as points pairs two readings over the window, X then Y; these parts have {len(series)} "
+                         "(keep two parts, or show two readings of one)", at)
+    sx, sy = series
+    pairs = [(t, xv, yv) for t, xv, yv in zip(got["times"], sx["values"], sy["values"], strict=False)
+             if xv is not None and yv is not None]
+    return {"shape": "points", "order": "time", "step": got["step"],
+            "x": {"type": "query", "label": sx["name"], "unit": _unit_of(g, sx), "scale": "number", "part": sx["part"],
+                  "reading": sx.get("reading")},
+            "unit": _unit_of(g, sy),
+            "series": [{"name": sy["name"], "part": sy["part"], "reading": sy.get("reading"),
+                        "xs": [p[1] for p in pairs], "values": [p[2] for p in pairs], "times": [p[0] for p in pairs],
+                        "ids": None}],
+            **({} if pairs else {"empty": "not measurable yet: the two readings share no moment in this window"})}
+
+
+def as_schema(st: State, at) -> dict:
+    """S9: a projection's definition as the shape (``projection P | as schema``): its states, its fields with their
+    type, key, computed and fold, beside what its objects hold from the index (rows.schema); and its fields as a
+    table's rows (field, type, key, computed, declared, distinct, empty, spread), so a Table draws it too."""
+    if st.rows is not None and st.rows.kind != "fields":
+        raise QueryError("as schema draws a projection's definition: projection NAME | as schema", at)
+    g, sel = st.g, st.sel
+    ks = list(dict.fromkeys(sel.projections)) or sorted(g.nodes[i].name for i in sel.parts
+                                                        if g.nodes[i].kind == "projection")
+    cols = [R.col("field", role="dim", cls=R.LITERAL), R.col("type", cls=R.LITERAL), R.col("key", "bool", cls=R.LITERAL),
+            R.col("computed", "bool", cls=R.LITERAL), R.col("declared", "bool", cls=R.LITERAL),
+            R.col("distinct", "number", "measure"), R.col("empty", "number", "measure"),
+            R.col("spread", "distribution")]
+    if not ks:
+        if sel.parts:
+            raise QueryError("as schema draws one projection: select it first (projection NAME | as schema)", at)
+        return {"shape": "schema", "projection": None, "states": [], "fields": [], "columns": cols, "rows": [],
+                "empty": "not in the model yet: no projection selected"}
+    if len(ks) > 1:
+        raise QueryError(f"as schema draws one projection; these parts hold {len(ks)} ({', '.join(ks)})", at)
+    got = st.a.reading(f"projection.{ks[0]}", "schema", R.schema, st.a, ks[0])
+    rows = [[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["distinct"], f["empty"], f["spread"]]
+            for f in got["fields"]]
+    return {"shape": "schema", **got, "columns": cols, "rows": rows}
+
+
+RESPONSE_POINTS = 256         # the grid a goal's empirical response is estimated on, at least (frequency.py)
+
+
+def as_response(st: State, at) -> dict:
+    """S13: a goal's frequency response (``goal g | as response``). From its process, when the model has one: the
+    process it declares (``process:``), else the one control/loop.py identified from the record (``/api/loop-control``'s
+    analysis, kept as that page keeps it) when its numbers are told apart; worked out exactly, with the poles and zeros
+    of that model (query/shaped.py ``process_response``: ``has`` frequency and system). With neither, estimated from
+    the loop's own signals over the window, its controller's output u against its measurement y (query/frequency.py,
+    Welch's method: ``has`` frequency, no poles); a record that cannot support one is answered ``supported: false``
+    with why, never a curve."""
+    if st.rows is not None:
+        raise QueryError("as response is a goal's, before rows are expanded: goal NAME | as response", at)
+    g, sel = st.g, st.sel
+    goals = list(dict.fromkeys(sel.goals)) or sorted(g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "goal")
+    if len(goals) != 1:
+        raise QueryError(f"as response is one goal's: goal NAME | as response (these parts hold {len(goals)} goals)", at)
+    return _goal_response(st, goals[0], at)
+
+
+def _goal_response(st: State, name: str, at) -> dict:
+    from ..control import loop as lp
+    from ..query.shaped import process_response
+    from ..query.sources import Unanswerable
+    a, g = st.a, st.g
+    gid = f"goal.{name}"
+    proc, how, why = lp.model_process(a.spec, name), "declared", None
+    if proc is None:
+        an = None
+        try:
+            from ..web import control_api
+            an = control_api.get(a.live, a.p, a.snap, name)
+        except Exception as e:                          # (the analysis failing is its own: the record still answers)
+            a.note(f"response: the loop's analysis could not be read ({type(e).__name__})")
+        if an and an.get("process_from") == "identified" and an.get("process"):
+            proc, how = an["process"], "identified"
+        elif an:
+            said = (an.get("identified") or {}).get("why")
+            why = an.get("why") or ("; ".join(said) if isinstance(said, list) else said) or None
+    if proc is not None:
+        a.computed_reading(gid, f"response from its {how} process")
+        try:
+            got = process_response(a.spec, name, proc, how)
+        except Unanswerable as e:
+            raise QueryError(f"as response: {e}", at) from e
+        return {**got, "goal": name}
+    from ..query import frequency as fr
+    from ..query.buckets import grid
+    n = g.nodes[gid]
+    was = a.points
+    a.points = max(was, RESPONSE_POINTS)
+    try:
+        gr = grid(a.since, a.until, a.points)
+        u, _ = a.reading(gid, "u over the window", _one_series, a, g, n, "u", gr)
+        y, _ = a.reading(gid, "y over the window", _one_series, a, g, n, "y", gr)
+    finally:
+        a.points = was
+    a.computed_reading(gid, "response estimated from u and y")
+    out = {"shape": "response", "has": ["frequency"], "goal": name, "method": "empirical", "provenance": "derived",
+           "unit": "", "capped": 0, **({"identified": why} if why else {})}
+    empty = {k: [] for k in ("hz", "magnitude_db", "phase_deg", "re", "im", "coherence")}
+    if u is None or y is None:
+        return {**out, "frequency": empty, "supported": False,
+                "refused": f"{'its controller output u' if u is None else 'its measurement y'} has no series in this "
+                           "window, and the model declares no process for it"}
+    try:
+        xs, ys, dt = fr.resample(u, y, gr.step)
+        got = fr.estimate(xs, ys, dt)
+    except fr.Refused as e:
+        return {**out, "frequency": empty, "supported": False, "refused": str(e)}
+    return {**out, **got, "path": {"input": f"{gid} u", "output": f"{gid} y"}}
+
+
 HANDLERS = {"table": as_table, "document": as_document, "log": as_log, "distribution": as_distribution,
-            "series": as_series, "graph": as_graph}
+            "series": as_series, "graph": as_graph, "pivot": as_pivot, "points": as_points, "schema": as_schema,
+            "response": as_response}
 
 
 MOST_DESCRIBED = 60         # a drawing's parts whose readings are written out for the editor, at most
@@ -1078,12 +1310,13 @@ def classes(answer: dict) -> dict:
 
 
 def answer(live, p, text_: str, values: dict, since: float, until: float, points: int, deadline: float,
-           past: bool = False) -> dict:
+           past: bool = False, agg: str | None = None) -> dict:
     """The answer of one model query (raises QueryError, with where, when it cannot be read or answered)."""
     t0 = time.monotonic()
     q = parse(text_)
     a = Asker(live, p, since, until, points, deadline, past)
     a.page = {k: str(v) for k, v in values.items() if v not in (None, "")}
+    a.candles = agg == "ohlc"
     st = evaluate(a, q, values)
     shape, at = _shape(q, st)
     if shape in VIEWS:
