@@ -75,8 +75,19 @@ function useOptions(declared: Variables): Record<string, string[] | undefined> {
   }, [got.data, listed.data, prom?.[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** The variables as declared, a `values: none` (the word) read as no values: set only by a panel's click. */
+export function listedOnly(variables?: Variables | null): Variables {
+  return Object.fromEntries(Object.entries(variables || {}).map(([n, v]) =>
+    [n, v && typeof v.values !== "object" ? { ...v, values: null } : v]));
+}
+
+/** The variables a dashboard lists in its top row: those whose values a query lists. */
+export const listedVariables = (variables?: Variables | null): [string, Variable][] =>
+  Object.entries(listedOnly(variables)).filter(([, v]) => v.values);
+
 export function DashboardScope({ variables, children }: { variables?: Variables | null; children: ReactNode }) {
-  const declared = useMemo(() => variables || {}, [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (`values: none`, as YAML and a design write it: a variable set only by a panel's click, with no values listed)
+  const declared = useMemo(() => listedOnly(variables), [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useSearchParams();
   const opts = useOptions(declared);
   const [offered, setOffered] = useState<Record<string, string | null>>({});

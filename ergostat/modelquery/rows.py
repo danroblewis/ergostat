@@ -491,6 +491,52 @@ def steps(a: Asker, goals: list[str]) -> Rows:
     return Rows("steps", cols, rows)
 
 
+ITEM_STEPS = ("n", "step", "status", "first", "last", "by", "state")
+
+
+def item_steps(a: Asker, k: str, ids: list[str]) -> Rows:
+    """Each chosen item's steps, as the model declares its projection's (spec/steps.py: ``steps:``, or a ``processes:``
+    entry), in order, a checklist of where it is: ``status`` done (it has been through the step's states and is not
+    there now), now (in one of them), waiting (in its queue), not yet (no step after it reached either), or not taken
+    (a later step was reached without it); ``first`` when it first entered the step (its queue or its states), ``last``
+    when it last left it (null while there); ``by`` who fills it (a block, or owner); ``state`` the state it is in there
+    now. Read from its stays (item_spans); a projection that declares no steps has none."""
+    kind = (getattr(a.spec, "items", None) or {}).get(k) if a.spec is not None else None
+    declared = list(getattr(kind, "steps", None) or ())
+    ids = ids[:MOST_IDS]
+    cols = [col("n", "number", "dim", cls=LITERAL), col("step", role="dim", cls=LITERAL), col("status"),
+            col("first", "time"), col("last", "time"), col("by", cls=LITERAL), col("state")]
+    if len(ids) > 1:
+        cols.insert(0, col("id", role="link"))
+    if not declared or not ids:
+        return Rows("steps", cols, [], projection=k)
+    got = stays(a, k, ids).rows
+    rows: list[dict] = []
+    for i in ids:
+        mine = [s for s in got if s.get("id") == i]
+        now = next((s["lane"] for s in reversed(mine) if s.get("end") is None), None)
+        ended = now in (getattr(kind, "finished", None) or ())          # (in a finished state: that step is done)
+        out = []
+        for n, st in enumerate(declared, 1):
+            inside = [s for s in mine if s["lane"] in st.states]
+            waited = [s for s in mine if s["lane"] in st.queue]
+            both = inside + waited
+            # (left its queue for a later step: worked while it waited, as drafting is while unexplained)
+            status = ("done" if now in st.states and ended else "now" if now in st.states
+                      else "waiting" if now in st.queue else "done" if both else None)
+            first = min((s["start"] for s in both if s.get("start") is not None), default=None)
+            ends = [s.get("end") for s in both]
+            last = None if (not both or None in ends) else max(e for e in ends if e is not None)
+            out.append({"id": i, "n": n, "step": st.name, "status": status, "first": first, "last": last,
+                        "by": st.by, "state": now if now in st.states or now in st.queue else None})
+        reached = max((j for j, r in enumerate(out) if r["status"]), default=-1)
+        for j, r in enumerate(out):
+            if r["status"] is None:
+                r["status"] = "not taken" if j < reached else "not yet"
+        rows += out
+    return Rows("steps", cols, rows, projection=k)
+
+
 def funnel(a: Asker, goals: list[str]) -> Rows:
     """A goal's maker of changes' steps as a funnel, while it misses: drafted (every change it made over the last day),
     then how many reached each step forward (judged, passed the judge, waiting for you or after, written), and those
@@ -1028,12 +1074,20 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     if ids is not None:
         params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
         inside += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
-    sql = (f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
+    # (a run links its sessions when it ends; before that, or when it linked none, its session is the one its block
+    #  started as it began (a session's role its block, engine.py), and its cost the session's when it says none)
+    started = ("(select s.id from item_list s join item_fields r on r.projection = s.projection and r.id = s.id "
+               "and r.field = 'role' where s.projection = :sessions and l.id like 'ergostat.run/' || r.value || '/%' "
+               "and s.first >= l.first - 5 and (l.state = 'running' or s.first <= l.last) order by s.first limit 1)")
+    sql = (f"select x.id, x.started, x.ended, x.outcome, coalesce(x.cost, (select f.value from item_fields f where "
+           f"f.projection = :sessions and f.id = x.session and f.field = 'cost_usd')) as cost, x.session from ("
+           f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
            f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, "
-           f"(select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
-           f"and k.relation = 'sessions') as session from item_list l where l.projection = :projection and {inside} "
-           f"order by l.first desc limit {MOST_ROWS}")
-    got = _sql_rows(a, "runs", sql, {"projection": RUN, **params},
+           f"coalesce((select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
+           f"and k.relation = 'sessions'), {started}) as session from item_list l where l.projection = :projection "
+           f"and {inside} order by l.first desc limit {MOST_ROWS}) x order by x.started desc")
+    from ..spec.ir import SESSION
+    got = _sql_rows(a, "runs", sql, {"projection": RUN, "sessions": SESSION, **params},
                     [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
                      col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session")], RUN)
     from ..spec.runitems import run_of

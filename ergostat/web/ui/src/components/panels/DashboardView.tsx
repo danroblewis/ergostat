@@ -39,21 +39,32 @@ export function sections(panels: PanelDef[]): Section[] {
   return out;
 }
 
-export function DashboardView({ panels, every, refreshKey, tools, row }: {
+/** A page's head: a Document drawn with `crumbs:` (its name, its breadcrumbs). */
+const isHead = (d: PanelDef | undefined): boolean =>
+  !!d && d.panel === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
+
+export function DashboardView({ panels, every, refreshKey, tools, row, lead }: {
   panels: PanelDef[]; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef, i: number) => ReactNode;
   /** editing: what a row's heading holds, and its fold */
   row?: RowEditing;
+  /** drawn across the grid under the page's head (its first panel, a Document with `crumbs:`), else above every panel:
+   *  the dashboard's variables */
+  lead?: ReactNode;
 }) {
+  const box = (def: PanelDef) => <PanelBox key={def.id || panels.indexOf(def)} def={def} every={every} refreshKey={refreshKey}
+    tools={tools?.(def, panels.indexOf(def))} />;
+  const leadCell = lead ? <div key="dash-lead" className="dash-lead">{lead}</div> : null;
   const grid = (ps: PanelDef[]) => (
     <div className="panel-grid">
-      {ps.map((def) => <PanelBox key={def.id || panels.indexOf(def)} def={def} every={every} refreshKey={refreshKey}
-        tools={tools?.(def, panels.indexOf(def))} />)}
+      {leadCell && ps[0] === panels[0] && isHead(ps[0]) ? [box(ps[0]), leadCell, ...ps.slice(1).map(box)] : ps.map(box)}
     </div>
   );
+  const above = leadCell && !isHead(panels[0]) ? leadCell : null;
   const parts = sections(panels);
-  if (parts.length === 1 && !parts[0].mark) return grid(parts[0].panels);
+  if (parts.length === 1 && !parts[0].mark) return <>{above}{grid(parts[0].panels)}</>;
   return (
     <div className="dash-sections">
+      {above}
       {parts.map((s, i) => (s.mark
         ? <RowOf key={s.mark.id || i} mark={s.mark} members={s.panels} grid={grid} row={row} every={every} refreshKey={refreshKey} />
         : <div key={`top-${i}`}>{grid(s.panels)}</div>))}

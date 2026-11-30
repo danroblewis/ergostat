@@ -258,3 +258,32 @@ def test_story1_its_steps_and_readings(seeded):
     [r] = table(story(seeded, f"all | projection {UX} | where kind = projection | show objects, open, arrivals "
                                "| as table"))
     assert r["objects"] >= 3 and r["open"] >= 1 and r["arrivals"] > 0
+
+
+def test_an_item_s_steps_a_checklist_of_the_model_s(chirp):
+    rows = table(ask(chirp, U + " | steps | as table"))
+    assert [r["step"] for r in rows] == ["Draft", "Judge", "Review", "you", "Write"]
+    assert [r["n"] for r in rows] == [1, 2, 3, 4, 5]
+    draft = rows[0]
+    assert draft["status"] == "now" and draft["state"] == "sent-back" and draft["by"] == "drafter"
+    assert draft["first"] is not None and draft["last"] is None
+    assert {r["status"] for r in rows[1:]} == {"not yet"}
+    waiting = table(ask(chirp, U + " | steps | as table", {**VALUES, "item": f"{UX}/g2"}))
+    assert waiting[0]["status"] == "waiting" and waiting[0]["state"] == "unexplained"
+
+
+def test_a_projection_naming_no_steps_has_no_item_steps(chirp):
+    assert table(ask(chirp, "all | projection task | items | where id = task/1 | steps | as table")) == []
+
+
+def test_story1_the_explained_item_s_steps_are_done(seeded):
+    rows = table(story(seeded, U + " | steps | as table", {"item": f"{UX}/ecs0000001"}))
+    by = {r["step"]: r["status"] for r in rows}
+    assert by["Draft"] == "done" and by["Judge"] == "done" and by["Review"] == "done" and by["Write"] == "done"
+    assert by["you"] == "not taken"
+
+
+def test_story1_a_run_s_session_and_cost_through_its_session(seeded):
+    rows = table(story(seeded, "all | where kind = block and name = drafter | runs | as table"))
+    assert [r["session"] for r in rows] == ["session/drafter-e02b", "session/drafter-d7c1"]
+    assert rows[0]["outcome"] == "running" and rows[1]["cost"] == pytest.approx(0.38)

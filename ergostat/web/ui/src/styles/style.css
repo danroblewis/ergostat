@@ -1299,7 +1299,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .general-table .cell-lines > * { display: block; }                  /* a list a value a line (C1 lines) */
 .general-table tr:has(.cell-lines) > td { vertical-align: top; }    /* its row's other cells at its first line */
 .general-table .cell-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  max-width: min(var(--cell-flex-max), 60cqw); }
+  max-width: min(var(--cell-flex-max), 60cqw, var(--cell-flex-room, 100vw)); }
 .general-table tr.row-emphasis td { font-weight: 600; }
 .general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; font-size: var(--text-sm); }
 .table-key { font-size: var(--text-lg); margin: 0 0 var(--sp-1); }

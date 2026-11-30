@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
 import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
@@ -306,6 +306,35 @@ const pickedClass = (p: Pick | undefined, r: Row) => (p ? (p.picked(r) ? "is-pic
  *  (`head`, a template filled from its first row; none: `COLUMN: VALUE`) with `totals` summed in their columns. */
 export interface Grouping { by: string[]; totals?: string[] | boolean; head?: string }
 
+/** The room a table's cut-short column has (C1 `flex`): its box's width less every other column's, set on the box as
+ *  `--cell-flex-room` whenever the table would be wider than its box, so the table fits its panel and only that column
+ *  is cut short (the rest are as wide as their content); measured again as the box is resized. A table whose other
+ *  columns alone are wider than its box still scrolls in it. */
+function useFlexRoom() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const fit = () => {
+      const table = box.querySelector("table"), th = table?.querySelector<HTMLElement>("thead th.cell-flex");
+      if (!table || !th) { box.style.removeProperty("--cell-flex-room"); return; }
+      const others = table.getBoundingClientRect().width - th.getBoundingClientRect().width;
+      const cs = getComputedStyle(th), pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const room = Math.floor(box.clientWidth - others - pad - 1);
+      const now = parseFloat(box.style.getPropertyValue("--cell-flex-room")) || null;
+      if (table.scrollWidth > box.clientWidth + 1 || now != null) {
+        const next = Math.max(64, room);
+        if (now !== next) box.style.setProperty("--cell-flex-room", `${next}px`);
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
+  return ref;
+}
+
 /** C1: rows under columns, each in its format; rows where `emphasis` is true marked; a row clicked as `pick` says;
  *  a heading clicked sorts by its column when `onSort` is given (`sort`: COLUMN, or -COLUMN descending). As wide as
  *  its content, never wrapped: every column on one line, as wide as its widest cell, numbers to the right, and one
@@ -319,6 +348,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   flex?: string | null; group?: Grouping; ctx?: CellContext;
 }) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const wrap = useFlexRoom();
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
   const by = group?.by.filter(Boolean) || [];
   const cols = by.length ? columns.filter((c) => !by.includes(c.name)) : columns;
@@ -372,7 +402,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
     });
   };
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={wrap}>
       <table className={`general-table${by.length ? " grouped" : ""}`} data-flex={flexed ?? undefined}>
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{cols.map((c) => (

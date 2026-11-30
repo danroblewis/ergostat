@@ -62,8 +62,11 @@ def test_v4_a_systems_loops(browser, site):
     pg = opened(browser, site + "/modelling/goals?design=v4")
     level(pg, "2")
     pg.locator("[data-page-head] h1", has_text="modelling").wait_for(timeout=WAIT)
-    present(pg, "Its loops", "The loop", "Its time response", "Its stocks and flows", "Its stocks over time",
-            "Its flows over time")
+    present(pg, "Its loops", "Its stocks and flows", "Its stocks over time", "Its flows over time")
+    # (a row a goal: those missing their setpoint open, those met or unmeasured folded until opened)
+    pg.locator(".dash-row-title", has_text="The loop of").first.wait_for(timeout=WAIT)
+    held = pg.locator(".dash-row.is-folded .dash-row-title", has_text="The loop of")
+    assert held.count() + pg.locator("article.panel[aria-label*='The loop']").count() >= 1
     assert settled(pg) == []
     pg.close()
 
@@ -81,6 +84,8 @@ def test_v4_a_projection(browser, site):
     level(pg, "3")
     present(pg, "Its schema", "Its states: how many now, and how long in each", "What the model built on it",
             "Its newest objects")
+    # (its state variable is set only by a click, values: none: no choice drawn, and never "None" above the head)
+    assert pg.locator(".dash-vars").count() == 0 and pg.get_by_text("None", exact=True).count() == 0
     assert settled(pg) == []
     pg.close()
 

@@ -315,7 +315,9 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const series = coarse.series;
   const stepOf = (s: { times: number[] }) => (s.times.length > 1 ? s.times[1] - s.times[0] : 0);
   const picks = usePick(def, []);
-  if (def.quiet && c.results && !series.some((s) => s.values.some((v) => v != null))) return null;
+  // (quiet: nothing to say, not drawn; a response says nothing while its y has no reading: r and u alone are flat)
+  const said = d.mode === "response" && series.some((s) => s.role === "y") ? series.filter((s) => s.role === "y") : series;
+  if (def.quiet && c.results && !said.some((s) => s.values.some((v) => v != null))) return null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {

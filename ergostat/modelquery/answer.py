@@ -344,6 +344,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows = R.kinds(a, ks[0])
         else:
             st.rows, took = _items(st, ks[0], steps, i)
+    elif s.name == "steps" and prev is not None and prev.kind == "items":     # (an item's steps, as the model declares)
+        st.rows = R.item_steps(a, prev.projection, _ids_of(prev))
     elif s.name in ("steps", "funnel"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a goal, not rows of {prev.kind}", s.at)

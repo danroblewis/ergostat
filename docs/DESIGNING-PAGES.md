@@ -306,12 +306,13 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `follow FIELD` | items | the items a relation the projection declares names (`relations:`; `ergostat.unexplained`'s `change`, to `ergostat.model-change`), as `items` answers them: `items \| where id = $item \| follow change \| show title, state` |
 | `field PATH` | items | a list or map field as rows: a row an element of a list (a map's keys its columns, else `value`), one row of a map; `field review.findings`, `field edit`; `item` the item each came from, when more than one |
 | `moves` | a projection | from, to, count, median time |
-| `runs` | blocks | id, block, started, ended, outcome, cost, session |
+| `runs` | blocks | id, block, started, ended, outcome, cost, session (a running run's too: the session its block started as it began; its cost the session's when the run says none) |
 | `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
 | `events` | blocks (as sources), items (expanded: after `items`), sessions | the log shape (`as log`), or a count a step (`as series`) |
 | `definition` | a projection, block or goal | its YAML as written (`as document`) |
 | `inbox` | parts | id, state, type, subject, from, age, verbs |
 | `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
+| `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 
 - **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it

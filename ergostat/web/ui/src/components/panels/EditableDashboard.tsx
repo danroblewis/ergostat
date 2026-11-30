@@ -5,7 +5,7 @@ import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
 import { useDashboards } from "../../state/dashboards";
-import { DashboardScope, useScope, type Variables } from "../../state/variables";
+import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
 import { Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
@@ -386,17 +386,18 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
 }
 
 /** The dashboard's top row: a choice for each variable whose values a query lists (one set only by a panel's click,
- *  values: none, has none), kept in the address; "Any" lets it go to its default. */
+ *  values: none, has none), kept in the address; its first choice lets it go to its default. A variable with no value
+ *  chosen filters nothing: its first choice says "All" (or "Latest"), never "None". Drawn under the page's head. */
 function VariablesRow() {
   const s = useScope();
-  const listed = Object.entries(s.declared).filter(([, v]) => v.values);
+  const listed = listedVariables(s.declared);
   if (!listed.length) return null;
   return (
     <div className="dash-vars" role="group" aria-label="This dashboard's variables">
       {listed.map(([name, v]) => {
         const values = s.options(name) || [];
         const chosen = s.chosen(name);
-        const first = v.default === "all" ? "All" : v.default === "latest" ? "Latest" : v.default === "none" ? "None" : v.default;
+        const first = v.default === "all" ? "All" : v.default === "latest" ? "Latest" : v.default === "none" ? "All" : v.default;
         return (
           <label key={name} className="dash-var small">
             <span className="muted">{v.title || name}</span>
@@ -426,9 +427,9 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   return (
     <DashboardScope variables={ed.variables}>
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
-      <VariablesRow />
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
         <DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
+          lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined}
           tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} />
         {ed.arranging}
       </div>

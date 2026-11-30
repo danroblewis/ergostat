@@ -9,6 +9,9 @@
 /* the variables, at the top: a name over its choice */
 .dash-vars { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
 .dash-vars[hidden] { display: none; }
+/* the variables under the page's head, across the grid (DashboardView `lead`) */
+.panel-grid > .dash-lead { grid-column: 1 / -1; }
+.panel-grid > .dash-lead .dash-vars { margin-bottom: 0; }
 .dash-var { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; max-width: 100%; }
 .dash-var select { max-width: 24rem; }
 .dash-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); margin-left: auto; }

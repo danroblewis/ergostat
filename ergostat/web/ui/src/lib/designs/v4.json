@@ -161,28 +161,25 @@
      "compact": true
     },
     {
-     "panel": "document",
-     "id": "ai",
-     "title": "AI today",
+     "panel": "diagram",
+     "id": "dynamics-events",
+     "title": "Modelling: events no projection takes",
      "size": "m",
      "fit": true,
-     "says": [
-      "${spent|number} of {name}'s ${cap|number}"
-     ],
+     "note": "unexplained-events between its arrivals and the events a written projection takes, a minute",
      "query": {
-      "model": "all | budget ai-daily | show name, spent, cap | as document"
+      "model": "all | goal events-explained | as dynamics"
      },
      "draw": {
-      "format": "fields",
-      "layout": "row",
-      "empty": "No AI cap: nothing here runs AI."
+      "per": "min",
+      "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
      }
     },
     {
      "panel": "diagram",
      "id": "loop",
      "title": "The loop that drafts projections",
-     "size": "full",
+     "size": "l",
      "quiet": true,
      "note": "events-explained: each block's name, rung and what it does now",
      "query": {
@@ -198,18 +195,51 @@
      "compact": true
     },
     {
-     "panel": "diagram",
-     "id": "dynamics",
-     "title": "Stocks and flows",
-     "size": "full",
+     "panel": "document",
+     "id": "ai",
+     "title": "AI today",
+     "size": "s",
      "fit": true,
-     "note": "a box a stock, its level in it; a thick line a flow; levels only (Diagrams has the rates)",
+     "says": [
+      "${spent|number} of {name}'s ${cap|number}"
+     ],
      "query": {
-      "model": "$system | open all | as dynamics"
+      "model": "all | budget ai-daily | show name, spent, cap | as document"
      },
      "draw": {
-      "layout": "snake",
-      "levels-only": true
+      "format": "fields",
+      "layout": "row",
+      "empty": "No AI cap: nothing here runs AI."
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "dynamics",
+     "title": "Stocks and flows: your chains",
+     "size": "full",
+     "fit": true,
+     "note": "each chain drafted from a projection of yours, a row each: a box a stock, its level in it; a thick line a flow; levels only (Diagrams has the rates)",
+     "query": {
+      "model": "$system | drop where internal | as dynamics"
+     },
+     "draw": {
+      "levels-only": true,
+      "empty": "No stock of yours here yet: modelling drafts a chain once a projection of yours is written."
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "dynamics-changes",
+     "title": "Modelling: changes to the model",
+     "size": "full",
+     "fit": true,
+     "note": "the changes the drafter makes, on their way to being written; levels only",
+     "query": {
+      "model": "modelling | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics"
+     },
+     "draw": {
+      "levels-only": true,
+      "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
      }
     }
    ]
@@ -295,7 +325,7 @@
      "id": "goal",
      "repeat": {
       "by": {
-       "model": "$system | where kind = goal | show state | sort state | as table"
+       "model": "$system | where kind = goal and state in (stuck, correcting) | show state | sort state | as table"
       }
      },
      "panels": [
@@ -335,9 +365,61 @@
        "axis": "share",
        "on": {
         "drag": "window"
-       }
+       },
+       "quiet": true
       }
      ]
+    },
+    {
+     "row": "The loop of {name}: {state}",
+     "id": "goal-held",
+     "repeat": {
+      "by": {
+       "model": "$system | where kind = goal and state in (met, unmeasured) | show state | sort state | as table"
+      }
+     },
+     "panels": [
+      {
+       "panel": "diagram",
+       "id": "loop-held",
+       "title": "The loop",
+       "size": "full",
+       "fit": true,
+       "note": "setpoint, controller, actuators, process, sensor and back; a heavier box is working now",
+       "query": {
+        "model": "all | goal $row | as control"
+       },
+       "draw": {
+        "layout": "row",
+        "values": "live",
+        "live": true,
+        "mark": true,
+        "notes": "stuck"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "response-held",
+       "title": "Its time response",
+       "size": "full",
+       "note": "y and r (dashed), e = r − y, and u, on one time axis",
+       "query": {
+        "model": "all | goal $row | show r, y, e, u | as series"
+       },
+       "draw": {
+        "mode": "response",
+        "u": {
+         "style": "impulses"
+        }
+       },
+       "axis": "share",
+       "on": {
+        "drag": "window"
+       },
+       "quiet": true
+      }
+     ],
+     "collapsed": true
     },
     {
      "panel": "diagram",
@@ -345,13 +427,17 @@
      "title": "Its stocks and flows",
      "size": "full",
      "fit": true,
-     "note": "a box a stock; a thick line with a valve a flow and its rate; a lighter line information",
+     "note": "the events loop and the changes chain; the fit's and the requests' chains are on Diagrams",
      "query": {
-      "model": "$system | as dynamics"
+      "model": "modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
-      "layout": "snake",
-      "loops": "all"
+      "loops": [
+       "events-explained",
+       "rework"
+      ],
+      "per": "min",
+      "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
      }
     },
     {
@@ -883,40 +969,45 @@
      "size": "m",
      "fit": true,
      "says": {
-      "row": "last",
+      "query": {
+       "model": "all | projection ergostat.unexplained | items | where id = $item | show state, round | as table"
+      },
       "text": [
-       "now {to_state}, since {at|clock}"
+       "state {state} · round {round}",
+       "state {state}"
       ]
      },
-     "note": "each step it took toward a projection that takes it, in order",
+     "note": "each step of modelling's loop, as the model declares them, and how far it has come",
      "query": {
-      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | steps | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "at",
-        "title": "when",
-        "format": "time"
+        "name": "n",
+        "title": "step",
+        "format": "number"
        },
        {
-        "name": "from_state",
-        "title": "from",
+        "name": "step",
+        "title": "what"
+       },
+       {
+        "name": "status"
+       },
+       {
+        "name": "first",
+        "title": "since",
+        "format": "ago",
         "none": ""
        },
        {
-        "name": "to_state",
-        "title": "to"
-       },
-       {
-        "name": "type",
-        "title": "the event",
-        "format": "code"
+        "name": "by",
+        "title": "who",
+        "none": ""
        }
       ],
-      "flex": "type",
-      "empty": "It has not moved yet."
+      "empty": "Modelling declares no steps for it."
      }
     },
     {
@@ -976,16 +1067,19 @@
      "draw": {
       "columns": [
        {
+        "name": "session",
+        "format": "link",
+        "to": "item",
+        "none": ""
+       },
+       {
         "name": "started",
-        "format": "time"
+        "format": "ago"
        },
        {
         "name": "ended",
-        "format": "time",
+        "format": "ago",
         "none": "running"
-       },
-       {
-        "name": "outcome"
        },
        {
         "name": "cost",
@@ -993,14 +1087,12 @@
         "unit": "USD"
        },
        {
-        "name": "session",
-        "format": "link",
-        "to": "item",
-        "none": ""
+        "name": "outcome"
        }
       ],
       "empty": "The drafter has not run yet."
-     }
+     },
+     "note": "each run of the drafter: its session, what it cost and how it ended"
     },
     {
      "panel": "table",
@@ -1008,10 +1100,9 @@
      "title": "Its drafts",
      "size": "full",
      "fit": true,
-     "note": "the change drafted for it; a click opens the change",
+     "note": "the changes drafted for it (its change, followed); a click opens the change",
      "query": {
-      "sql": "select l.id, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'made_by' then f.value end) as \"made by\", max(case when f.field = 'verdict' then json_extract(f.value, '$.verdict') end) as judge, max(case when f.field = 'review' then json_extract(f.value, '$.verdict') end) as reviewer, l.state, l.last from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | show title, made_by, state, last | sort -last | as table"
      },
      "draw": {
       "columns": [
@@ -1020,21 +1111,13 @@
         "title": "change",
         "format": "link",
         "to": "item",
-        "text": "{what}"
+        "text": "{title}"
        },
        {
-        "name": "made by",
+        "name": "made_by",
+        "title": "made by",
         "format": "link",
         "to": "agent"
-       },
-       {
-        "name": "judge",
-        "none": ""
-       },
-       {
-        "name": "reviewer",
-        "title": "model-reviewer",
-        "none": ""
        },
        {
         "name": "state"
