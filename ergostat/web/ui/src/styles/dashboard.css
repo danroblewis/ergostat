@@ -83,6 +83,19 @@
 .dash-edit-bar { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
 .dash-edit-bar input { width: 12rem; }
 .dash-panel-tools { display: inline-flex; gap: var(--sp-0); }
+/* arranging while editing: a handle at the start of each panel's title row, its right and bottom edges to drag, and
+   the hairline where a dragged panel would go; the accent only here, only while editing (invariant 13) */
+.dash-arrange { position: relative; }
+.dash-arrange.is-editing .panel { position: relative; }
+.dash-arrange.is-editing .panel-head > .dash-grab { order: -1; }
+.dash-grab { flex: none; min-height: 0; padding: 0 var(--sp-1); border: 0; background: transparent; color: var(--accent);
+  font-size: var(--text-lg); line-height: 1; cursor: grab; touch-action: none; user-select: none; }
+.dash-grab:active { cursor: grabbing; }
+.dash-edge { position: absolute; z-index: 2; touch-action: none; }
+.dash-edge-x { top: 0; right: 0; bottom: 0; width: var(--sp-2); cursor: ew-resize; border-right: var(--hair) dashed var(--line-strong); }
+.dash-edge-y { left: 0; right: var(--sp-2); bottom: 0; height: var(--sp-2); cursor: ns-resize; border-bottom: var(--hair) dashed var(--line-strong); }
+.dash-edge:hover, .dash-edge:active { border-color: var(--accent); border-style: solid; }
+.dash-drop { position: absolute; z-index: 3; width: 0; border-left: var(--hair) solid var(--accent); pointer-events: none; }
 .page-edit { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
 .page-edit:empty { display: none; }
 /* the nav bar's + for a new dashboard: seen on hover or focus, at the end of its dashboards */

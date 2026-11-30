@@ -2229,7 +2229,11 @@ and written only by the owner's Accept unless the judge's policy names `display:
 
 **Editing in place.** Every page that is a dashboard is edited where it is drawn: a projection's list and show, a
 declared dashboard, each system's Overview, Diagrams, Goals, Agents and Events, and ergostat's agent pages. **Edit** in the page's heading; then a
-panel's own buttons move it earlier or later, remove it, or edit its settings. Every kind's editor says what it is:
+panel's own buttons remove it or edit its settings, and it is arranged where it is drawn: the handle at the start of its
+title row drags it before another (the place it would go a hairline in the accent), its right edge drags it to the
+grid's widths (`size`: s, m, l, full: a third, half, two thirds, the whole row) and its bottom edge to its heights
+(`tall`), each snapping to the nearest; with the handle focused, the arrow keys move it earlier or later and shift and
+an arrow key make it narrower, wider, shorter or taller. Each is saved as the editor's Size is. Every kind's editor says what it is:
 its kind's name, a select of every kind to change it, one sentence on what that kind shows and how, and a form of its
 options (its title, note, size, `fit`, `quiet` and the parameters its kind takes), each drawn from the kind's
 declared schema (`GET /api/panel-kinds`: spec/dashboards.py `KINDS`, `ABOUT`, `OPTIONS`; a kind with no description

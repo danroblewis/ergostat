@@ -1,8 +1,8 @@
 # Making sensible dashboards and panels
 
 For people and agents building a dashboard in ergostat. Every page of ergostat's is a dashboard, a grid of panels, and
-every one is edited where it is drawn (SPEC §4f, *Editing in place*): **Edit** in the page's heading, then move,
-remove, add and set up panels, and **Save** writes it to the model's YAML where it belongs (a projection's list and
+every one is edited where it is drawn (SPEC §4f, *Editing in place*): **Edit** in the page's heading, then drag
+panels into place and to their widths (or use the arrow keys on a panel's handle), remove, add and set up panels, and **Save** writes it to the model's YAML where it belongs (a projection's list and
 show under the projection, a declared dashboard where it is, Goals, Agents and Record by their names); the nav bar's
 **+**, shown on hover, starts a new one, saved under a name and put in the nav bar. A panel of queries is a
 `chartPanel` config: a title, a note, a form, its options, how it is displayed, and the queries it asks of

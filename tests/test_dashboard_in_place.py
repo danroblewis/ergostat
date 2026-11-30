@@ -133,6 +133,28 @@ def test_save_puts_a_page_s_dashboard_in_the_main_file_by_its_name_and_a_new_one
         display.reset(p5, {"name": "goals"}, snap())
 
 
+def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
+    """Arranged where it is drawn (panels dragged, edges dragged, the keyboard): the draft's order and each panel's
+    size and tall are written as the panel editor's Size is, one panel a line in the order drawn; a built-in page's
+    dashboard is copied into the owner's YAML so (D5)."""
+    p = project(tmp_path)
+    agents = {"name": "agents", "title": "Agents", "panels": [
+        {"panel": "note", "text": "Second, now first.", "size": "l", "tall": True, "id": "p2"},
+        {"panel": "ladder", "size": "full", "fit": True, "id": "p1"},
+        {"panel": "note", "text": "Small.", "size": "s", "id": "p3"}]}
+    display.save(p, agents, snap())
+    after = p.model.path.read_text().split("  agents:\n")[1].splitlines()
+    block = "\n".join(after[:next((i for i, x in enumerate(after) if not x.startswith("    ")), len(after))])
+    lines = [x for x in block.splitlines() if x.startswith("      - ")]
+    assert len(lines) == 3
+    assert '"Second, now first."' in lines[0] and '"size": "l-tall"' in lines[0] and '"tall"' not in lines[0]
+    assert '"ladder"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
+    assert '"size": "s"' in lines[2] and '"id"' not in block
+    d = Project(mdl.load(tmp_path)).model.spec.dashboards["agents"]
+    assert [x.panel for x in d.panels] == ["note", "ladder", "note"]
+    assert [x.size for x in d.panels] == ["l-tall", "full", "s"]
+
+
 def test_save_keeps_a_system_file_s_dashboard_under_its_own_name(tmp_path):
     write(tmp_path, MODEL.replace("dashboards:", "include: [desk.yaml]\ndashboards:"), desk="""\
         defaults:
