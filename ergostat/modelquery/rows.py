@@ -1159,7 +1159,8 @@ def _moves_to(ev) -> str | None:
 
 def kinds(a: Asker, name: str) -> Rows:
     """A projection's kinds of event, in the order they are tried (the first whose when holds takes an event), each
-    with its when as written, the state it moves to, what it writes and how many events it took in the window (from
+    with its when as written, the state it moves to, what it writes and how many it took in the window, an event once for
+    each object it is about (an each(...) key: several; from
     the index's per-kind counts: never the record); the types its objects folded that no kind names (ergostat's own,
     a built-in projection's); and last its remainder, the events its query matches that no kind takes."""
     k = (a.spec.items or {}).get(name) if a.spec is not None else None

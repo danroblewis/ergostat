@@ -1385,7 +1385,7 @@
         "none": ""
        },
        {
-        "title": "events in the window",
+        "title": "taken in the window, once an object",
         "name": "events",
         "format": "number"
        }

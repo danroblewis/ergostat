@@ -107,6 +107,14 @@ def _measured(spec, name: str) -> dict:
     return {k: got[k] for k in keep if got.get(k) not in (None, "", [], {})}
 
 
+def _over(spec, flow: str) -> float | None:
+    """How far back a flow's rate looks (seconds): its sensor's window (``over:``, ``averages:``), what a rate read as a
+    count over a window is an average over; None when it is read at a moment, or not read."""
+    t = (getattr(spec, "flows", None) or {}).get(flow) if spec is not None else None
+    got = [s.window for s in (t.sensors.values() if t is not None else ())]
+    return max(got) if got and max(got) > 0 else None
+
+
 def control(model, snap: dict, parts: set[str], readings: dict | None = None) -> dict:
     """``readings``: each sensor's latest value, by name."""
     readings = readings or {}
@@ -150,6 +158,7 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         nodes.append(_node(f"flow:{n}", glyph, v.name if v else n, flow=n, rate=fl.get("rate"), position=pos,
                            rateText=rates.text(fl.get("rate"), end.unit if end else "", rates.override_of(spec, n)),
                            how=fl.get("how"), estimated=fl.get("estimated", False), mode=v.mode if v else None, max=v.max if v else None,
+                           **({"over": o} if (o := _over(spec, n)) else {}),
                            agent=agent_of.get(v.name) if v else _badge(m, f.agent), load=not v and bool(f.agent),
                            twoWay=f.two_way,
                            description=(v.description if v else f.description),

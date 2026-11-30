@@ -124,7 +124,8 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
             <>
               <p className="muted">the rate of {n.flow || n.label}</p>
               <Fields caption="The flow" fields={rows([
-                ["rate, over the window", now.rate !== undefined || n.rate != null ? rateText(now.rate ?? n.rate, d?.unit, n.flow) : "not measured"],
+                // (its latest reading: a count over its sensor's own window, never the page's)
+                [n.over ? `rate, averaged over its last ${dur(n.over)}` : "rate, its latest reading", now.rate !== undefined || n.rate != null ? rateText(now.rate ?? n.rate, d?.unit, n.flow) : "not measured"],
                 ["how it is known", now.how || n.how], ["equation", n.equation || d?.equation], ["description", m.description || n.description],
                 ["filled by", d?.agent ? <AppLink to={agentHref(d.agent)}>{d.agent}</AppLink> : null],
               ])} />

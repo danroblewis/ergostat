@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { plural } from "../lib/format";
+import { dur, plural } from "../lib/format";
 import { diagramHref, projectionHref } from "../lib/hrefs";
 import { FlowChart } from "./charts/FlowChart";
 import { FinishedNote, SystemGroup } from "./controls";
@@ -95,8 +95,8 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
         <div className="projection-counts small">
           <b>{k.unfinished}</b>
           <span className="muted"> unfinished of {k.total}</span>
-          <span className="muted" title={`arrived in the window: ${k.arrived}; finished: ${k.left ?? "–"}`}>
-            {" "}· in {perHour(k.rate_in)}/h, out {perHour(k.rate_out)}/h
+          <span className="muted" title={`arrived in the window: ${k.arrived}; finished in it: ${k.left ?? "–"}; each divided by the window's length (a flow's rate on the diagrams is over its sensor's own window)`}>
+            {" "}· over the window{d.since != null && d.until != null ? ` (${dur(d.until - d.since)})` : ""}: in {perHour(k.rate_in)}/h, out {perHour(k.rate_out)}/h
           </span>
         </div>
       )}

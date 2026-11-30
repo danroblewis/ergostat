@@ -65,6 +65,24 @@ def test_a_rate_unit_that_is_not_one_is_an_error(tmp_path):
     assert "rate-unit" in str(e.value) and "minute, hour, day, week" in str(e.value)
 
 
+def test_a_flow_counted_over_a_window_says_its_window(tmp_path):
+    """A user-sim finding: tasks arriving 156/h on a flow beside "in 97/h" on its projection's row: the flow's rate is a
+    count over its sensor's own window (over:), the row's over the page's. The flow's node says its window."""
+    from ergostat import graph
+    s = spec_of(tmp_path, """
+        projections:
+          task:
+            fields:
+              state: {values: [open, done]}
+        stocks:
+          open: {unit: tasks, sensor: {projection: task, state: open}}
+        flows:
+          arrived: {to: open, sensor: {projection: task, entering: open, over: 15m}}
+          closed: {from: open, rate: 2}
+        """)
+    assert graph._over(s, "arrived") == 900 and graph._over(s, "closed") is None
+
+
 def test_the_block_diagram_says_a_rate_in_its_unit(tmp_path):
     s = spec_of(tmp_path)
     d = bd._Diagram(s, {"flows": {"mail": {"rate": 0.5}, "served": {"rate": 600}, "arrivals": {"rate": 30}}})

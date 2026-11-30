@@ -590,7 +590,7 @@
        {
         "name": "events",
         "format": "number",
-        "title": "events"
+        "title": "taken in the window, once an object"
        },
        {
         "name": "writes",
