@@ -69,9 +69,9 @@ export default function Resolve() {
   if (q.get("workbench") && q.get("proposal")) {               // a drafted projection, opened in the workbench
     return <Proposed key={`${q.get("workbench")}:${q.get("proposal")}`} name={q.get("workbench")!} proposal={q.get("proposal")!} />;
   }
-  if ((state as any)?.newDashboard) {
+  if ((state as any)?.newDashboard || q.get("new") === "dashboard") {   // (at its own address: ?new=dashboard)
     const system = at?.scope ?? "";
-    return <NewDashboard key={(state as any).newDashboard} system={system}
+    return <NewDashboard key={(state as any)?.newDashboard ?? "new"} system={system}
       onSaved={(name) => navigate(`${table.scopes[system]?.path.replace(/\/$/, "") || ""}/${encodeURIComponent(localOf(name, system))}`)}
       onCancel={() => navigate(-1)} />;
   }

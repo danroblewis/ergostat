@@ -227,8 +227,12 @@ dashes written as underscores; only ergostat's own internals start `ergostat_`:
 
 - `backlog`: the backlog's sensor. A part with several sensors has each one's name as a label:
   `backlog{sensor="count"}`.
-- `sum by (state) (gap_items)`: how many gaps in each state; `sum(increase(gap_transitions_total{to="merged"}[1d]))`:
-  gaps merged in a day.
+- `sum by (state) (gap_items)`: how many gaps in each state (a projection named `gap`: `PROJECTION_items`, your
+  projection's name in place of `gap`); `sum(increase(gap_transitions_total{to="merged"}[1d]))`: gaps merged in a
+  day. A projection's metrics are written once a minute by ergostat while it runs (`ergostat run`; a first run
+  backfills the record's minutes): an instance that has never run, or whose first pass is not written yet, has none
+  of them, and the query answers no series.
+- `sum by (source) (increase(ergostat_events_total[1h]))`: the events each source (block) recorded in the hour.
 - `time() - max(gap_last_transition_timestamp_seconds{to="merged"})`: seconds since the last merge.
 - `histogram_quantile(0.85, sum by (le) (rate(gap_time_in_state_seconds_bucket{state="building"}[7d])))`:
   how long the 85th percentile of gaps stayed building. This counts only the gaps that have left `building`, so it

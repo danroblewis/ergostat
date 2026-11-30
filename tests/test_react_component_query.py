@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -316,4 +317,92 @@ def test_a_stat_draws_its_spark_and_a_sortable_table_of_sql_sorts_by_a_heading(b
     pg.wait_for_function("() => document.querySelector(\".panel[aria-label='Sorted'] th[aria-sort]\")"
                          "?.getAttribute('aria-sort') === 'descending'", timeout=WAIT)
     assert states() == sorted(states(), reverse=True), states()
+    pg.close()
+
+
+# ---- usersim3 (first-timer, SRE, morning): a preset to start from, a series' bars reduced, a diagram that cannot draw
+#      the query said and never waited on, a new dashboard at its own address and its name's Save said
+
+SERIES = "chirp | projection task | states | show items | as series"
+
+
+def test_a_preset_is_offered_as_a_start_and_written_out_as_its_query(browser, site):
+    """The Source select offers every preset ("Start from a preset", the Bible's 5.4 step 2): choosing one makes the
+    panel the preset's kind, title and drawing, its query written out (D5: nothing linked)."""
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "")
+    editor.get_by_label("Query source").select_option("start-from:inbox-decisions")
+    pg.wait_for_function("() => document.querySelector(\"[aria-label='Edit panel'] [aria-label='Kind of panel']\")"
+                         "?.value === 'decisions'", timeout=WAIT)
+    assert editor.get_by_label("Title").input_value() == "Waiting for you"
+    assert editor.get_by_label("Query source").input_value() == "sql"
+    assert "ergostat.inbox" in editor.locator("[data-testid=pe-query]").inner_text()
+    editor.get_by_role("button", name="Save panel").click()
+    got = saved(pg, p)["Waiting for you"]
+    assert got["panel"] == "decisions" and "preset" not in got["query"] and "ergostat.inbox" in got["query"]["sql"]
+    assert got["draw"]["answer"] == "inbox"
+    pg.close()
+
+
+def test_bars_of_values_over_time_reduce_each_series_and_a_diagram_says_it_cannot_draw_them(browser, site):
+    p, url = site
+    for i in range(3):                                        # a source's events: a series of counts (events per source)
+        p.events.add("feed.saw", source="ec2-feed", data={"i": i}, at=time.time() - 900 + 60 * i)
+    pg = editing(browser, url)
+    editor = added(pg, "bars", "Per state")
+    typed(editor, "chirp | where kind = block | events | as series")
+    preview = editor.locator("[aria-label='The panel as it will draw']")
+    preview.locator("[data-assumed]").wait_for(timeout=WAIT)
+    assert "reduce" in preview.locator("[data-assumed]").inner_text()           # its last, and how to ask for another
+    editor.locator("[data-draw=reduce] select").select_option("max")
+    preview.locator("table.stays th", has_text="max").first.wait_for(timeout=WAIT)
+
+    kinds = editor.get_by_label("Kind of panel")                               # a diagram: greyed, with what it needs
+    diagram = kinds.locator("option[value='diagram']")
+    assert diagram.evaluate("(o) => o.disabled") and "as dynamics, control or process" in diagram.inner_text()
+    editor.get_by_role("button", name="Save panel").click()
+    assert saved(pg, p)["Per state"]["draw"] == {"reduce": "max"}
+    pg.close()
+
+
+def test_a_diagram_of_another_shape_says_what_it_needs_and_never_waits(browser, tmp_path):
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    (d / "ergostat.yaml").write_text((d / "ergostat.yaml").read_text() + BOARD + f"""
+      - panel: diagram
+        title: Not a view
+        query: {{model: "{SERIES}"}}
+""")
+    server, url = web.serve(Project(mdl.load(d)), 0)
+    try:
+        pg = opened(browser, url + "/pics")
+        box = pg.locator(".panel[aria-label='Not a view']")
+        box.get_by_text("A diagram needs a model query as dynamics, control or process").wait_for(timeout=WAIT)
+        assert box.get_by_text("Loading…").count() == 0
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_new_dashboard_is_at_its_own_address_and_its_save_says_why_it_waits(browser, site):
+    p, url = site
+    pg = opened(browser, url + "/pics")
+    pg.get_by_label("New dashboard").click()
+    pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
+    assert pg.url.endswith("/?new=dashboard"), pg.url
+    assert pg.locator("#nav a.on").count() == 0                                 # no tab is the new dashboard
+    why = pg.locator("[data-testid=why-not-saved]")
+    assert why.inner_text() == "Add a panel to save it."
+    editor = added(pg, "bars", "Words")
+    typed(editor, STATES)
+    editor.locator("[aria-label='The panel as it will draw'] table.stays tbody tr").first.wait_for(timeout=WAIT)
+    editor.get_by_role("button", name="Save panel").click()
+    assert "Name it to save it" in why.inner_text()
+    pg.get_by_label("Its name").fill("/my-events")                             # the placeholder's /NAME: taken as NAME
+    assert pg.get_by_label("Its name").input_value() == "my-events"
+    assert why.count() == 0 and pg.locator("button[data-save=one]").is_enabled()
+    pg.get_by_label("Its name").fill("9 lives")
+    assert "starts with a letter" in why.inner_text()
     pg.close()

@@ -42,8 +42,9 @@ export function Shell({ children }: { children: ReactNode }) {
   // ergostat's other built-in projections, as the model compiled them: the top level's every one, a system's its own
   const others = (projections || []).filter((p) => builtIn(p) && !PAGED_PROJECTIONS.includes(p.name)
     && (!scope || !s || s.has("projections", p.name)));
+  const making = isNewDashboard(useLocation().search);      // (a new dashboard is drawn at its own address: no tab is it)
   const link = ([d, label]: [string, string]) => (
-    <NavLink key={d} to={scopeHref(scope, d) + carried} className={({ isActive }) => (isActive || ownPage(d) ? "on" : undefined)}>
+    <NavLink key={d} to={scopeHref(scope, d) + carried} className={({ isActive }) => (!making && (isActive || ownPage(d)) ? "on" : undefined)}>
       {label}{d === "inbox" && <InboxCount />}</NavLink>
   );
   const ownPage = (d: string) => (d === "goals" && at?.kind === "goal") || (d === "agents" && at?.kind === "agent");
@@ -68,9 +69,9 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="nav-bar-sep" aria-hidden="true" />
           <span className="nav-section" data-nav-section="owner">
           {navDashboards.map(([to, label]) => (
-            <NavLink key={to} to={to + carried} className={({ isActive }) => (isActive ? "on" : undefined)}>{label}</NavLink>
+            <NavLink key={to} to={to + carried} className={({ isActive }) => (isActive && !making ? "on" : undefined)}>{label}</NavLink>
           ))}
-          <NewDashboard />
+          <NewDashboard path={table?.scopes[scope]?.path || "/"} />
           <ProjectionNav projections={shown} carried={carried} scoped={s} />
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
           </span>
@@ -137,15 +138,21 @@ function SystemTree({ table, scope, carried }: { table: RouteTable | undefined; 
   );
 }
 
+/** A new dashboard's own address: its scope's, with ?new=dashboard (no tab is marked while it is made there). */
+export const newDashboardHref = (path: string) => `${path.replace(/\/$/, "") || "/"}?new=dashboard`;
+export const isNewDashboard = (search: string) => new URLSearchParams(search).get("new") === "dashboard";
+
 /** The + at the end of the nav bar's dashboards, seen on hover: a new, empty dashboard, drawn where the page is until it
  *  is saved under its name, in the system whose nav bar it is (Resolve.tsx, components/panels/NewDashboard.tsx). */
-function NewDashboard() {
+function NewDashboard({ path }: { path: string }) {
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { search } = useLocation();
   if (isPublic()) return null;
+  const making = isNewDashboard(search);
   return (
-    <button type="button" className="ghost nav-new" title="A new dashboard: saved under a name, it is in the nav bar"
-      aria-label="New dashboard" onClick={() => navigate(pathname + search, { state: { newDashboard: Date.now() } })}>+<span className="nav-new-words">new dashboard</span></button>
+    <button type="button" className={`ghost nav-new${making ? " on" : ""}`} title="A new dashboard: saved under a name, it is in the nav bar"
+      aria-label="New dashboard" aria-current={making ? "page" : undefined}
+      onClick={() => navigate(newDashboardHref(path), { state: { newDashboard: Date.now() } })}>+<span className="nav-new-words">new dashboard</span></button>
   );
 }
 

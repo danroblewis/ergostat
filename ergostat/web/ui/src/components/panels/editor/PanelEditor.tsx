@@ -2,11 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { parse, stringify } from "yaml";
 import { wordsOf } from "../../diagram/DiagramPanel";
-import { viewOfQuery } from "../../diagram/model";
+import { notADiagram, viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
 import { ModelNotes, QueryEditor } from "../../query";
 import { cannot } from "../../../lib/pivot";
-import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Presets } from "../../../lib/presets";
+import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Preset, type Presets } from "../../../lib/presets";
 import type { Result } from "../../../lib/query";
 import { useScope } from "../../../state/variables";
 import { useApi } from "../../../hooks/useApi";
@@ -93,10 +93,11 @@ export function kindGroups(known: string[]): [string, string[]][] {
 /** The kind's head: its name, a select of every kind (each by its label, under its heading), and what it shows. A
  *  component that cannot draw the query's answer (`results`) is greyed, with what it needs said beside it and in full
  *  on hover (the Bible's 5.4). */
-function KindHead({ kind, schema, onKind, results, draw }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
-  results?: Result[]; draw?: Record<string, unknown> }) {
+function KindHead({ kind, schema, onKind, results, draw, query }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
+  results?: Result[]; draw?: Record<string, unknown>; query?: unknown }) {
   const known = Object.keys(KINDS);
-  const why = (k: string) => (results && isComponent(k) && k !== kind ? cannot(k, KINDS[k].label, results, k === kind ? draw : {}) : null);
+  const why = (k: string) => (k === "diagram" && k !== kind ? notADiagram(query)
+    : results && isComponent(k) && k !== kind ? cannot(k, KINDS[k].label, results, k === kind ? draw : {}) : null);
   const needs = (w: string) => /needs (.*?);/.exec(w)?.[1] || "another answer";
   const one = (k: string) => {
     const w = why(k);
@@ -143,9 +144,12 @@ function DiagramQuery({ d, words, about, set, bind, onCopy }: {
 type Src = "model" | "sql" | "promql" | "events";
 const SOURCES: [Src, string][] = [["model", "Model query"], ["sql", "SQL"], ["promql", "PromQL"], ["events", "Events"]];
 const EDITOR: Record<Src, "model" | "sql" | "promql" | "expression"> = { model: "model", sql: "sql", promql: "promql", events: "expression" };
-const PLACEHOLDER: Record<Src, string> = { model: "$system | drop where internal | as table",
-  sql: "select state, count(*) as n from item_list group by state", promql: "rate(http_requests_total[5m])",
-  events: "type == 'valve.opened'" };
+/** Each source's placeholder: events per source, the first panel most people want (docs/DESIGNING-PAGES.md, example
+ *  11), in each language that says it. */
+const PLACEHOLDER: Record<Src, string> = { model: "$system | drop where internal | where kind = block | show name, recorded | as table",
+  sql: "select source, sum(n) as n from events where at > :since group by source order by n desc",
+  promql: "sum by (source) (increase(ergostat_events_total[$window]))",
+  events: "source == 'ec2-feed' and type == 'aws.eventbridge'" };
 
 /* (what each component draws, and what it needs when it cannot: lib/pivot.ts `cannot`, the pivot rule) */
 /** The source an entry is written in: one of the four, a preset, or something only its YAML says. */
@@ -182,6 +186,21 @@ function presetText(e: Entry, s: Src, presets: Presets | null): string {
   return qs.length === 1 && qs[0].source === s ? String(qs[0].text ?? "") : "";
 }
 
+/** The Source select's value of a preset to start from (the Bible's 5.4 step 2). */
+const START_FROM = "start-from:";
+
+/** A panel started from a preset (the Bible's 5.4 step 2, D5): its kind, its words where the panel has none of its
+ *  own, its `draw:` options, and its queries written out in their sources (each page word it takes as `$WORD`, read
+ *  from the page's address), so nothing stays linked to the preset. */
+export function startedFrom(d: PanelDef, p: Preset): PanelDef {
+  const qs: Entry[] = p.query.map((q) => ({ ...(p.query.length > 1 ? { id: q.id } : {}), [q.source]: q.text,
+    ...(q.source === "model" ? {} : Object.fromEntries(p.params.map((w) => [w, `$${w}`]))) }));
+  const { query: _q, draw: _d, ...rest } = d;
+  return { ...rest, panel: p.panel || d.panel, ...(d.title ? {} : p.title ? { title: p.title } : {}),
+    ...(d.note || !p.note ? {} : { note: p.note }), query: qs.length === 1 ? qs[0] : qs,
+    ...(p.draw && Object.keys(p.draw).length ? { draw: { ...p.draw } } : {}) } as PanelDef;
+}
+
 /** A first row's cell as a table on the page says it: a time column's number a time (never 1796064305.00989), a
  *  duration's a duration, the rest as it is. */
 const cell = (v: unknown, type?: string) => (v == null ? "" : typeof v === "number" && type === "time" ? stamp(v)
@@ -203,7 +222,10 @@ function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; on
     <div className="pe-answer">
       {src === "model" ? <ModelNotes result={result} onCopy={onCopy} />
         : <p className="mq-meta small" data-testid="mq-meta"><strong>{[result.shape, many != null ? `${many} ${many === 1 ? "row" : "rows"}`
-          : series != null ? `${series} series` : null].filter(Boolean).join(" · ")}</strong></p>}
+          : series != null ? `${series} series` : null].filter(Boolean).join(" · ")}</strong>
+          {series ? <span data-testid="pe-series-names">{": "}{(result.series as any[]).slice(0, 6).map((s) => String(s.name ?? s.key ?? "")).join(", ")}
+            {series > 6 ? ` and ${series - 6} more` : ""}</span>
+            : series === 0 ? <span>: no series matched in this window</span> : null}</p>}
       {rows.length > 0 && (
         <div className="pe-rows-wrap">
           <table className="pe-rows small" aria-label="Its first rows">
@@ -222,9 +244,11 @@ function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; on
  *  asked as the panel asks it; several (a list, each with an id) each with add and remove, as its YAML holds them. A
  *  preset or a shortcut stays as written (its words in the YAML). Under them, when an answer is not a shape the kind
  *  draws, what it needs and how to ask for it. */
-function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
+function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPreset }: {
   d: PanelDef; words: ReactNode; about: string; set: (k: string, v: unknown) => void; bind?: Record<string, string>;
   onCopy?: (d: PanelDef) => void;
+  /** a preset chosen to start from (the Bible's 5.4 step 2): the panel filled from it, nothing kept linked */
+  onPreset?: (name: string) => void;
   /** told each answer, so the kind select greys the components that cannot draw it */
   onResults?: (r: Result[] | undefined) => void;
 }) {
@@ -273,6 +297,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
               <label>Source<br />
                 <Select aria-label={`${named} source`} value={src}
                   onChange={(x) => {
+                    if (x.target.value.startsWith(START_FROM)) { onPreset?.(x.target.value.slice(START_FROM.length)); return; }
                     const to = x.target.value as Src;
                     const own = src === "preset" && presets?.[String(e.preset)]?.draw;   // (a preset written out keeps how it drew)
                     change(i, written(e, to, src === "preset" ? presetText(e, to, presets) : src === "other" ? "" : textOf(e), log));
@@ -283,7 +308,10 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
                     return ds && !ds.available ? { value, label: `${label}: unavailable`, disabled: value !== src, title: ds.reason } : { value, label };
                   }),
                     ...(src === "preset" ? [{ value: "preset", label: `Preset ${e.preset}` }]
-                      : src === "other" ? [{ value: "other", label: `${e.source} (in its YAML)` }] : [])]} />
+                      : src === "other" ? [{ value: "other", label: `${e.source} (in its YAML)` }] : []),
+                    ...(onPreset && presets && Object.keys(presets).length ? [{ group: "Start from a preset", options:
+                      Object.entries(presets).map(([name, p]) => ({ value: START_FROM + name, label: `${p.title || name} (${name})`,
+                        title: p.about })) }] : [])]} />
               </label>
               {several && <Button variant="ghost" aria-label={`Remove ${named}`} onClick={() => remove(i)}>Remove</Button>}
             </div>
@@ -309,8 +337,8 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
 }
 
 /** A panel's own form, from its kind's schema: its shared options (title, note, size...) and its own. */
-function KindForm({ d, schema, set, bind, onCopy, onResults }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
-  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void; onResults?: (r: Result[] | undefined) => void }) {
+function KindForm({ d, schema, set, bind, onCopy, onResults, onPreset }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
+  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void; onResults?: (r: Result[] | undefined) => void; onPreset?: (name: string) => void }) {
   const typed = (k: string, o: Option, raw: string): unknown => {
     if (raw.trim() === "") return undefined;
     if (o.type === "number") return Number.isFinite(+raw) ? +raw : raw;
@@ -354,7 +382,7 @@ function KindForm({ d, schema, set, bind, onCopy, onResults }: { d: PanelDef; sc
       return <DiagramQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} />;
     }
     if (k === "query" && isComponent(d.panel)) {    // a component's query: its source, its text, its answer beneath
-      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} onResults={onResults} />;
+      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} onResults={onResults} onPreset={onPreset} />;
     }
     return (
       <label key={k} title={o.about}>{words}<br />
@@ -532,7 +560,16 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     setYamlKey((n) => n + 1);
   };
   const [results, setResults] = useState<Result[] | undefined>(undefined);
-  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={isComponent(d.panel) ? results : undefined} draw={d.draw} />;
+  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={isComponent(d.panel) ? results : undefined} draw={d.draw}
+    query={d.query} />;
+  const notDiagram = d.panel === "diagram" ? notADiagram(d.query) : null;
+  // a preset to start from (the Bible's 5.4 step 2): the panel filled from it, its kind its own (D5: nothing linked)
+  const onPreset = (name: string) => {
+    const p = presets?.[name];
+    if (!p) return;
+    setD((x) => startedFrom(x, p));
+    setYamlKey((n) => n + 1);
+  };
   const set = (k: string, v: unknown) => {
     setD((x) => {
       const n = { ...x, [k]: v };
@@ -552,14 +589,18 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
       <ErrorNote error={kinds.error} />
-      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} onResults={setResults} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} onResults={setResults} onPreset={onPreset} />
+        : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      {/* the panel as the chosen kind draws it, right under its query (whose first rows are the data it draws) */}
+      <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
+        {notDiagram
+          ? <p className="note pe-form-needs" role="status" data-testid="pe-kind-needs">{notDiagram}</p>
+          : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}
+      </section>
       {schema?.draw && (d.panel === "diagram"
         ? <DrawForm d={d} options={schema.draw} set={set} view={viewOfQuery(String((d.query as any)?.model || "$system | as dynamics"))} />
         : <ComponentDrawForm d={d} options={schema.draw} set={set} bind={bind} />)}
       <YamlView key={yamlKey} d={d} onChange={setD} />
-      <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
-        <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>
-      </section>
       <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>
         <Button className="primary" disabled={missing} title={missing ? `A ${d.panel} panel needs ${needs}${schema?.instead ? ` or ${schema.instead}` : ""}` : undefined}

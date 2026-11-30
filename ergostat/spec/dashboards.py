@@ -200,6 +200,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "none: what an empty cell says, – unless given)"),
         "hover": ("text", "what a bar says when hovered: {column}"),
         "sort": ("choice", "value-desc: the longest bar first; value-asc: the shortest first (none: the answer's order)"),
+        "reduce": ("choice", "values over time: each series' bar its last (none), or its avg, min, max or sum over the "
+                             "window"),
         "empty": ("text", "the words when there are no rows"),
     },
     "time-chart": {
@@ -414,7 +416,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "document": {"layout": ("row",), "crumbs": ("address",)},
     "table": {"finished": ("hide",)},
     "graph": {"layout": ("right", "down")},
-    "bars": {"sort": ("none", "value-desc", "value-asc")},
+    "bars": {"sort": ("none", "value-desc", "value-asc"), "reduce": ("last", "avg", "min", "max", "sum")},
     "stat": {"reduce": ("last", "avg", "min", "max", "sum")},
     "xy": {"form": ("scatter", "phase", "line"), "trend": ("none", "linear"), "style": ("linear", "smooth", "step-after", "step-before", "step-middle"), "fill": ("none", "area"),
            "stack": ("none", "stacked", "percent"), "points": ("auto", "always", "never"),

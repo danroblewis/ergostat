@@ -51,15 +51,26 @@ const numbersOf = (cols: Col[], but: (string | undefined)[] = []) => cols.filter
 
 // ---- each general component's defaults
 
+/** Values over time as one number (`reduce`, as stat's): the last (none), or their avg, min, max or sum. */
+export function reduced(vs: number[], reduce?: unknown): number | null {
+  if (!vs.length) return null;
+  return reduce === "avg" ? vs.reduce((a, b) => a + b, 0) / vs.length : reduce === "min" ? Math.min(...vs)
+    : reduce === "max" ? Math.max(...vs) : reduce === "sum" ? vs.reduce((a, b) => a + b, 0) : vs[vs.length - 1];
+}
+const REDUCED = ["avg", "min", "max", "sum"];
+
 /** Bars from a table: the category the first text column (else the first), its length the first number, the other
- *  numbers said beside it. From values over time: a bar a series, its length its last value. */
+ *  numbers said beside it. From values over time: a bar a series, its length its last value, or (`reduce`, as stat's)
+ *  its avg, min, max or sum over the window. */
 export function barsOf(r: Result, draw: Rec): { rows: Rec[]; category: string; value?: string; beside?: string[]; assumed: string } {
   if (isSeries(r)) {
+    const how = REDUCED.includes(String(draw.reduce)) ? String(draw.reduce) : "last";
     const rows = (r.series || []).map((s: any) => {
       const vs = (s.values || []).filter(isNum).map(Number);
-      return { series: String(s.name ?? s.key ?? r.id), last: vs.length ? vs[vs.length - 1] : null };
+      return { series: String(s.name ?? s.key ?? r.id), [how]: reduced(vs, how) };
     });
-    return { rows, category: "series", value: "last", assumed: said([["category", "each series"], ["measure", "its last value"]]) };
+    return { rows, category: "series", value: how, assumed: said([["category", "each series"],
+      ["measure", draw.reduce == null ? "its last value (reduce: sum, avg, min or max over the window)" : undefined]]) };
   }
   const cols = colsOf(r);
   const category = String(draw.category ?? firstOf(cols, "text", "time") ?? cols[0]?.name ?? "");

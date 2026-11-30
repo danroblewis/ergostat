@@ -305,7 +305,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
           nav: isNew ? true : target.nav === "" ? true : target.nav ?? undefined }
       : { projection: target.projection, role: target.role };
     const body = reset ? where : {
-      ...where, title: isNew ? (name.charAt(0).toUpperCase() + name.slice(1)).replace(/-/g, " ") : base?.title || undefined,
+      ...where, title: isNew ? name : base?.title || undefined,       // (its name as written: never "Sre fleet" for sre-fleet)
       description: base?.description || undefined, since: base?.since ?? undefined, panels: savedOf(draft || []),
       variables: base?.variables && Object.keys(base.variables).length ? base.variables : undefined,
     };
@@ -359,6 +359,10 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     setCopied(`This project's ${Object.keys(pages).length} pages, copied as a design (design.json)`);
   };
 
+  // why Save cannot be pressed yet, said beside it (a disabled button that says nothing: usersim3)
+  const unsaveable = !panelCount ? "Add a panel to save it."
+    : isNew && !name.trim() ? "Name it to save it: its address, /NAME."
+    : isNew && !NAME.test(name) ? "A name starts with a letter, then letters, digits or dashes (at most 64)." : null;
   const bar = !editable ? null : !editing ? (
     <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
   ) : (
@@ -367,11 +371,12 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       <Button onClick={addRow} disabled={shown.filter(isRow).length >= 12}
         title="A titled row at the end: drag panels onto its heading; it folds by its title">Add row</Button>
       {isNew && <label className="muted small">Name <input aria-label="Its name" value={name} placeholder="its address, /NAME"
-        onChange={(e) => setName(e.target.value.toLowerCase())} /></label>}
+        onChange={(e) => setName(e.target.value.toLowerCase().replace(/^\s*\/+/, ""))} /></label>}
       {words?.item && <Button data-save="item" disabled={busy || !panelCount} onClick={() => send(false, false, true)}
         title="Write it under its projection in the model's YAML, by this item's key: drawn for this item alone">{words.item}</Button>}
-      {target && <Button className="primary" data-save="one" disabled={busy || !panelCount || (isNew && !NAME.test(name))} onClick={() => send(false)}
-        title="Write it to the model's YAML, where it belongs">{words ? level?.one || words.one : "Save"}</Button>}
+      {target && <Button className="primary" data-save="one" disabled={busy || !!unsaveable} onClick={() => send(false)}
+        title={unsaveable || "Write it to the model's YAML, where it belongs"}>{words ? level?.one || words.one : "Save"}</Button>}
+      {target && unsaveable && <span className="muted small" role="status" data-testid="why-not-saved">{unsaveable}</span>}
       {words && <Button className={target ? undefined : "primary"} data-save="every" disabled={busy || !panelCount} onClick={() => send(false, true)}
         title="Write it to this project's pages: (the main ergostat.yaml), drawn wherever this page is, over the design's">{words.every}</Button>}
       <Button disabled={busy} onClick={cancel}>Cancel</Button>

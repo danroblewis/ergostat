@@ -1548,7 +1548,7 @@ export function TimeChartView(p: ChartProps) {
         })}</div>
         {detail && <p className="tc-detail small" data-detail style={{ left: Math.min(width - 220, Math.max(G, X(hovered!) + 8)) }}>{detail}</p>}
       </div>
-      {p.legend !== "end" && p.legend !== "none" && !response && p.series.length > 1 && (
+      {p.legend !== "end" && p.legend !== "none" && !response && (p.series.length > 1 || (p.legend === "below" && p.series.length === 1)) && (
         <ul className="tc-legend small">
           {p.series.map((s, i) => {
             const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };

@@ -214,7 +214,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   duration, share), `columns` (said beside each bar: a column's name, or `{name, title, format}`), `hover`
   (`{column}`s), `sort` (none, value-desc, value-asc), `mark` (a column whose value is a tick on each bar: one item against its peers'
   range, each bar then scaled to its own row; past the range's second, said in amber), `empty`. Values over time draw a
-  bar a series, its last.
+  bar a series, its last, or with `reduce` (as `stat`'s: avg, min, max or sum) that over the window: `reduce: sum` is
+  each series' total (events per source from `... | events | as series`).
 - **`spans`**: `lane` (a column, or `{column, link: true}`: a lane's name a link to its item), `label`, `start`,
   `end` (null: still open), `lanes` (their order, each drawn even with no span), `still_open` (outline, dashed),
   `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.

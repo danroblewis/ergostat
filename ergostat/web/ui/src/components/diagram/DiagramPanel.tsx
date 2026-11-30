@@ -12,7 +12,7 @@ import { AddressDiagram } from "./AddressDiagram";
 import { LoopRows } from "./Blocks";
 import { Diagram } from "./Diagram";
 import { drawOf } from "./dynamicsDraw";
-import { openStep, viewOfQuery, withStep } from "./model";
+import { notADiagram, openStep, viewOfQuery, withStep } from "./model";
 import { useModelAnswer } from "./useModelAnswer";
 import { useSays } from "../panels/useSays";
 import type { GridActs } from "./Process";
@@ -55,7 +55,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const view = viewOfQuery(text);
   const asked = open != null ? withStep(text, openStep(open)) : text;
   const { bound } = useScope();
-  const got = useModelAnswer(def.id || "diagram", def.controls ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {});
+  const wrong = def.controls ? null : notADiagram(def.query);     // (another shape: said, never asked and waited on)
+  const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {});
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = view === "blocks" && draw.layout === "row";
   const acts = useGridActs(def, got.data);
@@ -67,6 +68,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
     <PanelFrame panel={{ id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: "diagram", queries: [] } as any}
       tools={<>{def.controls ? null : link}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
       {def.controls ? <AddressDiagram system={system0} />
+        : wrong ? <p className="note pe-form-needs" role="status">{wrong}</p>
         : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"

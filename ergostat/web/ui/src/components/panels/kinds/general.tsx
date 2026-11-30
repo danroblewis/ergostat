@@ -27,7 +27,7 @@ import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 import { AddressedEventLog } from "./eventsFilter";
 import { FAMILY, mismatch, withDefaults } from "../../../lib/forms";
-import { barsOf, familyOf, isSeries, isTable, pointsOf, seriesRows, spreadOf, statOf, timeSeriesOf } from "../../../lib/pivot";
+import { barsOf, familyOf, isSeries, isTable, pointsOf, reduced, seriesRows, spreadOf, statOf, timeSeriesOf } from "../../../lib/pivot";
 import { BUILDS, FormView, merged, parseUnit } from "../../charts/forms";
 
 
@@ -303,12 +303,15 @@ function seriesTiles(def: PanelDef, results: Result[] | undefined, reduce?: stri
   const drawnBy: Drawn[] = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), kind: e.kind, role: e.role, unit: e.unit, name: e.name }));
   return seriesOf(asked, drawnBy, new Set()).map((s) => {
     const read = s.values.filter((v): v is number => v != null && Number.isFinite(v));
-    // its last, or (reduce) its avg, min, max or sum over the window
-    const value = !read.length ? null : reduce === "avg" ? read.reduce((a, b) => a + b, 0) / read.length
-      : reduce === "min" ? Math.min(...read) : reduce === "max" ? Math.max(...read) : reduce === "sum" ? read.reduce((a, b) => a + b, 0)
-      : read[read.length - 1];
+    const value = reduced(read, reduce);             // its last, or (reduce) its avg, min, max or sum over the window
     return { label: s.name, value, unit: s.unit || undefined, spark: s.values };      // (its values: a spark's)
   });
+}
+
+/** One series asked in PromQL, which no model names (its name the expression or its labels): its legend drawn, so the
+ *  chart says what its line is (a model query's one series is the part its title names). */
+function oneUnnamed(series: unknown[], results: Result[] | undefined): boolean {
+  return series.length === 1 && (results || []).some((r: any) => r?.meta?.source === "promql");
 }
 
 /** Whether a query's tile is its count of rows (`count`: true, every query; or a list of query ids). */
@@ -506,7 +509,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
         return (<>
           <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} range={d.range} styles={d.series}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
-            legend={d.legend} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
+            legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
             hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
             onBrush={def.on?.drag === "window" ? setRange : undefined}

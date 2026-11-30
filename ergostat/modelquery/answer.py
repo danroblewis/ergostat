@@ -1086,10 +1086,11 @@ def _counted_series(st: State, gr, at) -> dict:
     end = st.a.until                      # (the last point holds the newest events: those of the step to now)
     got = st.a.counted(blocks, end - gr.step * gr.n, gr.step, gr.n, end)
     out = []
-    for b in blocks:
+    for b in blocks:                      # (a block with no event recorded by the window's end: no series, no dashes)
         bs = (got or {}).get(b, {}).get("points")
-        out.append({"name": b, "part": f"block.{b}", "reading": "recorded", "values": bs if bs else [None] * gr.n,
-                    "role": "count", "kind": "count", **({} if bs else {"note": "no series"})})
+        if bs and any(v is not None for v in bs):
+            out.append({"name": b, "part": f"block.{b}", "reading": "recorded", "values": bs, "role": "count",
+                        "kind": "count"})
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "events"}
 
 

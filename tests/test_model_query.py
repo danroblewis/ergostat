@@ -609,6 +609,15 @@ def test_the_events_source_answers_a_log_of_the_window(chirp):
     assert got["b"]["error"].startswith("events: ") and got["b"]["error_kind"] == "refused"
 
 
+def test_blocks_events_as_series_leave_out_a_block_that_recorded_nothing(chirp):
+    """usersim3: `$system | events | as series` drew modelling's agents as rows of dashes; a block that recorded no
+    event by the window's end has no series."""
+    got = ask(chirp, "$system | where kind = block | events | as series")
+    names = {s["name"] for s in got["series"]}
+    assert "ec2-feed" in names and "starter" not in names, names
+    assert all(any(v is not None for v in s["values"]) for s in got["series"])
+
+
 def test_a_running_runs_session_is_among_its_blocks_sessions(tmp_path):
     """A run links its sessions when it ends; while it runs, its session (role: the block) is still the block's."""
     d = tmp_path / "chirp"
