@@ -201,7 +201,7 @@ a.runstate:hover { text-decoration: underline; }
 .bar nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
 .bar nav .nav-bar-sep { align-self: center; width: 1px; height: 1.2em; background: var(--line, var(--muted)); margin: 0 var(--sp-2); }
 @media (max-width: 1440px) {   /* a 1280 screen keeps the header on one line, the theme button included */
-  .bar nav a { padding: 0 6px; }
+  .bar nav a { padding: 0 var(--sp-1); }
   .bar nav .nav-bar-sep { margin: 0 var(--sp-1); }
 }
 #when .menu-btn { font-size: var(--text-sm); }
