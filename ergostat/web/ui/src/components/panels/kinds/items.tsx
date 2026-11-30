@@ -205,8 +205,9 @@ function ItemWhyFrame({ def, every, refreshKey, tools }: FrameProps) {
   const why = got.data;
   if (def.quiet && (own || !whySays(why))) return null;
   return (
-    <Framed def={def} title="Why isn't this done?" tools={tools}>
+    <Framed def={def} title={why?.lives_on ? "Is it done?" : "Why isn't this done?"} tools={tools}>
       {own ? <p className="muted">It is ergostat's own bookkeeping: ergostat moves it.</p>
+        : why?.lives_on ? <p className="muted">Never: its projection has no finished state (it lives on).</p>
         : at ? <p className="muted">Asked of the record as it is now; this page is at a past moment.</p>
         : whySays(why) ? <ItemWhy why={why} />
         : why ? <p className="muted">{why.done ? "It is done." : "Nothing known holds it up."}</p>

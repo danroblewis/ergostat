@@ -1249,7 +1249,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                         {k: v for k, v in d.items() if k != "history"}
                 d["file_sizes"] = _sizes(p, d["fields"])
             est = _estimates(p, m, snap, one("whatif"))
-            if d and est and name in est.get("items", {}):
+            # its estimate, when worked out since its latest event: one from before it moved says where it waited then
+            # ("waiting in running" beside "stopped for 31s"), so it waits for the next working out instead
+            if d and est and name in est.get("items", {}) and est["at"] >= (d.get("last") or 0):
                 d["eta"] = {**est["items"][name], "at": est["at"], "runs": est["runs"]}
             if d and spec is not None:                # its moves as steps through the model (SPEC §5a, *What a kind touches*)
                 from types import SimpleNamespace

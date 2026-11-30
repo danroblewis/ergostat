@@ -582,6 +582,13 @@ def test_stall_gap_waiting_on_a_parked_gap(tmp_path):
     assert a["root"]["kind"] == "parked" and a["root"]["item"] == "gap/z" and "paused in parked" in a["root"]["says"]
 
 
+def test_an_item_that_lives_on_says_so_for_the_page_not_why_isn_t_this_done(tmp_path):
+    p = project(tmp_path, "name: t\nprojections:\n  pool:\n    fields:\n      state: {values: [up]}\n")
+    p.events.add("pool.up", item="pool/1", data={"state": "up"})
+    a = why(p, "pool/1")
+    assert a["lives_on"] is True and not a["done"] and a["root"] is None
+
+
 # ---- the CLI, the API and MCP answer the same
 
 def test_cli_json_and_mcp_agree(tmp_path, capsys):

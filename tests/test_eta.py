@@ -562,3 +562,30 @@ def test_off_block_items_unscheduled(tmp_path, monkeypatch):
     on.blocks[0].off = "gate"
     _unscheduled(on)
     assert on.items["t/0"].unscheduled == "waits for dev and dev2, switched off"
+
+
+def test_an_item_s_estimate_from_before_its_latest_event_is_not_shown_beside_its_state(tmp_path, monkeypatch):
+    """A user-sim finding: an item page said "State stopped for 31s" beside "Expected done ... waiting in running": an
+    estimate worked out before the item moved. The item's answer carries an estimate only when worked out since its
+    latest event."""
+    import textwrap
+
+    from ergostat import model as mdl
+    from ergostat.store import Project
+    from ergostat.web import server
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""\
+        name: t
+        projections:
+          ticket:
+            fields:
+              state: {values: [open, doing, done]}
+        """))
+    p = Project(mdl.load(tmp_path))
+    p.events.add("ticket.opened", item="ticket/1", data={"state": "open"})
+    est = {"at": 0.0, "runs": 10, "items": {"ticket/1": {"p50": 1e10, "waits_in": "open", "why": "in open"}}}
+    monkeypatch.setattr(server, "_estimates", lambda *a, **k: est)
+    live = server.Live(p)
+    p.events.add("ticket.doing", item="ticket/1", data={"state": "doing"})
+    assert "eta" not in server.api(live, "items/ticket%2F1", {})             # worked out before it moved: not shown
+    est["at"] = time.time() + 1
+    assert server.api(live, "items/ticket%2F1", {})["eta"]["waits_in"] == "open"

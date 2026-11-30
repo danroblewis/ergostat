@@ -480,3 +480,5 @@ def test_a_keyed_projection_with_an_undeclared_state_field_is_drawn_by_its_state
     assert ev["projections"][0]["items"] == 2 and node(ev, "instance", "aws.eventbridge")["count"] == 6
     from ergostat.web.server import Live, api                   # its page's Now says its states are not declared
     assert api(Live(p), "items-flow", {"projection": ["instance"]})["undeclared"] is True
+    from ergostat.spec.items import history                     # its item page's History: its events (it was "nothing")
+    assert history(p.events, p.model.spec, "i-1")["total"] == 3

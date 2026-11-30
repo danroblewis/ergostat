@@ -99,6 +99,21 @@ def projection(spec: Spec, id: str, name: str | None = None) -> ItemKind | None:
     return next(iter(projections_of(spec, id)), None)
 
 
+def projection_holding(events, spec: Spec, id: str) -> ItemKind | None:
+    """The projection of item ``id`` for a caller that has only the id (a model query's ``item I``): ``projection``'s,
+    else the first projection keyed by its events' data (no id glob tells its items: ``ItemKind.open``) whose items the
+    item index holds ``id`` among. An object a workbench projection keys (``i-0abc``) has no prefix that names it."""
+    k = projection(spec, id, None)
+    if k is not None:
+        return k
+    opened = [k for k in (getattr(spec, "items", None) or {}).values() if k.open]
+    ix = _index(events, spec, False) if opened else None
+    if ix is None:
+        return None
+    with ix.lock:
+        return next((k for k in opened if ix.known(k.name) != -1 and ix.items(k.name, ids=[id], moves=False)), None)
+
+
 def routes(spec: Spec, e: dict, left: list | None = None) -> list[tuple]:
     """Every (projection, item) event ``e`` folds into (SPEC §5a): each projection that reads it (``match:``), into the
     item its ``key:`` names; ``(None, id)`` when none reads it and it is about an item (an id with a ``/``). ``left``:
@@ -1102,7 +1117,7 @@ def refused(events, spec, item: str, until: float | None = None) -> list[dict] |
     """One item's refused changes, newest first (``item I | items | refused``, the model query's): each changeset its
     projection could not apply, so none of it did ({time, event, type, form, why}), from its fold as its history keeps
     it (the roll-up snapshots' too); None when nothing is recorded about it."""
-    _evs, it = _folded(events, spec, projection(spec, item, None), item, until)
+    _evs, it = _folded(events, spec, projection_holding(events, spec, item), item, until)
     if it is None:
         return None
     return [dict(r) for r in reversed(it.refused)]
@@ -1117,7 +1132,7 @@ def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int =
     holds for; ``transcript_events``: its transcript's lines (claude.*) ``keep`` leaves out; ``rollup``: what is rolled
     up. Folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``); None when
     nothing is recorded about it."""
-    k = projection(spec, item, None)
+    k = projection_holding(events, spec, item)
     n, offset = max(1, min(int(n), 500)), max(0, int(offset))
     evs, it = _folded(events, spec, k, item, until)
     if it is None:
