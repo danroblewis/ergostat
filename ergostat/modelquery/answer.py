@@ -1207,10 +1207,11 @@ DRAFTING_SQL = ("select l.id, l.state, "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'type'), "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'round'), "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'why'), "
-                # (the projection its model change drafts: the first name of the change's drafted)
+                # (the projection its model change drafts: the first name of the change's drafted; its change a
+                #  relation, the link the item index keeps)
                 "(select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.field = 'drafted' "
-                "and d.id = 'ergostat.model-change/' || (select f.value from item_fields f where f.projection = :projection "
-                "and f.id = l.id and f.field = 'change')) "
+                "and d.id = (select k.target from item_links k where k.projection = :projection and k.id = l.id "
+                "and k.relation = 'change')) "
                 "from item_list l where l.projection = :projection and l.state in "
                 "('unexplained', 'judging', 'reviewing', 'sent-back', 'waiting', 'held') order by l.id limit 24")
 
