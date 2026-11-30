@@ -33,7 +33,7 @@ export const FAMILIES: Family[] = [
   { name: "line", label: "Line", group: "time", shapes: { series: {}, table: { dims: 1, dim: "number" }, points: {} },
     reshape: "ask for values over time, or plot them against a number", options: [
       choice("style", "Line style", ["linear", "smooth", "step-after", "step-before", "step-middle"]),
-      choice("fill", "Fill", ["none", "area", "gradient"]),
+      choice("fill", "Fill", ["none", "area"]),
       choice("stack", "Stacking", ["none", "stacked", "percent"]),
       choice("points", "Points", ["auto", "always", "never"]),
       { key: "width", label: "Line width", type: "number", min: 1, max: 4, step: 1, default: 1.5 },

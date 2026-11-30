@@ -117,9 +117,9 @@ Its options are the component's `draw:` (DESIGNING-PAGES.md, section 3, has ever
 | `table` | looking things up: a value per group; of a series answer a row a series, its `columns` of series, last, avg, min, max | seeing a change over time |
 
 Percent stacking (`stack: percent`) answers "what share", never "how many": say so in the title. Not ported from the
-old chart families: a stat's sparkline and its colour by thresholds, a table's own sort of series, a bar's vertical
-orientation and value labels (bars are horizontal, their numbers beside them), a line's gradient fill (drawn as an
-area).
+old chart families, by the textbook look (CLAUDE.md, invariant 13): a stat's colour by thresholds, a bar's vertical
+orientation (bars are horizontal, their numbers beside them), a line's gradient fill (an area is flat grey). A stat's
+sparkline is its `spark`, and a table sorts by its heading (`sortable`).
 
 ## 5. Units, scales, thresholds, legends
 

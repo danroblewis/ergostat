@@ -115,11 +115,7 @@ export const line: Build = (result, opts, off) => {
           } else { ctx.lineTo(top[top.length - 1][0], Y.at(Math.max(yr.min, 0))); ctx.lineTo(top[0][0], Y.at(Math.max(yr.min, 0))); }
           ctx.closePath();
           const grey = one.area || F.ink("--fill");              // a band's grey, never a hue (charts/inks.ts)
-          if (fill === "gradient") {
-            const g = ctx.createLinearGradient(0, box.top, 0, box.bottom);
-            g.addColorStop(0, F.alpha(grey, 0.8)); g.addColorStop(1, F.alpha(grey, 0.1));
-            ctx.fillStyle = g;
-          } else ctx.fillStyle = stacking ? grey : F.alpha(grey, 0.6);
+          ctx.fillStyle = stacking ? grey : F.alpha(grey, 0.6);   // flat (invariant 13: no gradient)
           ctx.fill();
         }
         ctx.beginPath(); polyline(ctx, top);

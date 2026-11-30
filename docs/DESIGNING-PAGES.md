@@ -178,6 +178,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `q=`, `page=`, `finished=show`; one such table a page). A model query ending `items | as table` is paged, sorted
     and searched by the source, the pager saying "1 to 25 of N".
 - **`stat`**: one tile a row (of every query it asks). `value` (the column of its number), `label` (of its words),
+  `spark` (a sparkline under the number, in ink: a series cell's column, or true for each series' own over the window),
   `unit`, `format` (number, duration, share, ago), `href` (the column of its link) and `to` (what that column names:
   item, projection, agent, goal, path or dashboard), `of` (a line under each tile, a template or a list of them),
   `empty`; `group` (a column: tiles under a heading for each value; a counted query's heading its entry's `group:`),
@@ -187,6 +188,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   parts, as a projection's `by state` reads). `reduce`: of values over time, each tile the series' last (none), or its
   avg, min, max or sum over the window.
 - **`time-chart`**:
+  - `range`: window (the page's) or series (first to last of what its series hold: one item's own life). `steps`: the
+    steps its queries ask the window in, 2 to 1000 (none: 120).
   - `style`: line, smooth, step, area, stacked, bars, points (none: levels step, rates a line, counts bars). `stack`:
     none, stacked (a pane's series each on the ones before it, bars on bars, areas on areas) or percent (each step's
     share); several bar series unstacked stand side by side, each its grey. `nulls`: gap, connect or zero. `points`:
@@ -209,7 +212,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - A query entry's `kind`, `role`, `unit`, `name` say how a series is drawn.
 - **`bars`**: `category`, `value`, `range` (two columns: solid to the first, lighter to the second), `format` (number,
   duration, share), `columns` (said beside each bar: a column's name, or `{name, title, format}`), `hover`
-  (`{column}`s), `sort` (none, value-desc, value-asc), `empty`. Values over time draw a bar a series, its last.
+  (`{column}`s), `sort` (none, value-desc, value-asc), `mark` (a column whose value is a tick on each bar: one item against its peers'
+  range, each bar then scaled to its own row; past the range's second, said in amber), `empty`. Values over time draw a
+  bar a series, its last.
 - **`spans`**: `lane` (a column, or `{column, link: true}`: a lane's name a link to its item), `label`, `start`,
   `end` (null: still open), `lanes` (their order, each drawn even with no span), `still_open` (outline, dashed),
   `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
@@ -221,7 +226,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).
-- **`document`**: `text` (its own words, drawn in its format, with no query: a note), `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
+- **`document`**: `text` (its own words, drawn in its format, with no query: a note), `heading` (fields: a head of
+  its own at level 1 to 3, its name, kind word and fields beside it), `columns` (fields with crumbs or heading: the
+  fields beside the name, each as a table's column), `under` (a column said as a paragraph under the head's line), `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
   none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`, `lines` (the
   lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other text's first
   N). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
@@ -249,7 +256,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     export; it then draws the address's diagram and keeps no `draw:` option but `legend`), `compact`. Any panel's
     `views: [dynamics | blocks | process]` draws it only beside those of the address's diagrams (the lists under the
     Diagrams page's drawing).
-- **`decisions`**: `answer: inbox`, `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
+- **`decisions`**: `answer: inbox` (the Inbox's own) or `answer: control` (a goal's control proposals: accept or
+  dismiss), `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
   (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
   (`{user, assistant}`), `order` (oldest, newest), `empty`.
