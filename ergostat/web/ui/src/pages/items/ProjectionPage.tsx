@@ -15,11 +15,11 @@ import { starter, useTry } from "./DefinitionEditor";
 import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
 /* /PROJECTION, a dashboard made in advance (kindpage.js), all panels: what it is (projection-summary: its name, the
-   page's heading, its id pattern, count, description and system), its graph of states (projection-states: a state
-   chosen filters the list), Now (projection-now: its states over the window and how long its finished took), In the
+   page's heading, its id pattern, count, description and system), its graph of states (a graph of `projection P | moves |
+   as graph`: a state chosen sets the variable state, var-state=, which filters the list), Now (projection-now: its states over the window and how long its finished took), In the
    model (projection-model: what counts it, the goals and loops it is in), and its items
    (item-list: a page at a time, searched and sorted by the server). The page asks each answer once and hands it to
-   its panels; the list's filters are in its head. Every choice is in the address: state=, q=, finished=show, sort=PROJECTION:field, page=PROJECTION:N, size=,
+   its panels; the list's filters are in its head. Every choice is in the address: var-state= (or state=), q=, finished=show, sort=PROJECTION:field, page=PROJECTION:N, size=,
    states=all. Edited in place, it is saved as the projection's list dashboard (`dashboards: list:`, in the file the
    projection is defined in), drawn at /PROJECTION in place of this one.
 
@@ -39,7 +39,13 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const [q, setQ] = useSearchParams();
   // a value for another projection (page=gap:3) is not this one's
   const ofProjection = (v: string | null) => { const s = v || ""; const i = s.indexOf(":"); return i < 0 ? s : s.slice(0, i) === projection ? s.slice(i + 1) : ""; };
-  const state = q.get("state");
+  // the state chosen: the page's variable (var-state=), set by its graph's click; a link to the list in a state
+  // (state=, lib/hrefs.ts) is read as that variable chosen
+  const state = q.get("var-state") || q.get("state");
+  useEffect(() => {
+    const st = q.get("state");
+    if (st) setQ((p) => { const n = new URLSearchParams(p); n.delete("state"); n.set("var-state", st); return n; }, { replace: true });
+  }, [q, setQ]);
   const needle = (q.get("q") || "").trim();
   const showFin = q.get("finished") === "show";
   const sort = ofProjection(q.get("sort"));
@@ -115,7 +121,6 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     const mine = d.projection === projection && draft ? { ...d, draft } : d;
     const own = mine.projection === projection;
     return mine.panel === "item-list" && own ? { ...mine, ...listed }
-      : mine.panel === "projection-states" && own ? { ...mine, state: state || undefined, onState: (st: string | null) => set({ state: st }) }
       : mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 }
       : mine.panel === "projection-now" ? { ...mine, states: all ? "all" : mine.states } : mine;
   };
@@ -161,7 +166,7 @@ export default function ProjectionPage({ projection, system = "", creating = fal
             {state && (
               <span className="set-chip">
                 state {state}{" "}
-                <button type="button" className="ghost" title="Remove this filter" aria-label="Remove this filter" onClick={() => set({ state: null })}>×</button>
+                <button type="button" className="ghost" title="Remove this filter" aria-label="Remove this filter" onClick={() => set({ "var-state": null })}>×</button>
               </span>
             )}
           </Filters>

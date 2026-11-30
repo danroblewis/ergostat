@@ -20,7 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "items-by-projection", "projection-summary", "projection-states", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
+KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
          "item-relations", "item-fields", "item-refused", "item-history", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
@@ -31,7 +31,7 @@ dashboards:
       - {panel: projections, size: full}
       - {panel: items-by-projection, q: ticket, size: full}
       - {panel: projection-summary, projection: ticket}
-      - {panel: projection-states, projection: ticket}
+      - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
       - {panel: projection-now, projection: ticket, states: all}
       - {panel: projection-model, projection: ticket}
       - {panel: item-list, projection: ticket, n: 25, size: full}
@@ -90,23 +90,25 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
 
 
 def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
-    for old, new in (("/items/ticket?state=opened", "**/ticket?state=opened"), ("/items?projection=ticket", "**/ticket"),
+    for old, new in (("/items/ticket?state=opened", "**/ticket?var-state=opened"), ("/items?projection=ticket", "**/ticket"),
                      ("/items", "**/overview")):
         pg = opened(browser, board + old)
         pg.wait_for_url(new, timeout=WAIT)
         assert settled(pg, 500) == []
         pg.close()
     pg = opened(browser, board + "/tickets")                         # its states, on another dashboard: drawn, and a state leads to its list
-    g = pg.locator(".panel-kind-projection-states .state-graph")
+    g = pg.locator(".panel-kind-graph .state-graph")               # (the graph of projection P | moves | as graph)
     g.locator(".sg-edge").first.wait_for(timeout=WAIT)
     assert {(e.get_attribute("data-from"), e.get_attribute("data-to")) for e in g.locator(".sg-edge").all()} == {
         ("opened", "working"), ("working", "done")}
     assert g.locator(".stbox[data-state=working]").get_attribute("href") == "/ticket?state=working"
     assert pg.locator(".panel-kind-projection-summary .projection-bar[data-projection=ticket] h2").count() == 1
     g.locator(".stbox[data-state=working]").click()
-    pg.wait_for_url("**/ticket?state=working", timeout=WAIT)
+    pg.wait_for_url("**/ticket?var-state=working", timeout=WAIT)   # read as its page's variable, chosen
     pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-projection-states .stbox.on[data-state=working]").count() == 1   # chosen on its own page
+    pg.locator(".panel-kind-graph .stbox.on[data-state=working]").wait_for(timeout=WAIT)   # chosen on its own page
+    assert pg.locator(".panel-kind-item-list tbody tr").count() == pg.locator(
+        ".panel-kind-item-list tbody tr", has_text="working").count()                     # and its list filtered
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, board + "/tickets")                         # the board's projections panel: a card links to /PROJECTION
@@ -120,7 +122,7 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "projection-states", "projection-now", "projection-model", "item-list"):
+    for kind in ("projection-summary", "graph", "projection-now", "projection-model", "item-list"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
     over.locator("svg path, p").first.wait_for(timeout=WAIT)

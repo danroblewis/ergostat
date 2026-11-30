@@ -161,8 +161,8 @@ const SIZES: [number, string][] = [[1, "second"], [5, "5 seconds"], [15, "15 sec
 /** A bucket's size in words: "10 minutes", "hour". */
 export const bucketWords = (size: number) => SIZES.find(([s]) => s === size)?.[1] ?? dur(size);
 
-/** Events per round time bucket by kind, as the server counts them (GET /api/items/ID?buckets=30, GET
- *  /api/projection-events): each kind of event (the projection's kind that took it, else its type) named as an item's
+/** Events per round time bucket by kind, as the server counts them (GET /api/items/ID?buckets=30):
+ *  each kind of event (the projection's kind that took it, else its type) named as an item's
  *  page names it. Null: no events. */
 export function eventBuckets(d: any, projection?: string | null): Buckets | null {
   if (!d?.kinds?.length || !d.counts?.length || !d.counts[0]?.length) return null;

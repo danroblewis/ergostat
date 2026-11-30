@@ -1,11 +1,12 @@
 """What a projection's objects look like, read for its pages' panels (SPEC §4f, §5a): each field's distribution across
-its objects (``projection-fields``), its events per time bucket by kind (``projection-events``, ``item-events-histogram``),
-how long its items stay in each state (``projection-stays``), and how one item compares with its peers
-(``item-compare``).
+its objects (``projection-fields``), an item's events per time bucket by kind (``item-events-histogram``), how long its
+items stay in each state (``stays``: what ``item-compare`` places an item against), and how one item compares with its
+peers (``item-compare``). (A projection's events per bucket and its time in each state are the presets
+``projection-events`` and ``projection-stays`` now: SQL over the index's views.)
 
 Every answer is bounded, whatever the record holds: the fields are read from the item index's table of folded objects,
-the newest ``SAMPLE`` of them when there are more (and the answer says so); the events from the index's per-minute
-counts (``kind_events``) over the window alone; the stays from the index's moves of the newest ``STAYS`` items. Each is
+the newest ``SAMPLE`` of them when there are more (and the answer says so); the stays from the index's moves of the
+newest ``STAYS`` items. Each is
 kept while the index has folded nothing new (``_kept``), so a page polling it costs one lookup."""
 
 from __future__ import annotations
@@ -64,35 +65,6 @@ def _buckets(kinds: list[str], per: dict[str, dict[int, int]], start: float, siz
 
 
 # ---- events over time
-
-def projection_events(p, spec, kind: str, since: float, until: float, n: int = 60) -> dict | None:
-    """The projection's events in the window per round time bucket (``n`` at most), by kind of event (its kind that took
-    each, else the type): ``{start, size, kinds, counts, total}``, from the index's per-minute counts. None: no such
-    projection."""
-    k = its.kinds_of(spec).get(kind)
-    if k is None:
-        return None
-    size = max(60, bucket_size(until - since, n))     # (counted per minute: no bucket smaller)
-    start = math.floor(since / size) * size
-    m = max(1, math.ceil((until - start) / size))
-    ix = _index(p, spec, k)
-    if ix is None:                                      # a record kept nowhere on disk: its events read, as few as asked
-        per: dict[str, dict[int, int]] = {}
-        for e in p.events.query(n=20000, since=since, until=until):
-            if e["type"] == its.SNAPSHOT or not k.reads(e):
-                continue
-            ek = k.kind_of(e) if k.handlers is not None and not e["type"].startswith("ergostat.") else None
-            name = ek.name if ek is not None else "(the remainder)" if k.left_over(e) else e["type"]
-            b = min(m - 1, int((e["time"] - start) // size))
-            per.setdefault(name, {})[b] = per.setdefault(name, {}).get(b, 0) + 1
-        kinds = sorted(per, key=lambda x: (-sum(per[x].values()), x))
-    else:
-        with ix.lock:
-            kinds, per = ix.kind_events(kind, start, until, size)
-    out = _buckets(kinds, per, start, size, m)
-    return {"projection": kind, "since": since, "until": until, **out,
-            "total": sum(sum(c) for c in out["counts"])}
-
 
 def item_events(events, spec, id: str, kind: str | None = None, until: float | None = None, n: int = 30) -> dict | None:
     """An item's own events (not its transcript's lines) per round time bucket from its first to its last (``n`` at

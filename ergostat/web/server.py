@@ -1394,7 +1394,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 raise BadSet(f"costs: {e}") from None
         return costs(p, getattr(m, "spec", None), one("system") or None, since, until, int(one("points") or 24),
                      now=snap["at"])
-    if head in ("projection-fields", "projection-events", "projection-stays", "item-compare"):   # a projection's
+    if head in ("projection-fields", "item-compare"):   # a projection's
         from ..spec import itemstats                  # objects as its pages' panels read them (SPEC §4f): each bounded
         spec = getattr(m, "spec", None)
         if head == "item-compare":
@@ -1403,13 +1403,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             return itemstats.compare(p, spec, one("item"), one("projection"), now=snap["at"])
         if not one("projection"):
             raise BadSet(f"{head}: projection=NAME")
-        if head == "projection-fields":
-            return itemstats.fields(p, spec, one("projection"))
-        if head == "projection-stays":
-            return itemstats.stays(p, spec, one("projection"), until=snap["at"] if one("at") else None)
-        since, until = series.span(p, snap)
-        return itemstats.projection_events(p, spec, one("projection"), since, until,
-                                           max(2, min(int(one("points") or 60), 200)))
+        return itemstats.fields(p, spec, one("projection"))
     if head == "residuals":
         return snap["residuals"]
     if head == "parts":

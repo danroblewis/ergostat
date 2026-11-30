@@ -2103,7 +2103,6 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `projection-now` | `GET /api/items-flow`: a projection's states over the window and how long its finished took | `projection` (needed), `points`, `states` |
 | `projection-model` | `GET /api/projections/PROJECTION`: what in the model counts it, its goals and loops | `projection` (needed) |
 | `projection-summary` | `GET /api/items`: what a projection is: its name (a built-in's plain title, its name small), id pattern, how many items (and how many not finished, for one with finishing states: the Inbox's, those waiting), its description, and the system it is in as a link to that system | `projection` (needed) |
-| `projection-states` | `GET /api/items`: a projection's graph of states (section 5a, *The projection's page*): each state's count now, the moves its items made with how many times, the arrivals, the moves back, a state not reached yet faded in its place, its ends boxed double (said on hover). On the projection's own page a state chosen filters its list there (`state=`); anywhere else it leads to that list in that state | `projection` (needed), `counts` (`false`: the chips and arrows without their numbers) |
 | `item-list` | `GET /api/items`: one projection's items, paged, searched and sorted by the server; `ergostat.inbox`'s waiting items each drawn as its card, answered in place (section 12o), above the rest | `projection` (needed), `state` (one of its states), `q`, `sort` (`FIELD` or `-FIELD`), `finished`, `n` |
 | `item-summary`, `item-relations`, `item-fields`, `item-refused` | `GET /api/items/ITEM`: one part of an item (its summary: what it belongs to, its projection, state, expected done, events, and its path in System dynamics and in Blocks; its fields: nested maps as rows, lists as lists, an id of an item a link to its page, a built-in's bookkeeping folded apart) | `item` (needed: any id) |
 | `item-why` | `GET /api/why`: why it is not done (as the record is now), in a line: what holds it and who is to act; the whole answer behind *why*. Never asked for an item of ergostat's built-in projections | `item` (needed) |
@@ -2113,7 +2112,7 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `item-events-histogram` | `GET /api/items/ITEM?buckets=30`: its events counted by the server per round time bucket (30 at most from its first to its last, a size said in its title: *Its events per 10 minutes, by kind*), stacked by kind of event (the projection's kind that took it, else its type); a bucket hovered says its time span and its count of each kind. The item's own answer carries no events whole (2026-11-28: only those its latest refused changesets cite, and each move says its event's kind, source and why; `record=all` asks the latest 500) | `item` (needed) |
 | `projection-fields` | `GET /api/projection-fields`: each field of the projection (`state` first, then its declared ones, then any its objects hold): its type (`values:` listed), its fold, its description, marked key field or computed (and its `from:`); and what its folded objects hold: how many have it filled, and its distribution: a text's commonest values with their counts and a share bar, a number's small histogram with its min, median and max, a time's earliest and latest (and a histogram), true and false counted, a map's commonest keys, a list's lengths. Read from the item index's table of folded objects, the newest 2,000 when there are more (said in its note: *the newest 2,000 of 12,345 objects*), and kept until the index folds something new (`spec/itemstats.py`) | `projection` (needed) |
 | `item-compare` | `GET /api/item-compare`: how it compares with its projection's items: its time in each state it has been in that is not finished (the one it is in so far) as a bar with markers against the projection's p50 and p90 there (past the p90 marked); and each field whose place says something: a number placed among its peers' (*cost 96: above 96% of them, the median 49.5*), a text's or a boolean's share among them and its rank (*team web: as 33% of them, the 2nd commonest of 3 values*); never a key field, a map or list, a value its own (an id, a title), or a field every peer has alike or too few have. Over the same newest objects as `projection-fields`; quiet on the item's page when it says nothing | `item` (needed), `projection` |
-| `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents), `filter` (`true`: its filter bar above its events: the event query's box, *Unexplained only*, the scope's words with *Show all*, each remote's link and *Show runs*; like `projection-states`' chosen state, what is chosen is kept in the page's address, `q=`, `runs=`, `match=`, `about=`, `item=`, `machine=`, `remote=`, `from=`, `to=`, `window=1`, over the panel's own `query`, `runs` and scope, which are what it shows while the address names none; two filtering events panels on one dashboard share it) |
+| `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents), `filter` (`true`: its filter bar above its events: the event query's box, *Unexplained only*, the scope's words with *Show all*, each remote's link and *Show runs*; like a projection's page's chosen state, what is chosen is kept in the page's address, `q=`, `runs=`, `match=`, `about=`, `item=`, `machine=`, `remote=`, `from=`, `to=`, `window=1`, over the panel's own `query`, `runs` and scope, which are what it shows while the address names none; two filtering events panels on one dashboard share it) |
 | `goal-crossings`, `goal-decisions` | `GET /api/loops/GOAL`: its crossings, each a link to the Events; its controller's decisions, alike when only their numbers differ | `goal` (needed) |
 | `attention` | `GET /api/status`: what asks for the owner | `show` (any of `waiting`, `off`, `housekeeping`, `suggestions`; all when left out), `system` (what is about a goal, agent or item it contains) |
 | `legend` | nothing: how to read a view's drawing | `view` (`dynamics`, `blocks` or `process`; left out, the view the page's address names, `?view=`), `views` |
@@ -2124,8 +2123,9 @@ from these same panels, so a section seen on one page can be put on any dashboar
 Beside these, the Design Bible's components (`table`, `stat`, `bars`, `time-chart`, `spans`, `document`, `log`,
 `transcript`, `decisions`: docs/DESIGN-BIBLE.md section 3), each a `query:` and its `draw:` options. The kinds a
 component and its query now draw are deleted (docs/roadmap/panels-consolidation.md, the inventory): `items`, `scope`,
-`items-graph`, `timeline`, `projection-definition`, `projection-events`, `projection-arrivals`, `projection-stays` and
-`projection-states-over-time`. A dashboard that still names one is **bad-dashboard** at its line, saying the panel to
+`items-graph`, `timeline`, `projection-definition`, `projection-events`, `projection-arrivals`, `projection-stays`,
+`projection-states-over-time` and `projection-states` (a `graph` of the model query `projection P | moves | as
+graph`). A dashboard that still names one is **bad-dashboard** at its line, saying the panel to
 write instead, with the panel's own projection or goal in it (`'projection-stays' is not a kind of panel any more:
 write {panel: bars, query: {preset: projection-stays, projection: ticket}}`); nothing reads the old name as anything
 else.
@@ -2182,10 +2182,10 @@ top consumers; an internal subsystem its own line, a daemon's CPU and memory cou
 `diagram`s with `compact: true` (Dynamics, Blocks, Process: the real drawings reduced, flows or signals alone, no
 information links or wire names, ergostat's own subsystems left out, panned and zoomed like the whole one), `chart` with `parts: stocks` and with `parts: flows`, `runs`, `projections`. Nothing of the attention list: what waits for the owner is the Inbox's count in the nav bar, the goals off, faults and the model's housekeeping the Goals page's |
 | Diagrams | `/diagrams`, `/SYSTEM/diagrams` | `diagram` (`address: /diagrams`, `system: $system`, `controls: true`: its view's tabs and the system drawn its own, kept in the address), `legend` (the address's view), `feedback-loops` (`views: [dynamics]`), `control-loops` (`views: [blocks]`), `diagram-projections` (`views: [process]`), each `system: $system`: the top level's draws everything |
-| Goals | `/goals`, `/SYSTEM/goals` | `ergostat.goal`'s list page (its `projection-summary`, `projection-states`, `projection-fields`, its events, stays, states over time and arrivals, `item-list`) with the goals' own: `attention` (`show: [off, housekeeping, suggestions]`: each goal off with where its loop stops), `quiet-systems`, `goals` (every column, `system: $system`) |
+| Goals | `/goals`, `/SYSTEM/goals` | `ergostat.goal`'s list page (its `projection-summary`, its states (a `graph` of `projection P | moves | as graph`), `projection-fields`, its events, stays, states over time and arrivals, `item-list`) with the goals' own: `attention` (`show: [off, housekeeping, suggestions]`: each goal off with where its loop stops), `quiet-systems`, `goals` (every column, `system: $system`) |
 | Agents | `/agents`, `/SYSTEM/agents` | `ergostat.agent`'s list page (as Goals') with the agents' own: `ladder`, `agents` (each `system: $system`), `daemons` |
 | Events | `/events`, `/SYSTEM/events` | `events` (`system: $system`, `filter: true`: its filter bar its own, kept in the address): the events behind what it contains; the top level's, every event |
-| Inbox | `/inbox`, `/SYSTEM/inbox` | `ergostat.inbox`'s list page: `projection-summary`, `projection-states` and `item-list` (`finished: show`), each `projection: ergostat.inbox`: each decision waiting on a person a card, then everything asked, newest first (section 12o) |
+| Inbox | `/inbox`, `/SYSTEM/inbox` | `ergostat.inbox`'s list page: `projection-summary`, its states (a `graph` of `projection ergostat.inbox | moves | as graph`) and `item-list` (`finished: show`), each of `ergostat.inbox`: each decision waiting on a person a card, then everything asked, newest first (section 12o) |
 
 A name two things want in one scope goes to one of them by the fixed order above (**address-shadowed**, a finding);
 only a thing left with no address anywhere is an error (**address-unreachable**): the model does not load.
@@ -3732,7 +3732,7 @@ menu; each of its items is at `/K/REST`). The old `/items/K` and `/items?project
 kept (`/items?projection=K&state=S` becomes `/K?projection=K&state=S`), and every link to a whole projection points there: the item page's *Projection*, the Items page's
 bar titles, the process map's projection names, a side panel's set when it is a whole projection (a set with a state or a move
 keeps its `/items?projection=K&…` address and ends on the same page). It asks for that projection's items alone. Its sections, in
-order, every one a panel (section 4f: its default list dashboard is `projection-summary`, `projection-states`,
+order, every one a panel (section 4f: its default list dashboard is `projection-summary`, its states (`graph`),
 `projection-fields`, `projection-events`, `projection-stays`, `projection-states-over-time`, `projection-arrivals`,
 `projection-now`, `projection-model`, `item-list`; 2026-11-28, the owner: the list page shows the fields its kind of
 projection has, what its objects look like, and its charts; nothing on it is drawn outside its panels, 2026-11-28, the owner):
@@ -3741,7 +3741,7 @@ projection has, what its objects look like, and its charts; nothing on it is dra
    draws each projection's bar on the Items page, with the same markup apart from its heading's level (the page's `h1`
    here) and its disclosure's open state: the title (its name small), id pattern, the total (and how many are not
    finished), the system it is in as a link to that system (why on hover), and its description.
-   *Its states* (`projection-states`, usable on any dashboard): the graph of states; how it ends is the graph's own
+   *Its states* (a `graph` panel of the model query `projection P | moves | as graph`, usable on any dashboard): the graph of states; how it ends is the graph's own
    marks (its ends boxed double, `finishes: S, …` or `lives on` on hover), no line of its own. The graph of states (`StateGraph.tsx`; 2026-11-28, the
    owner: the declared list with an arrow between neighbours drew moves that never happen) is the moves its items have
    made, not the order `values:` lists them in: a chip per state with how many items are in it now, an arrow from one
@@ -3757,8 +3757,9 @@ projection has, what its objects look like, and its charts; nothing on it is dra
    record; `ergostat item` prints them under each projection's counts (`made → checked 10, checked → superseded 7, …`).
    With no moves known (a draft, a record kept nowhere) the chips are drawn alone, with no arrows. The Items page draws these bars in
    every projection's list (`/items?view=list`, a search); its bare overview draws cards, whose name links here too. A chip
-   filters the list in place (`/K?state=S` in the address, a second click clears it), the same on both pages (a
-   `projection-states` panel on another dashboard leads to `/K?state=S`);
+   filters the list in place (the page's variable `state`, `select: {set: state}`: `/K?var-state=S` in the address, a
+   second click clears it; a link `/K?state=S` is read as it), the same on both pages (a `graph` of a projection's
+   moves on another dashboard leads to `/K?state=S`);
    the title links to the projection's page; in every projection's list the disclosure hides or shows that projection's list in place.
    *What its objects hold* (`projection-fields`): each field, its declaration and its distribution across the newest
    objects (section 4f). Then, side by side: its events over time by kind (a chart of the preset
@@ -10195,7 +10196,7 @@ always had, and is an event from whoever answered (the owner, unless `--as`):
 - The page: **the Inbox** (`/inbox`, `/SYSTEM/inbox`), a default dashboard of every system (nav item *Inbox*, with
   its count): the list page of the built-in projection `ergostat.inbox` (2026-11-28, the owner: an Inbox is a
   projection's list), made of its `projection-summary` (the page's heading: *Inbox*, how many were asked and how many
-  wait), its `projection-states` and its `item-list` (`finished: show`), editable in place like every page (saved as
+  wait), its states (a `graph`) and its `item-list` (`finished: show`), editable in place like every page (saved as
   the dashboard named `inbox`). The decisions are its waiting items, one source: each entry `ergostat inbox` lists is
   asked as an item when it first appears (below), carrying what its card is drawn from (`verbs`, `warn`, `run`,
   `suggest`, `flow`, `unit`, `block`, `system`; one asked before these were kept is given its kind's answers), and the

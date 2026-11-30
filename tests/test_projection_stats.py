@@ -90,12 +90,22 @@ def test_the_fields_are_read_from_the_newest_objects_only(busy, monkeypatch):
 
 
 def test_events_over_time_are_the_window_minutes_counted_by_kind(busy):
+    """The preset projection-events (its endpoint is gone: the panel is the preset's): the window's minutes counted
+    by kind of event, from the index's per-minute counts, small whatever the record holds."""
+    import base64
+
+    from ergostat.query.presets import expand
     p, live = busy
-    d = server.api(live, "projection-events", {"projection": ["ticket"], "since": ["2h"]})
-    kinds = dict(zip(d["kinds"], (sum(c) for c in d["counts"]), strict=True))
+    until = time.time()
+    body = {"since": 7200.0, "until": until, "points": 60,
+            "queries": expand({"preset": "projection-events", "projection": "ticket"})}
+    q = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+    [d] = server.api(live, "query", {"q": [q]})["results"]
+    assert "error" not in d, d
+    kinds = {s["name"]: round(sum(v or 0 for v in s["values"]) * d["step"] / 60) for s in d["series"]}
     assert kinds == {"ticket-opened": N, "ticket-started": N, "ticket-done": N // 2}
-    assert d["size"] >= 60 and len(d["counts"][0]) <= 61 and d["since"] < d["until"] and d["total"] == N * 2 + N // 2
-    assert size(d) < 10_000
+    assert d["step"] >= 60 and all(len(s["values"]) <= 61 for s in d["series"])
+    assert size(d) < 20_000
 
 
 def test_items_in_each_state_over_time_with_arrivals_and_finishes(busy):
@@ -107,7 +117,7 @@ def test_items_in_each_state_over_time_with_arrivals_and_finishes(busy):
 
 def test_time_in_each_state_from_the_newest_items_moves(busy):
     p, live = busy
-    d = server.api(live, "projection-stays", {"projection": ["ticket"]})
+    d = itemstats.stays(p, p.model.spec, "ticket")                      # (what item-compare places an item against)
     by = {r["state"]: r for r in d["states"]}
     assert by["open"]["p50"] == pytest.approx(60) and by["open"]["count"] <= itemstats.STAYS
     assert by["doing"]["p50"] in (300, 1200) and by["doing"]["p90"] == pytest.approx(1200)

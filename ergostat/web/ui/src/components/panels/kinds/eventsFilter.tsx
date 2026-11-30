@@ -10,7 +10,7 @@ import type { PanelDef } from "../types";
 /* An events panel's own filter (`filter: true`): the event query's box (the workbench's, eventquery.py: plain words a
    full-text search, `aws` has('aws'), else an expression of the event; "Unexplained only" puts unexplained() in it),
    the scope's words, the remotes' links and "Show runs", drawn in the panel above its events. Like the
-   projection-states panel's chosen state, what is chosen is kept in the page's address (q=, runs=1, and the scope:
+   projection page's chosen state, what is chosen is kept in the page's address (q=, runs=1, and the scope:
    match=, about=, item=, machine=, remote=, from=, to=, window=1), so a link opens the same view; the panel's own
    `query:`, `runs:` and scope are what it shows while the address names none (what a dashboard saves). Two filtering
    events panels on one dashboard share the address's filter. */

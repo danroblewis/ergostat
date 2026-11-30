@@ -81,8 +81,6 @@ KINDS.update({
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
-    "projection-states": {"projection", "counts"},        # GET /api/items: its graph of states, the moves its items
-    #                                                       made (counts: false, the chips and arrows without numbers)
     "item-list": {"projection", "state", "q", "sort", "finished", "n"},   # GET /api/items: one projection's, paged
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM;
     #                                                       item-history: ?log=25, its events newest first, each
@@ -103,7 +101,7 @@ KINDS.update({
 })
 NEEDS_ITEMS: dict[str, str] = {"projection-now": "projection", "projection-model": "projection",
                                "item-list": "projection",
-                               "projection-summary": "projection", "projection-states": "projection",
+                               "projection-summary": "projection",
                                **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
                                "item-field-chart": "item", "item-events-histogram": "item",
                                "projection-fields": "projection", "item-compare": "item"}
@@ -135,7 +133,6 @@ CHECKS_ITEMS = {
     "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
     "projection-now": {"states": _one_of("all", "groups")},
     "item-list": {"state": _text, "q": _text, "sort": _text, "finished": _one_of("hide", "waits", "show")},
-    "projection-states": {"counts": _flag},
     **{k: {"item": _text} for k in _ONE_ITEM},
     "item-state-timeline": {"item": _text},
     "item-field-chart": {"item": _text, "field": _text},
@@ -530,6 +527,10 @@ DELETED: dict[str, tuple[str, str]] = {
     "projection-states-over-time": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states '
                                                   '| where not finished | show items | as series"{B}}, draw: {style: '
                                                   'stacked}}'),
+    "projection-states": ("projection", '{panel: graph, query: {model: "all | projection {P} | moves | as graph"{B}}, '
+                                        'draw: {select: {set: state}}} (with variables: {state: {values: none}} on its '
+                                        'dashboard: a state chosen filters what reads $state; without select, a state '
+                                        'leads to its list)'),
 }
 
 
@@ -573,7 +574,6 @@ ABOUT = {
     "projection-now": "One projection's items in each state now, with their trend over the window.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
     "projection-summary": "One projection's name, how many items it has, its description and its system.",
-    "projection-states": "One projection's graph of states: a chip per state, an arrow per move its items made.",
     "item-list": "One projection's items, a page at a time, sortable and searchable.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",

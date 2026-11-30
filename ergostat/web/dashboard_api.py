@@ -37,7 +37,7 @@ PATHS.update({"ladder": "agents", "agents": "agents", "daemons": "daemons", **{k
     "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
               "projection-model": "projections/{projection}",
-              "projection-summary": "items", "projection-states": "items",
+              "projection-summary": "items",
               "item-list": "items", "item-why": "why", "item-summary": "items/{item}",
               "item-relations": "items/{item}", "item-fields": "items/{item}", "item-refused": "items/{item}",
               "item-history": "items/{item}", "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
@@ -57,7 +57,7 @@ FIXED = {"feedback-loops": {"view": ["dynamics"]}, "control-loops": {"view": ["b
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
-         **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary", "projection-states")}}   # (its frame alone)
+         **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary",)}}   # (its frame alone)
 
 
 def default(spec) -> Dashboard:

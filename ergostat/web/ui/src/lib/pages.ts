@@ -51,6 +51,15 @@ const looks = (projection: string): PanelDef[] => [
   { panel: "query", id: "arrivals", size: "m", queries: [{ preset: "projection-arrivals", projection }] },
 ];
 
+/** A projection's graph of states (C6: `projection P | moves | as graph`): each state's items now, the moves its items
+ *  made with how many times, the arrivals, a state not reached faded, an end boxed double. `choose`: a state clicked
+ *  sets the page's variable `state` (the list reads it: ProjectionPage); else a state leads to its list in that state. */
+const states = (projection: string, choose = false): PanelDef => full({
+  panel: "graph", id: "states", title: "Its states", query: { model: "all | projection $projection | moves | as graph", projection },
+  ...(choose ? { draw: { select: { set: "state" } } } : {}) });
+/** The projection page's variable: the state its graph chose, read by its list (none: every state). */
+export const PROJECTION_VARIABLES: Variables = { state: { values: null, default: "none" } };
+
 /** A built-in projection's list page's panels, for `projection`: what it is (the page's heading), `own` (its own
  *  panels at the top), its graph of states, `after` (its own panels after it), what its objects hold, its events,
  *  stays, states over time and arrivals, then its objects (`items`, the list's title). */
@@ -58,7 +67,7 @@ const listOf = (projection: string, items: string, own: PanelDef[] = [], after: 
   half({ panel: "projection-summary", id: "summary", projection }),
   schema(projection),
   ...own,
-  full({ panel: "projection-states", id: "states", projection }),
+  states(projection),
   ...after,
   ...looks(projection),
   full({ panel: "item-list", id: "items", title: items, projection }),
@@ -94,7 +103,7 @@ export const AGENTS_PANELS: PanelDef[] = listOf(AGENT, "Each agent's object", [
 export const INBOX_PANELS: PanelDef[] = [
   { panel: "projection-summary", id: "summary", projection: "ergostat.inbox" },
   { panel: "decisions", id: "decisions", title: "Waiting for you", query: { preset: "inbox-decisions" }, repeat: "row" },
-  { panel: "projection-states", id: "states", projection: "ergostat.inbox" },
+  states("ergostat.inbox"),
   { panel: "item-list", id: "items", title: "Everything asked, answered or not", projection: "ergostat.inbox", finished: "show" },
 ].map(full);
 
@@ -232,7 +241,7 @@ export const PROJECTION_PANELS: PanelDef[] = [
   half({ panel: "projection-now", id: "now", title: "Now", projection: "$projection" }),
   schema("$projection"),
   half({ panel: "projection-model", id: "model", title: "In the model", projection: "$projection" }),
-  full({ panel: "projection-states", id: "states", projection: "$projection" }),
+  states("$projection", true),
   ...foldRules("$projection"),
   ...looks("$projection"),
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
@@ -257,7 +266,7 @@ export const PAGES: Record<PageName, PageDef> = {
   goal: { title: "A goal", panels: GOAL_PANELS },
   item: { title: "An item", panels: ITEM_PANELS },
   session: { title: "An AI session", panels: SESSION_PANELS },
-  projection: { title: "A projection", panels: PROJECTION_PANELS },
+  projection: { title: "A projection", panels: PROJECTION_PANELS, variables: PROJECTION_VARIABLES },
 };
 
 /** The default dashboards every system has, with their links' words (spec/routes.py DEFAULTS), by the nav bar's

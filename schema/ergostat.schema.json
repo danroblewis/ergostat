@@ -740,7 +740,6 @@
             "projection-now",
             "projection-model",
             "projection-summary",
-            "projection-states",
             "item-list",
             "item-summary",
             "item-why",
@@ -779,6 +778,7 @@
             "spans",
             "document",
             "log",
+            "graph",
             "transcript",
             "decisions"
           ]
@@ -1170,15 +1170,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "projection-states"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": ["panel", "axis", "counts", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "item-list"}}},
           "then": {
             "required": ["projection"],
@@ -1534,6 +1525,15 @@
         },
         {
           "if": {"properties": {"panel": {"const": "log"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "graph"}}},
           "then": {
             "required": ["query"],
             "propertyNames": {

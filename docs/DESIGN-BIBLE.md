@@ -462,9 +462,12 @@ The workhorse: most kinds become a table.
   kind or flag: `chip` for states, faded for not reached, double-boxed for finished), `edge` (its label from a
   measure: a move's count), `counts` (with or without numbers), `select` (a node's click: filters a list bound to it,
   or follows its link).
-- **Not built as a component** (phase 3's leftover): a projection's states are still the `projection-states` kind,
-  and a graph answer is drawn by the `graph` chart family of the `query` panel. A projection's states as a map are
-  drawn by C11 from `projection P | as process`.
+- **Built** (panel `graph`, c65dd0fd0): `layout` (right or down), `node` (`{label, value, finished, faded}`: the
+  fields drawn), `edge` (`{label}`), `counts`, `select` (`{set: VARIABLE, from: id or label}`, B2; none: a node
+  follows its link, a state's list), `empty`. Fed by the model query `projection P | moves | as graph` (a state a
+  node with its items now, a move an edge with its count and the median time before it, the arrivals); it replaced
+  the `projection-states` kind (round 2 of phase 6). A projection's states as a map are drawn by C11 from
+  `projection P | as process`.
 - **Built from:** components/StateGraph.tsx and items.tsx ProjectionGraph. Seen on a projection's page (Its states).
 
 ### C7. Log — takes S10
@@ -896,11 +899,12 @@ code.
 
 ## Appendix B. The 62 kinds mapped **[proposed]**
 
-> **As built (2026-11-29): 9 deleted.** The owner approved deleting the kinds that are redundant and unused, with no
+> **As built (2026-11-29): 10 deleted.** The owner approved deleting the kinds that are redundant and unused, with no
 > migration. `items`, `scope`, `items-graph`, `timeline`, `projection-definition`, `projection-events`,
-> `projection-arrivals`, `projection-stays` and `projection-states-over-time` are not kinds of panel any more: each row
+> `projection-arrivals`, `projection-stays` and `projection-states-over-time` (round 1, df68e73ef), and
+> `projection-states` (round 2: C6 Graph of `projection P | moves | as graph`) are not kinds of panel any more: each row
 > below says **Deleted**. A dashboard that names one is a model error that says the component and query to write
-> (spec/dashboards.py `DELETED`). `diagram` and `query` are kept by design. The other 51 are kept because their
+> (spec/dashboards.py `DELETED`). `diagram` and `query` are kept by design. The other 50 are kept because their
 > replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
 > replace and keep it: `projection-fields` (the schema preset lacks each field's description, fold, `from:`, values not
@@ -942,7 +946,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 24 | projection-model | /api/projections/P | S2 → C1 | SQL `select kind, name, role from model_parts where reads = :projection` (sensors, stocks, flows, goals) *View* |
 | 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
 | 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` |
-| 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View* |
+| 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
 | 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 |
 | 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item` |
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/) |
@@ -954,10 +958,10 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
 | 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
 | 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* |
-| 39 | projection-events | /api/projection-events | S1 → C3 bars stacked | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
+| 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
 | 40 | projection-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| projection P \| states \| where not finished \| show items \| as series` |
 | 41 | projection-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where projection = :projection and finished)) as finished from transitions where projection = :projection and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `projection-arrivals` |
-| 42 | projection-stays | /api/projection-stays | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
+| 42 | projection-stays | /api/projection-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
 | 43 | item-compare | /api/item-compare | S2 ranges → C4 (mark); S2 → C1 | split in two presets: its time in each state against the peers' p50 and p90 (C.1's query ⋈ its own `item_spans`), and its fields among its peers' (C.2's distribution, its value marked) |
 | 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each projection's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` |
 | 45 | runs | /api/runs | S1 + S3 → C3, C1 | split: runs started per bucket by outcome (SQL over `item_list` ⋈ `item_fields` of `ergostat.run`, long form `time, outcome, n`), and each block's row (runs, failed, durations histogram, p50, p90, cost bar) |
@@ -1029,7 +1033,7 @@ model query instead where it is answered at all (5.1a).
 
 ### C.1 "Time in each state" (projection-stays): SQL + bars
 
-Today: `GET /api/projection-stays?projection=P` (spec/itemstats.py `stays`): over the moves of the newest 2,000
+Then (its endpoint deleted in round 2 of phase 6): `GET /api/projection-stays?projection=P` (spec/itemstats.py `stays`): over the moves of the newest 2,000
 items, per state left, the count, p50, p90 (nearest rank), longest and mean, states in the projection's order;
 drawn as a table of StayBars (median solid, 90th percentile lighter) with p50, p90 and the count.
 

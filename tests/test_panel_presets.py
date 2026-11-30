@@ -98,16 +98,14 @@ def test_the_schema_says_what_projection_fields_said(p):
     assert spread["kind"] == "categories" and sorted(r[1] for r in spread["rows"]) == [2, 3, 3]
 
 
-def test_time_in_each_state_says_what_projection_stays_said(p):
+def test_time_in_each_state_says_what_the_record_says(p):
+    """(Its endpoint, /api/projection-stays, is gone: checked against the stays the record holds.)"""
     got = {r["state"]: r for r in asked(p, "projection-stays", projection="ticket")["0"]}
-    was = {r["state"]: r for r in old(p, "projection-stays", projection="ticket")["states"]}
-    assert list(got) == [s for s in ("open", "doing", "done") if s in was]   # in the projection's order
-    for s, x in was.items():
-        y = got[s]
-        assert y["stays"] == x["count"] and y["longest"] == pytest.approx(x["max"])
+    assert list(got) == ["open", "doing"]                                     # in the projection's order; done never left
+    for s, y in got.items():
         xs = sorted(b - a for a, b in _stays(s))
-        assert min(xs) <= y["p50"] <= max(xs) and abs(y["p50"] - x["p50"]) <= (max(xs) - min(xs)) / 2   # D6
-        assert y["p90"] <= x["max"] and y["p90"] >= x["p50"]
+        assert y["stays"] == len(xs) and y["longest"] == pytest.approx(max(xs))
+        assert min(xs) <= y["p50"] <= max(xs) and y["p50"] <= y["p90"] <= max(xs)
 
 
 def _stays(state: str) -> list[tuple[float, float]]:
@@ -121,11 +119,12 @@ def _stays(state: str) -> list[tuple[float, float]]:
     return out
 
 
-def test_events_by_type_say_what_projection_events_said(p):
+def test_events_by_type_say_what_the_record_says(p):
+    """(Its endpoint, /api/projection-events, is gone: checked against the events written.)"""
     [r] = asked(p, "projection-events", projection="ticket").values()
     per = {s["name"]: sum(v or 0 for v in s["values"]) * r["step"] / 60 for s in r["series"]}
-    was = old(p, "projection-events", projection="ticket")
-    counts = {k: sum(c) for k, c in zip(was["kinds"], was["counts"], strict=True)}
+    counts = {"opened": len(TICKETS), "started": sum(s is not None for _, _, s, _ in TICKETS),
+              "done": sum(d is not None for _, _, _, d in TICKETS)}
     assert {k: round(v) for k, v in per.items()} == counts                     # per minute, times the minutes
 
 

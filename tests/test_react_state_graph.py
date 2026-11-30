@@ -1,5 +1,5 @@
 """A projection's list page draws its states as the graph its items made (SPEC §5a, *The projection's page*), in its
-projection-states panel: an arrow for each move that happened, with how many times, none for one that never did; the
+graph panel (C6, `projection P | moves | as graph`): an arrow for each move that happened, with how many times, none for one that never did; the
 arrivals as an entry; the finishing states marked; a chip still filters the list. Its summary is a panel too: the
 page is all panels, no line of "finishes" of its own.
 
@@ -59,7 +59,7 @@ def branched(tmp_path_factory):
 
 def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, branched):
     pg = opened(browser, branched + "/change")
-    g = pg.locator(".panel-kind-projection-states .state-graph")
+    g = pg.locator(".panel-kind-graph[data-panel=states] .state-graph")
     g.locator(".sg-edge").first.wait_for(timeout=WAIT)
     edges = {(e.get_attribute("data-from"), e.get_attribute("data-to")): int(e.get_attribute("data-n"))
              for e in g.locator(".sg-edge").all()}
@@ -79,11 +79,12 @@ def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, br
     assert box["made"]["x"] < box["checked"]["x"] < box["refused"]["x"] == box["superseded"]["x"]    # left to right, side by side
     assert box["verified"]["x"] >= box["refused"]["x"]                                                # an end: the last column
     g.locator(".stbox[data-state=superseded]").click()                                              # a chip filters the list
-    pg.wait_for_url("**state=superseded**", timeout=WAIT)
+    pg.wait_for_url("**var-state=superseded**", timeout=WAIT)
+    g.locator(".stbox.on[data-state=superseded]").wait_for(timeout=WAIT)                            # chosen, and drawn so
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, branched + "/ticket")                       # every projection's states panel: the ticket's, in a line
-    g = pg.locator(".panel-kind-projection-states .state-graph")
+    g = pg.locator(".panel-kind-graph[data-panel=states] .state-graph")
     g.locator(".sg-edge").first.wait_for(timeout=WAIT)
     edges = {(e.get_attribute("data-from"), e.get_attribute("data-to")) for e in g.locator(".sg-edge").all()}
     assert edges == {("opened", "working"), ("working", "done")}

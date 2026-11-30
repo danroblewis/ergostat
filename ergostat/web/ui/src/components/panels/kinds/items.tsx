@@ -11,7 +11,7 @@ import { FinishedNote, Pager } from "../../controls";
 import {
   hasRelations, HISTORY_PAGE, HistoryPager, ItemFields, ItemHistory, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { hiddenStates, ItemsTable, ProjectionBar, ProjectionGraph } from "../../items";
+import { hiddenStates, ItemsTable, ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
 import { Async, Empty, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
@@ -20,7 +20,7 @@ import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
 /* The items group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its items block): the
-   projections' overview, every projection's newest, a projection's states, model, definition and paged list, and each part of one item. Each
+   projections' overview, every projection's newest, a projection's model, definition and paged list, and each part of one item. Each
    asks its own endpoint with exactly its parameters, unless the page has asked the same (panels/shared.tsx).
 
    A page binds a panel to its address with keys of its own, never declared in the model: `onParams(changes)` (a list's
@@ -91,7 +91,7 @@ function ProjectionModelFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-/** What the projection-summary and projection-states panels ask GET /api/items: the projection's frame alone (its
+/** What the projection-summary panel asks GET /api/items: the projection's frame alone (its
  *  counts, moves, ends, description, system), the list's answer when the page has asked it (any of that path that
  *  lists the projection). */
 const frameParams = (def: PanelDef) => ({ projection: def.projection, n: 1, shown: 1, draft: def.draft });
@@ -113,21 +113,6 @@ function ProjectionSummaryFrame({ def, every, refreshKey, tools }: FrameProps) {
         : got.error ? <p className="note lvl-error">{got.error.message}</p>
         : got.data ? <p className="muted">{String(def.projection)} is not one of the model's projections.</p> : <Loading />}
     </PanelFrame>
-  );
-}
-
-/** Its graph of states: each state's count now, the moves its items made (with how many times), the arrivals, the
- *  moves back; a state not reached yet faded in its place, an end boxed double. A state chosen filters the page's list
- *  of it (`onState`, a page's key), else leads to its list in that state. `counts: false`: without the numbers. */
-function ProjectionStatesFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const { got, k } = useFrame(def, every, refreshKey);
-  return (
-    <Framed def={{ fit: true, ...def }} title="Its states" tools={tools}>
-      {k ? <ProjectionGraph k={k} state={def.state || null} counts={def.counts !== false}
-        onState={typeof def.onState === "function" ? def.onState : undefined} />
-        : got.error ? <p className="note lvl-error">{got.error.message}</p>
-        : got.data ? <p className="muted">{String(def.projection)} is not one of the model's projections.</p> : <Loading />}
-    </Framed>
   );
 }
 
@@ -337,7 +322,6 @@ export const ITEMS: Record<string, PanelKind> = {
   "projection-now": { label: "A projection's states now", needs: "projection", Frame: ProjectionNowFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
   "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
-  "projection-states": { label: "A projection's graph of states", needs: "projection", Frame: ProjectionStatesFrame },
   "item-list": { label: "A projection's items, a page at a time", needs: "projection", Frame: ItemListFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },

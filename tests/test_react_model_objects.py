@@ -69,7 +69,7 @@ def test_the_goals_page_is_the_goal_projections_list_with_the_goals_own_panels(b
     pg = opened(browser, objs + "/goals")
     pg.locator(".panel-kind-projection-summary [data-projection='ergostat.goal']").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Goals")
-    for kind in ("projection-states", "table", "item-list", "goals"):             # (table: its schema)
+    for kind in ("graph", "table", "item-list", "goals"):             # (table: its schema)
         pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
     link = pg.locator(".panel-kind-item-list a", has_text="inbox-short").first
     link.wait_for(timeout=WAIT)
