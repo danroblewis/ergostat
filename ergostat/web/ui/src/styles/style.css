@@ -229,6 +229,9 @@ svg.canvas .opening-note { fill: var(--ink); font-size: var(--text-lg); font-wei
 
 /* tables: hairlines between rows, nothing else; numbers to the right */
 .table-wrap { overflow-x: auto; max-width: 100%; }
+/* a table wider than its panel scrolls inside it, and shows it does (never a column cut off with nothing to say so) */
+.table-wrap::-webkit-scrollbar, .panel-table::-webkit-scrollbar { height: 6px; width: 6px; }
+.table-wrap::-webkit-scrollbar-thumb, .panel-table::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: var(--radius); }
 .run-count { color: var(--muted); font-variant-numeric: tabular-nums; }   /* a folded run's ×N (the Record) */
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-bottom: var(--hair) solid var(--line); vertical-align: baseline; }

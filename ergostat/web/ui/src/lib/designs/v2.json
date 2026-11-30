@@ -1,162 +1,820 @@
 {
-  "about": "Design v2, control first (Story 1): every goal a control loop, drawn as one textbook block diagram beside its time response; below one loop, the item and process views. Configuration only: each panel a query (a model query wherever the model can say it) and a component with its options, as a dashboard under dashboards: would declare it.",
-  "pages": {
-    "overview": {
-      "title": "Overview",
-      "panels": [
-        {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Overview' as name"},
-         "draw": {"format": "fields", "crumbs": "address"}},
-        {"panel": "table", "id": "sources", "says": ["{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"], "title": "Your events, by source", "size": "l", "fit": true,
-         "note": "each block's events in the record (as their source): in the window, and in its last minute",
-         "query": {"model": "$system | drop where internal | where kind = block | show name, rung, recorded, a minute | sort -recorded | as table"},
-         "draw": {"columns": [{"name": "name", "title": "source", "format": "link", "to": "agent"}, {"name": "rung"},
-                              {"name": "recorded", "title": "events", "format": "number"},
-                              {"name": "a minute", "title": "last minute", "format": "number"}],
-                  "empty": "No block here records events."}},
-        {"panel": "document", "id": "ai", "says": ["${spent|number} of {name}'s ${cap|number} spent today"], "title": "AI today", "size": "s", "fit": true,
-         "note": "what modelling's AI spent in the last day, against its cap",
-         "query": {"model": "all | budget ai-daily | show name, spent, cap | as document"},
-         "draw": {"format": "fields", "layout": "row", "empty": "No AI cap: nothing here runs AI."}},
-        {"panel": "time-chart", "id": "events", "title": "Events arriving, by source", "size": "full",
-         "note": "how many events each block recorded, a point a step",
-         "query": {"model": "$system | drop where internal | where kind = block | events | as series"},
-         "draw": {"style": "line", "legend": "end", "y": {"clip": "outliers"}, "empty": "No events recorded in this window yet."}},
-        {"panel": "table", "id": "groups", "says": ["{#rows} sources' events no projection takes yet, {sum(count)|number} events in all"], "title": "What modelling has made of them", "size": "full", "fit": true,
-         "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is",
-         "query": {"model": "all | where kind = projection and name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table"},
-         "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "count", "title": "unexplained", "format": "number"},
-                              {"name": "state", "text": ["{state}, round {round}", "{state}"]}, {"name": "round", "format": "number"}, {"name": "latest"},
-                              {"name": "id", "title": "the item", "format": "link", "to": "item"}],
-                  "empty": "No unexplained-events item recorded. Modelling makes one for each source's events that no projection takes only while its drafting is on (ai: true); with it off, they are not counted."}},
-        {"panel": "time-chart", "id": "unexplained", "says": ["unexplained-events {value|number} now, held at 0 by the goal events-explained"], "title": "Events no projection takes", "size": "full",
-         "note": "unexplained-events, held at 0 by the goal events-explained",
-         "query": {"id": "y", "model": "all | where kind = stock and name = unexplained-events | as series"},
-         "draw": {"style": "step", "band": {"value": 0, "on": "y", "style": "dash"}, "legend": "end",
-                  "empty": "Modelling does not count them here: its drafting is off (ai: false), or its sensor has not read them yet."}},
-        {"panel": "table", "id": "loops", "says": ["{#rows} goals, stuck first: {name} {state}, stuck at {stuck at}", "{#rows} goals, stuck first: {name} {state}"], "title": "Its loops", "size": "l", "fit": true,
-         "note": "every goal here and where its loop is",
-         "query": {"model": "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table"},
-         "draw": {"columns": [{"name": "name", "title": "goal", "format": "link", "to": "goal"}, {"name": "state"},
-                              {"name": "keeps"}, {"name": "r", "title": "setpoint"}, {"name": "y", "title": "now", "format": "number"},
-                              {"name": "stuck at", "title": "where"}],
-                  "empty": "No goals here yet: nothing is held to a setpoint."}}
-      ]
+ "about": "Design v2, control first (Story 1): every goal a control loop, drawn as one textbook block diagram beside its time response; below one loop, the item and process views. Configuration only: each panel a query (a model query wherever the model can say it) and a component with its options, as a dashboard under dashboards: would declare it.",
+ "pages": {
+  "overview": {
+   "title": "Overview",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Overview' as name"
+     },
+     "draw": {
+      "format": "fields",
+      "crumbs": "address"
+     }
     },
-    "goals": {
-      "title": "Goals",
-      "panels": [
-        {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Goals' as name"},
-         "draw": {"format": "fields", "crumbs": "address"}},
-        {"panel": "projection-summary", "id": "summary", "projection": "ergostat.goal", "size": "full", "fit": true},
-        {"row": "Goal: {goal}", "id": "goal",
-         "repeat": {"by": {"model": "$system | where kind = goal | show state | sort state | as table"}},
-         "panels": [
-          {"panel": "diagram", "id": "loop", "title": "The loop", "size": "m",
-           "query": {"model": "all | goal $row | as control"},
-           "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"}},
-          {"panel": "time-chart", "id": "response", "title": "Its response", "size": "m",
-           "query": {"model": "all | goal $row | show r, y, e, u | as series"},
-           "draw": {"mode": "response", "u": {"style": "impulses"}},
-           "axis": "share", "on": {"drag": "window"}}
-         ]},
-        {"panel": "note", "id": "how", "title": "How to read a loop", "size": "full", "fit": true,
-         "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."}
-      ]
+    {
+     "panel": "table",
+     "id": "sources",
+     "says": [
+      "{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"
+     ],
+     "title": "Your events, by source",
+     "size": "l",
+     "fit": true,
+     "note": "each block's events in the record (as their source): in the window, and in its last minute",
+     "query": {
+      "model": "$system | drop where internal | where kind = block | show name, rung, recorded, a minute | sort -recorded | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "source",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung"
+       },
+       {
+        "name": "recorded",
+        "title": "events",
+        "format": "number"
+       },
+       {
+        "name": "a minute",
+        "title": "last minute",
+        "format": "number"
+       }
+      ],
+      "empty": "No block here records events."
+     }
     },
-    "goal": {
-      "title": "A goal",
-      "panels": [
-        {"panel": "document", "id": "head", "size": "full", "fit": true,
-         "query": {"model": "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document"},
-         "draw": {"format": "fields", "layout": "row", "crumbs": "address", "kind": "goal"}},
-        {"panel": "diagram", "id": "loop", "says": {"query": {"model": "all | goal $goal | where kind = goal | show state, acting, stuck at | as table"}, "text": ["{state}: stuck at {stuck at}", "{state}; {acting} acting", "{state}"]}, "title": "Its loop", "size": "l", "note": "each signal with its value now",
-         "query": {"model": "all | goal $goal | as control"},
-         "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"}},
-        {"panel": "stat", "id": "readout", "title": "Its signals now", "size": "s", "fit": true,
-         "note": "beside the loop: each signal, the last read",
-         "query": [
-           {"id": "y", "model": "all | goal $goal | where kind = goal | show y | as series", "name": "y, what it holds"},
-           {"id": "e", "model": "all | goal $goal | where kind = goal | show e | as series", "name": "e = r − y"},
-           {"id": "flows", "model": "all | goal $goal | where kind = flow | as series"},
-           {"id": "u", "model": "all | goal $goal | where kind = goal | show u | as series", "name": "u, its decisions a step"},
-           {"id": "ai", "model": "all | budget ai-daily | as series", "name": "AI today, of ai-daily", "unit": "USD"}],
-         "draw": {"empty": "Nothing read yet: not measurable yet."}},
-        {"panel": "time-chart", "id": "response", "title": "Its response", "size": "full",
-         "note": "r, y, e and u on one time axis; under them each block's runs on the same axis",
-         "query": {"model": "all | goal $goal | show r, y, e, u | as series"},
-         "draw": {"mode": "response", "u": {"style": "impulses"}}, "axis": "share", "on": {"drag": "window"}},
-        {"panel": "spans", "id": "acted", "says": ["{#rows} runs in the window; the last started {max(started)|ago}", "{#rows} runs in the window"], "title": "What acted", "size": "full", "fit": true,
-         "query": {"model": "all | goal $goal | where kind = block | runs | as table"},
-         "draw": {"lane": "block", "start": "started", "end": "ended", "label": "outcome", "still_open": "outline",
-                  "now": true, "range": "window", "empty": "No block of its loop has run in this window."},
-         "axis": "share", "on": {"drag": "window"}},
-        {"panel": "table", "id": "sessions", "says": ["{#rows} sessions, ${sum(cost)|number} spent", "{#rows} sessions"], "title": "The controller's runs", "size": "full", "fit": true,
-         "note": "its blocks' AI sessions, newest first",
-         "query": {"model": "all | goal $goal | where kind = block | sessions | sort -started | as table"},
-         "draw": {"columns": [{"name": "id", "title": "session", "format": "link", "to": "item"},
-                              {"name": "started", "format": "time"}, {"name": "took", "format": "duration"},
-                              {"name": "turns", "format": "number"}, {"name": "cost", "format": "number", "unit": "USD"}],
-                  "empty": "No AI session acted on it yet."}},
-        {"panel": "item-history", "id": "history", "item": "$item", "size": "full", "fit": true}
-      ]
+    {
+     "panel": "document",
+     "id": "ai",
+     "says": [
+      "${spent|number} of {name}'s ${cap|number} spent today"
+     ],
+     "title": "AI today",
+     "size": "s",
+     "fit": true,
+     "note": "what modelling's AI spent in the last day, against its cap",
+     "query": {
+      "model": "all | budget ai-daily | show name, spent, cap | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "empty": "No AI cap: nothing here runs AI."
+     }
     },
-    "projection": {
-      "title": "A projection",
-      "panels": [
-        {"panel": "projection-summary", "id": "summary", "projection": "$projection", "size": "full", "fit": true},
-        {"panel": "table", "id": "schema", "size": "full", "fit": true,
-         "title": "Its schema", "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
-         "query": [{"id": "rows", "model": "all | projection $projection | as schema"}, {"id": "head", "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection", "projection": "$projection"}],
-         "draw": {"rows": "rows", "key": "key", "caption": "{objects} objects, id {id}", "emphasis": "key", "columns": [{"name": "field", "format": "code"}, {"name": "type"}, {"name": "values", "format": "list", "none": ""}, {"name": "distinct", "format": "number"}, {"name": "empty", "title": "nulls", "format": "number"}, {"name": "spread", "format": "histogram"}, {"name": "commonest"}], "empty": "Nothing is folded into its objects yet."}},
-        {"panel": "document", "id": "rules", "title": "Its fold rules", "size": "full", "fit": true, "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event", "query": {"model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"}, "draw": {"format": "fields", "layout": "row"}},
-        {"panel": "table", "id": "kinds", "size": "full", "fit": true, "query": {"model": "all | projection $projection | kinds | as table"}, "draw": {"columns": [{"name": "kind", "format": "code"}, {"name": "when", "format": "code", "none": ""}, {"name": "moves to", "none": ""}, {"name": "writes", "format": "code", "lines": true, "none": ""}, {"name": "events", "format": "number", "title": "events in the window"}], "flex": "when", "empty": "It reads no kind of event."}},
-        {"panel": "document", "id": "rules-yaml", "size": "full", "fit": true, "query": {"model": "all | projection $projection | definition | as document"}, "draw": {"format": "yaml", "fold": "As the model defines it"}},
-        {"panel": "diagram", "id": "states", "says": {"query": {"model": "all | projection $projection | states | as table"}, "text": ["{sum(items now)|number} objects in its {#rows} states now; the moves between them in the window"]}, "title": "Its states", "size": "full",
-         "note": "objects in each now; the moves between them in the window",
-         "query": {"model": "all | projection $projection | as process"},
-         "draw": {"node": {"wip": true}, "counts": true, "empty": "No object has entered a state yet."}},
-        {"panel": "item-list", "id": "items", "title": "Its objects", "projection": "$projection", "size": "full", "fit": true}
-      ]
+    {
+     "panel": "time-chart",
+     "id": "events",
+     "title": "Events arriving, by source",
+     "size": "full",
+     "note": "how many events each block recorded, a point a step",
+     "query": {
+      "model": "$system | drop where internal | where kind = block | events | as series"
+     },
+     "draw": {
+      "style": "line",
+      "legend": "end",
+      "y": {
+       "clip": "outliers"
+      },
+      "empty": "No events recorded in this window yet."
+     }
     },
-    "diagrams": {
-      "title": "Diagrams",
-      "panels": [
-        {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Diagrams' as name"},
-         "draw": {"format": "fields", "crumbs": "address"}},
-        {"panel": "diagram", "id": "diagram", "query": {"model": "$system | drop where internal | as dynamics"},
-         "system": "$system", "controls": true, "size": "full",
-         "draw": {"layout": "snake", "pending": true}},
-        {"panel": "table", "id": "pending", "says": ["{#rows} sources' events wait for a projection; each one's chain comes after it is written"], "title": "Not on the diagram yet", "size": "m", "fit": true,
-         "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written",
-         "query": {"model": "all | where kind = projection and name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table"},
-         "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "state"},
-                              {"name": "id", "title": "the item", "format": "link", "to": "item"}],
-                  "empty": "Nothing waits to be drafted: every source's events are on the diagram."}},
-        {"panel": "legend", "id": "legend", "title": "How to read it", "size": "m", "fit": true}
-      ]
+    {
+     "panel": "table",
+     "id": "groups",
+     "says": [
+      "{#rows} sources' events no projection takes yet, {sum(count)|number} events in all"
+     ],
+     "title": "What modelling has made of them",
+     "size": "full",
+     "fit": true,
+     "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is",
+     "query": {
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "source"
+       },
+       {
+        "name": "type"
+       },
+       {
+        "name": "count",
+        "title": "unexplained",
+        "format": "number"
+       },
+       {
+        "name": "state",
+        "text": [
+         "{state}, round {round}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "round",
+        "format": "number"
+       },
+       {
+        "name": "latest"
+       },
+       {
+        "name": "id",
+        "title": "the item",
+        "format": "link",
+        "to": "item"
+       }
+      ],
+      "empty": "No unexplained-events item recorded. Modelling makes one for each source's events that no projection takes only while its drafting is on (ai: true); with it off, they are not counted."
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "unexplained",
+     "says": [
+      "unexplained-events {value|number} now, held at 0 by the goal events-explained"
+     ],
+     "title": "Events no projection takes",
+     "size": "full",
+     "note": "unexplained-events, held at 0 by the goal events-explained",
+     "query": {
+      "id": "y",
+      "model": "all | where kind = stock and name = unexplained-events | as series"
+     },
+     "draw": {
+      "style": "step",
+      "band": {
+       "value": 0,
+       "on": "y",
+       "style": "dash"
+      },
+      "legend": "end",
+      "empty": "Modelling does not count them here: its drafting is off (ai: false), or its sensor has not read them yet."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "loops",
+     "says": [
+      "{#rows} goals, stuck first: {name} {state}, stuck at {stuck at}",
+      "{#rows} goals, stuck first: {name} {state}"
+     ],
+     "title": "Its loops",
+     "size": "full",
+     "fit": true,
+     "note": "every goal here and where its loop is",
+     "query": {
+      "model": "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "keeps"
+       },
+       {
+        "name": "r",
+        "title": "setpoint"
+       },
+       {
+        "name": "y",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "stuck at",
+        "title": "where"
+       }
+      ],
+      "empty": "No goals here yet: nothing is held to a setpoint."
+     }
     }
+   ]
   },
-  "items": {
-    "ergostat.unexplained": {
-      "title": "An unexplained-events item",
-      "panels": [
-        {"panel": "document", "id": "head", "size": "full", "fit": true,
-         "query": {"model": "all | projection ergostat.unexplained | items | where id = $item | show state, source, type, count, round, change, why, first | as document"},
-         "draw": {"format": "fields", "layout": "row", "crumbs": "address", "kind": "ergostat.unexplained", "name": "source: {source} · {type}", "trail": true, "empty": "Nothing is recorded about this item yet."}},
-        {"panel": "table", "id": "steps", "says": {"row": "last", "text": ["now {to_state}, since {at|clock}: {#rows} steps so far"]}, "title": "Where it is", "size": "full", "fit": true,
-         "note": "each step it took, in order",
-         "query": {"sql": "select at, from_state, to_state, type from transitions where id = :item order by at", "item": "$item"},
-         "draw": {"columns": [{"name": "at", "title": "when", "format": "time"}, {"name": "from_state", "title": "from"},
-                              {"name": "to_state", "title": "to"}, {"name": "type", "title": "the event"}],
-                  "empty": "It has not moved yet."}},
-        {"panel": "spans", "id": "state-timeline", "title": "Its states over time", "size": "full", "fit": true,
-         "query": {"preset": "item-state-timeline", "item": "$item"}},
-        {"panel": "document", "id": "change", "title": "The change drafted for it", "size": "full", "fit": true,
-         "note": "its title, who made it and the judge's verdict",
-         "query": {"sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as made_by, l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id", "item": "$item"},
-         "draw": {"format": "fields", "empty": "No change has been drafted for it yet."}},
-        {"panel": "item-history", "id": "history", "item": "$item", "size": "full", "fit": true}
-      ]
+  "goals": {
+   "title": "Goals",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Goals' as name"
+     },
+     "draw": {
+      "format": "fields",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "projection": "ergostat.goal",
+     "size": "full",
+     "fit": true
+    },
+    {
+     "row": "Goal: {goal}",
+     "id": "goal",
+     "repeat": {
+      "by": {
+       "model": "$system | where kind = goal | show state | sort state | as table"
+      }
+     },
+     "panels": [
+      {
+       "panel": "diagram",
+       "id": "loop",
+       "title": "The loop",
+       "size": "m",
+       "query": {
+        "model": "all | goal $row | as control"
+       },
+       "draw": {
+        "layout": "row",
+        "values": "live",
+        "live": true,
+        "mark": true,
+        "notes": "stuck"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "response",
+       "title": "Its response",
+       "size": "m",
+       "query": {
+        "model": "all | goal $row | show r, y, e, u | as series"
+       },
+       "draw": {
+        "mode": "response",
+        "u": {
+         "style": "impulses"
+        }
+       },
+       "axis": "share",
+       "on": {
+        "drag": "window"
+       }
+      }
+     ]
+    },
+    {
+     "panel": "note",
+     "id": "how",
+     "title": "How to read a loop",
+     "size": "full",
+     "fit": true,
+     "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."
     }
+   ]
+  },
+  "goal": {
+   "title": "A goal",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "goal"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "loop",
+     "says": {
+      "query": {
+       "model": "all | goal $goal | where kind = goal | show state, acting, stuck at | as table"
+      },
+      "text": [
+       "{state}: stuck at {stuck at}",
+       "{state}; {acting} acting",
+       "{state}"
+      ]
+     },
+     "title": "Its loop",
+     "size": "l",
+     "note": "each signal with its value now",
+     "query": {
+      "model": "all | goal $goal | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "live": true,
+      "mark": true,
+      "notes": "stuck"
+     }
+    },
+    {
+     "panel": "stat",
+     "id": "readout",
+     "title": "Its signals now",
+     "size": "s",
+     "fit": true,
+     "note": "beside the loop: each signal, the last read",
+     "query": [
+      {
+       "id": "y",
+       "model": "all | goal $goal | where kind = goal | show y | as series",
+       "name": "y, what it holds"
+      },
+      {
+       "id": "e",
+       "model": "all | goal $goal | where kind = goal | show e | as series",
+       "name": "e = r − y"
+      },
+      {
+       "id": "flows",
+       "model": "all | goal $goal | where kind = flow | as series"
+      },
+      {
+       "id": "u",
+       "model": "all | goal $goal | where kind = goal | show u | as series",
+       "name": "u, its decisions a step"
+      },
+      {
+       "id": "ai",
+       "model": "all | budget ai-daily | as series",
+       "name": "AI today, of ai-daily",
+       "unit": "USD"
+      }
+     ],
+     "draw": {
+      "empty": "Nothing read yet: not measurable yet."
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "response",
+     "title": "Its response",
+     "size": "full",
+     "note": "r, y, e and u on one time axis; under them each block's runs on the same axis",
+     "query": {
+      "model": "all | goal $goal | show r, y, e, u | as series"
+     },
+     "draw": {
+      "mode": "response",
+      "u": {
+       "style": "impulses"
+      }
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "acted",
+     "says": [
+      "{#rows} runs in the window; the last started {max(started)|ago}",
+      "{#rows} runs in the window"
+     ],
+     "title": "What acted",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | goal $goal | where kind = block | runs | as table"
+     },
+     "draw": {
+      "lane": "block",
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "still_open": "outline",
+      "now": true,
+      "range": "window",
+      "empty": "No block of its loop has run in this window."
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "sessions",
+     "says": [
+      "{#rows} sessions, ${sum(cost)|number} spent",
+      "{#rows} sessions"
+     ],
+     "title": "The controller's runs",
+     "size": "full",
+     "fit": true,
+     "note": "its blocks' AI sessions, newest first",
+     "query": {
+      "model": "all | goal $goal | where kind = block | sessions | sort -started | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "session",
+        "format": "link",
+        "to": "item"
+       },
+       {
+        "name": "started",
+        "format": "time"
+       },
+       {
+        "name": "took",
+        "format": "duration"
+       },
+       {
+        "name": "turns",
+        "format": "number"
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD"
+       }
+      ],
+      "empty": "No AI session acted on it yet."
+     }
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "item": "$item",
+     "size": "full",
+     "fit": true
+    }
+   ]
+  },
+  "projection": {
+   "title": "A projection",
+   "panels": [
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "projection": "$projection",
+     "size": "full",
+     "fit": true
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "size": "full",
+     "fit": true,
+     "title": "Its schema",
+     "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
+     "query": [
+      {
+       "id": "rows",
+       "model": "all | projection $projection | as schema"
+      },
+      {
+       "id": "head",
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
+       "projection": "$projection"
+      }
+     ],
+     "draw": {
+      "rows": "rows",
+      "key": "key",
+      "caption": "{objects} objects, id {id}",
+      "emphasis": "key",
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "type"
+       },
+       {
+        "name": "values",
+        "format": "list",
+        "none": ""
+       },
+       {
+        "name": "distinct",
+        "format": "number"
+       },
+       {
+        "name": "empty",
+        "title": "nulls",
+        "format": "number"
+       },
+       {
+        "name": "spread",
+        "format": "histogram"
+       },
+       {
+        "name": "commonest"
+       }
+      ],
+      "empty": "Nothing is folded into its objects yet.",
+      "flex": "commonest"
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules",
+     "title": "Its fold rules",
+     "size": "full",
+     "fit": true,
+     "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+     "query": {
+      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "kinds",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | kinds | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind",
+        "format": "code"
+       },
+       {
+        "name": "when",
+        "format": "code",
+        "none": ""
+       },
+       {
+        "name": "moves to",
+        "none": ""
+       },
+       {
+        "name": "events",
+        "format": "number",
+        "title": "events"
+       },
+       {
+        "name": "writes",
+        "format": "code",
+        "lines": true,
+        "none": ""
+       }
+      ],
+      "flex": "when",
+      "empty": "It reads no kind of event."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules-yaml",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | definition | as document"
+     },
+     "draw": {
+      "format": "yaml",
+      "fold": "As the model defines it"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "states",
+     "says": {
+      "query": {
+       "model": "all | projection $projection | states | as table"
+      },
+      "text": [
+       "{sum(items now)|number} objects in its {#rows} states now; the moves between them in the window"
+      ]
+     },
+     "title": "Its states",
+     "size": "full",
+     "note": "objects in each now; the moves between them in the window",
+     "query": {
+      "model": "all | projection $projection | as process"
+     },
+     "draw": {
+      "node": {
+       "wip": true
+      },
+      "counts": true,
+      "empty": "No object has entered a state yet."
+     }
+    },
+    {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Its objects",
+     "projection": "$projection",
+     "size": "full",
+     "fit": true
+    }
+   ]
+  },
+  "diagrams": {
+   "title": "Diagrams",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Diagrams' as name"
+     },
+     "draw": {
+      "format": "fields",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "diagram",
+     "query": {
+      "model": "$system | drop where internal | as dynamics"
+     },
+     "system": "$system",
+     "controls": true,
+     "size": "full",
+     "draw": {
+      "layout": "snake",
+      "pending": true
+     }
+    },
+    {
+     "panel": "table",
+     "id": "pending",
+     "says": [
+      "{#rows} sources' events wait for a projection; each one's chain comes after it is written"
+     ],
+     "title": "Not on the diagram yet",
+     "size": "m",
+     "fit": true,
+     "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written",
+     "query": {
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "source"
+       },
+       {
+        "name": "type"
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "id",
+        "title": "the item",
+        "format": "link",
+        "to": "item"
+       }
+      ],
+      "empty": "Nothing waits to be drafted: every source's events are on the diagram."
+     }
+    },
+    {
+     "panel": "legend",
+     "id": "legend",
+     "title": "How to read it",
+     "size": "m",
+     "fit": true
+    }
+   ]
   }
+ },
+ "items": {
+  "ergostat.unexplained": {
+   "title": "An unexplained-events item",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.unexplained | items | where id = $item | show state, source, type, count, round, change, why, first | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "ergostat.unexplained",
+      "name": "source: {source} · {type}",
+      "trail": true,
+      "empty": "Nothing is recorded about this item yet."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "steps",
+     "says": {
+      "row": "last",
+      "text": [
+       "now {to_state}, since {at|clock}: {#rows} steps so far"
+      ]
+     },
+     "title": "Where it is",
+     "size": "full",
+     "fit": true,
+     "note": "each step it took, in order",
+     "query": {
+      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at",
+      "item": "$item"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "at",
+        "title": "when",
+        "format": "time"
+       },
+       {
+        "name": "from_state",
+        "title": "from"
+       },
+       {
+        "name": "to_state",
+        "title": "to"
+       },
+       {
+        "name": "type",
+        "title": "the event"
+       }
+      ],
+      "empty": "It has not moved yet."
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "state-timeline",
+     "title": "Its states over time",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "preset": "item-state-timeline",
+      "item": "$item"
+     }
+    },
+    {
+     "panel": "document",
+     "id": "change",
+     "title": "The change drafted for it",
+     "size": "full",
+     "fit": true,
+     "note": "its title, who made it and the judge's verdict",
+     "query": {
+      "sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as made_by, l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id",
+      "item": "$item"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No change has been drafted for it yet."
+     }
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "item": "$item",
+     "size": "full",
+     "fit": true
+    }
+   ]
+  }
+ }
 }

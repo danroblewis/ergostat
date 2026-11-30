@@ -432,7 +432,7 @@
      "panel": "table",
      "id": "schema",
      "title": "Its schema",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "query": [
       {
@@ -481,48 +481,8 @@
         "name": "commonest"
        }
       ],
-      "empty": "Nothing is folded into its objects yet."
-     }
-    },
-    {
-     "panel": "bars",
-     "id": "states",
-     "says": [
-      "{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"
-     ],
-     "title": "Its objects in each state",
-     "size": "m",
-     "fit": true,
-     "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
-     "query": {
-      "model": "all | projection $projection | states | as table"
-     },
-     "draw": {
-      "category": "state",
-      "value": "median stay",
-      "range": [
-       "median stay",
-       "p90 stay"
-      ],
-      "format": "duration",
-      "columns": [
-       {
-        "name": "items now",
-        "title": "now",
-        "format": "number"
-       },
-       {
-        "name": "median stay",
-        "title": "median",
-        "format": "duration"
-       },
-       {
-        "name": "p90 stay",
-        "title": "90th",
-        "format": "duration"
-       }
-      ],
-      "empty": "It has no states."
+      "empty": "Nothing is folded into its objects yet.",
+      "flex": "commonest"
      }
     },
     {
@@ -564,15 +524,15 @@
         "none": ""
        },
        {
+        "name": "events",
+        "format": "number",
+        "title": "events"
+       },
+       {
         "name": "writes",
         "format": "code",
         "lines": true,
         "none": ""
-       },
-       {
-        "name": "events",
-        "format": "number",
-        "title": "events in the window"
        }
       ],
       "flex": "when",
@@ -590,6 +550,47 @@
      "draw": {
       "format": "yaml",
       "fold": "As the model defines it"
+     }
+    },
+    {
+     "panel": "bars",
+     "id": "states",
+     "says": [
+      "{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"
+     ],
+     "title": "Its objects in each state",
+     "size": "m",
+     "fit": true,
+     "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
+     "query": {
+      "model": "all | projection $projection | states | as table"
+     },
+     "draw": {
+      "category": "state",
+      "value": "median stay",
+      "range": [
+       "median stay",
+       "p90 stay"
+      ],
+      "format": "duration",
+      "columns": [
+       {
+        "name": "items now",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "median stay",
+        "title": "median",
+        "format": "duration"
+       },
+       {
+        "name": "p90 stay",
+        "title": "90th",
+        "format": "duration"
+       }
+      ],
+      "empty": "It has no states."
      }
     },
     {

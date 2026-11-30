@@ -334,7 +334,7 @@
      "panel": "table",
      "id": "little",
      "title": "Where does work wait? Little's law per step",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "quiet": true,
      "note": "over the window: L the mean number in the state, λ what left it a minute, W = L ÷ λ, against the mean and p50 of the stays that ended; a W well above the mean is an open wait",
@@ -512,7 +512,7 @@
     {
      "panel": "table",
      "id": "schema",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "title": "Its schema",
      "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
@@ -567,7 +567,8 @@
         "name": "commonest"
        }
       ],
-      "empty": "Nothing is folded into its objects yet."
+      "empty": "Nothing is folded into its objects yet.",
+      "flex": "commonest"
      }
     },
     {
