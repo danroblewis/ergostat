@@ -47,9 +47,10 @@ function matrixOf(result: any) {
 const seat = (edges: number[], v: number) => { const i = edges.findIndex((e) => e > v); return Math.max(0, Math.min(edges.length - 2, (i < 0 ? edges.length : i) - 1)); };
 /** Where a count sits on the ramp, 0 to 1. A log scale is log(1 + count), so a cell of one is still on it. */
 const placer = (top: number, log: boolean) => (log ? (c: number) => Math.log1p(c) / Math.log1p(top || 1) : (c: number) => c / (top || 1));
-/** Sequential runs from a wash of the hue to the hue; diverging runs through the paper at the average occupied cell. */
+/** Greys, never a hue (invariant 13): sequential runs from the paper to full ink; diverging runs through the paper at
+ *  the average occupied cell, toward full ink above it and the muted grey below. */
 function ramp(palette: string, centre: number) {
-  const bg = F.ink("--bg"), hi = F.ink("--g0"), lo = F.ink("--g1");
+  const bg = F.ink("--bg"), hi = F.ink("--ink"), lo = F.ink("--muted");
   if (palette === "diverging") return (t: number) => (t >= centre ? F.mix(hi, bg, (t - centre) / (1 - centre || 1)) : F.mix(lo, bg, (centre - t) / (centre || 1)));
   return (t: number) => F.mix(hi, bg, 0.1 + 0.9 * t);
 }

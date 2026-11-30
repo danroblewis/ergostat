@@ -5,6 +5,7 @@ import * as F from "./frame";
 import type { Build, Built, Note } from "./frame";
 import { formatValue, parseUnit } from "./numbers";
 import * as M from "./plotMath";
+import { lineInk } from "../inks";
 
 const num = (v: number | null | undefined) => (v == null ? "–" : Math.abs(v) >= 1000 || (v !== 0 && Math.abs(v) < 0.01) ? v.toPrecision(3) : String(+v.toFixed(3)));
 type Pt = [number, number];
@@ -113,15 +114,19 @@ export const line: Build = (result, opts, off) => {
             for (const [x, y] of trace(under, style).reverse()) ctx.lineTo(x, y);
           } else { ctx.lineTo(top[top.length - 1][0], Y.at(Math.max(yr.min, 0))); ctx.lineTo(top[0][0], Y.at(Math.max(yr.min, 0))); }
           ctx.closePath();
+          const grey = one.area || F.ink("--fill");              // a band's grey, never a hue (charts/inks.ts)
           if (fill === "gradient") {
             const g = ctx.createLinearGradient(0, box.top, 0, box.bottom);
-            g.addColorStop(0, F.alpha(one.colour, 0.55)); g.addColorStop(1, F.alpha(one.colour, 0.04));
+            g.addColorStop(0, F.alpha(grey, 0.8)); g.addColorStop(1, F.alpha(grey, 0.1));
             ctx.fillStyle = g;
-          } else ctx.fillStyle = F.alpha(one.colour, stacking ? 0.65 : 0.18);
+          } else ctx.fillStyle = stacking ? grey : F.alpha(grey, 0.6);
           ctx.fill();
         }
         ctx.beginPath(); polyline(ctx, top);
-        ctx.strokeStyle = one.colour; ctx.lineWidth = o.width ?? 1.5; ctx.lineJoin = "round"; ctx.stroke();
+        // a line in its ink and dash; a stacked band's top a hairline
+        const band = stacking && fill !== "none";
+        ctx.strokeStyle = band ? F.ink("--ink-2") : one.colour; ctx.lineWidth = band ? 1 : o.width ?? one.width ?? 1.5;
+        ctx.setLineDash(band ? [] : one.dash || []); ctx.lineJoin = "round"; ctx.stroke(); ctx.setLineDash([]);
         if (o.points === "always" || ((o.points ?? "auto") === "auto" && run.length <= 24)) {
           ctx.fillStyle = one.colour;
           for (const [x, y] of run) { ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
@@ -138,7 +143,9 @@ export const line: Build = (result, opts, off) => {
     return { lines: [[p.px, plot.box.top, p.px, plot.box.bottom]] as [number, number, number, number][], marks: [{ x: p.px, y: p.py, colour: p.one.colour }],
       text: `${xText}  ${p.one.name} ${formatValue(p.y, opts.unit)}` };
   };
-  return { paint, pick, model: { xs, rows }, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key) })) };
+  const banded = stacking && fill !== "none";
+  return { paint, pick, model: { xs, rows }, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key),
+    dash: x.dash, area: banded ? x.area : undefined })) };
 };
 
 /** A bubble's AREA is proportional to its value, the reading the eye makes. */
@@ -148,7 +155,6 @@ function radii(values: (number | null)[], fixed: number) {
   const top = Math.max(...known) || 1;
   return values.map((v) => (v == null ? 2 : Math.max(2, 14 * Math.sqrt(Math.abs(v) / top))));
 }
-const HUES = [0, 1, 5, 9, 4, 2, 6, 7];
 
 export const scatter: Build = (result, opts, off) => {
   const o = opts.options, d = opts.config.display || {};
@@ -164,7 +170,9 @@ export const scatter: Build = (result, opts, off) => {
   const groupBy = o.color_by && o.color_by !== "series" && shown.some((x) => x.colors) ? o.color_by : null;
   const groups = new Map<string, number>();
   if (groupBy) for (const one of shown) for (const g of one.colors || []) if (!groups.has(g)) groups.set(g, groups.size);
-  const groupInk = (g: string) => F.ink(`--g${HUES[groups.get(g)! % 8]}`);
+  // a group in an ink of its own (tone, and every other group hollow): never a hue (invariant 13)
+  const groupInk = (g: string) => lineInk(groups.get(g)!).stroke;
+  const hollow = (g: string) => groups.get(g)! % 2 === 1;
   const fits = o.trend === "linear" ? shown.map((one) => ({ one, fit: M.linearFit(one.xs, one.values) })) : [];
   let hits: any[] = [];
   const paint = (ctx: CanvasRenderingContext2D, w: number, ht: number) => {
@@ -179,8 +187,10 @@ export const scatter: Build = (result, opts, off) => {
           const y = one.values[i];
           if (!usable(x, y)) return;
           const px = X.at(x), py = Y.at(y!), r = rs ? rs[i] : fixed;
-          ctx.fillStyle = tags ? groupInk(tags[i]) : one.colour;
-          ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+          const tint = tags ? groupInk(tags[i]) : one.colour;
+          ctx.fillStyle = tint; ctx.strokeStyle = tint; ctx.lineWidth = 1.25;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, 7);
+          if (tags && hollow(tags[i])) ctx.stroke(); else ctx.fill();
           hits.push({ px, py, x, y, one, i, size: sizes?.[i] });
         });
         ctx.globalAlpha = 1;
@@ -210,7 +220,7 @@ export const scatter: Build = (result, opts, off) => {
   const notes: Note[] = fits.filter((x) => x.fit).map(({ one, fit }) => ({ mark: { line: { dash: "4 2" } },
     text: `${shown.length > 1 ? `${one.name}: ` : ""}least squares, slope ${num(fit!.slope)}, R² ${fit!.r2.toFixed(2)}` }));
   if (bySize) notes.push({ mark: { dot: { fill: true } }, text: `area shows ${bySize}` });
-  const entries = groupBy ? [...groups.keys()].map((g) => ({ key: `g:${g}`, name: String(g), colour: groupInk(g) }))
+  const entries = groupBy ? [...groups.keys()].map((g) => ({ key: `g:${g}`, name: String(g), colour: groupInk(g), dash: hollow(g) ? [2, 2] : [] }))
     : result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key) }));
   return { paint, pick, entries, notes, model: { fits: fits.map((x) => x.fit), bySize, groups: [...groups.keys()] } };
 };
@@ -316,6 +326,6 @@ export const phase: Build = (result, opts, off) => {
   for (const [word, unit, list] of [["X", n.xUnit, xLevels], ["Y", opts.unit, yLevels]] as const) {
     for (const t of list) notes.push({ mark: { line: { dash: "4 2" } }, text: `${t.label || `desired ${word}`} ${formatValue(t.value, unit)}` });
   }
-  const built: Built = { paint, pick, model, notes, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key) })) };
+  const built: Built = { paint, pick, model, notes, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key), dash: x.dash })) };
   return built;
 };

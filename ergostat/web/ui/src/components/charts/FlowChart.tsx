@@ -1,13 +1,14 @@
 import { useMemo } from "react";
 import { Chart, type Series } from "./Chart";
+import { areaEdge, areaTone, bandMiddle, endLabels, endRoom } from "./inks";
+import { InkKey } from "./Plot";
 
-const STATE_COLOURS = ["#3b6fd4", "#d4823b", "#3ba86b", "#a03bd4", "#d43b5c", "#2fa3a3", "#8a8a2f", "#7a5c3b"];
-const GROUP_COLOURS: Record<string, string> = { waiting: "#d4823b", working: "#3b6fd4", stopped: "#d43b5c", done: "#3ba86b" };
-
-/** States stacked over the window (a cumulative flow diagram): each state's count at each time, the first on top. */
+/** States stacked over the window (a cumulative flow diagram): each state's count at each time, the first on top. Its
+ *  bands are greys stepping darker toward the bottom with a hairline between (never a hue: invariant 13), each named
+ *  in place at its end, or under it when `legend`. */
 export function FlowChart({ times, states, counts, height = 120, xAxis = true, legend = false }: {
   times: number[]; states: string[]; counts: Record<string, number[]>; height?: number; xAxis?: boolean;
-  /** its states named under it, each in its colour (a small chart with no axis: what it plots said) */
+  /** its states named under it, each by its grey (a small chart with no axis: what it plots said) */
   legend?: boolean;
 }) {
   const series: Series[] = useMemo(() => {
@@ -18,12 +19,20 @@ export function FlowChart({ times, states, counts, height = 120, xAxis = true, l
     for (let i = shown.length - 1; i >= 0; i--) {
       const s = shown[i], c = counts[s];
       for (let j = 0; j < acc.length; j++) acc[j] += c[j] || 0;
-      const colour = GROUP_COLOURS[s] || STATE_COLOURS[i % STATE_COLOURS.length];
-      out.unshift({ label: s, values: [...acc], stroke: colour, fill: colour + "55", points: false });
+      const n = shown.length;
+      out.unshift({ label: s, values: [...acc], stroke: areaEdge, fill: () => areaTone(i, n), width: 1, points: false });
     }
     return out;
   }, [times, states, counts]);
-  const options = useMemo(() => (xAxis ? undefined : { axes: [{ show: false }, { size: 36 }] }), [xAxis]);
+  const names = series.map((s) => s.label).join("\u0000");
+  const options = useMemo(() => {
+    const labels = names ? names.split("\u0000") : [];
+    const inPlace = !legend && labels.length > 0;       // no legend under it: each band named at its end
+    return {
+      ...(xAxis ? {} : { axes: [{ show: false }, { size: 36 }] }),
+      ...(inPlace ? { plugins: [endLabels(labels, bandMiddle)], padding: [null, endRoom(labels), null, null] as any } : {}),
+    };
+  }, [xAxis, legend, names]);
   // the readout says each state's own count, not the stack's height at it
   const hover = useMemo(() => (v: number | null, i: number, idx: number) => {
     if (v == null) return "–";
@@ -38,7 +47,8 @@ export function FlowChart({ times, states, counts, height = 120, xAxis = true, l
       {chart}
       <figcaption className="flow-legend small muted">
         <span>in each state over the window:</span>
-        {series.map((s) => <span key={s.label} className="flow-key" data-state={s.label}><i style={{ background: s.stroke }} />{s.label}</span>)}
+        {series.map((s, i) => <span key={s.label} className="flow-key" data-state={s.label}>
+          <InkKey n={i} count={series.length} band />{s.label}</span>)}
       </figcaption>
     </figure>
   );

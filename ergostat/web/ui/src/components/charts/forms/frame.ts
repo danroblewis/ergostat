@@ -194,7 +194,8 @@ export { formatValue, parseUnit };
 export type Mark = { line: { dash?: string; width?: number; opacity?: number } } | { dot: { fill?: boolean; r?: number } }
   | { path: string; fill?: boolean; stroke?: string; width?: number } | { rect: true } | { swatch: string };
 export interface Note { text: string; mark?: Mark; colour?: string }
-export interface Entry { key: string; name: string; colour: string; off?: boolean; value?: string }
+/** A legend's entry: its ink (a line in its dash, or with `area` a band or bar in its grey: never a hue). */
+export interface Entry { key: string; name: string; colour: string; off?: boolean; value?: string; dash?: number[]; area?: string }
 export interface Hit { lines?: [number, number, number, number][]; marks?: { x: number; y: number; colour?: string }[]; text?: string }
 export interface Built {
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -205,7 +206,7 @@ export interface Built {
   model?: any;
 }
 /** The series as a family reads them: each with its key, colour, its X values (xs) and its times. */
-export interface Series { key: string; name: string; colour: string; xs: any[]; values: (number | null)[]; times?: number[] | null;
+export interface Series { key: string; name: string; colour: string; dash?: number[]; width?: number; area?: string; xs: any[]; values: (number | null)[]; times?: number[] | null;
   ids?: string[] | null; sizes?: number[]; colors?: string[]; open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[];
   close?: (number | null)[]; count?: (number | null)[]; box?: any }
 export interface Merged { shape: string; x: any; series: Series[]; unit?: string; step?: number; meta?: any; [k: string]: any }

@@ -6,6 +6,7 @@
 .plot-legend-row { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; line-height: var(--leading); }
 .plot-legend-row.off { color: var(--muted); }
 .plot-legend-row.off .panel-swatch { background: transparent; box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
+.plot-legend-row.off .plot-legend-mark { opacity: 0.35; }
 .plot-legend-row.off .panel-series-name { text-decoration: line-through; }
 .plot-legend-row .panel-series-name { flex: 1 1 auto; }
 .plot-legend-value { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -63,14 +64,14 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 
 /* one item's history as charts (components/charts/ItemCharts.tsx): its states as a band, its numbers, its events */
 .item-timeline-band { position: relative; height: 1.4rem; background: var(--fill); border-radius: var(--radius); overflow: hidden; }
-.item-timeline-span { position: absolute; top: 0; bottom: 0; cursor: pointer; }
+.item-timeline-span { position: absolute; top: 0; bottom: 0; cursor: pointer; border-right: var(--hair) solid var(--bg); }   /* greys, a hairline between */
 .item-timeline-span:hover, .item-timeline-span.on { box-shadow: inset 0 0 0 2px var(--ink); }
 .item-timeline-said { margin: 0 0 var(--sp-2); }
 .item-timeline-axis { display: flex; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-0) 0 var(--sp-2); }
 .item-timeline-spent { border-collapse: collapse; font-size: var(--text-sm); }
 .item-timeline-spent th { text-align: left; font-weight: normal; padding: 0 var(--sp-3) 0 0; }
 .item-timeline-spent td { padding: 0 var(--sp-2); }
-.item-swatch { display: inline-block; width: 0.7em; height: 0.7em; border-radius: var(--radius); margin-right: var(--sp-1); }
+.item-swatch { display: inline-block; width: 0.7em; height: 0.7em; border: var(--hair) solid var(--ink-2); margin-right: var(--sp-1); }   /* its grey, edged in ink */
 .item-field-charts { display: grid; grid-template-columns: 1fr; gap: var(--sp-3); }
 .item-field-chart { margin: 0; min-width: 0; }
 .item-field-chart figcaption { font-size: var(--text-sm); margin-bottom: var(--sp-1); }
@@ -135,9 +136,10 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .glance-head { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 .glance-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .glance-tile { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--sp-2);
-               min-width: calc(var(--sp-7) * 3); max-width: calc(var(--sp-7) * 5); padding: var(--sp-1) var(--sp-2);
-               border: var(--hair) solid var(--line); border-radius: var(--radius); color: var(--ink); }
-.glance-tile:hover { background: var(--fill); text-decoration: none; }
+               min-width: calc(var(--sp-7) * 3); max-width: calc(var(--sp-7) * 5); padding: var(--sp-1) 0;
+               color: var(--ink); }   /* a number and its words, flat: no box (invariant 13) */
+.glance-tile:hover { text-decoration: none; }
+.glance-tile:hover .glance-label { text-decoration: underline; }
 .glance-n { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .glance-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glance-of, .glance-bar { grid-column: 1 / -1; }
@@ -162,7 +164,7 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 /* what a system costs (kinds/overview.tsx CostsFrame): a column a resource, its chart and its top consumers */
 .costs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--sp-7) * 7)), 1fr)); gap: var(--sp-3) var(--sp-4); }
 .costs-key { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); }
-.costs-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: var(--sp-1); vertical-align: -1px; }
+.ink-key { vertical-align: middle; }
 .costs-col { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .costs-head { margin: 0; }
 .costs-plot { height: calc(var(--sp-7) * 3.2); flex: 0 0 auto; }

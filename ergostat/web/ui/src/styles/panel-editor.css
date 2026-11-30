@@ -21,7 +21,7 @@
 .pe-query-area { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
 .pe-queries { display: flex; flex-direction: column; gap: var(--sp-3); }
 .pe-add { align-self: flex-start; }
-.pe-fields-msg { color: var(--bad); padding: var(--sp-2); background: var(--bad-wash); border-radius: var(--radius); }
+.pe-fields-msg { color: var(--bad); padding: var(--sp-2) 0; }
 .pe-q { border: var(--hair) solid var(--line); border-radius: var(--radius-menu); background: var(--bg); }
 .pe-q-hidden .pe-q-grid { opacity: 0.5; }
 .pe-q-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--chrome); border-bottom: var(--hair) solid var(--line); border-radius: var(--radius-menu) var(--radius-menu) 0 0; }
@@ -60,7 +60,7 @@
 .pq-err { text-decoration: wavy underline var(--bad); background: var(--bad-wash); }
 .pq-hint { color: var(--muted); font-size: var(--text-sm); }
 .pq-list { position: absolute; z-index: 5; left: 0; right: 0; max-height: 14em; overflow-y: auto; margin: 0; padding: 0; list-style: none;
-  background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-menu); box-shadow: var(--shadow-menu); }
+  background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-menu); }
 .pq-pick { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-0) var(--sp-1); font-family: var(--mono);
   font-size: var(--text-sm); cursor: pointer; }
 .pq-pick[aria-selected="true"] { background: var(--accent-wash); }
@@ -100,14 +100,15 @@
 .pe-seg.pe-form-blocked { opacity: 0.45; cursor: not-allowed; }
 .pe-seg.pe-form-blocked:hover { background: none; }
 .pe-form-blocked .pe-form-icon { color: var(--muted); }
-.pe-form-guide { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--bad-wash); color: var(--ink); border-bottom: var(--hair) solid var(--line); font-size: var(--text-sm); }
+.pe-form-guide { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); color: var(--ink); border-bottom: var(--hair) solid var(--line); font-size: var(--text-sm); }
 .pe-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .pe-pick { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--bg); overflow-y: auto; }
 .pe-pick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pe-pick-head h3 { margin: 0; font-size: var(--text-lg); }
 .pe-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--side-w) * 1.2)), 1fr)); gap: var(--sp-3); }
-.pe-pick-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2); border: var(--hair) solid var(--line-strong); border-radius: var(--radius-menu); background: var(--chrome); cursor: pointer; min-width: 0; }
-.pe-pick-card:hover { border-color: var(--accent); }
+/* a choice: flat under a hairline rule, as a panel is (no card: invariant 13) */
+.pe-pick-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) 0; border-top: var(--hair) solid var(--line); cursor: pointer; min-width: 0; }
+.pe-pick-card:hover { border-top-color: var(--accent); }
 .pe-pick-chart { height: calc(var(--sp-7) * 4); display: flex; min-width: 0; pointer-events: none; }
 .pe-pick-chart > * { flex: 1; min-width: 0; min-height: 0; --panel-h: auto; }
 .pe-pick-card > button { align-self: flex-start; }

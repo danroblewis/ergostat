@@ -9,6 +9,7 @@ import { box, histogram } from "./dist";
 import { bode, nyquist, poleZero } from "./freq";
 import { heatmap } from "./heat";
 import { line, phase, scatter } from "./xy";
+import { areaTone, lineInk } from "../inks";
 
 export { FormView } from "./FormView";
 
@@ -16,8 +17,6 @@ export { parseUnit } from "./numbers";
 
 export const BUILDS: Record<string, Build> = { line, bar, scatter, phase, histogram, box, heatmap, candlestick, bode, nyquist, "pole-zero": poleZero };
 
-/* the correspondence hues in the order that keeps neighbours apart in both themes; past eight a hue comes again */
-const SERIES_ORDER = [0, 1, 5, 9, 4, 2, 6, 7];
 const ink = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const OTHER = "other";
 
@@ -37,21 +36,24 @@ function drawable(r: Result, family: string): Result {
     series: ms.map((m: any, j: number) => ({ name: m.name, xs: rows.map((x) => x[0]), values: rows.map((x) => x[1 + j]), ids: null })) as any };
 }
 
-/** Every shown answer's series on one list, each with its key, its colour, its X values and times; a query's word
+/** Every shown answer's series on one list, each with its key, its ink (never a hue: its tone, dash and weight, and
+ *  its grey as a band or a bar: charts/inks.ts), its X values and times; a query's word
  *  before a series' name when the panel has several queries. */
 export function merged(results: Result[], queries: Query[], family: string): Merged {
   const good = results.map((r) => drawable(r, family));
   const shown = queries.filter((q) => !q.hidden), many = shown.length > 1;
   const word = (q: Query | undefined, id: string) => q?.label || q?.series || q?.field || q?.measure || q?.type || id;
   const series: Merged["series"] = [];
+  const count = good.reduce((n, r) => n + ((r.series || []) as any[]).filter((one) => one.name !== OTHER).length, 0);
   let slot = 0;
   for (const r of good) {
     const q = shown.find((x) => String(x.id) === String(r.id));
     for (const one of (r.series || []) as any[]) {
       const other = one.name === OTHER;
-      const hue = ink(`--g${SERIES_ORDER[slot % SERIES_ORDER.length]}`) || "#3772bb";
+      const own = lineInk(slot);
       const name = one.name && one.name !== "y" ? (many ? `${word(q, r.id)}: ${one.name}` : one.name) : word(q, r.id);
-      series.push({ ...one, key: `${r.id}\u0000${one.name ?? ""}`, colour: other ? ink("--muted") : hue, times: one.times || r.times || null,
+      series.push({ ...one, key: `${r.id}\u0000${one.name ?? ""}`, colour: other ? ink("--muted") : own.stroke,
+        dash: other ? [2, 2] : own.dash, width: own.width, area: other ? ink("--fill") : areaTone(slot, count), times: one.times || r.times || null,
         name, xs: one.xs || r.times || [], values: one.values || [] });
       if (!other) slot++;
     }

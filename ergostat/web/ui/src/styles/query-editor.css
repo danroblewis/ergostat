@@ -14,14 +14,14 @@
 .qe .qe-box .cm-matchingBracket { background: var(--fill); outline: var(--hair) solid var(--line-strong); }
 .qe .qe-box .cm-nonmatchingBracket { color: var(--bad); }
 
-/* the syntax */
-.qe .qe-box .tok-keyword { color: var(--accent); font-weight: 600; }
-.qe .qe-box .tok-string, .qe .qe-box .tok-string2 { color: var(--g2); }
-.qe .qe-box .tok-number, .qe .qe-box .tok-bool, .qe .qe-box .tok-atom { color: var(--g1); }
+/* the syntax (SQL, PromQL): greyscale weights and the page's ink tones, never a hue (invariant 13), as the model query's */
+.qe .qe-box .tok-keyword { color: var(--ink); font-weight: 600; }
+.qe .qe-box .tok-string, .qe .qe-box .tok-string2 { color: var(--ink-2); }
+.qe .qe-box .tok-number, .qe .qe-box .tok-bool, .qe .qe-box .tok-atom { color: var(--ink); }
 .qe .qe-box .tok-variableName { color: var(--ink); }
-.qe .qe-box .tok-function, .qe .qe-box .tok-variableName.tok-function { color: var(--g4); }
-.qe .qe-box .tok-labelName, .qe .qe-box .tok-propertyName { color: var(--g5); }
-.qe .qe-box .tok-typeName { color: var(--g8); }
+.qe .qe-box .tok-function, .qe .qe-box .tok-variableName.tok-function { color: var(--ink); font-style: italic; }
+.qe .qe-box .tok-labelName, .qe .qe-box .tok-propertyName { color: var(--ink-2); }
+.qe .qe-box .tok-typeName { color: var(--muted); }
 .qe .qe-box .tok-operator, .qe .qe-box .tok-punctuation { color: var(--ink-2); }
 .qe .qe-box .tok-comment { color: var(--muted); font-style: italic; }
 .qe .qe-box .tok-invalid { color: var(--bad); }
@@ -40,7 +40,7 @@
 
 /* the completion popup, a lint mark and its words */
 .qe .qe-box .cm-tooltip { background: var(--bg); color: var(--ink); border: var(--hair) solid var(--line-strong); border-radius: var(--radius);
-  box-shadow: var(--shadow-menu); font-family: var(--mono); font-size: var(--text-sm); }
+  font-family: var(--mono); font-size: var(--text-sm); }
 .qe .qe-box .cm-tooltip-autocomplete > ul { max-height: calc(10 * var(--leading) * var(--text-sm)); }
 .qe .qe-box .cm-tooltip-autocomplete > ul > li { padding: var(--sp-0) var(--sp-2); }
 .qe .qe-box .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent); color: var(--bg); }

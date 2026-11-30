@@ -148,7 +148,7 @@ item-relations:
       - {name: relation, format: text}
       - {name: way, title: "", format: text}
       - {name: other, title: item, format: link, to: item}
-      - {name: state, format: chip}
+      - {name: state, format: text}
     empty: It names no other item, and none names it.
 
 item-state-timeline:

@@ -29,7 +29,10 @@ export function Legend({ built, onToggle }: { built: Built; onToggle?: (key: str
   return (
     <div className="plot-legend">
       {entries.map((e) => {
-        const swatch = <i className="panel-swatch" style={{ ["--swatch" as any]: e.colour }} />;
+        // its ink, never a hue: a band or bar its grey edged in a hairline, a line a sample in its tone and dash
+        const swatch = e.area ? <i className="panel-swatch is-band" style={{ ["--swatch" as any]: e.area }} />
+          : <svg className="plot-legend-mark" viewBox="0 0 16 10" aria-hidden="true"><line x1={1} y1={5} x2={15} y2={5} stroke={e.colour}
+            strokeWidth={1.5} strokeDasharray={e.dash?.length ? e.dash.join(" ") : undefined} /></svg>;
         const body = <>{swatch}<span className="panel-series-name">{e.name}</span>{e.value && <span className="plot-legend-value">{e.value}</span>}</>;
         return toggles ? (
           <button key={e.key} type="button" className={`panel-series plot-legend-row${e.off ? " off" : ""}`} aria-pressed={!e.off}

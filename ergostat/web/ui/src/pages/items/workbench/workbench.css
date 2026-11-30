@@ -11,7 +11,7 @@
 .wb-yaml { margin: var(--sp-4) 0 0; min-width: 0; }
 .wb-yaml h2 { margin: 0 0 var(--sp-1); }
 .wb-yaml .qe-box .cm-scroller { min-height: 16em; max-height: 75vh; }
-.wb-setpoint { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--chrome); border: var(--hair) solid var(--line); border-radius: var(--radius); }
+.wb-setpoint { margin: 0 0 var(--sp-2); padding: var(--sp-2) 0; border-top: var(--hair) solid var(--line); }   /* flat, no box */
 .wb-step { border: var(--hair) solid var(--line); border-radius: var(--radius); margin: 0 0 var(--sp-2); }
 .wb-events li, .wb-kinds li { margin: 0; }
 .wb-step > h2.wb-step-head { margin: 0; }
@@ -19,7 +19,7 @@
 .wb-step-head > button { font-weight: 600; font-size: var(--text); }
 .wb-step.open > .wb-step-head { border-bottom: var(--hair) solid var(--line); background: var(--chrome); }
 .wb-said { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-no { display: inline-block; min-width: 1.4em; text-align: center; border-radius: var(--radius); background: var(--fill); color: var(--ink-2); }
+.wb-no { display: inline-block; min-width: 1.4em; text-align: center; color: var(--ink-2); }   /* a number, not a badge */
 .wb-step-body { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .wb-step-body h3 { margin: var(--sp-3) 0 var(--sp-1); }
 .wb-row { display: flex; gap: var(--sp-2); align-items: flex-start; flex-wrap: wrap; }
@@ -29,7 +29,7 @@
 .wb-count { margin: var(--sp-2) 0 0; }
 .wb-added { color: var(--ink); font-weight: 600; }
 .wb-dropped { color: var(--bad); font-weight: 600; }
-.wb-picked { padding: var(--sp-1) var(--sp-2); background: var(--accent-wash); border-radius: var(--radius); }
+.wb-picked { padding: var(--sp-1) 0; }
 .wb-picked button { margin: var(--sp-0) var(--sp-0); }
 .wb-events, .wb-kinds, .wb-residual, .wb-samples { list-style: none; margin: var(--sp-1) 0; padding: 0; }
 .wb-events > li { border-bottom: var(--hair) solid var(--line); padding: var(--sp-0) 0; }
@@ -59,17 +59,17 @@
 .wb-keyadd { position: relative; }
 .wb-keyadd > button { padding: 0 var(--sp-2); font-weight: 600; }
 .wb-keymenu { position: absolute; z-index: 5; left: 0; top: 100%; min-width: 12em; max-height: 16rem; overflow: auto; list-style: none; margin: var(--sp-0) 0 0;
-  padding: var(--sp-1); background: var(--bg); border: var(--hair) solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-menu); }
+  padding: var(--sp-1); background: var(--bg); border: var(--hair) solid var(--line-strong); border-radius: var(--radius); }
 .wb-keymenu button { display: block; width: 100%; text-align: left; }
 .wb-solved { display: inline-flex; flex-wrap: wrap; gap: 0 var(--sp-1); align-items: baseline; }
 .wb-key-no button { padding: 0 var(--sp-1); }
 
-.wb-cover { margin: var(--sp-2) 0 0; padding: var(--sp-1) var(--sp-2); background: var(--accent-wash); border-radius: var(--radius); }
+.wb-cover { margin: var(--sp-2) 0 0; padding: var(--sp-1) 0; }
 .wb-newest { margin: var(--sp-2) 0 0; }
 .wb-newest > summary { cursor: pointer; }
 .wb-picked p { margin: var(--sp-0) 0; }
 .wb-picked input { width: 12em; }
-.wb-same { margin: var(--sp-1) 0; padding: var(--sp-1) var(--sp-2); background: var(--accent-wash); border-radius: var(--radius); }
+.wb-same { margin: var(--sp-1) 0; padding: var(--sp-1) 0; }
 .wb-same-one { display: inline-flex; gap: var(--sp-0); align-items: baseline; margin-right: var(--sp-2); }
 .wb-sample-nav { margin: var(--sp-2) 0 var(--sp-1); }
 .wb-pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); align-items: start; }
@@ -84,9 +84,9 @@ li.jv-ignored, .jv-val.jv-ignored { opacity: 0.5; text-decoration: line-through;
 /* the floating panel a value in a sample event opens (hovered or clicked), anchored under the value */
 .wb-pair { position: relative; }
 .wb-pop { position: absolute; z-index: 5; width: 22em; max-width: 100%; padding: var(--sp-1) var(--sp-2); background: var(--bg);
-  border: var(--hair) solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-menu); }
+  border: var(--hair) solid var(--line-strong); border-radius: var(--radius); }
 .wb-map.done > summary { color: var(--ink-2); }
-.wb-done { color: var(--accent); }
+.wb-done { color: var(--ink); }   /* fine: nothing (the accent is for interaction) */
 .wb-same-from { display: block; }
 .wb-same-one button { padding: 0 var(--sp-0); }
 .wb-keyside { margin: 0 0 var(--sp-2); }
@@ -96,11 +96,10 @@ li.jv-ignored, .jv-val.jv-ignored { opacity: 0.5; text-decoration: line-through;
 .wb-browse input { min-width: 8em; }
 
 /* a residual group opened in the mapping step (opened.tsx): its banner, the key parts and fields it is about, the value refused */
-.wb-open { margin: var(--sp-1) 0; padding: var(--sp-1) var(--sp-2); background: var(--warn-wash); border-radius: var(--radius); }
-.wb-open.wb-open-fixed { background: var(--accent-wash); }
-.wb-open-fixed strong { color: var(--accent); }
-.wb-solved .wb-hl, .wb-table tr.wb-hl > th { background: var(--warn-wash); border-radius: var(--radius); }
-.wb-sample .jv-val.jv-flag { background: var(--warn-wash); border-color: var(--warn); }
+.wb-open { margin: var(--sp-1) 0; padding: var(--sp-1) 0; }   /* words, no wash or box (invariant 13) */
+.wb-open-fixed strong { color: var(--ink); }
+.wb-solved .wb-hl, .wb-table tr.wb-hl > th { text-decoration: underline dotted var(--warn); text-underline-offset: var(--sp-0); }
+.wb-sample .jv-val.jv-flag { border-color: var(--warn); }
 .jv-flagged { color: var(--warn); font-size: var(--text-sm); }
 .wb-setpoint button.ghost { padding: 0; text-decoration: underline dotted; text-underline-offset: var(--sp-0); }
 /* an object's events in the panel on the right: a box of its own height, scrolling, so a long history does not grow the panel */

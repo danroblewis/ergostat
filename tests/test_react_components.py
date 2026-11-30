@@ -26,7 +26,7 @@ dashboards:
         title: Tickets
         query: {sql: "select id, state, last, events from item_list where projection = :projection order by id",
                 projection: ticket}
-        draw: {columns: [{name: id, format: link, to: item}, {name: state, format: chip},
+        draw: {columns: [{name: id, format: link, to: item}, {name: state, format: text},
                          {name: last, format: ago}, {name: events, format: bar}]}
       - panel: stat
         title: Tickets by state
@@ -62,7 +62,7 @@ def test_every_component_draws_its_query_s_answer(browser, board):
     assert schema.locator("[data-key]").count() == 1 and "objects" in schema.locator("[data-caption]").inner_text()
     tickets = pg.locator(".panel-kind-table").nth(1)
     tickets.locator("td[data-col=id] a").first.wait_for(timeout=WAIT)              # a link cell, to the item's page
-    assert tickets.locator("td[data-col=state] .chip").count() >= 3 and tickets.locator(".cell-bar").count() >= 3
+    assert tickets.locator("td[data-col=state]").count() >= 3 and tickets.locator(".cell-bar").count() >= 3
     pg.locator(".panel-kind-stat .panel-stat-num").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-bars tr[data-state]").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-spans .item-timeline-span").first.wait_for(timeout=WAIT)

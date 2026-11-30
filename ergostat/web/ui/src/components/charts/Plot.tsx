@@ -5,10 +5,12 @@ import { dur, fmt } from "../../lib/format";
 import { useTime } from "../../state/time";
 import { useScope } from "../../state/variables";
 import { hoverPlugin } from "./hover";
+import { areaEdge, areaTone, areaVar, bandMiddle, endLabels, endRoom, lineInk, lineVar } from "./inks";
 import { themedAxes, useScheme } from "./theme";
 
 /* A panel's plot over time (uPlot), filling its box in both directions (the shared Chart takes a fixed height):
-   lines, areas, areas stacked, steps and bars, its Y axis in the panel's unit. */
+   lines, areas, areas stacked, steps and bars, its Y axis in the panel's unit. Its series are ink (charts/inks.ts):
+   lines told apart by tone and dash, bands and bars by greys, each named at its end when there are several. */
 
 export interface PlotSeries { label: string; values: (number | null)[] }
 export interface PlotProps {
@@ -27,12 +29,19 @@ export interface PlotProps {
   share?: string;
 }
 
-const FALLBACK = ["#3b6fd4", "#d4823b", "#3ba86b", "#a03bd4", "#d43b5c", "#2a9db0", "#8a8a2a", "#b04a8a"];
-export function colour(i: number): string {
-  const css = getComputedStyle(document.documentElement);
-  return css.getPropertyValue(`--c${(i % 8) + 1}`).trim() || FALLBACK[i % FALLBACK.length];
-}
 const alpha = (c: string, a: number) => (/^#[0-9a-f]{6}$/i.test(c) ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
+
+/** The n-th of `count` series' key in a plain legend, as the plot draws it (inks.ts): a band or a bar its grey edged in
+ *  a hairline, a line a short sample in its tone and dash. Never a coloured square. */
+export function InkKey({ n, count, band }: { n: number; count: number; band?: boolean }) {
+  const ink = lineVar(n);
+  return (
+    <svg className="ink-key" width="18" height="10" viewBox="0 0 18 10" aria-hidden="true">
+      {band ? <rect x={2.5} y={1.5} width={13} height={7} fill={areaVar(n, count)} stroke="var(--ink-2)" strokeWidth={1} />
+        : <line x1={0} x2={18} y1={5} y2={5} stroke={ink.stroke} strokeWidth={ink.width} strokeDasharray={ink.dash || undefined} />}
+    </svg>
+  );
+}
 
 export const valueText = (v: number | null | undefined, unit = ""): string =>
   v == null ? "–" : unit === "s" ? dur(v) : `${fmt(v)}${unit ? (unit.startsWith("/") ? "" : " ") + unit : ""}`;
@@ -63,13 +72,18 @@ export function Plot({ times, series, kind, fill, stacked, step, unit = "", yMin
     if (!el) return;
     const bars = kind === "bar" ? uPlot.paths.bars!({ size: [0.8, 40], align: stacked ? 0 : 0 }) : undefined;
     const stepped = step ? uPlot.paths.stepped!({ align: 1 }) : undefined;
+    // several series: each named at its end (in uPlot's order: a stack's reversed, below); a stacked band at its middle
+    const named = series.length > 1 && (kind !== "bar" || !!stacked);   // (bars side by side: named in a plain legend)
+    const names = (stacked ? [...series].reverse() : series).map((s) => s.label);
     const opts: uPlot.Options = {
       width: Math.max(80, el.clientWidth),
       height: Math.max(60, el.clientHeight),
       legend: { show: !!legend },
       cursor: { drag: { x: !!brush, y: false, setScale: false } },
       // the hover readout; a stacked area's own value (not the running total it is drawn at)
-      plugins: [hoverPlugin((_v, i, idx) => valueText((stacked ? [...series].reverse() : series)[i - 1]?.values[idx] ?? null, unit))],
+      plugins: [hoverPlugin((_v, i, idx) => valueText((stacked ? [...series].reverse() : series)[i - 1]?.values[idx] ?? null, unit)),
+        ...(named ? [endLabels(names, stacked ? bandMiddle : undefined)] : [])],
+      padding: [null, named ? endRoom(names) : null, null, null] as any,
       hooks: {
         // B4: the times a drag went across, the page's window; the selection let go at once
         setSelect: brush ? [(u: uPlot) => {
@@ -89,10 +103,12 @@ export function Plot({ times, series, kind, fill, stacked, step, unit = "", yMin
       series: [
         {},
         ...series.map((s, i) => {
-          const c = colour(i);
+          const ink = lineInk(i), band = areaTone(i, series.length);
+          const banded = kind === "bar" || stacked;           // a band or a bar: a grey of its own, a hairline above it
           return {
-            label: s.label, stroke: c, width: kind === "bar" ? 0 : 1.5, spanGaps: false,
-            fill: kind === "bar" ? alpha(c, 0.8) : fill || stacked ? alpha(c, 0.25) : undefined,
+            label: s.label, stroke: stacked && kind !== "bar" ? areaEdge() : ink.stroke, dash: banded ? undefined : ink.dash,
+            width: kind === "bar" ? 0 : banded ? 1 : ink.width, spanGaps: false,
+            fill: banded ? band : fill ? alpha(band, 0.6) : undefined,
             paths: bars || stepped, points: { show: kind !== "bar" && s.values.filter((v) => v != null).length < 40, size: 4 },
             value: (_u: uPlot, v: number | null) => valueText(v, unit),
           };

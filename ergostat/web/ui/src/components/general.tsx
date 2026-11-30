@@ -51,7 +51,7 @@ export interface ColumnDef {
   /** actions: the column naming what its buttons answer (none: id); indicator: the words with no value ({column}s) */
   id?: string; empty?: string; width?: number;
 }
-export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link", "chip",
+export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
   "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
 
 /** What a cell may need beyond its row: the panel's other answers (a sparkline's `from`, matched on `join`), and the
@@ -276,7 +276,6 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
       : c.lines ? <span className="cell-lines">{xs.map((x, i) => <span key={i}>{String(x)}</span>)}</span>
       : <span className="cell-list">{xs.map(String).join(" · ")}</span>; }
     case "link": { const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
-    case "chip": return <span className="chip" data-chip={String(v)}>{String(v)}</span>;
     case "rung": { const r = typeof v === "number" ? v : RUNG_NAMES.indexOf(String(v) as any); return <Rung rung={r >= 0 ? r : null} />; }
     case "code": { const xs = parsed(v); return !Array.isArray(xs) ? <code>{String(v)}</code>   // a list: each in code,
       : c.lines ? <span className="cell-lines">{xs.map((x, i) => <code key={i}>{String(x)}</code>)}</span>   // a line each

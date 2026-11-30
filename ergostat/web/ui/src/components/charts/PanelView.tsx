@@ -5,7 +5,7 @@ import { named, normalizeForm, recent, type Panel, type Result } from "../../lib
 import { BUILDS, FormView, merged, parseUnit } from "./forms";
 
 const GraphForm = lazy(() => import("./forms/GraphForm"));   // only when a panel draws a graph: it brings ELK
-import { Plot, valueText, type PlotSeries } from "./Plot";
+import { InkKey, Plot, valueText, type PlotSeries } from "./Plot";
 
 /* One panel, on any page: its head (title, note, and the tools a page puts there) and its body as its form draws the
    answer. Every chart family of lib/forms.ts is drawn: line, bar, stat and table on uPlot and the page's own table
@@ -22,7 +22,6 @@ function plainTime(form: string, o: Record<string, any>, results: Result[]): boo
     && o.stack !== "percent" && o.grouping !== "overlaid";
 }
 
-const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)", "var(--c6, #2a9db0)", "var(--c7, #8a8a2a)", "var(--c8, #b04a8a)"];
 const last = (v: (number | null)[]) => { for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
 const most = (v: (number | null)[]) => v.reduce<number | null>((m, x) => (x != null && (m == null || x > m) ? x : m), null);
 
@@ -88,7 +87,7 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
           <ul className="dash-legend" style={{ display: "flex", flexWrap: "wrap", gap: "0 1em", listStyle: "none", margin: 0, padding: 0, fontSize: "var(--text-sm)" }}>
             {series.map((s, i) => (
               <li key={i}>
-                <span aria-hidden="true" style={{ color: COLOURS[i % COLOURS.length] }}>■</span> {s.label}{" "}
+                <InkKey n={i} count={series.length} band={form === "bar" || options.stack === "stacked"} /> {s.label}{" "}
                 <span className="muted">{legendValues.map((w) => `${w} ${valueText(w === "max" ? most(s.values) : last(s.values), unit)}`).join(", ")}</span>
               </li>
             ))}

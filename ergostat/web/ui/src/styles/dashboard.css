@@ -23,15 +23,15 @@
              transition: transform 170ms cubic-bezier(.2, 0, 0, 1); }
 .dash-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--radius); }
 .dash-cell:focus-visible { outline: var(--sp-0) solid var(--accent); outline-offset: var(--hair); }
-.dash-cell.is-lifted { z-index: 3; outline: var(--sp-0) solid var(--accent); outline-offset: var(--hair); box-shadow: var(--shadow-menu); }
-.dash-cell.is-held { z-index: 4; transition: none; background: var(--bg); box-shadow: var(--shadow-menu); overflow: hidden; }
+.dash-cell.is-lifted { z-index: 3; outline: var(--sp-0) solid var(--accent); outline-offset: var(--hair); }
+.dash-cell.is-held { z-index: 4; transition: none; background: var(--bg); outline: var(--hair) solid var(--line-strong); overflow: hidden; }
 .dash-slot { z-index: 0; border: var(--hair) dashed var(--accent); border-radius: var(--radius); background: var(--fill); pointer-events: none; }
 .dash-cell .panel-head { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .dash-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dash-body > * { flex: 1; min-width: 0; min-height: 0; }
 .dash-tools { display: none; }
 .dash-cell.is-stat .panel-unit, .dash-cell.dash-no-change .panel-stat-change { display: none; }   /* the number says its unit */
-.dash-grid.editing .dash-cell { background: var(--bg); box-shadow: 0 0 0 var(--hair) var(--line-strong); }
+.dash-grid.editing .dash-cell { background: var(--bg); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }   /* a hairline, not a shadow */
 /* Edit and remove lie over the header's corner, out of the flow, so edit mode moves nothing; seen on hover or focus
    (with no hover, a tap focuses the panel) */
 .dash-grid.editing .dash-tools { display: flex; align-items: center; gap: var(--sp-0); position: absolute; z-index: 2;

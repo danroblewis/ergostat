@@ -5,7 +5,7 @@ import * as F from "./frame";
 import type { Build, Note } from "./frame";
 import { axisLabels, formatValue, parseUnit } from "./numbers";
 
-/** Hollow candles carry two facts: filled means it closed below its open, and the colour says against the previous close. */
+/** Hollow candles carry two facts: filled means it closed below its open, and its grey says against the previous close (the lighter good, full ink bad). */
 function candlesOf(one: any, times: number[]) {
   const out: any[] = [];
   let before: number | null = null;
@@ -30,7 +30,7 @@ export const candlestick: Build = (result, opts, off) => {
   const volume = o.volume === "on" && candles.some((c) => c.count != null);
   const topCount = Math.max(1, ...candles.map((c) => c.count ?? 0));
   const goodUp = o.up_is !== "bad";
-  const inkOf = (rising: boolean) => F.ink(rising === goodUp ? "--g2" : "--g3");
+  const inkOf = (rising: boolean) => F.ink(rising === goodUp ? "--muted" : "--ink");   // good the lighter grey, bad full ink: never a hue (invariant 13)
   const style = o.style || "candle";
   let hits: any[] = [], price: any = null, pane: any = null;
   const paint = (ctx: CanvasRenderingContext2D, w: number, ht: number) => {
@@ -102,7 +102,7 @@ export const candlestick: Build = (result, opts, off) => {
   const rise = { colour: inkOf(true), name: goodUp ? "Rise (good)" : "Rise (bad)" }, fall = { colour: inkOf(false), name: goodUp ? "Fall (bad)" : "Fall (good)" };
   const entries = result.series.length > 1 ? result.series.filter((x) => x.open).map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: x !== one })) : [];
   const notes: Note[] = [{ mark: { dot: { fill: true } }, colour: rise.colour, text: rise.name }, { mark: { dot: { fill: true } }, colour: fall.colour, text: fall.name }];
-  if (style === "hollow") notes.push({ mark: { dot: { fill: false } }, text: "hollow: closed above its open; colour: against the last close" });
+  if (style === "hollow") notes.push({ mark: { dot: { fill: false } }, text: "hollow: closed above its open; grey: against the last close" });
   if (style === "ohlc-bar") notes.push({ text: "left tick open, right tick close" });
   if (result.series.length > 1) notes.push({ text: `showing ${one.name}` });
   return { paint, pick, entries, notes, model: { candles, drawn: one.name, volume, step } };

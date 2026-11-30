@@ -15,8 +15,9 @@ function tableOf(result: Merged, o: Record<string, any>) {
     const n = series[0]?.xs.length || 0;
     if (o.orientation === "horizontal" || (o.sort || "none") !== "none" || n > MANY_TIMES) {
       const last = (x: { values: (number | null)[] }) => { for (let i = x.values.length - 1; i >= 0; i--) if (x.values[i] != null) return x.values[i]; return null; };
-      return { cats: series.map((x) => x.name), rows: [series.map(last)], series: [{ key: "latest", name: "Latest value", colour: series[0]?.colour }],
-        colours: series.map((x) => x.colour), latest: true };
+      return { cats: series.map((x) => x.name), rows: [series.map(last)], series: [{ key: "latest", name: "Latest value", colour: series[0]?.colour,
+        area: F.ink("--area-3") }],          // each series a bar named on its axis: one grey for all (never a hue)
+        colours: null, latest: true };
     }
     const when = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
     const times = [...new Set(series.flatMap((x) => x.xs))].sort((a, b) => a - b), at = new Map(times.map((t, i) => [t, i]));
@@ -73,7 +74,8 @@ export const bar: Build = (result, opts, off) => {
     return { i, v: live.length === 1 ? t.rows[live[0].k][i] : null };
   });
   let hits: any[] = [];
-  const colourOf = (b: { i: number; k: number }) => (t.colours ? t.colours[b.i] : t.series[b.k].colour);
+  // a bar's grey (its series' band: charts/inks.ts), never a hue; a hairline of paper between stacked or grouped bars
+  const colourOf = (b: { i: number; k: number }) => (t.colours ? t.colours[b.i] : (t.series[b.k] as any).area || t.series[b.k].colour);
   const paint = (ctx: CanvasRenderingContext2D, w: number, ht: number) => {
     ctx.font = F.font();
     const showValues = o.values === "on";
@@ -96,6 +98,7 @@ export const bar: Build = (result, opts, off) => {
         const rect: [number, number, number, number] = horizontal ? [Math.min(a, z), start, Math.max(1, Math.abs(z - a)), size] : [start, Math.min(a, z), size, Math.max(1, Math.abs(z - a))];
         ctx.fillStyle = o.grouping === "overlaid" && !stacked && live.length > 1 ? F.alpha(colourOf(b), 0.55) : colourOf(b);
         ctx.fillRect(...rect);
+        if (live.length > 1) { ctx.strokeStyle = F.ink("--bg"); ctx.lineWidth = 1; ctx.strokeRect(...rect); }
         hits.push({ b, rect, px: rect[0] + rect[2] / 2, py: rect[1] + rect[3] / 2 });
       }
     });
@@ -141,7 +144,7 @@ export const bar: Build = (result, opts, off) => {
       text: `${t.cats[b.i]}${t.latest ? "" : `  ${t.series[b.k].name}`} ${value(b.v)}${percent ? ` (${(b.to - b.from).toFixed(1)}%)` : ""}` };
   };
   const entries = t.colours ? t.cats.map((c, i) => ({ key: `c:${i}`, name: c, colour: t.colours![i] }))
-    : t.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key) }));
+    : t.series.map((x: any) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key), area: x.area || x.colour }));
   return { paint, pick, entries, notes: t.latest ? [{ text: "latest value of each series" }] : [],
     model: { order: order.map((i) => t.cats[i]), bars: bars.map((b) => ({ cat: t.cats[b.i], from: b.from, to: b.to })), horizontal, lanes } };
 };

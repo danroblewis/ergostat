@@ -259,7 +259,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
         "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines}: formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
-                            "or goal), chip, rung, code (a list: each value in code), json; none: what a cell with no "
+                            "or goal), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
                             "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
                             "dashes, numbers or columns; style: bars, a bar a bucket; y: {max: N} a bucket above it "
@@ -1309,6 +1309,11 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     if extra := sorted(set(v) - set(DRAW[kind])):
         c.err(f"{what}.draw: {extra[0]!r} is not an option of a {kind} (its options: {', '.join(DRAW[kind])})", w,
               "bad-dashboard")
+        return False
+    if kind == "table" and isinstance(v.get("columns"), list) and any(
+            isinstance(col, dict) and col.get("format") == "chip" for col in v["columns"]):
+        c.err(f"{what}.draw.columns: format chip is gone (a state is a word in a column, never a chip: "
+              f"docs/DESIGN.md 8.1); write format: text", w, "bad-dashboard")
         return False
     if kind == "diagram":
         for o, words in DIAGRAM_DRAW.items():

@@ -44,7 +44,8 @@ export const histogram: Build = (result, opts, off) => {
     hits = [];
     const overlay = rows.length > 1 && !stacked;
     F.clipTo(ctx, box, () => rows.forEach((r, k) => {
-      ctx.fillStyle = F.alpha(r.one.colour, overlay ? 0.38 : 0.82);
+      const grey = r.one.area || r.one.colour;                // a series' bars its grey, never a hue (charts/inks.ts)
+      ctx.fillStyle = overlay ? F.alpha(grey, 0.5) : grey;
       ctx.strokeStyle = F.ink("--bg"); ctx.lineWidth = 1;
       tops[k].forEach((top, i) => {
         const x0 = X.at(edges[i]), x1 = X.at(edges[i + 1]), y0 = Y.at(lows[k][i]), y1 = Y.at(top);
@@ -55,9 +56,9 @@ export const histogram: Build = (result, opts, off) => {
         hits.push({ x0, x1, y0, y1, px: (x0 + x1) / 2, py: y1, i, k, one: r.one, c: r.counts[i], shown: shaped[k][i] });
       });
       if (overlay) {
-        ctx.strokeStyle = r.one.colour; ctx.lineWidth = 1.25; ctx.beginPath();
+        ctx.strokeStyle = r.one.colour; ctx.lineWidth = 1.25; ctx.setLineDash(r.one.dash || []); ctx.beginPath();
         tops[k].forEach((top, i) => { const y = Y.at(top); if (i) ctx.lineTo(X.at(edges[i]), y); else ctx.moveTo(X.at(edges[0]), y); ctx.lineTo(X.at(edges[i + 1]), y); });
-        ctx.stroke();
+        ctx.stroke(); ctx.setLineDash([]);
       }
     }));
     plot.finish();
@@ -70,7 +71,7 @@ export const histogram: Build = (result, opts, off) => {
     const tail = normalize === "count" && o.cumulative !== "on" ? "" : `, ${+b.shown.toPrecision(3)}`;
     return { marks: [{ x: b.px, y: b.py, colour: b.one.colour }], text: `${rows.length > 1 ? `${b.one.name}  ` : ""}${span}: ${b.c}${tail}` };
   };
-  return { paint, pick, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key) })),
+  return { paint, pick, entries: result.series.map((x) => ({ key: x.key, name: x.name, colour: x.colour, off: off.has(x.key), area: x.area || x.colour })),
     model: { edges, counts: rows.map((r) => r.counts), shaped, tops } };
 };
 

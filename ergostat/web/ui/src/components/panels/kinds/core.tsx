@@ -3,6 +3,7 @@ import { charted, presetOf, usePresets } from "../../../lib/presets";
 import { dur } from "../../../lib/format";
 import type { Panel } from "../../../lib/query";
 import { Chart } from "../../charts/Chart";
+import { lineInk } from "../../charts/inks";
 import { ProjectionStates } from "../../charts/ProjectionStates";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
@@ -153,7 +154,8 @@ function CycleTimeBody({ def, every, refreshKey }: PanelBodyProps) {
   const d = flow.data;
   const since = flow.data?.since, until = flow.data?.until;
   const options = useMemo(() => ({                      // dots over the window, however few finished in it
-    series: [{}, { label: "took", stroke: "#3b6fd4", fill: "#3b6fd4", paths: () => null, points: { show: true, size: 5 } }],
+    series: [{}, { label: "took", stroke: () => lineInk(0).stroke, fill: () => lineInk(0).stroke, paths: () => null,   // ink dots
+      points: { show: true, size: 5 } }],
     scales: since != null && until != null ? { x: { time: true, range: () => [since, until] as [number, number] } } : {},
     axes: [{}, { size: 56, values: (_u: unknown, vs: number[]) => vs.map((v) => dur(v)) }],
   }), [since, until]);

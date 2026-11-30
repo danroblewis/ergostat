@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { dur, fmt, stamp, timeField } from "../../lib/format";
 import { Chart } from "./Chart";
+import { areaVar, lineInk } from "./inks";
 
 /* One item's own history as charts (the item-state-timeline, item-field-chart and item-events-histogram panels): its
    states as a band over time, each numeric field's values at each change, and its events per time bucket by kind. Each
@@ -8,9 +9,6 @@ import { Chart } from "./Chart";
    counted) and draws
    nothing when there is nothing to show (`stateSpans`, `numericSeries`, `eventBuckets` say whether there is). */
 
-const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)",
-  "var(--c6, #2a9db0)", "var(--c7, #8a8a2a)", "var(--c8, #b04a8a)"];
-const colour = (i: number) => COLOURS[((i % COLOURS.length) + COLOURS.length) % COLOURS.length];
 const NUMERIC = new Set(["number", "integer", "duration"]);
 const TIMES = new Set(["time", "timestamp", "date", "datetime"]);   // (a time is not a number to chart)
 
@@ -60,7 +58,7 @@ function moved(d: any, s: Span): string {
   return [by && `by ${by}${s.source ? ` (from ${s.source})` : ""}`, s.why || ""].filter(Boolean).join(": ");
 }
 
-/** Its states as one band over time, each value its colour, and the time spent in each. A span hovered says its state,
+/** Its states as one band over time, each value its grey, and the time spent in each. A span hovered says its state,
  *  when, for how long and the event that moved it there (and why); chosen, it says so under the band. */
 export function StateTimeline({ d, now }: { d: any; now: number }) {
   const [on, setOn] = useState<number | null>(null);
@@ -68,7 +66,9 @@ export function StateTimeline({ d, now }: { d: any; now: number }) {
   if (!spans.length) return null;
   const order = stateOrder(d, spans);
   const declared: string[] = d?.projection_of?.states || [];
-  const col = (s: string) => colour(declared.includes(s) ? declared.indexOf(s) : declared.length + order.indexOf(s));
+  // each state a grey of its own (never a hue: invariant 13), stepping in the order they are declared, then met
+  const known = [...declared, ...order.filter((s) => !declared.includes(s))];
+  const col = (s: string) => areaVar(known.indexOf(s), known.length);
   const t0 = spans[0].from, t1 = Math.max(spans[spans.length - 1].to, t0 + 1), whole = t1 - t0;
   const spent = Object.fromEntries(order.map((s) => [s, spans.filter((x) => x.state === s).reduce((a, x) => a + (x.to - x.from), 0)]));
   const says = (s: Span) => `${s.state}: from ${stamp(s.from)} for ${dur(s.to - s.from)}` + (moved(d, s) ? `, moved here ${moved(d, s)}` : "");
@@ -146,7 +146,7 @@ export function FieldCharts({ series, units = {} }: { series: { field: string; t
 
 function FieldChart({ s }: { s: { field: string; times: number[]; values: (number | null)[] } }) {
   const series = useMemo(() => [{ label: s.field, values: s.values }], [s.field, s.values]);
-  const options = useMemo(() => ({ series: [{}, { label: s.field, stroke: colour(0), width: 1.5, points: { show: true, size: 5 } }] } as any), [s.field]);
+  const options = useMemo(() => ({ series: [{}, { label: s.field, stroke: lineInk(0).stroke, width: 1.5, points: { show: true, size: 5 } }] } as any), [s.field]);
   return <Chart times={s.times} series={series} height={120} options={options} />;
 }
 
@@ -170,7 +170,7 @@ export function eventBuckets(d: any, projection?: string | null): Buckets | null
     counts: d.counts };
 }
 
-/** Its events per time bucket as stacked bars, a colour each kind, with each kind's count. A bucket hovered says its
+/** Its events per time bucket as stacked bars, a grey each kind, with each kind's count. A bucket hovered says its
  *  time span and its count of each kind. */
 export function EventsHistogram({ b, whose = "Its" }: { b: Buckets | null; whose?: string }) {
   const [on, setOn] = useState<number | null>(null);
@@ -190,7 +190,8 @@ export function EventsHistogram({ b, whose = "Its" }: { b: Buckets | null; whose
               if (!n) return null;
               const h = (H * n) / top;
               y -= h;
-              return <rect key={`${i}|${k}`} data-kind={k} x={i * w + 0.5} y={y} width={Math.max(1, w - 1)} height={h} fill={colour(j)} />;
+              return <rect key={`${i}|${k}`} data-kind={k} x={i * w + 0.5} y={y} width={Math.max(1, w - 1)} height={h} fill={areaVar(j, b.kinds.length)}
+                stroke="var(--bg)" strokeWidth={1} vectorEffect="non-scaling-stroke" />;
             });
           })}
           {Array.from({ length: m }, (_, i) => (
@@ -203,7 +204,7 @@ export function EventsHistogram({ b, whose = "Its" }: { b: Buckets | null; whose
             style={{ left: `${(100 * (on + 0.5)) / m}%`, transform: on > m / 2 ? "translateX(calc(-100% - 8px))" : "translateX(8px)" }}>
             <div className="chart-tip-time">{stamp(b.start + on * b.size)} to {stamp(b.start + (on + 1) * b.size)}</div>
             {b.kinds.map((k, j) => b.counts[j][on] ? (
-              <div key={k} data-kind={k}><span className="item-swatch" style={{ background: colour(j) }} />{k} <b>{b.counts[j][on]}</b></div>
+              <div key={k} data-kind={k}><span className="item-swatch" style={{ background: areaVar(j, b.kinds.length) }} />{k} <b>{b.counts[j][on]}</b></div>
             ) : null)}
             {!stack[on] && <div className="muted">no events</div>}
           </div>
@@ -213,7 +214,7 @@ export function EventsHistogram({ b, whose = "Its" }: { b: Buckets | null; whose
         <span>{stamp(b.start + m * b.size)}</span></div>
       <ul className="item-histogram-kinds" aria-label={`${whose} events by kind`}>
         {b.kinds.map((k, j) => (
-          <li key={k} data-kind={k}><span className="item-swatch" style={{ background: colour(j) }} />{k}{" "}
+          <li key={k} data-kind={k}><span className="item-swatch" style={{ background: areaVar(j, b.kinds.length) }} />{k}{" "}
             <span className="muted">{b.counts[j].reduce((a, x) => a + x, 0)}</span></li>
         ))}
       </ul>

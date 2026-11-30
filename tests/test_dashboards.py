@@ -359,3 +359,14 @@ def test_a_moment_named_after_the_model_changed_is_answered_as_a_new_one(live):
     assert odd["at"] == first["at"]                                                   # still at the moment asked
 
 
+
+
+def test_a_table_column_in_the_chip_format_is_a_model_error_saying_to_write_text(tmp_path):
+    """No chips (invariant 13): a state is a word in a column; the old chip format says what to write instead."""
+    row = "      - {panel: note, text: \"Tickets are counted from their events.\"}"
+    table = ("      - {panel: table, query: {sql: \"select id, state from item_list\"}, "
+             "draw: {columns: [{name: id, format: text}, {name: state, format: chip}]}}")
+    got = errors(tmp_path, MODEL.replace(row, row + "\n" + table))
+    assert [p.code for p in got] == ["bad-dashboard"], got
+    assert "chip" in got[0].message and "format: text" in got[0].message
+    assert errors(tmp_path, MODEL.replace(row, row + "\n" + table.replace("format: chip", "format: text"))) == []

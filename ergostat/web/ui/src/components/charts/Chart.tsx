@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { hoverPlugin } from "./hover";
+import { lineInk } from "./inks";
 import { themedAxis, useScheme } from "./theme";
 
 /* A time series chart (uPlot): ``times`` in epoch seconds, each series its values at those times (null: no reading).
@@ -10,9 +11,11 @@ import { themedAxis, useScheme } from "./theme";
 export interface Series {
   label: string;
   values: (number | null)[];
-  stroke?: string;
+  /** its colours, or functions giving them at each draw (so a change of theme holds): ink and greys, never a hue */
+  stroke?: string | (() => string);
   dash?: number[];
-  fill?: string;
+  fill?: string | (() => string);
+  width?: number;
   /** its points marked (none: uPlot's own choice, by how dense they are) */
   points?: boolean;
 }
@@ -29,13 +32,6 @@ interface ChartProps {
   hover?: (v: number | null, i: number, idx: number) => string;
 }
 
-const PALETTE = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)"];
-const colour = (i: number) => {
-  const css = getComputedStyle(document.documentElement);
-  const named = css.getPropertyValue(`--c${i + 1}`).trim();
-  return named || ["#3b6fd4", "#d4823b", "#3ba86b", "#a03bd4", "#d43b5c"][i % 5];
-};
-
 export function Chart({ times, series, height = 180, title, options, className, hover }: ChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
@@ -49,8 +45,11 @@ export function Chart({ times, series, height = 180, title, options, className, 
       height,
       title,
       legend: { show: series.length > 1 },
-      series: [{}, ...series.map((s, i) => ({ label: s.label, stroke: s.stroke ?? colour(i), dash: s.dash, fill: s.fill, width: 1.5, spanGaps: false,
-        ...(s.points != null ? { points: { show: s.points } } : {}) }))],
+      series: [{}, ...series.map((s, i) => {                // ink, never a hue: the n-th line its tone and dash (inks.ts)
+        const ink = lineInk(i);
+        return { label: s.label, stroke: (s.stroke ?? ink.stroke) as any, dash: s.dash ?? (s.stroke ? undefined : ink.dash), fill: s.fill as any,
+          width: s.width ?? (s.stroke ? 1.5 : ink.width), spanGaps: false, ...(s.points != null ? { points: { show: s.points } } : {}) };
+      })],
       ...options,
       plugins: [hoverPlugin(hover), ...(options?.plugins || [])],   // the hover readout: names and values at the cursor
       axes: (options?.axes || [{}, { size: 50 }]).map((a) => themedAxis(a)),   // the caller's axes, in the theme
@@ -75,4 +74,3 @@ export function Chart({ times, series, height = 180, title, options, className, 
   return <div ref={box} className={`chart ${className ?? ""}`.trim()} />;
 }
 
-export { PALETTE };

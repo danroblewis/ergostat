@@ -5,7 +5,7 @@ import { scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import { PanelFrame } from "../../charts/PanelView";
-import { colour, Plot } from "../../charts/Plot";
+import { InkKey, Plot } from "../../charts/Plot";
 import { AppLink, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -235,7 +235,7 @@ function CostsFrame({ def, every, refreshKey, tools }: FrameProps) {
           {lines.length > 1 && (
             <p className="costs-key small">
               {lines.map((g, i) => (
-                <span key={g} data-line={g || "own"}><span className="costs-swatch" style={{ background: colour(i) }} />{lineName(g)}{g ? " (ergostat's own)" : ""}</span>
+                <span key={g} data-line={g || "own"}><InkKey n={i} count={lines.length} /> {lineName(g)}{g ? " (ergostat's own)" : ""}</span>
               ))}
             </p>
           )}

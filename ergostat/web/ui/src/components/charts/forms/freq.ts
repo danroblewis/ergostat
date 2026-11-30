@@ -103,13 +103,13 @@ export const bode: Build = (result, opts) => {
       const Y = F.scale(R.min, R.max, box.bottom, box.top);
       F.grid(ctx, box, X, Y, xt, { major: ticks, minor: [], words: [] });
       if (mode === "shade") {
-        ctx.fillStyle = F.ink("--warn-wash");
+        ctx.fillStyle = F.ink("--fill");                  // a region in grey, never a hue
         for (const [a, b] of model.bands) ctx.fillRect(X.at(a), box.top, Math.max(1, X.at(b) - X.at(a)), box.height);
       }
       if (special >= R.min && special <= R.max) { ctx.strokeStyle = F.ink("--muted"); ctx.lineWidth = 1; F.line(ctx, box.left, Math.round(Y.at(special)) + 0.5, box.right, Math.round(Y.at(special)) + 0.5); }
       F.clipTo(ctx, box, () => {
         const wraps = o.phase_wrap === "wrapped" && get === gDeg;
-        const colour = F.ink("--g0"), gx = (p: P) => p.hz, gy = get as (p: P) => number;
+        const colour = F.ink("--ink"), gx = (p: P) => p.hz, gy = get as (p: P) => number;
         for (const run of stretches(pts, get)) {
           if (!wraps) { stroke(ctx, run, X, Y, gx, gy, colour, mode === "shade"); continue; }
           let part = [run.pts[0]];
@@ -138,7 +138,7 @@ export const bode: Build = (result, opts) => {
     if (!top || !pts.length || x < top.box.left || x > top.box.right) return null;
     const hz = top.X.inv(x);
     const p = pts.reduce((a, b) => (Math.abs(Math.log(b.hz / hz)) < Math.abs(Math.log(a.hz / hz)) ? b : a));
-    const px = top.X.at(p.hz), colour = F.ink("--g0"), marks: { x: number; y: number; colour: string }[] = [];
+    const px = top.X.at(p.hz), colour = F.ink("--ink"), marks: { x: number; y: number; colour: string }[] = [];
     if (p.db != null) marks.push({ x: px, y: top.Y.at(p.db), colour });
     if (p.deg != null) marks.push({ x: px, y: low.Y.at(p.deg), colour });
     return { lines: [[px, top.box.top, px, low.box.bottom]] as [number, number, number, number][], marks, text: readPoint(p) };
@@ -176,7 +176,7 @@ function arrows(ctx: CanvasRenderingContext2D, pts: P[], X: F.Scale, Y: F.Scale,
 }
 function criticalPoint(ctx: CanvasRenderingContext2D, X: F.Scale, Y: F.Scale) {
   const x = X.at(-1), y = Y.at(0), r = 5;
-  ctx.strokeStyle = F.ink("--bad"); ctx.lineWidth = 2;
+  ctx.strokeStyle = F.ink("--ink"); ctx.lineWidth = 2;
   F.line(ctx, x - r, y, x + r, y); F.line(ctx, x, y - r, x, y + r);
 }
 
@@ -192,7 +192,7 @@ export const nyquist: Build = (result, opts) => {
   let hits: any[] = [];
   const paint = (ctx: CanvasRenderingContext2D, w: number, ht: number) => {
     const plot = F.cartesian(ctx, w, ht, { xr, yr, xUnit: PLAIN(), yUnit: PLAIN(), xTitle: "Real axis, Re G", yTitle: "Imaginary axis, Im G", equal: true });
-    const { box, X, Y } = plot, colour = F.ink("--g0");
+    const { box, X, Y } = plot, colour = F.ink("--ink");
     model.perX = Math.abs(X.at(1) - X.at(0)); model.perY = Math.abs(Y.at(1) - Y.at(0));
     model.minus1 = { x: X.at(-1), y: Y.at(0) };
     hits = [];
@@ -225,9 +225,9 @@ export const nyquist: Build = (result, opts) => {
   const pick = (x: number, y: number) => {
     const hit = F.nearest(hits, x, y, 36);
     if (!hit) return null;
-    return { marks: [{ x: hit.px, y: hit.py, colour: F.ink("--g0") }], text: `${readPoint(hit.p)}  (${hit.p.re.toFixed(3)}, ${hit.p.im.toFixed(3)}j)` };
+    return { marks: [{ x: hit.px, y: hit.py, colour: F.ink("--ink") }], text: `${readPoint(hit.p)}  (${hit.p.re.toFixed(3)}, ${hit.p.im.toFixed(3)}j)` };
   };
-  const notes: Note[] = [{ mark: { path: "M4 5 H12 M8 1 V9", stroke: "var(--bad)", width: 2 }, text: "critical point −1" }];
+  const notes: Note[] = [{ mark: { path: "M4 5 H12 M8 1 V9", stroke: "var(--ink)", width: 2 }, text: "critical point −1" }];
   if (o.unit_circle !== "off") notes.push({ mark: { line: { dash: "2 2" } }, text: "unit circle, |G| = 1" });
   notes.push({ mark: { path: "M3 1 L13 5 L3 9 Z", fill: true }, text: "frequency increasing" });
   notes.push({ mark: { dot: { fill: false } }, text: `lowest, ${pts.length ? hzText(pts[0].hz) : "–"}` });
@@ -253,13 +253,13 @@ export const poleZero: Build = (result) => {
   const paint = (ctx: CanvasRenderingContext2D, w: number, ht: number) => {
     const title = discrete ? ["Real axis", "Imaginary axis"] : ["Real axis, σ (1/s)", "Imaginary axis, jω (rad/s)"];
     const plot = F.cartesian(ctx, w, ht, { xr, yr, xUnit: PLAIN(), yUnit: PLAIN(), xTitle: title[0], yTitle: title[1], equal: true });
-    const { box, X, Y } = plot, colour = F.ink("--g0");
+    const { box, X, Y } = plot, colour = F.ink("--ink");
     model.perX = Math.abs(X.at(1) - X.at(0)); model.perY = Math.abs(Y.at(1) - Y.at(0));
     F.clipTo(ctx, box, () => {
       ctx.strokeStyle = F.ink("--muted"); ctx.lineWidth = 1;
       if (discrete) { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(X.at(0), Y.at(0), model.perX, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
       else {
-        ctx.fillStyle = F.ink("--bad-wash");
+        ctx.fillStyle = F.ink("--fill");                // the unstable half-plane in grey, named in the legend
         ctx.fillRect(X.at(0), box.top, box.right - X.at(0), box.height);
         F.line(ctx, Math.round(X.at(0)) + 0.5, box.top, Math.round(X.at(0)) + 0.5, box.bottom);
       }
@@ -276,7 +276,7 @@ export const poleZero: Build = (result) => {
     const hit = F.nearest(hits, x, y, 24);
     if (!hit) return null;
     const { re, im } = hit.z;
-    return { marks: [{ x: hit.px, y: hit.py, colour: F.ink("--g0") }], text: `${hit.word} ${+re.toPrecision(4)}${im ? ` ${im < 0 ? "−" : "+"} ${Math.abs(+im.toPrecision(4))}j` : ""}` };
+    return { marks: [{ x: hit.px, y: hit.py, colour: F.ink("--ink") }], text: `${hit.word} ${+re.toPrecision(4)}${im ? ` ${im < 0 ? "−" : "+"} ${Math.abs(+im.toPrecision(4))}j` : ""}` };
   };
   const dt = result.dt ?? result.system?.dt;
   const notes: Note[] = [{ mark: { path: "M4 1 L12 9 M4 9 L12 1" }, text: `pole (${poles.length})` }, { mark: { dot: { fill: false } }, text: `zero (${zeros.length})` },

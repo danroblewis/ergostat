@@ -361,7 +361,8 @@ The workhorse: most kinds become a table.
   `segments` (a stacked bar of a distribution cell: items by state), `sparkline` (a series cell, or a second query's
   series matched to the row by `join`), `histogram` (a distribution cell: categorical when few values, buckets when
   numeric), `link` (to an item, projection, agent, goal or dashboard: built by lib/hrefs.ts, never written by hand),
-  `chip`: **not allowed** (DESIGN.md §8.1: no chips, a state is a word in a column; to be removed) (a state, with its finished/open colour), `rung` (an agent's rung: invariant 4), `json`, `actions` (the
+  `chip`: **removed** (DESIGN.md §8.1: no chips, a state is a word in a column; a dashboard naming it is a model error
+  saying to write `text`), `rung` (an agent's rung: invariant 4), `json`, `actions` (the
   row's verbs as buttons: see *Actions are not queries* below).
 - `group`: the pivot's hierarchy (S3), with `totals`; each group headed, collapsible.
 - `sort` (a column, `-col` descending; `sortable: true` lets the viewer sort, asked again of the server when paged),
@@ -374,8 +375,7 @@ The workhorse: most kinds become a table.
   its value and count (B10).
 - **Built** (panel `table`): `columns`, each `{name, title, format, unit, to}` (`to`: the kind a `link` goes to:
   item, projection, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
-  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `chip` (still
-  accepted, drawn as a plain word with no fill: styles/style.css `.chip`), `rung`, `code`, `json`; `rows` (which query's
+  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `rung`, `code`, `json`; `rows` (which query's
   answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
   (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac). A row's click is the panel's `on:` (B1 link, B2 set, B3
@@ -1163,7 +1163,7 @@ The configuration:
     caption: "key {key} · id {id} · {objects} objects"     # from head, drawn above the table, large
     columns:
       - {name: field, format: text}
-      - {name: type, format: chip}
+      - {name: type, format: text}
       - {name: declared, format: json, title: values}
       - {name: arity, format: number, title: distinct}
       - {name: nulls, format: bar, unit: share}

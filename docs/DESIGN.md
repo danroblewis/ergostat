@@ -418,7 +418,10 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   on white), so long reading is not harsh; muted text stays above 4.5:1. Hue is reserved:
   red for off or failing, amber for open or a warning, *nothing* for fine (a healthy row is
   plain); one blue accent for interaction only (links, focus, the selected thing, what is pointed
-  at), never for data or decoration. Lines in charts are ink; a setpoint is a muted dash. The one
+  at), never for data or decoration. Lines in charts are ink; a setpoint is a muted dash. A
+  chart's several series are told apart by tone, dash and weight and named at their ends, never by a coloured key; a
+  stack's bands and a chart's bars are greys of stepping lightness (`--area-1` to `--area-5`) with a hairline between
+  (`components/charts/inks.ts`). The one
   line in the accent is a what-if: not the record nor the model, but values the owner is trying
   now, which go when they put them back (interaction state, so the accent). A run forward's fan is
   two greys of its own (`--fan-90`, `--fan-50`, darker than the gridlines so it never reads as one): nine
@@ -448,8 +451,8 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   the other way, with the same hues, generated from the same OKLCH values (the hex values in the
   token block say which).
 - **Surfaces.** The canvas and pages are the plain surface; the header and the side and detail
-  panels sit on a faintly tinted one, divided by hairlines (1 px, the lightest line). No shadows,
-  except under a menu, which floats. No cards, no boxes in boxes, no coloured side stripes.
+  panels sit on a faintly tinted one, divided by hairlines (1 px, the lightest line). No shadows:
+  a menu or a tooltip, which floats, is edged by a hairline. No cards, no boxes in boxes, no coloured side stripes.
 - **Status only for exceptions.** A loop holding says nothing; one off says "off" in red. No status
   dots, pills, chips or badges on rows; a state is a word in a column.
 - **Controls.** The few that matter are visible; the rest are in a menu inside the toolbar that
