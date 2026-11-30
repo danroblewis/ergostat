@@ -17,6 +17,7 @@ from ergostat import transcripts as tr
 from ergostat import web
 from ergostat.store import Project
 from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_page_designs import fold_rules
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -194,9 +195,8 @@ def test_v1_a_session_is_its_own_page_with_its_transcript(browser, site):
 def test_v1_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v1")
     assert crumbs(pg)[-2:] == ["projection", "task"]
-    present(pg, "Its schema", "Its kinds of event", "Its fold rules", "Its objects in each state",
-            "Its newest objects")
-    panel(pg, "Its kinds of event").get_by_text("task-arrived").first.wait_for(timeout=WAIT)
+    present(pg, "Its schema", "Its fold rules", "Its objects in each state", "Its newest objects")
+    fold_rules(pg)
     assert settled(pg) == []
     pg.close()
 

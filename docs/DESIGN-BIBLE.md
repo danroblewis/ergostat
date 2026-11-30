@@ -354,7 +354,9 @@ behaviours B1 to B11 (5.5).
 
 The workhorse: most kinds become a table.
 
-- `columns`: which, in order, each `{name, title, format, width, align, unit}`. **Formats:** `text`, `number`
+- `columns`: which, in order, each `{name, title, format, width, align, unit, none, lines}` (`none`: what an empty
+  cell says, `–` unless given, `""` nothing; `lines`: a list cell a value a line, not dot-separated: a projection's
+  fold rules' `writes`). **Formats:** `text`, `number`
   (decimals, unit), `duration`, `time` / `ago`, `bar` (bar-in-cell, scaled to the column's most, or to `cap`),
   `segments` (a stacked bar of a distribution cell: items by state), `sparkline` (a series cell, or a second query's
   series matched to the row by `join`), `histogram` (a distribution cell: categorical when few values, buckets when

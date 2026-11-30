@@ -454,7 +454,8 @@ def model_rows(spec) -> dict[str, list[tuple]]:
     for name, k in sorted((getattr(spec, "items", None) or {}).items()):
         key = [str(x) for x in (k.key or [])]
         try:
-            source = yaml.safe_dump(k.definition(), sort_keys=False, allow_unicode=True, width=100)
+            source = yaml.safe_dump({x: v for x, v in k.definition().items() if v is not None},   # (no time: null)
+                                    sort_keys=False, allow_unicode=True, width=100)
         except Exception:                               # (a definition that cannot be written out: none)
             source = None
         out["model_projections"].append((name, k.id, k.system, k.description or None, json.dumps(key) if key else None,

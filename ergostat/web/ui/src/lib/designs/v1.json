@@ -494,6 +494,7 @@
        {
         "name": "writes",
         "format": "code",
+        "lines": true,
         "none": ""
        },
        {
@@ -502,6 +503,7 @@
         "title": "events in the window"
        }
       ],
+      "flex": "when",
       "empty": "It reads no kind of event."
      }
     },

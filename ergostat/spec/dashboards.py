@@ -257,10 +257,11 @@ LISTS_ATTENTION = {"show", "views"}
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none}: formats text, number, "
-                            "duration, time, ago, share, bar, histogram, list, link (to item, projection, agent or "
-                            "goal), chip, rung, code (a list: each value in code, a dot between), json; none: what a cell with no value "
-                            "says (– when not given, \"\" nothing)"),
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines}: formats text, "
+                            "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
+                            "or goal), chip, rung, code (a list: each value in code), json; none: what a cell with no "
+                            "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
+                            "separated by dots"),
         "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),

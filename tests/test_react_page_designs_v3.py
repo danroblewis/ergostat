@@ -17,6 +17,7 @@ from ergostat import web
 from ergostat.spec import read
 from ergostat.store import Project
 from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_page_designs import fold_rules
 from playwright.sync_api import expect  # noqa: E402  (after test_react_pages: skipped without it)
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
@@ -148,8 +149,9 @@ def test_v3_another_goal_has_no_unexplained_steps(browser, site):
 
 def test_v3_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v3")
-    present(pg, "What it holds", "How its objects move", "Little's law per state", "The flow into it",
+    present(pg, "What it holds", "Its fold rules", "How its objects move", "Little's law per state", "The flow into it",
             "Its objects")
+    fold_rules(pg)
     panel(pg, "How its objects move").locator(".pm-grid-state[data-state=running]").wait_for(timeout=WAIT)
     little = panel(pg, "Little's law per state")
     little.locator("td", has_text="pending").first.wait_for(timeout=WAIT)

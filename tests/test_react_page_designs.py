@@ -140,10 +140,37 @@ def test_v2_an_item_of_ergostat_unexplained(browser, site):
     pg.close()
 
 
+def fold_rules(pg) -> None:
+    """A projection's fold rules (task's): its head line (its query, its key, its id pattern), a row a kind of event
+    with its when as written and the state it moves to (none: nothing, never "null"), the remainder last, and the YAML
+    folded under "As the model defines it"."""
+    head = panel(pg, "Its fold rules")
+    head.locator("[data-layout='row'] dd", has_text="key.startswith('task/')").wait_for(timeout=WAIT)
+    assert head.locator("dt", has_text="key").count() >= 1 and head.locator("dt", has_text="id pattern").count() == 1
+    table = pg.locator("table.general-table:has(th:text-is('writes'))")
+    row = table.locator("tr[data-row='task-arrived']")
+    row.locator("td[data-col='when'] code", has_text="type == 'task.arrived'").wait_for(timeout=WAIT)
+    assert row.locator("td[data-col='moves to']").inner_text().strip() == "pending"
+    assert row.locator("td[data-col='writes'] code", has_text="each field of data").count() == 1
+    rest = table.locator("tr[data-row='(the remainder)']")
+    assert rest.locator("td[data-col='when']").inner_text().strip() == ""
+    assert rest.locator("td[data-col='moves to']").inner_text().strip() == ""
+    assert "null" not in table.inner_text() and "Value(" not in table.inner_text()
+    pg.locator("details summary", has_text="As the model defines it").first.wait_for(timeout=WAIT)
+
+
 def test_v2_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v2")
-    present(pg, "Its events", "Its states", "Its objects")
-    panel(pg, "Its events").get_by_text("task-arrived").first.wait_for(timeout=WAIT)
+    present(pg, "Its fold rules", "Its states", "Its objects")
+    fold_rules(pg)
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_the_current_projection_page_has_its_fold_rules(browser, site):
+    pg = opened(browser, site + "/task")
+    present(pg, "Its fold rules")
+    fold_rules(pg)
     assert settled(pg) == []
     pg.close()
 

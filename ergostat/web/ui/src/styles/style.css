@@ -1418,6 +1418,8 @@ svg .node.unmeasurable text { fill: var(--muted); }
   border-bottom: 1px solid var(--line); white-space: nowrap; }
 .general-table th:last-child, .general-table td:last-child { padding-right: 0; }
 .general-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.general-table .cell-lines > * { display: block; }                  /* a list a value a line (C1 lines) */
+.general-table tr:has(.cell-lines) > td { vertical-align: top; }    /* its row's other cells at its first line */
 .general-table .cell-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   max-width: min(var(--cell-flex-max), 60cqw); }
 .general-table tr.row-emphasis td { font-weight: 600; }

@@ -37,7 +37,9 @@ const parsed = (v: unknown): any => {
 
 export interface ColumnDef { name: string; title?: string; format?: string; unit?: string; to?: string;
   /** what a cell with no value says (an empty list too): "–" when not given, "" nothing */
-  none?: string }
+  none?: string;
+  /** a list cell: a value a line (its row as tall as its longest list), not separated by dots on one line */
+  lines?: boolean }
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link", "chip",
   "rung", "code", "json"] as const;
 
@@ -134,13 +136,15 @@ export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number })
     case "share": return shareText(Number(v));
     case "bar": return <CellBar v={Number(v)} most={most} unit={c.unit} />;
     case "histogram": return <MiniHist spread={v} label={`${c.title || c.name}: how its values spread`} />;
-    case "list": { const xs = parsed(v); return Array.isArray(xs) ? <span className="cell-list">{xs.map(String).join(" · ")}</span> : String(v); }
+    case "list": { const xs = parsed(v); return !Array.isArray(xs) ? String(v)
+      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <span key={i}>{String(x)}</span>)}</span>
+      : <span className="cell-list">{xs.map(String).join(" · ")}</span>; }
     case "link": { const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
     case "chip": return <span className="chip" data-chip={String(v)}>{String(v)}</span>;
     case "rung": { const r = typeof v === "number" ? v : RUNG_NAMES.indexOf(String(v) as any); return <Rung rung={r >= 0 ? r : null} />; }
-    case "code": { const xs = parsed(v); return Array.isArray(xs)            // a list: each value in code, a dot between
-      ? <span className="cell-list">{xs.map((x, i) => <span key={i}>{i ? " · " : ""}<code>{String(x)}</code></span>)}</span>
-      : <code>{String(v)}</code>; }
+    case "code": { const xs = parsed(v); return !Array.isArray(xs) ? <code>{String(v)}</code>   // a list: each in code,
+      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <code key={i}>{String(x)}</code>)}</span>   // a line each
+      : <span className="cell-list">{xs.map((x, i) => <span key={i}>{i ? " · " : ""}<code>{String(x)}</code></span>)}</span>; }
     case "json": return <code className="cell-json">{typeof v === "string" ? v : JSON.stringify(v)}</code>;
     default: return typeof v === "number" ? fmt(v) : String(v);
   }
