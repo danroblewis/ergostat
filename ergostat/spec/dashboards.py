@@ -429,13 +429,21 @@ DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "hide_unreached": ("flag", "states no item has entered are left out, and named under the map"),
     "grid": ("number", "the column grid, px (152: a 104 px box and a 48 px gap), shared by a page's diagrams"),
     "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}], suppliers: [{name, into, who, "
-                             "says}], owner: {states, after, before} or true, queues, bottleneck, ladder}: each step's "
-                             "data box (who fills it and its rung, in work, done, cycle p50), queue triangles with the "
-                             "count and the oldest wait, a second supplier, the owner's step, the bottleneck, and the "
-                             "lead-time ladder under the steps"),
+                             "says}], owner: {states, after, before} or true, queues, bottleneck, ladder (or {label: "
+                             "TEXT}, a rung's words from its item's {field}s), sources, written (each true or {name, "
+                             "says})}: each step's data box (who fills it and its rung, in work, done, cycle p50), "
+                             "queue triangles with the count and the oldest wait, a second supplier, the owner's step, "
+                             "the bottleneck, the Sources box before the steps (the collectors: their events, a minute) "
+                             "and the Projections box after them (each written: its objects, the events it took), and "
+                             "the full lead-time ladder under the steps (every step reached, waits up and work down; "
+                             "an open item's steps ahead dashed)"),
+    "exceptions": ("data", "which moves off a row's main path are drawn, each with its words (43 pending → "
+                           "deprovisioning): {share: 0.02, most: 3}, those carrying at least that share of the row's "
+                           "items (its arrivals), the largest few; all: every one. The rest are summed in a line "
+                           "under the row: and 22 rarer moves, 31 items"),
     "empty": ("text", "the words when there is nothing to draw yet"),
 }
-VALUE_STREAM = ("steps", "suppliers", "owner", "queues", "bottleneck", "ladder")
+VALUE_STREAM = ("steps", "suppliers", "owner", "queues", "bottleneck", "ladder", "sources", "written")
 NODE_SAYS = ("wip", "median", "tokens")
 TIMES = ("none", "median", "p90")
 KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
@@ -1443,6 +1451,10 @@ def _diagram_draw(c, v, what: str, w) -> bool:
         return bad(".grid: a width in px from 120 to 400 (152: a 104 px box and a 48 px gap)")
     if "empty" in v and not isinstance(v["empty"], str):
         return bad(".empty: text")
+    ex = v.get("exceptions")
+    if ex is not None and ex != "all" and not (isinstance(ex, dict) and set(ex) <= {"share", "most"} and all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 for x in ex.values())):
+        return bad(".exceptions: all, or {share: 0.02, most: 3}")
     vs = v.get("value_stream")
     if vs is None or vs is True:
         return True
@@ -1462,9 +1474,18 @@ def _diagram_draw(c, v, what: str, w) -> bool:
     o = vs.get("owner")
     if o is not None and not isinstance(o, bool) and not (isinstance(o, dict) and set(o) <= {"states", "after", "before"}):
         return bad(".value_stream.owner: true, or {states, after, before}")
-    for k in ("queues", "bottleneck", "ladder"):
+    for k in ("queues", "bottleneck"):
         if k in vs and not isinstance(vs[k], bool):
             return bad(f".value_stream.{k}: true or false")
+    lad = vs.get("ladder")
+    if lad is not None and not isinstance(lad, bool) and not (isinstance(lad, dict) and set(lad) <= {"label"}
+                                                             and isinstance(lad.get("label", ""), str)):
+        return bad(".value_stream.ladder: true or false, or {label: TEXT} (a rung's words, {field}s of its item)")
+    for k in ("sources", "written"):
+        e = vs.get(k)
+        if e is not None and not isinstance(e, bool) and not (isinstance(e, dict) and set(e) <= {"name", "says"}
+                                                               and all(isinstance(x, str) for x in e.values())):
+            return bad(f".value_stream.{k}: true, or {{name, says}}")
     return True
 
 

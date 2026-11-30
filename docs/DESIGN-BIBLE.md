@@ -557,11 +557,20 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   for it"; a process that is not a stock is "P, not identified". Status by weight and words, never colour.
 - **C11's own** (efdca648e; the sheet K-Process, v3's proposals 1 and 4; spec/dashboards.py `DRAW_DIAGRAM`):
   `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
-  suppliers, owner, queues, bottleneck, ladder}`, `empty`. Any of them draws the map on a fixed column grid
-  (components/diagram/processGrid.ts): short names in the boxes, the full name on hover, counts in the gap above each
-  line, bypasses and returns in strips outside the row, a finished state double-ruled. A click on a state may set a
-  variable (B2); an item named in a state is a link (B1). Their numbers are the
-  projection's readings (model query 5.6) in the `as process` answer: `states`, `ladder`, `blocks`. `source: try` is
+  suppliers, owner, queues, bottleneck, ladder, sources, written}`, `exceptions`, `empty`. Any of them draws the map
+  on a fixed column grid (components/diagram/processGrid.ts): short names in the boxes, the full name on hover, counts
+  in the gap above each line, a finished state double-ruled. Each row is its main path (the declared states in order)
+  and its common exceptions alone (`exceptions`: the bypasses and returns carrying at least 2% of the row's arrivals,
+  the 3 largest; `all`: every one), each said in words ("43 pending → deprovisioning") in a strip outside the row;
+  the rest summed in one line under it ("and 22 rarer moves, 31 items"). A click on a state may set a variable (B2);
+  an item named in a state is a link (B1). The value stream's `sources` box stands before its steps (the collectors,
+  their events in the window and a minute) and its `written` box after them (the model's own projections, each its
+  objects and the events it took); its lead-time ladder runs across every step an item reached (the waits on the upper
+  line, the work on the lower, 0s said), an open item's steps ahead dashed, a rung's words `ladder: {label}` from its
+  item's fields. Their numbers are the projection's readings (model query 5.6) in the `as process` answer:
+  `states`, `ladder` (each stay with its item's `fields`), `blocks`, and for a map of ergostat's own projections
+  alone `sources` and `written` (the index's counts, never the record). `drop where internal` leaves ergostat's own
+  projections (`ergostat.*`, `session`) out of a system's map. `source: try` is
   not built: a change records its draft's body, not its try's states and moves, and folding the draft again would
   read the record.
 - **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid; dynamicsDraw.ts, snake.ts,

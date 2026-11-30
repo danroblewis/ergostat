@@ -415,7 +415,15 @@ def ladder(a: Asker, k: str, ids: list[str]) -> list[dict]:
     sql = (f'select sp.id as id, sp.state as state, sp.entered as entered, sp."left" as "left" from item_spans sp '
            f"where sp.projection = :projection and sp.id in ({inside}) order by sp.id, sp.entered")
     got = a.sql(sql, params)
-    return [{"projection": k, "id": r[0], "state": r[1], "entered": r[2], "left": r[3]} for r in (got[1] if got else [])]
+    # (each item's text fields, for its rung's words: a value stream's ladder: {type} from {source})
+    fs = a.sql(f"select f.id, f.field, f.value from item_fields f where f.projection = :projection and f.id in ({inside})",
+               params)
+    said: dict[str, dict] = {}
+    for i, f, v in (fs[1] if fs else []):
+        if isinstance(v, (str, int, float)) and len(str(v)) <= 80:
+            said.setdefault(str(i), {})[str(f)] = v
+    return [{"projection": k, "id": r[0], "state": r[1], "entered": r[2], "left": r[3], "fields": said.get(str(r[0]), {})}
+            for r in (got[1] if got else [])]
 
 
 def fields(a: Asker, k: str) -> Rows:

@@ -22,6 +22,9 @@ export interface ProcessDraw {
   hide_unreached?: boolean;
   grid?: number;
   value_stream?: boolean | VsDraw;
+  /** which moves off the main path are drawn: those carrying at least `share` of the row's items, the `most` largest
+   *  (0.02 and 3); `all`, every one. The rest are summed in one line under the row. */
+  exceptions?: "all" | { share?: number; most?: number };
   empty?: string;
 }
 
@@ -33,11 +36,37 @@ export interface VsDraw {
   owner?: boolean | { states?: string[]; after?: string; before?: string };
   queues?: boolean;
   bottleneck?: boolean;
-  ladder?: boolean;
+  /** the lead-time ladder; `label`: a rung's words, {field}s of its item (none: its id) */
+  ladder?: boolean | { label?: string };
+  /** the stream's first box, left of the steps: what feeds it (the answer's `sources`: the collectors, their events) */
+  sources?: boolean | VsEnd;
+  /** its last box, right of the steps: what it made (the answer's `written`: the projections, their objects) */
+  written?: boolean | VsEnd;
 }
+export interface VsEnd { name?: string; says?: string }
 
 /** The Process map's own options (spec/dashboards.py DRAW_DIAGRAM; a diagram's draw: holds the Blocks diagram's too). */
-export const PROCESS_OPTIONS = ["node", "tokens_most", "counts", "times", "hide_unreached", "grid", "value_stream", "empty"];
+export const PROCESS_OPTIONS = ["node", "tokens_most", "counts", "times", "hide_unreached", "grid", "value_stream", "exceptions", "empty"];
+
+/** The moves off a row's main path that are drawn (the common exceptions) and those summed instead (the rarer). The
+ *  row's items are its arrivals in the window (the moves in from outside, `^`), else its largest move's count: a
+ *  move is common when it carries at least `share` of them; at most `most` are drawn, the largest first. */
+export function exceptionsOf<E extends { count?: number }>(off: E[], items: number, d: ProcessDraw): { drawn: E[]; rarer: E[] } {
+  if (d.exceptions === "all") return { drawn: off, rarer: [] };
+  const o = typeof d.exceptions === "object" && d.exceptions ? d.exceptions : {};
+  const share = Number.isFinite(Number(o.share)) ? Number(o.share) : 0.02;
+  const most = Number.isFinite(Number(o.most)) ? Math.max(0, Math.floor(Number(o.most))) : 3;
+  const by = [...off].sort((a, b) => (b.count || 0) - (a.count || 0));
+  const drawn = by.filter((e) => (e.count || 0) > 0 && (e.count || 0) >= share * items).slice(0, most);
+  return { drawn: off.filter((e) => drawn.includes(e)), rarer: off.filter((e) => !drawn.includes(e)) };
+}
+
+/** What the rarer moves left off a row are summed as: "and 22 rarer moves, 31 items". */
+export function rarerSaid(rarer: { count?: number }[]): string {
+  if (!rarer.length) return "";
+  const n = rarer.reduce((a, e) => a + (e.count || 0), 0);
+  return `and ${rarer.length} rarer move${rarer.length === 1 ? "" : "s"}, ${n.toLocaleString("en")} item${n === 1 ? "" : "s"}`;
+}
 
 /** Any option of the map: drawn on the grid, not laid out by ELK. */
 export const onGrid = (d: ProcessDraw | undefined | null): boolean => !!d && PROCESS_OPTIONS.some((k) => k in d);
@@ -53,6 +82,7 @@ export function stay(x: number | null | undefined): string {
 }
 
 export const BOX_W = 104, GRID = 152, ROW_H = 64, STRIP = 12, CHARS = 13;
+const LANE = 20;            // a drawn exception's strip on the map: room for its words over (or under) its line
 
 /** A state's short name for its box (proposal 4): its words after the projection's own name (task-pending in task:
  *  pending), cut to fit with an ellipsis; the full name is the box's hover. */
@@ -78,7 +108,7 @@ export interface GridLine {
   d: string; count: number; median: number | null; p90: number | null; label: string; time: string;
   lx: number; ly: number; tx?: number; ty?: number; dashed: boolean;
 }
-export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; h: number }
+export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number }
 export interface GridMap { rows: GridRow[]; width: number; height: number }
 
 const say = (d: ProcessDraw) => ({
@@ -116,10 +146,17 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const hidden = d.hide_unreached ? all.filter((r) => !reached(r)).map((r) => r.state) : [];
     const at: Record<string, number> = {};
     shown.forEach((r, i) => { at[r.state] = i; });
-    const real = edges.filter((e: any) => e.from in at && e.to in at);
-    const ups = real.filter((e: any) => at[e.to] > at[e.from] + 1);
-    const downs = real.filter((e: any) => at[e.to] <= at[e.from]);
-    const top = y + 18 + (ups.length ? ups.length * STRIP + 8 : 0);       // the row's caption, then the bypasses' strip
+    const inside = edges.filter((e: any) => e.from in at && e.to in at);
+    const main = inside.filter((e: any) => at[e.to] === at[e.from] + 1);
+    const arrived = edges.filter((e: any) => e.from === "^").reduce((a: number, e: any) => a + (e.count || 0), 0);
+    const items = arrived || Math.max(0, ...inside.map((e: any) => e.count || 0));
+    const { drawn: common, rarer } = exceptionsOf(inside.filter((e: any) => !main.includes(e)), items, d);
+    const real = [...main, ...common];
+    const span = (e: any) => Math.abs(at[e.to] - at[e.from]);             // (the shortest nearest the row)
+    const ups = real.filter((e: any) => at[e.to] > at[e.from] + 1).sort((a: any, b: any) => span(a) - span(b));
+    const downs = real.filter((e: any) => at[e.to] <= at[e.from]).sort((a: any, b: any) => span(a) - span(b));
+    const said = rarerSaid(rarer);
+    const top = y + 18 + (ups.length ? ups.length * LANE + 8 : 0);       // the row's caption, then the bypasses' strip
     const boxes: GridBox[] = shown.map((r, i) => {
       const bl = boxLines(r, d, compact);
       const h = ROW_H + (bl.tokens.length > 1 ? (bl.tokens.length - 1) * 14 : 0);
@@ -133,6 +170,7 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const t = (e: any) => (d.times === "p90" ? (e.median != null ? `${stay(e.median)} · p90 ${stay(e.p90)}` : "")
       : d.times === "median" ? stay(e.median) : "");
     const label = (e: any) => (d.counts ? String(e.count ?? "") : "");
+    const named = (e: any) => `${d.counts ? `${e.count ?? ""} ` : ""}${shortName(e.from, k.name)} → ${shortName(e.to, k.name)}`;
     for (const e of real) {
       const a = at[e.from], b = at[e.to];
       const base = { id: e.id, from: e.from, to: e.to, count: e.count, median: e.median, p90: e.p90 ?? null, label: label(e), time: t(e),
@@ -141,16 +179,16 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
         lines.push({ ...base, kind: "next", d: `M${x1(a)},${mid} L${x0(b) - 2},${mid}`, lx: (x1(a) + x0(b)) / 2, ly: mid - 6,
                      tx: (x1(a) + x0(b)) / 2, ty: mid + 14 });
       } else if (b > a + 1) {
-        const lane = ups.indexOf(e), ly = top - 8 - lane * STRIP, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
+        const lane = ups.indexOf(e), ly = top - 10 - lane * LANE, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
         lines.push({ ...base, kind: "bypass", d: `M${xa},${top} L${xa},${ly} L${xb},${ly} L${xb},${top - 2}`,
-                     lx: (xa + xb) / 2, ly: ly - 3 });
+                     label: named(e), lx: (xa + xb) / 2, ly: ly - 4 });
       } else {
-        const lane = downs.indexOf(e), ly = bottom + 12 + lane * STRIP, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
+        const lane = downs.indexOf(e), ly = bottom + 14 + lane * LANE, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
         const self = a === b;
         lines.push({ ...base, kind: self ? "self" : "return",
                      d: self ? `M${xa},${bottom} L${xa},${ly} L${xb - 10},${ly} L${xb - 10},${bottom + 2}`
                        : `M${xa},${bottom} L${xa},${ly} L${xb},${ly} L${xb},${bottom + 2}`,
-                     label: `↺${d.counts ? ` ${e.count}` : ""}`, lx: (xa + xb) / 2, ly: ly + 11 });
+                     label: `↺ ${named(e)}`, lx: (xa + xb) / 2, ly: ly + 12 });
       }
     }
     const arrive = (g.edges || []).find((e: any) => e.kind === "follows" && e.projection === k.name && e.from === "^" && e.to in at);
@@ -158,8 +196,8 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
       lines.push({ id: arrive.id, from: "^", to: arrive.to, kind: "arrive", d: "", count: arrive.count, median: null, p90: null,
                    label: `${arrive.count} in`, time: "", lx: 0, ly: top - 4, dashed: false });
     }
-    const h = bottom - y + (downs.length ? 12 + downs.length * STRIP + 6 : 0) + (hidden.length ? 18 : 0) + 8;
-    rows.push({ projection: k.name, y, boxes, lines, hidden, h });
+    const h = bottom - y + (downs.length ? 14 + downs.length * LANE + 4 : 0) + (hidden.length ? 18 : 0) + (said ? 18 : 0) + 8;
+    rows.push({ projection: k.name, y, boxes, lines, hidden, rarer: said, h });
     width = Math.max(width, shown.length ? (shown.length - 1) * col + w : 0);
     y += h + 16;
   }
@@ -176,12 +214,18 @@ export interface VsBox {
 export interface VsLadderRow {
   id: string; projection: string; y: number; open: boolean; lead: number; work: number;
   cells: { step: number; wait: number; work: number; open: boolean }[]; last: string | null;
+  /** its words (the ladder's label, else its id), and under them its last state and when it finished */
+  label: string; sub: string; end: number;
+  /** the last step it reached (its cells after it not yet taken: dashed), and whether it waits or works there now */
+  reach: number; now: "wait" | "work" | null;
 }
+export interface VsEndBox { name: string; lines: string[]; x: number; y: number; w: number; h: number }
 export interface ValueStream {
   steps: VsBox[]; returns: { from: number; to: number; count: number; label: string; lane: number }[];
   suppliers: { name: string; who: string; rung: string; says: string; into: number; x: number; y: number; w: number; h: number }[];
   owner: { x: number; y: number; w: number; h: number; now: number; after: number; before: number; used: boolean } | null;
   ladder: VsLadderRow[]; width: number; height: number; rowY: number; col: number; gap: number;
+  sources: VsEndBox | null; written: VsEndBox | null;
 }
 
 const stepOf = (s: string | VsStep): VsStep => (typeof s === "string" ? { name: s, states: [s] } : { ...s, states: s.states || [s.name] });
@@ -212,6 +256,7 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
   const supH = (vs.suppliers || []).length ? 64 : 0;
   const rowY = supH ? supH + 28 : 4;
   const edges = (g?.edges || []).filter((e: any) => e.kind === "follows");
+  const lead = vs.sources ? col : 0;                       // (the sources' box takes the first column)
   const steps: VsBox[] = raw.map((s, i) => {
     const got = (s.states || []).map((x) => find(x, s.projection)).filter(Boolean) as [string, StateReading][];
     const k = got[0]?.[0] ?? s.projection ?? null;
@@ -224,7 +269,7 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
     const q = vs.queues === false ? null : (s.queue || []).map((x) => find(x, s.projection)).filter(Boolean) as [string, StateReading][];
     const queue = q && (s.queue || []).length ? { states: s.queue || [], now: sum(q.map(([, r]) => r.now)),
       oldest: q.map(([, r]) => r.oldest).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null || b > a ? b : a), null) } : null;
-    return { name: s.name, x: i * col + gap, y: rowY, w, h: 96, who: s.who || "", rung: rungText(blocks, s.who), inWork: sum(working.map(([, r]) => r.now)),
+    return { name: s.name, x: lead + i * col + gap, y: rowY, w, h: 96, who: s.who || "", rung: rungText(blocks, s.who), inWork: sum(working.map(([, r]) => r.now)),
              done, cycle: meds.length ? sum(meds) : null, states: s.states || [], projection: k, queue, bottleneck: false };
   });
   if (vs.bottleneck !== false) {
@@ -283,12 +328,53 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
         if (si >= 0) { cells[si].work += t; work += t; any = true; if (s.left == null) cells[si].open = true; }
         else if (qi >= 0) { cells[qi].wait += t; any = true; if (s.left == null) cells[qi].open = true; }
       }
-      if (any) ladder.push({ id, projection: k, y: 0, open: !fin, lead: Math.max(0, end - start), work, cells,
-                             last: stays[stays.length - 1]?.state ?? null });
+      if (!any) continue;
+      // the step it reached: a finished item every step; an open one the step it is in now (its open cell), else the
+      // last it spent time in
+      const openAt = cells.findIndex((c) => c.open);
+      const spent = cells.map((c, i) => (c.wait > 0 || c.work > 0 ? i : -1)).filter((i) => i >= 0);
+      const reach = fin ? steps.length - 1 : openAt >= 0 ? openAt : spent.length ? spent[spent.length - 1] : 0;
+      const nowAt = !fin && openAt >= 0 ? (cells[openAt].work > 0 || steps[openAt].states.includes(stays[stays.length - 1]?.state) ? "work" : "wait") : null;
+      const fields = stays[0].fields || {};
+      const template = typeof vs.ladder === "object" && vs.ladder?.label ? vs.ladder.label : "";
+      const filled = template ? template.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, f: string) => (f in fields ? String(fields[f]) : "\u0000")) : "";
+      const last = stays[stays.length - 1]?.state ?? null;
+      ladder.push({ id, projection: k, y: 0, open: !fin, lead: Math.max(0, end - start), work, cells, last,
+                    label: filled && !filled.includes("\u0000") ? filled : shortId(id, 28), sub: last || "", end,
+                    reach, now: nowAt });
     }
     ladder.forEach((r, i) => { r.y = ladderTop + i * 64; });
   }
-  const width = steps.length ? steps[steps.length - 1].x + w + (ladder.length ? 200 : 40) : 0;
-  const height = ladder.length ? ladder[ladder.length - 1].y + 52 : ladderTop;
-  return { steps, returns, suppliers, owner, ladder, width, height, rowY, col, gap };
+  const sum0 = (xs: unknown[]) => xs.reduce<number>((a, b) => a + (Number(b) || 0), 0);
+  const n = (x: number) => Math.round(x).toLocaleString("en");
+  const endOf = (v: boolean | VsEnd | undefined, fallback: string): VsEnd | null => (v ? { name: fallback, ...(typeof v === "object" ? v : {}) } : null);
+  const boxH = (lines: string[]) => Math.max(96, 30 + lines.length * 14);
+  let sources: VsEndBox | null = null, written: VsEndBox | null = null;
+  const se = endOf(vs.sources, "Sources");
+  if (se) {
+    const cs: any[] = Array.isArray(g?.sources) ? g.sources : [];
+    const rungs = [...new Set(cs.map((c) => (c.rung === "ai" ? "AI" : String(c.rung || ""))).filter(Boolean))];
+    const lines = cs.length ? [`${cs.length} collector${cs.length === 1 ? "" : "s"}`, rungs.join(", "), "",
+      `${n(sum0(cs.map((c) => c.recorded)))} events`, `${n(sum0(cs.map((c) => c["a minute"])))} a minute`] : ["no collector yet"];
+    if (se.says) lines.push(se.says);
+    sources = { name: se.name || "Sources", lines, x: gap, y: rowY, w, h: boxH(lines) };
+  }
+  const we = endOf(vs.written, "Projections");
+  const last = steps[steps.length - 1];
+  if (we && last) {
+    const ks: any[] = Array.isArray(g?.written) ? g.written : [];
+    const lines = ["written", ""];
+    for (const k of ks.slice(0, 3)) lines.push(k.name, `${n(Number(k.objects) || 0)} objects`, `${n(Number(k.taken) || 0)} events taken`);
+    if (ks.length > 3) lines.push(`and ${ks.length - 3} more`);
+    if (!ks.length) lines.push("none yet");
+    if (we.says) lines.push(we.says);
+    written = { name: we.name || "Projections", lines, x: last.x + col, y: rowY, w, h: boxH(lines) };
+  }
+  const right = written ? written.x + w : steps.length ? steps[steps.length - 1].x + w : 0;
+  // (the ladder's lead and in-work words start at the written box, else just after the last step: room for them)
+  const width = steps.length ? Math.max(right + 40, ladder.length ? (written ? written.x : right + 10) + 240 : 0) : 0;
+  const tall = Math.max(sources?.h || 0, written?.h || 0) - 96;   // (an end's box taller than the steps' row)
+  const height = (ladder.length ? ladder[ladder.length - 1].y + 52 : ladderTop) + Math.max(0, tall);
+  if (tall > 0) ladder.forEach((r) => { r.y += tall; });
+  return { steps, returns, suppliers, owner, ladder, width, height, rowY, col, gap, sources, written };
 }

@@ -886,3 +886,31 @@ def test_a_levels_series_carries_its_stocks_unit(chirp):
     got = ask(chirp, "modelling | where kind = stock | as series")
     units = {s["name"]: s.get("unit") for s in got["series"]}
     assert units["unexplained-events"] == "events" and units["pending-changes"] == "changes"
+
+
+# ---- the process map without ergostat's own projections; a map of ergostat's own work reads its two ends
+def test_as_process_drop_where_internal_leaves_ergostats_own_projections_out(tmp_path):
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    p.events.add("task.arrived", item="task/1", at=NOW - 300)
+    p.events.add("task.started", item="task/1", at=NOW - 200)
+    p.events.add("session.started", item="session/s1", source="drafter", data={"role": "drafter"}, at=NOW - 250)
+    p.events.add("session.ran", item="session/s1", source="drafter", data={"turns": 1}, at=NOW - 100)
+    pl = (p, Live(p))
+    whole = ask(pl, "all | as process", {})
+    assert "session" in {k["name"] for k in whole["projections"]}
+    got = ask(pl, "all | drop where internal | as process", {})
+    names = {k["name"] for k in got["projections"]}
+    assert "task" in names and "session" not in names and not any(n.startswith("ergostat.") for n in names)
+    assert all(n.get("projection") in names for n in got["nodes"])
+    ids = {n["id"] for n in got["nodes"]}
+    assert all(e["source"] in ids and e["target"] in ids for e in got["edges"])
+    assert "session" not in got["states"]
+
+
+def test_as_process_of_ergostats_own_work_reads_its_sources_and_what_it_wrote(chirp):
+    got = ask(chirp, "modelling | projection ergostat.unexplained | as process")
+    assert [w["name"] for w in got["written"]] == ["task"] and got["written"][0]["objects"] == 3
+    assert isinstance(got["sources"], list)
+    assert "written" not in ask(chirp, "chirp | projection task | as process")

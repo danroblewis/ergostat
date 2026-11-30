@@ -996,6 +996,8 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         one = lambda k: (values.get(k) or None)   # noqa: E731   (the Process view's own choices: by, paths)
         got = drawn(a.live, a.p, a.snap, a.until if a.past else None, "process", system=system,
                     process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
+        if sel.internal and spec is not None:     # (drop where internal: ergostat's own projections left out)
+            got = _internal_dropped(got, spec)
         return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process"}
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
@@ -1052,7 +1054,35 @@ def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
         ladder += R.ladder(a, name, [mine] if mine else R.ladder_ids(a, name))
     blocks = {n.name: {"rung": n.props.get("rung"), "model": n.props.get("model")}
               for n in g.nodes.values() if n.kind == "block"}
-    return {"states": states, "ladder": ladder, "blocks": blocks}
+    out = {"states": states, "ladder": ladder, "blocks": blocks}
+    drawn_ = [str(k.get("name") or "") for k in got.get("projections") or []]
+    if drawn_ and a.spec is not None and not any(own_projection(a.spec, k) for k in drawn_):
+        out.update(_stream_ends(a, g))
+    return out
+
+
+def _stream_ends(a: Asker, g: ModelGraph) -> dict:
+    """A map of ergostat's own work (its projections alone: modelling's) reads what feeds it and what it made, for a
+    value stream's two ends: ``sources``, each collector (a block whose daemon ergostat runs) with its rung and the
+    events it recorded in the window and in its last minute (the index's counts by source, never the record); and
+    ``written``, each of the model's own projections with its objects now and the events it took in the window (the
+    item index's per-minute counts)."""
+    cs = sorted(n.name for n in g.nodes.values() if n.kind == "block" and n.props.get("daemon"))
+    got = a.counted(cs, a.since) if cs else None
+    last = a.counted(cs, a.until - 60.0) if cs else None
+    sources = [{"name": b, "rung": g.nodes[f"block.{b}"].props.get("rung") or g.nodes[f"block.{b}"].props.get("type"),
+                "recorded": (got or {}).get(b, {}).get("total"), "a minute": (last or {}).get(b, {}).get("total")}
+               for b in cs if f"block.{b}" in g.nodes]
+    written = []
+    for k in sorted(getattr(a.spec, "items", None) or {}):
+        if not own_projection(a.spec, k):
+            continue
+        r = a.sql("select (select count(*) from item_list where projection = :projection) as objects, "
+                  "(select coalesce(sum(n), 0) from projection_events where projection = :projection "
+                  "and at > :since - 60 and at <= :until) as taken", {"projection": k})
+        row = r[1][0] if r and r[1] else (None, None)
+        written.append({"name": k, "objects": row[0], "taken": row[1]})
+    return {"sources": sources, "written": written}
 
 
 def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
@@ -1074,13 +1104,10 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
         nodes.append(n)
     # (one that counts nothing and says no system has none yet, "other": drawn with the whole of any system, never with
     # a narrowed query)
-    from ..spec.ir import SESSION, template_made
     from ..spec.item_systems import OTHER
-    kinds = getattr(spec, "items", None) or {}
 
-    def own(name: str) -> bool:                 # the model's own projection: not ergostat's, nor a template's
-        k = kinds.get(name)
-        return not (name.startswith("ergostat.") or name == SESSION or k is None or k.sealed or template_made(k))
+    def own(name: str) -> bool:
+        return own_projection(spec, name)
     ks = sel.parts | ({i for i, x in g.nodes.items() if x.kind == "projection" and x.system in (None, OTHER)}
                       if not sel.narrowed else set())
     pending = [{"projection": g.nodes[i].name, "system": g.nodes[i].system,
@@ -1128,6 +1155,30 @@ def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
         out.append({"projection": f"source: {source}" if source else str(id_), "item": id_, "type": type_,
                     "system": g.nodes[b].system if b and b in g.nodes else None, "says": says, "drafting": state})
     return out
+
+
+def own_projection(spec, name: str) -> bool:
+    """The model's own projection: not ergostat's (``ergostat.*``, the built-in ``session``), nor sealed, nor a
+    template's. What ``drop where internal`` leaves of a system's process map, and what a Dynamics diagram's pending
+    frames are drawn for."""
+    from ..spec.ir import SESSION, template_made
+    k = (getattr(spec, "items", None) or {}).get(name)
+    return not (name.startswith("ergostat.") or name == SESSION or k is None or k.sealed or template_made(k))
+
+
+def _internal_dropped(got: dict, spec) -> dict:
+    """A process map with ergostat's own projections left out (``drop where internal``): their rows, their nodes and
+    every line touching one."""
+    kinds = getattr(spec, "items", None) or {}
+
+    def keep(k) -> bool:              # (a remote's projection, not the model's own, is kept: it is no upkeep of ours)
+        k = str(k or "")
+        return own_projection(spec, k) or (k not in kinds and not k.startswith("ergostat.") and k != "session")
+    nodes = [n for n in got.get("nodes") or [] if keep(n.get("projection"))]
+    ids = {n.get("id") for n in nodes}
+    edges = [e for e in got.get("edges") or [] if e.get("source") in ids and e.get("target") in ids]
+    return {**got, "projections": [k for k in got.get("projections") or [] if keep(k.get("name"))],
+            "nodes": nodes, "edges": edges}
 
 
 NO_SOURCE = "(none)"       # the moves made by events that say no source

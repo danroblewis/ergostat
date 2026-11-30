@@ -173,6 +173,9 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
               </g>
             );
           })}
+          {row.rarer && (
+            <text x={0} y={row.y + row.h - 6 - (row.hidden.length ? 18 : 0)} className="pm-grid-said" data-rarer>{row.rarer}</text>
+          )}
           {row.hidden.length > 0 && (
             <text x={0} y={row.y + row.h - 6} className="pm-grid-said">{`Not reached, left out: ${row.hidden.join(", ")}.`}</text>
           )}
@@ -208,6 +211,15 @@ export function ValueStreamDrawing({ g, draw, acts = {} }: { g: any; draw: Proce
           </g>
         );
       })}
+      {[v.sources, v.written].map((b, i) => b && (
+        <g key={i ? "written" : "sources"} className="pm-vs-end" data-vs-end={i ? "written" : "sources"}>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="var(--bg)" stroke="var(--ink)" />
+          <text x={b.x + b.w / 2} y={b.y + 20} textAnchor="middle" className="pm-grid-name">{b.name}</text>
+          {b.lines.map((t, j) => <text key={j} x={b.x + b.w / 2} y={b.y + 36 + j * 14} textAnchor="middle" className="pm-grid-sub">{t}</text>)}
+          {i === 0 && v.steps[0] && arrow(`M${b.x + b.w},${mid} L${v.steps[0].x - 2},${mid}`)}
+          {i === 1 && (() => { const l = v.steps[v.steps.length - 1]; return arrow(`M${l.x + l.w},${mid} L${b.x - 2},${mid}`); })()}
+        </g>
+      ))}
       {v.steps.map((s, i) => {
         const prev = v.steps[i - 1];
         const qx = s.x - v.gap / 2;
@@ -271,31 +283,35 @@ export function ValueStreamDrawing({ g, draw, acts = {} }: { g: any; draw: Proce
           <text x={0} y={v.ladder[0].y - 24} className="pm-grid-caption">Lead time, step by step</text>
           <text x={0} y={v.ladder[0].y - 10} className="pm-grid-said">upper line waiting, lower line in work</text>
           {v.ladder.map((r) => {
+            // the full ladder: across every step it reached, the wait before each step on the upper line and its work
+            // on the lower (a step it passed in no time says 0s); an open item's steps still ahead dashed on the upper
             const up = r.y + 16, low = r.y + 36;
             const pts: string[] = [];
+            const said: { x: number; y: number; t: string; key: string }[] = [];
             r.cells.forEach((c, i) => {
+              if (i > r.reach) return;
               const s = v.steps[i];
-              if (c.wait > 0) pts.push(`${s.x - v.gap},${up}`, `${s.x},${up}`);
-              if (c.work > 0) pts.push(`${s.x},${low}`, `${s.x + s.w},${low}`);
+              pts.push(`${s.x - v.gap},${up}`, `${s.x},${up}`);
+              said.push({ x: s.x - v.gap / 2, y: up - 4, t: stay(c.wait), key: `w${i}` });
+              if (i === r.reach && r.now === "wait") return;
+              pts.push(`${s.x},${low}`, `${s.x + s.w},${low}`);
+              said.push({ x: s.x + s.w / 2, y: low + 13, t: stay(c.work), key: `k${i}` });
             });
             const end = v.steps[v.steps.length - 1];
-            const endX = end.x + end.w + 10;
+            const lastX = pts.length ? Number(pts[pts.length - 1].split(",")[0]) : 0;
+            const ahead = r.open && lastX < end.x + end.w ? `M${lastX},${up} L${end.x + end.w},${up}` : "";
+            const endX = v.written ? v.written.x : end.x + end.w + 10;
+            const lx = v.sources ? v.sources.x : 0;
             return (
-              <g key={r.id} className="pm-vs-rung" data-ladder={r.id}>
+              <g key={r.id} className="pm-vs-rung" data-ladder={r.id} data-reach={r.reach} data-open={r.open ? "" : undefined}>
                 <a href={itemHref(r.id)} onClick={tokenClick(acts, r.id)}>
-                  <text x={0} y={r.y} className="pm-grid-sub">{`${shortId(r.id, 28)}${r.last ? ` · ${r.last}` : ""}`}</text>
+                  <text x={lx} y={v.sources ? up : r.y} className="pm-grid-sub" data-ladder-label>{r.label}</text>
                 </a>
+                <text x={lx} y={v.sources ? up + 14 : r.y + 12} className="pm-grid-said">{r.open ? `${r.sub}, not finished` : r.sub}</text>
                 {pts.length > 1 && <polyline points={pts.join(" ")} fill="none" stroke="var(--ink)" strokeWidth={1.5} />}
-                {r.cells.map((c, i) => {
-                  const s = v.steps[i];
-                  return (
-                    <g key={i}>
-                      {c.wait > 0 && <text x={s.x - v.gap / 2} y={up - 4} textAnchor="middle" className="pm-grid-time">{stay(c.wait)}</text>}
-                      {c.work > 0 && <text x={s.x + s.w / 2} y={low + 13} textAnchor="middle" className="pm-grid-time">{stay(c.work)}</text>}
-                    </g>
-                  );
-                })}
-                <text x={endX} y={up} className="pm-grid-sub">{r.open ? `${stay(r.lead)} so far, and counting` : `lead ${stay(r.lead)}`}</text>
+                {ahead && <path d={ahead} fill="none" stroke="var(--ink-2)" strokeWidth={1.2} strokeDasharray="5 4" data-ahead />}
+                {said.map((x) => <text key={x.key} x={x.x} y={x.y} textAnchor="middle" className="pm-grid-time">{x.t || "0s"}</text>)}
+                <text x={endX} y={up} className="pm-grid-sub">{r.open ? `${r.now === "wait" ? "waiting" : "in work"}: ${stay(r.lead)} so far, and counting` : `lead ${stay(r.lead)}`}</text>
                 {r.lead > 0 && <text x={endX} y={low} className="pm-grid-sub">{`in work ${stay(r.work)} (${Math.round((100 * r.work) / r.lead)}%)`}</text>}
               </g>
             );

@@ -51,7 +51,9 @@ def test_each_state_carries_its_items_stays_and_oldest_wait(pl):
     assert rows["explained"]["finished"] and rows["explained"]["oldest"] is None    # a finished state waits for nothing
     assert rows["held"]["entered"] == 0 and rows["reviewing"]["entered"] == 2       # not reached; reached twice
     sql = [c for c in got["compiled"] if c["source"] == "sql"]
-    assert sql and all(c["params"].get("projection") == UX and f"'{UX}'" not in c["text"] for c in sql)
+    mine = [c for c in sql if "projection_events" not in c["text"]]     # (the stream's written end: the model's own)
+    assert mine and all(c["params"].get("projection") == UX and f"'{UX}'" not in c["text"] for c in mine)
+    assert all(c["params"].get("projection") != UX for c in sql if c not in mine)
 
 
 def test_the_ladder_is_the_last_finished_and_the_longest_open_or_the_item_asked(pl):

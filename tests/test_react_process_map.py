@@ -43,6 +43,10 @@ dashboards:
         draw: {node: {wip: true, median: true}, counts: true, grid: 152}
         on: {click: {set: state, from: state}}
       - panel: diagram
+        title: How tasks move, only the common moves
+        query: {model: "chirp | projection task | as process"}
+        draw: {counts: true, exceptions: {share: 0.5, most: 3}}
+      - panel: diagram
         title: Modelling's value stream
         size: full
         fit: true
@@ -55,7 +59,9 @@ dashboards:
               - {name: Write, states: [explained], who: fixer}
             suppliers: [{name: fixer, into: Review, says: 1 chain drafted}]
             owner: {states: [waiting], after: Review, before: Write}
-            ladder: true
+            ladder: {label: "from {source}"}
+            sources: true
+            written: true
 """
 
 
@@ -71,6 +77,8 @@ def board(tmp_path_factory):
     for n, states in ((1, ("arrived", "started")), (2, ("arrived",)), (3, ("arrived", "started", "stopped"))):
         for j, s in enumerate(states):
             p.events.add(f"task.{s}", item=f"task/{n}", data={"cost": n}, at=now - 600 + 60 * n + 10 * j)
+    p.events.add("task.arrived", item="task/4", at=now - 300)          # a bypass: pending straight to stopped
+    p.events.add("task.stopped", item="task/4", at=now - 200)
     groups = ((1, ("unexplained", "judging", "reviewing", "explained")), (2, ("unexplained",)),
               (3, ("unexplained", "judging", "reviewing", "sent-back", "judging")))
     for n, states in groups:
@@ -111,5 +119,13 @@ def test_the_process_map_s_options_draw_and_a_state_sets_the_variable(browser, b
     assert "to decide" in vs.locator(".pm-vs-owner").text_content()
     assert vs.locator(".pm-vs-rung").count() >= 1                                    # the lead-time ladder
     assert "lead" in vs.locator(".pm-vs-ladder").text_content()
+    assert vs.locator("[data-vs-end=sources]").count() == 1 and vs.locator("[data-vs-end=written]").count() == 1
+    assert "task" in vs.locator("[data-vs-end=written]").text_content()           # the projection it wrote
+    assert "from feed-" in vs.locator("[data-ladder-label]").first.text_content()   # a rung's words, its fields
+    assert vs.locator(".pm-vs-rung[data-open] [data-ahead]").count() >= 1          # an open item's steps ahead
+    common = pg.locator(".pm-grid[aria-label*='task']").nth(1)
+    assert "pending → stopped" in tasks.locator(".pm-grid-bypass").text_content()  # a common exception, in words
+    assert common.locator(".pm-grid-bypass").count() == 0
+    assert "and 1 rarer move, 1 item" in common.locator("[data-rarer]").text_content()
     assert settled(pg) == []
     pg.close()
