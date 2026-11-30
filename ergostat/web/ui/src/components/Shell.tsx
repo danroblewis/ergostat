@@ -6,6 +6,7 @@ import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hr
 import { DESIGN_WORDS, DESIGNS, isDesign } from "../lib/designs";
 import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
 import { useDesign } from "../state/design";
+import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
@@ -72,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
           </span>
         </nav>
-        <span id="when"><DesignChoice /><WindowMenu /></span>
+        <span id="when"><DesignChoice /><WindowMenu /><ThemeChoice /></span>
       </header>
       <main id="main">{children}</main>
     </>
@@ -322,6 +323,20 @@ function DesignChoice() {
         {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_WORDS[d]}</option>)}
       </select>
     </label>
+  );
+}
+
+/* the colour theme, at the header's right end: one small button that steps through the system's, light and dark
+   (state/theme.ts), its word the theme now, the whole choice in its title */
+function ThemeChoice() {
+  const { theme, setTheme } = useTheme();
+  const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  return (
+    <button type="button" className="theme-choice small muted" aria-label={`Colour theme: ${THEME_WORDS[theme]}. Change to ${THEME_WORDS[next]}`}
+            title={`Colour theme: ${THEME_WORDS[theme]} (the system's, light or dark, whatever the system says; remembered in this browser). Click for ${THEME_WORDS[next]}.`}
+            data-theme-choice={theme} onClick={() => setTheme(next)}>
+      {THEME_WORDS[theme]}
+    </button>
   );
 }
 

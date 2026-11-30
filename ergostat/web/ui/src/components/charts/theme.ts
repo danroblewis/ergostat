@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type uPlot from "uplot";
+import { THEME_EVENT } from "../../state/theme";
 
 /* Charts in the page's theme. uPlot draws its axes, ticks and grid on a canvas, where CSS does not reach: their colours
    are read here from the page's tokens (--muted, --line, styles/style.css), light or dark, and a chart is drawn again
@@ -7,15 +8,21 @@ import type uPlot from "uplot";
 
 const DARK = "(prefers-color-scheme: dark)";
 
-/** The page's colour scheme now, following the system's as the stylesheet does. */
+/** Dark now: a theme chosen in the header (data-theme on <html>: state/theme.ts) wins, else the system's. */
+function darkNow(query: MediaQueryList | null): boolean {
+  const chosen = typeof document !== "undefined" ? document.documentElement.dataset.theme : undefined;
+  return chosen === "dark" || (chosen !== "light" && !!query?.matches);
+}
+
+/** The page's colour scheme now, as the stylesheet draws it: the header's choice, or the system's. */
 export function useScheme(): "light" | "dark" {
   const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(DARK) : null;
-  const [dark, setDark] = useState(() => !!query?.matches);
+  const [dark, setDark] = useState(() => darkNow(query));
   useEffect(() => {
-    if (!query) return;
-    const on = (e: MediaQueryListEvent) => setDark(e.matches);
-    query.addEventListener("change", on);
-    return () => query.removeEventListener("change", on);
+    const on = () => setDark(darkNow(query));
+    query?.addEventListener("change", on);
+    window.addEventListener(THEME_EVENT, on);
+    return () => { query?.removeEventListener("change", on); window.removeEventListener(THEME_EVENT, on); };
   }, [query]);
   return dark ? "dark" : "light";
 }

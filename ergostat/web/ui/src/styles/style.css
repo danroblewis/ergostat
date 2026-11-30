@@ -66,7 +66,7 @@
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not(.export-light) {   /* (a saved picture is drawn light, whatever the theme: export.js) */
+  :root:not(.export-light):not([data-theme="light"]) {   /* the system's dark, unless light is chosen in the header (state/theme.ts); a saved picture is drawn light, whatever the theme: export.js */
     --bg: #171a1d;            /* oklch(0.215 0.008 250) */
     --chrome: #121518;        /* oklch(0.19 0.007 250) */
     --fill: #22262a;          /* oklch(0.26 0.009 250) */
@@ -103,6 +103,43 @@
     --accent-2: #4f77a8;      /* 3.8:1 */
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"]:not(.export-light) {   /* dark chosen in the header, whatever the system says: the same tokens */
+    --bg: #171a1d;            /* oklch(0.215 0.008 250) */
+    --chrome: #121518;        /* oklch(0.19 0.007 250) */
+    --fill: #22262a;          /* oklch(0.26 0.009 250) */
+    --line: #2c3035;          /* oklch(0.305 0.010 250) */
+    --line-strong: #3e4349;   /* oklch(0.38 0.012 250) */
+    --muted: #969ca3;         /* oklch(0.69 0.012 250) */
+    --ancillary: #737980;     /* oklch(0.57 0.012 250) */
+    --ink-2: #b9bec4;         /* oklch(0.80 0.010 250) */
+    --ink: #dfe2e6;           /* oklch(0.91 0.006 250) */
+    --accent: #74aaf2;        /* oklch(0.73 0.12 256) */
+    --accent-wash: #1c2a3c;   /* oklch(0.27 0.04 256) */
+    --bad: #f17264;           /* oklch(0.70 0.16 28) */
+    --bad-wash: #3a1f1d;      /* oklch(0.27 0.04 28) */
+    --warn: #ebae51;          /* oklch(0.79 0.13 75) */
+    --warn-wash: #352a16;     /* oklch(0.29 0.04 75) */
+    --g0: #74a7e9;            /* oklch(0.72 0.11 255) */
+    --g1: #f2a26a;            /* oklch(0.78 0.12 55) */
+    --g2: #7dbd7f;            /* oklch(0.74 0.11 145) */
+    --g3: #f27d76;            /* oklch(0.72 0.145 25) */
+    --g4: #b593dc;            /* oklch(0.72 0.11 305) */
+    --g5: #6dc5ca;            /* oklch(0.77 0.085 200) */
+    --g6: #fba1cc;            /* oklch(0.81 0.12 350) */
+    --g7: #b1b36c;            /* oklch(0.75 0.09 110) */
+    --g8: #b48b75;            /* oklch(0.67 0.06 50) */
+    --g9: #e5bf6c;            /* oklch(0.82 0.11 85) */
+    --g-fade: 68%;            /* the repeats toward the paper: at least 3.2:1 on it (55% fell to 2.5:1) */
+    --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --fan-90: #33393f;        /* oklch(0.34 0.012 250) */
+    --fan-50: #4f565e;        /* oklch(0.44 0.014 250) */
+    --frame: #4a5057;         /* oklch(0.43 0.012 250): 2.1:1 on the paper */
+    --sd-ink: #e3e5e8; --sd-hull: rgba(255, 255, 255, 0.035); --sd-hull-line: rgba(227, 229, 232, 0.38);
+    --sd-ink-2: #6f7479;     /* about 50% toward the paper: 3.7:1 */
+    --ink-2-line: #71767b;    /* 3.8:1 */
+    --accent-2: #4f77a8;      /* 3.8:1 */
+    color-scheme: dark;
 }
 /* end of tokens */
 
@@ -178,9 +215,16 @@ a.runstate:hover { text-decoration: underline; }
 .bar nav a:hover { color: var(--ink); text-decoration: none; }
 .bar nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
 .bar nav .nav-bar-sep { align-self: center; width: 1px; height: 1.2em; background: var(--line, var(--muted)); margin: 0 var(--sp-2); }
+@media (max-width: 1440px) {   /* a 1280 screen keeps the header on one line, the theme button included */
+  .bar nav a { padding: 0 6px; }
+  .bar nav .nav-bar-sep { margin: 0 var(--sp-1); }
+}
 #when .menu-btn { font-size: var(--text-sm); }
 #when { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 #when .design-choice { white-space: nowrap; }
+#when .theme-choice { white-space: nowrap; background: none; border: 0; padding: 0 var(--sp-1); cursor: pointer; font: inherit; font-size: var(--text-sm); color: var(--muted); }
+#when .theme-choice:hover { color: var(--ink); text-decoration: underline; }
+#when .theme-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #when .design-choice select { font-size: var(--text-sm); padding: 0 var(--sp-1); max-width: 6em; }
 #when .menu-btn.past { color: var(--accent); }
 
