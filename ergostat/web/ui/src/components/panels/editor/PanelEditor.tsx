@@ -486,7 +486,9 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   // (a component's query: empty while none of its entries says anything)
   const empty = (k?: string | null) => !k || d[k] == null || d[k] === ""
     || (k === "query" && isComponent(d.panel) && !entries(d[k]).some((e) => e.preset != null || sourceOf(e) === "other" || textOf(e).trim()));
-  const missing = !!needs && empty(needs) && empty(schema?.instead);
+  // (a document of its own words, draw: {text}, asks no query: what a note was)
+  const ownWords = d.panel === "document" && typeof d.draw?.text === "string" && !!d.draw.text.trim();
+  const missing = !!needs && empty(needs) && empty(schema?.instead) && !ownWords;
   return (
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}

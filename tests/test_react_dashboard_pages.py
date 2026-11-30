@@ -155,7 +155,7 @@ def _add_note(pg, title: str, text: str):
     pg.get_by_role("button", name="Add panel").click()
     editor = pg.locator("[aria-label='Edit panel']")
     editor.wait_for(timeout=WAIT)
-    editor.get_by_label("Kind of panel").select_option("note")
+    editor.get_by_label("Kind of panel").select_option("document")    # (its own words: what a note was)
     editor.get_by_label("Title").fill(title)
     editor.locator("input[aria-label='text']").fill(text)
     editor.get_by_role("button", name="Save panel").click()
