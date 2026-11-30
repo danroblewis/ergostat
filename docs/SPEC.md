@@ -4812,10 +4812,11 @@ its spans of each state with how long each lasted (`item-state-timeline` of `erg
 carries them (ergostat/correction.py), read from what the snapshot holds and each actor's last runs, never a scan.
 
 `ergostat.goal`'s states are `unmeasured`, `met`, `correcting`, `stuck` and `removed`: `met` at `loop.holding`,
-`correcting` at `loop.off`, `stuck` when a block serving it (its `goal:`) fails while it is correcting, and
-`correcting` again once one of them runs (their runs' ends read as the goal's too, moving it only from those states
-and never refused from another: the kind's `quiet_from`). The record says no more than that: the live word (capped,
-produced nothing, changes waiting) is the snapshot's, on its page.
+`correcting` at `loop.off`, and `stuck` and `correcting` again as its live word says them: when the word of a goal
+missed moves between the two (state.goal_word: never ran, failed, capped, produced nothing, changes waiting, the stock
+unmoved since it acted), state.record_words writes `goal.stuck` (with its why) or `goal.acting`, once a change, never
+once a look; these move it only from those states and are never refused from another (the kind's `quiet_from`). So
+the goal's object, its page's header, the Goals page's states and every table say one state, worked out in one place.
 
 **Upkeep goals.** The API's `loops` are the goals' states, each with its `system` (null without a spec) and, for a
 goal a once library template among the owner's upkeep templates made (`modelling` alone for now: not `upkeep`,
