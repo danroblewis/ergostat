@@ -56,7 +56,7 @@ groomer_model = "opus"               # the groomer: the backlog's links, value, 
 groomer_session_usd = 3.0
 pipeline_manager_model = "opus"      # the pipeline manager (dev/bin/manager.py): one session sees the whole pipeline
 pipeline_manager_session_usd = 3.0
-designer_model = "opus"              # the designer: starts a demo and walks it (agents.py; read-only, pictures in run/shots/)
+designer_model = "opus"              # the designer: walks a page (agents.py; read-only, pictures in run/shots/)
 designer_session_usd = 2.0
 
 [milestones]                         # groups of gaps finished together (dev/bin/milestones.py)
@@ -221,7 +221,7 @@ browser_ready = "uv run --with playwright==1.63.0 python -c 'from playwright.syn
 build_browser = false                # true: each implementor round also runs the four browser files (-n 4, minutes
                                      # of 4 CPUs) after a Chromium launch; false: only ruff and build (unit where no
                                      # build is set). The merge queue runs its suites either way (browser_paths)
-demo = "true"                        # (the examples demo_check walked are gone, 2026-11-27: a step that passes)
+demo = "true"                        # (a step that passes: the examples it walked are gone, 2026-11-27)
 alone = "uv run python scripts/suite_watch.py -- uv run python -m pytest -q -p no:randomly {tests}"   # the
                                      # implementor's failing tests again, on its branch and on main (onmain.py)
 rerun = "uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m pytest -q -rfEs -p no:randomly {tests}"

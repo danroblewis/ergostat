@@ -76,7 +76,7 @@ def test_both_briefs_state_the_shell_rule_and_tell_only_allowed_commands(monkeyp
     assert {"git add", "git commit",                    # (no ruff: lint is the pre-commit hook's, never a gate)
             "uv run python scripts/named_tests.py tests/test_x.py",
             "uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python scripts/named_tests.py "
-            "tests/test_x.py", "uv run python scripts/demo_up.py start DEMO",
+            "tests/test_x.py",
             "uv run --with playwright==1.63.0 python scripts/walk.py STEPS --shots /shots"} <= run   # (the check sees them)
     assert "Edit and Write" in got["implementor"] and "Edit and Write" not in got["reviewer"]   # (the reviewer writes none)
     assert not [s for s, _ in commands(got["reviewer"]) if "pytest" in s]      # no test run the reviewer is refused

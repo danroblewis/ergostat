@@ -51,14 +51,12 @@ TOOLS = {
                     "Bash(uv run python -m tests.graph_fixtures:*)"],  # (writes tests/fixtures/graphs/<model>-<view>.json, offline)
     "reviewer": ["Read", "Glob", "Grep", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"],
 }
-SEE = ["Bash(uv run python scripts/demo_up.py:*)",                       # a demo started and left running, then
-       "Bash(uv run --with playwright==1.63.0 python scripts/walk.py:*)"]  # its pages walked in Chromium
+SEE = ["Bash(uv run --with playwright==1.63.0 python scripts/walk.py:*)"]  # a page walked in Chromium
 TOOLS["implementor"] += SEE
 TOOLS["designer"] = TOOLS["reviewer"] + SEE   # (read-only, like the reviewer: its pictures go to /shots alone)
 LOOKERS = ("implementor", "designer", "researcher")   # the roles given a pictures folder, run/shots/<session>/ at /shots
 WEB = "ergostat/web/"                         # an implementor whose brief names it gets designer_cpus
-LOOK = ("\n\n# Seeing a page\n\nStart a demo with `uv run python scripts/demo_up.py start DEMO` (and stop it after), "
-        "walk it with `uv run --with playwright==1.63.0 python scripts/walk.py STEPS --shots /shots`: always pass "
+LOOK = ("\n\n# Seeing a page\n\nWalk a page with `uv run --with playwright==1.63.0 python scripts/walk.py STEPS --shots /shots`: always pass "
         "`--shots /shots`, the folder that leaves this container (the owner reads it in run/shots/).\n")
 REFUSED = ("&&", ";", "|", "cd", "cat", "head", "timeout", "python3", "git -C")   # forms the allowlist refuses
 
@@ -92,7 +90,7 @@ LIMITS = ["--init", "--pids-limit", "4096", "--memory", "12g", "--memory-swap", 
 SHOTS = ["-e", "SPLIT_SHOTS=/tmp/split-shots"]   # the browser files' pictures: beside the checkout is / here (compose.yaml)
 TOOLS.update(planner=TOOLS["reviewer"], librarian=["Read"],
              join_judge=TOOLS["reviewer"], pipeline_manager=TOOLS["reviewer"], groomer=TOOLS["reviewer"],
-             researcher=TOOLS["reviewer"] + ["WebSearch", "WebFetch", SEE[1]])   # all read-only: only the implementor
+             researcher=TOOLS["reviewer"] + ["WebSearch", "WebFetch", SEE[0]])   # all read-only: only the implementor
 # writes. WebSearch is run by the API itself; WebFetch and the walker go out through the researcher's own proxy (lane())
 
 
@@ -295,7 +293,7 @@ def session(cfg: dict, role: str, brief: str, work: Path, timeout: int | None = 
         raise
     if role in LOOKERS:
         shots(cfg, keep.stem if keep else name).mkdir(parents=True, exist_ok=True)
-        brief += LOOK if SEE[0] in TOOLS[role] else ""   # (the researcher's walker is in its own prompt)
+        brief += LOOK if SEE[0] in TOOLS[role] and role != "researcher" else ""   # (the researcher's walker is in its own prompt)
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG",
                                                         "DOCKER_CONTEXT", "TMPDIR")}
     env["CLAUDE_CODE_OAUTH_TOKEN"] = tok

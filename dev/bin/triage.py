@@ -2,7 +2,7 @@
 the branch merged into the main it failed on, `pre`, whatever main has become since, in a worktree of the triage's own,
 under a suite slot once the machine is quiet; never under the queue's lock, so neither the rerun nor the wait holds the
 queue). If they pass alone, each is a `flake` item and the gap goes back to the queue (retried, not blamed), at most
-`RETRIES` times; if they fail again, or nothing names the tests (ruff, a watchdog kill, demo_check), the failure is the
+`RETRIES` times; if they fail again, or nothing names the tests (ruff, a watchdog kill, the demo step), the failure is the
 branch's: back to fix with what failed, or parked on its `[gates] kill_after`-th failed gate. A rerun stopped for a
 limit (fac.Stalled) is tried again later, uncounted, until the gap's fac.STALLS_MOST-th stall: then it is the branch's."""
 

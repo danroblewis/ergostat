@@ -44,8 +44,7 @@ folder at `/shots` as for the designer; WebFetch stays denied to every other rol
 primary sources.
 
 **A session may see a page.** The implementor and the designer (a read-only role, like the reviewer: the reviewer's
-tools and nothing that writes) may also run `uv run python scripts/demo_up.py` (start one demo of `examples/`, offline,
-and stop it) and `uv run --with playwright==1.63.0 python scripts/walk.py` (walk its pages in Chromium). No other
+tools and nothing that writes) may also run `uv run --with playwright==1.63.0 python scripts/walk.py` (walk a page in Chromium). No other
 role may, but the researcher may walk a page of the web (above). Each implementor or designer session gets a folder of its own on this machine, `run/shots/<session>/`
 (named as its transcript, `<gap>-<role>-<n>`), mounted read-write at `/shots`, and its brief tells it to pass
 `--shots /shots`: its pictures land there and outlive the container (its `/tmp` does not). A designer runs on
@@ -597,7 +596,7 @@ it, or it lands while the planner runs: `plan.route`, the coordinator's file lef
 container cannot do. A backticked span that reads as a command (it starts with a known program such as `uv`,
 `python`, `git`, `npm`, `docker` or `ergostat`, or a script path with arguments) passes only if it is on the
 allowlist once `uv run`, `python -m` and `scripts/suite_watch.py ... --` are taken off: `git`, `ruff`, `pytest`,
-`scripts/named_tests.py`, `scripts/demo_check.py`. Any other command is a **measure** need. So are a server on a port
+`scripts/named_tests.py`. Any other command is a **measure** need. So are a server on a port
 (`port 8765`, `localhost:8000`, "on a port") and an environment variable on a command (`CORR_SHOTS=1 ...`). Screenshots
 looked at by a person, the sandbox (`--sandbox`, "docker sandbox", or an item that runs or loads under seatbelt or
 `sandbox-exec`) or the platform ("runs on macOS", "checked on a Mac"), and input files read from outside the repository (an input file, or a read, load or
@@ -785,7 +784,7 @@ the queue; an action that cannot be read is read again on the next two runs befo
 pending push carries as stuck at once.
 
 **The suites in the queue:** ruff (only when `[suites] ruff` is set; it is not, so no batch is red for lint), then
-unit and browser at once, then demo_check alone (under the other two's load
+unit and browser at once, then the `demo` step alone (`[suites] demo`, now `true`: a step that passes; under the other two's load
 its pages drew nothing). The first of them to fail is the one reported, and it stops the rest: a unit failure kills
 the browser run still going (and the other way round), which is recorded `stopped_by` it, its own result not judged.
 

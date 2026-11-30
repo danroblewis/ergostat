@@ -350,7 +350,7 @@ parameters:
     system: merging
     value: 20m
     estimate: true
-    description: a queue run - merge, ruff, unit, browser, demo_check
+    description: a queue run - merge, ruff, unit, browser, demo
   queue-fail-share:
     system: merging
     value: 0.2
@@ -515,7 +515,7 @@ blocks:
   merge-queue:
     system: merging
     type: program
-    description: one run at a time, under the coordinator's queue lock - merge a batch (stock.queue-batch) into a clean main, ruff, unit and browser at once, demo_check, once a batch; push if green (gated, one approval a batch), else bisect to the first failing merge, send it to triage and land the rest
+    description: one run at a time, under the coordinator's queue lock - merge a batch (stock.queue-batch) into a clean main, ruff, unit and browser at once, the demo step, once a batch; push if green (gated, one approval a batch), else bisect to the first failing merge, send it to triage and land the rest
     run: python3 dev/bin/queue.py
     takes: {projection: gap, at: approved, to: [merged, fix, queue-failed, push-pending]}
     pool: 1

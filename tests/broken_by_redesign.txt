@@ -88,9 +88,6 @@ tests/test_runlog.py::test_two_concurrent_daemon_runs_keep_the_daemons_stderr_ou
 tests/test_upkeep_watched.py::test_few_restarts_goal_compiles
 tests/test_upkeep_watched.py::test_upkeep_draws_the_watchdog_and_watcher_as_external_blocks
 
-# tests/test_walk_scripts.py (1)
-tests/test_walk_scripts.py::test_demo_up_starts_and_stops_the_job
-
 # tests/test_cli_fallback.py (1)
 tests/test_cli_fallback.py::test_every_example_is_kept_and_read_back_from_its_snapshot_alone
 

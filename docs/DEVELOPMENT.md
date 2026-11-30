@@ -56,8 +56,6 @@ scripts/in_container.sh uv run python scripts/suite_watch.py -- uv run python -m
 # the browser suite (the page's smoke tests: each page renders with no page errors)
 scripts/in_container.sh uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m pytest -q \
     -n 4 --dist worksteal tests/test_react_pages.py
-# every example, its pages checked with Playwright
-scripts/in_container.sh uv run --with playwright==1.63.0 python scripts/demo_check.py
 # the benchmarks (results under .out/, which git ignores)
 scripts/in_container.sh uv run python scripts/scale_bench.py check 10 100 300 1000 --work /work/.out/scale
 scripts/in_container.sh uv run python scripts/latency_bench.py synth 1 50 100 500 --label container
@@ -110,33 +108,17 @@ that asserted macOS behaviour (each has a Linux form now). A failure in the cont
 When Docker is down, run the same commands on your computer, without `scripts/in_container.sh`, under
 `scripts/suite_watch.py` as always.
 
-## Looking at a running demo
+## Looking at a running page
 
-Two scripts let you (or a session) start one demo, leave it running and walk its pages in Chromium, the way a
-person would look at them:
+`scripts/walk.py` walks a running page in Chromium, the way a person would look at it (start one with `ergostat run`,
+as docs/DESIGNING-PAGES.md section 7 does, on a port of its own: never 8790, the owner's):
 
 ```sh
-# start one demo from a fresh copy under /tmp; prints {"demo", "url", "copy", "log"} as one JSON line
-uv run python scripts/demo_up.py start the-job [--port 8801]
 # walk it: a JSON list of steps (a file, - for stdin, or the list itself); screenshots into a folder that exists
 mkdir -p /tmp/shots
 uv run --with playwright==1.63.0 python scripts/walk.py --shots /tmp/shots \
     '[{"goto": "http://127.0.0.1:8801/diagram"}, {"wait": 1500}, {"shot": "diagram.png"}, {"text": "body"}]'
-# stop it
-uv run python scripts/demo_up.py stop the-job
 ```
-
-`demo_up.py` takes a demo's name: a folder of `examples/` that holds an `ergostat.yaml`. Anything else (a path,
-`..`) is refused before anything is copied. It runs the copy the way `demo_check.py` does: offline against the demo's
-fakes, with an `ERGOSTAT_HOME` of its own beside the copy. It waits up to 90 s for the page to answer, and refuses a
-second start of a demo that is still running. Without `--port` it picks a free port (never 8790, the owner's page).
-A start whose `ergostat run` fails (a model with errors) is reported at once.
-`stop` asks the runner to stop and gives it 70 s. Then it stops, with SIGTERM and then SIGKILL, whatever is left: the
-runner, the agent runs and daemons it was seen to have started (each one in a session of its own), and the process
-groups they lead. It finds them by reading /proc, or `ps` where there is no /proc. Where it can list neither, it does
-nothing and exits 1. If anything is still alive afterwards, it exits 1 and keeps the demo's record. It looks for them
-before it asks, then every half second while it waits, so a process that the runner starts after the last look and
-leaves behind when it ends is not seen.
 
 `walk.py` runs its steps in one page, 1440x900 unless `--size` says otherwise. The steps are `goto`, `size`
 (`[W, H]`), `dark` (true or false), `wait` (milliseconds or a selector), `click`, `hover`, `fill` (`[SEL, TEXT]`),

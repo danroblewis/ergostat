@@ -37,7 +37,7 @@ auxiliaries:
     sensor: {run: python3 dev/bin/measure.py merges-per-hour, every: 10m, timeout: 1m, description: the factory's measures}
   suite-minutes:
     unit: minutes
-    description: median minutes of the queue's suites (unit, browser, demo_check) on its green runs
+    description: median minutes of the queue's suites (unit, browser, demo) on its green runs
     driven-by: [+stock.gaps-queued]
     sensor: {run: python3 dev/bin/measure.py suite-minutes, every: 10m, timeout: 1m, description: the factory's measures}
   first-pass-yield:

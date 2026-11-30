@@ -559,7 +559,7 @@ $state` filters nothing (section 5).
 
    An empty panel must still read right: its `empty:` words, in grey, never as failing.
 4. **Screenshot each page at 1280 wide, in light and in dark**, with `scripts/walk.py` (docs/DEVELOPMENT.md,
-   *Looking at a running demo*). The header's theme button (`#when button[data-theme-choice]`) steps Auto, Light,
+   *Looking at a running page*). The header's theme button (`#when button[data-theme-choice]`) steps Auto, Light,
    Dark; `{"dark": true}` sets the system's scheme, which Auto follows. A design is chosen by `?design=vN`.
 
    ```sh

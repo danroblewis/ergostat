@@ -563,9 +563,9 @@ def test_the_implementor_is_told_its_clone_has_no_remote(tmp_path):
     assert "such a statement is not a finding" in reviewer
 
 
-# ---- research-design-queues-sessions-see-a-demo: a designer, and an implementor, may start a demo and walk it
+# ---- research-design-queues-sessions-see-a-demo: a designer, and an implementor, may walk a page
 
-DEMO_UP, WALK = "uv run python scripts/demo_up.py", f"uv run --with {PIN} python scripts/walk.py"
+WALK = f"uv run --with {PIN} python scripts/walk.py"
 REVIEWER = ["Read", "Glob", "Grep", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"]
 
 
@@ -632,20 +632,19 @@ def test_designer_session_argv_mounts_shots_and_readonly_work(tmp_path, monkeypa
     assert (cfg["ai"]["designer_model"], cfg["ai"]["designer_session_usd"]) == ("opus", 2.0)
 
 
-def test_designer_and_implementor_may_run_demo_and_walk():
+def test_designer_and_implementor_may_walk():
     sys.modules.setdefault("fac", module("fac"))
     agents = module("agents")
     for role in ("designer", "implementor"):
-        assert may(f"{DEMO_UP} start ops --port 8801", role) and may(f"{DEMO_UP} stop ops", role), role
         assert may(f"{WALK} steps.json --shots /shots", role) and may(f"{WALK} - --shots /shots", role), role
-        assert not may("uv run python scripts/walk.py x", role) and not may("uv run python scripts/demo_check.py", role)
-        assert not may(f"{DEMO_UP}x start ops", role) and not may("curl http://127.0.0.1:8801", role)
-    assert agents.TOOLS["designer"] == REVIEWER + agents.SEE                  # exactly the reviewer's and the two
-    assert agents.SEE == [f"Bash({DEMO_UP}:*)", f"Bash({WALK}:*)"]
+        assert not may("uv run python scripts/walk.py x", role)
+        assert not may("uv run python scripts/demo_up.py start ops", role) and not may("curl http://127.0.0.1:8801", role)
+    assert agents.TOOLS["designer"] == REVIEWER + agents.SEE                  # exactly the reviewer's and walk
+    assert agents.SEE == [f"Bash({WALK}:*)"]
     assert set(agents.SEE) <= set(agents.TOOLS["implementor"])
     others = ("reviewer", "planner", "groomer", "librarian")
-    assert not [r for r in others if may(f"{DEMO_UP} start ops", r) or may(f"{WALK} x", r)]
-    assert may(f"{WALK} x --shots /shots", "researcher") and not may(f"{DEMO_UP} start ops", "researcher")
+    assert not [r for r in others if may(f"{WALK} x", r)]
+    assert may(f"{WALK} x --shots /shots", "researcher")
     cfg = {"ai": {"designer_model": "opus", "designer_session_usd": 2.0}}
     args = agents.claude_args(cfg, "designer")
     assert args[args.index("--allowedTools") + 1].split(",") == agents.TOOLS["designer"]
@@ -787,7 +786,7 @@ def test_only_researcher_gets_webfetch(tmp_path):
         tools = args[args.index("--tools") + 1].split(",")
         if role == "researcher":
             assert {"WebFetch", "WebSearch", f"Bash({WALK}:*)"} <= set(allowed) and "WebFetch" in tools, role
-            assert "WebFetch" not in denied and not may(f"{DEMO_UP} start ops", role)
+            assert "WebFetch" not in denied
             assert may(f"{WALK} '[{{\"goto\": \"https://example.org\"}}]' --shots /shots", role)
             assert not [t for t in allowed if t in ("Edit", "Write") or "commit" in t]
         else:
@@ -799,7 +798,7 @@ def test_only_researcher_gets_webfetch(tmp_path):
         "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git merge:*)", f"Bash({NAMED}:*)",
         "Bash(uv run ruff check:*)", "Bash(ls:*)", "Bash(wc:*)", "Bash(mkdir:*)", "Bash(git rm:*)", "Bash(git mv:*)",
         "Bash(git restore:*)", "Bash(rm:*)", f"Bash({PAGE}:*)", "Bash(uv run python -m tests.graph_fixtures:*)",
-        f"Bash({DEMO_UP}:*)", f"Bash({WALK}:*)"]
+        f"Bash({WALK}:*)"]
     prompt = " ".join((ROOT / "dev" / "prompts" / "researcher.md").read_text().split())
     assert "WebFetch, to open a page" in prompt and f"{WALK} STEPS --shots /shots" in prompt
     assert "Prefer primary sources" in prompt and "A URL you cite must be one you opened" in prompt

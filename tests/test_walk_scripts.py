@@ -1,4 +1,4 @@
-"""scripts/demo_up.py starts one demo left running and stops it; scripts/walk.py walks a page in Chromium from a JSON
+"""scripts/walk.py walks a page in Chromium from a JSON
 list of steps (dev/records/research-design-queues-walk-and-demo-scripts.md). The browser tests need Playwright
 (``uv run --with playwright==1.63.0``), like the four browser files."""
 
@@ -31,33 +31,6 @@ def script(name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
-
-
-
-@pytest.mark.slow
-def test_demo_up_starts_and_stops_the_job(tmp_path):
-    env = {**os.environ, "DEMO_UP_STATE": str(tmp_path / "state")}
-    up = lambda *a: subprocess.run([sys.executable, str(SCRIPTS / "demo_up.py"), *a], capture_output=True,  # noqa: E731
-                                   text=True, timeout=180, env=env, cwd=ROOT)
-    port = free_port()
-    r = up("start", "the-job", "--port", str(port))
-    try:
-        assert r.returncode == 0, r.stdout + r.stderr
-        got = json.loads(r.stdout.strip().splitlines()[-1])
-        assert set(got) == {"demo", "url", "copy", "log"} and got["demo"] == "the-job"
-        assert got["url"].endswith(f":{port}") and got["copy"].startswith("/tmp/")
-        assert Path(got["copy"], "ergostat.yaml").is_file() and Path(got["copy"]) != ROOT / "examples" / "the-job"
-        with urllib.request.urlopen(f"{got['url']}/api/status", timeout=30) as resp:
-            assert resp.status == 200 and json.loads(resp.read())
-        again = up("start", "the-job", "--port", str(free_port()))
-        assert again.returncode == 1 and "refused" in again.stderr and "already running" in again.stderr
-    finally:
-        s = up("stop", "the-job")
-    assert s.returncode == 0, s.stdout + s.stderr
-    with pytest.raises(OSError):
-        urllib.request.urlopen(f"{got['url']}/api/status", timeout=5)
-    assert up("stop", "the-job").returncode == 1                       # (stopped: nothing left to stop)
 
 
 

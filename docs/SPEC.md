@@ -1148,7 +1148,7 @@ replaced by one event, `ergostat.item.snapshot`, the item as it stood after them
 
 Folding the snapshot and what came after gives the same item as folding the originals (fields,
 state, moves, counts, refusals; `tests/test_rollup.py`, for every example's projections, with and
-without transcripts, rolled up again and again; `scripts/demo_check.py` on each demo's own record).
+without transcripts, rolled up again and again).
 What is lost is detail before the horizon: an item read as it stood before its snapshot (time
 travel) is not there, and its field history before the horizon is the summary. The originals are
 moved to `<state>/archive/<projection>/<YYYY-MM>.jsonl.gz` (a gzip member per roll-up, an event per line)
@@ -11529,7 +11529,7 @@ tell stops the lane with an intervention. The dashboard `landing.merge-pipeline`
 ### Done items the implementor cannot do: found at plan time, routed before building
 
 The factory's planner (`dev/bin/plan.py`) classifies each done item of a gap's definition against what an
-implementor's container can run: pytest under `suite_watch`, ruff, `demo_check` and git. An item outside it is marked
+implementor's container can run: pytest under `suite_watch`, ruff and git. An item outside it is marked
 in the definition (`## Needs before building`, "done item N: `needs: measure|owner`" and the reason) and recorded on
 the gap as `env_needs`. A **measure** need (a command off the list, a server on a port, an env variable on a command)
 leaves the gap ready, carrying `measure_runs_wanted`: its acceptance tests and the items, the request a `measure-runs`

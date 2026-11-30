@@ -265,13 +265,13 @@ NEEDS = (    # what a done item names that an implementor's container cannot do:
 ENV = r"(?:[A-Z][A-Z0-9_]*=\S+\s+)*"
 COMMAND = re.compile(ENV + r"(?:uv|python3?|pytest|ruff|git|ergostat|npm|npx|node|docker|make|bash|sh|curl|open|brew|"
                      r"playwright|claude|sandbox-exec|osascript)(?:\s|$)|" + ENV + r"\S+\.(?:py|sh|js)\s+\S")
-RUNS = ("git", "ruff", "pytest", "scripts/named_tests.py", "scripts/demo_check.py")    # what a session runs: the allowlist
+RUNS = ("git", "ruff", "pytest", "scripts/named_tests.py")    # what a session runs: the allowlist
 WRAP = re.compile(ENV + r"(?:uv run(?: --with \S+)*|python3?(?: -m)?|scripts/suite_watch\.py(?: \S+)*? --)\s+")
 
 
 def allowed(command: str) -> bool:
     """A command an implementor session can run: once its wrappers (uv run, python -m, suite_watch -- ...) are taken
-    off, git, ruff, pytest, scripts/named_tests.py or scripts/demo_check.py; anything else is not."""
+    off, git, ruff, pytest or scripts/named_tests.py; anything else is not."""
     while m := WRAP.match(command):
         command = command[m.end():]
     words = re.sub("^" + ENV, "", command).split()
@@ -296,7 +296,7 @@ def env_needs(body: str) -> list[dict]:
     tested, out = bool(TEST.search(brief.section(body, "Acceptance tests") or "")), []
     for n, item in enumerate(done_items(body), 1):
         found = [(k, why) for k, why, p in NEEDS if p.search(item)]
-        found += [("measure", f"`{c}` is not among what a session runs (pytest under suite_watch, ruff, demo_check, "
+        found += [("measure", f"`{c}` is not among what a session runs (pytest under suite_watch, ruff, "
                    "git)") for c in re.findall(r"`([^`\n]+)`", item) if COMMAND.match(c) and not allowed(c)]
         found = [(k if tested or k == "owner" else "owner", why if tested or k == "owner" else
                   f"{why}, and no acceptance test a measure-runs request could run") for k, why in found]

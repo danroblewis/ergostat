@@ -182,3 +182,8 @@ a disturbance is added to the model.
   from data, so that discovery can be added.
 - **The first use case is AI agents** as a general solution to every role.
 - **Ergostat adds nothing of its own accord**: no built-in agents, no built-in units of work.
+
+## Development
+
+- **`demo_check` is removed** (2026-11-29, the owner's decision: "whatever demo_check is can be removed"), with
+  `scripts/demo_up.py`, which imported it; a session walks a running page with `scripts/walk.py`.

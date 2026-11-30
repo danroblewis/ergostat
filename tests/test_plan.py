@@ -175,7 +175,7 @@ def test_a_plain_pytest_done_item_is_not_marked(tmp_path):
     f, gid, said = planned(tmp_path, "The ledger refuses an unreadable line (tests/test_x.py), "
                            "`uv run python scripts/suite_watch.py -- uv run python scripts/named_tests.py tests/test_x.py`.",
                            "`uv run ruff check ergostat tests scripts` is clean and `git diff --stat` names app.py.",
-                           "`uv run python scripts/demo_check.py` passes; `python -m pytest -q tests/test_x.py` too.",
+                           "`python -m pytest -q tests/test_x.py` passes too.",
                            "`dev/bin/plan.py` and `needs: owner|measure` are named, not run.")
     g = f.item(gid)
     assert said == ["gap.defined"] and g["state"] == "ready"

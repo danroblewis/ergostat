@@ -117,8 +117,7 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   `docs/roadmap/overnight/fastsuite.md`). A test of 10 s or more is marked `@pytest.mark.slow`, so a parallel run
   starts it first. A test that fails only in parallel is first looked at as a race (in the test or in ergostat)
   and fixed; one whose time bound holds only on a quiet machine is marked `@pytest.mark.serial`, and the parallel run
-  holds everything else back while it runs (tests/conftest.py). Never raise a time bound to pass under load. `scripts/demo_check.py` runs every demo in
-  `~/ergostat-demos/` and checks its pages (with Playwright when installed).
+  holds everything else back while it runs (tests/conftest.py). Never raise a time bound to pass under load.
   A definition whose acceptance is a repeated or loaded measurement (say "30 loaded runs of `-n 8 tests/x.py`") names
   it plainly. A factory session neither runs it nor works around that: it says "not run here". The factory runs it on
   the branch head with `python3 dev/bin/manage.py measure-runs gap/NAME --runs 30 --load 4 --tests "-n 8 tests/x.py"`
@@ -129,7 +128,7 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   processes and threads, 12 GB, half the CPUs, no network but localhost): `scripts/in_container.sh CMD ...`, e.g.
   `scripts/in_container.sh uv run python scripts/suite_watch.py -- uv run python -m pytest -q -n 8 --dist worksteal`
   (docs/DEVELOPMENT.md has every standard run). **Preferred** there: the benchmarks (`scale_bench`, `latency_bench`,
-  `daemon_bench`, `loadtest`), load and soak tests, the unit and browser suites and `demo_check`
+  `daemon_bench`, `loadtest`), load and soak tests, the unit and browser suites
   (the benchmarks are documented but not yet measured inside). The Linux sandbox's tests need
   `scripts/in_container.sh --sandbox` (Docker's syscall filter off, for bwrap; only for them). On Linux no test is
   expected to fail: a failure there is real. **When Docker is down:** the same commands on the host, under `scripts/suite_watch.py`
