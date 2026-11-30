@@ -10,6 +10,12 @@
 > projection's list page with its schema first and its events, stays and arrivals as presets; an item's states over
 > time and relations as presets; the Inbox as `decisions`). The components and the query layer are what the owner
 > designs with.
+>
+> **Progress (2026-11-29, evening).** Phases 1 and 2 are done. Phase 3 is mostly built (below) and its leftovers are
+> in progress. The pages are now designed as sets of default dashboards (the page designs v1, v2 and v3 beside
+> today's, the Bible's 5.6), not moved page by page, so phase 4 stays stopped. Phase 5 is replaced by a model error
+> (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
+> progress: 9 kinds deleted so far, 51 blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -148,16 +154,26 @@ three default sets).
   refused writes, bounded in time and size); a test that no view's cost grows with the record (made per model
   version, never per event).
 
-## Phase 3: the general components (begun, 2026-11-29)
+## Phase 3: the general components (mostly built, 2026-11-29; its leftovers in progress)
 
 **Built:** `table` (C1, with the cell formats text, number, duration, time, ago, share, bar, histogram, list, link,
 chip, rung, code, json; a caption and the key from a `head` query), `stat` (C2), `bars` (C4, `range`), `spans` (C5),
 `document` (C8), `log` (C7: `query: {events: QUERY}`, the record's events, folded) and `decisions` (C12, a decision a row: type, subject, the change with its diff, the evidence, who
 asks with its rung, its age, buttons naming their object; alike requests folded with Deny all; the list holds still
 while read), each `query:` + `draw:` (spec/dashboards.py DRAW; web/ui/src/components/panels/kinds/general.tsx). A
-chart panel's `queries` may name a preset too. **Left:** C3's own options (split by role, band, marks, coarsen), C6
-as a component (today's `projection-states` kind), the log's filter bar and per-event changes, sparkline and actions
-cells, `group`, `page`, `search`. **Guards:** tests/test_react_components.py (one dashboard of every component, no
+chart panel's `queries` may name a preset too.
+
+**Built since (the same day, the Bible's section 3 lists each option):** `time-chart` (C3: split by role or unit,
+series by dash, band, marks, `y.clip`, `mode: response`, `limits: xmr`: bddfd3694, 7de52ba1c); C5's sheet options
+(bddfd3694); C8's `layout: row`, the page head (`crumbs`, `kind`, `name`, `trail`) and `diff` (ca40ff2ef, 7de52ba1c);
+the `diagram` panel as C9 to C11, drawn from one model query with each view's options (a2954fdd0, ebd9374ee,
+5ac040724, a87a77bd9, efdca648e); `transcript` (C18, fecfc03d9); the table's `sortable`, `search` and `page`, and the
+behaviours and variables (3543c595f); the editor's How it is drawn (7c1799855); the model query in the query box
+(8d710266e).
+
+**Left, in progress:** C6 as a component (today's `projection-states` kind), the log's filter bar and per-event
+changes, sparkline, segments and actions cells, `group`, C2's `spark`, `cap` and `level`, C3's `fan` and `coarsen`
+(the Bible's section 3 marks each "not built"). **Guards:** tests/test_react_components.py (one dashboard of every component, no
 page error), tests/test_panel_presets.py (each preset against the endpoint it replaced; each component's query and
 options checked).
 
@@ -203,7 +219,7 @@ every start, and keep the old names alive in the loader forever.
 - **Guards:** a test that every old kind (spec/dashboards.py `KINDS` as of this phase) has a migration and that the
   migrated YAML passes `check`; a round trip of the demos' YAML.
 
-## Phase 6: removal
+## Phase 6: removal (in progress, 2026-11-29)
 
 - The old kinds' React (panels/kinds/*.tsx), their `KINDS`, `ABOUT` and `CHECKS` entries, and the endpoints only
   they called (`projection-stays`, `projection-fields`, `projection-events`, `item-compare`, `items-flow`, `runs`,

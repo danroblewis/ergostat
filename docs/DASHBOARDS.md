@@ -12,6 +12,13 @@ query API (see *How this document is checked*, at the end).
 The diagrams come first in ergostat (CLAUDE.md, invariant 9): a dashboard is for the numbers a diagram does not
 show at a glance, read by someone who has a decision to make.
 
+The panels this document shows are the `query` panel's chart families. A panel may also be one of the Design Bible's
+components (docs/DESIGN-BIBLE.md, section 3: a table, a time chart, spans, a document, a diagram, ...), a query and
+how it is drawn (`query:`, `draw:`); a dashboard may declare `variables:` its panels read, and a panel says what a
+click, a hover or a drag does (`on:`, `axis:`, `repeat:`, `live:`: the Bible's 5.5). ergostat's own pages come in
+page designs (current, v1, v2, v3), chosen in the header's Design select or by the model's `page-design:` (the
+Bible's 5.6).
+
 ## 1. Start from the question and the decision
 
 Before a panel, write two lines:
@@ -96,14 +103,21 @@ Percent stacking (`stack: percent`) answers "what share", never "how many": say 
 
 ## 6. What a panel costs, and when one is slow
 
-ergostat has exactly two data sources, and every panel asks one of them (NOTES.md, 2026-11-25):
+ergostat has four data sources, each a query language written as text, and every panel asks one of them (NOTES.md,
+*Four sources*, 2026-11-29, amending 2026-11-25's two; the Design Bible's 5.1):
 
 - `promql`: every metric, recorded in VictoriaMetrics (section 6a).
 - `sql`: all item data, projected into SQLite: the item views over the **item index**, the fold of the record into
   items, one table for each projection (not the model run forward from now, which the query API does not chart).
   SPEC §4e, *The SQL source*, lists the views.
+- `events`: the record's query language (eventquery.py), answered as a log of the window's events, read through the
+  record's index, never by scanning the record.
+- `model`: the model query, a graph query over the model ([bible/proposals/model-query.md](bible/proposals/model-query.md)).
+  It writes the PromQL, SQL and event queries its answer needs, shows them under the query box (Compiled), and never
+  lets them be edited: to change what is asked, change the model query, or start a panel of your own from one with
+  "Copy as a custom panel". The diagrams and many of the page designs' panels ask it.
 
-The panel editor's Source lists exactly these two; one that cannot be asked now (no VictoriaMetrics answering, say) is
+The panel editor's Source lists these four; one that cannot be asked now (no VictoriaMetrics answering, say) is
 shown disabled, with why and how to make it available. The shortcuts under Query (item fields, item moves, items per
 state, events, a metric series) are not sources of their own: each writes one SQL or PromQL query and asks it, and the
 answer carries what it asked (`compiled`), shown under the editor's preview. That text is a query like any other: ask

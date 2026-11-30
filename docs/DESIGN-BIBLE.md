@@ -6,6 +6,11 @@
 > marked **[proposed]**: the new views and parameters of the query layer, and the per-kind presets of appendix B,
 > each settled when its phase is built. The migration is in [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md).
 >
+> **Brought up to date with what is built (2026-11-29, evening).** Section 3 says, under each component, which of
+> its options are built (as spec/dashboards.py `DRAW` declares them) and which are not; section 5 the four sources,
+> the model query as built (5.1a), the variables and behaviours (5.5), and the page designs and the theme (5.6).
+> Nothing below is a plan unless it is marked so.
+>
 > **History.** This is the third time ergostat has had these chart families. On 2026-11-22 (f7b19f603, 52a3ce003,
 > ef87ea759, 018a0c6f1, 97f77e975) the vanilla page had registered families with declared options and a
 > shape-to-family check (static/plots-*.js, panels.js `registerPlotForm`, frames.js `meets` and `mismatch`,
@@ -80,12 +85,12 @@ Values over an x axis, several series on one axis.
                 "open": [...], "high": [...], "low": [...], "close": [...] } ] }   // candles (agg ohlc)
 ```
 
-**[proposed]** a `kind` on each series (`level`, `rate`, `count`), so levels and rates are kept apart without the
-caller knowing which ref is a stock.
+A `kind` on each series (`level`, `rate`, `count`), so levels and rates are kept apart without the caller knowing
+which ref is a stock: built where the model query answers `as series` (its series carry their kind and role), and a
+panel's query entry may say it (`kind:`, C3); PromQL and SQL answers do not carry it.
 
 - **Produced by:** PromQL (every range query: `sum by (state) (gap_items)`); SQL whose first column is `time` (wide:
-  a column a series) or, **[proposed]**, long form `time, <label>, value` (a series per label: today `_frame`
-  refuses text after the time column); the generators `series`, `counts`, `moves` (query/sources.py); `frequency`
+  a column a series) or long form `time, <label>, value` (a series per label: built with phase 2, d1f58f50f); the generators `series`, `counts`, `moves` (query/sources.py); `frequency`
   (x is a number: Hz); `x: {type: category | bins}` (query/parse.py).
 - **Evidence:** chart, states, projection-now, projection-states-over-time, projection-arrivals, projection-events,
   item-events-histogram, item-field-chart, costs, runs (outcomes), goal-error, scope, cycle-time.
@@ -214,7 +219,8 @@ part with its reading. Today `GET /api/graph?view=dynamics` (dynamics.py `dynami
 stock, flow, auxiliary, system (boxed, with `quiet`), edges of kinds flow and information, `loops`.
 
 - **Produced by:** ergostat's model analysis (graph.py, dynamics.py, fold.py) from the model, its readings the
-  latest values from PromQL. Not a SQL or PromQL query: the model is the source.
+  latest values from PromQL. Not a SQL or PromQL query: the model is the source, asked as a model query `... | as
+  dynamics` (5.1a).
 - **Evidence:** diagram (view dynamics), feedback-loops, the Overview's reduced diagram.
 
 ### S7. Control sub-model
@@ -223,7 +229,8 @@ The Blocks view: sensors, controllers, valves, blocks, setpoints, signals, contr
 what acts for it, by rung). Today `GET /api/graph?view=blocks` (blockdiagram.py `diagram`) and, for one goal,
 `GET /api/loop-control`.
 
-- **Produced by:** the model analysis, as S6. **Evidence:** diagram (blocks), control-loops, goal-control,
+- **Produced by:** the model analysis, as S6, asked as `... | as control` (5.1a; `layout: row` reads each goal's
+  loop from it: modelquery/control.py). **Evidence:** diagram (blocks), control-loops, goal-control,
   goal-parts.
 
 ### S8. Process model
@@ -231,8 +238,8 @@ what acts for it, by rung). Today `GET /api/graph?view=blocks` (blockdiagram.py 
 Projections and their states, items' moves between them (counts, times), the projections' since-when and the
 states items are in now. Today `GET /api/graph?view=process` (process.py).
 
-- **Produced by:** SQL over `transitions`, `item_list` and **[proposed]** `projection_steps` (C.0); the layout is
-  the component's. **Evidence:** diagram (process), diagram-projections, projection-states (one projection).
+- **Produced by:** SQL over `transitions`, `item_list` and `projection_steps` (C.0), written by the model query
+  `projection P | as process` with the projection bound (5.1a); the layout is the component's. **Evidence:** diagram (process), diagram-projections, projection-states (one projection).
 
 ### S9. Projection schema
 
@@ -246,7 +253,7 @@ What a projection is, as its definition declares it: not in the index's tables, 
                "unit": null, "description": "...", "key": false, "computed": false, "from": null} ] }
 ```
 
-- **Produced by:** **[proposed]** the model views `model_projections`, `model_states` and `model_fields` (C.0),
+- **Produced by:** the model views `model_projections`, `model_states` and `model_fields` (C.0, built),
   joined in SQL with what the objects hold (`item_fields`). Appendix C.2 recommends the views over a generator.
 - **Evidence:** projection-fields, projection-definition, item-list (its `show:` columns), item-fields (units,
   declared or not), the workbench.
@@ -332,6 +339,17 @@ the five chart families restored from 2026-11-22 (C13 to C17), and the Transcrip
 the shapes it takes, its options, and what it is built from today (its look is the existing component's, so the
 "screenshot" of each is that component on today's page: the address given).
 
+**As built (2026-11-29, evening).** A component is a panel kind whose panel is `{panel: KIND, query:, draw:}`
+(spec/dashboards.py `DRAW`: each option's type and what it does; `DRAW_WORDS`: the words an option may be, checked at
+load; `DRAW_OFFERS`, `DRAW_COLUMNS`, `DRAW_VIEWS`: what the editor offers), drawn by
+web/ui/src/components/panels/kinds/general.tsx and components/general.tsx. The kinds are `table` (C1), `stat` (C2),
+`time-chart` (C3), `bars` (C4), `spans` (C5), `log` (C7), `document` (C8), `diagram` (C9 to C11, by the view its model
+query answers), `decisions` (C12) and `transcript` (C18); C13 to C17 are chart families of the `query` panel (`form:`,
+lib/forms.ts). Under each component below, **Built** lists its `draw:` options as `GET /api/panel-kinds` declares
+them; an option named in the component's first list and not under Built is **[proposed]**, not built. What a panel
+does when used (a click, a hover, a drag, a repeat, a live tail) is not a component's option but the panel's: the
+behaviours B1 to B11 (5.5).
+
 ### C1. Table — takes S2, S3
 
 The workhorse: most kinds become a table.
@@ -352,6 +370,15 @@ The workhorse: most kinds become a table.
   column wraps: each cell on one line, numbers right-aligned; one wider than its panel scrolls in its own box (owner,
   2026-11-29). A `histogram` cell is a strip of bars at the row's text height, no words under it; a hovered bar says
   its value and count (B10).
+- **Built** (panel `table`): `columns`, each `{name, title, format, unit, to}` (`to`: the kind a `link` goes to:
+  item, projection, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
+  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `chip` (still
+  accepted, drawn as a plain word with no fill: styles/style.css `.chip`), `rung`, `code`, `json`; `rows` (which query's
+  answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
+  (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
+  (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac). A row's click is the panel's `on:` (B1 link, B2 set, B3
+  beside), which replaces `open`. Not built: the formats `segments`, `sparkline` and `actions`, a link `to` a
+  dashboard, `width` and `align`, `group` and `totals`, a default `sort`.
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
@@ -361,6 +388,10 @@ The workhorse: most kinds become a table.
   `href`, `level`, `spark` (a series cell, drawn small), `cap` (a bar of value against cap: a day's spend against
   its budget), `group` (tiles grouped under headings, a dim), `hide_zero` (a tile with nothing to show is not drawn:
   glance's rule).
+- **Built** (panel `stat`): `value` (a column; none: the last), `label`, `unit`, `format` (number, duration, share
+  or ago), `href` (a column of each tile's link), `empty`; a tile's click may set a variable (B2); `quiet:` honoured
+  (nothing to say, not drawn). Not built: a series' `last` / `max` / median, `decimals`, `of`, `level`, `spark`,
+  `cap`, `group`, `hide_zero` (the old `glance` kind still draws those).
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
 ### C3. Time chart — takes S1
@@ -370,12 +401,31 @@ The workhorse: most kinds become a table.
   kind does now) or by `unit`; `legend` (with `last`, `max`); `y` (min, max, log); `band` (a region shaded from two
   values or a one-row query: a goal's setpoint and tolerance); `fan` (lo/hi roles); `marks` (times marked from a
   table: crossings); `coarsen` (buckets summed so at most N are drawn: projection-arrivals' rule).
-- Built (2026-11-29, the component sheets' options v1 to v3 use; panel `time-chart`): `style`, `split`, `series` (a
-  query's style and dash: lines in ink told apart by dash), `legend: end`, `y.clip` (cut with a break, named), `band`
-  (a setpoint a muted dash, two values shaded), `marks` with `label` and `delta`, `mode: response` (panes y and r with
-  the met band, e, u as impulses over its `effort` bar: the model query `goal g | show r, y, e, u | as series` answers
-  each its role, r's band and u's runs), `limits: xmr` with `exclude`, `empty` (`{say, head}`); a query entry's
-  `kind`, `role`, `unit` and `name` say how it is drawn.
+- **Built** (2026-11-29, bddfd3694 and 7de52ba1c, the component sheets' options v1 to v3 use; panel `time-chart`,
+  lib/timechart.ts):
+  - `style` (`line`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
+  - `split` (`role`: each kind, level, rate or count, its own pane; `unit`: each unit its own pane too; each pane
+    headed with its unit);
+  - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
+  - `legend` (`end`: each series named with its value now at its line's end; `below`, with its last; `none`);
+  - `y` (`{min, max, clip}`; `clip`: `p95`, `outliers` or a number, a value above it cut with a break and named under
+    the chart; `outliers` is above the far fence, q3 + 3 IQR, of the values read, so the zeros before the record
+    starts do not count: the collectors' 6 h backfill is cut so);
+  - `band` (a setpoint a muted dash, or two values shaded: `{query, value, values, on}`);
+  - `marks` (`{query, label, delta}`: times from a query's rows as muted dashes, with the series' change across each;
+    a click follows its id with `on: {click: link}`);
+  - `mode: response` (panes y and r, r dashed and the band where the goal is met shaded; e = r − y and u on one time
+    axis, each with its symbol, value now and scale) with `u` (`{style: impulses, effort: ID}`: a dot a change made,
+    a hollow dot a run that made none, over the effort bar of its runs). The model query `goal g | show r, y, e, u |
+    as series` answers each its role, r with its band and u with its runs;
+  - `limits: xmr` (the centre line, the mean, and the natural process limits, mean ± 2.66 × the mean moving range; a
+    point outside drawn open and named) with `exclude` (`{first: N}` or `{query: ID}`, and `say`: a named special
+    cause left out of the limits and drawn off the scale);
+  - `empty` (text, or `{say, head}` filled from a one-row query: "not measurable yet" in grey, never as failing).
+
+  A query entry's `kind`, `role`, `unit` and `name` say how it is drawn, never what is asked. On a shared axis (B5)
+  a hovered time is a crosshair; a drag sets the window (B4); a series' name may set a variable (B2). Not built:
+  `y.log`, `fan`, `coarsen`, a legend's `max`.
 - **Built from:** charts/Plot.tsx and Chart.tsx (uPlot), FlowChart.tsx (stacked states). Seen on `/overview` (its
   stocks, its flows).
 
@@ -384,6 +434,10 @@ The workhorse: most kinds become a table.
 - `category`, `value` (one or several, `stacked`), `range` (`[lo, hi]`: the median solid, the 90th percentile
   lighter), `mark` (one value marked on the bar: an item against its peers), `orientation`, `format`, `count` (a
   column said beside each bar), `top` (the N largest), `histogram` (an S4: a bar a bucket or a category).
+- **Built** (panel `bars`): `category`, `value` (one column), `range` (two columns: solid to the first, lighter to
+  the second), `format` (number, duration or share), `columns` (said beside each bar: what `count` was to be),
+  `hover` (`{column}`), `empty`; bars in greys; a bar's click may set a variable (B2). Not built: several values and
+  `stacked`, `mark`, `orientation`, `top`, `histogram`.
 - **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each
   state).
 
@@ -394,6 +448,9 @@ The workhorse: most kinds become a table.
   allowed: DESIGN.md §8.1), `range` (the window, or the spans' own), `open` (a span's click), and (2026-11-29, the
   component sheets) `lanes` (kept when empty), `still_open` (outline or dashed), `now`, `label_at` (inside, after,
   auto, hover); a span whose start is its end is a tick.
+- **Built** (panel `spans`, bddfd3694): every option above but `open`, which is the panel's `on:` (B2 set, B3
+  beside), with `hover` (`{column}`) and `empty`; `range: window` takes the page's window and the time axis it shares
+  with a Time chart (`axis: share`, B5); a drag across it sets the window (B4).
 - **Built from:** charts/ItemCharts.tsx StateTimeline. Seen on an item's page (Its states over time). Also draws the
   Timeline the old page had (not ported: README).
 
@@ -403,6 +460,9 @@ The workhorse: most kinds become a table.
   kind or flag: `chip` for states, faded for not reached, double-boxed for finished), `edge` (its label from a
   measure: a move's count), `counts` (with or without numbers), `select` (a node's click: filters a list bound to it,
   or follows its link).
+- **Not built as a component** (phase 3's leftover): a projection's states are still the `projection-states` kind,
+  and a graph answer is drawn by the `graph` chart family of the `query` panel. A projection's states as a map are
+  drawn by C11 from `projection P | as process`.
 - **Built from:** components/StateGraph.tsx and items.tsx ProjectionGraph. Seen on a projection's page (Its states).
 
 ### C7. Log — takes S10
@@ -410,6 +470,12 @@ The workhorse: most kinds become a table.
 - `fold` (runs of identical events folded), `detail` (a click opens the event beside the page), `changes` (each
   event with the move and the field changes it made: an item's history), `page` (server paging, `after` for what is
   new: a live tail), `filter` (the filter bar: the query box, unexplained only, the scope's words, show runs).
+- **Built** (panel `log`): its query the event query's text (`query: {events: QUERY}`, D3, through the record's
+  index: eventquery.listed) or a model query answering `as log`; `fold` (runs of identical events one row, opened
+  beside the page), `compact` (without its item and source columns), `empty`; the panel's `live: true` is its live
+  tail (B11). A query naming a variable not chosen yet says so ("Nothing chosen yet: $session"). Not built: `detail`
+  apart from the fold, `changes`, `page`, `filter` (the Events page's filter bar is still its own kind,
+  panels/kinds/eventsFilter.tsx).
 - **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
   `/events`, an item's page (History).
 
@@ -417,6 +483,20 @@ The workhorse: most kinds become a table.
 
 - `format` (markdown, yaml, json, code, log-tail, fields), `fold` (shown when asked: "As the model defines it"),
   `lines` (a log's tail: the last N), `heading` (its level, when the document is a page's head: a projection's name).
+- **Built** (panel `document`): `format` (markdown, yaml, json, code or fields), `column` (the column holding the
+  text), `rows` (the query of its text; the others a diff's other side), `fold`, `empty`, and for fields:
+  - `layout: row` (ca40ff2ef): the fields as one row of labelled values, a page's head facts;
+  - the page's head (7de52ba1c, the sheet K-PageHead): `crumbs: address` (breadcrumbs, system path / kind / name,
+    from the page's address), `kind` (its kind word, small and grey before its name: a column or `{column}`s, a rung
+    said in words: AI block, program block), `name` (a column or `{column}`s: `source: {source} · {type}`), `trail`
+    (a link up one level: "Up to modelling"). A page whose dashboard has one draws no title of its own
+    (lib/designs `headed`); every v1, v2 and v3 page opens with it;
+  - `diff` (`{against: a query id or a column of the same row, context: all or N}`): each line added (+) or taken
+    out (−) marked in the margin, the added on a grey wash: a model change's draft against the model as written,
+    and the Inbox's change drawn the same way.
+
+  A time or a duration among the fields is said as one; `quiet:` honoured. Not built: `log-tail` and `lines` (an
+  agent's log is still the `agent-log` kind), `heading` (the head is `crumbs` instead).
 - **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
   key-value list), agents/AgentSections.tsx LogTail. Seen on an agent's page.
 
@@ -429,15 +509,42 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   (views, the system drawn, zoom, export), `legend` (**[proposed]**: how to read it, drawn with it: replaces the
   `legend` kind), `goal` (Blocks: one goal's loop: replaces goal-control's drawing), `projection` (Process: one
   projection).
-- C11's own (a diagram panel's `draw:`, spec/dashboards.py `DRAW_DIAGRAM`; the sheet K-Process, v3's proposals 1 and
-  4): `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
+- **Built, shared** (panel `diagram`, a2954fdd0): its query is one model query (`query: {model: TEXT}`, 5.1), and
+  the view is what the query answers (`as dynamics`, `as control`, `as process`); a diagram still written with
+  `address:` is a model error that names the model query to write. `system` (the query's `$system`), `compact` and
+  `controls` are the panel's parameters. `goal` and `projection` are the query's steps (`goal g | as control`,
+  `projection p | as process`), not options. Its `draw:` options are offered by the view its query draws
+  (`DRAW_VIEWS`). `legend` is not built.
+- **C9's own** (5ac040724, a87a77bd9; the sheet K-Dynamics, v1's proposals 2, 3 and 9). Always: the readable stock
+  and flow (a stock's name and its level with its unit muted, its goal's setpoint a short line under; double-line
+  pipes with a filled head; bowtie valves; each flow's label under its valve: its name, its rung word and block,
+  "program block ec2-feed", its rate; information links in the lighter ink with their sign). Options: `layout`
+  (`chain`, none: left to right; `snake`: rows of `per-row` stocks (4), each turning back at the edge, a flow that
+  skips stocks dropping between the rows), `loops` (the feedback loops marked ↻, by name, tag or goal, or `all`: its
+  tag, its name muted), `subscript` (`{flow: NAME, by: source}`: an SD array, a pipe a source of the flow's events,
+  each `NAME[source: VALUE]` with its rate, read by the model query itself from the item index, never the record;
+  `by:` anything else is refused at load), `pending` (a dashed frame with words for each projection that counts no
+  stock or flow yet, never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
+  named without its chain's prefix, its full name on hover). Not built: `spark: level` (only v5 used it).
+- **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
+  row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry
+  for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each
+  signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone), `live` (a block working now
+  drawn heavier), `mark` (the current step of a stuck or correcting loop, heavier with its word: `true`, where its
+  steps say, or `{part, says}`), `notes: stuck` (one line under the loop: where it is stuck or what it is doing);
+  `compact` draws the sums, actuators and stock alone. A goal nothing acts for has a dashed controller, "nothing acts
+  for it"; a process that is not a stock is "P, not identified". Status by weight and words, never colour.
+- **C11's own** (efdca648e; the sheet K-Process, v3's proposals 1 and 4; spec/dashboards.py `DRAW_DIAGRAM`):
+  `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
   suppliers, owner, queues, bottleneck, ladder}`, `empty`. Any of them draws the map on a fixed column grid
   (components/diagram/processGrid.ts): short names in the boxes, the full name on hover, counts in the gap above each
-  line, bypasses and returns in strips outside the row, a finished state double-ruled. Their numbers are the
+  line, bypasses and returns in strips outside the row, a finished state double-ruled. A click on a state may set a
+  variable (B2); an item named in a state is a link (B1). Their numbers are the
   projection's readings (model query 5.6) in the `as process` answer: `states`, `ladder`, `blocks`. `source: try` is
   not built: a change records its draft's body, not its try's states and moves, and folding the draft again would
   read the record.
-- **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid). Seen at `/diagrams`.
+- **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid; dynamicsDraw.ts, snake.ts,
+  Blocks.tsx, processGrid.ts). Seen at `/diagrams`.
 
 ### C12. Decisions — takes S2 (profile *actions*), drawn once per entry (owner, 2026-11-29)
 
@@ -449,6 +556,11 @@ asked: approve, accept, deny, done), **change** (what it would change, with its 
 and by whom: the first two shown, the rest a click away), **from** (who or what asks), **age**, and its **action
 buttons** (the row's `verbs`, answered as *Actions are not queries* below says).
 
+- **Built** (panel `decisions`, preset `inbox-decisions`): `answer` (the action set: `inbox`, the one in
+  spec/dashboards.py `ANSWERS`), `empty`; a decision a row, flat between hairlines (no card): type, subject, the change
+  with its diff (drawn as C8's `diff`), the evidence, who asks with its rung, its age, and buttons naming their
+  object; alike requests folded with Deny all; the list holds still while read. Repeating is the panel's `repeat:
+  row` (B9), no longer a `draw:` option (3543c595f).
 - **Built from:** components/Decisions.tsx. Seen at `/inbox`.
 
 ### C13. XY — takes S12, S1 (two signals), S2 (two measures)
@@ -498,15 +610,23 @@ markdown, and the cost is per turn.
 - Scope: `:session` from the address, or `$session` set by a click on a table of sessions beside it (B2).
 - Uses: every AI block's sessions (drafter, model-reviewer, modeller, redesigner, improver), and a person's own
   `claude` sessions run as agents. The sheet: the component sheets' Transcript (2026-11-29).
+- **Built** (panel `transcript`, fecfc03d9; components/Transcript.tsx): `fold` (`{tools: line | open | hidden,
+  thinking: folded | shown | hidden}`), `cut` (none: 6), `margin` (turn, tokens_in, tokens_out, cost, time; none: all
+  but time), `controls` (expand, thinking, raw, follow), `links` (`ids`: ids of known kinds in the text are links;
+  `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`; `live` is
+  the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $session |
+  events | as log` (every session's events read whole, oldest first, each turn its tokens in and out, its model and
+  its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on
+  an AI block's page (the session its sessions' table chose) and a session's own page (`session/...`).
 
-### C13 is not a component: actions are not queries
+### Not a component: actions are not queries
 
 A button that answers something (approve, deny, done, accept a change, overrule a verdict) writes; a query never
 does. A configuration names an **action set** (`answer: inbox`), never a URL: the action sets are a fixed list in
 the server, each one of the writes ergostat already has (POST `/api/inbox/ID/VERB`, `/api/action/...`,
 `/api/verdict/...`, `/api/intent/...`, `/api/control/...`, `/api/proposals/ID/accept`). The row's `verbs` column says
 which buttons it gets; the component posts `{set, id, verb, input}`; after it answers, the panel asks its query
-again. A public reader is refused every action, as every write is today.
+again. A public reader is refused every action, as every write is today. (Built: `answer: inbox` alone, on C12.)
 
 ---
 
@@ -536,7 +656,8 @@ as code. Is it a new **component** or **shape**? That is the process in 4.4, and
 
 ### 4.3 A use case is a configuration
 
-A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, size, fit, quiet}`, in YAML:
+A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, size, fit, quiet, on, axis, repeat,
+live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
 
 ```yaml
 - panel: table
@@ -545,12 +666,13 @@ A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, size
   draw: {columns: [field, type, values, filled, nulls, distinct, spread], emphasis: key}
 ```
 
-- `query:` is one of: `{sql: TEXT}`, `{promql: TEXT}`, `{preset: NAME, ...its parameters}`, or a generator
+- `query:` is one of: `{model: TEXT}`, `{sql: TEXT}`, `{promql: TEXT}`, `{events: TEXT}`, `{preset: NAME, ...its
+  parameters}`, or a generator
   (`{items: {...}}`, `{series: ...}`, the shortcuts query/sources.py writes). Several queries are a list, each with
   an `id` (a graph's nodes and edges; a table's sparkline column; a caption's `head`).
 - `draw:` holds the component's options, by the names section 3 gives.
-- Parameters come from the page's address (`$system`, `$projection`, `$item`, `$agent`, `$goal`) and its window
-  (section 5).
+- Parameters come from the page's address (`$system`, `$projection`, `$item`, `$agent`, `$goal`), its window and
+  the dashboard's `variables:` (section 5: 5.2, 5.5).
 - Where the YAML lives: appendix A.
 
 ### 4.4 Proposing an addition to the Bible
@@ -588,29 +710,67 @@ that **writes** SQL or PromQL:
   source, and the answer already carries what it asked (`compiled: [{source, text}]`, query/engine.py);
 - a **preset**: a named configuration whose query is SQL or PromQL text with parameters (appendix B gives each).
 
+As built, a component's `query:` is `{model: TEXT}`, `{sql: TEXT}`, `{promql: TEXT}`, `{events: TEXT}` (a log's) or
+`{preset: NAME, ...its words}`, or a list of them each with an `id` (spec/dashboards.py `KIND_OPTIONS`); a diagram's is
+one model query. The editor's source switch lists the four (8d710266e). The events language is asked through
+`/api/query` as a log of the window's events, read through the record's index (eventquery.listed), never by scanning
+the record.
+
 The editor shows the expansion and lets it be edited (5.3); an edited expansion is saved as plain `sql:` or
 `promql:`. Nothing else is a data source; a sensor that reads an external system is a sensor.
 
+### 5.1a The model query as a source (built 2026-11-29)
+
+The grammar, its steps and its answers are the proposal [model-query](bible/proposals/model-query.md) (revision 3,
+accepted, D7; revision 4, the owner's review, 4572aa1c3). Built in `ergostat/modelquery/` (a2954fdd0): the model's
+graph built once a model load (graph.py: node kinds with budget; edges flow, information, signal, fills, counts);
+the grammar, read by recursive descent with every error's place (parse.py); the selecting steps (`connecting`,
+`path`, `around`, `goal`, `loop`, `item`, `projection`, `budget`, `keep`, `drop where`, `drop edges` with stubs,
+`fold`, `open`: select.py); `where`, `show`, `sort`, `first`; the expand steps to rows (`states`, `stays`, `fields`,
+`items`, `moves`, `runs`, `sessions`, `events`, `definition`, `inbox`: rows.py), each its own SQL with bound words
+over the stable views by `projection = :projection`, or an events-language query through the record's index; and
+`as` naming the data shape: `table`, `series`, `distribution`, `graph`, `log`, `document`, and `dynamics`, `control`,
+`process` (answer.py, control.py). Each reading is **compiled** (a query it writes, shown), **literal** (from the
+model) or **computed** (ergostat's own number). Since a674527d1 `items` carry their projection's declared fields
+(where, sort and show compiled into their SQL), `states` carry Little's law (arrivals, wip L and stay W = L / λ over
+the window) and a level over time from the spans, never the record.
+
+- **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
+  others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
+- **Edited:** in the query box (8d710266e: components/query/modelQuery.ts), drawn in greyscale weights and the page's
+  ink tones, completed at the cursor from the model's words (modelquery/complete.py, fed by `/api/query/fields`),
+  checked as typed (`GET /api/query/check`, the error underlined where it is). Beneath it, the answer's shape, size
+  and readings, and **Compiled**, folded by source, each query saying the part and reading it is for.
+- **Copied:** each compiled query starts a panel of its own with "Copy as a custom panel" (d632e878f): the window
+  and the page's words stay parameters (`:since`, `:until`, `:step`, `:NAME`; PromQL's `$window` and `$WORD`), and
+  only a value no page word holds is written in, named in the copy's title. The copy is not linked.
+- **Empty, not failing:** a query that selects no part answers no rows, and a series of parts the model has none of
+  yet answers an empty series saying "not measurable yet", drawn in grey; a bad query stays an error.
+
 ### 5.2 Parameters and the window
 
-- **SQL: bound, never written in.** The window is bound today (`:since`, `:until`, `:step`: datasources/sql.py).
-  **[proposed]** The address's words are bound the same way: `:system`, `:projection`, `:item`, `:agent`, `:goal`
-  (and the list's `:n`, `:offset`, `:q`, `:sort`), as SQLite parameters. No value can change what a query means,
-  so SQL keeps refusing text interpolation (`_interpolate.py`: "fail closed"). A preset therefore reads the
-  stable views filtered by `projection = :projection`, never a projection's own view by name (a view name cannot
-  be a parameter; and `ergostat.*` projections have no own view, their names not being plain words).
-- **PromQL: interpolated by position**, as today (`$name`, escaped for where it stands: a string, a regex after
-  `=~`, a bare name). **[proposed]** derived words the page binds beside the address's: `$projection_metric` (the
-  projection's PromQL name, promnames.py: `gap` for `gap`, `merging_gap` when prefixed), `$system_stocks`,
-  `$system_flows`, `$system_blocks` (the names the system contains, as a list for `=~`), and `$window` (the page's window as a duration, for a range selector).
-- **Scoping by system** in SQL: **[proposed]** `model_contains(system, kind, name)` (C.0), so `system: $system`
-  is a join, not client-side filtering as `scopedBy` does now.
+- **SQL: bound, never written in.** The window is bound (`:since`, `:until`, `:step`: datasources/sql.py), and so
+  (built, d1f58f50f) are the page's words, from a fixed list (query/parse.py `PARAMS`: `:system`, `:projection`,
+  `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state`, and the list's `:n`, `:offset`, `:q`, `:sort`), and the
+  dashboard's variables (5.5) as `:NAME`, each as SQLite parameters (one value, or null; `$NAME` in SQL is refused,
+  saying to bind it). No value can change what a query means, so SQL keeps refusing text interpolation
+  (`_interpolate.py`: "fail closed"). A preset therefore reads the stable views filtered by `projection =
+  :projection`, never a projection's own view by name (a view name cannot be a parameter; and `ergostat.*`
+  projections have no own view, their names not being plain words).
+- **PromQL: interpolated by position**, as before (`$name`, escaped for where it stands: a string, a regex after
+  `=~`, a bare name), variables too. Built (d1f58f50f): the derived words the page binds beside the address's,
+  `$projection_metric` (the projection's PromQL name, promnames.py: `gap` for `gap`, `merging_gap` when prefixed),
+  `$system_stocks`, `$system_flows`, `$system_blocks` (the names the system contains, as a list for `=~`), and
+  `$window` (the page's window as a duration, for a range selector) (datasources/__init__.py).
+- **The event query:** `$NAME` is a constant of its parse (`GET /api/events?vars=`), never text.
+- **Scoping by system** in SQL: built, `model_contains(system, kind, name, ancillary)` (C.0), so `system: $system`
+  is a join, not client-side filtering.
 
 ### 5.3 How the server runs it
 
-One endpoint for both sources already exists: `GET /api/query?q=` (base64url JSON of `{queries, since, until,
-points}`), each query `{source: promql | sql, text, vars}` or a generator (query/parse.py), every answer `{id, shape,
-...}` (query/engine.py `answer`). Its guards stay as they are:
+One endpoint for every source: `GET /api/query?q=` (base64url JSON of `{queries, since, until,
+points}`), each query `{source: promql | sql | events | model, text, vars, params}` or a generator (query/parse.py),
+every answer `{id, shape, ...}` (query/engine.py `answer`). Its guards stay as they are:
 
 - **SQL:** one SELECT; the text is prepared first on an empty stand-in of the index under SQLite's authorizer (only
   SELECT, only the views and the text's own `WITH` names, only the functions in `FUNCTIONS`), then run on a
@@ -618,11 +778,13 @@ points}`), each query `{source: promql | sql, text, vars}` or a generator (query
   (`_itemviews.check`, `opened`).
 - **PromQL:** a range query to VictoriaMetrics only, held to the project's series by `extra_label=project=KEY`;
   4,000 characters, 50 series, 1,000 points, 10 s.
-- A public reader (`open: read`) is refused both, as now.
+- **Variables:** at most 8 a query (`MOST_VARS`), each at most 200 short values.
+- A public reader (`open: read`) is refused PromQL, SQL and the events language, as before; a model query is
+  answered (query/engine.py `answer`: it is asked before the reader's refusal, the queries it writes its own).
 
-**[proposed]** changes: a SQL query's `params` (the bound words of 5.2: names from a fixed list, values short
-text or numbers); the long-form series and nested-cell columns of 2.S1/S2 in `_frame`; the model views and index
-views of C.0. One endpoint stays one endpoint: splitting it would split the cache, the budget (`REQUEST_SECONDS`)
+Built with phase 2 (d1f58f50f), once proposed here: a SQL query's `params` (the bound words of 5.2); the long-form
+series (`time, label, value`) and the nested cells a panel declares, in `_frame`; the index views and some of the
+model views of C.0. One endpoint stays one endpoint: splitting it would split the cache, the budget (`REQUEST_SECONDS`)
 and the batching a dashboard's panels share.
 
 ### 5.4 What the editor becomes
@@ -640,6 +802,62 @@ and the batching a dashboard's panels share.
    answer offered by name.
 5. The YAML, as the model will hold it, stays the advanced view, editable.
 
+As built: 1 for the `query` panel's chart families (phase 1, lib/forms.ts); 3 with the model query in the same box
+(5.1a), its compiled queries beneath it; 4 (7c1799855: panels/editor/PanelEditor.tsx DrawForm), each declared option
+a field (a select of its words, a box for a flag, a number, the answer's columns by name for an option that names
+one, YAML for a map; on a diagram only the options of the view its model query draws); 5. Not built: the preset
+picker (2), "Edit as SQL" (3: "Copy as a custom panel" starts a new panel instead).
+
+### 5.5 Variables and behaviours (built 2026-11-29, 3543c595f)
+
+The component sheets' vocabulary (the scratchpad's Vocabulary sheet, approved by the owner 2026-11-29), summarised in
+the proposal [model-query](bible/proposals/model-query.md) (5.3, *Variables are values*) and in
+tests/test_dashboard_behaviours.py; declared in spec/dashboards.py (`OPTIONS`, `ON_EVENTS`, `VARIABLE_KEYS`) and
+offered to the editor by `GET /api/panel-kinds`.
+
+- **`variables:`** on a dashboard (a projection's own too): `NAME: {values, default, title}`. `values` is a query of
+  its names (`{sql: SELECT one column}` or `{promql: label_values(selector, label)}`) or `none` (set only by a
+  panel's click); `default` is `all`, `latest`, `none` or a value. Chosen in the dashboard's top row or by a click,
+  kept in the address (`var-NAME=VALUE`) so a link opens the same view. At most 8; a name is never one the page owns
+  (`since`, `until`, `step`, `window`, `system`, `row`, `n`, `offset`, `q`, `sort`, `at`). A query reads one as a
+  value (5.2), never as text.
+- **`on:`** on a panel: `{click: link | beside | {set: VARIABLE, from: COLUMN}, hover: detail, drag: window}`,
+  checked per kind (a click on `table`, `stat`, `bars`, `spans`, `diagram`, `time-chart`; a drag on `query`,
+  `spans`, `time-chart`).
+- **`axis: share`**: a hovered time is shown on every panel of the dashboard that shares its axis (`query`, `spans`,
+  `time-chart`).
+- **`repeat:`**: the panel drawn once per row: `row` (of its own answer), `$VARIABLE` (each value chosen) or
+  `{by: QUERY}` (each row of that query, its first column `$row`; the page's words filled in, and a copy of a model
+  query's part titled by the part's name); at most 24 copies.
+- **`live: true`**: a live tail, asked again every few seconds, the newest added as it comes (`table`, `log`,
+  `transcript`).
+
+The behaviours by number, as the sheets name them: **B1** follow a link (`on: {click: link}`: the page built from
+the row's kind and id, lib/hrefs.ts, never a written URL); **B2** set a variable (`{set, from}`: the chosen drawn in
+the accent alone, a second click clears it, the panels that read it ask again); **B3** open beside (`beside`: the
+side panel); **B4** brush time (`drag: window`: the page's window); **B5** shared crosshair (`axis: share`); **B6**
+fold (a component's own `fold` option: a group, a long result, thinking); **B7** answer (C12's `answer:`: writes,
+then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, bound as `:sort`, `:q`, `:n`,
+`:offset`); **B9** repeat by (`repeat:`); **B10** hover detail (`hover: detail`; always on); **B11** live tail
+(`live: true`). Not built: B4's `$at` (one instant brushed, so a diagram draws as it was then).
+
+### 5.6 Page designs and the theme
+
+Pages are dashboards (CLAUDE.md, *The page*), and ergostat's own built-in default dashboards now come in sets
+(ab47f0a71): `current` (today's, lib/pages.ts `PAGES`) and Story 1's design directions `v1` (system dynamics first,
+c264f9bbf), `v2` (control first, ab47f0a71) and `v3` (process first, fcd7faa95), each configuration only
+(web/ui/src/lib/designs/v1.json, v2.json, v3.json: every panel a query and a component of this Bible, a model query
+wherever the model says it). A set may leave a page out (today's is drawn there) and may give one projection's items
+a page of their own (`ergostat.unexplained`'s, `ergostat.model-change`'s). Which set a viewer sees: the address's
+`?design=`, else the header's **Design** select (a plain select of words, remembered in this browser), else the
+project's `page-design:` (the main file only, one of spec/dashboards.py `DESIGNS`, checked: `bad-page-design`), else
+`current`. An owner's own dashboard (copied per D5) still wins over any set's default. v3's panels still in SQL say
+why the model query does not answer them yet (v3.json `why_sql`).
+
+The colour theme (06cdb903b): one small button at the header's right end steps Auto (the system's), Light and Dark,
+set as `data-theme` on `<html>` before the first paint and remembered in this browser (state/theme.ts); the
+stylesheet's tokens and the canvas charts follow it.
+
 ---
 
 ## Appendix A. Where configurations live
@@ -655,7 +873,9 @@ and the batching a dashboard's panels share.
 3. **The built-in defaults are in the page's code**, not in Python: `ergostat/web/ui/src/lib/pages.ts` holds every
    page's panel list (`OVERVIEW_PANELS`, `GOALS_PANELS`, `ITEM_PANELS`, `PROJECTION_PANELS`, ... and `PAGES`).
    spec/routes.py `DEFAULTS` only names the pages (their addresses); `dashboard_api.default(spec)` makes the model's
-   `default` dashboard in Python (each top system's measures and goals).
+   `default` dashboard in Python (each top system's measures and goals). Beside today's (`current`), the page
+   designs v1, v2 and v3 are sets of default dashboards in `ergostat/web/ui/src/lib/designs/*.json`, one chosen per
+   viewer or by `page-design:` (5.6).
 4. **The in-page editor's Save** (EditableDashboard → `POST /api/dashboards/save`, web/numbers_api.py `save` →
    numbers/display.py `save`) writes the dashboard into the YAML where it belongs (the system's file, or the
    projection's `dashboards:`), comments kept, as a display change that must pass `check` and change nothing but
@@ -796,6 +1016,14 @@ All read only, all inside today's guards (5.3). Two kinds:
 - **Derived views** (*Snap*) are made the same way from the snapshot, with a `computed` column, as `forecast_*` is.
 
 Both kinds are listed by `views()`, so the query editor completes their names and columns (`/api/query/fields`).
+
+**Built (d1f58f50f, datasources/_itemviews.py):** the three index views; and of the model views
+`model_projections(projection, id, system, description, key, source)`, `model_states(projection, state, ord,
+finished)`, `model_fields` (as above), `model_goals(goal, system, of, op, setpoint, tolerance, unit, description)` and
+`model_contains(system, kind, name, ancillary)`, made once per model version. Not built: `grp` on
+`model_projections` and `model_states`, `runbook` and `remedy` on `model_goals`, `model_agents`, `model_parts`,
+`model_loop_parts`, `model_loops`, `model_budget`, and the derived views: what they were for is answered by the
+model query instead where it is answered at all (5.1a).
 
 ### C.1 "Time in each state" (projection-stays): SQL + bars
 
