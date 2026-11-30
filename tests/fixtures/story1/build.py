@@ -213,35 +213,13 @@ def build(dest: Path, now: float | None = None) -> Project:
             p.events.add("ergostat.unexplained.reviewing", item=i, source="ergostat", at=at(12),
                          data={"round": 1, "latest": "the judge passed it", "change": "ergostat.model-change/b41e07"})
 
-    for cid, proj, made, steps in (("3a11c0", "task", 2, [("testing", 4), ("passed", 5), ("accepted", 8)]),
-                                   ("7f3a9c", "instance", 5, [("testing", 6), ("passed", 7), ("reviewing", 7.5),
-                                                              ("sent-back", 8.6)]),
-                                   ("b41e07", "volume", 9, [("testing", 10), ("passed", 11), ("reviewing", 12)])):
-        c = "ergostat.model-change/" + cid
-        p.events.add("ergostat.model-change.made", item=c, source="drafter", at=at(made),
-                     data={"title": f"projection {proj} drafted", "kind": "structure", "made_by": "drafter",
-                           "drafted": {proj: DRAFT.replace("instance", proj)}})
-        for s, m in steps:
-            data = {}
-            if s == "passed":
-                data = {"verdict": {"verdict": "passed", "why": "all of its events taken", "by": "judge"},
-                        **({"explained": took} if proj == "task" else {})}    # (what events-taken sums, accepted)
-            if s == "accepted":            # written by the judge's policy (accept: all), as judge.policy says it
-                data = {"status": "accepted", "decided": at(m), "by": "judge",
-                        "applied": {"policy": "by policy (accept: all), written by judge",
-                                    "why": "the judge passed it: all of its events taken"}}
-            if s == "sent-back":
-                data = {"review": {"verdict": "revise", "summary": "one finding", "by": "model-reviewer",
-                                   "findings": [{"check": "time", "says": "fold by the event's time"}]}}
-            p.events.add(f"ergostat.model-change.{s}", item=c,
-                         source="judge" if s != "sent-back" else "model-reviewer", at=at(m), data=data)
-
     def line(kind, content, uid, t, parent=None, usage=None, mid=None):
         msg = {"role": kind, "content": content}
         if usage:
             msg.update(usage=usage, id=mid, model="claude-haiku-4-5")
         return {"type": kind, "uuid": uid, "parentUuid": parent, "timestamp": _iso(t), "message": msg}
 
+    runs = []                      # (each session's run: from, to (minutes), its agent.started id)
     for sid, start, end in (("drafter-d7c1", 1.8, 6.2), ("drafter-e02b", 8.8, None)):   # (each before what it drafts)
         t = at(start)
         lines = [line("user", "### Requests (1)\n1. `source: ec2-feed`, 4,136 events", f"{sid}-u1", t + 1),
@@ -253,6 +231,7 @@ def build(dest: Path, now: float | None = None) -> Project:
                  line("assistant", [{"type": "text", "text": "instance is **ready**."}], f"{sid}-a2", t + 4,
                       f"{sid}-r1", SECOND_TURN, f"{sid}-m2")]
         run = p.events.add("agent.started", item="drafter", source="ergostat", at=t, data={"trigger": "schedule"})["id"]
+        runs.append((start, end, run))
         s = "session/" + sid
         p.events.add("session.started", item=s, source="drafter", causedby=run, at=t,
                      data={"role": "drafter", "model": MODEL})
@@ -269,6 +248,34 @@ def build(dest: Path, now: float | None = None) -> Project:
                     "ai": used.record(), "proposed": 2}    # (the task and instance projections, drafted at 2 and 5 min)
             p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data=done)
             costs_record.write_series(p, "drafter", done, at(end))
+
+    # (each drafted change made in the drafter's run that drafted it: caused by the run, as drafter.py submits it,
+    #  so its session links the change it made)
+    def drafted_in(m):
+        return next((r for s0, e0, r in runs if s0 <= m <= (e0 or 1e9)), None)
+
+    for cid, proj, made, steps in (("3a11c0", "task", 2, [("testing", 4), ("passed", 5), ("accepted", 8)]),
+                                   ("7f3a9c", "instance", 5, [("testing", 6), ("passed", 7), ("reviewing", 7.5),
+                                                              ("sent-back", 8.6)]),
+                                   ("b41e07", "volume", 9, [("testing", 10), ("passed", 11), ("reviewing", 12)])):
+        c = "ergostat.model-change/" + cid
+        p.events.add("ergostat.model-change.made", item=c, source="drafter", at=at(made), causedby=drafted_in(made),
+                     data={"title": f"projection {proj} drafted", "kind": "structure", "made_by": "drafter",
+                           "drafted": {proj: DRAFT.replace("instance", proj)}})
+        for s, m in steps:
+            data = {}
+            if s == "passed":
+                data = {"verdict": {"verdict": "passed", "why": "all of its events taken", "by": "judge"},
+                        **({"explained": took} if proj == "task" else {})}    # (what events-taken sums, accepted)
+            if s == "accepted":            # written by the judge's policy (accept: all), as judge.policy says it
+                data = {"status": "accepted", "decided": at(m), "by": "judge",
+                        "applied": {"policy": "by policy (accept: all), written by judge",
+                                    "why": "the judge passed it: all of its events taken"}}
+            if s == "sent-back":
+                data = {"review": {"verdict": "revise", "summary": "one finding", "by": "model-reviewer",
+                                   "findings": [{"check": "time", "says": "fold by the event's time"}]}}
+            p.events.add(f"ergostat.model-change.{s}", item=c,
+                         source="judge" if s != "sent-back" else "model-reviewer", at=at(m), data=data)
 
     _readings(p, now, events)
     _fit(p, now)

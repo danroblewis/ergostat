@@ -506,3 +506,18 @@ def test_a_run_left_open_when_ergostat_stopped_was_running_then_not_now(seeded):
     rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
     assert re.match(r"was running when ergostat stopped \(\d\d:\d\d\)$", rows["drafter"]["state"])
     assert rows["drafter"]["running for"] is None
+
+
+def test_a_session_links_the_changes_its_run_made(seeded):
+    """Round 3 (morning 10, and round 2): the drafter's session said what the AI did, not the change it made. Its
+    summary's "belongs to" links each change its run made (caused by the run its session began in)."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    got = answer(Live(p), p, "all | item $item | items | show belongs to | as document", {"item": "session/drafter-d7c1"},
+                 now - 3600, time.time(), 60, time.monotonic() + 30)
+    names = [c["name"] for c in got["columns"]]
+    links = got["rows"][0][names.index("belongs to")]
+    assert links[0]["text"] == "Its run made 2 changes to the model:"
+    assert {x["text"] for x in links[1:]} == {"projection task drafted (3a11c0)", "projection instance drafted (7f3a9c)"}
+    assert all("ergostat.model-change" in x["to"] for x in links[1:])

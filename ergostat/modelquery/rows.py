@@ -2702,6 +2702,27 @@ def belongs_to(r: dict, k: str | None, f: dict) -> list[dict] | None:
     return None
 
 
+def _session_made(a: Asker, i: str) -> list[dict] | None:
+    """An AI session's changes to the model, as link pairs: those its run made (each ``ergostat.model-change.made``
+    caused by the run its ``session.started`` was caused by: two keyed reads, never the record walked). Round 3: a
+    session said what the AI did, and not the change it made."""
+    if a.p is None:
+        return None
+    began = a.p.events.query(n=1, item=i, type="session.started")
+    run = began[-1].get("causedby") if began else None
+    if not run:
+        return None
+    made = [e for e in a.p.events.caused_by(run) if e.get("type") == "ergostat.model-change.made" and e.get("item")]
+    if not made:
+        return None
+    out: list[dict] = [{"text": f"Its run made {len(made)} change{'s' if len(made) != 1 else ''} to the model:"}]
+    for e in made[:MOST_EXAMPLES]:
+        title = (e.get("data") or {}).get("title")
+        cid = str(e["item"]).rpartition("/")[2]
+        out.append({"text": f"{title} ({cid})" if title else str(e["item"]), "to": item_at(e["item"], "ergostat.model-change")})
+    return out
+
+
 def _diagrams(a: Asker, k: str | None, i: str) -> list[dict] | None:
     """Its path on the two diagrams, when its projection is counted anywhere in the model (a stock, a flow or a block
     takes it: the model's footprint, never its record)."""
@@ -2725,7 +2746,7 @@ def _item_notes(a: Asker, k: str | None, rows: list[dict], names: list[str]) -> 
         if "notes" in names:
             r["notes"] = _notes(a, k, r, f) or None
         if "belongs to" in names:
-            r["belongs to"] = belongs_to(r, k, f)
+            r["belongs to"] = belongs_to(r, k, f) or (_session_made(a, i) if k == "session" else None)
         if "on the diagrams" in names:
             r["on the diagrams"] = _diagrams(a, k, i)
         if "examples" in names:                     # (a group of unexplained events': its newest, whole, by id)
