@@ -6,7 +6,7 @@ import { knownProjections, projectionsOfId } from "../lib/routes";
 import { usePanelApi } from "./panels/usePanelApi";
 import { eventName } from "./charts/ItemCharts";
 import { Meta } from "./controls";
-import { FieldValue, isShort } from "./items";
+import { FieldValue, isShort, StateSaid } from "./items";
 import { Table } from "./Table";
 import { AppLink, Empty, Note } from "./ui";
 
@@ -48,7 +48,7 @@ export function ItemSummary({ d }: { d: any }) {
         <Link to={itemHref(of.id, undefined, of.projection)}>{of.id}</Link></p>}
       <Meta rows={[
         ["Projection", k ? <Link to={projectionHref(k.name)}>{k.name}</Link> : <span className="muted">none (no projection matches this id)</span>],
-        ["State", d.state && <span><b>{d.state}</b> for {dur(nowS() - d.entered)}</span>],
+        ["State", (d.state || d.running_since != null) && <StateSaid i={d} long />],
         ["Expected done", d.eta?.unscheduled ? <span data-eta="">not scheduled: {d.eta.said || "it cannot move"}</span>
           : d.eta?.p50 && <span data-eta=""><b>{stamp(d.eta.p50)}</b>{d.eta.p90 ? <span className="muted"> (90% by {stamp(d.eta.p90)})</span> : null}
             {d.eta.why && <span className="muted eta-why">; {d.eta.waits_in ? `waiting in ${d.eta.waits_in}: ` : ""}{d.eta.why}</span>}</span>],

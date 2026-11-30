@@ -186,3 +186,32 @@ def test_a_projection_s_states_and_items(browser, site):
     assert tall < 48                                                               # one line a row
     assert settled(pg) == []
     pg.close()
+
+
+def test_an_agent_with_a_run_open_is_said_running_for_never_idle(browser, site):
+    """The drafter's run has begun and not ended (its open run in ergostat.run): its page's head says "running for Nm
+    (since HH:MM)" where it said "idle for 11m", the Agents page's list of their objects says it in its state's place, and
+    v1's head says it as its state; an agent with no run open keeps its state."""
+    pg = opened(browser, site + "/agents/drafter")
+    head = pg.locator("[data-running]").first
+    head.wait_for(timeout=WAIT)
+    said = pg.locator("main").inner_text()
+    assert re.search(r"running for \d+m \(since \d\d:\d\d\)", said), said[:600]
+    assert "idle for" not in said
+    assert settled(pg) == []
+    pg.close()
+    pg = opened(browser, site + "/agents")
+    row = pg.locator("table.projection-items tbody tr", has_text="drafter")
+    row.first.wait_for(timeout=WAIT)
+    assert re.search(r"running for \d+m \(since \d\d:\d\d\)", row.first.inner_text())
+    assert "running" not in pg.locator("table.projection-items tbody tr", has_text="fixer").first.inner_text()
+    assert settled(pg) == []
+    pg.close()
+    pg = opened(browser, site + "/agents/drafter?design=v1")
+    facts = pg.locator("[data-page-head] .general-fields-row")
+    facts.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => /running for/.test(document.querySelector('[data-page-head]')?.textContent || '')",
+                         timeout=WAIT)
+    assert re.search(r"running for \d+m\S* \(since \d\d:\d\d\)", facts.inner_text())
+    assert settled(pg) == []
+    pg.close()

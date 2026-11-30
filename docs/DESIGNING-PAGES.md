@@ -309,7 +309,8 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   tuning), `settling`, `saturation`; block
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
-  `running since`, `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
+  `running since` (its open run's start, from `ergostat.run`), `running for`, `state` ("running for 11m (since 14:03)"
+  while a run of it is open, else its object's state: idle, failing, retired), `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
   block, its program's first file, or the command it runs; a file read only from inside the project, never under
   the state directory, under the size limit, paths taken out; a rule: none), `log` (its log's last 40 lines, paths
   taken out; none while it has none); budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not

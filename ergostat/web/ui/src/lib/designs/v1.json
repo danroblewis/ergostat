@@ -211,7 +211,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show name, rung, model, recorded, a minute, runs today, spend today | as document"
+      "model": "all | where kind = block and name = $agent | show name, rung, state, model, recorded, a minute, runs today, spend today | as document"
      },
      "draw": {
       "format": "fields",

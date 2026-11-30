@@ -1370,6 +1370,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if est and est.get("items"):                  # each open item's estimate (SPEC §5a, Completion estimates)
             out["items"] = [{**i, "eta": {k: est["items"][i["id"]].get(k) for k in ("p50", "p90", "why", "runs")}}
                             if i["id"] in est["items"] else i for i in out["items"]]
+        if spec is not None:                          # an agent's object with a run open: "running for 11m" in its state's place
+            out["items"] = its.with_runs(p.events, spec, out["items"], snap["at"])
         return out
     if head == "series":                          # behaviour over time: each part's values, bucketed over the window
         refs = [r for r in (one("refs") or "").split(",") if r]

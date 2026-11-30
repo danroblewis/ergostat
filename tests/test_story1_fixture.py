@@ -361,3 +361,31 @@ def test_agents_that_acted_say_what_they_did_and_the_header_says_what_is_not_run
     st = api(Live(p), "status", {})
     assert not st["running"] and st["engine"]["started"] == pytest.approx(now - 15 * 60, abs=1)
     assert "its process is gone" in st["engine"]["why"]
+
+
+def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(seeded):
+    """The drafter's second run has begun and not ended: its object (ergostat.agent, never given a running state of its
+    own) is said "running for Nm (since HH:MM)" from its open run in ergostat.run, on its item's answer, in the
+    projection's list and as the model query's block `state`; the fixer, with no run open, keeps its own state."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.spec import items as its
+    from ergostat.spec.modelitems import AGENT
+    from ergostat.web.server import Live, api
+    p, now = seeded
+    live = Live(p)
+    d = its.detail(p.events, p.model.spec, f"{AGENT}/drafter")
+    assert d["state"] == "idle"                                       # its object's own state is untouched
+    assert d["running_run"].startswith("ergostat.run/drafter/")
+    assert now - 15 * 60 < d["running_since"] < now
+    assert "running_since" not in its.detail(p.events, p.model.spec, f"{AGENT}/fixer")
+    by = {i["id"]: i for i in api(live, "items", {"projection": [AGENT], "n": ["50"]})["items"]}
+    assert by[f"{AGENT}/drafter"]["running_since"] == d["running_since"]
+    assert "running_since" not in by[f"{AGENT}/fixer"]
+    got = answer(live, p, "all | where kind = block | show name, state, running since, running for | as table", {},
+                 now - 3600, time.time(), 60, time.monotonic() + 30)
+    names = [c["name"] for c in got["columns"]]
+    rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
+    assert rows["drafter"]["state"].startswith("running for ") and "(since " in rows["drafter"]["state"]
+    assert rows["drafter"]["running since"] == pytest.approx(d["running_since"])
+    assert rows["drafter"]["running for"] == pytest.approx(time.time() - d["running_since"], abs=5)
+    assert rows["fixer"]["state"] == "idle" and rows["fixer"]["running since"] is None

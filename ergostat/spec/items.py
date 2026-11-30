@@ -1236,7 +1236,26 @@ def detail(events, spec, id: str, until: float | None = None, history: int | Non
                         "fold": k.fold, **k.definition()} if k else None,
             "transcript_events": len(evs) - len(own),
             "relations": related(events, spec, it, k),
-            "record": _kinds_named(k, own[-500:])}
+            "record": _kinds_named(k, own[-500:]),
+            **{x: v for x, v in with_runs(events, spec, [d], until)[0].items() if x.startswith("running_")}}
+
+
+def with_runs(events, spec, ds: list[dict], until: float | None = None) -> list[dict]:
+    """Of these items as answers give them, each agent's object (``ergostat.agent/NAME``) with a run of its begun and
+    not ended carries it: ``running_since`` (when it began) and ``running_run`` (its run's object), read from its open
+    run (``runitems.open_runs``: the index's id range of the agent's runs), never added as a state of its own; a page
+    says "running for 11m (since 14:03)" in its state's place. The others as they are."""
+    from .modelitems import AGENT
+    want = [d["id"][len(AGENT) + 1:] for d in ds if d.get("projection") == AGENT and str(d.get("id", "")).startswith(AGENT + "/")]
+    if not want or spec is None:
+        return ds
+    from .runitems import open_runs
+    got = open_runs(_index(events, spec, False), want, until)
+    out = []
+    for d in ds:
+        r = got.get(str(d.get("id", ""))[len(AGENT) + 1:]) if d.get("projection") == AGENT else None
+        out.append({**d, "running_since": r["since"], "running_run": r["run"]} if r else d)
+    return out
 
 
 def _kinds_named(k, evs: list[dict]) -> list[dict]:

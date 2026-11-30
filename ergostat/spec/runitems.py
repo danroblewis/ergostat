@@ -57,6 +57,22 @@ def run_of(id: str) -> tuple[str, str] | None:
     return (block, run) if block and run else None
 
 
+def open_runs(ix, blocks, until: float | None = None) -> dict[str, dict]:
+    """Each of ``blocks`` with a run begun and not ended (its object in ``running``, in the item index ``ix``): the
+    newest such run, ``{"since": when it began, "run": its object's id}``. An agent's page says "running for 11m"
+    from it, never from a state of its own object (a move per run would grow the index with the record). One id range
+    of the index a block (each block's newest ``KEPT`` runs), never the record read."""
+    out: dict[str, dict] = {}
+    if ix is None:
+        return out
+    with ix.lock:
+        for b in dict.fromkeys(blocks):
+            got = ix.items(RUN, states=["running"], until=until, n=1, moves=False, pre=f"{RUN}/{b}/")
+            if got:
+                out[b] = {"since": got[0].fields.get("started") or got[0].first, "run": got[0].id}
+    return out
+
+
 def moved_text(d: dict) -> str:
     """What a run did, as ``ergostat block NAME --now`` says it: the flows it moved and the lines it wrote."""
     parts = [f"{v:g} along flow.{k}" for k, v in (d.get("moved") or {}).items() if isinstance(v, (int, float)) and v]

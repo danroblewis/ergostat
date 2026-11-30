@@ -116,6 +116,28 @@ def _runs_today(a: Asker, n: Node) -> int | None:
     return got[1][0][0] if got and got[1] else None
 
 
+def _running_since(a: Asker, n: Node) -> float | None:
+    """When the block's newest run begun and not ended began (its ``ergostat.run`` object in ``running``: an id range of
+    the index), none when no run of it is open."""
+    got = a.sql("select max(first) as since from item_list where projection = :projection and id >= :lo and id < :hi "
+                "and state = 'running'", {"projection": RUN, **_range(n.name)})
+    return got[1][0][0] if got and got[1] else None
+
+
+def _agent_state(a: Asker, n: Node) -> str | None:
+    """Its state word: "running for 11m (since 14:03)" while a run of it is open, else its object's state
+    (``ergostat.agent``: idle, failing, retired), as an agent's page and lists say it."""
+    import time as _t
+
+    from ..durations import human
+    since = _running_since(a, n)
+    if since is not None:
+        return f"running for {human(max(0.0, a.until - since))} (since {_t.strftime('%H:%M', _t.localtime(since))})"
+    got = a.sql("select state from item_list where projection = 'ergostat.agent' and id = :id",
+                {"id": f"ergostat.agent/{n.name}"})
+    return got[1][0][0] if got and got[1] else None
+
+
 def _range(block: str, i: int | str = "") -> dict:
     """A block's runs as the id range they are (``ergostat.run/<block>/...``): ``:lo`` and ``:hi`` bound."""
     lo = f"{RUN}/{block}/"
@@ -537,7 +559,10 @@ READINGS: dict[str, dict[str, tuple]] = {
               "failing": (COMPUTED, "text", _failing),
               "fault": (COMPUTED, "text", _fault),
               "alarm": (COMPUTED, "text", _alarm),
-              "running since": (COMPUTED, "time", lambda a, n: _agent(a, n).get("running_since")),
+              "running since": (COMPILED, "time", _running_since),
+              "running for": (COMPUTED, "duration", lambda a, n: (lambda t: None if t is None else max(0.0, a.until - t))(
+                  _running_since(a, n))),
+              "state": (COMPUTED, "text", _agent_state),
               "prompt": (LITERAL, "text", _prompt),
               "log": (COMPUTED, "text", _log)},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),

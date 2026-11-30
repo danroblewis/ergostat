@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ago, dur, fmt, nowS, plural, stamp, timeField } from "../lib/format";
+import { ago, clock, dur, fmt, nowS, plural, stamp, timeField } from "../lib/format";
 import { itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { Segmented } from "./controls";
 import { StateGraph } from "./StateGraph";
@@ -117,6 +117,16 @@ export const repeatsId = (items: any[], f: string): boolean => {
 /** One projection's items under its chosen fields (pages.js tableOf): a header's click sorts by that field. As every
  *  table (C1): each cell on one line; the item column the one cut short with an ellipsis, its whole id on hover; a
  *  field that repeats the item's id (its key) not drawn again. */
+/** An item's state as a page says it: an agent's object with a run of it open (the answer's `running_since`, from its
+ *  open run in ergostat.run) "running for 11m (since 14:03)", else its state ("for" how long it has been in it: `long`). */
+export function StateSaid({ i, now = nowS(), long = false }: { i: any; now?: number; long?: boolean }) {
+  if (i.running_since != null) {
+    return <span data-running={i.running_run || ""}><b>running</b>{` for ${dur(now - i.running_since)}`}<span className="muted">{` (since ${clock(i.running_since)})`}</span></span>;
+  }
+  if (!i.state) return <span className="muted">–</span>;
+  return long ? <span><b>{i.state}</b> for {dur(now - i.entered)}</span> : <>{i.state}</>;
+}
+
 export function ItemsTable({ items, show, sort, onSort, caption }: {
   items: any[]; show: string[]; sort?: string; onSort?: (s: string) => void; caption: string;
 }) {
@@ -155,7 +165,7 @@ export function ItemsTable({ items, show, sort, onSort, caption }: {
                 <b>{i.name || i.id}</b>{i.name && <span className="muted small item-key"> {i.id}</span>}
               </Link>
             </Table.Td>
-            <Table.Td className="nowrap">{i.state || <span className="muted">–</span>}</Table.Td>
+            <Table.Td className="nowrap"><StateSaid i={i} now={now} /></Table.Td>
             {fields.map((f) => (
               <Table.Td key={f} num={nums.has(f)} className={nums.has(f) ? undefined : "cell"}
                 title={i.fields?.[f] == null ? "" : typeof i.fields[f] === "object" ? JSON.stringify(i.fields[f]) : String(i.fields[f])}>
@@ -163,7 +173,7 @@ export function ItemsTable({ items, show, sort, onSort, caption }: {
               </Table.Td>
             ))}
             {etaCol && <Table.Td num className="nowrap">{i.eta?.p50 ? ago(2 * now - i.eta.p50).replace(" ago", "") : ""}</Table.Td>}
-            <Table.Td num className="nowrap keep">{i.state ? dur(now - i.entered) : ""}</Table.Td>
+            <Table.Td num className="nowrap keep">{i.running_since != null ? dur(now - i.running_since) : i.state ? dur(now - i.entered) : ""}</Table.Td>
             <Table.Td num>{String(i.events)}</Table.Td>
             <Table.Td className="muted">{i.latest}</Table.Td>
             <Table.Td className="muted nowrap" title={stamp(i.last)}>{ago(i.last)}</Table.Td>
