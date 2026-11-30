@@ -602,12 +602,48 @@
      ]
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Each goal's object",
      "size": "full",
      "fit": true,
-     "projection": "ergostat.goal"
+     "query": {
+      "model": "all | projection ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true
+     }
     }
    ]
   },
@@ -764,12 +800,48 @@
      ]
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Each agent's object",
      "size": "full",
      "fit": true,
-     "projection": "ergostat.agent"
+     "query": {
+      "model": "all | projection ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true
+     }
     }
    ]
   },
@@ -819,13 +891,47 @@
      }
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Everything asked, answered or not",
      "size": "full",
      "fit": true,
-     "projection": "ergostat.inbox",
-     "finished": "show"
+     "query": {
+      "model": "all | projection ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "address": true
+     }
     }
    ]
   },
@@ -1509,12 +1615,48 @@
      "projection": "$projection"
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Items",
      "size": "full",
      "fit": true,
-     "projection": "$projection"
+     "query": {
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true
+     }
     },
     {
      "panel": "table",

@@ -67,7 +67,7 @@ def test_the_panel_editor_opened_on_a_scrolled_tall_page_starts_inside_the_windo
     pg = opened(browser, site + "/ticket")
     pg.set_viewport_size({"width": 1400, "height": H})
     pg.locator("article.panel[aria-label='Its schema'] .mini-hist").first.wait_for(timeout=WAIT)
-    pg.locator(".panel.panel-kind-item-list").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
     # the page's scrolling box (the document, or the page's main area), tall, scrolled down past the schema's top

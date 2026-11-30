@@ -26,7 +26,7 @@ OWN = MODEL.replace("""    otherwise: rest
         title: Tickets, my way
         panels:
           - {panel: projection-now, projection: $projection, size: full}
-          - {panel: item-list, projection: $projection, size: full}
+          - {panel: projection-summary, projection: $projection, size: full}
       show:
         panels:
           - {panel: item-fields, item: $item, size: full}
@@ -202,9 +202,9 @@ def test_the_page_saves_over_http_as_whoever_it_admits(tmp_path):
         listed = json.loads(urllib.request.urlopen(url + "/api/routes").read())
         assert "ticket.list" in [d["name"] for d in listed["dashboards"]]
         kinds = json.loads(urllib.request.urlopen(url + "/api/panel-kinds").read())
-        assert kinds["item-list"]["params"]["finished"] == {"type": "choice", "words": ["hide", "waits", "show"],
+        assert kinds["items-by-projection"]["params"]["finished"] == {"type": "choice", "words": ["hide", "waits", "show"],
                                                              "many": False, "about": sd.OPTIONS["finished"][1]}
-        assert kinds["item-list"]["about"] == sd.ABOUT["item-list"]
+        assert kinds["items-by-projection"]["about"] == sd.ABOUT["items-by-projection"]
     finally:
         server.shutdown()
         server.server_close()

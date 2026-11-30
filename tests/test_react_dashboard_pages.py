@@ -170,7 +170,7 @@ def _saved(pg):
 def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_reset(browser, plain):
     p, url = plain
     pg = opened(browser, url + "/ticket")
-    pg.locator(".panel.panel-kind-item-list").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
     _edit(pg)
     _add_note(pg, "About tickets", "Each ticket is a request.")
     _saved(pg)
@@ -180,13 +180,13 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     assert '"projection": "$projection"' in block                       # ergostat's panels, as written for any projection
     pg.reload()
     pg.wait_for_function("() => !!document.querySelector('#main')?.innerText.includes('Each ticket is a request.')", timeout=WAIT)   # (none yet while it reloads)
-    pg.locator(".panel.panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)   # bound to ticket
+    pg.locator(".panel-kind-table:has(input[type=search]) table tbody tr").first.wait_for(timeout=WAIT)   # bound to ticket
     _edit(pg)
     pg.get_by_role("button", name="Reset to ergostat's").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
     assert "dashboards:" not in p.model.path.read_text()
     pg.reload()
-    pg.locator(".panel.panel-kind-item-list").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
     assert "Each ticket is a request." not in pg.locator("#main").inner_text()
     assert settled(pg) == []
     pg.close()

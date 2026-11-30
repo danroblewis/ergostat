@@ -65,7 +65,7 @@ dashboards:
     panels:
       - {panel: goal-control, goal: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
-      - {panel: item-list, projection: ticket, state: doing, size: m}
+      - {panel: projection-model, projection: ticket, size: m}
       - {panel: states, projection: ticket, note: by state}
       - {panel: cycle-time, projection: ticket, size: s}
       - {panel: projection-now, projection: ticket}
@@ -139,8 +139,6 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("{panel: projection-now, projection: ticket}", "{panel: projection-now, projection: nope}", "unknown-ref",
      "projections.nope"),
     ("{panel: states, projection: ticket, note: by state}", "{panel: states, projection: tickets}", "unknown-ref", "projections.tickets"),
-    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, state: waiting}",
-     "unknown-ref", "projections.ticket"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [auxiliary.x]}", "unknown-ref",
      "auxiliary.x"),
@@ -149,11 +147,7 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
-    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, n: 501}",
-     "bad-dashboard", ""),
     ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: ticket, size: xl}", "bad-dashboard", ""),
-    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, finished: yes}",
-     "bad-dashboard", ""),
     ("    title: The desk", "    owner: me", "unknown-key", ""),
 ])
 def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, old, new, code, about):
@@ -214,7 +208,10 @@ def _separate(live, panel: dict, at: float):
     path = PATHS[panel["panel"]]
     for k in [k for k in params if "{" + k + "}" in path]:     # (a path naming one thing: loops/{goal})
         path = path.replace("{" + k + "}", str(params.pop(k)))
-    return api(live, path, {"since": ["7200.0"], "at": [str(at)], **query(params)})
+    got = api(live, path, {"since": ["7200.0"], "at": [str(at)], **query(params)})
+    if panel["panel"] == "projection-model":          # (asked alone it also carries its body as written, for the editor)
+        got.pop("yaml", None)
+    return got
 
 
 def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
@@ -233,7 +230,7 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
-    assert got["panels"][2]["answer"]["items"] and got["panels"][0]["answer"]          # not two empty answers alike
+    assert got["panels"][2]["answer"]["projection"] == "ticket" and got["panels"][0]["answer"]   # not two empty alike
     listed = api(live, "dashboards", {})
     assert [(d["name"], d["panels"], d["declared"]) for d in listed] == [("default", 2, False), ("ops", 8, True)]
     assert api(live, "dashboard/nope", {}) is None
@@ -247,7 +244,7 @@ OTHER = MODEL + """\
       - {panel: projections}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: note, text: other words}
-      - {panel: item-list, projection: ticket}
+      - {panel: projection-model, projection: ticket}
 """
 
 
@@ -261,7 +258,7 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "note", "item-list"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "note", "projection-model"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
@@ -301,7 +298,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds["states"]["pending"] and kinds["states"]["moment"] == got["moment"] and "answer" not in kinds["states"]
-    assert all("answer" in kinds[k] for k in ("chart", "item-list", "cycle-time", "projection-now", "projections", "note")), \
+    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "cycle-time", "projection-now", "projections", "note")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others

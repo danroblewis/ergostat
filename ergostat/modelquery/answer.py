@@ -194,6 +194,26 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
     return [(c.prop, c.at)]
 
 
+ITS_FIELDS = "its fields"      # (a show's column after items: the fields its projection's show: lists, in its order)
+
+
+def _its_fields(a: Asker, k: str, s: Step) -> Step:
+    """A ``show`` after ``items`` with ``its fields`` in its place: the fields the projection shows (its ``show:``, as
+    its list page drew them), each once, none named elsewhere in the same show, never its state or a lease; one whose
+    every row holds the item's own id is left out once read (``its``: _show)."""
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    cols = s.args["columns"]
+    named = {c for c, _ in cols if c != ITS_FIELDS}
+    out: list = []
+    for c, at in cols:
+        if c != ITS_FIELDS:
+            out.append((c, at))
+            continue
+        out += [(str(f), at) for f in (getattr(kind, "show", None) or ())
+                if str(f) not in named and str(f) not in ("state", "lease") and all(str(f) != x for x, _ in out)]
+    return Step(s.name, s.at, {**s.args, "columns": out, "its": [c for c, _ in out if c not in named]})
+
+
 def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None,
            within: tuple[str, dict] | None = None) -> tuple[R.Rows, int]:
     """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
@@ -205,11 +225,15 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     types, open_ = R.item_fields(a.spec, k)
     stepped = R.step_names(a.spec, k)                # (its steps, as the model names them: a step column)
     known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step"}
+    # a field of its own called latest or name (declared or shown) is that field; name, else its projection's name:
+    fielded = {n for n in R.OWN_OR_FIELD if n in types} | (set() if R.names_by(a.spec, k) else {"name"})
     named: list[str] = []
     shown: list[str] = []
     later = []
     j = i + 1
     while j < len(steps) and steps[j].name in ("where", "show", "sort", "first"):
+        if steps[j].name == "show" and any(c == ITS_FIELDS for c, _ in steps[j].args["columns"]):
+            steps[j] = _its_fields(a, k, steps[j])
         later.append(steps[j])
         j += 1
     for x in later:
@@ -228,11 +252,11 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             elif x.name != "where":
                 raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, step"
                                  + "".join(f", {f}" for f in types) + ")", at)
-    computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED))
-    fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in R.ITEM_COMPUTED))
+    computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED and n not in fielded))
+    fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in computed))
     for n in fields:
         types.setdefault(n, None)
-    expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items()}
+    expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items() if n not in fielded}
     params: dict = dict(within[1]) if within else {}
     for f in fields:
         if f == "step" and "step" not in R.item_fields(a.spec, k)[0]:   # (its step: its state's, bound; none: null)
@@ -260,7 +284,8 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         order = _sql_order(rest[0].args["columns"], expr, types, params)
     listed = None
     if item is None and (j == len(steps) or steps[j].name == "as") and not any(x.name == "where" for x in later[took:]):
-        listed = _listed(st, k, expr, types, params, wheres, fields)
+        stated = any(p == "state" for x in later[:took] for p, _ in _cond_props(x.args["where"]))
+        listed = _listed(st, k, expr, types, params, wheres, fields, stated)
         if listed["order"]:
             order = listed["order"]
     got = R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
@@ -270,9 +295,11 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     return got, took
 
 
-def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: list[str], fields: list[str]) -> dict:
+def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: list[str], fields: list[str],
+            stated: bool = False) -> dict:
     """A table's own words (B8: ``q``, ``sort``, ``n``, ``offset``; and ``finished: hide`` while its finished items are
-    not shown), when the request carries them and these items are the table's rows: each asked of the source, so a
+    not shown, never while they are searched or a state is chosen: ``stated``, a ``where state`` the source answers, as
+    the list page did), when the request carries them and these items are the table's rows: each asked of the source, so a
     search, an order and a page are of all of them, never of the rows read. ``wheres`` gets the search and the finished
     left out; returns the order, the page (``cut``) and what the table says (``doc``: ``total``, the rows before the
     page; ``hidden``, the finished left out and their states)."""
@@ -281,10 +308,11 @@ def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: li
     out: dict = {"order": None, "cut": None, "doc": None}
     if not any(word(n) for n in ("q", "sort", "n", "offset", "finished")):
         return out
-    if (q := word("q")) is not None and q.strip():
-        key = _bound(params, "q", q.strip().lower())
-        wheres.append(f"(instr(lower(l.id), :{key}) > 0 or exists (select 1 from item_fields f where f.projection = "
-                      f"l.projection and f.id = l.id and instr(lower(cast(f.value as text)), :{key}) > 0))")
+    if (q := word("q")) is not None and q.strip():      # (each word in its id or one of its fields, as the list searched)
+        for w in q.lower().split()[:8]:
+            key = _bound(params, "q", w)
+            wheres.append(f"(instr(lower(l.id), :{key}) > 0 or exists (select 1 from item_fields f where f.projection = "
+                          f"l.projection and f.id = l.id and instr(lower(cast(f.value as text)), :{key}) > 0))")
     if (sort := word("sort")) is not None:
         name, down = sort.lstrip("-"), sort.startswith("-")
         if name not in expr:                         # (a field shown: its subquery, its name bound)
@@ -295,10 +323,11 @@ def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: li
             out["order"] = _sql_order([(name, down, None)], expr, types, params)
     doc: dict = {}
     done: list[str] = []
-    if word("finished") == "hide" and a.spec is not None and a.p is not None:     # (as the items list leaves them out:
+    hide = word("finished") == "hide" and not stated and not (word("q") or "").strip()
+    if hide and a.spec is not None and a.p is not None:                         # (as the items list leaves them out:
         from ..spec.items import finishes, hidden_states                         #  its finished states, as the index
         done = sorted(hidden_states(finishes(a.p.events, a.spec, k)))            #  knows them, and dead)
-    if word("finished") == "hide" and done:
+    if hide and done:
         names = ", ".join(":" + _bound(params, "fin", s_) for s_ in done)
         base = " and ".join(wheres) or "1"
         got = a.sql(f"select l.state, count(*) from item_list l where l.projection = :projection and ({base}) and "
@@ -606,6 +635,9 @@ def _show(st: State, s: Step) -> None:
         st.rows.columns = [R.col(c) for c in cols]
         st.shown = cols
         return
+    if s.args.get("its") and st.rows.kind == "items" and st.rows.rows:    # (its fields: one repeating its id left out)
+        cols = [c for c in cols if c not in s.args["its"]
+                or not all(r.get(c) is not None and str(r.get(c)) == str(r.get("id")) for r in st.rows.rows)]
     names = st.rows.names()
     # the row's own name (its category, its id) kept first; a field's rows are its elements: as shown
     keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" else []

@@ -92,7 +92,6 @@ KINDS.update({
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
-    "item-list": {"projection", "state", "q", "sort", "finished", "n"},   # GET /api/items: one projection's, paged
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
     "item-state-timeline": _ITEM,                         # GET /api/items/ITEM: its states over time, a band
     "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
@@ -109,7 +108,6 @@ KINDS.update({
     #                                                       projection's p50 and p90, its fields among its peers'
 })
 NEEDS_ITEMS: dict[str, str] = {"projection-now": "projection", "projection-model": "projection",
-                               "item-list": "projection",
                                "projection-summary": "projection",
                                **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
                                "item-field-chart": "item", "item-events-histogram": "item",
@@ -141,7 +139,6 @@ CHECKS_ITEMS = {
     "projections": {"states": _one_of("all", "groups")},
     "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
     "projection-now": {"states": _one_of("all", "groups")},
-    "item-list": {"state": _text, "q": _text, "sort": _text, "finished": _one_of("hide", "waits", "show")},
     **{k: {"item": _text} for k in _ONE_ITEM},
     "item-state-timeline": {"item": _text},
     "item-field-chart": {"item": _text, "field": _text},
@@ -243,7 +240,8 @@ LISTS_ATTENTION = {"views"}
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text}: text: the "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text} (or ...: "
+                            "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
@@ -277,8 +275,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                            "are, when its answer says: a model query's items)"),
         "finished": ("choice", "hide: its finished items left out until asked (asked with :finished hide; a model "
                                "query's items answer it), said under it: N finished (their states) not shown · show"),
-        "address": ("flag", "its sort, search, page and finished kept in the page's address (sort=, q=, page=, "
-                            "finished=show): a link or a reload keeps them; one such table a page"),
+        "sizes": ("flag", "with page: the viewer chooses the rows a page (page, 25, 100 or 300; size= in the "
+                          "address)"),
+        "address": ("flag", "its sort, search, page, size and finished kept in the page's address (sort=, q=, page=, "
+                            "size=, finished=show): a link or a reload keeps them; one such table a page"),
     },
     "stat": {
         "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
@@ -637,6 +637,15 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "agent-log": ("agent", '{panel: document, title: End of its log, query: {model: "all | where kind = block and '
                            'name = {P} | where log | show log | as document"{B}}, draw: {format: log-tail, column: log, '
                            'lines: 15}, quiet: true}'),
+    # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
+    "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
+                                'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
+                                '{columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"]}, '
+                                'state, ..., {name: entered, title: entered its state, format: ago}, events, latest, '
+                                '{name: last, format: ago}], page: 25, sizes: true, flex: id, sortable: true, search: '
+                                'true, finished: hide, address: true}} (its state chosen: where state = $state after '
+                                'items, with variables: {state: {values: none}} on its dashboard, set by its graph; '
+                                'finished: show is no finished option)'),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -692,7 +701,6 @@ ABOUT = {
     "projection-now": "One projection's items in each state now, with their trend over the window.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
     "projection-summary": "One projection's name, how many items it has, its description and its system.",
-    "item-list": "One projection's items, a page at a time, sortable and searchable.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",

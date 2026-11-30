@@ -73,7 +73,7 @@ def test_a_pages_variables_are_checked_by_its_page(tmp_path):
 pages:
   projection:
     variables: {state: {values: none, default: none}}
-    panels: [{panel: item-list, projection: $projection, state: $state}]
+    panels: [{panel: table, query: {model: "all | projection $projection | items | where state = $state | as table"}}]
 """
     spec, problems = read(write(tmp_path, ok) / "ergostat.yaml")
     assert errors(problems) == [] and "state" in spec.pages["projection"].variables

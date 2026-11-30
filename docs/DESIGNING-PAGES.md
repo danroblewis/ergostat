@@ -236,7 +236,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `heatmap`, `candlestick`, `bode`, `nyquist`, `pole-zero`, `graph` (`ergostat/web/ui/src/lib/forms.ts` lists each
   family's shapes and options), `options:` the family's own, `queries:` a list of `{id, source, text}`.
 
-A design may still name one of today's other panel kinds (`note`, `item-list`,
+A design may still name one of today's other panel kinds (`note`,
 `projection-summary`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
 (its appendix B). Do not add a new use of one where a component draws the same thing.
 
@@ -490,7 +490,7 @@ readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arriva
 How:
 
 - **SQL** reads the stable views (`ergostat/datasources/_itemviews.py`, its docstring says each one's columns):
-  - the items: `item_list(id, projection, state, first, last, entered, events)`, `item_fields(id, projection,
+  - the items: `item_list(id, projection, state, first, last, entered, events, latest)`, `item_fields(id, projection,
     field, value)`, `item_spans(id, projection, state, entered, left, entry, reason)`, `transitions(id, projection,
     at, from_state, to_state, event, type)`, `item_links`, `item_numbers`, `item_labels`, `item_state_groups`;
   - the counts the index keeps: `events(type, source, at, n)` (events of each type and source in the minute ending

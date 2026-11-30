@@ -57,7 +57,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     pg.locator("#nav .nav-ergostat .menu-item", has_text="Runs").click()
     pg.wait_for_url("**/ergostat.run", timeout=WAIT)
     try:
-        pg.locator(".panel-kind-item-list").first.wait_for(timeout=WAIT)
+        pg.locator(".panel-kind-table:has(input[type=search])").first.wait_for(timeout=WAIT)
     except Exception:
         print(pg.locator("#main").inner_text()[:2000], pg.errs)
         raise
@@ -69,9 +69,9 @@ def test_the_goals_page_is_the_goal_projections_list_with_the_goals_own_panels(b
     pg = opened(browser, objs + "/goals")
     pg.locator(".panel-kind-projection-summary [data-projection='ergostat.goal']").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Goals")
-    for kind in ("graph", "table", "item-list"):                      # (table: its schema, the goals, the attention)
+    for kind in ("graph", "table"):                                   # (table: its schema, the goals, the attention, its items)
         pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
-    link = pg.locator(".panel-kind-item-list a", has_text="inbox-short").first
+    link = pg.locator(".panel-kind-table:has(input[type=search]) a", has_text="inbox-short").first
     link.wait_for(timeout=WAIT)
     assert (link.get_attribute("href") or "").endswith("/goals/inbox-short")   # its object's page: the goal's own
     assert "Goals" in pg.locator("#nav a.on").inner_text()
@@ -99,7 +99,7 @@ def test_the_agents_page_is_the_agent_projections_list(browser, objs):
     pg.locator(".panel-kind-projection-summary [data-projection='ergostat.agent']").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Agents")
     pg.locator(".panel-kind-ladder .ladder-line").wait_for(timeout=WAIT)
-    link = pg.locator(".panel-kind-item-list a", has_text="worker").first
+    link = pg.locator(".panel-kind-table:has(input[type=search]) a", has_text="worker").first
     link.wait_for(timeout=WAIT)
     assert (link.get_attribute("href") or "").endswith("/agents/worker")
     assert settled(pg) == []

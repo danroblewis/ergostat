@@ -399,7 +399,10 @@ The workhorse: most kinds become a table.
   query's `items` is paged, sorted and searched by the source (`:n`, `:offset`, `:sort`, `:q`, `:finished`), its
   answer carrying `total` and `hidden`. Since round 5 (2026-11-30): a column's `unit` may be `{COLUMN}`, the row's
   own (a goal's `unit` reading), and a number in a time unit kept in hours (`h`, `hours`) is said as a duration, in a
-  `number` cell and an `indicator`'s value, setpoint range and ends alike (0.35 h: `21m`). Not built: the format
+  `number` cell and an `indicator`'s value, setpoint range and ends alike (0.35 h: `21m`). Since round 6: `sizes`
+  (with `page`: the viewer chooses the rows a page, `size=` in the address), a column `...` (the answer's other
+  columns in its order, those named or said in another column's `text` left out: a query whose columns are not known
+  when written, `its fields`), and its `flex` column never crushed below 160 px (the table scrolls). Not built: the format
   `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`.
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
@@ -959,7 +962,9 @@ offered to the editor by `GET /api/panel-kinds`.
 
 The behaviours by number, as the sheets name them: **B1** follow a link (`on: {click: link}`: the page built from
 the row's kind and id, lib/hrefs.ts, never a written URL); **B2** set a variable (`{set, from}`: the chosen drawn in
-the accent alone, a second click clears it, the panels that read it ask again); **B3** open beside (`beside`: the
+the accent alone, a second click clears it, the panels that read it ask again; one set only by a click, `values:
+none`, is said in the head of each panel whose query reads it while chosen, "state stopped ×", × letting it go:
+round 6); **B3** open beside (`beside`: the
 side panel); **B4** brush time (`drag: window`: the page's window); **B5** shared crosshair (`axis: share`); **B6**
 fold (a component's own `fold` option: a group, a long result, thinking); **B7** answer (C12's `answer:`: writes,
 then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, bound as `:sort`, `:q`, `:n`,
@@ -1098,7 +1103,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
 | 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` |
 | 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
-| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | Round 4: `finished: hide` and `address: true` built (kept: an item's name and latest event, not in the index)
+| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `projection P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
 | 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) |
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) |
 | 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* |

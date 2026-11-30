@@ -221,7 +221,7 @@ def test_the_views_survive_an_index_layout_change(p, monkeypatch):
         "projection_steps": ["projection", "from_state", "to_state", "n"],
         "projection_events": ["projection", "kind", "at", "n"],
         "transitions": ["id", "projection", "at", "from_state", "to_state", "event", "type"],
-        "item_list": ["id", "projection", "state", "first", "last", "entered", "events"],
+        "item_list": ["id", "projection", "state", "first", "last", "entered", "events", "latest"],
         "item_numbers": ["id", "projection", "field", "at", "value", "delta"],
         "item_labels": ["id", "projection", "label", "value"],
         "events": ["type", "source", "at", "n"],

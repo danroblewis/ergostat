@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
@@ -7,27 +7,25 @@ import {
   bucketWords, eventBuckets, EventsHistogram, FieldCharts, numericCandidates, numericSeries, StateTimeline, stateSpans,
 } from "../../charts/ItemCharts";
 import { PanelFrame } from "../../charts/PanelView";
-import { FinishedNote, Pager } from "../../controls";
 import {
   hasRelations, ItemFields, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { hiddenStates, ItemsTable, ProjectionBar } from "../../items";
+import { ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
-import { Async, Empty, Loading } from "../../ui";
+import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
 /* The items group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its items block): the
-   projections' overview, every projection's newest, a projection's model, definition and paged list, and each part of one item. Each
-   asks its own endpoint with exactly its parameters, unless the page has asked the same (panels/shared.tsx).
+   projections' overview, every projection's newest, a projection's model, and each part of one item (a projection's
+   list is a table of its items now: the item-list kind, deleted). Each asks its own endpoint with exactly its
+   parameters, unless the page has asked the same (panels/shared.tsx).
 
-   A page binds a panel to its address with keys of its own, never declared in the model: `onParams(changes)` (a list's
-   page, sort, size and finished), `page` (the list's page), `quiet` (a part with nothing to say is not drawn at all)
-   and `folded` (a definition shown when asked). */
+   A page binds a panel with keys of its own, never declared in the model: `quiet` (a part with nothing to say is not
+   drawn at all) and `folded` (a definition shown when asked). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
-type Changes = Record<string, string | number | null>;
 
 /** A panel of this group, framed as every panel is, under its own title or the projection's; scrolled within the grid's
  *  height, unless it fits what it shows. */
@@ -112,57 +110,6 @@ function ProjectionSummaryFrame({ def, every, refreshKey, tools }: FrameProps) {
         : got.error ? <p className="note lvl-error">{got.error.message}</p>
         : got.data ? <p className="muted">{String(def.projection)} is not one of the model's projections.</p> : <Loading />}
     </PanelFrame>
-  );
-}
-
-/** What the item-list panel asks GET /api/items: a page of one projection's, searched and sorted by the server. */
-export function itemListParams(def: PanelDef): Record<string, unknown> {
-  const n = def.n ?? 25, page = Math.max(1, def.page ?? 1);
-  return { projection: def.projection, n, offset: (page - 1) * n, shown: 1, state: def.state, q: (def.q || "").trim() || undefined,
-    sort: def.sort, finished: def.finished, draft: def.draft };
-}
-
-function ItemListFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const bound = typeof def.onParams === "function";
-  const [mine, setMine] = useState<Changes>({});            // its own page, sort, size and finished, unless bound
-  const at: PanelDef = bound ? def : { ...def, ...mine };
-  const set = (c: Changes) => (bound ? def.onParams(c) : setMine((m) => ({ ...m, page: null, ...c })));
-  const got = usePanelAnswer<any>("items", itemListParams(at), every, refreshKey);
-  const projection = def.projection, needle = (def.q || "").trim(), state = at.state, size = at.n ?? 25;
-  const showFin = at.finished === "show";
-  return (
-    <Framed def={def} title="Items" tools={tools}>
-      <Async state={got}>
-        {(d) => {
-          const k = d.projections?.find((x: any) => x.name === projection);
-          const listed = d.items.filter((i: any) => i.projection === projection);
-          const its = listed;
-          const left = hiddenStates(k).filter((s) => k?.counts?.[s]);
-          const nLeft = left.reduce((a, s) => a + k.counts[s], 0);
-          const pager = (where: "top" | "foot") => (
-            <Pager at={where} total={d.total} offset={d.offset} cut={d.cut} shown={its.length} size={size} what={needle ? "matches" : state || ""}
-              onPage={(n) => set({ page: n > 1 ? n : null })} onSize={(n) => set({ n: n === 25 ? null : n, page: null })} />
-          );
-          return (
-            <section className="sys-group projection-items">
-              {its.length ? (
-                <>
-                  {pager("top")}
-                  <div className="panel-table">
-                    <ItemsTable items={its} show={k?.show || []} sort={at.sort || ""} caption={`${projection} items`}
-                      onSort={(s) => set({ sort: s || null, page: null })} />
-                  </div>
-                  {pager("foot")}
-                </>
-              ) : (
-                <Empty>{needle ? "Nothing matches." : state ? `No ${projection} items in ${state}.` : "No items to show."}</Empty>
-              )}
-              {!showFin && !state && !needle && <FinishedNote n={nLeft} states={left} onShow={() => set({ finished: "show", page: null })} />}
-            </section>
-          );
-        }}
-      </Async>
-    </Framed>
   );
 }
 
@@ -290,7 +237,6 @@ export const ITEMS: Record<string, PanelKind> = {
   "projection-now": { label: "A projection's states now", needs: "projection", Frame: ProjectionNowFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
   "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
-  "item-list": { label: "A projection's items, a page at a time", needs: "projection", Frame: ItemListFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-relations": { label: "An item: its relations", needs: "item", Frame: ItemRelationsFrame },

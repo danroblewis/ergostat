@@ -355,7 +355,8 @@ export interface Grouping { by: string[]; totals?: string[] | boolean; head?: st
 /** The room a table's cut-short column has (C1 `flex`): its box's width less every other column's, set on the box as
  *  `--cell-flex-room` whenever the table would be wider than its box, so the table fits its panel and only that column
  *  is cut short (the rest are as wide as their content); measured again as the box is resized. A table whose other
- *  columns alone are wider than its box still scrolls in it. */
+ *  columns alone are wider than its box (less than FLEX_LEAST left) still scrolls in it, its column at its most. */
+const FLEX_LEAST = 160;
 function useFlexRoom() {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -368,8 +369,10 @@ function useFlexRoom() {
       const cs = getComputedStyle(th), pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
       const room = Math.floor(box.clientWidth - others - pad - 1);
       const now = parseFloat(box.style.getPropertyValue("--cell-flex-room")) || null;
-      if (table.scrollWidth > box.clientWidth + 1 || now != null) {
-        const next = Math.max(64, room);
+      if (room < FLEX_LEAST) {           // (the other columns alone fill it: the table scrolls, its column not crushed)
+        if (now != null) box.style.removeProperty("--cell-flex-room");
+      } else if (table.scrollWidth > box.clientWidth + 1 || now != null) {
+        const next = room;
         if (now !== next) box.style.setProperty("--cell-flex-room", `${next}px`);
       }
     };

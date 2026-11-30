@@ -97,8 +97,8 @@ def test_a_new_projection_is_made_in_the_workbench_saved_and_reopened_on_its_rev
 
     # the YAML at the very bottom of the page: below the steps and below the page's own panels (the item list)
     side = pg.locator("aside.wb-side")
-    pg.locator(".panel-kind-item-list").wait_for(timeout=WAIT)
-    ys = [pg.locator(x).first.bounding_box()["y"] for x in ("[data-step='4']", ".panel-kind-item-list", "section.wb-yaml")]
+    pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
+    ys = [pg.locator(x).first.bounding_box()["y"] for x in ("[data-step='4']", ".panel-kind-table:has(input[type=search])", "section.wb-yaml")]
     assert ys == sorted(ys)
     assert pg.locator("section.wb-yaml").evaluate("e => !e.nextElementSibling && e.parentElement.classList.contains('projection-page')")
 
@@ -498,7 +498,7 @@ def test_a_new_projection_survives_a_change_to_the_address_and_a_reload(browser,
     pg.get_by_role("button", name="Add a field").click()
     yaml_has(pg, "state: {type: text}")
     # a search in the list below replaces the address without the history state that said "new": the draft stays
-    pg.get_by_placeholder("Search ids and fields").fill("x")
+    pg.get_by_label("Search its rows").fill("x")
     pg.wait_for_url(f"**/{name}?q=x", timeout=WAIT)
     pg.wait_for_timeout(800)
     assert pg.locator(".wb").count() == 1 and pg.locator("h1", has_text="Nothing here").count() == 0

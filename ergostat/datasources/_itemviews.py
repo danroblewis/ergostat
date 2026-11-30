@@ -18,7 +18,8 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
   parent not one), the expected number ``out`` and ``lost`` within the horizon and the ``yield``; ``forecast_group_by`` one row
   for each k-th member out (``n``): the date it is out by in half (``p50``) and nine tenths (``p90``) of the runs; and
   the functions ``GROUP_FUNCTIONS`` answer a group's counts by any date (``_group_functions``).
-- ``item_list(id, projection, state, first, last, entered, events)``: every item of every projection, as it is now.
+- ``item_list(id, projection, state, first, last, entered, events, latest)``: every item of every projection, as it is
+  now; ``latest`` the type of its latest event (as the index keeps it while it folds).
 - ``item_numbers(id, projection, field, at, value, delta)``: each change of an item's numeric field (the item fields shortcut).
 - ``item_labels(id, projection, label, value)``: what an item is labelled by for a filter or a group: ``state``, and each
   top-level field as a word (query/labels.py ``word``: an empty or missing one ``none``, a list or a map ``many``).
@@ -72,7 +73,7 @@ STABLE = {
     "transitions": ("id", "projection", "at", "from_state", "to_state", "event", "type"),
     "item_fields": ("id", "projection", "field", "value"),
     "item_spans": ("id", "projection", "state", "entered", "left", "entry", "reason"),
-    "item_list": ("id", "projection", "state", "first", "last", "entered", "events"),
+    "item_list": ("id", "projection", "state", "first", "last", "entered", "events", "latest"),
     "item_numbers": ("id", "projection", "field", "at", "value", "delta"),
     "item_labels": ("id", "projection", "label", "value"),
     "events": ("type", "source", "at", "n"),
@@ -182,9 +183,10 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
     }
     out["item_list"] = each(lambda k, q, t: (
         f"select i.id as id, {q} as projection, n.name as state, i.first as first, i.last as last, "
-        f"i.entered as entered, i.n as events from {t} i " + names.format(a="n", c="i.state")),
+        f"i.entered as entered, i.n as events, y.name as latest from {t} i " + names.format(a="n", c="i.state")
+        + " " + names.format(a="y", c="i.latest")),
         "select null as id, null as projection, null as state, null as first, null as last, null as entered, "
-        "null as events where 0")
+        "null as events, null as latest where 0")
     out["item_numbers"] = each(lambda k, q, t: (
         f"select i.id as id, {q} as projection, f.name as field, l.t as at, l.value as value, "
         f"l.delta as delta from {t} i cross join main.number_log l on l.rid = i.rid join main.names f on f.id = l.field"),

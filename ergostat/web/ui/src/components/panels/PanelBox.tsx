@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { expand, usePresets } from "../../lib/presets";
 import type { Panel } from "../../lib/query";
-import { RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
+import { named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
+import { Button } from "../ui";
 import { PanelFrame } from "../charts/PanelView";
 import { usePanelResults } from "../charts/QueryPanel";
 import { rowsOf } from "../general";
@@ -113,11 +114,45 @@ function withWords(def: PanelDef, words: Record<string, string>): PanelDef {
     : k === "repeat" ? repeat(v) : k === "says" ? says(v) : k === "query" || k === "queries" ? query(v) : fill(v)])) as PanelDef;
 }
 
-function One({ def: declared, every, refreshKey, tools }: Props) {
+/** The query texts of a panel (each entry's model, SQL, PromQL or events text), with the source each is in. */
+function texts(def: PanelDef): [string, string][] {
+  const all = [def.query, def.queries].flatMap((q) => (Array.isArray(q) ? q : q ? [q] : []));
+  return all.flatMap((e: any) => (e && typeof e === "object"
+    ? (["model", "sql", "promql", "events"] as const).filter((s) => typeof e[s] === "string").map((s) => [s, e[s] as string] as [string, string])
+      .concat(typeof e.text === "string" ? [[String(e.source || "model"), e.text]] : [])
+    : []));
+}
+
+/** A variable set only by a panel's click (values: none), said in the head of each panel whose query reads it while a
+ *  value is chosen ("state stopped ×"), with a way to let it go: what filters this panel, beside it. */
+function ChosenSaid({ def }: { def: PanelDef }) {
+  const s = useScope();
+  const set = Object.entries(s.declared).filter(([n, v]) => !v.values && s.chosen(n) != null).map(([n]) => n);
+  if (!set.length) return null;
+  const read = new Set(texts(def).flatMap(([src, t]) => named(t, set, src)));
+  if (!read.size) return null;
+  return (
+    <>
+      {[...read].map((n) => {
+        const t = s.declared[n].title || n;
+        return (
+          <span key={n} className="panel-chosen small" data-chosen={n}>
+            <span className="muted">{t}</span> {s.chosen(n)}{" "}
+            <Button variant="ghost" title={`Let it go: every ${t}`} aria-label={`Let ${t} go`} onClick={() => s.set(n, null)}>×</Button>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+function One({ def: declared, every, refreshKey, tools: given }: Props) {
   const { bound } = useScope();
   const words = wordsOf(bound);
   const def = useMemo(() => (Object.keys(words).length ? withWords(declared, words) : declared),
     [declared, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = <ChosenSaid def={declared} />;
+  const tools = given ? <>{chosen}{given}</> : chosen;
   const kind = KINDS[def.panel];
   if (kind?.Frame) return <kind.Frame def={def} every={every} refreshKey={refreshKey} tools={tools} />;
   return (

@@ -708,6 +708,13 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   loop), computed; `description`, literal. `runs` carries each run's `rung` (its start's, else its agent's in the
   model), `took` (seconds), `produced` (what it moved, in words), `error` and `tokens`, from the run's own fields in the
   item index.
+- **Round 6 of phase 6 (2026-11-30):** an item's columns `latest` (its latest event's type: the `item_list` view's,
+  as the index keeps it; compiled) and `name` (its projection's `name:` over its fields, computed for the rows read
+  alone from `item_fields`; none when it writes none), each the projection's own field instead when it declares or
+  shows one of that name; a `show` column `its fields` after `items` (the fields its projection's `show:` lists, in
+  order, those named in the same `show` once, one holding every row's own id left out); `:q` searched word by word
+  (each word in its id or one of its fields) and `:finished hide` not applied while a `where state` the source answers
+  or a search narrows them.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

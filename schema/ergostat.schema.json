@@ -746,7 +746,6 @@
             "projection-now",
             "projection-model",
             "projection-summary",
-            "item-list",
             "item-summary",
             "item-why",
             "item-relations",
@@ -1286,34 +1285,6 @@
                 "repeat",
                 "says",
                 "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-list"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "finished",
-                "fit",
-                "live",
-                "n",
-                "note",
-                "on",
-                "projection",
-                "q",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "sort",
-                "state",
                 "title",
                 "views"
               ]

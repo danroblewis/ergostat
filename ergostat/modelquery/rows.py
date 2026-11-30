@@ -1384,10 +1384,13 @@ def kinds(a: Asker, name: str) -> Rows:
 ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col("state", role="dim")),
                 "first": ("l.first", col("first", "time")), "last": ("l.last", col("last", "time"))}
 ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
-             "events": ("l.events", col("events", "number", "measure"))}  #  and how many events it has taken)
+             "events": ("l.events", col("events", "number", "measure")),  #  how many events it has taken, and its
+             "latest": ("l.latest", col("latest"))}                       #  latest event's type, as the index keeps it)
+OWN_OR_FIELD = ("latest", "name")   # (a projection's field of that name, declared or shown, is the field instead)
 # (computed by ergostat for each row read, only when named: why it is not done, as `ergostat why` says it, of the record
 #  as it is now; its completion estimate, the forecast's, of now only)
-ITEM_COMPUTED = {"waiting": col("waiting", cls=COMPUTED), "next": col("next", cls=COMPUTED),
+ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's name: over its fields, of the rows read)
+                 "waiting": col("waiting", cls=COMPUTED), "next": col("next", cls=COMPUTED),
                  "why": col("why", cls=COMPUTED), "evidence": col("evidence", "list", cls=COMPUTED),
                  "expected done": col("expected done", "time", cls=COMPUTED),
                  "expected by": col("expected by", "time", cls=COMPUTED),
@@ -1442,7 +1445,7 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
     names = [*ITEM_COLUMNS, *extra]
     rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
     for n in extra:
-        if n in ITEM_MORE:
+        if n in ITEM_MORE and fields[n] == ITEM_MORE[n][0]:      # (its own, not a field of that name)
             if n in shown:
                 cols.append(ITEM_MORE[n][1])
             continue
@@ -1478,9 +1481,43 @@ def _why_of(a: Asker, item: str) -> dict | None:
     return w
 
 
+def names_by(spec, k: str) -> bool:
+    """Whether a projection's items have a name of their own: its ``name:`` (SPEC §5a, *An object's name*), and no field
+    it declares or shows is called ``name``."""
+    kind = (getattr(spec, "items", None) or {}).get(k)
+    return kind is not None and getattr(kind, "display", None) is not None and "name" not in item_fields(spec, k)[0]
+
+
+def _names(a: Asker, k: str, rows: list[dict]) -> None:
+    """Each row's ``name``: its projection's ``name:`` over its fields now, read from ``item_fields`` for the rows read
+    alone (never the projection's every item); none when it writes none for the item (its id is said instead)."""
+    from types import SimpleNamespace
+
+    from ..spec.items import display_name
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    ids = [str(r["id"]) for r in rows if r.get("id") is not None][:MOST_ROWS]
+    got = a.sql("select id, field, value from item_fields where projection = :projection and id in ("
+                + ", ".join(f":id{i}" for i in range(len(ids))) + ")",
+                {"projection": k, **{f"id{i}": x for i, x in enumerate(ids)}}) if ids and kind is not None else None
+    fields: dict[str, dict] = {}
+    for i, f, v in (got[1] if got else []):
+        if isinstance(v, str) and v[:1] in ("[", "{"):     # (a list or a map, as JSON)
+            try:
+                v = json.loads(v)
+            except ValueError:
+                pass
+        fields.setdefault(str(i), {})[f] = v
+    for r in rows:
+        r["name"] = (display_name(kind, SimpleNamespace(id=str(r.get("id")), fields=fields.get(str(r.get("id")), {})))
+                     if kind is not None else None)
+    a.computed_reading(f"projection.{k}", "name")
+
+
 def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None:
     """The computed columns named, on the rows read: why (the first MOST_WHYS rows; the rest none, said in notes) and
     the completion estimate (one forecast for them all)."""
+    if "name" in names:
+        _names(a, k, rows)
     whys = [n for n in names if n in ("waiting", "next", "why", "evidence")]
     eta = [n for n in names if n.startswith("expected")]
     if whys:

@@ -147,7 +147,7 @@ def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
 def test_a_projection_and_its_item_in_a_subsystem_and_a_deeper_address_redirects(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/qa/note")
-    pg.locator(".panel-kind-item-list table tbody tr", has_text="factory/qa/note/7").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table:has(input[type=search]) table tbody tr", has_text="factory/qa/note/7").wait_for(timeout=WAIT)
     pg.close()
     pg = opened(browser, url + "/factory/qa/note/7")
     assert heading(pg) == "factory/qa/note/7"

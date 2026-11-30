@@ -39,7 +39,7 @@ PATHS.update({"ladder": "agents", "agents": "agents", **{k: "agents/{agent}" for
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
-              "item-list": "items", "item-why": "why", "item-summary": "items/{item}",
+              "item-why": "why", "item-summary": "items/{item}",
               "item-relations": "items/{item}", "item-fields": "items/{item}",
               "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",

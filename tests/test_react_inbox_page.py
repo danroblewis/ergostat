@@ -128,7 +128,7 @@ def test_a_past_decision_is_listed_below_with_its_answer(site, browser):
     pg.wait_for_selector(".wait-card", timeout=WAIT)
     pg.locator(".panel-kind-graph[data-panel=states] .stbox").first.wait_for(
         timeout=WAIT)                                                             # its graph of states: a panel above
-    hist = pg.locator(".panel-kind-item-list")
+    hist = pg.locator(".panel-kind-table:has(input[type=search])")
     row = hist.locator("tr", has_text="not this week")
     row.wait_for(timeout=WAIT)
     assert "denied" in row.inner_text() and "owner" in row.inner_text()

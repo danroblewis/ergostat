@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ErrorNote, Filters, FinishedToggle, hiddenStates, Page, PAGE_SIZES, SearchBox, StatesChoice } from "../../components";
+import { ErrorNote, Page, StatesChoice } from "../../components";
 import { Contained } from "../../components/Contained";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import { itemListParams } from "../../components/panels/kinds/items";
 import { SharedAnswers } from "../../components/panels/shared";
 import type { PanelDef } from "../../components/panels/types";
 import { usePanelApi } from "../../components/panels/usePanelApi";
@@ -17,10 +16,10 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 /* /PROJECTION, a dashboard made in advance (kindpage.js), all panels: what it is (projection-summary: its name, the
    page's heading, its id pattern, count, description and system), its graph of states (a graph of `projection P | moves |
    as graph`: a state chosen sets the variable state, var-state=, which filters the list), Now (projection-now: its states over the window and how long its finished took), In the
-   model (projection-model: what counts it, the goals and loops it is in), and its items
-   (item-list: a page at a time, searched and sorted by the server). The page asks each answer once and hands it to
-   its panels; the list's filters are in its head. Every choice is in the address: var-state= (or state=), q=, finished=show, sort=PROJECTION:field, page=PROJECTION:N, size=,
-   states=all. Edited in place, it is saved as the projection's list dashboard (`dashboards: list:`, in the file the
+   model (projection-model: what counts it, the goals and loops it is in), and its items (a table of `projection
+   $projection | items | where state = $state | ...`: a page at a time, searched and sorted by the source, its choices
+   in the address as the table keeps them). The page asks its frame's answers once and hands them to its panels. Every
+   choice is in the address: var-state= (or state=, read as it), q=, finished=show, sort=, page=, size=, states=all. Edited in place, it is saved as the projection's list dashboard (`dashboards: list:`, in the file the
    projection is defined in), drawn at /PROJECTION in place of this one.
 
    Editing also edits the projection's definition in the workbench (workbench/Workbench.tsx: query, kinds of event,
@@ -28,8 +27,6 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
    page's panels drawing the draft's items (draft=ID) meanwhile; Save writes the definition into the model
    (POST /api/projections/save) and then the list dashboard if its panels changed; Cancel forgets both. A new
    projection (the nav bar's + after the projections, `creating`) opens here in edit mode with a starting definition. */
-
-const SIZES = PAGE_SIZES;
 
 /** A panel whose model queries are about this projection (`projection $projection`, or its name), each asked of the
  *  draft while it is edited (`draft` beside the query: its graph of states, its states over time, its stays draw the
@@ -50,20 +47,12 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   proposed?: string;
 }) {
   const [q, setQ] = useSearchParams();
-  // a value for another projection (page=gap:3) is not this one's
-  const ofProjection = (v: string | null) => { const s = v || ""; const i = s.indexOf(":"); return i < 0 ? s : s.slice(0, i) === projection ? s.slice(i + 1) : ""; };
   // the state chosen: the page's variable (var-state=), set by its graph's click; a link to the list in a state
   // (state=, lib/hrefs.ts) is read as that variable chosen
-  const state = q.get("var-state") || q.get("state");
   useEffect(() => {
     const st = q.get("state");
     if (st) setQ((p) => { const n = new URLSearchParams(p); n.delete("state"); n.set("var-state", st); return n; }, { replace: true });
   }, [q, setQ]);
-  const needle = (q.get("q") || "").trim();
-  const showFin = q.get("finished") === "show";
-  const sort = ofProjection(q.get("sort"));
-  const pg = Math.max(1, parseInt(ofProjection(q.get("page")), 10) || 1);
-  const size = SIZES.includes(+(q.get("size") || 0)) ? +q.get("size")! : 25;
   const all = q.get("states") === "all";
   const [saved, setSaved] = useState(0);                  // asked again once a save is written
   const [text, setText] = useState<string | null>(null);  // the definition while editing
@@ -77,15 +66,6 @@ export default function ProjectionPage({ projection, system = "", creating = fal
       return n;
     }, { replace: true });
 
-  // the list's choices, as the panel says them, into the address
-  const onParams = (c: Record<string, string | number | null>) => {
-    const out: Record<string, string | null> = {};
-    if ("page" in c) out.page = c.page ? `${projection}:${c.page}` : null;
-    if ("sort" in c) out.sort = c.sort ? `${projection}:${c.sort}` : null;
-    if ("n" in c) out.size = c.n ? String(c.n) : null;
-    if ("finished" in c) out.finished = c.finished ? String(c.finished) : null;
-    set(out);
-  };
   const tried = useTry(projection, text, system);
   const { def, level } = usePage("projection", projection);
   const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
@@ -126,19 +106,15 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const problems = useMemo(() => (tried.report && !tried.report.ok ? tried.report.errors : tried.report ? [] : undefined), [tried.report]);
   const draft: string | undefined = ed.editing && tried.report?.ok ? tried.report.draft : undefined;
 
-  // what the address chooses, given to the list's panel and the states' (the first of each kind: the page's own)
-  const listed = { state: state || undefined, q: needle || undefined, sort: sort || undefined,
-    finished: showFin ? "show" : undefined, n: size, page: pg, onParams };
-  const list: PanelDef = { panel: "item-list", projection, draft, ...listed };
   const decorate = (d0: PanelDef): PanelDef => {
     const d = draft ? drafted(d0, projection, draft) : d0;
     const mine = d.projection === projection && draft ? { ...d, draft } : d;
     const own = mine.projection === projection;
-    return mine.panel === "item-list" && own ? { ...mine, ...listed }
-      : mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 }
+    return mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 }
       : mine.panel === "projection-now" ? { ...mine, states: all ? "all" : mine.states } : mine;
   };
-  const asked = itemListParams(list);
+  // (the projection's frame, as projection-summary asks it: its heading, and its answer shared)
+  const asked = { projection, n: 1, shown: 1, draft };
   const items = usePanelApi<any>("items", asked, 5000, saved);
   const fpAsked = draft ? { draft } : {};
   const fpShown = usePanelApi<any>(draft ? `projections/${encodeURIComponent(projection)}` : null, fpAsked, 30000);
@@ -168,22 +144,6 @@ export default function ProjectionPage({ projection, system = "", creating = fal
       ]}>
         <EditableDashboard ed={ed} decorate={decorate} tools={(d) => d.panel === "projection-now" ? (
           <StatesChoice all={all} onChange={(v) => set({ states: v ? "all" : null }, true)} />
-        ) : d.panel === "item-list" ? (
-          <Filters>
-            <SearchBox value={needle} live placeholder="Search ids and fields" onSearch={(w) => set({ q: w || null })} />
-            {needle && items.data && (
-              <span className="muted search-said" aria-live="polite">
-                {items.data.total} match{items.data.total === 1 ? "" : "es"}, {items.data.finished ?? 0} finished
-              </span>
-            )}
-            {(!k || hiddenStates(k).length > 0) && <FinishedToggle shown={showFin} onChange={(v) => set({ finished: v ? "show" : null })} />}
-            {state && (
-              <span className="set-chip">
-                state {state}{" "}
-                <button type="button" className="ghost" title="Remove this filter" aria-label="Remove this filter" onClick={() => set({ "var-state": null })}>×</button>
-              </span>
-            )}
-          </Filters>
         ) : null} />
       </SharedAnswers>
       {ed.editing && text != null && <WorkbenchYaml text={text} setText={(t) => setText(t)} problems={problems} />}

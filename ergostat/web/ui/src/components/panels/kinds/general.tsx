@@ -21,8 +21,8 @@ import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
 import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
-import { FinishedNote, Pager } from "../../controls";
-import { Button, Loading } from "../../ui";
+import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
+import { Button, Loading, Select } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
@@ -148,11 +148,17 @@ const rowsResult = (c: ReturnType<typeof useComponent>) => (c.draw.rows ? c.by.g
 function useListWords(draw: Record<string, any>) {
   const [params, setParams] = useSearchParams();
   const bound = draw.address === true;
-  const [own, setOwn] = useState<{ sort: string | null; q: string; offset: number; shown: boolean }>({ sort: null, q: "", offset: 0, shown: false });
-  const n = Number(draw.page) > 0 ? Number(draw.page) : null;
+  const [own, setOwn] = useState<{ sort: string | null; q: string; offset: number; shown: boolean; size: number | null }>(
+    { sort: null, q: "", offset: 0, shown: false, size: null });
+  const first = Number(draw.page) > 0 ? Number(draw.page) : null;
+  // (sizes: the viewer's choice of rows a page, one of PAGE_SIZES, the page's own first)
+  const sizes = first && draw.sizes ? [...new Set([first, ...PAGE_SIZES])].sort((a, b) => a - b) : null;
+  const chosen = bound ? Number(params.get("size")) : own.size;
+  const n = first && sizes && chosen && sizes.includes(chosen) ? chosen : first;
   const at = bound ? {
     sort: params.get("sort") || null, q: params.get("q") || "",
     offset: n ? Math.max(0, (parseInt(params.get("page") || "1", 10) || 1) - 1) * n : 0, shown: params.get("finished") === "show",
+    size: chosen || null,
   } : own;
   const put = (c: Partial<typeof own>) => {
     if (!bound) { setOwn((o) => ({ ...o, ...c })); return; }
@@ -163,6 +169,7 @@ function useListWords(draw: Record<string, any>) {
       if ("q" in c) one("q", c.q || null);
       if ("offset" in c) one("page", n && c.offset ? String(Math.floor(c.offset / n) + 1) : null);
       if ("shown" in c) one("finished", c.shown ? "show" : null);
+      if ("size" in c) one("size", c.size && c.size !== first ? String(c.size) : null);
       return x;
     }, { replace: true });
   };
@@ -171,10 +178,21 @@ function useListWords(draw: Record<string, any>) {
     ...(draw.sortable && at.sort ? { sort: at.sort } : {}), ...(draw.search && at.q ? { q: at.q } : {}),
     ...(n ? { n, offset: at.offset } : {}), ...(hide ? { finished: "hide" } : {}),
   };
-  return { sort: at.sort, q: at.q, n, offset: at.offset, words: Object.keys(words).length ? words : undefined,
+  return { sort: at.sort, q: at.q, n, offset: at.offset, words: Object.keys(words).length ? words : undefined, sizes,
+    setSize: (s: number) => put({ size: s, offset: 0 }),
     onSort: draw.sortable ? (c: string) => put({ sort: at.sort === c ? `-${c}` : at.sort === `-${c}` ? null : c, offset: 0 }) : undefined,
     setQ: (v: string) => put({ q: v, offset: 0 }), setOffset: (o: number) => put({ offset: o }),
     show: draw.finished === "hide" ? () => put({ shown: true, offset: 0 }) : undefined };
+}
+
+/** A table's columns with `...` in their place: the answer's other columns, in its order (each column not named, and
+ *  not said already in another's `text`: an id's cell saying its `{name}`), for a query whose columns are not known
+ *  when it is written (a projection's `its fields`). */
+function restOf(cols: ColumnDef[], answered: string[]): ColumnDef[] {
+  if (!cols.some((x) => x.name === "...")) return cols;
+  const said = new Set(cols.flatMap((x) => [x.name, ...(Array.isArray(x.text) ? x.text : x.text != null ? [x.text] : [])
+    .flatMap((t) => [...String(t).matchAll(/\{([^{}|]+)(\|[^{}]*)?\}/g)].map((m) => m[1].trim()))]));
+  return cols.flatMap((x) => (x.name === "..." ? answered.filter((n) => !said.has(n)).map((n) => ({ name: n })) : [x]));
 }
 
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
@@ -195,6 +213,8 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
         <Button variant="ghost" disabled={!list.offset} onClick={() => list.setOffset(Math.max(0, list.offset - list.n!))}>Earlier</Button>
         <span className="muted">{rows.length ? `${list.offset + 1} to ${list.offset + rows.length}${typeof main?.total === "number" && main.total > list.offset + rows.length ? ` of ${main.total}` : ""}` : "none"}</span>
         <Button variant="ghost" disabled={rows.length < list.n} onClick={() => list.setOffset(list.offset + list.n!)}>Later</Button>
+        {list.sizes && <Select aria-label="Rows a page" value={String(list.n)} onChange={(e) => list.setSize(+e.target.value)}
+          options={list.sizes.map((x) => ({ value: String(x), label: `${x} a page` }))} />}
       </span>}
     </div>
   ) : null;
@@ -203,7 +223,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
       {() => {
         const typed = new Map(((main?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
         const cols: ColumnDef[] = (Array.isArray(c.draw.columns) && c.draw.columns.length
-          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) : columns.map((n) => ({ name: n })))
+          ? restOf(c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)), columns) : columns.map((n) => ({ name: n })))
           .map((x: ColumnDef) => (x.format ? x : typed.get(x.name) === "series" ? { ...x, format: "sparkline" }   // (a series cell)
             : typed.get(x.name) === "time" ? { ...x, format: "time" } : x));                       // (a moment: a time, not 1,796,039,255)
         const h: Row = rowsOf(head).rows[0] || {};

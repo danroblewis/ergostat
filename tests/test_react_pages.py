@@ -441,7 +441,7 @@ dashboards:
       - {panel: chart, title: Inbox, refs: [stock.inbox], size: m}
       - {panel: states, title: Ticket states, projection: ticket, size: m}
       - {panel: cycle-time, title: Ticket cycle time, projection: ticket, size: m}
-      - {panel: item-list, title: Open tickets, projection: ticket, size: full}
+      - {panel: table, title: Open tickets, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
 """
 
@@ -464,12 +464,12 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg = opened(browser, url + "/ops")
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Ops board')", timeout=WAIT)
-    for kind in ("note", "table", "chart", "states", "cycle-time", "item-list"):
-        pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
+    for kind in ("note", "table", "chart", "states", "cycle-time"):
+        pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     assert "for" in pg.locator(".panel-kind-note strong").inner_text()
     pg.locator(".panel-kind-table table.general-table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-chart canvas, .panel-kind-chart p.muted").first.wait_for(timeout=WAIT)   # drawn, or said empty
-    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table[aria-label='Open tickets'] table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel.panel-form-diagram svg.canvas.bd g.node").first.wait_for(timeout=WAIT)
     assert settled(pg, 2500) == []
     pg.close()
@@ -545,7 +545,7 @@ def test_the_nav_bar_s_plus_makes_a_projection_tried_and_saved_on_its_page(brows
     definition(pg, GADGET)
     pg.locator("[data-step='4'] .wb-step-head button").click()                               # the review (one step open at a time)
     pg.wait_for_function("() => document.querySelector('[data-testid=review-objects]')?.textContent === '3'", timeout=WAIT)
-    pg.locator(".panel-kind-item-list a:has-text('gadget/1')").first.wait_for(timeout=WAIT)   # the list draws the draft
+    pg.locator(".panel-kind-table:has(input[type=search]) a:has-text('gadget/1')").first.wait_for(timeout=WAIT)   # the list draws the draft
     assert "gadget" not in p.model.path.read_text()                                          # nothing written yet
     pg.locator("button[data-save=one]").click()
     pg.get_by_role("button", name="Edit", exact=True).wait_for(timeout=WAIT)
@@ -560,7 +560,7 @@ def test_editing_a_projection_s_definition_tries_it_and_cancel_discards_it(brows
     p, url = gadgets
     before = p.model.path.read_text()
     pg = opened(browser, url + "/ticket")
-    pg.locator(".panel-kind-item-list").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.locator(".wb-yaml .cm-content").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('[data-testid=review-objects]')?.textContent === '3'", timeout=WAIT)

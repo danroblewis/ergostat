@@ -309,3 +309,4 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .log-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-1); }
 .log-filter input[type=search] { min-width: 16rem; flex: 1; font-size: var(--text-sm); }
 .log-filter label { display: inline-flex; align-items: center; gap: var(--sp-0); }
+.panel-chosen { display: inline-flex; align-items: baseline; gap: var(--sp-1); white-space: nowrap; }

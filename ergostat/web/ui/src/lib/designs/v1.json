@@ -658,12 +658,48 @@
      }
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Its newest objects",
-     "projection": "$projection",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | items | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true
+     }
     }
    ]
   },
@@ -700,13 +736,47 @@
      }
     },
     {
-     "panel": "item-list",
+     "panel": "table",
      "id": "items",
      "title": "Everything asked, answered or not",
-     "projection": "ergostat.inbox",
-     "finished": "show",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       "...",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "address": true
+     }
     }
    ]
   },

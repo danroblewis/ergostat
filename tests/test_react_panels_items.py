@@ -20,7 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
+KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-summary", "item-why",
          "item-relations", "item-fields", "log", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
@@ -34,7 +34,7 @@ dashboards:
       - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
       - {panel: projection-now, projection: ticket, states: all}
       - {panel: projection-model, projection: ticket}
-      - {panel: item-list, projection: ticket, n: 25, size: full}
+      - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/1}
       - {panel: item-relations, item: ticket/1}
@@ -76,7 +76,7 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     for kind in KINDS:
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel[aria-label='Tickets listed'] table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-entry").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-move").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projection-fields .projection-field[data-field=title]").wait_for(timeout=WAIT)
@@ -104,10 +104,11 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
     assert pg.locator(".panel-kind-projection-summary .projection-bar[data-projection=ticket] h2").count() == 1
     g.locator(".stbox[data-state=working]").click()
     pg.wait_for_url("**/ticket?var-state=working", timeout=WAIT)   # read as its page's variable, chosen
-    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel[data-panel=items] table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-graph .stbox.on[data-state=working]").wait_for(timeout=WAIT)   # chosen on its own page
-    assert pg.locator(".panel-kind-item-list tbody tr").count() == pg.locator(
-        ".panel-kind-item-list tbody tr", has_text="working").count()                     # and its list filtered
+    assert pg.locator(".panel[data-panel=items] tbody tr").count() == pg.locator(
+        ".panel[data-panel=items] tbody tr", has_text="working").count()                  # and its list filtered
+    assert "state working" in pg.locator(".panel[data-panel=items] .panel-chosen").text_content()   # said beside it
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, board + "/tickets")                         # the board's projections panel: a card links to /PROJECTION
@@ -121,8 +122,9 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "graph", "projection-now", "projection-model", "item-list"):
+    for kind in ("projection-summary", "graph", "projection-now", "projection-model"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+    items = pg.locator(".panel-kind-table[data-panel=items]")                     # its items: a table of them
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
     over.locator("svg path, p").first.wait_for(timeout=WAIT)
     assert over.locator(".panel-title").inner_text() == "Its items in each state over time"
@@ -134,8 +136,10 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     assert pg.locator(".panel[data-panel=events] .panel-title").inner_text() == "Events per minute, by type of event"
     pg.locator(".panel-kind-bars[data-panel=stays] tr[data-state]").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-projection-definition").count() == 0           # the YAML shows it: not drawn by default
-    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-item-list table tbody tr").count() == 2          # ticket/3 is done: hidden
+    items.locator("table tbody tr").first.wait_for(timeout=WAIT)
+    assert items.locator("table tbody tr").count() == 2                            # ticket/3 is done: hidden
+    assert items.locator("th").all_inner_texts()[:3] == ["item", "state", "title"]  # its fields, as it shows them
+    assert items.locator("tbody tr a[href='/ticket/1']").count() == 1             # each item a link to its page
     # the links: the goal as the Goals page reads it, the part as the Diagram page reads it, the process map
     goal = pg.locator(".projection-goals a").first
     goal.wait_for(timeout=WAIT)
@@ -145,22 +149,25 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     # the finished shown, from the panel's own note: into the address
     pg.locator(".finished-flip").click()
     pg.wait_for_url("**finished=show**", timeout=WAIT)
-    pg.wait_for_function("() => document.querySelectorAll('.panel-kind-item-list table tbody tr').length === 3", timeout=WAIT)
-    # a sort, by the header: into the address as PROJECTION:field
-    pg.get_by_role("button", name="Sort by title").click()
-    pg.wait_for_url("**sort=ticket%3Atitle**", timeout=WAIT)
+    pg.wait_for_function("() => document.querySelectorAll('[data-panel=items] table tbody tr').length === 3", timeout=WAIT)
+    # a sort, by the header: into the address
+    items.locator("button[title='Sort by title']").click()
+    pg.wait_for_url("**sort=title**", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
     # from the address: a state, a search, a page size, each state
     pg = opened(browser, board + "/ticket?state=opened")
-    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
-    pg.wait_for_function("() => [...document.querySelectorAll('.panel-kind-item-list tbody tr')].map((r) => r.innerText)"
+    pg.locator("[data-panel=items] table tbody tr").first.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => [...document.querySelectorAll('[data-panel=items] tbody tr')].map((r) => r.innerText)"
                          ".join('|').includes('ticket/2')", timeout=WAIT)
-    assert pg.locator(".panel-kind-item-list tbody tr").count() == 1
-    assert "state opened" in pg.locator(".set-chip").inner_text()
+    assert pg.locator("[data-panel=items] tbody tr").count() == 1
+    assert "state opened" in pg.locator("[data-panel=items] .panel-chosen").text_content()
+    pg.locator("[data-panel=items] .panel-chosen button").click()                   # let go: every state again
+    pg.wait_for_function("() => !location.search.includes('var-state')", timeout=WAIT)
     pg.close()
     pg = opened(browser, board + "/ticket?q=ticket%201&states=all&size=100")
-    pg.wait_for_function("() => document.querySelector('.search-said')?.textContent.startsWith('1 match')", timeout=WAIT)
+    pg.wait_for_function("() => document.querySelectorAll('[data-panel=items] tbody tr').length === 1", timeout=WAIT)
+    assert pg.locator("[data-panel=items] input[type=search]").input_value() == "ticket 1"
     assert pg.locator("[aria-label=States] button[aria-pressed=true]").inner_text() == "Every state"
     assert pg.locator("select[aria-label='Rows a page']").first.input_value() == "100"
     assert settled(pg) == []
