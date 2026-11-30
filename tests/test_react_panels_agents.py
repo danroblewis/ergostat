@@ -78,7 +78,7 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     pg.wait_for_url("**/agents/worker", timeout=WAIT)
     assert heading(pg) == "worker"
     for kind in ("agent-summary", "item-summary", "agent-what", "agent-definition", "agent-place", "agent-runs",
-                 "item-fields", "item-history"):                  # a dashboard: no section placed by hand
+                 "item-fields", "log"):                  # a dashboard: no section placed by hand
         pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-agent-runs .runs-table tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
     assert "Kind" in pg.locator(".panel-kind-agent-summary").inner_text()   # its rung, always (invariant 4)

@@ -733,11 +733,20 @@
      "item": "$item"
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
+     "title": "History",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   },
@@ -897,11 +906,20 @@
      "item": "$item"
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
+     "title": "History",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   },
@@ -975,11 +993,20 @@
      "item": "$item"
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
+     "title": "History",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     },
     {
      "panel": "events",
@@ -1029,11 +1056,20 @@
      "item": "$item"
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
+     "title": "History",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   },

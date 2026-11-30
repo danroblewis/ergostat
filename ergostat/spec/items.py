@@ -1029,6 +1029,50 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
             if snap else None}
 
 
+_HISTORIES: dict = {}      # (record, model, id, until) → its events and its fold, kept while it has nothing new
+HISTORIES_KEPT = 32
+
+
+def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int = 0,
+            until: float | None = None) -> dict | None:
+    """One item's history a page at a time, as a log's model query answers it (``item I | items | events``, the
+    Design Bible's C7 with ``changes`` and ``page``): the events its projection folds into it (events_for: a goal's,
+    an agent's and a run's derived ones too), those ``keep`` holds for, newest first from ``offset``, ``n`` of them,
+    each with its kind, the move and the field changes it made and why it was refused. ``total``: how many ``keep``
+    holds for; ``transcript_events``: its transcript's lines (claude.*) ``keep`` leaves out; ``rollup``: what is rolled
+    up. Folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``); None when
+    nothing is recorded about it."""
+    from .runitems import RUN
+    k = projection(spec, item, None)
+    n, offset = max(1, min(int(n), 500)), max(0, int(offset))
+    key = (id(events), id(spec), item, until)
+    got = _HISTORIES.get(key)
+    direct = k is None or (k.by_item and k.name not in (RUN, "ergostat.goal", "ergostat.agent"))
+    if got is None or not direct or events.query(n=1, item=item, after_seq=got["newest"], until=until):
+        evs = events_for(events, k, item, until, spec=spec)
+        got = {"evs": evs, "it": fold(item, evs, k, history=True) if evs else None,
+               "newest": max((e.get("seq") or 0 for e in evs), default=0)}
+        _HISTORIES.pop(key, None)
+        _HISTORIES[key] = got
+        while len(_HISTORIES) > HISTORIES_KEPT:
+            _HISTORIES.pop(next(iter(_HISTORIES)))
+    evs, it = got["evs"], got["it"]
+    if it is None:
+        return None
+    shown = [e for e in evs if keep is None or keep(e)]
+    page = _kinds_named(k, shown[::-1][offset:offset + n])
+    moves, changes, refused = _made(it, {e.get("id") for e in page})
+    snap = next((e for e in evs if e["type"] == SNAPSHOT), None)
+    left = sum(1 for e in evs if e["type"].startswith("claude.") and not (keep is None or keep(e)))
+    return {"events": [{**e, "kind": e.get("kind"),
+                        "move": ({"from": m.get("from"), "to": m.get("to")} if (m := moves.get(e.get("id"))) else None),
+                        "changes": changes.get(e.get("id"), []), "refused": refused.get(e.get("id"))} for e in page],
+            "total": len(shown), "offset": offset,
+            **({"transcript_events": left} if left else {}),
+            **({"rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items()
+                           if k_ not in ("moves", "refused", "projections")}} if snap else {})}
+
+
 def _made(it: Item, want: set) -> tuple[dict, dict, dict]:
     """What each of the events ``want`` (their ids) made of the item ``it`` (folded with its history): the move, each
     field change (a move's own /state change left out) and why it was refused."""

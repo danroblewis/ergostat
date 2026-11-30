@@ -469,7 +469,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             sorts = [c for x in steps[j:j + k] for c in x.args["columns"]]
             if all(c[0] == "time" for c in sorts):
                 n = max(1, steps[j + k].args["n"])
-        st.rows = R.events(a, about or [], terms, n, whole=sessions)
+        n, offset = _paged(a, n)
+        st.rows = R.events(a, about or [], terms, n, whole=sessions, offset=offset)
         st.rows.doc = {**(st.rows.doc or {}), "about": about or [], "terms": terms}
     elif s.name == "definition":
         if prev is not None:
@@ -712,11 +713,23 @@ def as_document(st: State, at) -> dict:
             "columns": [c for c in rows.columns if c["name"] in names], "rows": [[value.get(n) for n in names]]}
 
 
+def _paged(a: Asker, n: int) -> tuple[int, int]:
+    """A log's page (its ``page``: asked with the page's words ``n`` and ``offset``): ``n`` events past the newest
+    ``offset``; none asked, the step's own ``n`` from the newest."""
+    def whole(k: str) -> int | None:
+        v = (a.page or {}).get(k)
+        return int(v) if isinstance(v, str) and v.isdigit() else None
+    asked = whole("n")
+    return (min(asked, 500) if asked else n), min(whole("offset") or 0, 100_000)
+
+
 def as_log(st: State, at) -> dict:
     if st.rows is None or st.rows.log is None:
         raise QueryError("as log draws the record's events: expand to them first (| events)", at)
-    out = {"shape": "log", "events": st.rows.log, "total": (st.rows.doc or {}).get("total"),
-           "how": (st.rows.doc or {}).get("how"), "profile": None}
+    doc = st.rows.doc or {}
+    out = {"shape": "log", "events": st.rows.log, "total": doc.get("total"), "offset": doc.get("offset") or 0,
+           "how": doc.get("how"), "profile": None,
+           **{k: doc[k] for k in ("transcript_events", "rollup") if doc.get(k)}}
     if any(str(e.get("item") or "").startswith("session/") or str(e.get("type") or "").startswith("claude.")
            for e in st.rows.log):
         out.update(transcript(st.rows.log))

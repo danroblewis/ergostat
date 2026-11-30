@@ -432,11 +432,20 @@
      }
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
-     "item": "$item",
+     "title": "History",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   },
@@ -954,11 +963,20 @@
      }
     },
     {
-     "panel": "item-history",
+     "panel": "log",
      "id": "history",
-     "item": "$item",
+     "title": "History",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   }

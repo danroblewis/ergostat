@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
@@ -9,13 +9,12 @@ import {
 import { PanelFrame } from "../../charts/PanelView";
 import { FinishedNote, Pager } from "../../controls";
 import {
-  hasRelations, HISTORY_PAGE, HistoryPager, ItemFields, ItemHistory, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
+  hasRelations, ItemFields, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
 import { hiddenStates, ItemsTable, ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
 import { Async, Empty, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
-import { usePanelApi } from "../usePanelApi";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
@@ -216,37 +215,6 @@ function ItemWhyFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-/** Its history: each event, newest first, with the move and the field changes it made, a page at a time, paged by the
- *  server (`log=25`, `offset`). The newest page is asked once, then only what is new since its newest event (`after`:
- *  nothing new answers nothing, without folding the item again), every 4 s unless the panel says; an older page is
- *  asked when turned to, and not asked again. */
-function ItemHistoryFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const [at, setAt] = useState(1);
-  const path = pathOf("items", def.item);
-  const of = def.projection ? { projection: def.projection } : {};
-  const newest = usePanelAnswer<any>(path, { ...of, log: HISTORY_PAGE }, null, refreshKey);
-  const [live, setLive] = useState<any>(null);         // the newest page, kept up to date by what is new
-  useEffect(() => { setLive(newest.data ?? null); }, [newest.data]);
-  const since = usePanelApi<any>(path && live ? path : null, { ...of, log: HISTORY_PAGE, after: live?.newest },
-    every === undefined ? 4000 : every, refreshKey);
-  useEffect(() => {
-    const got = since.data;
-    if (!got?.log?.length) return;
-    setLive((l: any) => (!l || got.newest <= l.newest ? l
-      : { ...l, ...got, total: l.total + got.total, log: [...got.log, ...l.log].slice(0, HISTORY_PAGE), offset: 0 }));
-  }, [since.data]);
-  const older = usePanelApi<any>(path && at > 1 ? path : null, { ...of, log: HISTORY_PAGE, offset: (at - 1) * HISTORY_PAGE }, null, refreshKey);
-  const shown = at > 1 ? older : { data: live ?? undefined, error: newest.error };
-  const total = live?.total ?? shown.data?.total ?? 0;
-  return (
-    <ItemPart def={def} title="History" note={() => `${total} events, newest first`} tools={tools}
-      got={shown.data ? shown : at > 1 ? { data: undefined, error: older.error } : { data: undefined, error: newest.error }}>
-      {(d) => <ItemHistory d={d} log={d.log || []}
-        pager={<HistoryPager total={total} at={at} shown={(d.log || []).length} onPage={setAt} />} />}
-    </ItemPart>
-  );
-}
-
 /** The projection a further ask of the item names: the panel's, else the one its answer is of (an open projection's
  *  item is found by its projection alone). */
 const ofItem = (def: PanelDef, d: any) => {
@@ -328,7 +296,6 @@ export const ITEMS: Record<string, PanelKind> = {
   "item-relations": { label: "An item: its relations", needs: "item", Frame: ItemRelationsFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },
   "item-refused": { label: "An item: its refused events", needs: "item", Frame: ItemRefusedFrame },
-  "item-history": { label: "An item: its history, each event with what it changed", needs: "item", Frame: ItemHistoryFrame },
   "item-state-timeline": { label: "An item: its states over time", needs: "item", Frame: ItemStateTimelineFrame },
   "item-field-chart": { label: "An item: its numeric fields over time", needs: "item", Frame: ItemFieldChartFrame },
   "item-events-histogram": { label: "An item: its events over time, by kind", needs: "item", Frame: ItemEventsHistogramFrame },

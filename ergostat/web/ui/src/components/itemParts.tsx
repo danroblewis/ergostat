@@ -5,7 +5,7 @@ import { dashboardHref, diagramHref, eventsHref, goalHref, itemHref, projectionH
 import { knownProjections, projectionsOfId } from "../lib/routes";
 import { usePanelApi } from "./panels/usePanelApi";
 import { eventName } from "./charts/ItemCharts";
-import { Meta, Pager } from "./controls";
+import { Meta } from "./controls";
 import { useShowEvent } from "./events";
 import { FieldValue, isShort } from "./items";
 import { Table } from "./Table";
@@ -290,7 +290,6 @@ export function ItemRelations({ d }: { d: any }) {
   );
 }
 
-
 /** A string that names an item of one of the model's projections (not the item `self`): its id. */
 const itemNamed = (v: unknown, self?: string) =>
   typeof v === "string" && v !== self && /^[^\s/]+\/\S+$/.test(v) && projectionsOfId(v).length > 0 ? v : null;
@@ -450,8 +449,6 @@ function ChangeLine({ c }: { c: Change }) {
   );
 }
 
-export const HISTORY_PAGE = 25;
-
 /** Its history, a page of it (`log`, newest first; the server pages it, `pager` its pages): each event, when, its kind,
  *  who wrote it, the move it made (from → to) and each field it changed (old → new); one that changed nothing says so;
  *  the event itself, whole, when opened. `d`: the answer's head (id, projection, how many, its transcript's, its
@@ -499,8 +496,3 @@ export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?
   );
 }
 
-/** Its pages of history: page `at` of `total` events, HISTORY_PAGE a page. */
-export function HistoryPager({ total, at, shown, onPage }: { total: number; at: number; shown: number; onPage: (n: number) => void }) {
-  if (total <= HISTORY_PAGE) return null;
-  return <Pager total={total} offset={(at - 1) * HISTORY_PAGE} shown={shown} size={HISTORY_PAGE} what="events" onPage={onPage} />;
-}

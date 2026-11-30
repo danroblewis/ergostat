@@ -713,9 +713,10 @@ def by_source(events, sources: list[str], since: float, until: float, step: floa
 
 
 def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None, scope: dict | None = None,
-           skip: tuple[str, ...] = (), given: dict | None = None) -> dict:
+           skip: tuple[str, ...] = (), given: dict | None = None, offset: int = 0) -> dict:
     """``GET /api/events?query=``: the newest ``n`` events the query holds for (oldest first, as the record lists
-    them), within the scope, the types in ``skip`` (globs) left out; read through the index, never a scan of the
+    them), past its newest ``offset`` (a page further back: the log's ``page``), within the scope, the types in
+    ``skip`` (globs) left out; read through the index, never a scan of the
     record (a query no part of which is indexed: the newest ``SCAN_MOST`` evaluated). With ``unexplained()``, each
     candidate shown is held again against the model's projections (``spec``): one a projection now takes drops out
     (its posting taken out), at most ``RECHECK_MOST`` held an answer."""
@@ -730,6 +731,8 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
         ux = ix.unexplained() if _uses_unexplained(q) and spec is not None else None
         kept: list[dict] = []
         read = rechecked = dropped = 0
+        offset = max(0, int(offset))
+        passed = 0                                   # (the newest ``offset`` that hold: a later page's, not shown)
         taken: list[int] = []
         for i in range(0, len(seqs), 200):
             if len(kept) >= n or read >= WALK_MOST:
@@ -746,13 +749,17 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
                         if said == "taken":            # a projection takes it now: no longer a candidate
                             taken.append(e["seq"])
                         continue
+                if passed < offset:
+                    passed += 1
+                    continue
                 kept.append(e)
                 if len(kept) >= n:
                     break
         if taken:
             ix.db.executemany("delete from unexplained where seq = ?", [(s,) for s in taken])
             ix.db.commit()
-        out = {"query": asked, "total": max(0, m.pop("total") - dropped), **m, "walked": read, "record": ix.count()}
+        out = {"query": asked, "total": max(0, m.pop("total") - dropped), **m, "walked": read, "record": ix.count(),
+               "offset": offset}
         if ux is not None:
             out.update(rechecked=rechecked, dropped=dropped)
         if _uses_unexplained(q) and ix.unexplained_indexed() is None:

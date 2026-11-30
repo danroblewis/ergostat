@@ -1190,7 +1190,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             return listed(p.events, one("query"), spec=spec, n=n, since=span.get("since"), until=span.get("until"),
                           scope={**{k: one(k) for k in ("item", "machine", "source", "match") if one(k)},
                                  **({"scoped": span["scoped"]} if "scoped" in span else {})},
-                          skip=() if one("runs") else ("agent.started", "agent.ran"), given=given)
+                          skip=() if one("runs") else ("agent.started", "agent.ran"), given=given,
+                          offset=max(0, int(one("offset") or 0)))
         if one("about") or one("match"):          # the Record's filter box, or a crossing's goal (details.js)
             return _record_rows(p, m, snap, one("about"), one("match"), n, skip, span,
                                 {k: one(k) for k in ("item", "machine", "source") if one(k)})

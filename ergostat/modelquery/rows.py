@@ -1224,9 +1224,11 @@ def event_terms(cond) -> str | None:
     return None
 
 
-def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, whole: bool = False) -> Rows:
+def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, whole: bool = False,
+           offset: int = 0) -> Rows:
     """``about``: (kind, name) of blocks (as sources), items and sessions (by their key); ``whole``: whenever they were
-    recorded (a session's, read whole), not only the window's."""
+    recorded (a session's, read whole), not only the window's; one item's: its history, from its start to the window's
+    end. ``offset``: past the newest so many (a log's page further back)."""
     ors = []
     for kind, name in about:
         if kind == "block":
@@ -1235,20 +1237,26 @@ def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, who
             ors.append(f"key == {text(name)}")
     if not ors:
         raise QueryError("events follows blocks, items or sessions: select them first")
-    q = " and ".join([f"({' or '.join(ors)})", *terms])
-    got = a.events(q, n, whole) or {"events": [], "total": 0}
-    evs = [{k: e.get(k) for k in ("seq", "id", "time", "type", "item", "source", "causedby", "data")} for e in got["events"]]
     cols = [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json")]
-    if len(about) == 1 and about[0][0] == "item" and evs and not whole:
-        # one item's history: each event with what it made of it (its kind, move and field changes: the log's
-        # ``changes``), from that item's own events folded once, never the record
-        from ..spec.items import made
-        got_ = made(a.p.events, a.spec, about[0][1], [e["id"] for e in evs], until=a.until if a.past else None)
-        for e in evs:
-            e.update(got_.get(e["id"]) or {"kind": None, "move": None, "changes": [], "refused": None})
+    keys = ("seq", "id", "time", "type", "item", "source", "causedby", "data")
+    if len(about) == 1 and about[0][0] == "item" and not whole and \
+            (got := a.history(about[0][1], terms, n, offset)) is not None:
+        # one item's history: the events its projection folds into it, from its start to the window's end (a goal's,
+        # an agent's and a run's derived ones too), each with what it made of it (its kind, move and field changes:
+        # the log's ``changes``), the item folded once, never the record; its transcript's lines left out and its
+        # roll-up said
+        evs = [{**{k: e.get(k) for k in keys}, **{k: e.get(k) for k in ("kind", "move", "changes", "refused")}}
+               for e in got["events"]]
         cols += [col("kind", cls=COMPUTED), col("move", "json", cls=COMPUTED), col("changes", "json", cls=COMPUTED)]
+        return Rows("events", cols, [{**e, "unexplained": None} for e in evs], log=evs,
+                    doc={"total": got["total"], "offset": got["offset"], "how": "its projection's events of it",
+                         **{k: got[k] for k in ("transcript_events", "rollup") if k in got}})
+    q = " and ".join([f"({' or '.join(ors)})", *terms])
+    got = a.events(q, n, whole, offset=offset) or {"events": [], "total": 0}
+    evs = [{k: e.get(k) for k in keys} for e in got["events"]]
     rows = [{**e, "unexplained": None} for e in evs]
-    return Rows("events", cols, rows, log=evs, doc={"total": got.get("total"), "how": "from the record's index"})
+    return Rows("events", cols, rows, log=evs, doc={"total": got.get("total"), "offset": got.get("offset") or 0,
+                                                    "how": "from the record's index"})
 
 
 def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:

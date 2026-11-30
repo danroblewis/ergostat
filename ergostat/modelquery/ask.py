@@ -124,10 +124,10 @@ class Asker:
                 return float(sum(vals))
         return None
 
-    def events(self, text: str, n: int, whole: bool = False) -> dict | None:
+    def events(self, text: str, n: int, whole: bool = False, offset: int = 0) -> dict | None:
         """The newest ``n`` events the events-language query ``text`` holds for in the window (``whole``: whenever they
-        were recorded, a session read whole), through the record's index (eventquery.listed); None when it cannot be
-        asked."""
+        were recorded, a session read whole), past the newest ``offset`` (a page further back), through the record's
+        index (eventquery.listed); None when it cannot be asked."""
         self._kept("events", text)
         if self.dry:
             return None
@@ -137,7 +137,7 @@ class Asker:
             return None
         try:
             return listed(self.p.events, text, spec=self.spec, n=n, since=None if whole else self.since,
-                          until=None if whole else self.until)
+                          until=None if whole else self.until, offset=offset)
         except QueryError as e:
             self.note(f"events: {e}")
             return None
@@ -145,6 +145,33 @@ class Asker:
             self.note(f"events: could not be read ({type(e).__name__}: {e})")
             return None
 
+
+    def history(self, item: str, terms: list[str], n: int, offset: int) -> dict | None:
+        """One item's history a page at a time (spec/items.history): the events its projection folds into it, from its
+        start to the window's end, those the events-language ``terms`` hold for, newest first past ``offset``, each
+        with what it made of it; never the record's other events. None when it cannot be asked (a term the events
+        language holds only against the index: unexplained())."""
+        self._kept("events", " and ".join([f"key == {text(item)}", *terms]))
+        if self.dry:
+            return None
+        from ..eventquery import QueryError, compile_query, _env, _uses_unexplained
+        from ..spec.handlers import evaluate
+        from ..spec.items import history
+        q = None
+        if terms:
+            try:
+                q = compile_query(" and ".join(terms))
+            except QueryError as e:
+                self.note(f"events: {e}")
+                return None
+            if _uses_unexplained(q):
+                return None
+        try:
+            return history(self.p.events, self.spec, item, (lambda e: bool(evaluate(q, _env(e)))) if q else None,
+                           n=n, offset=offset, until=self.until if self.past else None)
+        except Exception as e:
+            self.note(f"events: {item}'s history could not be read ({type(e).__name__}: {e})")
+            return None
 
     def counted(self, sources: list[str], since: float, step: float | None = None, points: int = 0,
                 until: float | None = None) -> dict | None:

@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
-         "item-relations", "item-fields", "item-refused", "item-history", "projection-fields", "item-compare",
+         "item-relations", "item-fields", "item-refused", "log", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
 dashboards:
@@ -40,7 +40,7 @@ dashboards:
       - {panel: item-relations, item: ticket/1}
       - {panel: item-fields, item: ticket/1}
       - {panel: item-refused, item: ticket/1}
-      - {panel: item-history, item: ticket/1}
+      - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
       - {panel: projection-fields, projection: ticket}
       - {panel: item-compare, item: ticket/1}
       - {panel: item-events-histogram, item: ticket/1}
@@ -78,8 +78,8 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-history .history-entry").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-history .history-move").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-log .history-entry").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-log .history-move").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projection-fields .projection-field[data-field=title]").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-events-histogram .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-compare .item-compare").wait_for(timeout=WAIT)
@@ -171,7 +171,7 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
 def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     pg = opened(browser, f"{board}/ticket/1")
     assert heading(pg) == ITEM
-    for kind in ("item-summary", "item-fields", "item-history"):
+    for kind in ("item-summary", "item-fields", "log"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator(".panel-kind-item-compare tr[data-state=working]").wait_for(timeout=WAIT)   # how it compares: so far
@@ -183,10 +183,10 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     # one history: no separate moves, events or changes; each entry its event, with the move and the fields it changed
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
-    entries = pg.locator(".panel-kind-item-history .history-entry")
+    entries = pg.locator(".panel-kind-log .history-entry")
     entries.first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-history .history-move[data-to=working]").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-history .history-change[data-field=title]").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-log .history-move[data-to=working]").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-log .history-change[data-field=title]").first.wait_for(timeout=WAIT)
     first = entries.last                                            # the oldest: it arrived, and its title was set
     assert first.locator(".history-move").get_attribute("data-from") == ""
     first.locator(".history-raw > summary").click()

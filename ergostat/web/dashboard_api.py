@@ -41,7 +41,7 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               "projection-summary": "items",
               "item-list": "items", "item-why": "why", "item-summary": "items/{item}",
               "item-relations": "items/{item}", "item-fields": "items/{item}", "item-refused": "items/{item}",
-              "item-history": "items/{item}", "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
+              "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
@@ -55,7 +55,6 @@ PATHS.update({"runs": "runs", "costs": "costs"})   # overview
 SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "runs")
 FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
-         "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
          **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary",)}}   # (its frame alone)
 

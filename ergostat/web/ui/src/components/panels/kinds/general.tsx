@@ -20,7 +20,7 @@ import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
-import { FinishedNote } from "../../controls";
+import { FinishedNote, Pager } from "../../controls";
 import { Button, Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
@@ -533,19 +533,36 @@ function scopeWords(text: unknown, source: string, bound: Record<string, { value
   return out;
 }
 
-function LogBody({ def, evs, total, f, changes, empty }: {
+/** C7's `page` (B8): `n` events a page, past the newest `offset`, each a word its query is asked again with (an event
+ *  query's `n` and `offset`; a model query's page words `n` and `offset`). */
+function useLogPage(draw: Record<string, any>) {
+  const n = Number(draw.page) > 0 ? Math.min(500, Math.floor(Number(draw.page))) : null;
+  const [offset, setOffset] = useState(0);
+  return { n, offset, setOffset, words: n ? { n, offset } : undefined };
+}
+
+function LogPager({ page, total, shown }: { page: ReturnType<typeof useLogPage>; total?: number; shown: number }) {
+  if (!page.n || total == null || (total <= page.n && !page.offset)) return null;
+  return <div data-log-pager><Pager total={total} offset={page.offset} shown={shown} size={page.n} what="events, newest first"
+    onPage={(p) => page.setOffset(Math.max(0, (p - 1) * page.n!))} /></div>;
+}
+
+function LogBody({ def, evs, total, f, changes, empty, page, head }: {
   def: PanelDef; evs: RecordEvent[] | undefined; total?: number; f: ReturnType<typeof useLogFilter>; changes: boolean; empty?: string;
+  page: ReturnType<typeof useLogPage>; head?: { transcript_events?: number; rollup?: unknown };
 }) {
   const draw: Record<string, any> = def.draw || {};
   if (!evs) return <Loading />;
-  if (!evs.length) return <p className="muted">{empty || draw.empty || "No events found."}</p>;
+  if (!evs.length && !page.offset) return <p className="muted">{empty || draw.empty || "No events found."}</p>;
   const fold = f.has.has("runs") ? f.runs : !!draw.fold;
-  const shown = total != null && total > evs.length ? <p className="small muted" data-log-total>{evs.length} of {total} shown</p> : null;
+  const shown = page.n ? <LogPager page={page} total={total} shown={evs.length} />
+    : total != null && total > evs.length ? <p className="small muted" data-log-total>{evs.length} of {total} shown</p> : null;
   if (changes && evs.some((e: any) => "changes" in e || "move" in e)) {
     const log: LogEntry[] = [...evs].sort((a, b) => b.time - a.time || (b.seq ?? 0) - (a.seq ?? 0))
       .map((e: any) => ({ event: e, move: e.move || undefined, changes: e.changes || [], refused: e.refused }));
     const id = evs.find((e) => e.item)?.item;
-    return <div data-changes>{shown}<ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined }} log={log} /></div>;
+    return <div data-changes><ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
+      pager={shown} /></div>;
   }
   return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, newest first"} /></>;
 }
@@ -554,6 +571,7 @@ function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
   const { bound } = useScope();
   const draw: Record<string, any> = def.draw || {};
   const f = useLogFilter(draw);
+  const page = useLogPage(draw);
   const q = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
   const text = q.events ? [`(${q.events})`, ...(f.unexplained ? ["unexplained()"] : []), ...(f.text ? [`(${f.text})`] : [])].join(" and ") : q.events;
   const names = named(text, Object.keys(bound), "events");
@@ -562,16 +580,18 @@ function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
     .filter(([k, v]) => typeof v === "string" && !(k in bound)).map(([k, v]) => [k, [v as string]]));
   const vars = { ...words, ...(varsFor(text, "events", bound) || {}) };
   const waiting = names.filter((n) => !bound[n]?.values.length);
-  const asked: Record<string, unknown> = { query: text, n: q.n ?? 80, ...(Object.keys(vars).length ? { vars: JSON.stringify(vars) } : {}) };
+  const asked: Record<string, unknown> = { query: text, n: page.n ?? q.n ?? 80, ...(page.offset ? { offset: page.offset } : {}),
+    ...(Object.keys(vars).length ? { vars: JSON.stringify(vars) } : {}) };
   for (const k of ["item", "system", "match"]) if (q[k] != null && !String(q[k]).startsWith("$")) asked[k] = q[k];
   const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(q.events && !waiting.length ? "events" : null, asked,
     def.live ? LIVE_EVERY : every, refreshKey);
   const evs = got.data && !Array.isArray(got.data) ? got.data.events : got.data;
+  const total = got.data && !Array.isArray(got.data) ? (got.data as { total?: number }).total : undefined;
   if (def.quiet && !f.text && !f.unexplained && (waiting.length || (got.data && !evs?.length))) return null;
   const body = !q.events ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query, or a model query ending in | events.</p>
     : waiting.length ? <p className="muted">{draw.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
     : got.error && !got.data ? <p className="note lvl-error">{got.error.message}</p>
-    : <LogBody def={def} evs={evs} f={f} changes={!!draw.changes} />;
+    : <LogBody def={def} evs={evs} total={page.n ? total : undefined} f={f} changes={!!draw.changes} page={page} />;
   return (
     <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? "", note: def.note }} tools={tools} className="panel-kind-log">
       <LogFilterBar f={f} scope={scopeWords(q.events, "events", bound, q)} model={false} />
@@ -599,8 +619,9 @@ function ModelLogAsked({ def, every, refreshKey, tools }: FrameProps) {
   const f = useLogFilter(draw);
   const q = def.query as Record<string, any>;
   const steps = [...(f.unexplained ? ["where unexplained"] : []), ...(f.text ? [`where ${f.text.replace(/^where\s+/, "")}`] : [])];
+  const page = useLogPage(draw);
   const asked = useMemo(() => ({ ...def, query: { ...q, model: withSteps(String(q.model), steps) } }), [JSON.stringify(def), steps.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
-  const c = useComponent(asked, every, refreshKey);
+  const c = useComponent(asked, every, refreshKey, page.words);
   const got = rowsResult(c) as any;
   if (def.quiet && !steps.length && got && !got.events?.length) return null;
   return (
@@ -611,7 +632,8 @@ function ModelLogAsked({ def, every, refreshKey, tools }: FrameProps) {
           : got?.error ? <p className="note lvl-error" role="alert">{got.error}</p>
           : c.error && !got ? <p className="note lvl-error">{c.error.message}</p>
           : got && got.shape !== "log" ? <p className="note lvl-error">A log draws the record's events: its model query ends in | events (| as log).</p>
-          : <LogBody def={def} evs={got?.events} total={got?.total ?? undefined} f={f} changes={!!draw.changes} />}
+          : <LogBody def={def} evs={got?.events} total={got?.total ?? undefined} f={f} changes={!!draw.changes} page={page}
+            head={got ? { transcript_events: got.transcript_events, rollup: got.rollup } : undefined} />}
       </div>
     </PanelFrame>
   );

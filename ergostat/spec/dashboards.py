@@ -77,7 +77,7 @@ NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-wha
 
 # ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
 _ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
-_ONE_ITEM = ("item-summary", "item-why", "item-relations", "item-fields", "item-refused", "item-history")
+_ONE_ITEM = ("item-summary", "item-why", "item-relations", "item-fields", "item-refused")
 KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
@@ -87,9 +87,7 @@ KINDS.update({
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
     "item-list": {"projection", "state", "q", "sort", "finished", "n"},   # GET /api/items: one projection's, paged
-    **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM;
-    #                                                       item-history: ?log=25, its events newest first, each
-    #                                                       with the move and the field changes it made)
+    **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
     "item-state-timeline": _ITEM,                         # GET /api/items/ITEM: its states over time, a band
     "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
     #                                                       over time (field: that one; else each that changed twice)
@@ -393,6 +391,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                            "(show runs: alike events in a row folded, or each shown)"),
         "changes": ("flag", "each event with the move and the field changes it made (an item's history: its query a "
                             "model query of one item's events)"),
+        "page": ("number", "events a page, newest first, with Prev and Next past the newest: an event query asked with "
+                           "n and offset, a model query with the page's words n and offset (through the record's index)"),
     },
     "graph": {
         "layout": ("choice", "right (none): layered left to right in the order items pass, a move back drawn under "
@@ -607,6 +607,9 @@ DELETED: dict[str, tuple[str | None, str]] = {
                      'href: goals, model: "all | where kind = block and alarm | as table"}, {id: faults, name: faults, '
                      'href: goals, model: "all | projection ergostat.fault | items | where state = open | as table"}], '
                      'draw: {count: true, hide_zero: true}}; the Overview of today\'s pages has both whole)'),
+    # (round 4: a log's page)
+    "item-history": ("item", '{panel: log, query: {model: "all | item {P} | items | events | where not type ~ '
+                             'claude.* | as log"{B}}, draw: {changes: true, page: 25}, live: true}'),
 }
 
 
@@ -657,7 +660,6 @@ ABOUT = {
     "item-fields": "One item's fields, as its events folded them.",
     "item-refused": "The events one item's projection refused, with why.",
     "item-relations": "One item's relations to other items.",
-    "item-history": "One item's events, newest first, each with the move and the field changes it made.",
     "item-state-timeline": "One item's states over time, as a band.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
     "item-events-histogram": "One item's events over time, counted per bucket by kind.",
@@ -1535,6 +1537,10 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             return False
     if kind == "time-chart":
         return _time_chart(c, v, what, w)
+    if kind == "log" and "page" in v and (isinstance(v["page"], bool) or not isinstance(v["page"], int)
+                                          or not 1 <= v["page"] <= 500):
+        c.err(f"{what}.draw.page: a whole number from 1 to 500 (events a page)", w, "bad-dashboard")
+        return False
     if kind == "log" and "filter" in v and (not isinstance(v["filter"], list) or set(v["filter"]) - set(LOG_FILTER)):
         c.err(f"{what}.draw.filter: a list of {', '.join(LOG_FILTER)}", w, "bad-dashboard")
         return False
