@@ -21,7 +21,7 @@ import "./workbench.css";
    at the very bottom of the page. The YAML is the one thing edited: a step's edit rewrites
    it (draft.ts), and the YAML typed is read back into the steps; while it does not parse, the steps keep what they
    last showed and change nothing. A new projection opens on its steps from the first; one that exists opens on its
-   review, so what drifted shows. Which step is open, the span and the object shown are kept for the tab with the
+   review, so what drifted shows. Which step is open, the span and the object shown are kept in the browser with the
    draft (lib/kept.ts, ProjectionPage.tsx). */
 
 /** The YAML, the one thing edited: drawn at the very bottom of the page while editing (ProjectionPage.tsx), below
@@ -35,7 +35,7 @@ export function WorkbenchYaml({ text, setText, problems }: {
       <h2 className="small">Its YAML</h2>
       <QueryEditor source="yaml" value={text} onChange={(t) => setText(t)} label="The projection's definition (YAML)" problems={problems} />
       {"error" in parsed && <p className="note lvl-error" role="alert">The YAML does not parse ({parsed.error}): the steps show it as it last parsed.</p>}
-      <p className="muted small">The steps write it; what you type here is read back into them. Save writes it to the model.</p>
+      <p className="muted small">The steps write it; what you type here is read back into them. Save the projection writes it to the model.</p>
     </section>
   );
 }

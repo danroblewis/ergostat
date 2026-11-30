@@ -68,8 +68,10 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const tried = useTry(projection, text, system);
   const { def, level } = usePage("projection", projection);
   const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
+  // Save, while editing, saves the projection: its definition first, then its list's panels if they changed
+  const saving = useMemo(() => ({ ...level, one: `Save the projection (${projection})` }), [level, projection]);
   const ed = useEditing({
-    base, target: { projection, role: "list" }, bind: { projection, system }, level,
+    base, target: { projection, role: "list" }, bind: { projection, system }, level: saving,
     before: async () => {
       if (text != null && (creating || text !== was)) {
         await apiSend("projections/save", { name: projection, yaml: text, system: system || undefined, new: creating || undefined });
@@ -78,8 +80,8 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     onDone: () => { forget(); setSaved((x) => x + 1); if (creating) onCreated?.(); },
     onCancel: () => { forget(); if (creating) onCancel?.(); },
   });
-  // the draft kept for the tab while editing (lib/kept.ts), so that a reload or a remount loses no work: restored when
-  // the page opens again, forgotten on Save or Cancel
+  // the draft kept in the browser while editing (lib/kept.ts), so that a reload, a remount or another tab loses no
+  // work: restored when the page opens again, forgotten on Save or Cancel
   const kk = draftKey(system, projection);
   const forget = () => keptDrop(kk, stepsKey(system, projection));
   const fp = usePanelApi<any>(`projections/${encodeURIComponent(projection)}`, {}, 30000, saved);
@@ -102,6 +104,15 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     if (!ed.editing || text == null) return;
     if (creating || text !== was) keptSet(kk, { text, was }); else keptDrop(kk);
   }, [text, was]);                                        // eslint-disable-line react-hooks/exhaustive-deps
+  // an unsaved draft (a new projection, or a definition changed) asks before the page is left or reloaded: it is kept
+  // in the browser all the same (lib/kept.ts), and opened again here
+  const unsaved = ed.editing && text != null && (creating || text !== was);
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
   const problems = useMemo(() => (tried.report && !tried.report.ok ? tried.report.errors : tried.report ? [] : undefined), [tried.report]);
   const draft: string | undefined = ed.editing && tried.report?.ok ? tried.report.draft : undefined;
 

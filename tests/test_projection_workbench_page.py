@@ -488,7 +488,9 @@ def test_a_kind_folds_once_every_path_is_mapped_the_objects_are_stepped_and_a_re
 @pytest.mark.parametrize("name", ["ec2instance", "ec2-instance"])
 def test_a_new_projection_survives_a_change_to_the_address_and_a_reload(browser, served, name):
     p, url = served
-    pg = opened(browser, url + "/goals")
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900})       # (two tabs of one browser, below)
+    pg = ctx.new_page()
+    pg.goto(url + "/goals", wait_until="load")
     pg.hover("#nav")
     pg.get_by_role("button", name="New projection").click()
     pg.get_by_label("The new projection's name").fill(name)
@@ -503,11 +505,22 @@ def test_a_new_projection_survives_a_change_to_the_address_and_a_reload(browser,
     pg.wait_for_timeout(800)
     assert pg.locator(".wb").count() == 1 and pg.locator("h1", has_text="Nothing here").count() == 0
     yaml_has(pg, "state: {type: text}")
+    # its Save says it saves the projection (not a dashboard's list), and leaving it unsaved asks first
+    assert pg.locator("button[data-save=one]").inner_text() == f"Save the projection ({name})"
+    asked: list[str] = []
+    pg.on("dialog", lambda d: (asked.append(d.type), d.accept()))
     pg.reload()
     pg.locator(".wb-yaml .cm-content").wait_for(timeout=WAIT)
+    assert asked == ["beforeunload"], asked
     yaml_has(pg, "state: {type: text}")
+    # kept in the browser, not the tab: another tab at its address opens the draft too (usersim3: "Nothing here")
+    other = ctx.new_page()
+    other.goto(url + f"/{name}", wait_until="load")
+    other.locator(".wb-yaml .cm-content").wait_for(timeout=WAIT)
+    yaml_has(other, "state: {type: text}")
+    other.close()
     pg.get_by_role("button", name="Cancel", exact=True).click()
-    pg.close()
+    ctx.close()
 
 
 # ---- a residual group opened in the mapping step: its events there to map, until it is fixed

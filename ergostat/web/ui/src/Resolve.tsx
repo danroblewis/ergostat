@@ -75,7 +75,7 @@ export default function Resolve() {
       onSaved={(name) => navigate(`${table.scopes[system]?.path.replace(/\/$/, "") || ""}/${encodeURIComponent(localOf(name, system))}`)}
       onCancel={() => navigate(-1)} />;
   }
-  // the nav bar's + after the projections: until saved. Kept for the tab too (lib/kept.ts): a change to the address's
+  // the nav bar's + after the projections: until saved. Kept in the browser too (lib/kept.ts): a change to the address's
   // query (a search, the window) replaces the history entry without its state, and a reload drops it
   const st = state as any;
   const ask = st?.newProjection ? { name: String(st.newProjection), system: String(st.system || ""), at: st.at }
