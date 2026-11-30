@@ -573,6 +573,25 @@ def test_editing_a_projection_s_definition_tries_it_and_cancel_discards_it(brows
     pg.close()
 
 
+def test_a_projection_edited_draws_the_drafts_states_in_its_graph(browser, gadgets):
+    """While its definition is edited, its graph of states (`projection P | moves | as graph`) draws the draft's states
+    and moves as tried, not the recorded ones (the owner, 2026-11-29: "the draft's states")."""
+    p, url = gadgets
+    pg = opened(browser, url + "/ticket")
+    graph = pg.locator(".panel-kind-graph").first
+    graph.locator("[data-state]").first.wait_for(timeout=WAIT)
+    assert graph.locator("[data-state='shut']").count() == 0                              # the recorded states
+    pg.get_by_role("button", name="Edit", exact=True).first.click()
+    pg.locator(".wb-yaml .cm-content").wait_for(timeout=WAIT)
+    definition(pg, "query: key.startswith('ticket/')\nfields:\n  state:\n    values: [opened, shut]\nevents:\n  ticket-done:\n    when: type == 'ticket.done'\n    state: set('shut')\n  other:\n    when: true\n    state: set('opened')\n")
+    graph.locator("[data-state='shut']").wait_for(timeout=WAIT)                            # the draft's
+    assert settled(pg) == []
+    pg.get_by_role("button", name="Cancel", exact=True).click()
+    graph.locator("[data-state='shut']").wait_for(state="detached", timeout=WAIT)          # back to the recorded
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_group_of_unexplained_events_links_its_events_and_shows_its_examples(browser, tmp_path):
     from urllib.parse import parse_qs, urlparse
 

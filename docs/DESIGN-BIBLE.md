@@ -790,6 +790,11 @@ the window) and a level over time from the spans, never the record.
 
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
+- **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never
+  text) answers it of the model with the draft in it and the draft's own record (spec/trying.py `scratch`). While a
+  projection is edited its page asks so every model query that names it (`projection $projection`): its graph of
+  states, its states over time and its stays draw the draft's states and moves, not the recorded ones (the owner,
+  2026-11-29: "the draft's states"). A draft no longer kept says so.
 - **Edited:** in the query box (8d710266e: components/query/modelQuery.ts), drawn in greyscale weights and the page's
   ink tones, completed at the cursor from the model's words (modelquery/complete.py, fed by `/api/query/fields`),
   checked as typed (`GET /api/query/check`, the error underlined where it is). Beneath it, the answer's shape, size

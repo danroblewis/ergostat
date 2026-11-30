@@ -143,6 +143,37 @@ def test_the_draft_serves_the_page_s_panels(tmp_path):
     assert not (p.dir / "items").exists() or not any("gadget" in f.name for f in (p.dir / "items").iterdir())
 
 
+def test_a_model_query_asked_with_the_draft_draws_the_drafts_states_and_moves(tmp_path):
+    """While a projection is edited, its state graph and its states over time draw the draft as tried (``draft`` beside
+    the model query: a bound id, never text), not the recorded ones; a draft no longer kept says so."""
+    import base64
+
+    from ergostat.web.server import Live, _answer
+    p = project(tmp_path)
+    r = trying.run(p, "gadget", GADGET)
+    live = Live(p)
+
+    def body(text, **beside):
+        b = {"since": 3600, "points": 4, "queries": [{"id": "a", "source": "model", "text": text, **beside}]}
+        return base64.urlsafe_b64encode(json.dumps(b).encode()).decode()
+
+    def ask(text, **beside):
+        return _answer(live, "query", {"q": [body(text, **beside)]}, p)["results"][0]
+
+    graph = ask("all | projection gadget | moves | as graph", draft=r["draft"])
+    assert "error" not in graph, graph
+    assert graph["nodes"]["id"] == ["made", "sold"] and graph["edges"]["id"] == ["move:made->sold"]
+    states = ask("all | projection gadget | states | show items now | as table", draft=r["draft"])
+    assert "error" not in states, states
+    col = [c["name"] for c in states["columns"]]
+    assert {row[col.index("state")]: row[col.index("items now")] for row in states["rows"]} == {"made": 4, "sold": 1}
+    series = ask("all | projection gadget | states | where not finished | show items | as series", draft=r["draft"])
+    assert "error" not in series, series
+    assert "error" in ask("all | projection gadget | moves | as graph")              # the recorded model has none
+    assert "no longer kept" in ask("all | projection gadget | moves | as graph", draft="0" * 12)["error"]
+    assert "draft is the id a try" in ask("all | as table", draft="x y")["error"]   # (a bound id, never text)
+
+
 def test_the_stream_s_shape(tmp_path):
     p = project(tmp_path)
     s = trying.stream_shape(p, "gadget.*")

@@ -167,6 +167,9 @@ a disturbance is added to the model.
   query language in a query box, as the others are, not a form of boxes and drop-downs. Why the 2026-11-25 rule was
   two: *"at the time, I was trying to get some basic dashboard components for an actual dashboard."* The shortcuts
   without a grammar of their own (item fields, moves, states, series) stay generators of PromQL or SQL.
+- **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
+  projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
+  beside the query, bound): its graph of states and its states over time draw the draft's states and moves.
 - **The Transcript is a component** (2026-11-29, the owner's decision; Design Bible C18, D8): an AI session's record
   drawn as a conversation, on a session's page and beside a table of a block's sessions.
 - **A session opens its own page** (2026-11-29, the owner's decision: "if I am on a page for an ai agent called drafter,

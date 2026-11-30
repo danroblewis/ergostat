@@ -351,6 +351,12 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     from ..modelquery import QueryError
     from ..modelquery.answer import answer as model_answer
     from ..modelquery.select import ALL
+    if q.draft is not None:                          # a projection's draft as tried: the model with it in, its own record
+        from ..spec.trying import scratch
+        if (dp := scratch(p, q.draft)) is None:
+            return {"id": q.id, "error": f"model: draft {q.draft}: no longer kept (a try is kept 15 minutes): try it again",
+                    "read_log": False}
+        p = dp
     values: dict = {k: str(v) for k, v in q.params if v is not None}
     values.update({k: v[0] if v else ALL for k, v in q.vars})
     ev, ms = p.events, getattr(p, "measurements", None)
@@ -358,7 +364,7 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
                ms.version() if hasattr(ms, "version") else None)
     kept = _kept(live)
     key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version,
-           q.agg)
+           q.agg, q.draft)
     if (got := kept.get(key)) is not None:
         return {"id": q.id, **got[0]}
     if work.late():

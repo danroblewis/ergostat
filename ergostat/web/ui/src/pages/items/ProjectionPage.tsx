@@ -31,6 +31,19 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
 const SIZES = PAGE_SIZES;
 
+/** A panel whose model queries are about this projection (`projection $projection`, or its name), each asked of the
+ *  draft while it is edited (`draft` beside the query: its graph of states, its states over time, its stays draw the
+ *  draft's states and moves, not the recorded ones; the owner, 2026-11-29: "the draft's states"). Others as they are. */
+function drafted(d: PanelDef, projection: string, draft: string): PanelDef {
+  const name = projection.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const about = new RegExp(`\\bprojection\\s+(\\$projection|${name})(?![\\w.-])`);
+  const one = (e: any) => (e && typeof e === "object" && typeof e.model === "string" && about.test(e.model) ? { ...e, draft } : e);
+  const q = d.query;
+  const query = Array.isArray(q) ? q.map(one) : one(q);
+  const queries = Array.isArray(d.queries) ? d.queries.map((e: any) => (e?.source === "model" && about.test(String(e.text || "")) ? { ...e, draft } : e)) : d.queries;
+  return query === q && queries === d.queries ? d : { ...d, query, queries };
+}
+
 export default function ProjectionPage({ projection, system = "", creating = false, onCreated, onCancel, proposed }: {
   projection: string; system?: string; creating?: boolean; onCreated?: () => void; onCancel?: () => void;
   /** a drafted definition a model change proposes (/?workbench=NAME&proposal=ID): opened in the workbench, to edit */
@@ -117,7 +130,8 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const listed = { state: state || undefined, q: needle || undefined, sort: sort || undefined,
     finished: showFin ? "show" : undefined, n: size, page: pg, onParams };
   const list: PanelDef = { panel: "item-list", projection, draft, ...listed };
-  const decorate = (d: PanelDef): PanelDef => {
+  const decorate = (d0: PanelDef): PanelDef => {
+    const d = draft ? drafted(d0, projection, draft) : d0;
     const mine = d.projection === projection && draft ? { ...d, draft } : d;
     const own = mine.projection === projection;
     return mine.panel === "item-list" && own ? { ...mine, ...listed }
