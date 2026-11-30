@@ -11,7 +11,6 @@ import { useDetail } from "../../Detail";
 import { GoalDetail } from "../../GoalDetail";
 import { ALL_COLUMNS, PANEL_COLUMNS, GoalsTable } from "../../GoalsTable";
 import type { GoalColumn } from "../../goals";
-import { ItemsTable } from "../../items";
 import { Markdown } from "../../Markdown";
 import { Async, Loading } from "../../ui";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
@@ -143,22 +142,6 @@ function ChartBody({ def, every, refreshKey }: PanelBodyProps) {
   );
 }
 
-function ItemsBody({ def, every, refreshKey }: PanelBodyProps) {
-  const got = usePanelApi<any>("items", { shown: 1, n: 25, ...paramsOf(def, "projection", "state", "where", "moved", "moved_since", "moved_until", "through", "followed", "search", "n") }, every, refreshKey);
-  return (
-    <div className="panel-table">
-      <Async state={got}>
-        {(d) => {
-          const k = (d.projections || []).find((x: any) => x.name === def.projection);
-          const its = (d.items || []).filter((i: any) => !def.projection || i.projection === def.projection);
-          return its.length ? <ItemsTable items={its} show={k?.show || []} caption={def.title || `${def.projection} items`} />
-            : <p className="muted">No items{def.state ? ` in ${def.state}` : ""}.</p>;
-        }}
-      </Async>
-    </div>
-  );
-}
-
 function StatesBody({ def, every, refreshKey }: PanelBodyProps) {
   const flow = usePanelApi<any>("items-flow", paramsOf(def, "projection", "points"), every, refreshKey);
   const fp = usePanelApi<any>(def.projection ? `projections/${encodeURIComponent(def.projection)}` : null, {}, every, refreshKey);
@@ -185,10 +168,6 @@ function CycleTimeBody({ def, every, refreshKey }: PanelBodyProps) {
   );
 }
 
-function NotDrawn({ def }: PanelBodyProps) {
-  return <p className="note">A {def.panel} panel is not drawn on this page yet; its answer is at /api/dashboard.</p>;
-}
-
 /** Every kind of panel, by its name in `dashboards:`. */
 export const CORE: Record<string, PanelKind> = {
   query: { label: "Query (PromQL or SQL)", needs: "queries", Frame: QueryFrame },
@@ -199,10 +178,6 @@ export const CORE: Record<string, PanelKind> = {
   note: { label: "Note", needs: "text", Body: NoteBody },
   goals: { label: "Goals", Body: GoalsBody },
   chart: { label: "Chart of stocks (levels, as steps) and flows (rates), each its own plot", Body: ChartBody },
-  items: { label: "Items", needs: "projection", Body: ItemsBody },
   states: { label: "A projection's states over time", needs: "projection", Body: StatesBody },
   "cycle-time": { label: "A projection's cycle time", needs: "projection", Body: CycleTimeBody },
-  scope: { label: "A goal's scope", needs: "goal", Body: NotDrawn },
-  "items-graph": { label: "Items graph", Body: NotDrawn },
-  timeline: { label: "Timeline", Body: NotDrawn },
 };

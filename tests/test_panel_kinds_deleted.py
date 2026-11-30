@@ -1,0 +1,47 @@
+"""The kinds of panel deleted for the Design Bible's components (docs/roadmap/panels-consolidation.md, the inventory):
+a dashboard that still names one is a model error at its line that says the panel to write instead, with the panel's
+own projection, item or goal in it; and that panel, written as said, checks and is drawn by a component the model
+knows. No shim: the old name is read as nothing else."""
+
+import re
+
+import pytest
+import yaml
+
+from ergostat.spec import dashboards as d
+from tests.test_dashboards import MODEL, errors
+
+HEAD = MODEL.split("dashboards:")[0] + "dashboards:\n  ops:\n    panels:\n"
+WORDS = {"projection": "ticket", "item": "ticket/1", "goal": "short-queue"}
+
+
+def test_no_deleted_kind_is_a_kind_or_offered_to_the_editor():
+    from ergostat.web import dashboard_api
+    assert d.DELETED and not set(d.DELETED) & set(d.KINDS)
+    assert not set(d.DELETED) & set(dashboard_api.kinds()) and not set(d.DELETED) & set(dashboard_api.PATHS)
+
+
+@pytest.mark.parametrize("kind", sorted(d.DELETED))
+def test_a_deleted_kind_is_an_error_that_says_the_panel_to_write(tmp_path, kind):
+    word = d.DELETED[kind][0]
+    got = errors(tmp_path, HEAD + f"      - {{panel: {kind}, {word}: {WORDS[word]}}}\n")
+    assert [p.code for p in got] == ["bad-dashboard"], got
+    said = str(got[0])
+    assert f"'{kind}' is not a kind of panel any more: write {{panel: " in said and WORDS[word] in said, said
+    assert got[0].where and got[0].where.line == len(HEAD.splitlines()) + 1
+
+
+@pytest.mark.parametrize("kind", sorted(d.DELETED))
+def test_the_panel_it_says_checks_as_written(tmp_path, kind):
+    word = d.DELETED[kind][0]
+    said = d.instead(kind, {word: WORDS[word]})
+    panel = re.sub(r"\s*\([^()]*\)$", "", said).replace("STATE", "doing")       # (its words after it, a placeholder)
+    assert yaml.safe_load(panel)["panel"] in d.KINDS
+    assert errors(tmp_path, HEAD + f"      - {panel}\n") == []
+
+
+def test_the_page_word_is_said_as_the_page_writes_it():
+    assert d.instead("projection-states-over-time", {}).endswith(
+        'query: {model: "all | projection $projection | states | where not finished | show items | as series", '
+        'projection: $projection}, draw: {style: stacked}}')
+    assert "{preset: projection-stays, projection: task}" in d.instead("projection-stays", {"projection": "task"})

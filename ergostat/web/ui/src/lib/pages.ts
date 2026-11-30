@@ -45,7 +45,9 @@ const schema = (projection: string): PanelDef =>
 const looks = (projection: string): PanelDef[] => [
   { panel: "query", id: "events", size: "m", queries: [{ preset: "projection-events", projection }] },
   { panel: "bars", id: "stays", size: "m", fit: true, query: { preset: "projection-stays", projection } },
-  { panel: "projection-states-over-time", id: "states-over-time", size: "m", fit: true, projection },
+  { panel: "time-chart", id: "states-over-time", size: "m", fit: true, title: "Its items in each state over time",
+    note: "each state not finished, stacked", draw: { style: "stacked", empty: "None of its items is in a state not finished, in the window." },
+    query: { model: "all | projection $projection | states | where not finished | show items | as series", projection } },
   { panel: "query", id: "arrivals", size: "m", queries: [{ preset: "projection-arrivals", projection }] },
 ];
 

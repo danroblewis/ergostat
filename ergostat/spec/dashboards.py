@@ -38,7 +38,6 @@ PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "r
 #                                                  shows (a page made of panels); quiet: not drawn while it has nothing to
 #                                                  say (an item's part, quiet systems); on, axis, repeat, live: what it
 #                                                  does when used (the behaviours: ON_EVENTS below)
-ITEM_SET = {"projection", "state", "where", "moved", "moved_since", "moved_until", "through", "followed", "search", "n"}
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
     "note": {"text"},
@@ -46,12 +45,8 @@ KINDS = {
     #                                                       system's (spec/scope.py: what it contains); columns
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
-    "items": ITEM_SET,                                    # GET /api/items
     "states": {"projection", "points"},                   # GET /api/items-flow
     "cycle-time": {"projection", "points"},               # GET /api/items-flow
-    "scope": {"goal", "points"},                          # GET /api/loop-scope
-    "items-graph": {"projections", "system"},             # GET /api/items-graph
-    "timeline": {"projections", "system"},                # GET /api/items-graph
     "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
     #                                                       /api/query); form: a chart family (FORMS), options: its own
     "diagram": {"query", "system", "controls", "compact", "draw"},   # a model query ({model: TEXT}: modelquery/), drawn by
@@ -84,7 +79,6 @@ KINDS.update({
     "items-by-projection": {"q", "finished", "per_projection"},   # GET /api/items: each projection's newest, by system
     "projection-now": {"projection", "points", "states"},  # GET /api/items-flow (and /api/projections/P): its states
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
-    "projection-definition": {"projection"},              # GET /api/projections/P: its definition
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
     "projection-states": {"projection", "counts"},        # GET /api/items: its graph of states, the moves its items
@@ -99,26 +93,20 @@ KINDS.update({
     "item-events-histogram": _ITEM,                       # GET /api/items/ITEM?buckets=30: its events per time
     #                                                       bucket, by kind (counted by the server)
 })
-# ---- what a projection's objects look like (ergostat/web/ui/src/components/panels/kinds/stats.tsx; spec/itemstats.py)
-_STATS = ("projection-fields", "projection-events", "projection-states-over-time", "projection-arrivals",
-          "projection-stays")
+# ---- what a projection's objects hold, and one item among its peers (ergostat/web/ui/src/components/panels/kinds/
+# stats.tsx; spec/itemstats.py)
 KINDS.update({
     "projection-fields": {"projection"},                  # GET /api/projection-fields: each field, and what its newest
     #                                                       objects hold (how many have it, its distribution)
-    "projection-events": {"projection", "points"},        # GET /api/projection-events: its events per bucket, by kind
-    "projection-states-over-time": {"projection", "points"},   # GET /api/items-flow: its items in each state not
-    #                                                       finished, stacked over the window
-    "projection-arrivals": {"projection", "points"},      # GET /api/items-flow: arrived and finished per bucket
-    "projection-stays": {"projection"},                   # GET /api/projection-stays: per state, p50 and p90 of the stays
     "item-compare": _ITEM | {"projection"},               # GET /api/item-compare: its time in each state against the
     #                                                       projection's p50 and p90, its fields among its peers'
 })
 NEEDS_ITEMS: dict[str, str] = {"projection-now": "projection", "projection-model": "projection",
-                               "projection-definition": "projection", "item-list": "projection",
+                               "item-list": "projection",
                                "projection-summary": "projection", "projection-states": "projection",
                                **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
                                "item-field-chart": "item", "item-events-histogram": "item",
-                               **{k: "projection" for k in _STATS}, "item-compare": "item"}
+                               "projection-fields": "projection", "item-compare": "item"}
 
 
 def _one_of(*words):
@@ -466,19 +454,58 @@ DRAW_VIEWS: dict[str, tuple[str, ...]] = {
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
-NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",
-         "items": "projection", "note": "text", **{k: "query" for k in COMPONENTS}}
+NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system)
+         "note": "text", **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
-TEXTS = {"text", "moved", "moved_since", "moved_until", "through", "followed", "search"}
-LISTS = {"refs", "goals", "projections", "state", "where"}     # a list, or one string (comma-separated as the address writes it)
+TEXTS = {"text"}
+LISTS = {"refs", "goals", "state"}     # a list, or one string (comma-separated as the address writes it)
 LISTS |= LISTS_ATTENTION | {"columns", "resources"}
 # a goals panel's columns (web/ui/src/components/GoalsTable.tsx ALL_COLUMNS), or all of them
 GOAL_COLUMNS = ("goal", "status", "measure", "value", "bound", "far", "timeOff", "backIn", "spark", "performance", "acted",
                 "card", "all")
 CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION, "columns": GOAL_COLUMNS,   # a parameter whose every word is one of these
                              "resources": RESOURCES}
+
+# ---- the kinds deleted (2026-11-29: docs/roadmap/panels-consolidation.md, its inventory), each drawn now by a Design
+# Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
+# word as the panel says it, {B} where a model query is sent it). A dashboard that still names one is a model error
+# that says this panel (no shim).
+DELETED: dict[str, tuple[str, str]] = {
+    "items": ("projection", '{panel: table, query: {model: "all | projection {P} | items | where state = STATE | as '
+                            'table"{B}}} (a filter on its moves: {sql: ...} over transitions)'),
+    "scope": ("goal", '{panel: time-chart, query: {model: "all | goal {P} | show r, y, e, u | as series"{B}}, draw: '
+                      '{mode: response}}'),
+    "items-graph": ("projection", '{panel: table, query: {sql: "select id, relation, target from item_links where '
+                                  'projection = :projection", projection: {P}}} (it was never drawn; no component '
+                                  'draws items as a graph yet)'),
+    "timeline": ("projection", '{panel: spans, query: {sql: "select id as lane, state as label, entered as start, '
+                               '`left` as end from item_spans where projection = :projection and coalesce(`left`, '
+                               ':until) >= :since", projection: {P}}, draw: {lane: lane, label: label, start: start, '
+                               'end: end}}'),
+    "projection-definition": ("projection", "{panel: document, query: {preset: projection-definition, projection: "
+                                            "{P}}}"),
+    "projection-events": ("projection", "{panel: query, queries: [{preset: projection-events, projection: {P}}]}"),
+    "projection-arrivals": ("projection", "{panel: query, queries: [{preset: projection-arrivals, projection: {P}}]}"),
+    "projection-stays": ("projection", "{panel: bars, query: {preset: projection-stays, projection: {P}}}"),
+    "projection-states-over-time": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states '
+                                                  '| where not finished | show items | as series"{B}}, draw: {style: '
+                                                  'stacked}}'),
+}
+
+
+def instead(kind: str, x: dict) -> str:
+    """The panel a deleted kind's use is written as now, with the panel's own projection, item or goal (else the
+    page's word for it: $projection, $item, $goal)."""
+    word, panel = DELETED[kind]
+    v = x.get(word)
+    if v is None and word == "projection" and isinstance(x.get("projections"), list) and x["projections"]:
+        v = x["projections"][0]
+    v = v if isinstance(v, str) and v.strip() else f"${word}"
+    #                     (a model query's page word is sent beside its text: {B})
+    return panel.replace("{P}", v).replace("{B}", f", {word}: {v}" if v.startswith("$") else "")
+
 
 # ---- what each kind is, for the page's panel editor (GET /api/panel-kinds): one sentence on what it shows and how,
 # and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
@@ -487,12 +514,8 @@ ABOUT = {
     "goals": "A table of goals, a row each: its status in words, its measure against its setpoint, and the columns chosen.",
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
-    "items": "A list of items of one projection, filtered like the Items page's address (state, where, moved...).",
     "states": "How many of a projection's items were in each state over the window, stacked.",
     "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
-    "scope": "A goal's value over the window against its setpoint, as an oscilloscope trace.",
-    "items-graph": "The items of some projections and their relations, as a graph.",
-    "timeline": "The items of some projections along time, a lane each.",
     "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
              "histogram, Bode...: web/ui/src/lib/forms.ts).",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
@@ -511,24 +534,19 @@ ABOUT = {
     "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
     "projection-now": "One projection's items in each state now, with their trend over the window.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
-    "projection-definition": "One projection's definition, as written in the model.",
     "projection-summary": "One projection's name, how many items it has, its description and its system.",
     "projection-states": "One projection's graph of states: a chip per state, an arrow per move its items made.",
     "item-list": "One projection's items, a page at a time, sortable and searchable.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
-    "item-relations": "One item's relations to other items.",
     "item-fields": "One item's fields, as its events folded them.",
     "item-refused": "The events one item's projection refused, with why.",
+    "item-relations": "One item's relations to other items.",
     "item-history": "One item's events, newest first, each with the move and the field changes it made.",
     "item-state-timeline": "One item's states over time, as a band.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
     "item-events-histogram": "One item's events over time, counted per bucket by kind.",
     "projection-fields": "Each field of one projection's items, and how its values are spread over the newest items.",
-    "projection-events": "One projection's events per bucket over the window, stacked by kind.",
-    "projection-states-over-time": "One projection's unfinished items in each state over the window, stacked.",
-    "projection-arrivals": "How many of one projection's items arrived and finished per bucket, two lines.",
-    "projection-stays": "How long one projection's items stay in each state: the median and the 90th percentile.",
     "item-compare": "One item's time in each state against its projection's median and 90th percentile, and its fields "
                     "among its peers'.",
     "glance": "Small tiles of a system's work, modelling and health now, each a link to its list.",
@@ -592,16 +610,8 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "parts": ("choice", "its stocks alone, or its flows alone"),
     "projection": ("name", "the projection ($projection: the page's)"),
     "state": ("list", "only items in these states"),
-    "where": ("list", "only items whose fields match these conditions"),
-    "moved": ("text", "only items that made this move (FROM>TO)"),
-    "moved_since": ("text", "moved after this time"),
-    "moved_until": ("text", "moved before this time"),
-    "through": ("text", "only items that passed through this state"),
-    "followed": ("text", "only items related to this item"),
-    "search": ("text", "only items whose text matches these words"),
     "n": ("number", "how many rows at most"),
     "goal": ("name", "the goal ($goal: the page's)"),
-    "projections": ("list", "only these projections (none: every one)"),
     "form": ("choice", "the chart family that draws its answer (one its shape allows: lib/forms.ts)"),
     "options": ("data", "its chart family's own options (style, stacking, bins, whiskers...)"),
     "queries": ("data", "its queries, each in PromQL or SQL"),
@@ -1011,6 +1021,10 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
         return None
     at = x.at if isinstance(x, Map) else (lambda k: near)
     kind = x.get("panel")
+    if kind in DELETED:                                  # (no compatibility: the panel it is now, said)
+        c.err(f"{what}.panel: {kind!r} is not a kind of panel any more: write {instead(kind, x)}", at("panel"),
+              "bad-dashboard")
+        return None
     if kind not in KINDS:
         c.err(f"{what}.panel: {kind!r} is not a kind of panel (known: {', '.join(KINDS)})", at("panel"), "bad-dashboard")
         return None
@@ -1115,13 +1129,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             continue
         params.setdefault(k, v)
         ok = _refs(c, spec, exists, k, v, params, what, w) and ok
-    if ok and kind == "items" and not any(str(v).startswith("$") for v in params.values()):
-        from .item_sets import BadSet, parse
-        try:
-            parse(query(params))
-        except BadSet as e:
-            c.err(f"{what}: {e}", at("panel"), "bad-dashboard")
-            ok = False
     ok = _check_record(c, spec, kind, x, at, what) and ok
     if not ok:
         return None
@@ -1497,8 +1504,6 @@ def query(params: dict) -> dict:
         if isinstance(v, bool):
             if v:
                 q[k] = ["1"]
-        elif k == "where":
-            q[k] = [v] if isinstance(v, str) else [str(x) for x in v]
         elif isinstance(v, list):
             q[k] = [",".join(str(x) for x in v)]
         else:

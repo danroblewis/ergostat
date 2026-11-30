@@ -20,9 +20,9 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "items-by-projection", "projection-summary", "projection-states", "projection-now", "projection-model", "projection-definition", "item-list", "item-summary", "item-why",
-         "item-relations", "item-fields", "item-refused", "item-history", "projection-fields", "projection-events",
-         "projection-states-over-time", "projection-arrivals", "projection-stays", "item-compare", "item-events-histogram")
+KINDS = ("projections", "items-by-projection", "projection-summary", "projection-states", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
+         "item-relations", "item-fields", "item-refused", "item-history", "projection-fields", "item-compare",
+         "item-events-histogram")
 BOARD = """
 dashboards:
   tickets:
@@ -34,7 +34,6 @@ dashboards:
       - {panel: projection-states, projection: ticket}
       - {panel: projection-now, projection: ticket, states: all}
       - {panel: projection-model, projection: ticket}
-      - {panel: projection-definition, projection: ticket}
       - {panel: item-list, projection: ticket, n: 25, size: full}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/1}
@@ -43,10 +42,6 @@ dashboards:
       - {panel: item-refused, item: ticket/1}
       - {panel: item-history, item: ticket/1}
       - {panel: projection-fields, projection: ticket}
-      - {panel: projection-events, projection: ticket}
-      - {panel: projection-states-over-time, projection: ticket}
-      - {panel: projection-arrivals, projection: ticket}
-      - {panel: projection-stays, projection: ticket}
       - {panel: item-compare, item: ticket/1}
       - {panel: item-events-histogram, item: ticket/1}
 """
@@ -84,11 +79,8 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     pg.locator(".panel-kind-projections .projection-card[data-projection=ticket]").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-history .history-entry").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-definition pre, .panel-kind-projection-definition code").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-history .history-move").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-projection-fields .projection-field[data-field=title]").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-events .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-stays table.stays tr[data-state]").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-events-histogram .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-compare .item-compare").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-why .why, .panel-kind-item-why p.muted").first.wait_for(timeout=WAIT)   # ticket/1 is working
@@ -128,9 +120,11 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "projection-states", "projection-states-over-time", "projection-now",
-                 "projection-model", "item-list"):
+    for kind in ("projection-summary", "projection-states", "projection-now", "projection-model", "item-list"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+    over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
+    over.locator("svg path, p").first.wait_for(timeout=WAIT)
+    assert over.locator(".panel-title").inner_text() == "Its items in each state over time"
     schema = pg.locator(".panel-kind-table[data-panel=schema]")                   # its schema: a table, first
     schema.locator("tr[data-row=state] .mini-hist").wait_for(timeout=WAIT)        # each field's spread, small
     assert "KEY" in schema.locator("[data-key]").inner_text().upper()

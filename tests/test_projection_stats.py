@@ -150,7 +150,7 @@ def test_a_busy_items_answer_is_small_without_its_events(tmp_path):
 
 
 def test_the_kinds_are_declared_and_need_their_parameter():
-    for k in ("projection-fields", "projection-events", "projection-states-over-time", "projection-arrivals",
-              "projection-stays"):
-        assert dash.KINDS[k] >= {"projection"} and dash.NEEDS[k] == "projection"
+    assert dash.KINDS["projection-fields"] >= {"projection"} and dash.NEEDS["projection-fields"] == "projection"
+    for k in ("projection-events", "projection-states-over-time", "projection-arrivals", "projection-stays"):
+        assert k not in dash.KINDS and k in dash.DELETED          # components and presets now (the inventory)
     assert dash.NEEDS["item-compare"] == "item"

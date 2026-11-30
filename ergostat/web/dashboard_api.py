@@ -31,21 +31,18 @@ KEPT = 30.0           # s: a finished panel, and its moment's snapshot, kept for
 DROP = 6.0            # s: a waiting job no poll has asked for in this long is dropped before it starts
 MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
-PATHS = {"goals": "loops", "chart": "series", "items": "items", "states": "items-flow", "cycle-time": "items-flow",
-         "scope": "loop-scope", "items-graph": "items-graph", "timeline": "items-graph"}
+PATHS = {"goals": "loops", "chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"ladder": "agents", "agents": "agents", "daemons": "daemons", **{k: "agents/{agent}" for k in (
     "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
-              "projection-model": "projections/{projection}", "projection-definition": "projections/{projection}",
+              "projection-model": "projections/{projection}",
               "projection-summary": "items", "projection-states": "items",
               "item-list": "items", "item-why": "why", "item-summary": "items/{item}",
-              "item-relations": "items/{item}", "item-fields": "items/{item}",
-              "item-refused": "items/{item}", "item-history": "items/{item}",
-              "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
+              "item-relations": "items/{item}", "item-fields": "items/{item}", "item-refused": "items/{item}",
+              "item-history": "items/{item}", "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
-              **{k: k for k in ("projection-fields", "projection-events", "projection-stays", "item-compare")},
-              "projection-states-over-time": "items-flow", "projection-arrivals": "items-flow"})   # items
+              **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
 PATHS.update({"attention": "status", "feedback-loops": "graph", "control-loops": "graph", "diagram-projections": "graph",
               "quiet-systems": "systems",

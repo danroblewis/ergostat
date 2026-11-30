@@ -20,7 +20,6 @@ BOARD = """\
       - {panel: items-by-projection, q: t1, finished: show, per_projection: 10}
       - {panel: projection-now, projection: ticket, points: 30, states: groups}
       - {panel: projection-model, projection: ticket}
-      - {panel: projection-definition, projection: ticket}
       - {panel: item-list, projection: ticket, state: doing, q: t, sort: -title, finished: show, n: 10}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/4}
@@ -43,11 +42,11 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     spec, _ = read(write(tmp_path, TEXT) / "ergostat.yaml")
     got = plain(spec.dashboards["items"])["panels"]
     assert [p["panel"] for p in got] == ["projections", "items-by-projection", "projection-now", "projection-model",
-                                        "projection-definition", "item-list",
+                                        "item-list",
                                         "item-summary", "item-why", "item-relations", "item-fields",
                                         "item-refused", "item-history",
                                         "item-state-timeline", "item-field-chart", "item-events-histogram"]
-    assert got[5]["sort"] == "-title" and got[5]["n"] == 10 and got[0]["fit"] is True
+    assert got[4]["sort"] == "-title" and got[4]["n"] == 10 and got[0]["fit"] is True
 
 
 @pytest.mark.parametrize("old, new, code, about", [
@@ -59,8 +58,6 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     ("{panel: projection-now, projection: ticket, points: 30, states: groups}", "{panel: projection-now, projection: ticket, points: 1}",
      "bad-dashboard", ""),
     ("{panel: projection-model, projection: ticket}", "{panel: projection-model, projection: tickets}", "unknown-ref", "projections.tickets"),
-    ("{panel: projection-definition, projection: ticket}", "{panel: projection-definition}", "bad-dashboard", ""),
-    ("{panel: projection-definition, projection: ticket}", "{panel: projection-definition, projection: 3}", "bad-dashboard", ""),
     ("{panel: item-list, projection: ticket, state: doing, q: t, sort: -title, finished: show, n: 10}",
      "{panel: item-list, projection: ticket, state: waiting}", "unknown-ref", "projections.ticket"),
     ("{panel: item-list, projection: ticket, state: doing, q: t, sort: -title, finished: show, n: 10}",
@@ -103,7 +100,7 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
     assert "ticket" in {k["name"] for k in by["projections"]["projections"]}
-    assert by["projection-model"]["projection"] == by["projection-definition"]["projection"] == "ticket" and by["projection-model"]["counted_in"]
+    assert by["projection-model"]["projection"] == "ticket" and by["projection-model"]["counted_in"]
     assert by["projection-now"]["states"] and len(by["projection-now"]["times"]) == 30
     assert [i["id"] for i in by["item-list"]["items"]] and all(i["state"] == "doing" for i in by["item-list"]["items"])
     assert [i["id"] for i in by["items-by-projection"]["items"]] == ["ticket/1"]          # searched: t1 alone
@@ -128,6 +125,6 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
             path = path.replace("{" + k + "}", params.pop(k).replace("/", "%2F"))
         alone = server.api(live, path, {"since": [str(past["window"])], "at": [str(at)],
                                         **dashboard_api.FIXED.get(decl["panel"], {}), **query(params)})
-        if decl["panel"] in ("projection-model", "projection-definition"):   # asked alone it also carries its body as
+        if decl["panel"] == "projection-model":   # asked alone it also carries its body as
             assert isinstance(alone.pop("yaml"), str) and "yaml" not in x["answer"]   # written, for the editor
         assert alone == x["answer"], decl["panel"]

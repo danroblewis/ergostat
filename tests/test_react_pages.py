@@ -440,7 +440,7 @@ dashboards:
       - {panel: chart, title: Inbox, refs: [stock.inbox], size: m}
       - {panel: states, title: Ticket states, projection: ticket, size: m}
       - {panel: cycle-time, title: Ticket cycle time, projection: ticket, size: m}
-      - {panel: items, title: Open tickets, projection: ticket, size: full}
+      - {panel: item-list, title: Open tickets, projection: ticket, size: full}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
 """
 
@@ -463,12 +463,12 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg = opened(browser, url + "/ops")
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Ops board')", timeout=WAIT)
-    for kind in ("note", "goals", "chart", "states", "cycle-time", "items"):
+    for kind in ("note", "goals", "chart", "states", "cycle-time", "item-list"):
         pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
     assert "for" in pg.locator(".panel-kind-note strong").inner_text()
     pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-chart canvas, .panel-kind-chart p.muted").first.wait_for(timeout=WAIT)   # drawn, or said empty
-    pg.locator(".panel-kind-items table tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-item-list table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel.panel-form-diagram svg.canvas.bd g.node").first.wait_for(timeout=WAIT)
     assert settled(pg, 2500) == []
     pg.close()

@@ -1,18 +1,17 @@
 import type { ReactNode } from "react";
 import { dur, fmt, stamp } from "../../../lib/format";
 import { Bars } from "../../charts/Bars";
-import { bucketWords, eventBuckets, EventsHistogram } from "../../charts/ItemCharts";
 import { PanelFrame } from "../../charts/PanelView";
-import { Plot } from "../../charts/Plot";
 import { Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
-/* What a projection's objects look like, as panels (each also declared in ergostat/spec/dashboards.py, its items
-   block): each field's distribution across its objects, its events over time by kind, its items in each state over
-   time, its arrivals and finishes, its time in each state; and how one item compares with its peers. Each asks its own
-   bounded endpoint (ergostat/spec/itemstats.py; GET /api/items-flow), so any dashboard may hold them. */
+/* What a projection's objects hold, and how one item compares with its peers, as panels (each also declared in
+   ergostat/spec/dashboards.py, its items block): each field's distribution across its objects; one item's time in each
+   state against its projection's median and 90th percentile, and its fields among its peers'. Each asks its own
+   bounded endpoint (ergostat/spec/itemstats.py), so any dashboard may hold them. Its events, items in each state over
+   time, arrivals and stays are components and presets now (lib/pages.ts; ergostat/web/presets.yaml). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
 
@@ -116,65 +115,6 @@ function ProjectionFieldsFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-// ---- events over time
-
-function ProjectionEventsFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(def.projection ? "projection-events" : null, { projection: def.projection, points: def.points }, every, refreshKey);
-  const b = eventBuckets(got.data);
-  return (
-    <Framed def={def} title={b ? `Its events per ${bucketWords(b.size)}, by kind` : "Its events over time"} tools={tools}
-      note={got.data ? `${n(got.data.total)} in the window` : undefined}>
-      <Answer got={got}>{() => (b && got.data.total ? <EventsHistogram b={b} /> : <p className="muted">No events in the window.</p>)}</Answer>
-    </Framed>
-  );
-}
-
-// ---- items in each state over time, arrivals and finishes
-
-const flowParams = (def: PanelDef) => ({ projection: def.projection, points: def.points ?? 60 });
-
-function ProjectionStatesOverTimeFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(def.projection ? "items-flow" : null, flowParams(def), every, refreshKey);
-  return (
-    <Framed def={def} title="Its items in each state over time" note="each state not finished, stacked" tools={tools}>
-      <Answer got={got}>{(d: any) => {
-        const done = new Set<string>(d.finished_states || []);
-        const series = (d.states as string[]).filter((s) => !done.has(s) && d.counts?.[s]?.some((x: number) => x))
-          .map((s) => ({ label: s, values: d.counts[s] as (number | null)[] }));
-        return series.length ? (
-          <div className="panel-plot-col stats-plot" data-states={series.map((s) => s.label).join(",")}>
-            <Plot times={d.times} series={series} kind="line" stacked unit="" yMin={0} legend />
-          </div>
-        ) : <p className="muted">None of its items is in a state not finished, in the window.</p>;
-      }}</Answer>
-    </Framed>
-  );
-}
-
-/** The flow's buckets added up `k` at a time, so that at most `most` are drawn (a line of 60 buckets of a few arrivals
- *  each is spikes): the times, each group's first, and each series' sums. */
-function coarser(times: number[], series: number[][], most = 20): { k: number; times: number[]; series: number[][] } {
-  const k = Math.max(1, Math.ceil(times.length / most));
-  const at = times.filter((_, i) => i % k === 0);
-  return { k, times: at, series: series.map((v) => at.map((_, j) => v.slice(j * k, j * k + k).reduce((a, x) => a + (x || 0), 0))) };
-}
-
-function ProjectionArrivalsFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(def.projection ? "items-flow" : null, flowParams(def), every, refreshKey);
-  const c = got.data?.arrived ? coarser(got.data.times, [got.data.arrived, got.data.done]) : null;
-  const per = got.data?.bucket && c ? dur(got.data.bucket * c.k) : "";
-  return (
-    <Framed def={def} title={per ? `Arrived and finished, per ${per}` : "Arrived and finished"} tools={tools}
-      note={got.data?.arrived ? `${n(got.data.arrived.reduce((a: number, x: number) => a + x, 0))} arrived, ${n(got.data.done.reduce((a: number, x: number) => a + x, 0))} finished in the window` : undefined}>
-      <Answer got={got}>{(d: any) => (d.arrived && c ? (
-        <div className="panel-plot-col stats-plot">
-          <Plot times={c!.times} series={[{ label: "arrived", values: c!.series[0] }, { label: "finished", values: c!.series[1] }]} kind="line" yMin={0} legend />
-        </div>
-      ) : <p className="muted">No arrivals or finishes in the window.</p>)}</Answer>
-    </Framed>
-  );
-}
-
 // ---- time in each state
 
 /** A bar from 0 to the scale's end: the median solid, the 90th percentile lighter; `mark`: a value marked on it. */
@@ -186,34 +126,6 @@ function StayBar({ p50, p90, top, mark, says }: { p50?: number; p90?: number; to
       {p50 != null && <span className="stay-p50" style={{ width: at(p50) }} />}
       {mark != null && <span className="stay-mark" style={{ left: at(mark) }} />}
     </span>
-  );
-}
-
-function ProjectionStaysFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(def.projection ? "projection-stays" : null, { projection: def.projection }, every, refreshKey);
-  return (
-    <Framed def={def} title="Time in each state" tools={tools}
-      note={got.data?.items != null ? `over the moves of its newest ${n(got.data.items)} items` : undefined}>
-      <Answer got={got}>{(d: any) => {
-        if (!d.states?.length) return <p className="muted">No item has left a state yet.</p>;
-        const top = Math.max(1, ...d.states.map((r: any) => r.p90));
-        return (
-          <table className="stays" aria-label="Time in each state">
-            <thead><tr><th>state</th><th /><th className="num">p50</th><th className="num">p90</th><th className="num">stays</th></tr></thead>
-            <tbody>
-              {d.states.map((r: any) => (
-                <tr key={r.state} data-state={r.state}>
-                  <th scope="row">{r.state}</th>
-                  <td className="stays-bar"><StayBar p50={r.p50} p90={r.p90} top={top}
-                    says={`${r.state}: median ${dur(r.p50)}, 90th percentile ${dur(r.p90)}, longest ${dur(r.max)}, over ${n(r.count)} stays`} /></td>
-                  <td className="num">{dur(r.p50)}</td><td className="num">{dur(r.p90)}</td><td className="num muted">{n(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        );
-      }}</Answer>
-    </Framed>
   );
 }
 
@@ -273,9 +185,5 @@ function ItemCompareFrame({ def, every, refreshKey, tools }: FrameProps) {
 
 export const STATS: Record<string, PanelKind> = {
   "projection-fields": { label: "A projection's fields: what its objects hold", needs: "projection", Frame: ProjectionFieldsFrame },
-  "projection-events": { label: "A projection's events over time, by kind", needs: "projection", Frame: ProjectionEventsFrame },
-  "projection-states-over-time": { label: "A projection's items in each state over time", needs: "projection", Frame: ProjectionStatesOverTimeFrame },
-  "projection-arrivals": { label: "A projection's arrivals and finishes", needs: "projection", Frame: ProjectionArrivalsFrame },
-  "projection-stays": { label: "A projection's time in each state", needs: "projection", Frame: ProjectionStaysFrame },
   "item-compare": { label: "An item: how it compares with its peers", needs: "item", Frame: ItemCompareFrame },
 };

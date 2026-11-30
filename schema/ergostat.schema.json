@@ -722,12 +722,8 @@
             "note",
             "goals",
             "chart",
-            "items",
             "states",
             "cycle-time",
-            "scope",
-            "items-graph",
-            "timeline",
             "query",
             "diagram",
             "ladder",
@@ -743,7 +739,6 @@
             "items-by-projection",
             "projection-now",
             "projection-model",
-            "projection-definition",
             "projection-summary",
             "projection-states",
             "item-list",
@@ -757,10 +752,6 @@
             "item-field-chart",
             "item-events-histogram",
             "projection-fields",
-            "projection-events",
-            "projection-states-over-time",
-            "projection-arrivals",
-            "projection-stays",
             "item-compare",
             "glance",
             "runs",
@@ -986,36 +977,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "items"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "followed",
-                "live",
-                "moved",
-                "moved_since",
-                "moved_until",
-                "n",
-                "note",
-                "on",
-                "projection",
-                "quiet",
-                "repeat",
-                "search",
-                "size",
-                "state",
-                "through",
-                "title",
-                "where"
-              ]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "states"}}},
           "then": {
             "propertyNames": {
@@ -1028,56 +989,6 @@
           "then": {
             "propertyNames": {
               "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "scope"}}},
-          "then": {
-            "propertyNames": {
-              "enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "points", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "items-graph"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "projections",
-                "quiet",
-                "repeat",
-                "size",
-                "system",
-                "title"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "timeline"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "projections",
-                "quiet",
-                "repeat",
-                "size",
-                "system",
-                "title"
-              ]
             }
           }
         },
@@ -1252,13 +1163,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "projection-definition"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "projection-summary"}}},
           "then": {
             "required": ["projection"],
@@ -1367,40 +1271,6 @@
         },
         {
           "if": {"properties": {"panel": {"const": "projection-fields"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-events"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-states-over-time"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-arrivals"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-stays"}}},
           "then": {
             "required": ["projection"],
             "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}

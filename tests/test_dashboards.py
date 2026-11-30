@@ -65,11 +65,11 @@ dashboards:
     panels:
       - {panel: goals, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
-      - {panel: items, projection: ticket, state: doing, size: m}
+      - {panel: item-list, projection: ticket, state: doing, size: m}
       - {panel: states, projection: ticket, note: by state}
       - {panel: cycle-time, projection: ticket, size: s}
-      - {panel: scope, goal: short-queue}
-      - {panel: timeline, projections: ticket}
+      - {panel: projection-now, projection: ticket}
+      - {panel: projections}
       - {panel: note, text: "Tickets are counted from their events."}
 """
 
@@ -136,12 +136,12 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("{panel: goals, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
     ("{panel: goals, size: full}", "{panel: goals, colour: red}", "unknown-key", ""),
     ("{panel: goals, size: full}", "{panel: goals, goals: [long-queue]}", "unknown-ref", "goal.long-queue"),
-    ("{panel: scope, goal: short-queue}", "{panel: scope, goal: nope}", "unknown-ref", "goal.nope"),
+    ("{panel: projection-now, projection: ticket}", "{panel: projection-now, projection: nope}", "unknown-ref",
+     "projections.nope"),
     ("{panel: states, projection: ticket, note: by state}", "{panel: states, projection: tickets}", "unknown-ref", "projections.tickets"),
-    ("{panel: timeline, projections: ticket}", "{panel: timeline, projections: [ticket, epic]}", "unknown-ref", "projections.epic"),
-    ("{panel: items, projection: ticket, state: doing, size: m}", "{panel: items, projection: ticket, state: waiting}", "unknown-ref",
-     "projections.ticket"),
-    ("{panel: timeline, projections: ticket}", "{panel: timeline, system: floor}", "unknown-ref", "system.floor"),
+    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, state: waiting}",
+     "unknown-ref", "projections.ticket"),
+    ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [auxiliary.x]}", "unknown-ref",
      "auxiliary.x"),
     ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [goal.short-queue]}", "wrong-kind",
@@ -149,10 +149,11 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
-    ("{panel: items, projection: ticket, state: doing, size: m}", "{panel: items, projection: ticket, n: 501}", "bad-dashboard", ""),
+    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, n: 501}",
+     "bad-dashboard", ""),
     ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: ticket, size: xl}", "bad-dashboard", ""),
-    ("{panel: items, projection: ticket, state: doing, size: m}", "{panel: items, projection: ticket, moved: doing}", "bad-dashboard",
-     ""),
+    ("{panel: item-list, projection: ticket, state: doing, size: m}", "{panel: item-list, projection: ticket, finished: yes}",
+     "bad-dashboard", ""),
     ("    title: The desk", "    owner: me", "unknown-key", ""),
 ])
 def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, old, new, code, about):
@@ -241,10 +242,10 @@ OTHER = MODEL + """\
     title: Another desk
     window: 2h
     panels:
-      - {panel: timeline}
+      - {panel: projections}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: note, text: other words}
-      - {panel: items, projection: ticket}
+      - {panel: item-list, projection: ticket}
 """
 
 
@@ -258,7 +259,7 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["timeline", "chart", "note", "items"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "note", "item-list"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
@@ -298,7 +299,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds["states"]["pending"] and kinds["states"]["moment"] == got["moment"] and "answer" not in kinds["states"]
-    assert all("answer" in kinds[k] for k in ("goals", "chart", "items", "cycle-time", "scope", "timeline", "note")), \
+    assert all("answer" in kinds[k] for k in ("goals", "chart", "item-list", "cycle-time", "projection-now", "projections", "note")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others
@@ -318,7 +319,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["goals", "timeline", "note, text: n"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["goals", "projections", "note, text: n"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):

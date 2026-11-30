@@ -13,7 +13,6 @@ import {
 } from "../../itemParts";
 import { hiddenStates, ItemsTable, ProjectionBar, ProjectionGraph } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
-import { Code } from "../../Markdown";
 import { Async, Empty, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import { usePanelApi } from "../usePanelApi";
@@ -88,17 +87,6 @@ function ProjectionModelFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} title="In the model" tools={tools}>
       <Async state={fp}>{(d) => <ProjectionModel fp={d} />}</Async>
-    </Framed>
-  );
-}
-
-function ProjectionDefinitionFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const fp = usePanelAnswer<any>(pathOf("projections", def.projection), { draft: def.draft }, every, refreshKey, true);
-  const code = fp.data?.definition ? <Code code={JSON.stringify(fp.data.definition, null, 2)} lang="json" />
-    : fp.error ? <p className="note lvl-error">{fp.error.message}</p> : <Loading />;
-  return (
-    <Framed def={def} title="Definition" tools={tools}>
-      {def.folded ? <details className="projection-def"><summary>As the model defines it</summary>{code}</details> : code}
     </Framed>
   );
 }
@@ -348,7 +336,6 @@ export const ITEMS: Record<string, PanelKind> = {
   "items-by-projection": { label: "Every projection's items", Frame: EveryProjectionFrame },
   "projection-now": { label: "A projection's states now", needs: "projection", Frame: ProjectionNowFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
-  "projection-definition": { label: "A projection's definition", needs: "projection", Frame: ProjectionDefinitionFrame },
   "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
   "projection-states": { label: "A projection's graph of states", needs: "projection", Frame: ProjectionStatesFrame },
   "item-list": { label: "A projection's items, a page at a time", needs: "projection", Frame: ItemListFrame },
