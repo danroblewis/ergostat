@@ -35,12 +35,12 @@ JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS = {"chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"ladder": "agents", "agents": "agents", **{k: "agents/{agent}" for k in (
-    "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")}})   # agents
+    "agent-what", "agent-definition", "agent-place", "agent-runs")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
               "item-list": "items", "item-why": "why", "item-summary": "items/{item}",
-              "item-relations": "items/{item}", "item-fields": "items/{item}", "item-refused": "items/{item}",
+              "item-relations": "items/{item}", "item-fields": "items/{item}",
               "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items

@@ -472,6 +472,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         n, offset = _paged(a, n)
         st.rows = R.events(a, about or [], terms, n, whole=sessions, offset=offset)
         st.rows.doc = {**(st.rows.doc or {}), "about": about or [], "terms": terms}
+    elif s.name == "refused":
+        if prev is None or prev.kind != "items":
+            raise QueryError("refused follows one item's row: item I | items | refused", s.at)
+        st.rows = R.refused(a, _ids_of(prev), s.at)
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)

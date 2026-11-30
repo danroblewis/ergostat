@@ -11,8 +11,9 @@ import yaml
 from ergostat.spec import dashboards as d
 from tests.test_dashboards import MODEL, errors
 
-HEAD = MODEL.split("dashboards:")[0] + "dashboards:\n  ops:\n    panels:\n"
-WORDS = {"projection": "ticket", "item": "ticket/1", "goal": "short-queue"}
+HEAD = MODEL.split("dashboards:")[0] + "blocks:\n  closer:\n    type: program\n    run: echo 1\n    every: 1h\n" \
+    + "dashboards:\n  ops:\n    panels:\n"
+WORDS = {"projection": "ticket", "item": "ticket/1", "goal": "short-queue", "agent": "closer"}
 
 
 def test_no_deleted_kind_is_a_kind_or_offered_to_the_editor():

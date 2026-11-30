@@ -447,7 +447,8 @@ function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
         const units = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; unit?: string }[]).map((x) => [x.name, x.unit]));
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
           (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout}
-            head={head} against={otherOf(rs[0])} context={diff?.context} types={types} units={units} />);
+            head={head} against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined}
+            types={types} units={units} />);
       }}
     </Framed>
   );

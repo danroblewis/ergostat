@@ -732,7 +732,6 @@
             "agent-definition",
             "agent-place",
             "agent-runs",
-            "agent-log",
             "projections",
             "items-by-projection",
             "projection-now",
@@ -743,7 +742,6 @@
             "item-why",
             "item-relations",
             "item-fields",
-            "item-refused",
             "item-state-timeline",
             "item-field-chart",
             "item-events-histogram",
@@ -1174,29 +1172,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "agent-log"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "projections"}}},
           "then": {
             "propertyNames": {
@@ -1413,29 +1388,6 @@
         },
         {
           "if": {"properties": {"panel": {"const": "item-fields"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-refused"}}},
           "then": {
             "required": ["item"],
             "propertyNames": {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../../lib/api";
 import { AgentsTable, CostNote, LadderLine } from "../../agents/AgentsLists";
-import { Definition, LogTail, logFile, noSpec, Place, RUNG_SECTION, Runs, rungOf, Serves, WhatItIs } from "../../agents/AgentSections";
+import { Definition, noSpec, Place, RUNG_SECTION, Runs, rungOf, Serves, WhatItIs } from "../../agents/AgentSections";
 import { engagedText } from "../../agents/agentParts";
 import { Meta } from "../../controls";
 import { PanelFrame } from "../../charts/PanelView";
@@ -14,7 +14,7 @@ import { usePanelApi } from "../usePanelApi";
 import { asQueryPanel } from "./core";
 
 /* The agents group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its agents block): the Agents
-   page's ladder and agents table, and each section of an agent's own page, for the agent its `agent` names. */
+   page's ladder and agents table, and each section of an agent's own page (its log's end: a document of the block's reading log), for the agent its `agent` names. */
 
 /** Whether an answer says the agent is not the model's (its endpoint's 404). */
 export const noAgent = (e: Error | null | undefined) => !!e && (e instanceof ApiError && e.status === 404 || /not in this snapshot/.test(e.message));
@@ -101,5 +101,4 @@ export const AGENTS: Record<string, PanelKind> = {
   "agent-definition": agentKind("An agent's definition", () => "Its definition", ({ a }) => <Definition a={a} />),
   "agent-place": agentKind("An agent's place", () => "Its place", PlacePart),
   "agent-runs": agentKind("What an agent did", () => "What it did", ({ a, name, every, refreshKey }) => <Runs a={a} name={name} every={every} refreshKey={refreshKey} />),
-  "agent-log": agentKind("An agent's log", (a) => `End of its log${logFile(a) ? `, ${logFile(a)}` : ""}`, ({ a }) => <LogTail a={a} />),
 };

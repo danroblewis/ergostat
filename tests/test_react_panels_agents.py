@@ -28,9 +28,9 @@ dashboards:
       - {panel: agent-definition, agent: worker, size: m}
       - {panel: agent-place, agent: worker, size: m}
       - {panel: agent-runs, agent: worker, size: full, fit: true}
-      - {panel: agent-log, agent: worker, size: m}
+      - {panel: document, title: End of its log, query: {model: "all | where kind = block and name = worker | where log | show log | as document"}, draw: {format: log-tail, column: log, lines: 15}, quiet: true, size: m}
 """
-KINDS = ("ladder", "agents", "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")
+KINDS = ("ladder", "agents", "agent-what", "agent-definition", "agent-place", "agent-runs", "document")
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +39,9 @@ def crew(tmp_path_factory):
     p.model.path.write_text(p.model.path.read_text() + BOARD)
     p = Project(mdl.load(p.model.path.parent))
     p.events.add("agent.ran", item="worker", data={"seconds": 1, "note": "5 handled"}, at=time.time() - 60)
+    from ergostat.runner import log_path
+    root = str(p.model.spec.root)
+    log_path(p, "worker").write_text("".join(f"handled {i} in {root}/inbox\n" for i in range(60)))   # (its log)
     server, url = web.serve(p, 0)
     try:
         yield url
@@ -84,6 +87,13 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     assert "Kind" in pg.locator(".panel-kind-agent-summary").inner_text()   # its rung, always (invariant 4)
     assert "ergostat.agent/worker" in pg.locator(".panel-kind-item-summary").inner_text() or \
         "idle" in pg.locator(".panel-kind-item-summary").inner_text()
+    # the end of its log: a document of its block's reading log, its last 15 lines, the rest a click away, no path
+    tail = pg.locator(".panel-kind-document pre.log-tail")
+    tail.wait_for(timeout=WAIT)
+    assert tail.inner_text().splitlines() == [f"handled {i} in inbox" for i in range(45, 60)]
+    pg.locator(".panel-kind-document button[data-more]", has_text="Show all 40 lines").click()
+    pg.wait_for_function("() => document.querySelector('.panel-kind-document pre.log-tail').innerText.split('\\n').length === 40",
+                         timeout=WAIT)
     assert settled(pg) == []
     run = pg.locator(".panel-kind-agent-runs .runs-table tbody tr a[title^='run ']").first   # each run: its object (§9.1)
     assert "ergostat.run" in (run.get_attribute("href") or "")

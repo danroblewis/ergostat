@@ -9,7 +9,7 @@ import {
 import { PanelFrame } from "../../charts/PanelView";
 import { FinishedNote, Pager } from "../../controls";
 import {
-  hasRelations, ItemFields, ItemRefused, ItemRelations, ItemSummary, ItemWhy, whySays,
+  hasRelations, ItemFields, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
 import { hiddenStates, ItemsTable, ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
@@ -268,7 +268,6 @@ function ItemFieldChartFrame({ def, every, refreshKey, tools }: FrameProps) {
 const ItemSummaryFrame = part("Summary", (d) => <ItemSummary d={d} />);
 const ItemRelationsFrame = part("Relations", (d) => <ItemRelations d={d} />, (d) => !hasRelations(d));
 const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
-const ItemRefusedFrame = part("Refused", (d) => <ItemRefused d={d} />, (d) => !d.refused?.length);
 
 /** Its events per time bucket, by kind, as the server counts them (GET /api/items/ID?buckets=30: never its events
  *  whole): its title says the bucket's size ("Its events per 10 minutes, by kind"). */
@@ -295,7 +294,6 @@ export const ITEMS: Record<string, PanelKind> = {
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-relations": { label: "An item: its relations", needs: "item", Frame: ItemRelationsFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },
-  "item-refused": { label: "An item: its refused events", needs: "item", Frame: ItemRefusedFrame },
   "item-state-timeline": { label: "An item: its states over time", needs: "item", Frame: ItemStateTimelineFrame },
   "item-field-chart": { label: "An item: its numeric fields over time", needs: "item", Frame: ItemFieldChartFrame },
   "item-events-histogram": { label: "An item: its events over time, by kind", needs: "item", Frame: ItemEventsHistogramFrame },

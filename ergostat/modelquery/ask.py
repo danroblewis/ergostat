@@ -173,6 +173,19 @@ class Asker:
             self.note(f"events: {item}'s history could not be read ({type(e).__name__}: {e})")
             return None
 
+    def refused(self, item: str) -> list[dict] | None:
+        """One item's refused changes, newest first (spec/items.refused): from its fold as its history keeps it, costing
+        that item's events only, never the record's. None when it cannot be read (said in ``notes``)."""
+        self._kept("events", f"key == {text(item)}")
+        if self.dry:
+            return None
+        from ..spec.items import refused
+        try:
+            return refused(self.p.events, self.spec, item, until=self.until if self.past else None)
+        except Exception as e:
+            self.note(f"refused: {item}'s fold could not be read ({type(e).__name__}: {e})")
+            return None
+
     def counted(self, sources: list[str], since: float, step: float | None = None, points: int = 0,
                 until: float | None = None) -> dict | None:
         """How many events each source (a block, as a source) recorded from ``since`` to the window's end, a bucket of

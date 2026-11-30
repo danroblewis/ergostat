@@ -380,7 +380,8 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                                                       getattr(m.stocks.get(c.holds), "unit", ""), status == "off")
         loops[lp.name].update(goal_row(loops[lp.name], getattr(m.stocks.get(c.holds), "unit", "")))
         counted = never_negative(spec, c.holds)
-        loops[lp.name]["keeps"] = keeps_words(c.holds, loops[lp.name]["setpoint"], counted)
+        loops[lp.name]["keeps"] = keeps_words(c.holds, loops[lp.name]["setpoint"], counted) if held else \
+            goal_keeps(spec, g, c.holds, loops[lp.name]["setpoint"])
         from .correction import band                     # the allowed region, a sparkline's shading (SPEC §8)
         loops[lp.name]["allowed"] = band(loops[lp.name]["setpoint"], c.tolerance, counted)
 
@@ -893,6 +894,15 @@ def never_negative(spec, stock: str) -> bool:
         return True
     return any(x.items and not (x.items.get("entering") or x.items.get("leaving"))
                and (x.items.get("measure") or "count") == "count" for x in st.sensors.values())
+
+
+def goal_keeps(spec, g, stock: str, setpoint: str) -> str:
+    """What a goal keeps, in words (keeps_words), its setpoint in its unit's words: a goal kept in hours (a time:
+    its ``timed``) says ``keeps oldest-running ≤ 21m``, never ``≤ 0.35``, as Blocks writes its setpoint."""
+    if g is not None and getattr(g, "timed", False) and g.hold.value > 0:
+        from .blockdiagram import _hold
+        return f"keeps {stock} {_hold(g)}"
+    return keeps_words(stock, setpoint, bool(spec is not None and never_negative(spec, stock)))
 
 
 def keeps_words(stock: str, setpoint: str, counted: bool = False) -> str:

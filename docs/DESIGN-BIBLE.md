@@ -292,8 +292,8 @@ Text in a format, or one JSON value.
 ```
 
 - **Produced by:** a literal in the panel (a note); a text column of a one-row SQL answer (a goal's runbook, an
-  agent's block as written, a projection's definition); a file inside the project (`GET /api/file`: an agent's
-  prompt or log: D4).
+  agent's block as written, a projection's definition); a block's own files, as the model query's readings `prompt`
+  and `log` (round 5: D4's smallest form; the general `file:` source is not built).
 - **Evidence:** note, agent-definition, agent-what, agent-log, projection-definition, goal-runbook, item-fields,
   item-summary, agent-summary, projection-summary.
 - **Merged in:** the key-value document (an item's fields) is `format: fields`.
@@ -394,8 +394,10 @@ The workhorse: most kinds become a table.
   page and finished kept in the page's address, `sort=`, `q=`, `page=`, `finished=show`, so a link or a reload draws
   the same list; one such table a page); the pager says "1 to 25 of N" when the answer gives its total; a model
   query's `items` is paged, sorted and searched by the source (`:n`, `:offset`, `:sort`, `:q`, `:finished`), its
-  answer carrying `total` and `hidden`. Not built: the format `segments`, a link `to` a dashboard, `width` and
-  `align`, a default `sort`.
+  answer carrying `total` and `hidden`. Since round 5 (2026-11-30): a column's `unit` may be `{COLUMN}`, the row's
+  own (a goal's `unit` reading), and a number in a time unit kept in hours (`h`, `hours`) is said as a duration, in a
+  `number` cell and an `indicator`'s value, setpoint range and ends alike (0.35 h: `21m`). Not built: the format
+  `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`.
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
@@ -531,10 +533,12 @@ The workhorse: most kinds become a table.
     out (−) marked in the margin, the added on a grey wash: a model change's draft against the model as written,
     and the Inbox's change drawn the same way.
 
-  A time or a duration among the fields is said as one; `quiet:` honoured. Not built: `log-tail` and `lines` (an
-  agent's log is still the `agent-log` kind), `heading` (the head is `crumbs` instead).
+  A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
+  `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
+  a log-tail's last N, any other text's first N); an agent's log's end is a document of its block's reading `log`
+  (it replaced the `agent-log` kind). Not built: `heading` (the head is `crumbs` instead).
 - **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
-  key-value list), agents/AgentSections.tsx LogTail. Seen on an agent's page.
+  key-value list). Seen on an agent's page (the end of its log).
 
 ### C9. Dynamics diagram — takes S6 · C10. Blocks diagram — takes S7 · C11. Process map — takes S8 (and S5)
 
@@ -816,6 +820,11 @@ the window) and a level over time from the spans, never the record.
   so `states` and `items` carry a `step` column and C11's value stream reads its steps from the model; and a
   projection part's readings `objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals` (an hour; `as
   series` a count a step). A goal's loop answers `states` and `items` of the projection its stock counts.
+- **Round 5 (2026-11-30, under the same approval; the proposal's section 12):** the expand step `refused` (`item I |
+  items | refused`: one item's refused changes, newest first, from its fold, one item's events), a block's readings
+  `prompt` and `log` (its own files read as its agent page reads them: inside the project only, never the state
+  directory, the paths taken out: D4's smallest form), and a goal's setpoint in its unit's words (`keeps`, `r`) with
+  its `unit` reading.
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
 - **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never
@@ -1045,11 +1054,11 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 13 | agents | /api/agents | S2 → C1 (rung, bar) | SQL `model_agents` ⋈ `ergostat.agent` fields (last_run, outcome); runs and cost per block: PromQL `sum by (block) (sum_over_time(ergostat_run_cost_usd[$window]))` joined on block. *Dup-ish of runs' table* |
 | 14 | daemons | /api/daemons (snapshot) | S2 → C1 | SQL over `ergostat.daemon` (state; fields pid, restarts, serves, alarm, why). **Deleted** (round 3): C1 with the model query `all \| where kind = daemon \| show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm \| as table`, `quiet` (the daemon parts, as the engine last saw each) |
 | 15 | agent-summary | /api/agents/A | S11 fields → C8 | SQL one row: `model_agents` (rung, machine, system, schedule, where defined) ⋈ `ergostat.agent` *View*. *Dup group: agent-summary, agent-what, agent-definition* |
-| 16 | agent-what | /api/agents/A (+files) | S11 → C8 | SQL `select prompt, program, rule from model_agents where name = :agent`; its files' text: `file:` (D4) |
+| 16 | agent-what | /api/agents/A (+files) | S11 → C8 | SQL `select prompt, program, rule from model_agents where name = :agent`; its files' text: `file:` (D4) | Round 5: its prompt or program's text is the block's reading `prompt` (kept: by its rung, an AI agent's keys and wrapper, a narrow AI's specification, a decision's answers, a rule's law) |
 | 17 | agent-definition | /api/agents/A | S11 yaml → C8 | SQL `select source from model_agents where name = :agent` *View* |
 | 18 | agent-place | /api/agents/A | S2 → C1 | SQL `select role, part, goal from model_loop_parts where agent = :agent` *View* |
 | 19 | agent-runs | /api/agents/A | S2 + S1 → C2, C3, C1 | split in three presets: tally by outcome (SQL `ergostat.run` group by outcome where block = :agent), cost (PromQL `ergostat_run_cost_usd{block="$agent"}`), latest runs (SQL `item_list` ⋈ fields, newest 10) |
-| 20 | agent-log | /api/agents/A | S11 log-tail → C8 | `file:` its log, the last 40 lines (D4) |
+| 20 | agent-log | /api/agents/A | S11 log-tail → C8 | `file:` its log, the last 40 lines (D4) | **Deleted** (round 5): C8 `format: log-tail, lines: 15` of `all \| where kind = block and name = A \| where log \| show log \| as document`, `quiet` |
 | 21 | projections | /api/items-overview | S3 → C1 (group: system; segments, sparkline) | SQL `select m.system, l.projection, l.state, count(*) from item_list l join model_projections m using (projection) group by 1, 2, 3`; trend PromQL `sum(${projection_metric}_items)`. Loses each card's state graph (a link to its page instead) |
 | 22 | items-by-projection | /api/items | S3 → C1 (group) | SQL `select * from (select projection, id, state, last, row_number() over (partition by projection order by last desc) as k from item_list) where k <= :n` ⋈ `model_projections` (system) |
 | 23 | projection-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* |
@@ -1062,7 +1071,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) |
 | 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* |
 | 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) |
-| 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | Round 4: needs a step `item I \| items \| refused` reading the item's fold (recommended)
+| 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | **Deleted** (round 5): C1 of `item I \| items \| refused \| as table` (the item's fold, one item's events), `quiet` |
 | 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` |
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |

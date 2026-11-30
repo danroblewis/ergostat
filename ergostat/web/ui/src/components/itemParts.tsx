@@ -6,25 +6,14 @@ import { knownProjections, projectionsOfId } from "../lib/routes";
 import { usePanelApi } from "./panels/usePanelApi";
 import { eventName } from "./charts/ItemCharts";
 import { Meta } from "./controls";
-import { useShowEvent } from "./events";
 import { FieldValue, isShort } from "./items";
 import { Table } from "./Table";
 import { AppLink, Empty, Note } from "./ui";
 
 /* An item's parts (pages.js pageItem), each drawn from its answer (GET /api/items/ID, `d`): its projection, state and age
    (with what it belongs to, and its path on the diagrams); why it is not done (GET /api/why); its relations both ways;
-   its fields (its projection's chosen first; nested maps as rows, a built-in's bookkeeping folded); what was refused;
-   and its history: each event, newest first, with what it changed. The Item page and any dashboard draw them alike
+   its fields (its projection's chosen first; nested maps as rows, a built-in's bookkeeping folded); and its history: each event, newest first, with what it changed. The Item page and any dashboard draw them alike
    (panels/kinds/items.tsx). */
-
-/** An event of the item's record by its id, as a link that opens it; its type alone when it is not on the record. */
-export function useEventLink(d: any): (eid: string, type: string) => ReactNode {
-  const showEvent = useShowEvent();
-  return (eid, type) => {
-    const e = (d.record || []).find((x: any) => x.id === eid);
-    return e ? <a href="#" className="plain" title={`event ${eid}`} onClick={(ev) => { ev.preventDefault(); showEvent(e); }}>{type}</a> : <span>{type}</span>;
-  };
-}
 
 /** Whether its projection is one of ergostat's own (ergostat.*): its items are ergostat's bookkeeping. */
 export const builtIn = (d: any) => String(d?.projection || d?.projection_of?.name || "").startsWith("ergostat.");
@@ -373,30 +362,6 @@ export function ItemFields({ d }: { d: any }) {
           {list(kept)}
         </details>
       )}
-    </>
-  );
-}
-
-/** Events recorded that changed nothing: their changeset could not apply, so none of it did. */
-export function ItemRefused({ d }: { d: any }) {
-  const eventLink = useEventLink(d);
-  if (!d.refused?.length) return <p className="muted">Nothing refused: every event's change applied.</p>;
-  return (
-    <>
-      <Note>Events recorded that changed nothing: their changeset could not apply, so none of it did.</Note>
-      <div className="panel-table">
-        <Table caption="Refused events">
-          <Table.Head><Table.Th>when</Table.Th><Table.Th>event</Table.Th><Table.Th>as</Table.Th><Table.Th>why</Table.Th></Table.Head>
-          <Table.Body>
-            {d.refused.slice().reverse().map((r: any) => (
-              <tr key={r.event}>
-                <td className="nowrap">{stamp(r.time)}</td><td className="nowrap">{eventLink(r.event, r.type)}</td>
-                <td className="muted">{r.form}</td><td>{r.why}</td>
-              </tr>
-            ))}
-          </Table.Body>
-        </Table>
-      </div>
     </>
   );
 }

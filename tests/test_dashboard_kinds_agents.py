@@ -28,7 +28,6 @@ dashboards:
       - {panel: agent-definition, agent: worker}
       - {panel: agent-place, agent: worker, fit: true}
       - {panel: agent-runs, agent: worker}
-      - {panel: agent-log, agent: drop}
 """
 
 
@@ -52,14 +51,13 @@ def test_each_agents_kind_declared_checks_and_keeps_its_agent(tmp_path, capsys):
     got = [(p.panel, p.params) for p in spec.dashboards["crew"].panels]
     assert got == [("ladder", {"fit": True}), ("agents", {}), ("agent-what", {"agent": "worker"}),
                    ("agent-definition", {"agent": "worker"}), ("agent-place", {"agent": "worker", "fit": True}),
-                   ("agent-runs", {"agent": "worker"}), ("agent-log", {"agent": "drop"})]
+                   ("agent-runs", {"agent": "worker"})]
 
 
 @pytest.mark.parametrize("old, new, code, about", [
     ("{panel: agent-what, agent: worker, size: m}", "{panel: agent-what, agent: wroker, size: m}", "unknown-ref",
      "block.wroker"),
     ("{panel: agent-runs, agent: worker}", "{panel: agent-runs, agent: [worker]}", "bad-dashboard", ""),
-    ("{panel: agent-log, agent: drop}", "{panel: agent-log, agent: 3}", "bad-dashboard", ""),
     ("{panel: agent-definition, agent: worker}", "{panel: agent-definition}", "bad-dashboard", ""),
     ("{panel: agents, size: full}", "{panel: agents, rung: 1}", "unknown-key", ""),
     ("{panel: ladder, title: The ladder, size: full, fit: true}", "{panel: ladder, fit: tall}", "bad-dashboard", ""),
@@ -92,4 +90,4 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint_does(tmp_path, mon
     assert worker["runs"] == 1 and [e["data"]["note"] for e in worker["recent"]] == ["5 handled"]
     for kind, answer in by[2:6]:
         assert answer == worker, kind
-    assert by[6] == ("agent-log", server.api(live, "agents/drop", q))
+    assert len(by) == 6

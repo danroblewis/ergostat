@@ -133,7 +133,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
-    list of them filled from its row (none can be said: its value), its link still its value's.
+    list of them filled from its row (none can be said: its value), its link still its value's. `unit`: the words
+    after a `number` (and an `indicator`'s numbers), or `{COLUMN}` the row's own unit (a goal's `unit` reading: each
+    goal in its own); a time kept in hours (`h`, `hours`) is said as a duration (0.35 h: `21m`).
   - A `sparkline` cell draws a series cell (a model query's `show READING over window`, section 4, or a list of
     numbers), a line in ink: `range: [LO, HI]` two muted dashes (numbers or columns of the row); `style: bars` a
     bar a bucket; `y: {max: N}` a bucket above N cut, with a break; `from: ID` the series of that query of the
@@ -144,7 +146,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `answer: inbox`; `id`: the column naming what they answer (none: `id`).
   - An `indicator` cell is a value against its setpoint on a hairline scale: `{value: COLUMN, band: [LO, HI],
     scale: [LO, HI or auto]}`, each a number or a column (the setpoint range a grey segment, the value an ink tick);
-    `empty`: the words when there is no value (`{column}`s); `width` in px (160).
+    `empty`: the words when there is no value (`{column}`s); `width` in px (160); `unit` as a number's (a goal kept
+    in hours: its value, setpoint range and ends said as durations: `15m, its setpoint range 0 to 21m`; the band from
+    a goal's `allowed lo` and `allowed hi`).
   - `group`: the pivot's hierarchy, rows headed by these columns' values (`source: ec2-feed`), outermost first, each
     heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading;
     `group_head`: a heading's words filled from its first row (none: `COLUMN: VALUE`).
@@ -195,8 +199,11 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).
-- **`document`**: `format` (markdown, yaml, json, code, fields), `column` (the column holding the text; none: the
-  first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`; for fields `layout:
+- **`document`**: `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
+  none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`, `lines` (the
+  lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other text's first
+  N). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
+  `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true`; for fields `layout:
   row` (the fields as one row of labelled values); `diff: {against, context}` (`against` a query id or a column of
   the same row; `context` all or N lines). **A page's head** is a fields document with `crumbs: address`: the
   breadcrumbs from the page's address (system path / kind / name), its name after its kind word, its other fields
@@ -275,7 +282,7 @@ select = connecting PART, PART [along KINDS] | path PART to PART | around PART [
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
-       | steps | funnel | loops | attention | follow FIELD | field PATH
+       | steps | funnel | loops | attention | refused | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | pivot | distribution | graph | dynamics | control | process | schema | log
        | document | points | response
@@ -293,14 +300,18 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 - **`show`** names readings of parts, or columns of expanded rows; a column may be several words (`stuck at`).
   The readings of each part (proposal [5.6](bible/proposals/model-query.md#56-the-readings-each-part-carries)): every
   part `id`, `kind`, `name`, `system`; stock `level`, `unit`; flow `rate`, `how`, `disturbance`; goal `state`,
-  `keeps`, `r` (setpoint), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `how far`, `time off` (a share of the
+  `keeps` (its setpoint in its unit's words: a goal kept in hours `oldest-running ≤ 21m`), `r` (setpoint, so too),
+  `unit` (its stock's, `h` for a setpoint written as a time), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `how far`, `time off` (a share of the
   window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series),
   `behaviour` (the background's loop analysis: flapping, oscillating, saturated, within its bound), `open loop`,
   `urgency` (`sort urgency`: the stuck first), `allowed lo`, `allowed hi` (a sparkline's `range`), `law` (its
   tuning), `settling`, `saturation`; block
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
-  `running since`; budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
+  `running since`, `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
+  block, its program's first file, or the command it runs; a file read only from inside the project, never under
+  the state directory, under the size limit, paths taken out; a rule: none), `log` (its log's last 40 lines, paths
+  taken out; none while it has none); budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
   finished), `by state` (its objects in each state now: a stat's `segments`), `arrived` (in the window, a count),
   `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
   hour over the window; `show arrivals | as series`: its objects arriving a step, a count); sensor `latest`, `health`
@@ -335,6 +346,7 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 | `loops` | parts | the feedback loops through them, a row each: loop (its R1/B1 tag), name, polarity (R, B, ?), closes, drawn (named, minor), parts, goals, systems |
+| `refused` | one item (`item $item \| items \| refused`) | its refused changes, newest first: time, type, form (data, patch, set, read, lease, from, final, sealed, operating), why, event, link (the Events page at it: `format: link, to: path, text: "{type}"`); from the item's fold, one item's events; none: no rows |
 | `attention` | a system | what asks for the owner, a row each: group (off, correcting, housekeeping, suggestions, waiting), heading, word, what, link, says, stops at, stops at link, acting, diagnosis in; what is about no part at the top level only |
 
 - **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it
@@ -790,8 +802,6 @@ Asked for by the designs built so far (v4, v5) and not built: none of these is a
 so do not write them; name the one you need in the mockup's proposals instead. Each would be ordinary reviewed code,
 decided by the owner.
 
-- **A numeric setpoint reading on goals.** A goal's `r` is its setpoint as words (`≤ 10`), so a table's `indicator`
-  cannot take its `band` from it; a design writes the band's numbers by hand or reads `model_goals.setpoint` in SQL.
 - **A moving-range reading on blocks**, for a `sparkline`'s `range` (its natural process limits beside its events a
   step).
 - **A level and a trail on the dashboard's title row**: a page's own title has neither; only a Document head

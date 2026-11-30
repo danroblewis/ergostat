@@ -25,7 +25,6 @@ BOARD = """\
       - {panel: item-why, item: ticket/4}
       - {panel: item-relations, item: ticket/1}
       - {panel: item-fields, item: ticket/1}
-      - {panel: item-refused, item: ticket/1}
       - {panel: item-state-timeline, item: ticket/1}
       - {panel: item-field-chart, item: ticket/1, field: title}
       - {panel: item-events-histogram, item: ticket/1}
@@ -43,7 +42,6 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     assert [p["panel"] for p in got] == ["projections", "items-by-projection", "projection-now", "projection-model",
                                         "item-list",
                                         "item-summary", "item-why", "item-relations", "item-fields",
-                                        "item-refused",
                                         "item-state-timeline", "item-field-chart", "item-events-histogram"]
     assert got[4]["sort"] == "-title" and got[4]["n"] == 10 and got[0]["fit"] is True
 
@@ -70,7 +68,7 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     ("{panel: item-summary, item: ticket/1}", "{panel: item-summary}", "bad-dashboard", ""),
     ("{panel: item-why, item: ticket/4}", "{panel: item-why, item: 4}", "bad-dashboard", ""),
     ("{panel: item-fields, item: ticket/1}", "{panel: item-fields, item: [ticket/1]}", "bad-dashboard", ""),
-    ("{panel: item-refused, item: ticket/1}", "{panel: item-moves, item: ticket/1}", "bad-dashboard", ""),
+    ("{panel: item-fields, item: ticket/1}", "{panel: item-moves, item: ticket/1}", "bad-dashboard", ""),
     ("{panel: item-state-timeline, item: ticket/1}", "{panel: item-state-timeline}", "bad-dashboard", ""),
     ("{panel: item-field-chart, item: ticket/1, field: title}", "{panel: item-field-chart, item: ticket/1, field: [title]}",
      "bad-dashboard", ""),
@@ -102,7 +100,7 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
     assert by["projection-now"]["states"] and len(by["projection-now"]["times"]) == 30
     assert [i["id"] for i in by["item-list"]["items"]] and all(i["state"] == "doing" for i in by["item-list"]["items"])
     assert [i["id"] for i in by["items-by-projection"]["items"]] == ["ticket/1"]          # searched: t1 alone
-    for k in ("item-summary", "item-relations", "item-fields", "item-refused",
+    for k in ("item-summary", "item-relations", "item-fields",
               "item-state-timeline", "item-events-histogram"):
         assert by[k]["id"] == "ticket/1" and "history" not in by[k], k
     assert by["item-field-chart"]["id"] == "ticket/1" and "title" in by["item-field-chart"]["history"]   # (latest 200)

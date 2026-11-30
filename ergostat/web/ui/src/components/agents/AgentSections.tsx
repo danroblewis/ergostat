@@ -11,7 +11,7 @@ import { agentTally, rolesText } from "./agentParts";
 import "./agents.css";
 
 /* An agent's own page's sections (agent.js pageAgent), each also a kind of panel: what it is, by its rung; its
-   definition as written; its place in the model; what it did; the end of its log. Each takes an agent as
+   definition as written; its place in the model; what it did (its log's end: a document of the block's reading log). Each takes an agent as
    /api/agents/NAME answers it (`a`), its block as written (`a.spec`) and, where it shows them, its files
    (/api/agents/NAME/files). */
 
@@ -264,13 +264,4 @@ export function Runs({ a, name, every, refreshKey }: { a: any; name: string; eve
       <p className="note"><AppLink to={`/${RUN}?q=${encodeURIComponent(name)}`}>Every run, of every agent</AppLink></p>
     </>
   );
-}
-
-/** The file its log is kept in (its name only). */
-export const logFile = (a: any): string => (a?.log_path ? String(a.log_path).split(/[\\/]/).pop() || "" : "");
-
-/** The end of its log: its last fifteen lines. */
-export function LogTail({ a }: { a: any }) {
-  if (!a.log?.length) return <p className="muted">{`Nothing in its log${logFile(a) ? `, ${logFile(a)},` : ""} yet.`}</p>;
-  return <pre className="log-tail">{a.log.slice(-15).join("\n")}</pre>;
 }

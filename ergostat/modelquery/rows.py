@@ -10,6 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
+from urllib.parse import quote
 
 from .ask import Asker, label, regex, selector, text
 from .graph import ModelGraph, Node
@@ -70,14 +71,26 @@ def _stuck(a: Asker, n: Node) -> str | None:
 
 
 def _keeps(a: Asker, n: Node) -> str | None:
-    """What a goal keeps, in its words (``unanswered-requests at 0``, ``model-error ≤ 0.05``), never a part's id."""
-    from ..state import keeps_words, never_negative
+    """What a goal keeps, in its words (``unanswered-requests at 0``, ``model-error ≤ 0.05``), its setpoint in its
+    unit's words (a time: ``oldest-running ≤ 21m``, never ``≤ 0.35`` hours), never a part's id."""
+    from ..state import goal_keeps
     of = str(n.props.get("of") or "")
     stock = of.split(".", 1)[1] if "." in of else of
     if not stock:
         return None
-    counted = bool(a.spec is not None and never_negative(a.spec, stock))
-    return keeps_words(stock, str(n.props.get("hold") or ""), counted).removeprefix("keeps ")
+    gl = (a.spec.goals or {}).get(n.name) if a.spec is not None else None
+    return goal_keeps(a.spec, gl, stock, str(n.props.get("hold") or "")).removeprefix("keeps ")
+
+
+def _unit(a: Asker, n: Node) -> str | None:
+    """The unit a goal's value is in (its stock's, flow's or auxiliary's): ``h`` for a time written as one (a setpoint
+    like ``<= 55s``, read in hours); None when it has none."""
+    gl = (a.spec.goals or {}).get(n.name) if a.spec is not None else None
+    if gl is None:
+        return None
+    part = {"stock": a.spec.stocks, "flow": a.spec.flows, "auxiliary": a.spec.auxiliaries}.get(gl.of.kind, {}).get(gl.of.name)
+    unit = (getattr(part, "unit", "") or "").strip()
+    return unit or ("h" if getattr(gl, "timed", False) else None)
 
 
 def _setpoint(a: Asker, n: Node) -> str | None:
@@ -261,6 +274,47 @@ def _alarm(a: Asker, n: Node) -> str | None:
     return f"raised since {_t.strftime('%H:%M', _t.localtime(float(x['since'])))}: {x.get('watches')} {x.get('bound')}"
 
 
+LOG_LINES = 40            # a block's log: its last lines read (as its agent page reads them), never the file whole
+
+
+def _prompt(a: Asker, n: Node) -> str | None:
+    """A block's prompt or program as written (an agent's page's "what it is"): its prompt file's text, else the prompt
+    written in its block, else a person's ask, else its program's first file, else the command it runs. A file is
+    read only from inside the project, never under the state directory (its tokens) and under ``GET /api/file``'s size
+    limit, as the agent's page reads it (web/agent_spec.files); every text with the absolute paths taken out
+    (agent_spec.plain). None: none written, or not read (outside the project, too big); a rule has none (its law is
+    its ``definition``)."""
+    from ..web import agent_spec
+    b = (a.spec.blocks or {}).get(n.name) if a.spec is not None else None
+    if b is None:
+        return None
+    files = (agent_spec.files(a.p, n.name) or {}).get("files") or []
+    said = next((f for f in files if f.get("role") == "prompt"), None)
+    if said is not None:                              # (its prompt is a file: its text, or none when not read)
+        return agent_spec.plain(a.p, said["text"]) if said.get("text") is not None else None
+    for k in ("prompt", "ask"):
+        v = b.params.get(k)
+        if isinstance(v, str) and v.strip():
+            return agent_spec.plain(a.p, v)
+    prog = next((f for f in files if f.get("role") == "program" and f.get("text") is not None), None)
+    if prog is not None:
+        return agent_spec.plain(a.p, prog["text"])
+    run = b.params.get("run")                         # (a program written in its block: the command it runs)
+    return agent_spec.plain(a.p, run) if isinstance(run, str) and run.strip() else None
+
+
+def _log(a: Asker, n: Node) -> str | None:
+    """The end of a block's log (its last ``LOG_LINES`` lines, read from the file's end as its agent page reads them),
+    with the absolute paths taken out (agent_spec.plain); None while it has none."""
+    from ..runner import log_path
+    from ..web import agent_spec
+    from ..web.server import _tail
+    if a.spec is not None and n.name not in (a.spec.blocks or {}):
+        return None
+    lines = _tail(log_path(a.p, n.name), LOG_LINES)
+    return "\n".join(agent_spec.plain(a.p, lines)) if lines else None
+
+
 def _daemon(a: Asker, n: Node) -> dict:
     """A daemon as the engine last saw it (daemons.json): a warm one's processes together (supervise.of_daemon), their
     runs in flight, restarts, CPU and memory summed."""
@@ -438,6 +492,7 @@ READINGS: dict[str, dict[str, tuple]] = {
                    "holds": (LITERAL, "text", lambda a, n: n.props.get("holds"))},
     "goal": {"state": (COMPUTED, "text", lambda a, n: _loop(a, n).get("word") or "unmeasured"),
              "keeps": (LITERAL, "text", lambda a, n: _keeps(a, n)),
+             "unit": (LITERAL, "text", _unit),
              "value": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
              "r": (LITERAL, "text", lambda a, n: _setpoint(a, n)),
              "y": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
@@ -472,7 +527,9 @@ READINGS: dict[str, dict[str, tuple]] = {
               "failing": (COMPUTED, "text", _failing),
               "fault": (COMPUTED, "text", _fault),
               "alarm": (COMPUTED, "text", _alarm),
-              "running since": (COMPUTED, "time", lambda a, n: _agent(a, n).get("running_since"))},
+              "running since": (COMPUTED, "time", lambda a, n: _agent(a, n).get("running_since")),
+              "prompt": (LITERAL, "text", _prompt),
+              "log": (COMPUTED, "text", _log)},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},
@@ -677,6 +734,29 @@ def item_steps(a: Asker, k: str, ids: list[str]) -> Rows:
                 r["status"] = "not taken" if j < reached else "not yet"
         rows += out
     return Rows("steps", cols, rows, projection=k)
+
+
+REFUSED = ("time", "type", "form", "why", "event", "link")
+
+
+def refused(a: Asker, ids: list[str], at) -> Rows:
+    """One item's refused changes, newest first: each event recorded about it whose changeset its projection could not
+    apply, so none of it did (``time``, its ``type``, the ``form`` of its change: patch, set, read, lease, from,
+    final, sealed, operating; ``why``; the ``event``'s id, and ``link`` the Events page at that event). Read from the
+    item's fold as its history keeps it (spec/items.refused): one item's events, never the record's."""
+    cols = [col("time", "time"), col("type", role="dim"), col("form", role="dim"), col("why"), col("event"),
+            col("link", cls=COMPUTED)]
+    if len(ids) > 1:
+        raise QueryError(f"refused follows one item (its fold): item I | items | refused; these are {len(ids)}", at)
+    if not ids:
+        return Rows("refused", cols, [])
+    a.computed_reading(f"item.{ids[0]}", "refused")
+    got = a.refused(ids[0]) or []
+    rows = [{"time": r.get("time"), "type": r.get("type"), "form": r.get("form"), "why": r.get("why"),
+             "event": r.get("event"),
+             "link": (f"/events?match={quote(str(r.get('type') or ''), safe='')}&from={r['time']}&to={r['time']}"
+                      if r.get("time") is not None else None)} for r in got[:MOST_ROWS]]
+    return Rows("refused", cols, rows)
 
 
 def funnel(a: Asker, goals: list[str]) -> Rows:

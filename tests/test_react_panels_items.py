@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-list", "item-summary", "item-why",
-         "item-relations", "item-fields", "item-refused", "log", "projection-fields", "item-compare",
+         "item-relations", "item-fields", "log", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
 dashboards:
@@ -39,7 +39,6 @@ dashboards:
       - {panel: item-why, item: ticket/1}
       - {panel: item-relations, item: ticket/1}
       - {panel: item-fields, item: ticket/1}
-      - {panel: item-refused, item: ticket/1}
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
       - {panel: projection-fields, projection: ticket}
       - {panel: item-compare, item: ticket/1}
@@ -176,7 +175,6 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator(".panel-kind-item-compare tr[data-state=working]").wait_for(timeout=WAIT)   # how it compares: so far
     pg.locator(".panel-kind-item-events-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)   # counted by the server
-    assert pg.locator(".panel-kind-item-refused").count() == 0                     # nothing refused: not drawn
     assert pg.locator(".panel-kind-item-relations").count() == 0                   # no relations: not drawn
     went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more
     assert went.count() == 2 and "item=ticket" in (went.first.get_attribute("href") or "")

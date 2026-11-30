@@ -681,6 +681,18 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   `events` its history (the events its projection folds into it, each with its move, changes and refusal), and
   `items` paged, sorted and searched by the source when it is the last step before `as` (`:n`, `:offset`, `:sort`,
   `:q`, `:finished`; the answer's `total` and `hidden`).
+- **Round 5 of phase 6 (2026-11-30, the owner's approval of model query extensions, 2026-11-29):** the expand step
+  `refused` after one item's row (`item $item | items | refused`): its refused changes, newest first (`time`, `type`,
+  `form`, `why`, `event`, and `link` the Events page at it), read from the item's fold as its history keeps it
+  (spec/items.refused: one item's events, folded once and kept while nothing new of it is recorded; never the record's;
+  its compiled query `key == 'ITEM'`); after more than one item an error. A block's readings `prompt` (its prompt or
+  program as written: its prompt file's text, the prompt or ask written in its block, its program's first file, or
+  the command it runs; class literal) and `log` (its log's last 40 lines; computed), each read as its agent page reads
+  them (web/agent_spec: a file only from inside the project, never under the state directory, under the size limit;
+  every text with the absolute paths taken out); a rule has no `prompt` (its law is its `definition`). A goal's
+  `keeps` and `r` say its setpoint in its unit's words (a goal kept in hours: `oldest-running ≤ 21m`, never `≤ 0.35`),
+  and its reading `unit` (its stock's; `h` for a setpoint written as a time) lets a table's number and indicator cells
+  say each goal's value, setpoint range and ends in its own unit (`unit: "{unit}"`).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

@@ -68,14 +68,13 @@ KINDS.update({
     "agent-definition": {"agent"},                        # GET /api/agents/AGENT: its block as written
     "agent-place": {"agent"},                             # GET /api/agents/AGENT: its place in the model
     "agent-runs": {"agent"},                              # GET /api/agents/AGENT: its runs' tally, cost, recent runs
-    "agent-log": {"agent"},                               # GET /api/agents/AGENT: the end of its log
 })
-NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-what", "agent-definition", "agent-place", "agent-runs",
-                                                     "agent-log")}      # KIND → the parameter it cannot do without
+NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-what", "agent-definition", "agent-place",
+                                                     "agent-runs")}      # KIND → the parameter it cannot do without
 
 # ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
 _ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
-_ONE_ITEM = ("item-summary", "item-why", "item-relations", "item-fields", "item-refused")
+_ONE_ITEM = ("item-summary", "item-why", "item-relations", "item-fields")
 KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
@@ -361,8 +360,11 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "empty": ("text", "the words when there are no rows"),
     },
     "document": {
-        "format": ("text", "markdown, yaml, json, code or fields (each column a name and its value)"),
+        "format": ("text", "markdown, yaml, json, code, log-tail (a log's end: its last lines, in mono) or fields "
+                           "(each column a name and its value)"),
         "column": ("text", "the column holding the text (none: the first)"),
+        "lines": ("number", "the lines drawn (1 to 1000), the rest a click away (Show all N lines): a log-tail's "
+                            "last N, any other text's first N"),
         "rows": ("text", "the query whose answer is its text or its fields (none: the first; the others: a diff's "
                          "other side)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
@@ -515,7 +517,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "stat": {"format": ("number", "duration", "share", "ago"),
              "to": ("item", "projection", "agent", "goal", "path", "dashboard")},
     "bars": {"format": ("number", "duration", "share")},
-    "document": {"format": ("markdown", "yaml", "json", "code", "fields")},
+    "document": {"format": ("markdown", "yaml", "json", "code", "log-tail", "fields")},
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"),
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
@@ -602,6 +604,16 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 4: a log's page)
     "item-history": ("item", '{panel: log, query: {model: "all | item {P} | items | events | where not type ~ '
                              'claude.* | as log"{B}}, draw: {changes: true, page: 25}, live: true}'),
+    # (round 5: the model query's refused, one item's fold)
+    "item-refused": ("item", '{panel: table, title: Refused, note: "Events recorded that changed nothing: their '
+                             'changeset could not apply, so none of it did.", query: {model: "all | item {P} | items | '
+                             'refused | as table"{B}}, draw: {columns: [{name: time, format: time}, {name: link, title: '
+                             'event, format: link, to: path, text: "{type}"}, {name: form, title: as}, {name: why}]}, '
+                             'quiet: true}'),
+    # (round 5: a block's reading log, the document's log-tail and lines)
+    "agent-log": ("agent", '{panel: document, title: End of its log, query: {model: "all | where kind = block and '
+                           'name = {P} | where log | show log | as document"{B}}, draw: {format: log-tail, column: log, '
+                           'lines: 15}, quiet: true}'),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -652,7 +664,6 @@ ABOUT = {
     "agent-definition": "One agent's block as written in the model.",
     "agent-place": "One agent's place in the model: the roles it fills and the goals they serve.",
     "agent-runs": "One agent's runs: their tally by outcome, what they cost, and the latest few.",
-    "agent-log": "The end of one agent's log.",
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
     "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
     "projection-now": "One projection's items in each state now, with their trend over the window.",
@@ -662,7 +673,6 @@ ABOUT = {
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",
-    "item-refused": "The events one item's projection refused, with why.",
     "item-relations": "One item's relations to other items.",
     "item-state-timeline": "One item's states over time, as a band.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
@@ -693,8 +703,8 @@ ABOUT = {
                   "chart with its natural process limits: the Design Bible's C3.",
     "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open, outlined), "
              "in lanes or one band, a write a tick, the spans a column marks in full ink.",
-    "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON or code, or a row as "
-                "its fields.",
+    "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON, code or a log's "
+                "end, or a row as its fields.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
            "narrowing it), runs of alike events folded; a filter bar; an item's history with what each event changed.",
     "graph": "Nodes and edges a query answers (a projection's states and moves: projection P | moves | as graph), "
@@ -1537,6 +1547,10 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             return False
     if kind == "time-chart":
         return _time_chart(c, v, what, w)
+    if kind == "document" and "lines" in v and (isinstance(v["lines"], bool) or not isinstance(v["lines"], int)
+                                                 or not 1 <= v["lines"] <= 1000):
+        c.err(f"{what}.draw.lines: a whole number from 1 to 1000 (the lines drawn)", w, "bad-dashboard")
+        return False
     if kind == "log" and "page" in v and (isinstance(v["page"], bool) or not isinstance(v["page"], int)
                                           or not 1 <= v["page"] <= 500):
         c.err(f"{what}.draw.page: a whole number from 1 to 500 (events a page)", w, "bad-dashboard")

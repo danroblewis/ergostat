@@ -39,6 +39,8 @@ const parsed = (v: unknown): any => {
 // ---- C1's cell formats
 
 export interface ColumnDef {
+  /** unit: the words after a number (a time in hours, h or hours, said as a duration: 21m); `{column}` the row's own
+   *  unit (a goal's `unit` reading: each goal in its own) */
   name: string; title?: string; format?: string; unit?: string; to?: string;
   /** what a cell with no value says (an empty list too): "–" when not given, "" nothing */
   none?: string;
@@ -55,6 +57,23 @@ export interface ColumnDef {
   /** the cell's words, filled from its row: `{column}`, `{column|duration}` (lib/says.ts); none, or not all there: its value */
   text?: string | string[];
 }
+/** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
+const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
+
+/** A column's unit for this row: its `unit`, or the row's column a `{column}` names. */
+export function unitOf(c: ColumnDef, row: Row): string | undefined {
+  const m = c.unit ? /^\{([^{}]+)\}$/.exec(c.unit) : null;
+  if (!m) return c.unit;
+  const v = row[m[1]];
+  return v == null || v === "" ? undefined : String(v);
+}
+
+/** A number in its unit's words: a time kept in hours as a duration (0.35 h: 21m), else the number and its unit. */
+export function inUnit(v: number, unit?: string): string {
+  if (unit && HOUR_UNITS.includes(unit.trim().toLowerCase())) return v === 0 ? "0" : `${v < 0 ? "−" : ""}${dur(Math.abs(v) * 3600)}`;
+  return `${fmt(v)}${unit && unit !== "share" ? ` ${unit}` : ""}`;
+}
+
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
   "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
 
@@ -122,16 +141,19 @@ export function Indicator({ c, row }: { c: ColumnDef; row: Row }) {
   const auto = Math.max(v, b1 ?? 0, b0 ?? 0) * 1.25 || 1;
   const s1 = c.scale && c.scale[1] !== "auto" ? numOf(c.scale[1], row) ?? auto : auto;
   const X = (x: number) => 1 + ((W - 2) * (Math.max(s0, Math.min(s1, x)) - s0)) / (s1 - s0 || 1);
-  const said = `${fmt(v)}${c.unit ? ` ${c.unit}` : ""}` + (c.band ? `, its setpoint range ${b0 == null ? "below" : fmt(b0)}${b1 == null ? " and above" : ` to ${fmt(b1)}`}` : "")
-    + `, on a scale from ${fmt(s0)} to ${fmt(s1)}`;
+  // (its numbers in its unit's words: a time kept in hours as a duration, its setpoint and ends too; else bare)
+  const u = unitOf(c, row), timed = !!u && HOUR_UNITS.includes(u.trim().toLowerCase());
+  const say = (x: number) => inUnit(x, u), bare = (x: number) => (timed ? inUnit(x, u) : fmt(x));
+  const said = say(v) + (c.band ? `, its setpoint range ${b0 == null ? "below" : bare(b0)}${b1 == null ? " and above" : ` to ${bare(b1)}`}` : "")
+    + `, on a scale from ${bare(s0)} to ${bare(s1)}`;
   return (
     <svg className="cell-indicator" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={said} data-value={v}>
       <title>{said}</title>
       <line className="ind-scale" x1={1} x2={W - 1} y1={mid} y2={mid} />
       {c.band && <rect className="ind-band" data-band x={X(b0 ?? s0)} y={mid - 3} width={Math.max(1, X(b1 ?? s1) - X(b0 ?? s0))} height={6} />}
       <line className="ind-value" data-tick x1={X(v)} x2={X(v)} y1={mid - 6} y2={mid + 6} />
-      <text className="ind-end" x={1} y={H - 1}>{fmt(s0)}</text>
-      <text className="ind-end" x={W - 1} y={H - 1} textAnchor="end">{fmt(s1)}</text>
+      <text className="ind-end" x={1} y={H - 1}>{bare(s0)}</text>
+      <text className="ind-end" x={W - 1} y={H - 1} textAnchor="end">{bare(s1)}</text>
     </svg>
   );
 }
@@ -300,7 +322,7 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
       const id = row[c.id || "id"];
       return verbs.length && id != null ? <Actions verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
     }
-    case "number": return typeof v === "number" ? `${fmt(v)}${c.unit && c.unit !== "share" ? ` ${c.unit}` : ""}` : String(v);
+    case "number": return typeof v === "number" ? inUnit(v, unitOf(c, row)) : String(v);
     case "duration": return dur(Number(v));
     case "time": return stamp(Number(v));
     case "ago": return ago(Number(v));
@@ -843,9 +865,12 @@ function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?:
   );
 }
 
-/** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked; a row of
- *  fields with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, head, against, context, types = {}, units = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
+/** C8: a text as its format draws it (Markdown, YAML, JSON, code, a log's end), or a row as its fields; folded when
+ *  asked; `lines` of it drawn (a log-tail's last N, any other text's first N), the rest a click away; a row of fields
+ *  with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
+export function DocumentView({ text, row, format, fold, layout, head, against, context, lines, types = {}, units = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
+  /** the lines drawn, the rest behind "Show all N lines": a log-tail's last N, any other text's first N */
+  lines?: number;
   /** fields only: each field's unit, said beside its number */
   units?: Record<string, string | undefined>;
   /** fields only: row, one row of labelled values (a page's head facts) */
@@ -858,8 +883,15 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   context?: number | string;
   /** fields only: each field's type as the answer says it (a time, a duration: written as one) */
   types?: Record<string, string | undefined> }) {
+  const [all, setAll] = useState(false);
   let body: ReactNode;
   if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} types={types} />;
+  const whole = format === "json" && typeof text !== "string" ? JSON.stringify(text, null, 2) : String(text ?? "");
+  const ls = whole.replace(/\n+$/, "").split("\n");
+  const cut = !all && lines != null && lines > 0 && ls.length > lines;
+  const tail = format === "log-tail";
+  const shown = cut ? (tail ? ls.slice(-lines!) : ls.slice(0, lines!)).join("\n") : whole;
+  const more = cut ? <button type="button" className="transcript-more doc-more" data-more onClick={() => setAll(true)}>{`Show all ${ls.length} lines`}</button> : null;
   if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
   else if (format === "fields" && layout === "row") body = (
     <dl className="general-fields-row" data-layout="row">
@@ -872,8 +904,9 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
       {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : fieldSaid(types, k, v, units)}</dd></div>)}
     </dl>
   );
-  else if (format === "markdown") body = <Markdown source={String(text ?? "")} />;
-  else body = <Code code={format === "json" && typeof text !== "string" ? JSON.stringify(text, null, 2) : String(text ?? "")} lang={format === "code" ? undefined : format} />;
+  else if (tail) body = <>{more}<pre className="log-tail" data-lines={cut ? lines : ls.length}>{shown}</pre></>;
+  else if (format === "markdown") body = <><Markdown source={shown} />{more}</>;
+  else body = <><Code code={shown} lang={format === "code" ? undefined : format} />{more}</>;
   return fold ? <Fold summary={fold} className="general-doc">{body}</Fold> : <div className="general-doc">{body}</div>;
 }
 

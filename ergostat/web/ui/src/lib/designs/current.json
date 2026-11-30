@@ -863,11 +863,20 @@
      "agent": "$agent"
     },
     {
-     "panel": "agent-log",
+     "panel": "document",
      "id": "its-log",
+     "title": "End of its log",
      "size": "full",
      "fit": true,
-     "agent": "$agent"
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | where log | show log | as document"
+     },
+     "draw": {
+      "format": "log-tail",
+      "column": "log",
+      "lines": 15
+     }
     },
     {
      "panel": "table",

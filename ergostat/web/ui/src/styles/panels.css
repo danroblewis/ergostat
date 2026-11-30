@@ -218,6 +218,8 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-fold { font: inherit; font-size: var(--text-sm); padding: 0; border: 0; background: none; color: var(--muted);
   cursor: pointer; align-self: flex-start; min-height: 24px; }
 .transcript-more:hover, .transcript-new:hover, .transcript-fold:hover { background: none; text-decoration: underline; }
+.general-doc pre.log-tail { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.general-doc .doc-more { display: block; }
 .transcript-new { position: sticky; bottom: var(--sp-2); align-self: center; padding: var(--sp-1) var(--sp-2);
   background: var(--bg); border: var(--hair) solid var(--line-strong); border-radius: var(--radius); }
 @media (max-width: 640px) { .transcript-turn { grid-template-columns: minmax(0, 1fr); } .transcript-margin { text-align: left; } }

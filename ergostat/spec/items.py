@@ -1033,18 +1033,11 @@ _HISTORIES: dict = {}      # (record, model, id, until) → its events and its f
 HISTORIES_KEPT = 32
 
 
-def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int = 0,
-            until: float | None = None) -> dict | None:
-    """One item's history a page at a time, as a log's model query answers it (``item I | items | events``, the
-    Design Bible's C7 with ``changes`` and ``page``): the events its projection folds into it (events_for: a goal's,
-    an agent's and a run's derived ones too), those ``keep`` holds for, newest first from ``offset``, ``n`` of them,
-    each with its kind, the move and the field changes it made and why it was refused. ``total``: how many ``keep``
-    holds for; ``transcript_events``: its transcript's lines (claude.*) ``keep`` leaves out; ``rollup``: what is rolled
-    up. Folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``); None when
-    nothing is recorded about it."""
+def _folded(events, spec, k, item: str, until: float | None) -> tuple[list[dict], Item | None]:
+    """One item's events (events_for: a goal's, an agent's and a run's derived ones too) and its fold with its history,
+    folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``): what its
+    history and its refused changes read, costing that one item's events, never the record's."""
     from .runitems import RUN
-    k = projection(spec, item, None)
-    n, offset = max(1, min(int(n), 500)), max(0, int(offset))
     key = (id(events), id(spec), item, until)
     got = _HISTORIES.get(key)
     direct = k is None or (k.by_item and k.name not in (RUN, "ergostat.goal", "ergostat.agent"))
@@ -1056,7 +1049,31 @@ def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int =
         _HISTORIES[key] = got
         while len(_HISTORIES) > HISTORIES_KEPT:
             _HISTORIES.pop(next(iter(_HISTORIES)))
-    evs, it = got["evs"], got["it"]
+    return got["evs"], got["it"]
+
+
+def refused(events, spec, item: str, until: float | None = None) -> list[dict] | None:
+    """One item's refused changes, newest first (``item I | items | refused``, the model query's): each changeset its
+    projection could not apply, so none of it did ({time, event, type, form, why}), from its fold as its history keeps
+    it (the roll-up snapshots' too); None when nothing is recorded about it."""
+    _evs, it = _folded(events, spec, projection(spec, item, None), item, until)
+    if it is None:
+        return None
+    return [dict(r) for r in reversed(it.refused)]
+
+
+def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int = 0,
+            until: float | None = None) -> dict | None:
+    """One item's history a page at a time, as a log's model query answers it (``item I | items | events``, the
+    Design Bible's C7 with ``changes`` and ``page``): the events its projection folds into it (events_for: a goal's,
+    an agent's and a run's derived ones too), those ``keep`` holds for, newest first from ``offset``, ``n`` of them,
+    each with its kind, the move and the field changes it made and why it was refused. ``total``: how many ``keep``
+    holds for; ``transcript_events``: its transcript's lines (claude.*) ``keep`` leaves out; ``rollup``: what is rolled
+    up. Folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``); None when
+    nothing is recorded about it."""
+    k = projection(spec, item, None)
+    n, offset = max(1, min(int(n), 500)), max(0, int(offset))
+    evs, it = _folded(events, spec, k, item, until)
     if it is None:
         return None
     shown = [e for e in evs if keep is None or keep(e)]
