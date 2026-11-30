@@ -391,22 +391,16 @@ The behaviours (a component lists those it has; checked at load):
 | B10 | hover detail | `on: {hover: detail}` (always on) | any |
 | B11 | live tail | `live: true` | table, log, transcript |
 
-A table of sessions that chooses the Transcript beside it (B2):
+A table of sessions whose row opens the session's own page (B1), where the Transcript is the main panel (the owner,
+2026-11-29: "the obvious answer is go to a session page"); never a Transcript beside the list:
 
 ```yaml
-variables:
-  session: {values: none, default: latest}
-panels:
-  - panel: table
-    title: Its sessions
-    query: {model: "all | where kind = block and name = $agent | sessions | sort -started | as table"}
-    draw: {columns: [{name: started, format: time}, {name: took, format: duration}, {name: turns, format: number},
-                     {name: cost, format: number, unit: USD}]}
-    on: {click: {set: session, from: id}}
-  - panel: transcript
-    title: The session
-    query: {model: "all | sessions | where id = $session | events | as log"}
-    live: true
+- panel: table
+  title: Its sessions
+  query: {model: "all | where kind = block and name = $agent | sessions | sort -started | as table"}
+  draw: {columns: [{name: id, title: session, format: link, to: item}, {name: started, format: time},
+                   {name: took, format: duration}, {name: turns, format: number}, {name: cost, format: number, unit: USD}]}
+  on: {click: link}
 ```
 
 One loop per goal (B9), each copy's `$row` its goal's part id:

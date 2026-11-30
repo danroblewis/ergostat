@@ -147,7 +147,8 @@ const timeline = (): PanelDef => full({ panel: "spans", id: "state-timeline", qu
   query: { preset: "item-state-timeline", item: "$item" } });
 
 /** An agent's AI sessions (the built-in projection `session`, each started by one of its runs, its block or its role
- *  the agent's), newest first: what a click on one shows beside it (B2: sets the page's $session). */
+ *  the agent's), newest first: a click on one opens the session's page (B1), its Transcript the main panel (the
+ *  owner, 2026-11-29: "the obvious answer is go to a session page"). */
 const SESSIONS = `select l.id, l.state, l.first as started,
   max(case when f.field = 'model' then f.value end) as model,
   max(case when f.field = 'turns' then cast(f.value as real) end) as turns,
@@ -157,12 +158,6 @@ where l.projection = 'session' and l.id in (select id from item_fields where pro
   and field in ('block', 'role') and value = :agent)
 group by l.id order by l.first desc limit 50`;
 
-/** A session's events, as its Transcript draws them (C18: the log shape's transcript profile), $session the one. */
-const SESSION_EVENTS = "all | sessions | where id = $session | events | as log";
-
-/** An agent's page's variables: the session its sessions' table chose (none chosen: its newest). */
-export const AGENT_VARIABLES: Variables = { session: { values: null, default: "latest" } };
-
 export const AGENT_PANELS: PanelDef[] = [
   half({ panel: "agent-summary", id: "agent", agent: "$agent" }),
   half({ panel: "item-summary", id: "summary", item: "$item" }),
@@ -170,12 +165,10 @@ export const AGENT_PANELS: PanelDef[] = [
   ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"]].map(([panel, id]) => half({ panel, id, agent: "$agent" })),
   ...[["agent-place", "its-place"], ["agent-runs", "what-it-did"], ["agent-log", "its-log"]]
     .map(([panel, id]) => full({ panel, id, agent: "$agent" })),
-  { panel: "table", id: "sessions", title: "Its AI sessions", size: "m", fit: true, quiet: true,
-    query: { sql: SESSIONS, agent: "$agent" }, on: { click: { set: "session", from: "id" } },
+  { panel: "table", id: "sessions", title: "Its AI sessions", size: "full", fit: true, quiet: true,
+    query: { sql: SESSIONS, agent: "$agent" }, on: { click: "link" },
     draw: { columns: [{ name: "id", title: "session" }, "state", { name: "started", format: "ago" }, "model",
       { name: "turns", format: "number" }, { name: "cost", format: "number", unit: "USD" }] } },
-  { panel: "transcript", id: "session-transcript", title: "The session", size: "m", fit: true, quiet: true, live: true,
-    query: { model: SESSION_EVENTS }, draw: { controls: ["expand", "thinking", "raw", "follow"] } },
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
@@ -290,7 +283,7 @@ export const PAGES: Record<PageName, PageDef> = {
   agents: { title: "Agents", panels: AGENTS_PANELS },
   events: { title: "Events", panels: EVENTS_PANELS },
   inbox: { title: "Inbox", panels: INBOX_PANELS },
-  agent: { title: "An agent", panels: AGENT_PANELS, variables: AGENT_VARIABLES },
+  agent: { title: "An agent", panels: AGENT_PANELS },
   goal: { title: "A goal", panels: GOAL_PANELS },
   item: { title: "An item", panels: ITEM_PANELS },
   session: { title: "An AI session", panels: SESSION_PANELS },

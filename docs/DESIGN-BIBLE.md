@@ -643,17 +643,18 @@ markdown, and the cost is per turn.
 
 - Options: `fold` (`tools`, `thinking`), `cut`, `margin`, `live`, `controls` (Expand all, Show its thinking, Raw
   JSON), `links`, `who`, `order`.
-- Scope: `:session` from the address, or `$session` set by a click on a table of sessions beside it (B2).
+- Scope: `$item`, the session the address names (its own page, `session/...`). A table of a block's sessions opens
+  that page (B1: `on: {click: link}`), never a Transcript beside the list (the owner, 2026-11-29).
 - Uses: every AI block's sessions (drafter, model-reviewer, modeller, redesigner, improver), and a person's own
   `claude` sessions run as agents. The sheet: the component sheets' Transcript (2026-11-29).
 - **Built** (panel `transcript`, fecfc03d9; components/Transcript.tsx): `fold` (`{tools: line | open | hidden,
   thinking: folded | shown | hidden}`), `cut` (none: 6), `margin` (turn, tokens_in, tokens_out, cost, time; none: all
   but time), `controls` (expand, thinking, raw, follow), `links` (`ids`: ids of known kinds in the text are links;
   `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`; `live` is
-  the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $session |
+  the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $item |
   events | as log` (every session's events read whole, oldest first, each turn its tokens in and out, its model and
   its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on
-  an AI block's page (the session its sessions' table chose) and a session's own page (`session/...`).
+  a session's own page (`session/...`), which a row of an AI block's sessions' table opens.
 
 ### Not a component: actions are not queries
 

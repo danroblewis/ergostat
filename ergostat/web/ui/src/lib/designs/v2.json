@@ -430,9 +430,12 @@
      "title": "The controller's runs",
      "size": "full",
      "fit": true,
-     "note": "its blocks' AI sessions, newest first",
+     "note": "its blocks' AI sessions, newest first; a row opens the session's own page",
      "query": {
       "model": "all | goal $goal | where kind = block | sessions | sort -started | as table"
+     },
+     "on": {
+      "click": "link"
      },
      "draw": {
       "columns": [

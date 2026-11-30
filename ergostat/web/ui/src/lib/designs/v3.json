@@ -389,9 +389,12 @@
      "title": "Its AI sessions",
      "size": "m",
      "fit": true,
-     "note": "its blocks' AI sessions, newest first: each one's conversation, turns and cost",
+     "note": "its blocks' AI sessions, newest first: each one's conversation, turns and cost; a row opens the session's own page",
      "query": {
       "model": "all | goal $goal | where kind = block | sessions | sort -started | as table"
+     },
+     "on": {
+      "click": "link"
      },
      "draw": {
       "columns": [

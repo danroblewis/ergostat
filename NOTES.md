@@ -166,6 +166,10 @@ a disturbance is added to the model.
   without a grammar of their own (item fields, moves, states, series) stay generators of PromQL or SQL.
 - **The Transcript is a component** (2026-11-29, the owner's decision; Design Bible C18, D8): an AI session's record
   drawn as a conversation, on a session's page and beside a table of a block's sessions.
+- **A session opens its own page** (2026-11-29, the owner's decision: "if I am on a page for an ai agent called drafter,
+  and i see a list of sessions, and I click on the session, then it would open the session page ... the obvious answer
+  is go to a session page"). A row of a block's sessions' table follows its link (B1) to the session's page, the
+  Transcript its main panel; no agent page draws a Transcript beside the list (it amends the line above).
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 
