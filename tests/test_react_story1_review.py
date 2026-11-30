@@ -75,10 +75,10 @@ def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(
     lv.locator(".tc-pane").first.wait_for(timeout=WAIT)
     heads = lv.locator(".tc-pane .tc-head").all_inner_texts()
     assert heads and "1" not in heads and all(h.strip() for h in heads), heads      # never a bare number, never none
-    assert "dimensionless" in heads, heads                                          # model-error's unit, 1
-    for pn in lv.locator(".tc-pane").all():                                        # an empty pane says so
-        if not pn.locator("path, rect.tc-bar").count():
-            assert pn.locator("[data-no-reading]").count() == 1
+    # model-error's unit, 1: no reading in this window, so no empty axis; its unit named under the chart instead
+    said = " ".join(lv.locator("[data-said]").all_inner_texts())
+    assert "dimensionless" not in heads and "dimensionless" in said and "no reading in this window" in said, (heads, said)
+    assert lv.locator("[data-no-reading]").count() == 0
     assert settled(pg) == []
     pg.close()
 

@@ -24,7 +24,7 @@
       "{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"
      ],
      "title": "Your events, by source",
-     "size": "l",
+     "size": "full",
      "fit": true,
      "note": "each block's events in the record (as their source): in the window, and in its last minute",
      "query": {
@@ -53,25 +53,6 @@
        }
       ],
       "empty": "No block here records events."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "ai",
-     "says": [
-      "${spent|number} of {name}'s ${cap|number} spent today"
-     ],
-     "title": "AI today",
-     "size": "s",
-     "fit": true,
-     "note": "what modelling's AI spent in the last day, against its cap",
-     "query": {
-      "model": "all | budget ai-daily | show name, spent, cap | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "layout": "row",
-      "empty": "No AI cap: nothing here runs AI."
      }
     },
     {
@@ -206,6 +187,25 @@
        }
       ],
       "empty": "No goals here yet: nothing is held to a setpoint."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "ai",
+     "says": [
+      "${spent|number} of {name}'s ${cap|number} spent today"
+     ],
+     "title": "AI today",
+     "size": "full",
+     "fit": true,
+     "note": "what modelling's AI spent in the last day, against its cap",
+     "query": {
+      "model": "all | budget ai-daily | show name, spent, cap | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "empty": "No AI cap: nothing here runs AI."
      }
     }
    ]

@@ -17,7 +17,7 @@
 .panel.panel-form-diagram:not(.panel-diagram-controls) { height: auto; }
 .panel.panel-form-diagram:not(.panel-diagram-controls) .diagram-grid { max-height: calc(var(--sp-7) * 19); }
 /* documents (C8), stat tiles (C2) and a projection's summary: as tall as what they say, never a box of whitespace */
-.panel.panel-kind-document, .panel.panel-kind-stat, .panel.panel-kind-projection-summary { height: auto; }
+.panel.panel-kind-document, .panel.panel-kind-stat, .panel.panel-kind-projection-summary { height: auto; align-self: start; }
 .panel.panel-kind-document > .panel-body > .panel-table, .panel.panel-kind-stat > .panel-body > .panel-table,
 .panel.panel-kind-projection-summary > .panel-body > .panel-table { overflow: visible; }
 .panel-form-stat:not(.panel-tall) { --panel-h: calc(var(--sp-7) * 4); }

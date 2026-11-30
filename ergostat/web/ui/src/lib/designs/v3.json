@@ -490,14 +490,14 @@
      "panel": "projection-summary",
      "id": "summary",
      "projection": "$projection",
-     "size": "m",
+     "size": "full",
      "fit": true
     },
     {
      "panel": "stat",
      "id": "counts",
      "title": "What it holds",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "query": {
       "sql": "select 'objects' as label, count(*) as value from item_list where projection = :projection union all select 'not finished', count(*) from item_list l where l.projection = :projection and l.state not in (select state from model_states where projection = :projection and finished = 1) union all select 'events taken', coalesce(sum(events), 0) from item_list where projection = :projection union all select 'kinds of event', count(*) from (select 1 from projection_events where projection = :projection and at >= :since group by kind) union all select 'fields', count(*) from model_fields where projection = :projection",

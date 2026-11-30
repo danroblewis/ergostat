@@ -819,7 +819,7 @@ export function TimeChartView(p: ChartProps) {
   const role = (r: string) => p.series.find((s) => s.role === r);
   const y = role("y"), r = role("r"), u = role("u");
   const e = role("e") ?? (y ? { ...y, role: "e", name: "e", values: errorOf(y, r) } : undefined);
-  const drawn: PaneDraw[] = response
+  const drawnAll: PaneDraw[] = response
     ? [
       ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
@@ -828,10 +828,14 @@ export function TimeChartView(p: ChartProps) {
     : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "unit" ? unitWord(pn.unit)
         : [pn.unit ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
+  // a pane with no reading in the window is not drawn (an empty axis says nothing): its unit is named under the chart
+  const unread = response ? [] : drawnAll.filter((d) => !numbers(d.series.flatMap((s) => s.values)).length);
+  const drawn = drawnAll.length > unread.length ? drawnAll.filter((d) => !unread.includes(d)) : drawnAll;
   const bandPane = p.band ? (drawn.find((d) => d.series.some((s) => s.query === p.band!.pane)) || drawn.find((d) => d.kind === "level") || drawn[0])?.key : null;
   const effort = p.effort || u?.effort || [];
   const said: { key: string; text: string }[] = [];
   const dashUsed = new Map<TSeries, string>();           // what is named under the chart (off the scale, outside)
+  if (drawn !== drawnAll && unread.length) said.push({ key: "unread", text: `${unread.map((d) => d.head).join(", ")}: no reading in this window` });
 
   const panesDrawn = drawn.map((d, di) => {
     const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);

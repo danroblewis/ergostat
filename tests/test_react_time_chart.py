@@ -193,7 +193,7 @@ def test_nothing_measured_yet_is_said_in_words_never_as_failing(browser, site):
     pg = opened(browser, site + "/charts")
     empty = panel(pg, "Not yet")
     empty.locator("[data-empty]").wait_for(timeout=WAIT)
-    assert "not measurable yet" in empty.inner_text()
+    assert "not measurable yet" in empty.inner_text().lower()
     empty.get_by_text("volume is not written yet: the model-reviewer is reviewing its draft.").wait_for(timeout=WAIT)
     assert empty.locator(".lvl-error").count() == 0
     assert settled(pg) == []

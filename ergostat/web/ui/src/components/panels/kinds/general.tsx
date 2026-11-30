@@ -324,9 +324,10 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           const row = bound.row?.values?.[0];
           const words = empty?.say ? filledIn(empty.say, { ...(row != null ? { row } : {}), ...head }, (_k, v) => String(v ?? "")) : "";
           return (
+            // (no reading in the window: said in one line under its title, never an empty axis or a box of words)
             <div className="tc-empty" data-empty>
-              <p className="muted">not measurable yet</p>
-              {words ? <p className="small">{words}</p> : <p className="small muted">Nothing recorded in this window.</p>}
+              <p className="small muted">{!words ? "Not measurable yet: no reading in this window."
+                : /^not measurable yet/i.test(words) ? words : `Not measurable yet: ${words}`}</p>
             </div>
           );
         }
