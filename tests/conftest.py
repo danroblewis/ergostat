@@ -413,6 +413,23 @@ def victoria(d: Path):
     return Victoria(_VM["url"], Path(d), project=f"test-{uuid.uuid4().hex[:10]}")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def session_home(tmp_path_factory):
+    """This run's own ergostat home, named before any module's fixture is made: a module's record (``Project`` made in
+    a module-scoped fixture, before ``home`` names each test's own) is kept here, never in the owner's ~/.ergostat,
+    where a record keyed by a temporary path pytest numbers again would hold an earlier run's events."""
+    d = tmp_path_factory.mktemp("session-home")
+    was = os.environ.get("ERGOSTAT_HOME")
+    os.environ["ERGOSTAT_HOME"] = str(d)
+    try:
+        yield d
+    finally:
+        if was is None:
+            os.environ.pop("ERGOSTAT_HOME", None)
+        else:
+            os.environ["ERGOSTAT_HOME"] = was
+
+
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch, vm):
     """Each test's own ergostat home, and nothing inherited from an ergostat running these tests: a suite run as a
