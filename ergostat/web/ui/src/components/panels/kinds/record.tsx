@@ -39,7 +39,8 @@ function QuerySays({ a }: { a: Queried }) {
     <>
       {a.unexplained && <p className="note" data-testid="events-unexplained-note">{a.unexplained}</p>}
       <p className="muted small" data-testid="events-query-count">
-        {`${a.total} event${a.total === 1 ? "" : "s"} match`}{a.shown < a.total ? `, the newest ${a.shown} shown` : ""}
+        {a.unexplained && !a.total ? "Unexplained events: not counted"
+          : `${a.total} event${a.total === 1 ? "" : "s"} match`}{a.shown < a.total ? `, the newest ${a.shown} shown` : ""}
         {` · ${how}${a.capped ? " (cut at the most it reads)" : ""}`}
         {a.dropped ? ` · ${a.dropped} a projection now takes left out` : ""}
       </p>

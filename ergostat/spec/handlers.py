@@ -379,11 +379,30 @@ def compile_value(raw, functions: dict | None = None, names=NAMES, bound: dict |
         tree = ast.parse(f"(\n{src}\n)" if "\n" in src else src, mode="eval").body   # a block's lines: one expression
     except SyntaxError as e:
         raise BadExpr(f"{raw!r} does not parse: {e.msg} (text is quoted: set('{raw}'))") from None
+    _hyphened(tree, f"(\n{src}\n)" if "\n" in src else src)
     if bound:
         tree = _Bind(bound).visit(tree)
     fns = {**BUILTINS, **(functions or {})}
     _check(tree, fns, names, top=True)
     return Value(raw, tree=tree)
+
+
+def _hyphened(tree, text: str) -> None:
+    """BadExpr for a dotted name with a hyphen in it (``data.detail-type``, EventBridge's own field): Python reads it as
+    a subtraction, which would match nothing and say nothing. A minus with no space either side of it after a dotted
+    access is taken as that mistake; a subtraction is written with spaces (``data.end - time``)."""
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub) and isinstance(n.left, ast.Attribute)
+                and isinstance(n.right, (ast.Name, ast.Attribute)) and n.left.end_lineno == n.right.lineno
+                and n.right.col_offset - n.left.end_col_offset == 1):
+            continue
+        left, right = ast.get_source_segment(text, n.left), ast.get_source_segment(text, n.right)
+        if left is None or right is None:
+            continue
+        base, _, first = left.rpartition(".")
+        name, dot, rest = right.partition(".")
+        raise BadExpr(f"{left}-{right}: a name with a hyphen is read as a subtraction; write {base}['{first}-{name}']"
+                      f"{dot + rest if dot else ''} (or, to subtract, a space either side: {left} - {right})")
 
 
 def _check(n, fns: dict, names, top: bool = False) -> None:

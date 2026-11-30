@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
-import { fmt } from "../../lib/format";
+import { fmt, stamp } from "../../lib/format";
 import { FAMILY, mismatch, withDefaults } from "../../lib/forms";
 import { named, normalizeForm, recent, type Panel, type Result } from "../../lib/query";
 import { BUILDS, FormView, merged, parseUnit } from "./forms";
@@ -162,7 +162,8 @@ function ResultTable({ results, unit }: { results: Result[]; unit: string }) {
     <div className="panel-table">
       <table>
         <thead><tr>{grid.columns!.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-        <tbody>{grid.rows!.map((row, i) => <tr key={i}>{row.map((x, j) => <td key={j}>{typeof x === "number" ? fmt(x) : String(x ?? "")}</td>)}</tr>)}</tbody>
+        <tbody>{grid.rows!.map((row, i) => <tr key={i}>{row.map((x, j) => <td key={j}>{typeof x === "number"
+          ? (found.columns?.[j] as { type?: string } | undefined)?.type === "time" ? stamp(x) : fmt(x) : String(x ?? "")}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

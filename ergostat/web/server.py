@@ -688,6 +688,22 @@ def _process(p, m, snap: dict, q: dict, system: str | None) -> dict:
     return got
 
 
+def _own_times(spec, evs: list[dict]) -> list[dict]:
+    """Each event a projection reads by the event's own time (its ``time:``, say ``data.time``) with that time beside
+    the recorded one (``own``), when they differ: the Events page's *own time* column. A page of events (at most
+    ``EVENTS_MOST``), each tried against the projections that declare a time."""
+    from ..spec.handlers import own_time
+    timed = [k for k in (getattr(spec, "items", None) or {}).values() if getattr(k, "own_time", None) is not None]
+    if not timed:
+        return evs
+    out = []
+    for e in evs:
+        k = next((k for k in timed if k.reads(e) and k.keys_of(e)), None)
+        t = own_time(k, e) if k is not None else None
+        out.append({**e, "own": t} if t is not None and t != e.get("time") else e)
+    return out
+
+
 def _remote_events(spec, name, n, glob) -> dict:
     """A remote's newest events from its cache, in ``seq`` order, each marked; what failed said, never as none."""
     import fnmatch
@@ -1193,17 +1209,19 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 given = dict(source_vars(json.loads(one("vars")) if one("vars") else None, "events"))
             except ValueError as e:
                 raise BadSet(f"vars: {e}") from None
-            return listed(p.events, one("query"), spec=spec, n=n, since=span.get("since"), until=span.get("until"),
-                          scope={**{k: one(k) for k in ("item", "machine", "source", "match") if one(k)},
-                                 **({"scoped": span["scoped"]} if "scoped" in span else {})},
-                          skip=() if one("runs") else ("agent.started", "agent.ran"), given=given,
-                          offset=max(0, int(one("offset") or 0)))
+            got = listed(p.events, one("query"), spec=spec, n=n, since=span.get("since"), until=span.get("until"),
+                         scope={**{k: one(k) for k in ("item", "machine", "source", "match") if one(k)},
+                                **({"scoped": span["scoped"]} if "scoped" in span else {})},
+                         skip=() if one("runs") else ("agent.started", "agent.ran"), given=given,
+                         offset=max(0, int(one("offset") or 0)))
+            return {**got, "events": _own_times(spec, got.get("events") or [])}
         if one("about") or one("match"):          # the Record's filter box, or a crossing's goal (details.js)
             return _record_rows(p, m, snap, one("about"), one("match"), n, skip, span,
                                 {k: one(k) for k in ("item", "machine", "source") if one(k)})
-        return p.events.query(n=n, type=one("type"), item=one("item"),
-                              source=one("source"), machine=one("machine"), after_seq=int(after) if after else None,
-                              before_seq=int(before) if before else None, skip=skip, **span)
+        return _own_times(getattr(m, "spec", None),
+                          p.events.query(n=n, type=one("type"), item=one("item"), source=one("source"),
+                                         machine=one("machine"), after_seq=int(after) if after else None,
+                                         before_seq=int(before) if before else None, skip=skip, **span))
     if head == "items":
         from ..spec import items as its
         spec = getattr(m, "spec", None)

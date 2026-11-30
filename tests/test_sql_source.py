@@ -303,6 +303,9 @@ def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_
     r = ask(p, "select id, state from ticket order by id limit 2")       # (names alone: a table only a table draws)
     assert r["columns"] == [{"name": "id", "type": "text"}, {"name": "state", "type": "text"}], r
     assert r["rows"] == [["ticket/1", "done"], ["ticket/2", "done"]] and r["dims"] == r["measures"] == [], r
+    # a moment's column is a time (shown as one, never 1,796,039,255); a count named like one is still a number
+    r = ask(p, "select id, first, last, entered, events, 3 as at from ticket order by id limit 2")
+    assert [c["type"] for c in r.get("columns", [])] == ["text", "time", "time", "time", "number", "number"], r
     got = datasources.suggest("sql", "metrics", project=p)
     assert got == {"suggestions": ["events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_projections",
                                    "forecast_stages", "item_fields", "item_labels", "item_links", "item_list",

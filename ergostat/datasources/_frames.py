@@ -111,12 +111,12 @@ def _maps(v, what: str, most: int) -> list[dict]:
     return got
 
 
-COLUMN_TYPES = ("text", "number")
+COLUMN_TYPES = ("text", "number", "time")      # (time: Unix seconds, the Design Bible S2)
 MOST_COLUMNS = 50
 
 
 def _cell(v, ty: str):
-    if ty == "number":
+    if ty in ("number", "time"):
         return _number(v)
     if v is None or isinstance(v, str):
         return v
@@ -126,7 +126,7 @@ def _cell(v, ty: str):
 
 
 def _columns(f: dict) -> dict:
-    """A table of typed columns, in its order (the Design Bible S2): each ``{name, type}``, text or number; a row its
+    """A table of typed columns, in its order (the Design Bible S2): each ``{name, type}``, text, number or time; a row its
     cells. Its ``dims`` and ``measures`` too when its leading columns are names (each row's once) and the rest numbers:
     the profile a chart of one dimension reads; else none, and only a table draws it."""
     cols = [{"name": str(c.get("name", "")), "type": c.get("type")} for c in _maps(f.get("columns"), "columns", MOST_COLUMNS)]
@@ -142,7 +142,7 @@ def _columns(f: dict) -> dict:
                 for m in _maps(f.get("measures") or [], "measures", MOST_COLUMNS)]
     if dims or measures:
         names = [c["name"] for c in cols]
-        if names != [x["name"] for x in (*dims, *measures)] or any(c["type"] != "number" for c in cols[len(dims):]):
+        if names != [x["name"] for x in (*dims, *measures)] or any(c["type"] not in ("number", "time") for c in cols[len(dims):]):
             raise Bad("a table's dims and measures are its columns, names first, then numbers")
         if len({tuple(r[:len(dims)]) for r in rows}) != len(rows):
             raise Bad("two rows share their dims' values: group them in the query")

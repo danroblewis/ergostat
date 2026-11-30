@@ -197,7 +197,8 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
         const typed = new Map(((main?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
         const cols: ColumnDef[] = (Array.isArray(c.draw.columns) && c.draw.columns.length
           ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) : columns.map((n) => ({ name: n })))
-          .map((x: ColumnDef) => (x.format || typed.get(x.name) !== "series" ? x : { ...x, format: "sparkline" }));   // (a series cell)
+          .map((x: ColumnDef) => (x.format ? x : typed.get(x.name) === "series" ? { ...x, format: "sparkline" }   // (a series cell)
+            : typed.get(x.name) === "time" ? { ...x, format: "time" } : x));                       // (a moment: a time, not 1,796,039,255)
         const h: Row = rowsOf(head).rows[0] || {};
         const key = c.draw.key ? h[c.draw.key] : undefined;
         const keyList = typeof key === "string" ? (() => { try { return JSON.parse(key); } catch { return [key]; } })() : key;

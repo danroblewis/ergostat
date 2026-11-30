@@ -11,6 +11,8 @@ export interface RecordEvent {
   seq?: number;
   id: string;
   time: number;
+  /** the event's own time, by a projection's `time:` that reads it (data.time), when it differs from `time` */
+  own?: number;
   type: string;
   item?: string | null;
   source?: string | null;
@@ -30,7 +32,8 @@ export function EventDetail({ e }: { e: RecordEvent }) {
     [
       ["item", e.item ? <ItemLink id={e.item} remote={e.remote} /> : null],
       ["source", e.source],
-      ["when", stamp(e.time)],
+      ["recorded", stamp(e.time)],
+      ["its own time", e.own != null ? stamp(e.own) : null],
       ["id", e.id],
       ["caused by", e.causedby],
     ] as [ReactNode, ReactNode][]
@@ -67,7 +70,7 @@ function DataCell({ d }: { d: unknown }) {
 
 /** Events (oldest first, as the API gives them) drawn newest first. `compact`: no item column (they are all one
  *  item's). `fold`: a run of identical events in a row is one row, its events listed in the side panel. */
-export function EventsTable({ events, compact, fold, caption = "Events, newest first" }: {
+export function EventsTable({ events, compact, fold, caption = "Events, the latest recorded first" }: {
   events: RecordEvent[]; compact?: boolean; fold?: boolean; caption?: string;
 }) {
   const detail = useDetail();
@@ -87,10 +90,12 @@ export function EventsTable({ events, compact, fold, caption = "Events, newest f
         <EventsTable events={run.slice().reverse()} compact={compact} />
       </>
     ));
+  const own = events.some((e) => e.own != null);   // a projection reads some by their own time: that time too
   return (
     <Table caption={caption}>
       <Table.Head>
-        <Table.Th>when</Table.Th>
+        <Table.Th title="The time on the record: when the event was recorded (or the time its writer gave it)">recorded</Table.Th>
+        {own && <Table.Th title="The event's own time, by the time: of the projection that reads it (blank: none declares one)">its own time</Table.Th>}
         <Table.Th>type</Table.Th>
         {!compact && <Table.Th>item</Table.Th>}
         <Table.Th>source</Table.Th>
@@ -103,6 +108,7 @@ export function EventsTable({ events, compact, fold, caption = "Events, newest f
           return (
             <tr key={e.id} className={detail.key === `event:${e.id}` || detail.key === `run:${e.id}` ? "selected" : undefined}>
               <td className="nowrap">{n > 1 ? `${stamp(run[n - 1].time)}–${stamp(e.time)}` : stamp(e.time)}</td>
+              {own && <td className="nowrap">{e.own != null ? stamp(e.own) : ""}</td>}
               <td className="nowrap">
                 <a
                   href="#"

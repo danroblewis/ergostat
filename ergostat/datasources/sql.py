@@ -72,6 +72,22 @@ def _number(v) -> bool:
     return v is None or (isinstance(v, int | float) and not isinstance(v, bool))
 
 
+# the views' columns that hold a moment (Unix seconds; _itemviews.py), a column of one of these names answered as a time
+TIME_COLUMNS = frozenset(("at", "time", "first", "last", "entered", "left", "p50", "p90", "start", "raised", "since",
+                          "until", "started", "ended", "asked", "answered", "decided", "computed", "created", "updated",
+                          "approved", "reviewed", "written", "opened", "closed", "resolved", "due", "when"))   # (format.ts TIME_FIELD's too)
+_EPOCHS = (1e9, 1e10)                  # 2001 to 2286: a number of seconds a moment, not a count named "first"
+
+
+def _times(name: str, i: int, rows: list[tuple]) -> bool:
+    """Whether a numeric column is a moment, to be shown as one (its type ``time``), not as 1,796,039,255: a time's name
+    (``TIME_COLUMNS``, or ending ``_at``), each of its values one."""
+    if name.lower() not in TIME_COLUMNS and not name.lower().endswith("_at"):
+        return False
+    vals = [r[i] for r in rows if r[i] is not None]
+    return bool(vals) and all(_EPOCHS[0] <= v < _EPOCHS[1] for v in vals)
+
+
 def _long(rows: list[tuple]) -> dict:
     """``time, label, value`` rows as series, one a label (the Design Bible S1's long form), in the order each label
     first comes; a time a label has no row at is a gap."""
@@ -101,7 +117,8 @@ def _frame(cols: list[str], rows: list[tuple]) -> dict:
     if not n and rows and all(numeric):         # numbers only: each row is named by its place
         cols, rows, numeric = ["row", *cols], [(str(i + 1), *r) for i, r in enumerate(rows)], [False, *numeric]
         n = 1
-    columns = [{"name": c, "type": "number" if x else "text"} for c, x in zip(cols, numeric, strict=True)]
+    columns = [{"name": c, "type": ("time" if _times(c, i, rows) else "number") if x else "text"}
+               for i, (c, x) in enumerate(zip(cols, numeric, strict=True))]
     profiled = n < len(cols) and all(numeric[n:]) and len({tuple(r[:n]) for r in rows}) == len(rows)
     return {"shape": "table", "columns": columns,
             "dims": [{"name": c, "type": "string"} for c in cols[:n]] if profiled else [],

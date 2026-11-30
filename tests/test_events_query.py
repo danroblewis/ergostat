@@ -99,6 +99,42 @@ def test_plain_words_are_a_full_text_search_and_an_expression_filters(tmp_path):
     assert events(p, query="aws", n=1)["events"][0]["data"]["detail"]["instance"] == "i-3"   # the newest n
 
 
+def test_a_quoted_phrase_is_the_phrase_and_a_hyphened_name_is_an_error_not_a_subtraction(tmp_path):
+    """A user-sim finding: the words ``RDS DB Instance Event`` matched events with each word somewhere; in double quotes
+    they are the phrase. ``data.detail-type == '…'`` (EventBridge's own field) matched 0 in silence, read as
+    data.detail minus type: an error saying to write data['detail-type']."""
+    assert eq.as_query('"RDS DB Instance Event"') == "has('RDS DB Instance Event')"
+    assert eq.as_query('aws "disk full"') == "has('aws') and has('disk full')"
+    assert eq.as_query('data.x == "a b"') == 'data.x == "a b"'
+    p = project(tmp_path)
+    emit(p)
+    p.events.add("aws.eventbridge", source="rds-feed", data={"detail-type": "RDS DB Instance Event"})
+    p.events.add("aws.eventbridge", source="rds-feed", data={"detail-type": "AWS API Call via CloudTrail",
+                                                             "detail": {"eventSource": "rds DB", "x": "Instance Event"}})
+    assert events(p, query="RDS DB Instance Event")["total"] == 2
+    assert events(p, query='"RDS DB Instance Event"')["total"] == 1
+    import pytest
+    with pytest.raises(eq.QueryError, match=r"data\['detail-type'\]"):
+        events(p, query="source == 'rds-feed' and data.detail-type == 'RDS DB Instance Event'")
+    assert events(p, query="data['detail-type'] == 'RDS DB Instance Event'")["total"] == 1
+    assert events(p, query="time - 1 > 0")["total"] >= 1                     # a subtraction: spaced
+
+
+def test_an_event_a_projection_reads_by_its_own_time_carries_that_time(tmp_path):
+    """The Events page's time is the recorded one (a backfill all at the moment it arrived); where a projection reads an
+    event by its own time (``time: data.time``), the event carries that time too (``own``), for its own column."""
+    p = project(tmp_path, MODEL.replace("projections:\n", "projections:\n" + FEED.replace(
+        "    key: [instance]\n", "    key: [instance]\n    time: data.time\n"), 1))
+    t = time.time()
+    p.events.add("aws.eventbridge", source="ec2-feed", at=t,
+                 data={"time": "2026-11-30T11:45:42Z", "detail": {"instance": "i-9", "state": "running"}})
+    p.events.add("alert.fired", item="alert/1", data={"title": "x"}, at=t)
+    for got in (events(p), events(p, query="has('i-9') or has('x')")["events"]):     # the plain list, a query's
+        by = {e["type"]: e for e in got}
+        assert by["aws.eventbridge"]["own"] == 1796039142.0 and by["aws.eventbridge"]["time"] == t
+        assert "own" not in by["alert.fired"]
+
+
 def test_runs_are_left_out_unless_asked_and_a_bad_query_is_said(tmp_path):
     p = project(tmp_path)
     emit(p)
@@ -130,7 +166,7 @@ def test_unexplained_lists_what_no_projection_takes_and_drops_it_once_one_does(t
     p = project(tmp_path)
     emit(p)
     got = events(p, query="unexplained()")
-    assert got["events"] == [] and "modelling's events loop" in got["unexplained"]     # nothing indexed it yet
+    assert got["events"] == [] and got["unexplained"].startswith("not counted")       # nothing indexed it yet: not 0
     ux.update(p)                                                          # the tally (the events loop's sensor)
     got = events(p, query="unexplained()")
     assert [e["type"] for e in got["events"]] == ["aws.eventbridge"] * 4 and "unexplained" not in got

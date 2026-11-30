@@ -20,11 +20,15 @@ const WORD = /^[^\s'"()[\]=!<>+*,]+$/;
 const KEYWORDS = new Set(["and", "or", "not", "in", "is", "if", "else"]);
 const UNEXPLAINED = /\bunexplained\(\s*\)/;
 
-/** The box's text as the event query reads it (eventquery.as_query): plain words a full-text search, all of them. */
+/** The box's text as the event query reads it (eventquery.as_query): plain words a full-text search, all of them,
+ *  anywhere in the event; a phrase in double quotes the phrase. */
 export function asQuery(text: string): string {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length && words.every((w) => WORD.test(w) && !KEYWORDS.has(w.toLowerCase()))) {
-    return words.map((w) => `has('${w.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`).join(" and ");
+  const terms = [...text.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => ({ phrase: m[1], word: m[2] }));
+  const ok = (t: { phrase?: string; word?: string }) => t.phrase != null
+    ? !!t.phrase.trim() : WORD.test(t.word!) && !KEYWORDS.has(t.word!.toLowerCase()) && !t.word!.startsWith("$");
+  if (terms.length && terms.every(ok)) {
+    return terms.map((t) => `has('${(t.phrase != null ? t.phrase.trim() : t.word!).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`)
+      .join(" and ");
   }
   return text.trim();
 }
@@ -102,7 +106,7 @@ export function EventsFilter({ def, own }: { def: PanelDef; own: PanelDef }) {
       <div className="events-query">
         <QueryEditor source="expression" value={typed} onChange={setTyped} onSubmit={(v) => apply(v)}
           label="Filter the events: words, or an expression of the event"
-          placeholder="aws · or source == 'ec2-feed' and data.detail.state == 'running' · unexplained()" />
+          placeholder={`aws (every word) · "a phrase" · or source == 'ec2-feed' and data.detail.state == 'running' · unexplained()`} />
       </div>
       <Button onClick={() => apply()}>Filter</Button>
       <Check

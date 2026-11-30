@@ -3903,7 +3903,7 @@ characters: a scan, capped at 50,000) 402 ms; the other queries' times unchanged
 
 **The Events dashboard's query** (2026-11-28). The Events dashboard's filter is this query, in the workbench's box
 (the shared CodeMirror editor: highlighted, completing paths, values and functions; Enter or **Filter** applies it):
-plain words with no operators are a full-text search (`aws` is `has('aws')`; several words must all match); anything
+plain words with no operators are a full-text search (`aws` is `has('aws')`; several words must all match, anywhere in the event; a phrase in double quotes is the phrase: `"RDS DB Instance Event"` is `has('RDS DB Instance Event')`); anything
 else is an expression of the event (`source == 'ec2-feed' and data.detail.state == 'running'`). It is kept in the
 address (`/events?q=…`), so a link opens the same view; the old `match=` (an event's type as a glob, an item or a
 source, exactly) still works beside it, said among the scope's words, and the scope (`item=`, `machine=`, `from=`,

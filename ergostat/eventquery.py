@@ -55,7 +55,8 @@ create table if not exists unexplained_state (key text primary key, value);
 SEP = "\x1f"               # between an event's texts in its text row (a searched text never holds it: no match spans two)
 RESET = "delete from ev; delete from post; delete from paths; delete from meta; insert into txt(txt) values('delete-all');"
 UNEXPLAINED_RESET = "delete from unexplained; delete from unexplained_state;"   # (a record made again; else kept)
-UNEXPLAINED_UNINDEXED = "unexplained events are counted by modelling's events loop: nothing has indexed them yet"
+UNEXPLAINED_UNINDEXED = ("not counted: the events no projection takes are counted by modelling's events loop, and it has "
+                         "not run here (its drafting off, ai: false, or not yet), so none is known, not none is unexplained")
 RECHECK_MOST = 5000        # unexplained() candidates held against the projections in one answer, at most
 WALK_MOST = 20_000         # events an Events page's answer reads to fill its page, at most
 _LOCK = threading.RLock()   # also held through a query: one connection, shared by the server's threads
@@ -644,12 +645,17 @@ _WORD = re.compile(r"^[^\s'\"()\[\]=!<>+*,]+$")
 _KEYWORDS = {"and", "or", "not", "in", "is", "if", "else"}
 
 
+_TERM = re.compile(r'"([^"]*)"|(\S+)')
+
+
 def as_query(text: str) -> str:
     """The Events dashboard's box: plain words with no operators a full-text search (``aws`` → ``has('aws')``, several
-    words all of them), anything else the expression it is."""
-    words = (text or "").split()
-    if words and all(_WORD.match(w) and w.lower() not in _KEYWORDS and not w.startswith("$") for w in words):
-        return " and ".join(f"has({w!r})" for w in words)
+    words all of them, anywhere in the event), a phrase in double quotes the phrase (``"RDS DB Instance Event"`` →
+    ``has('RDS DB Instance Event')``), anything else the expression it is."""
+    terms = [(m.group(1), m.group(2)) for m in _TERM.finditer(text or "")]
+    if terms and all(w is None or (_WORD.match(w) and w.lower() not in _KEYWORDS and not w.startswith("$"))
+                     for p, w in terms) and all(p is None or p.strip() for p, w in terms):
+        return " and ".join(f"has({(p.strip() if p is not None else w)!r})" for p, w in terms)
     return (text or "").strip()
 
 
