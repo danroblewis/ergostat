@@ -21,12 +21,89 @@
      "system": "$system"
     },
     {
-     "panel": "glance",
+     "panel": "stat",
      "id": "glance",
      "title": "At a glance",
      "size": "m",
      "fit": true,
-     "system": "$system"
+     "query": [
+      {
+       "id": "work",
+       "group": "Its work",
+       "model": "$system | where kind = projection | drop where internal | drop where name = session | where objects | show name, by state, objects, open | as table"
+      },
+      {
+       "id": "inbox",
+       "group": "Modelling",
+       "model": "all | where kind = projection and name = ergostat.inbox | show name, objects, open | as table"
+      },
+      {
+       "id": "modelling",
+       "group": "Modelling",
+       "model": "$system | where kind = projection and name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, objects, open | as table"
+      },
+      {
+       "id": "runs",
+       "group": "Health",
+       "model": "all | where kind = projection and name = ergostat.run | show name, open, arrived | as table"
+      }
+     ],
+     "draw": {
+      "label": "name",
+      "href": "name",
+      "to": "projection",
+      "of": [
+       "unfinished of {objects}",
+       "runs in the window, {open} running now"
+      ],
+      "segments": "by state",
+      "hide_zero": true,
+      "empty": "Nothing is on the record here in the window."
+     }
+    },
+    {
+     "panel": "stat",
+     "id": "health",
+     "title": "Health",
+     "size": "s",
+     "fit": true,
+     "query": [
+      {
+       "id": "alarms",
+       "name": "alarms raised",
+       "href": "goals",
+       "model": "all | where kind = block and alarm | as table"
+      },
+      {
+       "id": "faults",
+       "name": "faults",
+       "href": "goals",
+       "model": "all | projection ergostat.fault | items | where state = open | as table"
+      },
+      {
+       "id": "daemons",
+       "name": "daemons down",
+       "href": "agents",
+       "model": "all | where kind = daemon and alarm | as table"
+      },
+      {
+       "id": "sensors",
+       "name": "sensors failing",
+       "href": "goals",
+       "model": "all | where kind = sensor and health = failing | as table"
+      },
+      {
+       "id": "agents",
+       "name": "agents failing",
+       "href": "agents",
+       "model": "all | where kind = block and failing | as table"
+      }
+     ],
+     "draw": {
+      "count": true,
+      "hide_zero": true,
+      "empty": "No alarm, fault, failing sensor or daemon down."
+     }
     },
     {
      "panel": "diagram",

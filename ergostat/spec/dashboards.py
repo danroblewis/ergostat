@@ -145,10 +145,8 @@ CHECKS_ITEMS = {
     "item-compare": {"item": _text},
 }
 
-# ---- a system at a glance (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
+# ---- a system's runs and costs (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
 KINDS.update({
-    "glance": {"system"},                                 # GET /api/items-overview and /api/status: small tiles, grouped
-    #                                                       (its work, modelling, health), each linking its list
     "runs": {"system", "points", "n"},                    # GET /api/runs: runs started per bucket by outcome, each
     #                                                       block's durations (a histogram), p50, p90 and cost
     "costs": {"system", "points", "span", "resources"},   # GET /api/costs: AI spend ($/h, the day's against its cap),
@@ -295,6 +293,21 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "href": ("text", "the column of each tile's link"), "empty": ("text", "the words when there are no rows"),
         "of": ("text", "a line under each tile, filled from its row: {column} or {column|FORMAT} (number, duration, ago, "
                        "time, clock, share), or a list of them, the first whose values the row holds"),
+        "to": ("text", "what href's column names, its link built as a table's link is: item, projection, agent, goal, "
+                       "path (an address ergostat wrote) or dashboard (a dashboard's name at the page's system); none: "
+                       "the column is the address"),
+        "group": ("text", "a column: the tiles under a heading for each of its values, in the order first met (a "
+                          "counted tile's: its query's group:)"),
+        "hide_zero": ("flag", "a tile whose number is 0 or none is not drawn (the words of empty when none is left)"),
+        "count": ("data", "true (every query) or a list of query ids: a tile a query, its number how many rows the "
+                          "query answers, its words the query's name:, "
+                          "its link the query's href: (an address, or a dashboard's name at the page's system), its "
+                          "heading the query's group:"),
+        "cap": ("text", "a column (or a number): the tile's number against it, a hairline bar filled to the share and "
+                        "'of CAP' under it; over it, the bar full and 'over its cap' said"),
+        "segments": ("text", "a column of {state, n, finished} lists (a projection's by state): a thin bar under the "
+                             "number, a part a state as wide as its count, a finished state lighter, each hovered with its "
+                             "count"),
     },
     "bars": {
         "category": ("text", "the column each bar is named by"), "value": ("text", "the column of each bar's length"),
@@ -504,7 +517,8 @@ ANSWERS = ("inbox",)                 # the action sets a component's buttons ans
 DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "per": DIAGRAM_DRAW["per"], "times": TIMES,
                 "spark": DIAGRAM_DRAW["spark"]},
-    "stat": {"format": ("number", "duration", "share", "ago")},
+    "stat": {"format": ("number", "duration", "share", "ago"),
+             "to": ("item", "projection", "agent", "goal", "path", "dashboard")},
     "bars": {"format": ("number", "duration", "share")},
     "document": {"format": ("markdown", "yaml", "json", "code", "fields")},
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"),
@@ -515,7 +529,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "log": {"filter": LOG_FILTER},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
+    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href", "group", "cap", "segments"), "bars": ("category", "value", "range", "columns"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes", "legend"),
@@ -583,6 +597,16 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "control-loops": (None, '{panel: table, query: {model: "$system | where kind = goal | show name, state, keeps, r, '
                             'value | as table"}, draw: {columns: [{name: name, format: link, to: goal}, state, keeps, '
                             'r, value]}, views: [blocks]}'),
+    # (round 4: stat's group, hide_zero, count, cap and segments)
+    "glance": (None, '{panel: stat, title: At a glance, query: [{id: work, group: Its work, model: "$system | where kind '
+                     '= projection | drop where internal | where objects | show name, by state, objects, open | as '
+                     'table"}, {id: runs, group: Health, model: "all | where kind = projection and name = ergostat.run | '
+                     'show name, open, arrived | as table"}], draw: {label: name, href: name, to: projection, of: '
+                     '["unfinished of {objects}", "runs in the window, {open} running now"], segments: by state, '
+                     'hide_zero: true}} (and its health counted: {panel: stat, query: [{id: alarms, name: alarms raised, '
+                     'href: goals, model: "all | where kind = block and alarm | as table"}, {id: faults, name: faults, '
+                     'href: goals, model: "all | projection ergostat.fault | items | where state = open | as table"}], '
+                     'draw: {count: true, hide_zero: true}}; the Overview of today\'s pages has both whole)'),
 }
 
 
@@ -640,7 +664,6 @@ ABOUT = {
     "projection-fields": "Each field of one projection's items, and how its values are spread over the newest items.",
     "item-compare": "One item's time in each state against its projection's median and 90th percentile, and its fields "
                     "among its peers'.",
-    "glance": "Small tiles of a system's work, modelling and health now, each a link to its list.",
     "runs": "Runs started per bucket by how they ended (stacked bars), and a row a block: its durations and cost.",
     "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
              "peak memory in MB, each over the window with its top consumers.",
@@ -1524,6 +1547,20 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     if kind == "stat" and "of" in v and (why := templates_problem(v["of"])) is not None:
         c.err(f"{what}.draw.of: {why}", w, "bad-dashboard")
         return False
+    if kind == "stat":
+        if "hide_zero" in v and not isinstance(v["hide_zero"], bool):
+            c.err(f"{what}.draw.hide_zero: true or false", w, "bad-dashboard")
+            return False
+        if "count" in v and not isinstance(v["count"], bool) and not (
+                isinstance(v["count"], list) and v["count"] and all(isinstance(x, str) and x for x in v["count"])):
+            c.err(f"{what}.draw.count: true (every query), or a list of its queries' ids", w, "bad-dashboard")
+            return False
+        if "cap" in v and (isinstance(v["cap"], bool) or not isinstance(v["cap"], str | int | float) or v["cap"] == ""):
+            c.err(f"{what}.draw.cap: a column, or a number", w, "bad-dashboard")
+            return False
+        if v.get("to") not in (None, *STAT_TO):
+            c.err(f"{what}.draw.to: one of {', '.join(STAT_TO)}", w, "bad-dashboard")
+            return False
     if kind == "table" and isinstance(v.get("columns"), list):
         for col in v["columns"]:
             if isinstance(col, dict) and "text" in col and (why := templates_problem(col["text"])) is not None:
@@ -1532,6 +1569,7 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     return True
 
 
+STAT_TO = ("item", "projection", "agent", "goal", "path", "dashboard")   # what a stat's href column names
 DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "document": ("diff",),
              "graph": ("node", "edge")}   # a component's options that are a map
 

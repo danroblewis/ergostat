@@ -124,6 +124,21 @@ def _counted(a: Asker, n: Node) -> int | None:
     return sum(c for s, c in got[1] if s not in done)
 
 
+def _by_state(a: Asker, n: Node) -> list[dict] | None:
+    """Its objects in each state now, in its states' order (a state none is in left out), each ``{state, n,
+    finished}``: what a stat's ``segments`` draws as one thin bar."""
+    got = a.sql("select state, count(*) as n from item_list where projection = :projection group by state",
+                {"projection": n.name})
+    if got is None:
+        return None
+    k = (a.spec.items or {}).get(n.name)
+    order = list(getattr(k, "states", None) or ())
+    done = set(getattr(k, "finished", None) or ())
+    now = {s: c for s, c in got[1] if c}
+    return [{"state": s, "n": now[s], "finished": s in done}
+            for s in sorted(now, key=lambda s: (order.index(s) if s in order else len(order), s))]
+
+
 def _recorded(a: Asker, n: Node, last: float | None = None) -> int | None:
     """The events a block (as a source) recorded in the window, or in its last ``last`` seconds."""
     got = a.counted([n.name], a.until - last if last else a.since)
@@ -360,6 +375,8 @@ READINGS: dict[str, dict[str, tuple]] = {
                    "objects": (COMPILED, "number", lambda a, n: _one_number(
                        a, "select count(*) from item_list where projection = :projection", {"projection": n.name})),
                    "open": (COMPILED, "number", _counted),
+                   "by state": (COMPILED, "json", _by_state),
+                   "arrived": (COMPILED, "number", lambda a, n: _one_number(a, ARRIVALS_SQL, {"projection": n.name})),
                    "events taken": (COMPILED, "number", lambda a, n: _one_number(
                        a, "select coalesce(sum(n), 0) from projection_events where projection = :projection "
                           "and kind is not null and at > :since - 60 and at <= :until", {"projection": n.name})),

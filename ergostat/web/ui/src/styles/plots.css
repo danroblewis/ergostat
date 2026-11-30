@@ -129,27 +129,8 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .stay-mark { position: absolute; top: -0.15em; bottom: -0.15em; width: 0.2em; margin-left: -0.1em; background: var(--ink); }
 .item-compare-fields { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); font-size: var(--text-sm); }
 
-/* a system's Overview (panels/kinds/overview.tsx): a goal's trend with its allowed region; the tiles at a glance; the
+/* a system's Overview (panels/kinds/overview.tsx): a goal's trend with its allowed region; the
    runs; the diagrams small; the stocks' and flows' plots, each headed */
-.glance { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
-.glance-group { min-width: 0; }
-.glance-head { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
-.glance-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.glance-tile { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--sp-2);
-               min-width: calc(var(--sp-7) * 3); max-width: calc(var(--sp-7) * 5); padding: var(--sp-1) 0;
-               color: var(--ink); }   /* a number and its words, flat: no box (invariant 13) */
-.glance-tile:hover { text-decoration: none; }
-.glance-tile:hover .glance-label { text-decoration: underline; }
-.glance-n { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
-.glance-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.glance-of, .glance-bar { grid-column: 1 / -1; }
-.glance-tile.lvl-bad .glance-n { color: var(--bad); }
-.glance-tile.lvl-warn .glance-n { color: var(--warn); }
-.glance-tile.lvl-bad, .glance-tile.lvl-warn { font-weight: normal; }
-.glance-bar { display: flex; gap: var(--sp-0); height: var(--sp-1); margin-top: var(--sp-1); }
-.glance-bar > span { min-width: var(--sp-0); border-radius: var(--hair); background: var(--ink-2); }
-.glance-bar > span.is-done { background: var(--line-strong); }
-.glance-quiet { flex-basis: 100%; margin: 0; }
 .runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--sp-7) * 8)), 1fr));
         gap: var(--sp-2) var(--sp-5); align-items: start; }
 .runs-plot { height: calc(var(--sp-7) * 3.5); flex: none; }

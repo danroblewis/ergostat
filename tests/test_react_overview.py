@@ -45,11 +45,16 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In projections"):
         assert pg.get_by_text(gone).count() == 0, gone
     assert pg.locator(".panel-kind-attention, #may-do").count() == 0
-    # at a glance: its work, each tile a link to its list
-    tile = pg.locator(".panel-kind-glance [data-tile='ticket']")
+    # at a glance (a stat of model queries, grouped): its work, each tile a link to its list with its states as a bar;
+    # its runs under Health; and its health counted, said in words when nothing is failing
+    glance = pg.locator("[data-panel='glance']")
+    tile = glance.locator(".stat-group[data-group='Its work'] [data-tile='ticket']")
     tile.wait_for(timeout=WAIT)
-    assert tile.get_attribute("href").endswith("/ticket")
-    pg.locator(".panel-kind-glance [data-tile='runs']").wait_for(timeout=WAIT)
+    assert tile.locator("a").get_attribute("href").endswith("/ticket")
+    assert "unfinished of" in tile.inner_text()
+    assert tile.locator(".stat-segments > span").count() >= 1
+    glance.locator(".stat-group[data-group='Health'] [data-tile='ergostat.run']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='health']").get_by_text("No alarm, fault, failing sensor or daemon down.").wait_for(timeout=WAIT)
     # what it costs, right after the goals: AI spend, CPU and memory, each its own chart
     assert kinds[1] == "panel-kind-costs", kinds
     for r in ("usd", "cpu", "memory"):

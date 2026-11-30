@@ -18,7 +18,7 @@ import { ItemHistory, type LogEntry } from "../../itemParts";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
-import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote } from "../../controls";
 import { Button, Loading } from "../../ui";
@@ -237,18 +237,47 @@ function seriesTiles(def: PanelDef, results: Result[] | undefined): Row[] | null
   });
 }
 
+/** Whether a query's tile is its count of rows (`count`: true, every query; or a list of query ids). */
+const isCounted = (count: unknown, id: string) => count === true || (Array.isArray(count) && count.map(String).includes(id));
+
+/** C2's tiles from table answers, each normalized to `value`, `label`, `href` and `group` (its own columns kept for
+ *  `of`, `cap` and `segments`): with `rows`, that query's rows alone; else every query's in order, a query counted
+ *  (`count`) one tile, its number how many rows it answers, its words the entry's `name`, its link the entry's `href`;
+ *  a query's `group` heads its tiles. */
+function tableTiles(def: PanelDef, c: ReturnType<typeof useComponent>): Row[] {
+  const d = c.draw;
+  const one = (row: Row, cols: string[], e: Record<string, any>): Row => ({
+    ...row, value: row[d.value || cols[cols.length - 1]], label: d.label ? row[d.label] : undefined,
+    href: d.href ? row[d.href] : e.href, group: (d.group ? row[d.group] : undefined) ?? e.group,
+  });
+  if (d.rows) { const { columns, rows } = rowsOf(c.by.get(String(d.rows))); return rows.map((r) => one(r, columns, {})); }
+  return entries(def.query).flatMap((e, i) => {
+    const id = String(e.id ?? i), r = c.by.get(id);
+    if (!r) return [];
+    if (isCounted(d.count, id)) return [{ label: String(e.name ?? id), value: Array.isArray(r.rows) ? r.rows.length : null, href: e.href, group: e.group }];
+    const { columns, rows } = rowsOf(r);
+    return rows.map((row) => one(row, columns, e));
+  });
+}
+
 function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
-  const tiles = c.draw.rows ? null : seriesTiles(def, c.results);
-  const { columns, rows } = tiles ? { columns: ["label", "value"], rows: tiles } : rowsOf(rowsResult(c));
+  const { scope } = useAddress();
+  const series = c.draw.rows || c.draw.count ? null : seriesTiles(def, c.results);
+  const rows = series || (c.results ? tableTiles(def, c) : []);
   const pick = usePick(def, rows);
-  if (def.quiet && c.results && !rows.length) return null;              // (quiet: nothing to say, not drawn)
+  const left = c.draw.hide_zero ? rows.filter((r) => r.value != null && r.value !== "" && Number(r.value) !== 0) : rows;
+  if (def.quiet && c.results && !left.length) return null;              // (quiet: nothing to say, not drawn)
+  // (a counted query's href is an address, or a dashboard's name at the page's system)
+  const to = statHref(c.draw.to || (c.draw.count ? "dashboard" : undefined), scope, scopeHref);
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
-        return perRow(def, rows, (rs) => <StatTiles rows={rs} value={c.draw.value || (tiles ? "value" : columns[columns.length - 1])} label={c.draw.label || (tiles ? "label" : undefined)}
-          unit={c.draw.unit} format={c.draw.format} href={c.draw.href} pick={pick} of={c.draw.of} />);
+        return perRow(def, rows, (rs) => <StatTiles rows={rs} value="value" label={series || c.draw.label || c.draw.count ? "label" : undefined}
+          unit={c.draw.unit} format={c.draw.format} href="href" to={to} pick={pick} of={c.draw.of}
+          group={rows.some((r) => r.group != null) ? "group" : undefined} hideZero={!!c.draw.hide_zero}
+          cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty} />);
       }}
     </Framed>
   );

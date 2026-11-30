@@ -49,10 +49,10 @@ PATHS.update({"attention": "status", "diagram-projections": "graph",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
               "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
               "goal-measure": "loops/{goal}"})   # attention
-PATHS.update({"glance": "items-overview", "runs": "runs", "costs": "costs"})   # overview
+PATHS.update({"runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
-SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "glance", "runs")
+SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "runs")
 FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-history": {"log": ["25"]},              # (its newest events, each with the changes it made)

@@ -446,30 +446,94 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
 const said = (v: unknown, format?: string, unit?: string): string => (v == null ? "–" : typeof v !== "number" ? String(v)
   : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : `${fmt(v)}${unit ? ` ${unit}` : ""}`);
 
-/** C2: a tile a row, its number large, its words under it, a link to its list. */
-export function StatTiles({ rows, value, label, unit, format, href, pick, of }: {
-  rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string; pick?: Pick;
-  /** its line under it, filled from its row (lib/says.ts: a template, or a list, the first that can be said) */
-  of?: string | string[];
-}) {
+/** C2's tiles under headings (`group`), each a value of that column, in the order first met. */
+function grouped(rows: Row[], by: string | undefined): [string | null, Row[]][] {
+  if (!by) return [[null, rows]];
+  const out = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = r[by] == null ? "" : String(r[by]);
+    out.set(k, [...(out.get(k) || []), r]);
+  }
+  return [...out.entries()];
+}
+
+/** A tile's number against its cap: a hairline bar filled to the share, "of CAP" under it, or "over its cap". */
+function CapBar({ v, cap, format, unit }: { v: unknown; cap: unknown; format?: string; unit?: string }) {
+  const n = Number(v), c = Number(cap);
+  if (cap == null || cap === "" || !Number.isFinite(c) || c <= 0) return null;
+  const over = Number.isFinite(n) && n > c;
   return (
-    <div className="panel-stats general-stats" data-count={rows.length}>
-      {rows.map((r, i) => {
-        const body = (
-          <>
-            <div className="panel-stat-num">{said(r[value], format, unit ?? (r.unit == null ? undefined : String(r.unit)))}</div>
-            {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
-            {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, rows); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
-          </>
-        );
-        if (pick) return (
-          <button type="button" className={`panel-stat plain ${pickedClass(pick, r)}`} key={i} aria-pressed={pick.picked(r)}
-            title={pick.label} onClick={() => pick.pick(r)}>{body}</button>
-        );
-        return <div className="panel-stat" key={i}>{href && r[href] ? <AppLink className="plain" to={String(r[href])}>{body}</AppLink> : body}</div>;
-      })}
+    <div className="panel-stat-cap" data-cap={c}>
+      <span className="stat-cap-bar" role="img" aria-label={`${said(n, format, unit)} of ${said(c, format, unit)}`}>
+        <span style={{ width: `${Math.min(100, Math.max(0, (100 * (Number.isFinite(n) ? n : 0)) / c))}%` }} />
+      </span>
+      <span className={over ? "stat-cap-over" : "muted small"}>{over ? `over its cap of ${said(c, format, unit)}` : `of ${said(c, format, unit)}`}</span>
     </div>
   );
+}
+
+/** A thin bar of a {state, n, finished} list: a part a state as wide as its count, a finished one lighter. */
+function SegmentsBar({ v }: { v: unknown }) {
+  const xs = (Array.isArray(parsed(v)) ? parsed(v) : []).filter((x: any) => x && Number(x.n) > 0) as { state: string; n: number; finished?: boolean }[];
+  if (!xs.length) return null;
+  return (
+    <span className="stat-segments" role="img" aria-label={xs.map((x) => `${x.state} ${x.n}`).join(", ")}>
+      {xs.map((x) => (
+        <span key={x.state} className={x.finished ? "is-done" : "is-open"} style={{ flexGrow: Number(x.n) }} title={`${x.state}: ${fmt(x.n)}`} />
+      ))}
+    </span>
+  );
+}
+
+/** C2: a tile a row, its number large, its words under it, a link to its list; under headings by `group`, a tile
+ *  with nothing to show left out (`hideZero`), its number against a `cap`, its states as `segments`. */
+export function StatTiles({ rows, value, label, unit, format, href, to, pick, of, group, hideZero, cap, segments, empty }: {
+  rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string; pick?: Pick;
+  /** what href's column names (a table link's kinds, or dashboard: built by `toHref`); none: an address */
+  to?: (v: string) => string | null;
+  /** its line under it, filled from its row (lib/says.ts: a template, or a list, the first that can be said) */
+  of?: string | string[];
+  group?: string; hideZero?: boolean; cap?: string | number; segments?: string; empty?: string;
+}) {
+  const shown = hideZero ? rows.filter((r) => r[value] != null && r[value] !== "" && Number(r[value]) !== 0) : rows;
+  if (!shown.length) return <p className="muted">{empty || "Nothing to show."}</p>;
+  const tile = (r: Row, i: number) => {
+    const u = unit ?? (r.unit == null ? undefined : String(r.unit));
+    const body = (
+      <>
+        <div className="panel-stat-num">{said(r[value], format, u)}</div>
+        {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
+        {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, shown); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
+        {cap != null && <CapBar v={r[value]} cap={typeof cap === "number" ? cap : r[cap] ?? (Number.isFinite(Number(cap)) ? Number(cap) : null)} format={format} unit={u} />}
+        {segments && <SegmentsBar v={r[segments]} />}
+      </>
+    );
+    if (pick) return (
+      <button type="button" className={`panel-stat plain ${pickedClass(pick, r)}`} key={i} aria-pressed={pick.picked(r)}
+        title={pick.label} onClick={() => pick.pick(r)}>{body}</button>
+    );
+    const link = href && r[href] ? (to ? to(String(r[href])) : String(r[href])) : null;
+    return <div className="panel-stat" key={i} data-tile={label ? String(r[label] ?? "") : undefined}>{link ? <AppLink className="plain" to={link}>{body}</AppLink> : body}</div>;
+  };
+  const groups = grouped(shown, group);
+  if (!group) return <div className="panel-stats general-stats" data-count={shown.length}>{shown.map(tile)}</div>;
+  return (
+    <div className="stat-groups">
+      {groups.map(([g, rs]) => (
+        <section key={g ?? ""} className="stat-group" data-group={g ?? ""} aria-label={g || undefined}>
+          {g && <h4 className="stat-group-head">{g}</h4>}
+          <div className="panel-stats general-stats" data-count={rs.length}>{rs.map(tile)}</div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Where a stat tile's href column leads, as `to` says (lib/hrefs.ts; a dashboard's name at `system`). */
+export function statHref(to: string | undefined, system: string, dashboard: (system: string, name: string) => string): ((v: string) => string | null) | undefined {
+  if (!to) return undefined;
+  if (to === "dashboard") return (v) => (v.startsWith("/") ? v : dashboard(system, v));
+  return (v) => linkTo(to, v);
 }
 
 /** A column said beside C4's bars: its name, or `{name, title, format}` (its own format: number, duration, share, ago;

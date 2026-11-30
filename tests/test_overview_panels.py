@@ -74,8 +74,8 @@ def test_the_runs_endpoint_and_its_panel_kind(runs):
     p, _ = runs
     got = server._answer(server.Live(p), "runs", {"points": ["12"]}, p)
     assert got["projection"] == "ergostat.run" and {b["block"] for b in got["blocks"]} == {"fixer", "improver"}
-    assert dashboard_api.PATHS["runs"] == "runs" and dashboard_api.PATHS["glance"] == "items-overview"
-    assert {"parts"} <= KINDS["chart"] and {"compact"} <= KINDS["diagram"] and KINDS["glance"] == {"system"}
+    assert dashboard_api.PATHS["runs"] == "runs" and "glance" not in dashboard_api.PATHS
+    assert {"parts"} <= KINDS["chart"] and {"compact"} <= KINDS["diagram"] and "glance" not in KINDS
 
 
 def test_each_projection_card_carries_its_moves(runs):
@@ -89,7 +89,7 @@ def test_each_projection_card_carries_its_moves(runs):
                                         ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: true}", False),
                                         ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: yes please}", True),
                                         ("{panel: diagram, address: /diagrams, compact: true}", True),
-                                        ("{panel: runs, n: 5}", False), ("{panel: glance, system: nowhere}", True)])
+                                        ("{panel: runs, n: 5}", False), ("{panel: glance, system: desk}", True)])
 def test_parts_compact_runs_and_glance_are_checked(tmp_path, panel, bad):
     got = errors(tmp_path, MODEL + f"""
 dashboards:

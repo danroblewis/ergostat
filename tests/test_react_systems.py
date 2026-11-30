@@ -199,9 +199,9 @@ def test_a_systems_overview_edited_in_place_is_saved_into_its_file(browser, tmp_
         assert "dashboards:\n  overview:\n" in sub and '"system": "$system"' in sub and "glance" not in sub
         assert (tmp_path / "ergostat.yaml").read_text() == MAIN
         pg.get_by_role("link", name="ergostat's own page").wait_for(timeout=WAIT)   # the model's, in the default's place
-        assert pg.locator(".panel.panel-kind-glance").count() == 0
+        assert pg.locator(".panel[data-panel='glance']").count() == 0
         pg.goto(url + "/factory/qa/overview")                                # qa's own default: still ergostat's
-        pg.locator(".panel.panel-kind-glance").wait_for(timeout=WAIT)
+        pg.locator(".panel[data-panel='glance']").wait_for(timeout=WAIT)
         assert settled(pg) == []
         pg.close()
     finally:

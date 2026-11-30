@@ -111,6 +111,18 @@
 .panel-stat-name { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; color: var(--ink-2); font-size: var(--text-sm); }
 .panel-stat-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-stat-of { color: var(--muted); font-size: var(--text-sm); }   /* (a stat's `of`: its line under it, from its row) */
+/* C2's group (headings over its tiles), cap (a hairline bar of the number against it: ink, never a hue but red with
+   the words when over) and segments (a thin bar of its states, a finished one lighter) */
+.stat-groups { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+.stat-group { min-width: 0; }
+.stat-group-head { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.panel-stat-cap { display: flex; flex-direction: column; gap: var(--sp-0); margin-top: var(--sp-1); }
+.stat-cap-bar { display: block; height: var(--sp-0); background: var(--line); }
+.stat-cap-bar > span { display: block; height: 100%; background: var(--ink-2); }
+.stat-cap-over { color: var(--bad); font-size: var(--text-sm); }
+.stat-segments { display: flex; gap: var(--sp-0); height: var(--sp-1); margin-top: var(--sp-1); }
+.stat-segments > span { min-width: var(--sp-0); border-radius: var(--hair); background: var(--ink-2); }
+.stat-segments > span.is-done { background: var(--line-strong); }
 .panel-stat-num { overflow: hidden; font-size: calc(var(--text-xl) * 1.5); font-weight: 600; letter-spacing: -0.01em; line-height: 1.15;
   text-overflow: ellipsis; white-space: nowrap; }
 .panel-stats[data-count="1"] .panel-stat-num { font-size: calc(var(--text-xl) * 1.9); }

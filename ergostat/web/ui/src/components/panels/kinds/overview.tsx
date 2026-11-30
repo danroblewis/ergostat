@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { dur, fmt, plural } from "../../../lib/format";
-import { projectionHref, scopeHref, agentHref } from "../../../lib/hrefs";
+import { agentHref } from "../../../lib/hrefs";
 import { scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
-import { useStatus } from "../../../state/status";
 import { PanelFrame } from "../../charts/PanelView";
 import { InkKey, Plot } from "../../charts/Plot";
 import { AppLink, Loading } from "../../ui";
@@ -11,12 +10,9 @@ import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
-/* A system at a glance, as its Overview reads it (each also declared in ergostat/spec/dashboards.py, its overview
-   block): `glance`, a strip of small tiles grouped (its work: its own projections' counts and states now; modelling:
-   what waits in the inbox, the model changes in flight, the unexplained events, the findings open; health: runs,
-   alarms, faults, daemons), each linking its list and drawn only when it has something to show; and `runs`, how its
+/* A system's Overview's own (each also declared in ergostat/spec/dashboards.py, its overview block): `runs`, how its
    blocks' runs went: started per bucket by outcome (stacked bars), each block's durations (a histogram) and cost.
-   Each asks one bounded endpoint (GET /api/items-overview, the app's /api/status, GET /api/runs). */
+   and `costs`. Each asks one bounded endpoint (GET /api/runs, GET /api/costs). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
 
@@ -26,99 +22,6 @@ function Framed({ def, title, note, tools, children }: { def: PanelDef; title: s
       className={`panel-kind-${def.panel}`}>
       {children}
     </PanelFrame>
-  );
-}
-
-// ---- the tiles
-
-/** A thin segmented bar of how many are in each state now (its states' order), each part hovered with its count. */
-function StatesBar({ k }: { k: any }) {
-  const states: string[] = (k.states || []).filter((s: string) => k.now?.[s]);
-  const total = states.reduce((a, s) => a + k.now[s], 0);
-  if (!total) return null;
-  const done = new Set<string>(k.finished || []);
-  return (
-    <span className="glance-bar" role="img" aria-label={states.map((s) => `${s} ${k.now[s]}`).join(", ")}>
-      {states.map((s) => (
-        <span key={s} className={done.has(s) ? "is-done" : "is-open"} style={{ flexGrow: k.now[s] }} title={`${s}: ${k.now[s]}`} />
-      ))}
-    </span>
-  );
-}
-
-type Tile = { key: string; label: string; n: ReactNode; of?: string; href: string; extra?: ReactNode; level?: "bad" | "warn" };
-
-function TileView({ t }: { t: Tile }) {
-  return (
-    <AppLink to={t.href} className={`glance-tile${t.level ? ` lvl-${t.level}` : ""}`} data-tile={t.key}>
-      <span className="glance-n">{t.n}</span>
-      <span className="glance-label">{t.label}</span>
-      {t.of && <span className="glance-of muted small">{t.of}</span>}
-      {t.extra}
-    </AppLink>
-  );
-}
-
-/** The built-in projections the modelling group reads, each with what its tile counts. */
-const MODELLING: [string, string, (k: any) => number][] = [
-  ["ergostat.inbox", "waiting for you", (k) => k.now?.waiting || 0],
-  ["ergostat.model-change", "model changes in flight", (k) => k.unfinished || 0],
-  ["ergostat.unexplained", "groups of unexplained events", (k) => k.unfinished || 0],
-  ["ergostat.finding", "findings open", (k) => k.now?.open || 0],
-  ["ergostat.modelling-request", "modelling requests open", (k) => k.unfinished || 0],
-  ["ergostat.steptest", "step tests in progress", (k) => k.unfinished || 0],
-];
-
-function GlanceFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>("items-overview", {}, every, refreshKey, true);
-  const { status } = useStatus();
-  const s = scopedBy(useDashboards().table, def.system);
-  const system = s?.system ?? "";
-  const d = got.data;
-  const ks: any[] = d?.projections || [];
-  const byName: Record<string, any> = Object.fromEntries(ks.map((k) => [k.name, k]));
-  const mine = (n: string) => !s || s.has("projections", n);
-  const work: Tile[] = ks.filter((k) => !k.name.startsWith("ergostat.") && k.name !== "session" && mine(k.name) && k.total)
-    .map((k) => ({ key: k.name, label: k.title || k.name, n: fmt(k.unfinished), of: `unfinished of ${fmt(k.total)}`,
-      href: projectionHref(k.name), extra: <StatesBar k={k} /> }));
-  const modelling: Tile[] = MODELLING.flatMap(([name, words, count]) => {
-    const k = byName[name];
-    const n = k ? count(k) : 0;
-    // the inbox is every system's (each has one); the rest only where the system contains them (so not at the top
-    // level, nor in a system that only holds ergostat's own modelling: those are drawn on the modelling system's own)
-    return k && n && (name === "ergostat.inbox" || (s ? mine(name) : false))
-      ? [{ key: name, label: words, n: fmt(n), href: name === "ergostat.inbox" ? scopeHref(system, "inbox") : projectionHref(name),
-        level: name === "ergostat.inbox" ? "warn" as const : undefined }] : [];
-  });
-  const att: any[] = status?.attention || [];
-  const count = (pre: string) => att.filter((a) => typeof a.what === "string" && a.what.startsWith(pre) && a.level === "bad").length;
-  const run = byName["ergostat.run"];
-  const health: Tile[] = [
-    run?.arrived ? { key: "runs", label: "runs in the window", n: fmt(run.arrived), href: projectionHref("ergostat.run"),
-      of: run.now?.running ? `${run.now.running} running now` : undefined } : null,
-    count("alarm ") ? { key: "alarms", label: "alarms raised", n: count("alarm "), href: scopeHref(system, "goals"), level: "bad" as const } : null,
-    (status?.faults || []).length ? { key: "faults", label: "faults", n: status!.faults.length, href: scopeHref(system, "goals"), level: "bad" as const } : null,
-    count("daemon ") ? { key: "daemons", label: "daemons down", n: count("daemon "), href: scopeHref(system, "agents"), level: "bad" as const } : null,
-    (status?.sensors_failing || []).length ? { key: "sensors", label: "sensors failing", n: status!.sensors_failing.length, href: scopeHref(system, "goals"), level: "bad" as const } : null,
-    count("agent ") ? { key: "agents", label: "agents failing", n: count("agent "), href: scopeHref(system, "agents"), level: "bad" as const } : null,
-  ].filter(Boolean) as Tile[];
-  const groups: [string, string, Tile[]][] = [["work", "Its work", work], ["modelling", "Modelling", modelling], ["health", "Health", health]];
-  const shown = groups.filter(([, , ts]) => ts.length);
-  return (
-    <Framed def={def} title="At a glance" tools={tools}>
-      {!d ? (got.error ? <p className="note lvl-error">{got.error.message}</p> : <Loading />) : (
-        <div className="glance">
-          {shown.map(([key, words, ts]) => (
-            <section key={key} className="glance-group" data-group={key} aria-label={words}>
-              <h4 className="glance-head">{words}</h4>
-              <div className="glance-tiles">{ts.map((t) => <TileView key={t.key} t={t} />)}</div>
-            </section>
-          ))}
-          {!shown.length && <p className="muted">Nothing is on the record here in the window.</p>}
-          {!health.some((t) => t.level === "bad") && <p className="muted small glance-quiet">No alarm, fault, failing sensor or daemon down.</p>}
-        </div>
-      )}
-    </Framed>
   );
 }
 
@@ -292,6 +195,5 @@ function CostsFrame({ def, every, refreshKey, tools }: FrameProps) {
 
 export const OVERVIEW: Record<string, PanelKind> = {
   costs: { label: "What it costs: AI spend, CPU and memory", Frame: CostsFrame },
-  glance: { label: "A system at a glance: its work, modelling and health", Frame: GlanceFrame },
   runs: { label: "Runs: by outcome over time, each block's durations and cost", Frame: RunsFrame },
 };
