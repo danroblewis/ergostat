@@ -171,6 +171,27 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         # polarity: the flow's effect on the stock at that end (an outflow lowers its source, an inflow raises its target)
         edges.append(_edge(src, f"flow:{n}", "pipe", flow=n, polarity="-" if f.source else None, twoWay=f.two_way))
         edges.append(_edge(f"flow:{n}", dst, "pipe", flow=n, arrow=True, polarity="+" if f.target else None, twoWay=f.two_way))
+    # a stock's residual (what its known flows leave unexplained, significantly: state.py) drawn as a flow of its own,
+    # to a cloud when it fell short, from one when it rose more than they say: inferred from the record, never
+    # declared (invariants 7 and 11), so the stock's count is conserved on the drawing, the rest said as evidence
+    for n in (x for x in m.stocks if x in stocks_drawn and not m.stocks[x].auxiliary):
+        r = (snap.get("residuals") or {}).get(n) or {}
+        if not r.get("significant") or not r.get("hours"):
+            continue
+        rate = r["unexplained"] / r["hours"]
+        fid, cid = f"residual:{n}", f"cloud:residual:{n}"
+        out = rate < 0
+        nodes.append(_node(fid, "disturbance", f"{n} unexplained", flow=None, residual=n, inferred=True, rate=abs(rate),
+                           rateText=rates.text(abs(rate), m.stocks[n].unit, rates.override_of(spec, n)),
+                           how="inferred: what the stock's known flows do not explain",
+                           description=f"inferred, not declared: {n} changed {fmt(r.get('change'))}, its known flows "
+                                       f"explain {fmt(r.get('explained'))}; the rest, {fmt(r['unexplained'])}, "
+                                       f"{'left' if out else 'came in'} by a way the model does not name",
+                           systems=in_system.get(n, [])))
+        nodes.append(_node(cid, "cloud", "", flow=None, residual=n, systems=in_system.get(n, [])))
+        a, b = (f"stock:{n}", cid) if out else (cid, f"stock:{n}")
+        edges.append(_edge(a, fid, "pipe", residual=n, inferred=True, polarity="-" if out else None))
+        edges.append(_edge(fid, b, "pipe", residual=n, inferred=True, arrow=True, polarity=None if out else "+"))
     for n in (x for x in m.flows if x in flows_drawn):      # what a flow's rate follows: an influence, not a pipe
         for src in m.flows[n].driven_by:
             sid = f"flow:{src}" if src in m.flows else f"stock:{src}"         # a stock's or an auxiliary's node

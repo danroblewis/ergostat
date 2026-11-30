@@ -22,8 +22,13 @@ interface Time {
   seconds: number;
   /** The moment shown (epoch seconds), or null for live. */
   at: number | null;
-  /** the window is the whole record, since it began (no window asked, and the record younger than the default) */
+  /** the window is the whole record, since it began (no window asked, and the record younger than the default):
+   *  then `since` is "start", anchored to the record's first moment by the server, never measured back from now */
   whole: boolean;
+  /** the record's first moment (epoch seconds), when the window is the whole record */
+  first: number | null;
+  /** the window as a query's payload says it: its seconds, or "start" (the whole record, anchored to its first moment) */
+  span: number | "start";
   setSince: (k: WindowKey) => void;
   setAt: (t: number | null) => void;
   /** a window brushed across time (B4): from `from` to `until`, in epoch seconds */
@@ -39,8 +44,9 @@ const WAIT_MS = 2000;                                // the page drawn after thi
 /** The record's age (seconds) when last asked: asked only while no window is asked for and the record is young (the
  *  window changes only when it is asked again, not on every drawing); and whether the first answer has come (until
  *  then the page is not drawn, so it is not drawn over an hour and again over the record). */
-function useAge(asked: boolean): { age: number | null; known: boolean } {
+function useAge(asked: boolean): { age: number | null; first: number | null; known: boolean } {
   const [age, setAge] = useState<number | null>(null);
+  const [first, setFirst] = useState<number | null>(null);
   const [old, setOld] = useState(false);
   const [known, setKnown] = useState(false);
   useEffect(() => {
@@ -50,6 +56,7 @@ function useAge(asked: boolean): { age: number | null; known: boolean } {
       if (stop) return;
       const a = s?.first != null ? Date.now() / 1000 - s.first : null;
       setAge(a);
+      setFirst(s?.first ?? null);
       if (a != null && a >= DEFAULT) setOld(true);
     }).catch(() => {}).finally(() => { if (!stop) setKnown(true); });
     ask();
@@ -57,7 +64,7 @@ function useAge(asked: boolean): { age: number | null; known: boolean } {
     const late = setTimeout(() => setKnown(true), WAIT_MS);
     return () => { stop = true; clearInterval(t); clearTimeout(late); };
   }, [asked, old]);
-  return { age: old ? null : age, known: known || old };
+  return { age: old ? null : age, first: old ? null : first, known: known || old };
 }
 
 export function TimeProvider({ children }: { children: ReactNode }) {
@@ -65,9 +72,12 @@ export function TimeProvider({ children }: { children: ReactNode }) {
   const w = q.get("window");
   const brushed = w ? BRUSHED.exec(w) : null;
   const asked = isWindow(w) || !!(brushed && +brushed[1] <= MOST);
-  const { age, known } = useAge(asked);
+  const { age, first, known } = useAge(asked);
   const whole = !asked && age != null && age < DEFAULT;
-  const since: string = asked ? w! : whole ? `${Math.max(60, Math.ceil((age! + 1) / 60) * 60)}s` : "1h";
+  // the whole record: "start", from its first moment wherever now is (a window measured back from now slid with the
+  // clock, so a stopped instance's numbers changed from one reload to the next); its length for the words only
+  const since: string = asked ? w! : whole ? "start" : "1h";
+  const wholeSeconds = whole ? Math.max(60, Math.ceil((age! + 1) / 60) * 60) : 0;
   const atRaw = q.get("at");
   const at = atRaw && Number.isFinite(+atRaw) ? +atRaw : null;
 
@@ -86,8 +96,10 @@ export function TimeProvider({ children }: { children: ReactNode }) {
     if (until >= Date.now() / 1000 - 1) n.delete("at"); else n.set("at", String(Math.round(until)));
     return n;
   }), [setQ]);
-  const seconds = isWindow(since) ? WINDOWS[since] : +since.slice(0, -1);
-  const value = useMemo(() => ({ since, seconds, at, whole, setSince, setAt, setRange }), [since, seconds, at, whole, setSince, setAt, setRange]);
+  const seconds = whole ? wholeSeconds : isWindow(since) ? WINDOWS[since] : +since.slice(0, -1);
+  const span: number | "start" = whole ? "start" : seconds;
+  const value = useMemo(() => ({ since, seconds, at, whole, first: whole ? first : null, span, setSince, setAt, setRange }),
+    [since, seconds, at, whole, first, span, setSince, setAt, setRange]);
   return <TimeContext.Provider value={value}>{asked || known ? children : null}</TimeContext.Provider>;
 }
 

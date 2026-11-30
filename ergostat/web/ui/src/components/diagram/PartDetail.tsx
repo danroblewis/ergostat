@@ -67,7 +67,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
   const goalish = n.role === "desired" || n.role === "gap" || n.role === "decision";
   const shadowStock = n.kind === "terminal" && n.of === "stock";   // a stock drawn from another view: still a stock
   const path = shadowStock ? `part/stock/${encodeURIComponent(n.named || n.label)}`
-    : goalish || n.kind === "cloud" || n.kind === "terminal" ? null
+    : goalish || n.inferred || n.kind === "cloud" || n.kind === "terminal" ? null
     : flow ? `part/${n.kind === "disturbance" ? "disturbance" : "flow"}/${encodeURIComponent(n.flow || n.label)}`
       : `part/stock/${encodeURIComponent(n.label)}`;
   const st = useApi<any>(path);
@@ -77,7 +77,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
   const causes = g.edges.filter((e: any) => e.kind === "connector" && e.target === n.id).map((e: any) => `${nm(e.source)} (${sign(e.polarity)})`).join(", ");
   const effects = g.edges.filter((e: any) => e.kind === "connector" && e.source === n.id).map((e: any) => `${nm(e.target)} (${sign(e.polarity)})`).join(", ");
   const loops = (g.causalLoops || []).filter((c: any) => (c.nodes || []).includes(n.id) || (c.parts || []).includes(n.id.replace(":", "."))).map((c: any) => `${c.polarity || "?"} ${c.name}`);
-  const kindWord = flow ? "Valve" : shadowStock ? `Stock, shown here from ${n.in || "another system"}` : n.kind === "stock" ? "Stock" : n.kind === "auxiliary" ? "Auxiliary" : n.kind === "cloud" ? "Cloud" : n.kind;
+  const kindWord = n.inferred ? "Flow, inferred: a stock's residual" : flow ? "Valve" : shadowStock ? `Stock, shown here from ${n.in || "another system"}` : n.kind === "stock" ? "Stock" : n.kind === "auxiliary" ? "Auxiliary" : n.kind === "cloud" ? "Cloud" : n.kind;
   const tail = (
     <>
       <Fields caption="Its links" fields={rows([["depends on", causes], ["drives", effects]])} />

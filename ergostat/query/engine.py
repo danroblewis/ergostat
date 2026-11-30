@@ -17,7 +17,7 @@ from ..datasources._interpolate import interpolate
 from . import frames, graphs, sampling, shaped
 from . import transforms as tf
 from .buckets import Grid, grid
-from .parse import RATE_PER, Query, Refused, SourceQuery, decode, parse
+from .parse import FROM_START, RATE_PER, Query, Refused, SourceQuery, decode, parse
 from .sources import READERS, Read, Unanswerable, bucketed, series_grid
 
 MOST_GROUPS = 12
@@ -394,8 +394,10 @@ def answer(live, p, raw: str | None, reader: bool = False) -> dict:
     asked = parse(decode(raw))
     now = time.time()
     until = asked.until if asked.until is not None else now // LIVE_EVERY * LIVE_EVERY
-    since = until - asked.since
     first = p.events.first_time()
+    # "Since start": anchored to the record's first moment, so a stopped instance's numbers hold still between reloads
+    since = (first if first is not None and first < until else until - 3600.0) if asked.since == FROM_START \
+        else until - asked.since
     by_id = {q.id: q for q in asked.queries if isinstance(q, Query | SourceQuery)}
     refused = {q.id for q in asked.queries if isinstance(q, Refused)}
     work = Work(_kept(live))

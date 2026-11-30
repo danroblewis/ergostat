@@ -57,9 +57,9 @@ const key = (name: string) => `var-${name}`;
 
 /** The values of the variables whose `values:` is SQL, in one ask; PromQL's label_values each of its own. */
 function useOptions(declared: Variables): Record<string, string[] | undefined> {
-  const { seconds, at } = useTime();
+  const { seconds, span, at } = useTime();
   const sql = Object.entries(declared).filter(([, v]) => v.values?.sql);
-  const q = sql.length ? encodeQuery({ since: seconds, until: at, points: 2,
+  const q = sql.length ? encodeQuery({ since: span, until: at, points: 2,
     queries: sql.map(([n, v]) => ({ id: n, source: "sql", text: v.values!.sql })) }) : null;
   const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
   const prom = Object.entries(declared).find(([, v]) => v.values?.promql);   // (one: a dashboard rarely has more)

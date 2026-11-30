@@ -334,9 +334,9 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
 
 /** The page's window as times: from `seconds` before the moment shown (or now) to it. */
 function useWindow(): [number, number] {
-  const { seconds, at } = useTime();
+  const { seconds, at, first } = useTime();
   const until = at ?? Math.floor(nowS());
-  return [until - seconds, until];
+  return [first != null && first < until ? first : until - seconds, until];
 }
 
 /** A table answer's first row (a band's, an empty's head), or a series answer's last value as `value`. */

@@ -17,6 +17,53 @@ def seeded(tmp_path_factory):
     return story1.build(tmp_path_factory.mktemp("story1") / "chirp", now), now
 
 
+def test_since_start_is_anchored_to_the_record_so_a_stopped_instance_holds_still(seeded, monkeypatch):
+    """"Since start" measured back from now slid with the clock: the engineer's Process map counted 44, 41, 42 on three
+    reloads of a stopped instance. since=start is from the record's first moment (the store's own first time) wherever
+    now is: the same counts a minute later, and a query's window begins there."""
+    import base64
+    import json
+
+    from ergostat.web import server
+    from ergostat.web.server import Live, api
+    p, now = seeded
+    live = Live(p)
+    real = time.time
+
+    def counts(t):
+        monkeypatch.setattr(time, "time", lambda: t)
+        g = api(live, "graph", {"view": ["process"], "since": ["start"], "system": ["chirp"]})
+        monkeypatch.setattr(time, "time", real)
+        return {n["label"]: n.get("count") for n in g["nodes"] if n.get("kind") == "activity"}
+    a, b = counts(now + 30), counts(now + 95)
+    assert a == b and a["provisioning"] > 0
+    first = p.events.first_time()
+    assert server.from_start(p, str(now + 60)) == f"{now + 60 - first:.3f}s"
+    q = base64.urlsafe_b64encode(json.dumps({"since": "start", "queries": [
+        {"id": "a", "source": "model", "text": "chirp | where kind = stock | as series"}]}).encode()).decode()
+    got = api(live, "query", {"q": [q]})
+    assert got["since"] == pytest.approx(first)
+
+
+def test_a_stock_s_significant_residual_is_drawn_as_an_inferred_flow_to_a_cloud(seeded):
+    """Invariants 7 and 11, as the owner decided (2026-11-30): what a stock's known flows leave unexplained is drawn,
+    a flow of its own to a cloud (from one, when it rose more than they say), with its rate, marked inferred; a stock
+    whose flows explain it draws none."""
+    from ergostat import graph, state
+    from ergostat.dynamics import dynamics
+    p, _ = seeded
+    m = p.model
+    snap = state.snapshot(p)
+    assert not [n for n in dynamics(graph.control(m, snap, graph.select(m)), m)["nodes"] if n.get("residual")]
+    snap["residuals"]["tasks-pending"] = {"unexplained": -46.0, "explained": 46.0, "change": 0.0, "significant": True,
+                                         "hours": 6.0}
+    g = dynamics(graph.control(m, snap, graph.select(m)), m)
+    [f] = [n for n in g["nodes"] if n["id"] == "residual:tasks-pending"]
+    assert f["inferred"] and f["kind"] == "disturbance" and f["rate"] == pytest.approx(46 / 6) and "tasks" in f["rateText"]
+    pipes = {(e["source"], e["target"]) for e in g["edges"] if e.get("residual") == "tasks-pending"}
+    assert pipes == {("stock:tasks-pending", "residual:tasks-pending"), ("residual:tasks-pending", "cloud:residual:tasks-pending")}
+
+
 def test_the_record_is_the_story(seeded):
     p, now = seeded
     events = p.events.query(n=None)

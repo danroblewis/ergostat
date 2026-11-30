@@ -116,6 +116,11 @@ Over a window (default 1 hour), with every rate taken over the time actually rec
   when it is larger than 5% of the flow and twice an ordinary non-zero step between readings
   (timing at the window's edges is noise), and the recent half of the window shows it too, the same
   way (a one-off long ago in the window is not flagged for an hour).
+  An unexplained residual is drawn on the stock-and-flow diagram (owner, 2026-11-30: stocks and flows are conserved
+  quantities, so a stock that loses what its flows do not say has an outflow to a cloud): a flow of its own from the
+  stock to a cloud when it fell short (from a cloud when it rose more), its rate the residual over the window's hours,
+  its pipe dashed and its bow tie hollow, labelled "inferred: not explained by its flows" (invariants 7 and 11: it is
+  evidence, inferred from the record, never declared; graph.py, `residual:STOCK`).
 - **The error** is e = r − y, the control convention: negative when the value is too high, 0 on a
   one-sided setpoint's satisfied side.
 - **A loop** is open (cannot close: it needs a sensor on the stock itself, since a sensor on a flow
@@ -376,7 +381,10 @@ delay, what the linear numbers leave out, step response, Bode) and a SIMC tuning
 its cumulative flow and cycle times. Every
 chart in one place shares its cursor and covers the page's window. One control in the header
 holds the window and the moment: its menu sets the window and slides the page to a past moment
-(the API's `at`), with "Back to live". Light theme first, a dark one from the same tokens; usable at
+(the API's `at`), with "Back to live". A record younger than the default hour is looked over whole, "Since start": the window is `since=start`
+(a query's `"since": "start"`), which the server anchors to the record's first moment (the store's own first time,
+kept, never a scan), so a stopped instance's numbers hold still from one reload to the next (owner, 2026-11-30); a
+window measured back from now slides with the clock. Light theme first, a dark one from the same tokens; usable at
 phone width.
 
 ### 8.1 How it looks, and why

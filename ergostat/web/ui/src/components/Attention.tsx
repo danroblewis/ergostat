@@ -12,6 +12,7 @@ const LEGEND: Record<string, [string, string][]> = {
   dynamics: [
     ["stock (level)", "what accumulates; it changes only by its flows"],
     ["flow (rate)", "a pipe with its valve, into or out of a stock; the head shows which way"],
+    ["unexplained (dashed)", "a stock's residual: what its known flows do not explain, to or from a cloud, inferred from the record, never declared"],
     ["connector, + / − / ?", "the cause rises, the effect rises above (+) or falls below (−) what it would have been; ? not known"],
     ["module", "a system closed: its connection points are what crosses its edge (Open draws its parts in place; Into draws it alone)"],
   ],
@@ -33,6 +34,7 @@ export const LEGEND_TYPE: Record<string, string> = { dynamics: "stock and flow d
 const GLYPH: Record<string, ReactNode> = {
   "stock (level)": <rect x={3} y={4} width={20} height={12} fill="none" stroke="var(--ink)" strokeWidth={1.4} />,
   "flow (rate)": <path d="M1,8 H24 M1,12 H24 M8,5 L13,10 L8,15 Z M18,5 L13,10 L18,15 Z" fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
+  "unexplained (dashed)": <path d="M1,8 H24 M1,12 H24" fill="none" stroke="var(--ink)" strokeWidth={1.2} strokeDasharray="4 3" />,
   "connector, + / − / ?": <path d="M3,15 Q12,2 22,8" fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
   module: <rect x={2} y={3} width={22} height={14} rx={4} fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
   "a block": <rect x={3} y={4} width={20} height={12} fill="none" stroke="var(--ink)" strokeWidth={1.2} />,

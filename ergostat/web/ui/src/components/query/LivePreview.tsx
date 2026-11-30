@@ -46,11 +46,11 @@ export function LivePreview({ panel, onResults, bind }: { panel: Panel; onResult
 
 function QueryPreview({ panel, pending, onResults, bind = {} }: { panel: Panel; pending: boolean; onResults?: (r: Result[] | undefined) => void;
   bind?: Record<string, string> }) {
-  const { seconds, at } = useTime();
+  const { span, at } = useTime();
   const { form, options } = normalizeForm(panel);
   const ask = FAMILY[form]?.ask;
   const asked = panel.queries.filter((q) => !written(q) || (q.text || "").trim());
-  const q = asked.length ? encodeQuery({ since: seconds, until: at, points: 120,
+  const q = asked.length ? encodeQuery({ since: span, until: at, points: 120,
     queries: asked.map((x, n) => { const one = { ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) };
       const w = modelWords(one as Record<string, unknown>, bind);     // (the words its text reads, beside it: as params)
       const more = Object.fromEntries(Object.entries(w).filter(([k]) => !(k in one)));

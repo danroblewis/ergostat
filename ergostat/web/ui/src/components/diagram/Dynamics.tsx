@@ -215,7 +215,7 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
   const pts = edgePoints(le);
   if (pts.length < 2) return null;
   const loopSt = (e.loops || []).map((k: string) => g.loops?.[k]?.status).find(Boolean);
-  const cls = ["edge", e.kind, loopSt ? "loop-" + loopSt : ""].filter(Boolean).join(" ");
+  const cls = ["edge", e.kind, loopSt ? "loop-" + loopSt : "", e.inferred ? "inferred" : ""].filter(Boolean).join(" ");
   if (e.kind === "pipe") {
     const two = e.twoWay && !e.arrow;
     let body = e.arrow ? shortened(pts, 14) : pts;
@@ -277,7 +277,7 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
           const lb = ln.labels?.[0];
           const lines = lb ? sdLabelLines(n) : [];
           return (
-            <g key={n.id} className={`node k-${n.kind}${acts.sel === n.id ? " sel" : ""}${failing(n) ? " unmeasured" : notYet(n) ? " unmeasurable" : ""}`} transform={`translate(${ln.x},${ln.y})`} data-id={n.id}
+            <g key={n.id} className={`node k-${n.kind}${n.inferred ? " inferred" : ""}${acts.sel === n.id ? " sel" : ""}${failing(n) ? " unmeasured" : notYet(n) ? " unmeasurable" : ""}`} transform={`translate(${ln.x},${ln.y})`} data-id={n.id}
               onClick={() => acts.pick(n)} onDoubleClick={(ev) => { if (n.kind === "system") { ev.stopPropagation(); acts.toggleSystem(n.label); } }}>
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
               <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />

@@ -216,7 +216,10 @@ How a system responds to its input, over frequency, and from a model its poles a
 
 The system dynamics view: stocks, flows, auxiliaries, information links, clouds, feedback loops with polarity, each
 part with its reading. Today `GET /api/graph?view=dynamics` (dynamics.py `dynamics`, `finish`): nodes of kinds
-stock, flow, auxiliary, system (boxed, with `quiet`), edges of kinds flow and information, `loops`.
+stock, flow, auxiliary, system (boxed, with `quiet`), edges of kinds flow and information, `loops`. A stock's
+significant residual is a flow of its own (`residual:STOCK`, `inferred: true`, its `rate` the residual per hour) to a
+cloud, or from one, its pipes `inferred` too: drawn dashed with a hollow bow tie, "inferred: not explained by its
+flows" (owner, 2026-11-30; DESIGN.md §5).
 
 - **Produced by:** ergostat's model analysis (graph.py, dynamics.py, fold.py) from the model, its readings the
   latest values from PromQL. Not a SQL or PromQL query: the model is the source, asked as a model query `... | as

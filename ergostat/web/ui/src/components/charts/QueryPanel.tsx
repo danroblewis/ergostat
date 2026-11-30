@@ -11,9 +11,9 @@ import { PanelView } from "./PanelView";
 /** Every panel's queries in one request over the header's window, asked again every ``every`` ms (none: once) and
  *  whenever ``refreshKey`` changes (a page's "Refresh now"). */
 export function usePanelResults(panels: Panel[], { every = 30000, points = 120, refreshKey }: { every?: number | null; points?: number; refreshKey?: unknown } = {}) {
-  const { seconds, at } = useTime();
+  const { span, at } = useTime();
   const { queries, wanted } = useMemo(() => plan(panels), [panels]);
-  const q = queries.length ? encodeQuery({ since: seconds, until: at, points, queries }) : null;
+  const q = queries.length ? encodeQuery({ since: span, until: at, points, queries }) : null;
   const answer = useApi<Answer>(q ? "query" : null, { q }, { window: false, every: every || null });
   const byPanel = useMemo(() => split(panels, answer.data, wanted), [panels, answer.data, wanted]);
   const asked = useRef(refreshKey);

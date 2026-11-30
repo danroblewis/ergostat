@@ -172,7 +172,7 @@ class Refused:
 
 @dataclass(frozen=True)
 class Asked:
-    since: float                    # the window, in seconds back from ``until``
+    since: float                    # the window, in seconds back from ``until`` (FROM_START: from the record's first moment)
     until: float | None
     points: int
     queries: tuple[Query | SourceQuery | Refused, ...]
@@ -368,9 +368,14 @@ def _id_of(x, i: int) -> str:
     return str(v) if isinstance(v, str | int) and not isinstance(v, bool) and len(str(v)) <= 64 else str(i)
 
 
+FROM_START = 0.0        # Asked.since for since: "start": from the record's first moment (engine.answer reads it)
+
+
 def _since(v) -> float:
     if v is None:
         return 86400.0
+    if v == "start":
+        return FROM_START
     try:
         got = parse_duration(v) if isinstance(v, str) else float(v)
     except (TypeError, ValueError) as e:

@@ -860,9 +860,23 @@ def _item_record(d: dict) -> dict:
     return {**d, "moves": moves, "record": [e for e in rec if e.get("id") in cited]}
 
 
+START = "start"     # since=start: the window from the record's first moment (the page's "Since start")
+
+
+def from_start(p, at=None) -> str:
+    """The window from the record's first moment to ``at`` (now when None), as a duration: anchored to the record, so a
+    stopped instance's numbers hold still from one reload to the next (a window measured back from now slides with the
+    clock). The first moment is the store's own (``first_time``: kept, never a scan of the record)."""
+    end = float(at) if at not in (None, "") and str(at).replace(".", "", 1).isdigit() else time.time()
+    first = p.events.first_time()
+    return f"{max(1.0, end - first) if first is not None else 3600.0:.3f}s"
+
+
 def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     """``pinned``: the snapshot to answer from (a dashboard's panels, all of one moment), else the moment's own."""
     p = project or live.get()
+    if q.get("since") == [START]:                 # "Since start": from the record's first moment, wherever now is
+        q = {**q, "since": [from_start(p, (q.get("at") or [None])[0])]}
     m = p.model
     one = lambda k: (q.get(k) or [None])[0]       # noqa: E731
     # a change waiting, drawn as it would leave the model (not written); the process map is the record's, the same
