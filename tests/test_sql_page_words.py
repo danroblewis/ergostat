@@ -55,7 +55,7 @@ def test_check_says_a_page_word_the_page_cannot_give(tmp_path):
     assert any(":item" in m and "has no item" in m for m in got), got
     got = board(tmp_path, "    page: item\n    panels:\n      - {panel: table, query: {preset: item-relations}}\n")
     assert got == [], got
-    got = board(tmp_path, "    panels:\n      - {panel: query, queries: [{source: sql, text: \"select :agent as a\"}]}\n")
+    got = board(tmp_path, "    panels:\n      - {panel: bars, query: [{id: a, sql: \"select :agent as a\"}]}\n")
     assert any(":agent (line 1 of its SQL)" in m for m in got), got
 
 

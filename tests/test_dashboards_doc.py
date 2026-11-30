@@ -1,6 +1,7 @@
-"""docs/DASHBOARDS.md's panels are real: every ``chartPanel`` config in it is loaded, its form, options and display
-checked against what static/panels.js declares, and its queries asked of the query API (``GET /api/query``) over a
-record of the document's own example model, each answering with a value. The rules the document states as checks
+"""docs/DASHBOARDS.md's panels are real: every panel in it (a Design Bible component, ``{panel, query, draw}``: the
+query panel folded into the components, D9) is put in a dashboard of the document's own example model and checked as
+``ergostat check`` checks it, and its queries are asked of the query API (``GET /api/query``) over a record of that
+model, each answering with a value. The rules the document states as checks
 hold for every panel not marked bad, and each bad panel breaks exactly the rule it is marked with. The document is one
 of ``ergostat help``'s guides, linked from the agent guide and the ergostat-author skill."""
 
@@ -18,6 +19,9 @@ import yaml
 
 from ergostat import helpdocs
 from ergostat import model as mdl
+from ergostat.query.presets import expand
+from ergostat.spec import read
+from ergostat.spec.dashboards import sent
 from ergostat.store import Project
 from ergostat.web.server import Live, api
 
@@ -27,10 +31,7 @@ MARK = re.compile(r"^<!-- (?:panel: ([\w-]+)(?:, (fix|bad: ([\w-]+)))?|(example 
 FENCE = re.compile(r"^```(\w*)")
 T = 1_795_400_000.0          # the window's end: the record below is the day before it
 DAY = 86400.0
-PANEL_KEYS = {"id", "title", "note", "form", "options", "display", "size", "tall", "queries"}
-DISPLAY_KEYS = {"unit", "decimals", "legend", "legend_values", "y", "thresholds"}
-CLIENT_KEYS = ("label", "hidden")       # a panel's own words for a query, which queryPanels never sends
-FORMS = ("line", "bar", "stat", "table")
+KINDS = ("time-chart", "bars", "stat", "table")   # the components the document's panels are
 RULES = ("no-decision", "duration-averaged", "units-apart", "stacked-not-a-whole", "too-many-groups", "flow-as-a-count",
          "threshold-unnamed")
 
@@ -56,30 +57,6 @@ def blocks() -> list[dict]:
 
 BLOCKS = blocks()
 PANELS = [b for b in BLOCKS if b["name"]]
-
-
-# The options each of the four forms offers, as the old page's panels.js declared them (registerPlotForm): key -> allowed
-# values, or (min, max), or ("many", values). Kept here as data since that page was removed (2026-11-25).
-REGISTRY: dict[str, dict] = {
-    "line": {"style": ["linear", "smooth", "step-after", "step-before", "step-middle"],
-             "fill": ["none", "area", "gradient"],
-             "stack": ["none", "stacked", "percent"],
-             "points": ["auto", "always", "never"],
-             "nulls": ["gap", "connect", "zero"],
-             "width": (1.0, 4.0)},
-    "bar": {"orientation": ["vertical", "horizontal"],
-            "stack": ["none", "stacked", "percent"],
-            "grouping": ["grouped", "overlaid"],
-            "sort": ["none", "value-desc", "value-asc"],
-            "values": ["off", "on"]},
-    "stat": {"value": ["last", "avg", "min", "max", "sum"],
-             "sparkline": ["on", "off"],
-             "delta": ["on", "off"],
-             "color": ["none", "thresholds"]},
-    "table": {"sort": ["none", "name", "last", "avg", "min", "max"],
-              "bars_in_cells": ["off", "on"],
-              "columns": ("many", ["last", "avg", "min", "max"])},
-}
 
 
 def seeded(tmp_path) -> Project:
@@ -108,33 +85,34 @@ def seeded(tmp_path) -> Project:
 
 
 def answers(p, cfg: dict) -> list[dict]:
-    """The panel's queries asked as the Dashboard asks them, over the day before ``T``."""
-    qs = [{k: v for k, v in q.items() if k not in CLIENT_KEYS} for q in cfg["queries"]]
-    body = {"since": "1d", "until": T, "points": 120, "queries": qs}
+    """The panel's queries asked as the dashboard asks them (its entries written out, a query asked alike sent once:
+    spec/dashboards.py ``sent``), over the day before ``T``, each answer by its entry's id."""
+    flat, wanted = sent(expand(cfg["query"]))
+    body = {"since": "1d", "until": T, "points": 120, "queries": flat}
     q = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
-    return api(Live(p), "query", {"q": [q]})["results"]
+    by = {r["id"]: r for r in api(Live(p), "query", {"q": [q]})["results"]}
+    return [{**by[went], "id": mine} for mine, went in wanted]
 
 
-def checked(cfg: dict, got: list[dict]) -> None:
-    """The config is one panels.js draws as written, and every query answered with a value."""
-    assert set(cfg) <= PANEL_KEYS, sorted(set(cfg) - PANEL_KEYS)
-    assert cfg["form"] in FORMS and cfg.get("size", "m") in ("s", "m", "l", "full")
+def problems(tmp: Path, cfg: dict) -> list[str]:
+    """What ``ergostat check`` says of the panel in a dashboard of the example model: its errors."""
+    model = next(b for b in BLOCKS if b["role"] == "model")["text"]
+    panel = {k: v for k, v in cfg.items() if k != "id"}
+    (tmp / "ergostat.yaml").write_text(model + "\ndashboards:\n  doc:\n    title: A dashboard\n    panels:\n      - "
+                                       + json.dumps(panel) + "\n")
+    _, found = read(tmp / "ergostat.yaml")
+    return [x.message for x in found if x.level == "error"]
+
+
+def checked(tmp: Path, cfg: dict, got: list[dict]) -> None:
+    """The panel is one the model checks clean, and every query answered with a value."""
+    assert cfg["panel"] in KINDS and cfg.get("size", "m") in ("s", "m", "l", "full")
     assert isinstance(cfg.get("title"), str) and cfg["title"]
-    for key, v in (cfg.get("options") or {}).items():
-        allowed = REGISTRY[cfg["form"]].get(key)
-        assert allowed is not None, f"{cfg['form']} has no option {key!r}"
-        if isinstance(allowed, list):
-            assert v in allowed, f"{key}: {v!r} is not one of {allowed}"
-        elif allowed[0] == "many":
-            assert isinstance(v, list) and set(v) <= set(allowed[1]), f"{key}: {v!r}"
-        else:
-            assert allowed[0] <= v <= allowed[1], f"{key}: {v!r}"
-    display = cfg.get("display") or {}
-    assert set(display) <= DISPLAY_KEYS, sorted(set(display) - DISPLAY_KEYS)
-    for th in display.get("thresholds", []):
-        assert set(th) <= {"value", "label"} and isinstance(th["value"], int | float), th
-    assert 1 <= len(cfg["queries"]) <= 12 and len({q["id"] for q in cfg["queries"]}) == len(cfg["queries"])
-    assert [r["id"] for r in got] == [q["id"] for q in cfg["queries"]]
+    said = problems(tmp, cfg)
+    assert not said, said
+    qs = cfg["query"]
+    assert isinstance(qs, list) and 1 <= len(qs) <= 12 and len({q["id"] for q in qs}) == len(qs)
+    assert [r["id"] for r in got] == [q["id"] for q in qs]
     for r in got:
         assert "error" not in r, r
         assert any(v for s in r["series"] for v in s["values"] if v is not None), f"query {r['id']} answered nothing"
@@ -142,22 +120,25 @@ def checked(cfg: dict, got: list[dict]) -> None:
 
 def breaches(cfg: dict, got: list[dict]) -> set[str]:
     """Which of the document's checkable rules the panel breaks."""
-    out, qs, plotted = set(), cfg["queries"], cfg["form"] in ("line", "bar")
+    out, qs, draw = set(), cfg["query"], cfg.get("draw") or {}
+    plotted = cfg["panel"] == "time-chart"
     if not (cfg.get("note") or "").strip():
         out.add("no-decision")
     if plotted and any(q.get("measure") == "time_in_state" and q.get("agg") == "avg" for q in qs):
         out.add("duration-averaged")
     if len({r["unit"] for r in got}) > 1:
         out.add("units-apart")
-    if (cfg.get("options") or {}).get("stack", "none") != "none" and not (len(qs) == 1 and qs[0].get("group_by")):
+    if draw.get("stack", "none") != "none" and not (len(qs) == 1 and qs[0].get("group_by")):
         out.add("stacked-not-a-whole")
     if any(r.get("capped") for r in got):
         out.add("too-many-groups")
     flow = lambda q: q.get("measure") in ("entries", "exits") or q["source"] == "events"   # noqa: E731
     fixed = lambda q: q.get("bucket") not in (None, "auto")                               # noqa: E731
-    if plotted and any(flow(q) and q.get("transform", "none") == "none" and (cfg["form"] == "line" or not fixed(q)) for q in qs):
+    if plotted and any(flow(q) and q.get("transform", "none") == "none" and (draw.get("style") != "bars" or not fixed(q))
+                       for q in qs):
         out.add("flow-as-a-count")
-    if any(not (t.get("label") or "").strip() for t in (cfg.get("display") or {}).get("thresholds", [])):
+    band = draw.get("band")
+    if isinstance(band, dict) and not (band.get("label") or "").strip():
         out.add("threshold-unnamed")
     return out
 
@@ -174,6 +155,7 @@ def test_every_example_config_in_the_document_is_marked_and_loads():
     assert all(b["lang"] == "json" for b in PANELS) and [b["lang"] for b in BLOCKS if b["role"] == "model"] == ["yaml"]
     assert all(b["lang"] in ("json", "yaml") for b in BLOCKS), [b["at"] for b in BLOCKS]
     ids = [json.loads(b["text"])["id"] for b in PANELS]
+    assert all("panel" in json.loads(b["text"]) for b in PANELS), "a panel with no kind"
     assert len(set(ids)) == len(ids), "two panels with one id"
     bad = {b["name"] for b in PANELS if b["role"] == "bad" and b["rule"] != "no-decision"}   # (its fix is removing it)
     assert len(bad) >= 6 and bad <= {b["name"] for b in PANELS if b["role"] == "fix"}, "a bad panel with no fix"
@@ -182,10 +164,10 @@ def test_every_example_config_in_the_document_is_marked_and_loads():
 
 
 @pytest.mark.parametrize("block", PANELS, ids=lambda b: f"{b['name']}-{b['role']}-{b['at'].split(':')[1]}")
-def test_each_panel_is_answered_by_the_query_api_and_keeps_its_rules(record, block):
+def test_each_panel_is_answered_by_the_query_api_and_keeps_its_rules(record, block, tmp_path):
     cfg = json.loads(block["text"])
     got = answers(record, cfg)
-    checked(cfg, got)
+    checked(tmp_path, cfg, got)
     if block["role"] == "bad":
         assert breaches(cfg, got) == {block["rule"]}, f"{block['at']}: marked {block['rule']}"
     else:
@@ -193,19 +175,21 @@ def test_each_panel_is_answered_by_the_query_api_and_keeps_its_rules(record, blo
 
 
 @pytest.mark.parametrize("break_it", [
-    lambda c: c["queries"][0].update(state="finished"),             # a state the model does not have
-    lambda c: c["queries"][0].update(source="moves", measure="dwell"),   # a measure the query API does not know
-    lambda c: c.update(options={"style": "wavy"}),                  # a choice the form does not offer
-    lambda c: c.update(form="pie"),
-    lambda c: c.update(display={"colour": "red"}),
-    lambda c: c["queries"][0].update(kind="ticket"),
+    lambda c: c["query"][0].update(state="finished"),               # a state the model does not have
+    lambda c: c["query"][0].update(source="moves", measure="dwell"),   # a measure the query API does not know
+    lambda c: c["query"][0].update(projection="ticket"),            # a projection the model does not have
+    lambda c: c.update(draw={"style": "wavy"}),                     # a style the time chart does not draw
+    lambda c: c.update(draw={"stack": "piled"}),
+    lambda c: c.update(draw={"colour": "red"}),                     # an option it does not take
+    lambda c: c.update(panel="pie"),
+    lambda c: c.update(panel="query"),                              # the kind folded into the components (D9)
 ])
-def test_the_check_fails_a_broken_panel(record, break_it):
+def test_the_check_fails_a_broken_panel(record, break_it, tmp_path):
     cfg = copy.deepcopy(json.loads(next(b["text"] for b in PANELS if b["name"] == "flowing")))
-    checked(cfg, answers(record, cfg))
+    checked(tmp_path, cfg, answers(record, cfg))
     break_it(cfg)
     with pytest.raises((AssertionError, KeyError)):
-        checked(cfg, answers(record, cfg))
+        checked(tmp_path, cfg, answers(record, cfg))
 
 
 def test_it_is_a_guide_of_ergostat_help_and_linked_for_agents(capsys):

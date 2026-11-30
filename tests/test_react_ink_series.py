@@ -20,16 +20,12 @@ dashboards:
   inks:
     title: Inks
     panels:
-      - panel: query
-        title: Lines
-        form: line
-        queries: [{preset: projection-events, projection: ticket}]
-      - panel: query
-        title: Stacked
-        form: line
-        options: {stack: stacked, fill: area}
-        queries: [{preset: projection-events, projection: ticket}]
-      - {panel: query, queries: [{preset: projection-events, projection: ticket}]}
+      - {panel: time-chart, title: Lines, query: {preset: projection-events, projection: ticket}, draw: {style: line}}
+      - {panel: time-chart, title: Stacked, query: {preset: projection-events, projection: ticket},
+         draw: {style: area, stack: stacked}}
+      - {panel: time-chart, query: {preset: projection-events, projection: ticket}}
+      - {panel: distribution, title: Spread, query: {sql: "select events from item_list"}}
+      - {panel: xy, title: Points, query: {sql: "select first, events from item_list"}}
 """
 
 # the most a pixel's or a colour's channels may differ and still be grey: the ramp's cool bias is under 14 (#d9dfe5)
@@ -90,7 +86,7 @@ def test_every_drawn_series_is_near_grey(browser, site, theme, page):
     assert settled(pg, 2500) == []
     got = pg.evaluate(CHROMA, "#main")
     drawn = [g for g in got if g["painted"]]
-    assert sum(1 for g in drawn if g["what"] == "canvas") >= 2           # charts were drawn, so the check checked
+    assert sum(1 for g in drawn if g["what"] == "canvas" or "tc-" in g["what"]) >= 2   # charts drawn: the check checked
     hued = [g for g in drawn if g["most"] > GREY]
     assert hued == [], hued
     pg.close()
@@ -98,8 +94,8 @@ def test_every_drawn_series_is_near_grey(browser, site, theme, page):
 
 def test_the_chart_is_named_at_its_ends_not_by_coloured_keys(browser, site):
     pg = themed(browser, site + "/inks", "light")
-    pg.wait_for_selector("#main canvas", timeout=WAIT)
+    pg.wait_for_selector("#main .time-chart svg", timeout=WAIT)
     assert settled(pg, 2000) == []
-    assert pg.locator("#main .dash-legend .ink-key").count() >= 1 or pg.locator("#main .plot-legend-mark").count() >= 1
+    assert pg.locator("#main .tc-legend li").count() >= 1 or pg.locator("#main .plot-legend-mark").count() >= 1
     assert "■" not in pg.locator("#main").inner_text()
     pg.close()

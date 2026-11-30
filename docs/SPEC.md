@@ -2088,7 +2088,6 @@ from these same panels, so a section seen on one page can be put on any dashboar
 |---|---|---|
 | `chart` | `GET /api/series`: levels and rates never on one plot: the stocks (and auxiliaries) drawn as steps, each reading held until the next (never sparse points), the flows as lines of their rate, each its own plot headed with what it plots and its unit when both are asked | `refs` (stocks, flows, auxiliaries), or `system` (its stocks and flows, at most 8): one is needed; `parts` (`stocks` or `flows`: a system's of that kind alone), `points`, `replay`, `fan` |
 | `cycle-time` | `GET /api/items-flow` | `projection` (needed), `points` |
-| `query` | `GET /api/query`: a chart of queries, as the panel editor writes it | `queries` (needed: 1 to 64, checked by the query engine's parser in the shape the page's `send` gives them: their own `id`, `label` and `hidden` left out, an `input` or `output` naming another query by id replaced by that query as written (one level), an `x.query` by id sent as a query of its own, a reference that leads nowhere or back along its path refused, queries asked alike sent once; every query is checked, a hidden one too, and no form's own adjustment is applied; a query's `projection` must be the model's), `form`, `display`, `layout` |
 | `diagram` | nothing: the page asks `GET /api/graph` itself; a click on a part opens its detail beside the page | `address` (needed: a Diagrams address, `/SYSTEM/diagrams?view=...`), `system` (the system drawn, over the address's: `$system` on a system's dashboard), `controls` (`true`: its controls its own, drawn over it: the view's tabs Dynamics, Blocks and Process, the system drawn and its crumbs, the Process view's nodes, numbers and paths, around and the subset with their ×, open or close every system, zoom, Fit and Export SVG; every choice kept in the page's address, `view=`, `open=`, `around=`, `item=`, `projection=`, `projections=`, `by=`, `paths=`, `show=`, so the Diagrams page's links open the same view); `compact` (`true`: a summary of the view that reads at a cell's size, at the page's own text size (11 px or more), never the full drawing shrunk: Dynamics, the system's stocks as boxes with their values and the flows from one to another as arrows (a flow in from outside or out to it a short stub, the flows' names on hover; no auxiliaries, connectors or clouds), each subsystem one box with how many stocks it holds, the first 12 and "and N more"; Blocks, a row a goal loop, those that need someone first: its word, the goal, what acts for it (or the subsystem it is held inside) and the stock it keeps and where, the first 5 and "and N more"; Process, the busiest projection's graph of states, the rest as "and N more"; no controls, its head an *Open* link and a part clicked going to the full diagram around it) |
 | `agent-what`, `agent-definition`, `agent-place`, `agent-runs` | `GET /api/agents/AGENT`: what it is by its rung; its block as written; its place (goals served, roles, who commands it); its runs and their cost (its log's end: a `document` of its block's reading `log`) | `agent` (needed: a block of the model's) |
 | `projections` | `GET /api/items-overview`: each system's projections as cards, each titled by the projection (its plain title, its name), its counts and rates, its graph of states inline (the states its items have been in, with the moves they made: the index's counts) and its states stacked over the window, in the graph's own words; with `system`, that system's cards in one grid with no heading of the system, `ergostat.run`, `.inbox`, `.goal` and `.agent` left out (each has its own panel or page) | `states` (`all`, the default, or `groups`), `system` (the projections it contains, an ancillary one greyer) |
@@ -2108,7 +2107,16 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `goal-control` | `GET /api/loop-control`: its control loop, with the proposals the owner accepts or dismisses (its runbook and the parts along its loop: a document of a goal's readings and a table of `goal GOAL \| parts`) | `goal` (needed) |
 
 Beside these, the Design Bible's components (`table`, `stat`, `bars`, `time-chart`, `spans`, `document`, `log`,
-`transcript`, `decisions`: docs/DESIGN-BIBLE.md section 3), each a `query:` and its `draw:` options. The kinds a
+`graph`, `transcript`, `decisions`, and the chart families `xy`, `frequency`, `distribution`, `heatmap` and
+`candlestick`: docs/DESIGN-BIBLE.md section 3), each a `query:` and its `draw:` options. A general one (`table`,
+`stat`, `bars`, `time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer by defaults, the
+first text or time column its category or X and the numbers its measures (the pivot rule; the panel editor's preview
+says what it assumed); a query entry may be a generator's (`{source: items | moves | counts | series | events, ...}`,
+query/parse.py), asked as written, its `x.query`, `input` or `output` another entry by its id. The `query` panel is
+deleted (2026-11-30, D9, awaiting the owner's review): a dashboard naming it is `bad-dashboard`, the error writing the
+component its `form:` is drawn by (spec/query_panel.py: line a `time-chart`, bar `bars` or a time chart's bars over
+time, scatter and phase `xy`, histogram and box `distribution`, bode, nyquist and pole-zero `frequency`), its
+`queries:` that component's `query:` and its `options:` its `draw:`. The kinds a
 component and its query now draw are deleted (docs/roadmap/panels-consolidation.md, the inventory): `items`, `scope`,
 `items-graph`, `timeline`, `projection-definition`, `projection-events`, `projection-arrivals`, `projection-stays`,
 `projection-states-over-time` and `projection-states` (a `graph` of the model query `projection P | moves | as
@@ -2255,8 +2263,8 @@ out of the YAML (with a `dashboards:` it leaves empty), so ergostat's own is dra
 Save sends the dashboard (`POST /api/dashboards/save`, JSON: `{projection, role}` or `{name, page, nav, new, system}`, with
 `title`, `description`, `since` and `panels`; `POST /api/dashboards/reset` the same without its panels), and the
 server works out the YAML from it (`numbers/display.py`): its window when `keep:` holds it, each panel one JSON line
-(a `query` panel its `title`, `size`, `form`, `queries`, `note`, `display`, `layout`, `fit`, `quiet`; any other kind
-its own keys), a page's `$WORD`s as written. The one saving never writes or sees YAML. It is the owner's display
+(each kind its own keys; a chart of queries an older page kept, `form` and `queries`, written as the component
+that draws it now), a page's `$WORD`s as written. The one saving never writes or sees YAML. It is the owner's display
 change, made and accepted in one step: the same checks as any (refused when the model it leaves does not pass `check`,
 when it would change anything but dashboards, and for rows, variables or repeated panels), then written as Accept
 writes every change (`proposals.accept`: the files, the model read again, `ergostat.model-change.accepted` from who

@@ -58,8 +58,6 @@ KINDS = {
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
     "cycle-time": {"projection", "points"},               # GET /api/items-flow
-    "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
-    #                                                       /api/query); form: a chart family (FORMS), options: its own
     "diagram": {"query", "system", "controls", "compact", "draw"},   # a model query ({model: TEXT}: modelquery/), drawn by
     #                                                       the page from its answer (GET /api/query); compact: drawn
     #                                                       reduced to read at a cell's size; system: the system drawn,
@@ -275,6 +273,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     },
     "stat": {
         "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
+        "reduce": ("choice", "values over time: each series' last (none), or its avg, min, max or sum over the window"),
         "unit": ("text", "the numbers' unit"), "format": ("text", "number, duration, share or ago"),
         "href": ("text", "the column of each tile's link"), "empty": ("text", "the words when there are no rows"),
         "of": ("text", "a line under each tile, filled from its row: {column} or {column|FORMAT} (number, duration, ago, "
@@ -302,11 +301,17 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "columns": ("data", "the columns said beside each bar, in order: each a column's name, or {name, title, "
                             "format} (its own format: number, duration, share or ago; none: the bars' format)"),
         "hover": ("text", "what a bar says when hovered: {column}"),
+        "sort": ("choice", "value-desc: the longest bar first; value-asc: the shortest first (none: the answer's order)"),
         "empty": ("text", "the words when there are no rows"),
     },
     "time-chart": {
-        "style": ("choice", "how each series is drawn: line, step, area, stacked, bars or points (none: levels step, "
-                            "rates a line, counts bars)"),
+        "style": ("choice", "how each series is drawn: line, smooth, step, area, stacked, bars or points (none: levels "
+                            "step, rates a line, counts bars)"),
+        "stack": ("choice", "stacked: a pane's series drawn each on the ones before it (bars on bars, areas on areas); "
+                            "percent: each step's share of the pane's total (none: each from zero)"),
+        "nulls": ("choice", "a step with no value: gap (none: the line broken), connect (drawn across it) or zero"),
+        "points": ("choice", "always: a dot at each value of a line (none: a line alone)"),
+        "width": ("number", "a line's width in px, 1 to 4 (none: 1.5)"),
         "split": ("choice", "role: each kind (level, rate, count) its own pane; unit: each unit its own pane too; each "
                             "pane headed with its unit (levels and rates are never one chart)"),
         "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
@@ -317,7 +322,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                       "read: a backfill recorded at once) or a number; a value above it cut, with a break, and "
                       "named under the chart)"),
         "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
-                         "row's value, or lo and hi), value: N, values: [LO, HI], on: ID (the pane of that query)}"),
+                         "row's value, or lo and hi), value: N, values: [LO, HI], on: ID (the pane of that query), "
+                         "label: the words it is named with (none: setpoint N; a goal's threshold its goal's words)}"),
         "marks": ("data", "times marked with a muted dash from a query's rows (time, label, id): {query: ID, label: "
                           "COLUMN, delta: true (the series' change across it)}; a click follows its id with on: "
                           "{click: link}"),
@@ -414,17 +420,93 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "answer": ("text", "the action set its buttons answer through: inbox"),
         "empty": ("text", "the words when nothing waits"),
     },
+    # C13 to C17, the chart families restored from 2026-11-22 (web/ui/src/components/charts/forms/), each a component
+    # of its own (2026-11-30, D9): its options those the family had
+    "xy": {
+        "form": ("choice", "scatter (none: a point a row), phase (one signal against another in time order) or line (a "
+                           "line whose X is a number, not time)"),
+        "x": ("text", "a table's column read as X (none: its first number)"),
+        "y": ("text", "a table's column read as Y (none: its next number)"),
+        "size": ("text", "scatter: a point's size in px, or a numeric column whose area it shows (4)"),
+        "opacity": ("number", "scatter: the points' opacity, 0.1 to 1 (0.7)"),
+        "trend": ("choice", "scatter: linear, the least-squares line, its slope and R² said (none: no trend)"),
+        "color_by": ("text", "scatter: series (none), or a column: each of its values its own ink (tone, never hue)"),
+        "direction": ("flag", "phase: the way time runs marked along the path (none: marked; false: not)"),
+        "fade": ("flag", "phase: older points fainter (none: faded; false: not)"),
+        "markers": ("flag", "phase: its start and end marked (none: marked; false: not)"),
+        "style": ("choice", "line: linear, smooth, step-after, step-before or step-middle"),
+        "fill": ("choice", "line: none, area or gradient"),
+        "stack": ("choice", "line: none, stacked or percent"),
+        "points": ("choice", "line: auto, always or never"),
+        "width": ("number", "line: its width in px, 1 to 4 (1.5)"),
+        "nulls": ("choice", "line: a missing value a gap, connected across, or zero"),
+        "unit": ("text", "the numbers' unit (none: the answer's)"),
+        "empty": ("text", "the words when there is nothing to draw"),
+    },
+    "frequency": {
+        "form": ("choice", "bode (none: magnitude over phase on one log frequency axis), nyquist (the complex plane, "
+                           "the unit circle and -1) or pole-zero (a model's poles and zeros)"),
+        "coherence": ("choice", "where coherence is low: shade (none), hide-low or off; an estimate never dropped quietly"),
+        "phase_wrap": ("choice", "bode: the phase unwrapped (none) or wrapped"),
+        "unit_circle": ("flag", "nyquist: the unit circle drawn (none: drawn; false: not)"),
+        "mirror": ("flag", "nyquist: the negative frequencies mirrored (true), or not (none)"),
+        "empty": ("text", "the words when there is nothing to draw"),
+    },
+    "distribution": {
+        "form": ("choice", "histogram (none: bars that touch, its X continuous) or box (a box plot)"),
+        "value": ("text", "a table's column whose values are spread (none: its first number)"),
+        "by": ("text", "box: a table's column, a box for each of its values (none: its first text column)"),
+        "bins": ("number", "histogram: how many bins (none: Freedman-Diaconis)"),
+        "cumulative": ("flag", "histogram: a running total (true), or not (none)"),
+        "normalize": ("choice", "histogram: its height a count (none), a percent or a density"),
+        "stack": ("choice", "histogram: several series stacked, or none (overlaid)"),
+        "whiskers": ("choice", "box: tukey (none: 1.5 IQR), min-max or p5-p95"),
+        "outliers": ("flag", "box: the points beyond the whiskers drawn (none: drawn; false: not)"),
+        "orientation": ("choice", "box: vertical (none) or horizontal"),
+        "violin": ("flag", "box: a kernel density of the same values behind it (true), or not (none)"),
+        "unit": ("text", "the numbers' unit (none: the answer's)"),
+        "empty": ("text", "the words when there is nothing to draw"),
+    },
+    "heatmap": {
+        "x": ("text", "a table's column read as X (none: its first time or number)"),
+        "y": ("text", "a table's column read as Y (none: its next number)"),
+        "y_bins": ("number", "how many bins of Y (none: as many as its values want, 6 to 24)"),
+        "scale": ("choice", "the colour scale: linear (none) or log"),
+        "palette": ("choice", "sequential (none: grey to ink) or diverging (about the mean)"),
+        "empty": ("choice", "a cell with nothing in it: blank (none) or zero"),
+        "unit": ("text", "the numbers' unit (none: the answer's)"),
+    },
+    "candlestick": {
+        "style": ("choice", "candle (none), ohlc-bar or hollow"),
+        "volume": ("flag", "a count pane under the candles (true), or not (none)"),
+        "up_is": ("choice", "a rise is good (none) or bad: which is drawn solid"),
+        "unit": ("text", "the numbers' unit (none: the answer's)"),
+        "empty": ("text", "the words when there is nothing to draw"),
+    },
 }
 # a component's option that is one of some words (the editor offers them: GET /api/panel-kinds): COMPONENT → option →
 # its words, checked at load
 DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
-    "time-chart": {"style": ("line", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit"),
+    "time-chart": {"style": ("line", "smooth", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit"),
+                   "stack": ("none", "stacked", "percent"), "nulls": ("gap", "connect", "zero"), "points": ("auto", "always"),
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},
     "table": {"finished": ("hide",)},
     "graph": {"layout": ("right", "down")},
+    "bars": {"sort": ("none", "value-desc", "value-asc")},
+    "stat": {"reduce": ("last", "avg", "min", "max", "sum")},
+    "xy": {"form": ("scatter", "phase", "line"), "trend": ("none", "linear"), "style": ("linear", "smooth", "step-after", "step-before", "step-middle"), "fill": ("none", "area", "gradient"),
+           "stack": ("none", "stacked", "percent"), "points": ("auto", "always", "never"),
+           "nulls": ("gap", "connect", "zero")},
+    "frequency": {"form": ("bode", "nyquist", "pole-zero"), "coherence": ("shade", "hide-low", "off"),
+                  "phase_wrap": ("unwrapped", "wrapped")},
+    "distribution": {"form": ("histogram", "box"), "normalize": ("count", "percent", "density"),
+                     "stack": ("none", "stacked"), "whiskers": ("tukey", "min-max", "p5-p95"),
+                     "orientation": ("vertical", "horizontal")},
+    "heatmap": {"scale": ("linear", "log"), "palette": ("sequential", "diverging"), "empty": ("blank", "zero")},
+    "candlestick": {"style": ("candle", "ohlc-bar", "hollow"), "up_is": ("good", "bad")},
 }
 LOG_FILTER = ("query", "unexplained", "scope", "runs")      # a log's filter bar: what it holds
 COMPONENTS = tuple(DRAW)
@@ -522,6 +604,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
     "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href", "group", "cap", "segments"), "bars": ("category", "value", "range", "columns"),
+    "xy": ("x", "y", "size", "color_by"), "distribution": ("value", "by"), "heatmap": ("x", "y"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes", "legend"),
@@ -530,7 +613,7 @@ DRAW_VIEWS: dict[str, tuple[str, ...]] = {
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
-NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system)
+NEEDS = {"diagram": "query", "chart": "refs",   # (a chart: refs, or system)
          **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
@@ -685,6 +768,10 @@ DELETED: dict[str, tuple[str | None, str]] = {
                         '"{what}"}, {name: says}, {name: stops at link, title: where it stops, format: link, to: path, '
                         'text: "{stops at}"}, {name: acting}], group: [group], group_head: "{heading}"}} (what waits '
                         'for you: the decisions panel, or this table without where)'),
+    # (2026-11-30, D9 for the owner's review: the query panel folded into the components, its chart family (form:) the
+    # component that draws it, its queries the component's query: and its options its draw: (spec/query_panel.py))
+    "query": (None, "{panel: time-chart, bars, stat, table, graph, xy, frequency, distribution, heatmap or "
+                    "candlestick, query: [its queries], draw: {its options}}"),
 }
 
 
@@ -692,6 +779,9 @@ def instead(kind: str, x: dict) -> str:
     """The panel a deleted kind's use is written as now, with the panel's own projection, item or goal (else the
     page's word for it: $projection, $item, $goal)."""
     word, panel = DELETED[kind]
+    if kind == "query":                               # (the component its form: draws it with, its queries and options)
+        from .query_panel import as_component, flow
+        return flow(as_component(x)) if isinstance(x.get("queries"), list) and x["queries"] else panel
     if word is None:                                  # (about no one part: the panel as it is)
         return panel
     v = x.get(word)
@@ -708,8 +798,6 @@ ABOUT = {
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
     "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
-    "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
-             "histogram, Bode...).",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
@@ -756,6 +844,16 @@ ABOUT = {
              "laid out in layers, each node's measure in its box and each edge's count on it.",
     "transcript": "An AI session as the conversation it was: what was said as Markdown, each tool call a line that "
                   "opens to its input, a long result cut, thinking folded, each turn's tokens and cost beside it.",
+    "xy": "One number against another: a scatter (a point a row, its trend), a phase portrait (one signal against "
+          "another in time order) or a line whose X is a number.",
+    "frequency": "How a loop responds by frequency: a Bode plot, a Nyquist plot, or a model's poles and zeros; where "
+                 "coherence is low the estimate is shown as unreliable, never dropped.",
+    "distribution": "How values spread: a histogram (its bins, a running total, a share) or a box plot (its whiskers, "
+                    "outliers, a violin of the same values).",
+    "heatmap": "Points counted into cells of X by a binned Y, a histogram's buckets over time, or a graph's matrix, "
+               "its scale in a margin.",
+    "candlestick": "Each bucket's open, high, low and close as a candle, a rise or a fall told by its fill, a count "
+                   "pane under it.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
                  "evidence, who asks, how long it waited and buttons that say exactly what they do.",
 }
@@ -780,11 +878,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "state": ("list", "only items in these states"),
     "n": ("number", "how many rows at most"),
     "goal": ("name", "the goal ($goal: the page's)"),
-    "form": ("choice", "the chart family that draws its answer (one its shape allows)"),
-    "options": ("data", "its chart family's own options (style, stacking, bins, whiskers...)"),
-    "queries": ("data", "its queries, each in PromQL or SQL"),
-    "display": ("data", "its unit and display options"),
-    "layout": ("data", "where it sits on the grid"),
     "controls": ("flag", "with the Diagrams page's controls of its own (views, the system drawn, zoom, export)"),
     "compact": ("flag", "reduced: the same diagram with its flows or signals alone, without information links or "
                         "labels, and ergostat's own subsystems left out; pans and zooms like the whole one"),
@@ -850,11 +943,7 @@ ROW_OPTIONS: dict[str, tuple[str, str]] = {
 def option_of(kind: str, k: str) -> tuple[str, str]:
     """An option's type and what it does, for this kind (its own meaning first)."""
     return KIND_OPTIONS.get(kind, {}).get(k) or OPTIONS[k]
-# the chart families (the Design Bible's renderings: web/ui/src/lib/forms.ts FAMILIES, in its order; the old area,
-# stacked and step are line's options), checked against the page's own list by tests/test_plot_forms.py
-FORMS = ("line", "bar", "stat", "table", "scatter", "phase", "histogram", "box", "heatmap", "candlestick", "bode", "nyquist",
-         "pole-zero", "graph")
-WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS, "axis": WORDS_AXIS}
+WORDS = {"size": ("s", "m", "l", "full"), "axis": WORDS_AXIS}
 
 # ---- the behaviours (the component sheets' vocabulary, approved by the owner 2026-11-29): what a panel does when used.
 # ``on:`` EVENT → what it does: B1 link (a row's page, built by the page from its kind and id: lib/hrefs.ts), B2
@@ -864,9 +953,9 @@ WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS, "axis": WORDS_AXIS}
 ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
 CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart"}   # the components a click on a row, a tile, a
 #                                                         bar, a span, a process map's state or a series' name is for
-DRAGGED = {"query", "spans", "time-chart"}                # a time axis a drag can brush
-HOVERED = {*COMPONENTS, "query", "diagram"}
-SHARED_AXIS = {"query", "spans", "time-chart"}            # a time axis a crosshair is shown on
+DRAGGED = {"spans", "time-chart"}                # a time axis a drag can brush
+HOVERED = {*COMPONENTS, "diagram"}
+SHARED_AXIS = {"spans", "time-chart"}            # a time axis a crosshair is shown on
 LIVE = {"table", "log", "transcript"}                     # a live tail: a log, a table, a transcript
 MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
 # ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, or
@@ -1423,8 +1512,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
                 c.err(f"{what}.{k}: text", w, "bad-dashboard")
                 ok = False
                 continue
-        elif k == "queries":
-            ok = _queries(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind == "log" and not (isinstance(v, dict) and "model" in v):
             ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
@@ -1433,14 +1520,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
         elif k == "draw" and kind in DRAW:
             ok = _draw(c, kind, v, what, w) and ok
-        elif k in ("display", "layout", "options") and not isinstance(v, dict):
-            c.err(f"{what}.{k}: a map", w, "bad-dashboard")
-            ok = False
-            continue
-        elif k == "form" and (not isinstance(v, str) or not v):
-            c.err(f"{what}.{k}: text", w, "bad-dashboard")
-            ok = False
-            continue
         elif k in CHOICES and not isinstance(v, str):
             c.err(f"{what}.{k}: one of {', '.join(CHOICES[k])}", w, "bad-dashboard")
             ok = False
@@ -1539,7 +1618,7 @@ def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) 
 def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     """A component's ``query:``: SQL or PromQL text, or a preset with the words it takes, each asked as written."""
     from ..query.parse import MOST_QUERIES
-    from ..query.presets import BadPreset, entries, expand
+    from ..query.presets import BadPreset, entries, expand, generator
     got = entries(v)
     if not 1 <= len(got) <= MOST_QUERIES:
         c.err(f"{what}.query: {{sql: TEXT}}, {{promql: TEXT}} or {{preset: NAME, ...its words}}, or a list of at most "
@@ -1557,6 +1636,9 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
     except BadPreset as e:
         c.err(f"{what}.{e}", w, "bad-dashboard")
         return False
+    if any(generator(e) for e in got):        # (a generator's X, input or output another of its queries, by id)
+        asked, wanted = sent(flat)
+        return _asked(c, spec, asked, wanted, what, w, flat, binds=(*binds, *own, *_beside(got)))
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w, binds=(*binds, *own, *_beside(got)))
 
 
@@ -1712,7 +1794,7 @@ DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "do
 
 def _time_chart(c, v: dict, what: str, w) -> bool:
     """A Time chart's own words: what its band, marks, u and exclude take, and limits drawn of a chart, not a response."""
-    takes = {"band": {"query", "value", "values", "on", "style"}, "marks": {"query", "label", "delta"},
+    takes = {"band": {"query", "value", "values", "on", "style", "label"}, "marks": {"query", "label", "delta"},
              "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip"}}
     for k, keys in takes.items():
         if isinstance(v.get(k), dict) and (extra := sorted(set(v[k]) - keys)):
@@ -1831,26 +1913,6 @@ def _dynamics_draw(c, v: dict, what: str, w) -> bool:
         return bad(".subscript: {flow: NAME, by: source} (the field the model query reads a flow's rate by; unit: "
                    "what its numbers are in)")
     return True
-
-
-def _queries(c, spec, v, what: str, w, binds: tuple = (), own: tuple = ()) -> bool:
-    """A query panel's queries, as the query engine reads them (``query.parse``): each must be asked as written, and
-    the projection each reads the model's; one naming a preset written out first (``presets.charted``)."""
-    from ..query.parse import MOST_QUERIES
-    from ..query.presets import BadPreset, charted
-    if not isinstance(v, list) or not 1 <= len(v) <= MOST_QUERIES:
-        c.err(f"{what}.queries: a list of 1 to {MOST_QUERIES} queries", w, "bad-dashboard")
-        return False
-    if not _words_bound(c, v, f"{what}.queries", w, binds, own):
-        return False
-    written = _beside(v)
-    try:
-        v = charted(v)
-    except BadPreset as e:
-        c.err(f"{what}.queries: {e}", w, "bad-dashboard")
-        return False
-    flat, wanted = sent(v)
-    return _asked(c, spec, flat, wanted, what, w, v, binds=(*binds, *own, *written))
 
 
 def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None, binds: tuple | None = None) -> bool:

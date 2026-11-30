@@ -919,7 +919,7 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
 /** A mark on the time axis (a query's row: time, label, id): a change written, a crossing. */
 export interface Mark { time: number; label?: string; row: Row }
 /** A band: a setpoint (one value, a muted dash) or a region (lo to hi, shaded), in the pane of `pane`'s query. */
-export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string }
+export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string; label?: string }
 
 const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", count: "counts" };
 const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys
@@ -960,6 +960,14 @@ interface ChartProps {
   /** the times drawn: the page's window */
   window: [number, number];
   mode?: string; split?: string; style?: string;
+  /** stacked: a pane's series each on the ones before it; percent: each step's share of the pane's total */
+  stack?: string;
+  /** a step with no value: gap (none), connect or zero */
+  nulls?: string;
+  /** always: a dot at each value of a line */
+  points?: string;
+  /** a line's width in px */
+  width?: number;
   /** a query's own style and dash, by its id */
   styles?: Record<string, { style?: string; dash?: string }>;
   legend?: string; y?: { min?: number; max?: number; clip?: unknown };
@@ -977,6 +985,20 @@ interface ChartProps {
 }
 
 interface PaneDraw { key: string; head: string; height: number; series: TSeries[]; kind: string; unit: string; role?: string }
+
+/** Each step's share of the pane's total, in percent (`stack: percent`): what is then stacked. */
+function percentOf(series: TSeries[]): TSeries[] {
+  const n = Math.max(0, ...series.map((x) => x.values.length));
+  const total = Array.from({ length: n }, (_, j) => series.reduce((a, x) => a + Math.max(0, x.values[j] ?? 0), 0));
+  return series.map((x) => ({ ...x, unit: "%", values: x.values.map((v, j) => (v == null ? null : total[j] ? (100 * v) / total[j] : 0)) }));
+}
+
+/** A run of points as a smooth path (each joint's tangent level: never overshooting a value between two). */
+const smoothPath = (run: [number, number][]) => run.map(([x, y], i) => {
+  if (!i) return `M ${x} ${y}`;
+  const [x0, y0] = run[i - 1], mx = (x0 + x) / 2;
+  return `C ${mx} ${y0} ${mx} ${y} ${x} ${y}`;
+}).join(" ");
 
 /** C3: behaviour over time. In a chart, each kind (levels, rates, counts) its own pane, or each unit with `split:
  *  unit`, headed with its unit: levels stepped, rates a line, counts bars, every line ink and several told apart by
@@ -1027,8 +1049,17 @@ export function TimeChartView(p: ChartProps) {
   const panesDrawn = drawn.map((d, di) => {
     const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);
     const under = new Map<TSeries, (number | null)[]>();
-    const own = d.role ? d.series : stackedOn(d.series, (s) => (p.styles?.[s.query]?.style || p.style) === "stacked", under);
-    const vals = numbers(own.flatMap((s) => s.values));
+    // how each series is drawn: its query's own style, the chart's, else by its kind (a level steps, a count bars)
+    const styleOf = (sr: TSeries) => (d.role === "yr" && sr.role === "r" ? "setpoint"
+      : (p.styles?.[sr.query] || {}).style || p.style || (sr.kind === "level" ? "step" : sr.kind === "count" ? "bars" : "line"));
+    // stacked: the style's, or the chart's stack: (D9; percent: each step's share of the pane's total, then stacked)
+    const stacking = !d.role && (p.stack === "stacked" || p.stack === "percent");
+    const shared = stacking && p.stack === "percent" ? percentOf(d.series) : d.series;
+    const own = d.role ? d.series : stackedOn(shared, (sr) => stacking || styleOf(sr) === "stacked", under);
+    // the values drawn: a missing one as zero (nulls: zero)
+    const drawnValues = (sr: TSeries) => (p.nulls === "zero" ? sr.values.map((v) => v ?? 0) : sr.values);
+    const barSeries = own.filter((sr) => styleOf(sr) === "bars" && !under.has(sr));
+    const vals = numbers(own.flatMap((sr) => drawnValues(sr)));
     const first = own[0];
     // XmR limits of its first series, its excluded points left out
     const ex = first && p.limits === "xmr" ? excludedOf(first.times, first.values, p.exclude) : new Set<number>();
@@ -1074,7 +1105,7 @@ export function TimeChartView(p: ChartProps) {
     const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
     if (setpoint != null) {
       parts.push(<line key="sp" className="tc-setpoint" data-setpoint x1={G} x2={G + plotW} y1={Y(setpoint)} y2={Y(setpoint)} />);
-      if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">setpoint {fmt(setpoint)}</text>);
+      if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">{bandOn?.label || `setpoint ${fmt(setpoint)}`}</text>);
     }
     if (lim) {
       parts.push(<line key="cl" className="tc-centre" data-centre x1={G} x2={G + plotW} y1={Y(lim.mean)} y2={Y(lim.mean)} />);
@@ -1128,11 +1159,15 @@ export function TimeChartView(p: ChartProps) {
       }
     } else own.forEach((s, si) => {
       const conf = p.styles?.[s.query] || {};
-      const st = d.role === "yr" && s.role === "r" ? "setpoint" : conf.style || p.style || (s.kind === "level" ? "step" : s.kind === "count" ? "bars" : "line");
+      const st = styleOf(s);
       if (st === "setpoint") return;
-      const dash = conf.dash === "auto" || (!conf.dash && own.length > 1 && st !== "bars" && st !== "stacked") ? dashOf(si) : conf.dash || "";
+      const filled = st === "bars" || st === "stacked" || st === "area";
+      const dash = conf.dash === "auto" || (!conf.dash && own.length > 1 && !(filled && (under.has(s) || st !== "area"))) ? dashOf(si) : conf.dash || "";
       dashUsed.set(s, dash);
-      const pts = s.times.map((t, i) => [t, s.values[i]] as const).filter(([t]) => t >= t0 - 1 && t <= t1 + 1);
+      const values = drawnValues(s);
+      const base0 = under.get(s);                          // (a stacked bar's foot: the series under it)
+      const loAt = base0 ? new Map(s.times.map((t, i) => [t, base0[i]])) : null;
+      const pts = s.times.map((t, i) => [t, values[i]] as const).filter(([t]) => t >= t0 - 1 && t <= t1 + 1);
       const shown = pts.filter(([, v], i) => v != null && !off(v) && !(lim && ex.has(s.times.indexOf(pts[i][0]))));
       const stepW = s.times.length > 1 ? (plotW * (s.times[1] - s.times[0])) / span : 8;
       // a value off the scale: cut at the top with a break, named under the chart (one line a series: how many, the most)
@@ -1156,8 +1191,15 @@ export function TimeChartView(p: ChartProps) {
           : `${who}${cutHere.length} points off the scale, the most ${fmt(mv)} at ${clock(mt)}`) + why });
       }
       if (st === "bars") {
-        for (const [t, v] of shown) parts.push(<rect key={`b${si}${t}`} className="tc-bar" x={X(t) - Math.max(1, stepW * 0.4)} y={Y(v as number)}
-          width={Math.max(2, stepW * 0.8)} height={Math.max(0, Y(Math.max(sc.lo, 0)) - Y(v as number))} />);
+        // several bar series: side by side in each step (grouped), or each on the ones before it (stack); each its grey
+        const k = barSeries.indexOf(s), n = Math.max(1, barSeries.length);
+        const w = Math.max(n > 1 ? 1 : 2, (stepW * 0.8) / n);
+        const tone = base0 || n > 1 ? { fill: TONES[si % TONES.length] } : undefined;
+        for (const [t, v] of shown) {
+          const lo = loAt?.get(t) ?? Math.max(sc.lo, 0);
+          parts.push(<rect key={`b${si}${t}`} className="tc-bar" style={tone} x={X(t) - Math.max(1, stepW * 0.4) + (n > 1 ? k * w : 0)} y={Y(v as number)}
+            width={w} height={Math.max(0, Y(lo) - Y(v as number))} />);
+        }
       } else if (st === "points") {
         if (lim) parts.push(<polyline key={`pl${si}`} className="tc-line" points={shown.map(([t, v]) => `${X(t)},${Y(v as number)}`).join(" ")} />);
         const above: [number, number][] = [], below: [number, number][] = [];
@@ -1180,16 +1222,18 @@ export function TimeChartView(p: ChartProps) {
             : `${pts2.length} points ${word} limit; the ${side === "hi" ? "most" : "least"} ${fmt(mv)} at ${clock(mt)}` });
         }
       } else {
-        const runs: [number, number][][] = [];               // a gap (null, cut) breaks the line
-        let cur: [number, number][] = [];
+        const runs: [number, number, number][][] = [];       // a gap (null, cut) breaks the line, unless nulls: connect
+        let cur: [number, number, number][] = [];
         for (const [t, v] of pts) {
+          if (v == null && p.nulls === "connect") continue;
           if (v == null || off(v)) { if (cur.length) runs.push(cur); cur = []; continue; }
-          cur.push([X(t), Y(v)]);
+          cur.push([X(t), Y(v), t]);
         }
         if (cur.length) runs.push(cur);
-        const stepped = st === "step" || (st !== "line" && s.kind === "level" && st !== "area");
-        const path = (run: [number, number][]) => run.map(([x, yy], i) => (i ? (stepped ? `H ${x} V ${yy}` : `L ${x} ${yy}`) : `M ${x} ${yy}`)).join(" ")
-          + (stepped && run.length ? ` H ${Math.min(G + plotW, run[run.length - 1][0] + stepW)}` : "");
+        const stepped = st === "step" || (st !== "line" && st !== "smooth" && s.kind === "level" && st !== "area");
+        const path = (run: [number, number, number][]) => (st === "smooth" ? smoothPath(run.map(([x, yy]) => [x, yy] as [number, number]))
+          : run.map(([x, yy], i) => (i ? (stepped ? `H ${x} V ${yy}` : `L ${x} ${yy}`) : `M ${x} ${yy}`)).join(" ")
+          + (stepped && run.length ? ` H ${Math.min(G + plotW, run[run.length - 1][0] + stepW)}` : ""));
         const floor = under.get(s);
         if (floor) {                  // a stack's band: between its top and the sum of those under it, in its grey
           const tone = TONES[si % TONES.length];
@@ -1210,11 +1254,13 @@ export function TimeChartView(p: ChartProps) {
             parts.push(<path key={`s${si}${bi}`} className="tc-area" data-stacked={s.name} style={{ fill: tone }} d={`${d2} Z`} />);
           }
         }
+        const lineW = p.width && Number(p.width) > 0 ? { strokeWidth: Math.min(4, Number(p.width)) } : undefined;
         for (const [ri, run] of runs.entries()) {
           if (!floor && (st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
             style={{ fill: TONES[si % TONES.length] }} d={`${path(run)} V ${Y(Math.max(sc.lo, 0))} H ${run[0][0]} Z`} />);
           parts.push(run.length === 1 ? <circle key={`l${si}${ri}`} className="tc-dot" data-series={s.name} cx={run[0][0]} cy={run[0][1]} r={1.75} />
-            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : "tc-line"} data-series={s.name} strokeDasharray={dash || undefined} d={path(run)} />);
+            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : "tc-line"} data-series={s.name} strokeDasharray={dash || undefined} style={lineW} d={path(run)} />);
+          if (p.points === "always" && run.length > 1) for (const [x, yy, t] of run) parts.push(<circle key={`pa${si}${t}`} className="tc-dot" data-point cx={x} cy={yy} r={1.75} />);
         }
       }
       // legend: end: its name and value now at the line's end
@@ -1258,6 +1304,13 @@ export function TimeChartView(p: ChartProps) {
     );
   });
 
+  // a series drawn as a grey (bars of several, a stack, an area): its legend a swatch of that grey, not a line
+  const toned = (s: TSeries) => {
+    const st = (p.styles?.[s.query] || {}).style || p.style || (s.kind === "count" ? "bars" : "");
+    const many = p.series.filter((x) => x.kind === s.kind).length > 1;
+    return many && ((!!p.stack && p.stack !== "none") || st === "bars" || st === "area" || st === "stacked");
+  };
+
   // the time axis, under the last pane
   const xt = [0, 1, 2, 3, 4].map((k) => t0 + (span * k) / 4);
   const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
@@ -1296,8 +1349,9 @@ export function TimeChartView(p: ChartProps) {
             const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };
             return (
               <li key={i} className={p.pick ? pickedClass(p.pick, row) : undefined} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
-                <svg width="22" height="8" aria-hidden="true">{toneUsed.has(s.name)   /* (a stack's band: its grey) */
-                  ? <rect className="tc-area" data-key-tone x="0" y="0" width="22" height="8" style={{ fill: toneUsed.get(s.name) }} />
+                <svg width="22" height="8" aria-hidden="true">{toneUsed.has(s.name) || toned(s)   /* (a stack's band, bars: its grey) */
+                  ? <rect className="tc-area" data-key-tone x="0" y="0" width="22" height="8"
+                    style={{ fill: toneUsed.get(s.name) ?? TONES[p.series.filter((x) => x.kind === s.kind).indexOf(s) % TONES.length] }} />
                   : <line className="tc-line" x1="0" x2="22" y1="4" y2="4" strokeDasharray={dashUsed.get(s) || undefined} />}</svg>
                 {" "}{s.name} <span className="muted">{numbers(s.values).length ? fmt(numbers(s.values).slice(-1)[0]) : "–"}</span>
               </li>

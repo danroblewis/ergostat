@@ -730,7 +730,6 @@
           "enum": [
             "chart",
             "cycle-time",
-            "query",
             "diagram",
             "agent-summary",
             "agent-what",
@@ -764,7 +763,12 @@
             "log",
             "graph",
             "transcript",
-            "decisions"
+            "decisions",
+            "xy",
+            "frequency",
+            "distribution",
+            "heatmap",
+            "candlestick"
           ]
         },
         "title": {"type": "string"},
@@ -898,33 +902,6 @@
                 "on",
                 "points",
                 "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "query"}}},
-          "then": {
-            "required": ["queries"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "display",
-                "fit",
-                "form",
-                "layout",
-                "live",
-                "note",
-                "on",
-                "options",
-                "queries",
                 "quiet",
                 "repeat",
                 "says",
@@ -1726,6 +1703,126 @@
         },
         {
           "if": {"properties": {"panel": {"const": "decisions"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views"
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "xy"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views"
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "frequency"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views"
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "distribution"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views"
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "heatmap"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views"
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "candlestick"}}},
           "then": {
             "required": ["query"],
             "propertyNames": {

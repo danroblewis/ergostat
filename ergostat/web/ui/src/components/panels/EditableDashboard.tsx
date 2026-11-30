@@ -276,7 +276,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   const fresh = (): PanelDef => {
     let n = shown.length + 1;
     while (shown.some((x) => x.id === `p${n}`)) n++;
-    return { panel: "query", id: `p${n}`, title: "", size: "m", form: "line", queries: [] };
+    return { panel: "table", id: `p${n}`, title: "", size: "m" };   // (a table draws any answer: its kind changed once it is asked)
   };
   const put = (def: PanelDef) => {          // (an edited panel stays in its row)
     change((ps) => (ps.some((x) => x.id === def.id)

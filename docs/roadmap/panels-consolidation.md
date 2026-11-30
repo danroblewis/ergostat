@@ -93,6 +93,14 @@ cost, tokens and CPU) with a quiet table of the agents the system does not conta
 What changed as drawn, information kept: the exceptions are tiles of their own under the ladder; an agent's exception
 is said after its name and why beside it, not on a line under it; its roles a line each.
 
+**2026-11-30 (D9, awaiting the owner's review): `query` deleted.** Its chart families are components: C13 to C17 are
+the kinds `xy`, `frequency`, `distribution`, `heatmap` and `candlestick`, and line, bar, stat, table and graph map
+onto `time-chart`, `bars` (or a time chart's bars over time), `stat`, `table` and `graph`, with the options they lacked
+ported (`time-chart`: `stack`, `nulls`, `points`, `width`, style `smooth`; `bars`: `sort`). A dashboard naming `query`
+is `bad-dashboard`, the error writing the component its `form:` names (spec/query_panel.py). Its uses: the presets
+`projection-events` and `projection-arrivals` (now `time-chart`, `style: bars`) on `current`'s goals, agents and
+projection pages. Every general component draws any table answer by defaults (lib/pivot.ts, the pivot rule).
+
 **Round 5 (2026-11-30: the refused changes and D4's smallest form, under the owner's approval of model query
 extensions).** Built: the model query's expand step `refused` after one item's row (`item $item | items | refused`:
 its refused changes newest first, `time`, `type`, `form`, `why`, `event` and `link` the Events page at it; from the
@@ -186,8 +194,8 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 | `items-graph` | nothing (`NotDrawn`) | `table` + SQL `select id, relation, target from item_links where projection = :projection` (no component draws items as a graph yet: C6 is not built) | none |
 | `timeline` | nothing (`NotDrawn`) | `spans` + SQL over `item_spans` (lane id, label state, entered to left) | none |
 | `projection-definition` | a projection's definition (JSON), folded | `document` + preset `projection-definition` (its YAML as the model reads it, folded) | none (the list pages already had the preset) |
-| `projection-events` | its events per bucket, stacked by kind | `query` + preset `projection-events` (per minute by type of event, stacked bars) | none (cur already the preset) |
-| `projection-arrivals` | arrived and finished per bucket | `query` + preset `projection-arrivals` | none (cur already the preset) |
+| `projection-events` | its events per bucket, stacked by kind | `time-chart` + preset `projection-events` (per minute by type of event, `style: bars, stack: stacked`) | none (cur already the preset) |
+| `projection-arrivals` | arrived and finished per bucket | `time-chart` + preset `projection-arrivals` (`style: bars`, side by side) | none (cur already the preset) |
 | `projection-stays` | per state, p50 and p90 of its stays, with the longest and the count | `bars` + preset `projection-stays` | none (cur already the preset) |
 | `projection-states-over-time` | its unfinished items in each state over the window, stacked | `time-chart` + model query `all \| projection $projection \| states \| where not finished \| show items \| as series`, `draw: {style: stacked}` (v3's own panel) | cur: every projection's list page and a projection's page (lib/pages.ts `looks`) |
 | `daemons` (round 3) | the daemons as the engine last saw them: each one's state (why on hover, an alarm), the parts it serves, restarts, last line, runs in flight of its concurrency, CPU, memory; linked to its object | `table` + model query `all \| where kind = daemon \| show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm \| as table`, `quiet: true` (not drawn while the model has none); the daemon its object's link (`to: item`), in flight `{in flight} of {concurrency}`, a warm daemon's processes together (as the status and its object page say them) | cur: Agents (lib/pages.ts `AGENTS_PANELS`; the page's own "drawn when there are any" is the panel's `quiet`) |

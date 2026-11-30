@@ -76,27 +76,16 @@ def _panel(x) -> dict:
         return {**{k: v for k, v in x.items() if k in ROW_KEYS - {"panels"} and v not in (None, "", False)},
                 "panels": [_panel(y) for y in x.get("panels", [])]}
     kind = x.get("panel") if isinstance(x, dict) else None
-    if kind in KINDS and kind != "query":          # any other kind of panel: its own keys, as dashboards: declares it
+    if isinstance(x, dict) and kind in (None, "query") and isinstance(x.get("queries"), list):
+        # (a draft an older page kept, a chart of queries: the component its chart family is now, spec/query_panel.py)
+        from ..spec.query_panel import as_component
+        x = as_component(x)
+        kind = x["panel"]
+    if kind in KINDS:                              # a kind of panel: its own keys, as dashboards: declares it
         size = x.get("size") if x.get("size") in SIZES else "m"
         out = {k: v for k, v in x.items() if k in (PANEL_KEYS | KINDS[kind]) - {"size"} and v not in (None, "")}
         return {**out, "size": size + ("-tall" if x.get("tall") is True else "")}
-    if not isinstance(x, dict) or not isinstance(x.get("queries"), list):
-        raise pr.ProposalError("not kept: a panel is a map with its queries")
-    size = x.get("size") if x.get("size") in SIZES else "m"
-    out = {"panel": "query", "title": str(x.get("title") or ""), "size": size + ("-tall" if x.get("tall") is True else ""),
-           "form": str(x.get("form") or "line"), "queries": x["queries"]}
-    if x.get("note"):
-        out["note"] = str(x["note"])
-    for k in ("fit", "quiet"):
-        if x.get(k) is True:
-            out[k] = True
-    for k in ("display", "layout"):
-        if isinstance(x.get(k), dict) and x[k]:
-            out[k] = x[k]
-    for k in ("on", "axis", "repeat"):                # its behaviours, as written
-        if x.get(k) not in (None, ""):
-            out[k] = x[k]
-    return out
+    raise pr.ProposalError("not kept: a panel is a map, {panel: KIND, ...}")
 
 
 def _window(spec, v) -> str | None:

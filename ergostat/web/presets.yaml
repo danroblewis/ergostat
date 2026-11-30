@@ -96,24 +96,25 @@ projection-stays:
 projection-events:
   about: A projection's events per minute over the window, stacked by its type of event (the kind of event that took
     each, as its events say).
-  panel: query
+  panel: time-chart
   params: [projection]
   title: Events per minute, by type of event
-  form: bar
-  options: {stack: stacked}
   query:
     sql: |
       select cast(at / :step as int) * :step as time, coalesce(kind, '(the remainder)') as kind,
         round(sum(n) * 60.0 / :step, 3) as per_minute
       from projection_events where projection = :projection and at >= :since - 60 and at < :until
       group by 1, 2 order by 1
+  draw:
+    style: bars
+    stack: stacked
+    legend: below
 
 projection-arrivals:
   about: How many of a projection's items arrived and how many finished in each bucket of the window, side by side.
-  panel: query
+  panel: time-chart
   params: [projection]
   title: Arrived and finished
-  form: bar
   query:
     sql: |
       select cast(at / :step as int) * :step as time,
@@ -121,6 +122,9 @@ projection-arrivals:
              sum(to_state in (select state from model_states where projection = :projection and finished)) as finished
       from transitions where projection = :projection and at >= :since and at < :until
       group by 1 order by 1
+  draw:
+    style: bars
+    legend: below
 
 projection-definition:
   about: A projection's definition, as the model reads it (its query, key, fields and kinds of event), in YAML.

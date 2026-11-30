@@ -51,7 +51,6 @@ def test_a_diagrams_own_keys_and_a_tables_cell_formats_are_named():
     cells = re.findall(r'"([a-z-]+)"', formats)
     assert len(cells) > 10
     assert not set(cells) - named(bullet("table")), set(cells) - named(bullet("table"))
-    assert set(D.KINDS["query"]) - {"display", "layout"} <= named(bullet("query"))   # (the editor's own two)
 
 
 def test_every_panel_key_and_says_format_is_named_in_section_1():

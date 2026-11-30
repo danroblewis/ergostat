@@ -75,6 +75,11 @@ def saved(pg, p):
     return {x.get("title"): x for x in yaml.safe_load(p.model.path.read_text())["dashboards"]["pics"]["panels"]}
 
 
+def greyed(kinds, kind: str) -> bool:
+    """Whether the kind select greys this kind (its option disabled: it cannot draw the answer)."""
+    return kinds.locator(f"option[value='{kind}']").evaluate("(o) => o.disabled")
+
+
 def editing(browser, url):
     pg = opened(browser, url + "/pics")
     pg.get_by_role("button", name="Edit", exact=True).first.click()
@@ -139,10 +144,13 @@ def test_changing_kind_keeps_the_query_and_changing_back_gives_back_the_options(
     assert STATES in editor.locator("[data-testid=pe-query]").inner_text()
     assert editor.locator("[data-draw=value]").count() == 0
 
-    editor.get_by_label("Kind of panel").select_option("time-chart")            # not its shape: says what it needs
-    needs = editor.locator("[data-testid=pe-kind-needs]")
-    needs.wait_for(timeout=WAIT)
-    assert "values over time" in needs.inner_text() and "as series" in needs.inner_text()
+    # a component that cannot draw it is greyed in the kind select, with what it needs (the Bible 5.4): a time chart
+    # needs a time column, a frequency plot a response; a table of states and numbers is drawn by every general one
+    kinds = editor.get_by_label("Kind of panel")
+    time_chart = kinds.locator("option[value='time-chart']")
+    pg.wait_for_function("(o) => o.disabled", arg=time_chart.element_handle(), timeout=WAIT)
+    assert "needs a time column" in time_chart.inner_text() and "select ... as time" in time_chart.get_attribute("title")
+    assert greyed(kinds, "frequency") and not greyed(kinds, "xy")
 
     editor.get_by_label("Kind of panel").select_option("bars")                  # back: the bars' value given back
     preview.locator("table.stays tbody tr[data-state=pending] .stay-p50").wait_for(state="attached", timeout=WAIT)
@@ -151,4 +159,52 @@ def test_changing_kind_keeps_the_query_and_changing_back_gives_back_the_options(
     editor.get_by_role("button", name="Save panel").click()
     got = saved(pg, p)["Stays"]
     assert got["panel"] == "bars" and got["query"] == {"model": STATES} and got["draw"] == {"value": "arrivals"}
+    pg.close()
+
+
+# ---- the pivot rule (D9, for the owner's review): every general component draws a table answer by its defaults
+
+SPREAD = ("select state, min(first) as first, count(*) as n from item_list where projection = 'task' group by state "
+          "order by first")
+DRAWS = {   # each general kind: what in the preview says it drew
+    "stat": ".panel-stat-num", "bars": "table.stays tbody tr",
+    "time-chart": ".time-chart svg .tc-bar, .time-chart svg .tc-line, .time-chart svg .tc-dot",
+    "xy": "figure.plot-form[data-form=scatter]", "distribution": "figure.plot-form[data-form=histogram]",
+    "heatmap": "figure.plot-form[data-form=heatmap]", "document": ".panel-body", "table": "table tbody tr",
+}
+
+
+def test_a_panels_kind_changed_across_every_general_kind_keeps_its_query_and_draws(browser, site):
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "Spread")
+    editor.get_by_label("Query source").select_option("sql")
+    typed(editor, SPREAD)
+    preview = editor.locator("[aria-label='The panel as it will draw']")
+    preview.locator("table tbody tr").first.wait_for(timeout=WAIT)
+    kinds = editor.get_by_label("Kind of panel")
+    for kind, drew in DRAWS.items():
+        kinds.select_option(kind)
+        preview.locator(drew).first.wait_for(state="attached", timeout=WAIT)
+        assert SPREAD in editor.locator("[data-testid=pe-query]").inner_text(), kind
+        assert editor.locator("[data-testid=pe-kind-needs]").count() == 0, kind
+        assert preview.locator("[data-testid=panel-mismatch]").count() == 0, kind
+        if kind in ("bars", "time-chart", "xy", "distribution", "heatmap", "stat"):     # what it assumed, said quietly
+            said = preview.locator("[data-assumed]")
+            said.wait_for(timeout=WAIT)
+            assert ":" in said.inner_text(), kind
+
+    kinds.select_option("bars")
+    said = preview.locator("[data-assumed]")
+    said.wait_for(timeout=WAIT)
+    assert said.inner_text() == "category: state; measures: n", said.inner_text()
+    # the special ones say what they need instead: greyed, never drawn wrong
+    for kind in ("frequency", "candlestick", "graph", "log", "transcript"):
+        assert greyed(kinds, kind), kind
+    editor.get_by_role("button", name="Save panel").click()
+    got = saved(pg, p)["Spread"]
+    assert got["panel"] == "bars" and got["query"] == {"sql": SPREAD} and "draw" not in got
+    # on the dashboard it draws by the same defaults, unsaid
+    pg.locator(".panel[aria-label='Spread'] table.stays tbody tr").first.wait_for(timeout=WAIT)
+    assert pg.locator(".panel[aria-label='Spread'] [data-assumed]").count() == 0
     pg.close()

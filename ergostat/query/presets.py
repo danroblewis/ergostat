@@ -15,7 +15,15 @@ SOURCES = ("sql", "promql", "model")   # a query entry's text, by the source it 
 DRAWN = {"kind", "role", "unit", "name", "href", "group"}   # how a query's answer is drawn (the Time chart: a series'
 #                                            kind, level, rate or count; its response role, r, y, e or u; its unit; its
 #                                            name; a counted stat tile's link and group), never sent
-ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", *PARAMS, *DRAWN}
+ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", "agg", "hidden", *PARAMS, *DRAWN}
+TEXTS = (*SOURCES, "events", "ergostat")   # a source whose query is text in its own language (the rest: a generator's)
+
+
+def generator(e) -> bool:
+    """Whether a query entry is a generator's (``{source: items, projection, field, ...}``, query/parse.py KEYS: the
+    old query panel's shortcuts, kept as written), not text in a source's language."""
+    return isinstance(e, dict) and e.get("preset") is None and not any(e.get(s) is not None for s in SOURCES) \
+        and e.get("source") is not None and (e.get("source") not in TEXTS or (e["source"] == "events" and e.get("text") is None))
 
 
 class BadPreset(ValueError):
@@ -34,7 +42,7 @@ def presets() -> dict[str, dict]:
         out[name] = {"about": " ".join(str(p.get("about") or "").split()), "panel": p["panel"],
                      "params": list(p.get("params") or []), "title": p.get("title") or "", "note": p.get("note") or "",
                      "query": [{"id": str(q.get("id") or i), **_source(q)} for i, q in enumerate(qs)],
-                     "draw": p.get("draw") or {}, **{k: p[k] for k in ("form", "options") if k in p}}
+                     "draw": p.get("draw") or {}}
     return out
 
 
@@ -58,6 +66,9 @@ def expand(v) -> list[dict]:
     for i, e in enumerate(entries(v)):
         if not isinstance(e, dict):
             raise BadPreset(f"query[{i}]: a map: {{sql: ...}}, {{promql: ...}} or {{preset: NAME, ...its words}}")
+        if generator(e):                     # its keys as written, but those that say how it is drawn
+            out.append({**{k: x for k, x in e.items() if k not in DRAWN and k != "hidden"}, "id": str(e.get("id", i))})
+            continue
         if extra := sorted(set(e) - ENTRY):
             raise BadPreset(f"query[{i}]: {extra[0]!r} is not a key of a query (model, sql, promql, preset, id, and the page's "
                             f"words: {', '.join(PARAMS)})")
@@ -75,7 +86,8 @@ def expand(v) -> list[dict]:
             continue
         src = [s for s in SOURCES if e.get(s) is not None]
         if src:
-            out.append({"id": str(e.get("id", i)), "source": src[0], "text": str(e[src[0]]), "params": words})
+            out.append({"id": str(e.get("id", i)), "source": src[0], "text": str(e[src[0]]), "params": words,
+                        **({"agg": e["agg"]} if src[0] == "model" and e.get("agg") is not None else {})})
         elif e.get("source") is not None:
             out.append({"id": str(e.get("id", i)), "source": e["source"], "text": e.get("text"), "params": words,
                         **({"vars": e["vars"]} if e.get("vars") is not None else {})})

@@ -45,8 +45,11 @@ PANELS = {                                       # title: (family, its model que
 
 
 def board() -> str:
-    panels = [{"panel": "query", "title": t, "form": f, "size": "m", "queries": [{"id": "a", "source": "model", "text": q}],
-               **({"options": {"trend": "linear"}} if f == "scatter" else {})} for t, (f, q) in PANELS.items()]
+    from ergostat.spec.query_panel import FAMILY_KIND        # (each family its component, D9)
+    panels = [{"panel": FAMILY_KIND[f][0], "title": t, "size": "m", "query": [{"id": "a", "model": q}],
+               **({"draw": {**({"form": FAMILY_KIND[f][1]} if FAMILY_KIND[f][1] else {}),
+                            **({"trend": "linear"} if f == "scatter" else {})}} if FAMILY_KIND[f][1] or f == "scatter" else {})}
+              for t, (f, q) in PANELS.items()]
     return f"\ndashboards:\n  families:\n    title: Families\n    panels: {json.dumps(panels)}\n"
 
 

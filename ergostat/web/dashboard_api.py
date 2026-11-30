@@ -289,12 +289,7 @@ def _run(live, p, panel: Panel, q: dict, snap):
         return _answer(live, "events", {**q, **query(asked)}, p, snap)
     if panel.panel in COMPONENTS:                  # a component's query (a preset's written out), as the page asks it
         from ..query.presets import expand
-        flat = [{k: v for k, v in q.items() if k != "id"} | {"id": q["id"]} for q in expand(panel.params["query"])]
-        asked = {"queries": flat, "since": float((q.get("since") or [86400])[0])}
-        return _answer(live, "query", {"q": [base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()]}, p, snap)
-    if panel.panel == "query":                     # a kept draft's panel: its queries, as the page asks them
-        from ..query.presets import charted
-        flat, wanted = sent(charted(panel.params["queries"]))
+        flat, wanted = sent(expand(panel.params["query"]))   # (a generator's X, input or output another query's)
         asked = {"queries": flat, "since": float((q.get("since") or [86400])[0])}
         got = _answer(live, "query", {"q": [base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()]}, p, snap)
         if isinstance(got, dict) and isinstance(got.get("results"), list):   # each written query's answer, by its id

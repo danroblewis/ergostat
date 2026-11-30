@@ -307,6 +307,13 @@ The editor reads this matrix from code (`ergostat/web/ui/src/lib/forms.ts`: the 
 `shapes`, ported from the old panels.js and frames.js). It offers only the renderings the answer's shape allows;
 when someone picks a rendering first, it says what shape that needs and how to ask for it (each family's `reshape`).
 
+Since D9 (2026-11-30, awaiting the owner's review) the renderings are the component kinds themselves, and the matrix
+is read per component (`lib/pivot.ts` `cannot`), with **the pivot rule** over it: every general component (`table`,
+`stat`, `bars`, `time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer (S2) by defaults,
+the first text or time column its category or X and the numbers its measures, and says in a quiet line what it
+assumed; the special ones (`frequency`, `candlestick`, `spans`, `graph`, `log`, `transcript`, `decisions`, `diagram`)
+say what they need instead.
+
 | shape | renderings it allows |
 |---|---|
 | series | line (and area, stacked, step), bar, stat, table, histogram (of its values) |
@@ -353,8 +360,11 @@ the shapes it takes, its options, and what it is built from today (its look is t
 load; `DRAW_OFFERS`, `DRAW_COLUMNS`, `DRAW_VIEWS`: what the editor offers), drawn by
 web/ui/src/components/panels/kinds/general.tsx and components/general.tsx. The kinds are `table` (C1), `stat` (C2),
 `time-chart` (C3), `bars` (C4), `spans` (C5), `log` (C7), `document` (C8), `diagram` (C9 to C11, by the view its model
-query answers), `decisions` (C12) and `transcript` (C18); C13 to C17 are chart families of the `query` panel (`form:`,
-lib/forms.ts). Under each component below, **Built** lists its `draw:` options as `GET /api/panel-kinds` declares
+query answers), `decisions` (C12) and `transcript` (C18); and C13 to C17, the chart families restored from
+2026-11-22, each a kind of its own since D9 (2026-11-30, awaiting the owner's review): `xy` (C13), `frequency` (C14),
+`distribution` (C15), `heatmap` (C16) and `candlestick` (C17), drawn by kinds/general.tsx `FamilyFrame` with the
+families' code (charts/forms/), a kind of several families choosing one by `draw.form`. The `query` panel is gone
+(spec/dashboards.py `DELETED`). Under each component below, **Built** lists its `draw:` options as `GET /api/panel-kinds` declares
 them; an option named in the component's first list and not under Built is **[proposed]**, not built. What a panel
 does when used (a click, a hover, a drag, a repeat, a live tail) is not a component's option but the panel's: the
 behaviours B1 to B11 (5.5).
@@ -438,10 +448,14 @@ The workhorse: most kinds become a table.
   table: crossings); `coarsen` (buckets summed so at most N are drawn: projection-arrivals' rule).
 - **Built** (2026-11-29, bddfd3694 and 7de52ba1c, the component sheets' options v1 to v3 use; panel `time-chart`,
   lib/timechart.ts):
-  - `style` (`line`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
+  - `style` (`line`, `smooth`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
     `stacked` is a stack since round 6 of phase 6 (2026-11-30): its series drawn on one another from zero as a
     cumulative flow diagram (the first on top, the last at the bottom), each band between its own top and those
     under it in a grey of its own with a hairline edge, the legend's key that grey, the readout each one's own value;
+    several bar series unstacked stand side by side in each step, each its grey;
+  - `stack` (`stacked`: a pane's series each on the ones before it; `percent`: each step's share), `nulls` (`gap`,
+    `connect`, `zero`), `points` (`always`: a dot at each value of a line) and `width` (a line's px), ported from the
+    line and bar families (D9);
   - `split` (`role`: each kind, level, rate or count, its own pane; `unit`: each unit its own pane too; each pane
     headed with its unit: a model query's level series carries its stock's declared unit);
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
@@ -475,7 +489,7 @@ The workhorse: most kinds become a table.
 - **Built** (panel `bars`): `category`, `value` (one column), `range` (two columns: solid to the first, lighter to
   the second), `format` (number, duration or share), `columns` (said beside each bar: what `count` was to be; each a
   column's name, or `{name, title, format}` in its own format: a state's objects now as a number beside its median and
-  90th as durations),
+  90th as durations), `sort` (`value-desc`, `value-asc`: ported from the bar family, D9),
   `hover` (`{column}`), `empty`; bars in greys; a bar's click may set a variable (B2). Not built: several values and
   `stacked`, `mark`, `orientation`, `top`, `histogram`.
 - **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each
@@ -645,6 +659,10 @@ against another in time order: `direction` marks, `fade` older points, `markers`
 dashed). Also the line whose X is a number, not time (`style` linear, smooth, step-after, step-before, step-middle;
 `fill`; `stack`; `points`; `nulls`).
 
+- **Built** (panel `xy`, D9): `form` (`scatter`, `phase`, `line`), `x`, `y` (a table's columns; none: its first
+  number and the next), `size`, `opacity`, `trend`, `color_by`, `direction`, `fade`, `markers`, `style`, `fill`,
+  `stack`, `points`, `width`, `nulls`, `unit`, `empty`.
+
 ### C14. Frequency — takes S13
 
 The old `plots-freq.js`: a **Bode plot** (magnitude in dB over phase in degrees on one log frequency axis;
@@ -653,11 +671,18 @@ circle, the critical point −1, arrows the way frequency rises; `unit_circle`, 
 **pole-zero map** (the s-plane with its unstable half shaded, or the z-plane's unit circle). An estimate where
 coherence is low is shown as unreliable, never dropped quietly.
 
+- **Built** (panel `frequency`, D9): `form` (`bode`, `nyquist`, `pole-zero`), `coherence`, `phase_wrap`,
+  `unit_circle`, `mirror`, `empty`.
+
 ### C15. Distribution — takes S4, S1
 
 The old `plots-dist.js`: a **histogram** (`bins` auto (Freedman-Diaconis) or N; `cumulative`; `normalize`: count,
 percent, density; `stack`) and a **box plot** (`whiskers`: tukey, min-max, p5-p95; `outliers`; `orientation`;
 `violin`: a kernel density of the same values).
+
+- **Built** (panel `distribution`, D9): `form` (`histogram`, `box`), `value` (a table's column; none: its first
+  number), `by` (a box for each of its values), `bins`, `cumulative`, `normalize`, `stack`, `whiskers`, `outliers`,
+  `orientation`, `violin`, `unit`, `empty`.
 
 ### C16. Heatmap — takes S12, S4 (bins over time), S5 (its adjacency matrix)
 
@@ -665,10 +690,15 @@ The old `plots-heat.js`: points counted into cells of X by a binned Y, or a hist
 latency heatmap: each bucket a row labelled by its bounds), or a graph's adjacency matrix; its scale in a margin
 (`y_bins`, `scale` linear or log, `palette` sequential or diverging, `empty` blank or zero).
 
+- **Built** (panel `heatmap`, D9): `x`, `y`, `y_bins`, `scale`, `palette`, `empty`, `unit`.
+
 ### C17. Candlestick — takes S1 (candle roles)
 
 The old `plots-candle.js`: each bucket's open, high, low and close (`style`: candle, ohlc-bar, hollow; `volume`: a
 count pane under it; `up_is`: good or bad).
+
+- **Built** (panel `candlestick`, D9): `style`, `volume`, `up_is`, `unit`, `empty`; its query asked as candles
+  (lib/forms.ts `ask`).
 
 ### C18. Transcript — takes S10 (profile *transcript*) (owner, 2026-11-29)
 
@@ -927,7 +957,12 @@ and the batching a dashboard's panels share.
    answer offered by name.
 5. The YAML, as the model will hold it, stays the advanced view, editable.
 
-As built: 1 for the `query` panel's chart families (phase 1, lib/forms.ts); 3 with the model query in the same box
+As built: 1 for every component (D9, 2026-11-30, awaiting the owner's review: panels/editor/PanelEditor.tsx): the
+Kind select lists every kind, a component that cannot draw the query's answer greyed with what it needs (its whole
+sentence on hover, lib/pivot.ts `cannot`); a general component draws any table by its defaults, and the preview says
+in a quiet line under it what it assumed (`category: source; measures: events, last minute`); changing the kind keeps
+the query and the `draw:` options the new kind takes. A source the server lists as unavailable is disabled in the
+query's Source select, with its reason. The query panel's own editor (Editor.tsx) is gone; 3 with the model query in the same box
 (5.1a), its compiled queries beneath it; 4 (7c1799855: panels/editor/PanelEditor.tsx DrawForm), each declared option
 a field (a select of its words, a box for a flag, a number, the answer's columns by name for an option that names
 one, YAML for a map; on a diagram only the options of the view its model query draws); 5. Not built: the preset
@@ -947,9 +982,9 @@ offered to the editor by `GET /api/panel-kinds`.
   (`since`, `until`, `step`, `window`, `system`, `row`, `n`, `offset`, `q`, `sort`, `at`). A query reads one as a
   value (5.2), never as text.
 - **`on:`** on a panel: `{click: link | beside | {set: VARIABLE, from: COLUMN}, hover: detail, drag: window}`,
-  checked per kind (a click on `table`, `stat`, `bars`, `spans`, `diagram`, `time-chart`; a drag on `query`,
+  checked per kind (a click on `table`, `stat`, `bars`, `spans`, `diagram`, `time-chart`; a drag on
   `spans`, `time-chart`).
-- **`axis: share`**: a hovered time is shown on every panel of the dashboard that shares its axis (`query`, `spans`,
+- **`axis: share`**: a hovered time is shown on every panel of the dashboard that shares its axis (`spans`,
   `time-chart`).
 - **`repeat:`**: the panel drawn once per row: `row` (of its own answer), `$VARIABLE` (each value chosen) or
   `{by: QUERY}` (each row of that query, its first column `$row`; the page's words filled in, and a copy of a model
@@ -1070,8 +1105,8 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 > `attention` (round 4: the diagrams' `legend` option, the model query's `loops` and `attention` steps, C2's `group`,
 > `hide_zero`, `count`, `cap` and `segments`, C7's `page`, a goal's `behaviour`) are not kinds of panel any more: each row below says **Deleted**. The *Snap* views this
 > appendix proposed were not made: the model query reads the snapshot itself, class computed. A dashboard that names one
-> is a model error that says the component and query to write (spec/dashboards.py `DELETED`). `diagram` and `query`
-> are kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
+> is a model error that says the component and query to write (spec/dashboards.py `DELETED`). `query` is deleted too (D9,
+> 2026-11-30, awaiting the owner's review): its chart families are components. `diagram` is kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
 > replace and keep it: `projection-fields` (the schema preset lacks each field's description, fold, `from:`, values not
 > of its type, keys and lengths) and the `item-relations` and `item-state-timeline` presets (the waiting note and each
@@ -1095,7 +1130,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 7 | scope | /api/loop-scope (not drawn) | S1 → C3 band | as goal-error. *Dup of goal-error*. **Deleted** (never drawn): C3 `mode: response` with `all \| goal G \| show r, y, e, u \| as series` |
 | 8 | items-graph | /api/items-graph (not drawn) | S5 → C6 | SQL nodes `item_list`, edges `item_links` *View*. **Deleted** (never drawn): C1 over `item_links` (C6 is not built) |
 | 9 | timeline | /api/items-graph (not drawn) | S2 spans → C5 | SQL `select id as lane, state as label, entered as start, "left" as end from item_spans where projection in (...) and coalesce("left", :until) >= :since`. **Deleted** (never drawn): C5 over `item_spans` |
-| 10 | query | /api/query | any | **goes away as a kind**: it is the general panel. Its forms map: line, area, stacked, step, bar → C3; stat → C2; table → C1 |
+| 10 | query | /api/query | any | **Deleted** (D9, 2026-11-30, awaiting the owner's review): its forms are components: line, area, stacked, step → C3 `time-chart`; bar → C4 `bars` (over time, C3 with `style: bars`); stat → C2; table → C1; graph → C6; scatter, phase → C13 `xy`; histogram, box → C15 `distribution`; heatmap → C16; candlestick → C17; bode, nyquist, pole-zero → C14 `frequency`. Its queries the component's `query:`, its options its `draw:` |
 | 11 | diagram | /api/graph | S6/S7/S8 → C9/C10/C11 | **(b) custom, keep**: the three diagrams. Data from the model analysis (not a query); live values PromQL; the process map's counts SQL |
 | 12 | ladder | /api/agents | S2 stat → C2 | SQL `select rung, count(*) from model_agents where name in (select name from model_contains where system = :system and kind = 'agent') group by rung` ⋈ `ergostat.agent` retired *View* | **Deleted** (round 6): C2 `count: true`, a query a rung (`all \| where kind = block and scope = $system and rung = R`) and a C2 of what stands out (`exception`, `hide_zero`) |
 | 13 | agents | /api/agents | S2 → C1 (rung, bar) | SQL `model_agents` ⋈ `ergostat.agent` fields (last_run, outcome); runs and cost per block: PromQL `sum by (block) (sum_over_time(ergostat_run_cost_usd[$window]))` joined on block. *Dup-ish of runs' table* | **Deleted** (round 6): C1 of a block's readings over the window (`runs in window`, `cost in window`, `tokens in window`, `cpu in window`, `peak memory`, `exception`, `roles`, `last run`, `runs when`), `group: [rung]`, `totals` |
@@ -1124,7 +1159,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
 | 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
 | 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* |
-| 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
+| 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked (`style: bars, stack: stacked`) | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
 | 40 | projection-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| projection P \| states \| where not finished \| show items \| as series` |
 | 41 | projection-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where projection = :projection and finished)) as finished from transitions where projection = :projection and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `projection-arrivals` |
 | 42 | projection-stays | /api/projection-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
@@ -1367,3 +1402,25 @@ The configuration:
   proposal [model-query](bible/proposals/model-query.md), revision 3, accepted by the owner the same day.
 - **D8. The Transcript is a component** (C18, 2026-11-29): the owner approved it from the component sheets, the one
   addition the five Story 1 directions needed. It takes the log shape with the *transcript* profile.
+
+## Decisions awaiting the owner's review
+
+- **D9 (Claude, 2026-11-30, for the owner's review): the query panel folded into the components; every general
+  component draws a table answer by defaults.** AWAITING THE OWNER'S REVIEW: decided by the coordinator while the
+  owner was away, after the owner found two ways to make a chart (the components and the `query` panel's ~17 chart
+  families) confusing and asked for one level: a panel is a query, a kind and options, and changing the kind keeps the
+  query and draws it again. The owner on pivots: *"OLAP and pivot tables had a clear data shape that could be rendered
+  by several chart types, so the user experience was that their query would get rendered in some way by every chart
+  type, it just wouldn't necessarily be what you intended, and you would continue adjusting it until it looks good."*
+  - C13 to C17 are kinds of their own: `xy` (scatter, phase, line over a number), `frequency` (bode, nyquist,
+    pole-zero), `distribution` (histogram, box), `heatmap`, `candlestick`, each `{panel, query, draw}` with the
+    family's options. The duplicates map onto components: line → `time-chart`; bar → `bars` (over time, a
+    `time-chart` of bars); stat → `stat`; table → `table`; graph → `graph`.
+  - `query` is in `DELETED`: a dashboard naming it is `bad-dashboard`, the error writing the component its `form:`
+    names, its queries as `query:` and its options as `draw:` (spec/query_panel.py).
+  - The pivot rule (2.15): every general component draws any table answer by defaults and says what it assumed in
+    the editor's preview; the special ones say what they need, and the Kind select greys them (5.4).
+  - Not ported: the bar family's vertical orientation and value labels (bars are horizontal with their numbers
+    beside); the line family's `step-before` and `step-middle` on the time chart (each draws as `step`); a `gradient`
+    fill (drawn as `area`); the old editor's generator shortcut forms (a generator entry `{source: items | moves |
+    counts | series | events, ...}` still works in a component's `query:`, edited in its YAML).

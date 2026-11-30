@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useApi } from "../../hooks/useApi";
 import { encodeQuery, plan, split, type Answer, type Panel } from "../../lib/query";
 import { useTime } from "../../state/time";
-import { PanelView } from "./PanelView";
 
-/* Panels that ask for their own answers, so a page shows a query anywhere with one element:
-     <QueryPanel panel={{ id: "q", title: "Done", form: "line", queries: [{ source: "promql", text: "..." }] }} />
-   Many panels on one page share one request: usePanelResults(panels), then a <PanelView> each. */
+/* Panels' queries asked over the page's window: many panels on one page share one request (usePanelResults), each
+   panel's answers split back by its queries' ids (lib/query.ts plan and split). */
 
 /** Every panel's queries in one request over the header's window, asked again every ``every`` ms (none: once) and
  *  whenever ``refreshKey`` changes (a page's "Refresh now"). */
@@ -25,9 +23,3 @@ export function usePanelResults(panels: Panel[], { every = 30000, points = 120, 
   return { byPanel, error: answer.error, loading: answer.loading, refresh: answer.refresh };
 }
 
-/** One panel that asks for its own answer. */
-export function QueryPanel({ panel, every, tools, refreshKey }: { panel: Panel; every?: number | null; tools?: ReactNode; refreshKey?: unknown }) {
-  const panels = useMemo(() => [panel], [panel]);
-  const { byPanel, error, loading } = usePanelResults(panels, { every, refreshKey });
-  return <PanelView panel={panel} results={byPanel.get(panel.id)} loading={loading} error={error} tools={tools} />;
-}

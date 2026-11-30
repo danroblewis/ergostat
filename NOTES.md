@@ -176,6 +176,12 @@ a disturbance is added to the model.
   (a projection's `steps:`, or a `processes:` entry for one the model does not define: which states make up each step
   and who fills it), read as a `step` column and by the value stream, so a design never types the step words; and a
   projection's own readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`).
+- **One level for a chart** (2026-11-30, D9: decided by Claude for the coordinator, **pending the owner's review**):
+  the `query` panel is folded into the components. A panel is a query, a kind and options; changing the kind keeps
+  the query and draws it again. The chart families are kinds of their own (`xy`, `frequency`, `distribution`,
+  `heatmap`, `candlestick`), line, bar, stat, table and graph the components that drew them already. Every general
+  component draws any table answer by defaults (the first text or time column its category or X, the numbers its
+  measures), as a pivot is drawn by any chart type (the owner's words, docs/DESIGN-BIBLE.md D9).
 - **The Transcript is a component** (2026-11-29, the owner's decision; Design Bible C18, D8): an AI session's record
   drawn as a conversation, on a session's page and beside a table of a block's sessions.
 - **A session opens its own page** (2026-11-29, the owner's decision: "if I am on a page for an ai agent called drafter,

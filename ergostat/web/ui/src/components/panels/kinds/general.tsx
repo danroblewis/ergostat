@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
@@ -25,6 +25,10 @@ import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
 import { Button, Loading, Select } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
+import { FAMILY, mismatch, withDefaults } from "../../../lib/forms";
+import { barsOf, familyOf, isSeries, isTable, pointsOf, seriesRows, spreadOf, statOf, timeSeriesOf } from "../../../lib/pivot";
+import { BUILDS, FormView, merged, parseUnit } from "../../charts/forms";
+
 
 /* The Design Bible's general components as panel kinds (spec/dashboards.py DRAW): each a query (`query:` SQL or PromQL
    text, or a preset of ergostat/web/presets.yaml with the page's words, bound as parameters) and how it is drawn
@@ -35,6 +39,16 @@ import { asQueryPanel } from "./core";
    `live: true` asks again every few seconds (B11); `repeat: row` draws the component once per row (B9). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
+
+/** Whether a component says what it assumed of a table answer (the pivot rule, lib/pivot.ts): on in the panel
+ *  editor's preview, where its kind and options are chosen; a dashboard's panels draw by the same defaults, unsaid. */
+export const SayAssumed = createContext(false);
+
+/** One quiet line under a component: what it assumed ("category: source; measures: events, last minute"). */
+function Assumed({ words }: { words?: string }) {
+  const on = useContext(SayAssumed);
+  return on && words ? <p className="small muted panel-assumed" data-assumed>{words}</p> : null;
+}
 const LIVE_EVERY = 2000;                          // a live tail's pace (B11)
 
 /** A component's query asked (its presets written out, the variables each names sent with it, `words` the page's
@@ -43,11 +57,13 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   const presets = usePresets();
   const { bound } = useScope();
   const exp = useMemo(() => (presets ? expand(def.query, presets) : null), [presets, JSON.stringify(def.query)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a chart family's component (C13 to C17) asks as its family asks (a candlestick for ohlc: lib/forms.ts `ask`)
+  const form = familyOf(def.panel, def.draw || {}) || "component";
   const panels = useMemo<Panel[]>(() => (exp && !exp.error && exp.queries.length
-    ? [{ id: def.id || "component", title: "", form: "component", queries: exp.queries.map((q) => {
+    ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q) => {
         const vars = varsFor(q.text, q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
-      }) }] : []), [exp, def.id, bound, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps
+      }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey });
   // none until its first answer comes (split gives [] before it): loading, never an answer of no shape drawn as wrong
   const got = panels.length ? byPanel.get(panels[0].id) : undefined;
@@ -202,7 +218,8 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, answered ? `${String(refreshKey ?? "")}|${answered}` : refreshKey, list.words);
   const main = rowsResult(c);
   const head = (c.results || []).find((r) => r !== main);
-  const { columns, rows } = rowsOf(main);
+  // values over time: a row a series, its last, least and most (the pivot rule)
+  const { columns, rows } = isSeries(main) ? seriesRows(main!) : rowsOf(main);
   const pick = usePick(def, rows);
   if (def.quiet && c.results && !rows.length && !list.q && !list.offset) return null;
   const controls = (c.draw.search || list.n) ? (
@@ -261,13 +278,17 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
 /** C2's tiles from series answers (S1, each series' last): a tile a series of every query that answers series, in
  *  order, its label the entry's `name` (a query of one series) or the series' own, its value the last it read, its
  *  unit the series'. None: no query answers series (its tiles are the rows of `draw.rows`' query, or the first's). */
-function seriesTiles(def: PanelDef, results: Result[] | undefined): Row[] | null {
+function seriesTiles(def: PanelDef, results: Result[] | undefined, reduce?: string): Row[] | null {
   const asked = (results || []).filter((r) => Array.isArray(r.series));
   if (!asked.length) return null;
   const drawnBy: Drawn[] = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), kind: e.kind, role: e.role, unit: e.unit, name: e.name }));
   return seriesOf(asked, drawnBy, new Set()).map((s) => {
     const read = s.values.filter((v): v is number => v != null && Number.isFinite(v));
-    return { label: s.name, value: read.length ? read[read.length - 1] : null, unit: s.unit || undefined };
+    // its last, or (reduce) its avg, min, max or sum over the window
+    const value = !read.length ? null : reduce === "avg" ? read.reduce((a, b) => a + b, 0) / read.length
+      : reduce === "min" ? Math.min(...read) : reduce === "max" ? Math.max(...read) : reduce === "sum" ? read.reduce((a, b) => a + b, 0)
+      : read[read.length - 1];
+    return { label: s.name, value, unit: s.unit || undefined };
   });
 }
 
@@ -280,8 +301,8 @@ const isCounted = (count: unknown, id: string) => count === true || (Array.isArr
  *  a query's `group` heads its tiles. */
 function tableTiles(def: PanelDef, c: ReturnType<typeof useComponent>): Row[] {
   const d = c.draw;
-  const one = (row: Row, cols: string[], e: Record<string, any>): Row => ({
-    ...row, value: row[d.value || cols[cols.length - 1]], label: d.label ? row[d.label] : undefined,
+  const one = (row: Row, cols: string[], e: Record<string, any>, label?: string): Row => ({
+    ...row, value: row[d.value || cols[cols.length - 1]], label: (d.label || label) ? row[d.label || label!] : undefined,
     href: d.href ? row[d.href] : e.href, group: (d.group ? row[d.group] : undefined) ?? e.group,
   });
   if (d.rows) { const { columns, rows } = rowsOf(c.by.get(String(d.rows))); return rows.map((r) => one(r, columns, {})); }
@@ -290,15 +311,18 @@ function tableTiles(def: PanelDef, c: ReturnType<typeof useComponent>): Row[] {
     if (!r) return [];
     if (isCounted(d.count, id)) return [{ label: String(e.name ?? id), value: Array.isArray(r.rows) ? r.rows.length : null, href: e.href, group: e.group }];
     const { columns, rows } = rowsOf(r);
-    return rows.map((row) => one(row, columns, e));
+    const own = isTable(r) ? statOf(r, d) : null;           // (the pivot rule: its words the first text column)
+    return rows.map((row) => one(row, columns, e, own?.label));
   });
 }
 
 function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
   const { scope } = useAddress();
-  const series = c.draw.rows || c.draw.count ? null : seriesTiles(def, c.results);
+  const series = c.draw.rows || c.draw.count ? null : seriesTiles(def, c.results, c.draw.reduce);
   const rows = series || (c.results ? tableTiles(def, c) : []);
+  const first = !series && !c.draw.count ? rowsResult(c) : undefined;
+  const assumed = first && isTable(first) ? statOf(first, c.draw) : null;
   const pick = usePick(def, rows);
   const left = c.draw.hide_zero ? rows.filter((r) => r.value != null && r.value !== "" && Number(r.value) !== 0) : rows;
   if (def.quiet && c.results && !left.length) return null;              // (quiet: nothing to say, not drawn)
@@ -308,10 +332,10 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
-        return perRow(def, rows, (rs) => <StatTiles rows={rs} value="value" label={series || c.draw.label || c.draw.count ? "label" : undefined}
+        return <>{perRow(def, rows, (rs) => <StatTiles rows={rs} value="value" label={series || c.draw.label || c.draw.count || assumed?.label ? "label" : undefined}
           unit={c.draw.unit} format={c.draw.format} href="href" to={to} pick={pick} of={c.draw.of}
           group={rows.some((r) => r.group != null) ? "group" : undefined} hideZero={!!c.draw.hide_zero}
-          cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty} />);
+          cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty} />)}<Assumed words={assumed?.assumed} /></>;
       }}
     </Framed>
   );
@@ -319,15 +343,22 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
 
 function BarsFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
-  const { columns, rows } = rowsOf(rowsResult(c));
+  const main = rowsResult(c);
+  const range = Array.isArray(c.draw.range) && c.draw.range.length === 2 ? c.draw.range as [string, string] : undefined;
+  // the pivot rule: its category the first text column, its length the first number, the other numbers beside it
+  const b = main && !main.error && (isTable(main) || isSeries(main)) ? barsOf(main, range ? { ...c.draw, value: range[0] } : c.draw)
+    : { rows: rowsOf(main).rows, category: c.draw.category || rowsOf(main).columns[0], value: c.draw.value, beside: undefined, assumed: "" };
+  const sort = c.draw.sort === "value-desc" ? -1 : c.draw.sort === "value-asc" ? 1 : 0;
+  const by = range ? range[0] : b.value;
+  const rows = sort && by ? [...b.rows].sort((x, y) => sort * ((Number(x[by]) || 0) - (Number(y[by]) || 0))) : b.rows;
   const pick = usePick(def, rows);
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
-        return perRow(def, rows, (rs) => <BarsView rows={rs} category={c.draw.category || columns[0]} value={c.draw.value} format={c.draw.format}
-          range={Array.isArray(c.draw.range) && c.draw.range.length === 2 ? c.draw.range as [string, string] : undefined}
-          columns={c.draw.columns} hover={c.draw.hover} pick={pick} />);
+        return <>{perRow(def, rows, (rs) => <BarsView rows={rs} category={b.category} value={range ? c.draw.value : b.value} format={c.draw.format}
+          range={range} columns={c.draw.columns ?? (b.beside?.length ? [b.value!, ...b.beside] : undefined)} hover={c.draw.hover} pick={pick} />)}
+          <Assumed words={range ? undefined : b.assumed} /></>;
       }}
     </Framed>
   );
@@ -396,7 +427,13 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const asQuery = (v: unknown) => (v != null && typeof v === "object" ? (v as any).query : undefined);
   const empty = d.empty && typeof d.empty === "object" ? d.empty : d.empty != null ? { say: String(d.empty) } : null;
   const used = new Set([asQuery(d.band), asQuery(d.marks), d.u?.effort, asQuery(d.exclude), empty?.head].filter(Boolean).map(String));
-  const asked = bucketed(seriesOf(c.results || [], drawnBy, used, window), Number(d.bucket) || 0);
+  // the pivot rule: a table with a time column drawn as series (X its time, a series each number, or each value of a
+  // text column); a setpoint's one row (an entry with a role) read as seriesOf reads it
+  const roled = new Set(drawnBy.filter((x) => x.role).map((x) => x.id));
+  const pivots = (c.results || []).map((r) => (isTable(r) && !used.has(String(r.id)) && !roled.has(String(r.id)) ? timeSeriesOf(r) : null));
+  const results = (c.results || []).map((r, i) => pivots[i]?.result ?? r);
+  const assumed = pivots.map((x) => x?.assumed).filter(Boolean).join(" · ");
+  const asked = bucketed(seriesOf(results, drawnBy, used, window), Number(d.bucket) || 0);
   const coarse = Number(d.coarsen) > 0 ? coarsened(asked, Number(d.coarsen)) : { series: asked, k: 1 };
   const series = coarse.series;
   const stepOf = (s: { times: number[] }) => (s.times.length > 1 ? s.times[1] - s.times[0] : 0);
@@ -428,7 +465,8 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           const row = b.query != null ? firstRow(c.by.get(String(b.query))) : null;
           const two = Array.isArray(b.values) && b.values.length === 2 ? b.values.map(num) : null;
           band = { value: num(b.value) ?? (row ? num(row.value ?? row.setpoint ?? Object.values(row).find((v) => num(v) != null)) : null),
-            lo: two ? two[0] : row ? num(row.lo) : null, hi: two ? two[1] : row ? num(row.hi) : null, pane: b.on != null ? String(b.on) : b.query != null ? undefined : undefined };
+            lo: two ? two[0] : row ? num(row.lo) : null, hi: two ? two[1] : row ? num(row.hi) : null, pane: b.on != null ? String(b.on) : b.query != null ? undefined : undefined,
+            ...(b.label != null ? { label: String(b.label) } : {}) };
           if (two) band.value = null;
         }
         const markRows = d.marks?.query != null ? rowsOf(c.by.get(String(d.marks.query))).rows : [];
@@ -446,6 +484,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           </p>) : null;
         return (<>
           <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} styles={d.series}
+            stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
             legend={d.legend} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
             hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
@@ -453,6 +492,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             onMark={click === "link" ? (m) => { const id = m.row.id; if (id) navigate(itemHref(String(id))); } : undefined}
             pick={click && typeof click === "object" ? picks : undefined} />
           {merged}
+          <Assumed words={assumed} />
         </>);
       }}
     </Framed>
@@ -769,6 +809,47 @@ function DecisionsFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+/** A component's flags (true, false) as its family's words for them (on, off: charts/forms/ reads those). */
+const onOff = (o: Record<string, any>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === true ? "on" : v === false ? "off" : v]));
+
+/** C13 to C17: the chart families restored from 2026-11-22 (charts/forms/), each a component of its own (D9): its
+ *  family its `draw.form` (xy: scatter, phase or line; frequency: bode, nyquist or pole-zero; distribution: histogram
+ *  or box), its options the family's. A table answer is drawn by the pivot rule (lib/pivot.ts: X the first number, Y
+ *  the next; the values of the first number), what it assumed said in the editor's preview; any other answer the
+ *  family does not take says what it needs and how to ask for it. */
+function FamilyFrame({ def, every, refreshKey, tools }: FrameProps) {   // (the grid's height: its canvas follows its box)
+  const c = useComponent(def, every, refreshKey);
+  const fam = familyOf(def.panel, c.draw)!;
+  const family = FAMILY[fam];
+  const queries = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), source: "", label: e.name, hidden: e.hidden }));
+  const fine = (c.results || []).filter((r) => !r.error);
+  const shown = queries.filter((q) => !q.hidden);
+  // (an answer with its own X and series, a generator's, the family draws as it is: a table by the pivot rule)
+  const conv = fine.map((r) => (!isTable(r) || (r.x?.type && Array.isArray(r.series)) ? null : fam === "histogram" || fam === "box" ? spreadOf(r, c.draw, fam === "box")
+    : ["scatter", "phase", "line", "heatmap"].includes(fam) ? pointsOf(r, c.draw, fam === "phase") : null));
+  const results = fine.map((r, i) => conv[i]?.result ?? r);
+  const plain = results.filter((_, i) => !conv[i]);
+  const why = plain.length ? mismatch(family, plain) : null;
+  const drawn = useMemo(() => (results.length && BUILDS[fam] ? merged(results, shown as any, fam) : null), [JSON.stringify(results), fam]); // eslint-disable-line react-hooks/exhaustive-deps
+  const check = !why && results.length && family?.check ? family.check(!drawn ? results[0] : (drawn as any)) : "";
+  const assumed = conv.map((x) => x?.assumed).filter(Boolean).join(" · ");
+  const unit = c.draw.unit ?? results.find((r) => r.unit)?.unit ?? "";
+  const any = !!drawn && (drawn.series.some((x: any) => (x.close || x.values || []).some((v: any) => v != null)) || !!drawn.frequency?.hz?.length
+    || !!(drawn.poles?.length || drawn.zeros?.length) || !!drawn.over_time || !!drawn.matrix);
+  if (def.quiet && c.results && !any) return null;
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => (why || check ? <p className="note panel-mismatch" data-testid="panel-mismatch">{why || check}</p>
+        : !drawn || !any ? <p className="muted">{c.draw.empty || "Nothing recorded in this window."}</p>
+        : <>
+          <Assumed words={assumed} />
+          <FormView form={fam} label={`${family?.label || fam}: ${def.title || c.preset?.title || "Untitled"}`} build={BUILDS[fam]} result={drawn}
+            opts={{ options: withDefaults(family, onOff(c.draw)), unit: parseUnit(String(unit)), config: { display: {}, queries: shown as any } }} />
+        </>)}
+    </Framed>
+  );
+}
+
 export const GENERAL: Record<string, PanelKind> = {
   table: { label: "Table", needs: "query", Frame: TableFrame },
   stat: { label: "Stat tiles", needs: "query", Frame: StatFrame },
@@ -780,4 +861,9 @@ export const GENERAL: Record<string, PanelKind> = {
   document: { label: "Document", needs: "query", Frame: DocumentFrame },
   decisions: { label: "Decisions", needs: "query", Frame: DecisionsFrame },
   transcript: { label: "Transcript of an AI session", needs: "query", Frame: TranscriptFrame },
+  xy: { label: "XY: a scatter, a phase portrait, a line over a number", needs: "query", Frame: FamilyFrame },
+  frequency: { label: "Frequency response: Bode, Nyquist, pole-zero", needs: "query", Frame: FamilyFrame },
+  distribution: { label: "Distribution: a histogram, a box plot", needs: "query", Frame: FamilyFrame },
+  heatmap: { label: "Heatmap", needs: "query", Frame: FamilyFrame },
+  candlestick: { label: "Candlestick", needs: "query", Frame: FamilyFrame },
 };

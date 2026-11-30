@@ -37,7 +37,7 @@ dashboards:
       - {panel: document, query: {preset: projection-definition, projection: ticket}}
       - {panel: log, title: Its events, query: {events: "type.startswith('ticket')", n: 20}, draw: {fold: true}}
       - {panel: decisions, query: {preset: inbox-decisions}, repeat: row}
-      - {panel: query, queries: [{preset: projection-events, projection: ticket}]}
+      - {panel: time-chart, query: {preset: projection-events, projection: ticket}}
 """
 
 
@@ -71,6 +71,6 @@ def test_every_component_draws_its_query_s_answer(browser, board):
     doc.locator("pre code").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-decisions #may-do").wait_for(timeout=WAIT)
-    pg.locator(".panel-form-bar canvas, .panel-form-bar svg").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-time-chart .time-chart svg").first.wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()

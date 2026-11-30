@@ -38,7 +38,7 @@ GOOD = """\
       - {panel: log, query: {events: "key == $session"}, live: true}
       - {panel: spans, query: {preset: item-state-timeline, item: $session}, on: {drag: window, click: beside},
          axis: share}
-      - {panel: query, queries: [{source: promql, text: "sum(up)"}], on: {drag: window}, axis: share}
+      - {panel: time-chart, query: {promql: "sum(up)"}, on: {drag: window}, axis: share}
       - {panel: stat, query: {sql: "select 1 as n"}, repeat: {by: {sql: "select id from ticket"}}}
       - {panel: table, query: {sql: "select :row as id"}, repeat: $owner}
       - {panel: bars, query: {sql: "select 'a' as k, 1 as n"}, on: {click: link}}
@@ -129,7 +129,7 @@ def test_a_query_reads_the_page_s_words_itself_with_nothing_beside_it(tmp_path):
 def test_the_editor_is_offered_each_behaviour_a_kind_takes():
     got = dashboard_api.kinds()
     assert {"on", "repeat", "live"} <= set(got["table"]["shared"]) and "live" in got["log"]["shared"]
-    assert "axis" in got["query"]["shared"] and got["query"]["shared"]["axis"]["words"] == ["share"]
+    assert "axis" in got["time-chart"]["shared"] and got["time-chart"]["shared"]["axis"]["words"] == ["share"]
     assert "on" not in got["cycle-time"]["shared"] and "live" not in got["stat"]["shared"]
     assert {"sortable", "search", "page"} <= set(got["table"]["draw"])
     assert "repeat" not in got["decisions"]["draw"]                    # (a panel's own, not its component's)

@@ -204,24 +204,20 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
     pg.close()
 
 
-def test_the_panel_editor_offers_exactly_the_two_sources_and_shows_what_a_shortcut_asked(browser, site):
-    """The Source select lists the sources a panel query is written in, promql, sql and model (NOTES.md, Four sources); a shortcut's preview shows the
-    SQL it wrote."""
+def test_the_panel_editor_offers_the_four_sources_the_model_query_first(browser, site):
+    """A new panel's query is written in one of the four sources (NOTES.md, Four sources), the model query first; the
+    query panel and its shortcut forms are gone (folded into the components, D9): a generator's query is kept in YAML."""
     pg = opened(browser, site + "/events")
     heading(pg)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("button", name="Add panel").click()
-    pg.wait_for_selector("[aria-label='Edit panel']", timeout=WAIT)
-    pg.get_by_role("button", name="Add query").click()
-    source = pg.locator("select[aria-label='Source']").first
+    editor = pg.locator("[aria-label='Edit panel']")
+    editor.wait_for(timeout=WAIT)
+    source = editor.locator("select[aria-label='Query source']").first
     source.wait_for(timeout=WAIT)
-    pg.wait_for_function("() => document.querySelectorAll(\"select[aria-label='Source'] option\").length >= 2",
-                         timeout=WAIT)
-    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["promql", "sql", "events", "model"]
-    source.select_option("sql")
-    pg.locator("select[aria-label='Query']").first.select_option("counts")
-    pg.wait_for_selector(".pe-compiled code", timeout=WAIT)               # the preview asks on its own: no button
-    assert "from transitions" in pg.locator(".pe-compiled code").first.inner_text()
+    assert source.locator("option").evaluate_all("os => os.map(o => o.value)") == ["model", "sql", "promql", "events"]
+    assert editor.get_by_label("Kind of panel").input_value() == "table"
+    assert editor.locator("option[value=query]").count() == 0
     assert pg.get_by_role("button", name="Preview").count() == 0
     assert settled(pg) == []
     pg.close()
@@ -235,9 +231,8 @@ def new_query(pg, form: str | None = None):
     editor = pg.locator("[aria-label='Edit panel']")
     editor.wait_for(timeout=WAIT)
     if form:
-        editor.get_by_label("Chart").select_option(form)
-    editor.get_by_role("button", name="Add query").click()
-    pg.wait_for_function("() => document.querySelectorAll(\"select[aria-label='Source'] option\").length >= 2",
+        editor.get_by_label("Kind of panel").select_option(form)
+    pg.wait_for_function("() => document.querySelectorAll(\"select[aria-label='Query source'] option\").length >= 2",
                          timeout=WAIT)
     return editor
 
@@ -247,7 +242,7 @@ def test_the_sql_editor_highlights_completes_a_view_at_the_cursor_and_the_previe
     cursor (taken with Enter), and the preview, always there, asked again on its own a moment after the typing stops."""
     pg = opened(browser, site + "/goals")
     editor = new_query(pg, "table")
-    editor.locator("select[aria-label='Source']").first.select_option("sql")
+    editor.locator("select[aria-label='Query source']").first.select_option("sql")
     text = editor.locator(".qe .cm-content").first
     text.wait_for(timeout=WAIT)
     assert editor.locator(".qe-preview").count() == 1                       # there before anything is written
@@ -286,7 +281,7 @@ def test_the_model_query_editor_completes_underlines_and_shows_what_it_compiled(
     answer's shape and size, and Compiled, folded, by source, the computed readings said as ergostat's own."""
     pg = opened(browser, site + "/goals")
     editor = new_query(pg)
-    editor.locator("select[aria-label='Source']").first.select_option("model")
+    editor.locator("select[aria-label='Query source']").first.select_option("model")
     assert editor.locator("select[aria-label='Query']").count() == 0           # the text alone
     text = editor.locator(".qe .cm-content").first
     text.wait_for(timeout=WAIT)
@@ -345,7 +340,7 @@ def test_the_promql_editor_completes_the_sources_metric_names_and_highlights_a_f
     pg.route("**/api/query/suggest*", suggest)
     pg.goto(site + "/goals", wait_until="load")
     editor = new_query(pg)
-    editor.locator("select[aria-label='Source']").first.select_option("promql")
+    editor.locator("select[aria-label='Query source']").first.select_option("promql")
     text = editor.locator(".qe .cm-content").first
     text.wait_for(timeout=WAIT)
     text.click()

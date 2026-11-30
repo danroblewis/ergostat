@@ -1,12 +1,15 @@
 """The chart families (the Design Bible's renderings, docs/DESIGN-BIBLE.md 2.15) in the React page, against known data:
 each family drawn from an answer of the shape the server sends (query/frames.py ``describe``, applied to every fixture
 here), a first-order system's exact frequency response, quartiles worked by hand, the options that change the
-numbers, a family that does not take an answer saying what it needs, and the matrix the editor reads
-(web/ui/src/lib/forms.ts) naming the same families as the model's check (spec/dashboards.py FORMS).
+numbers, a family that does not take an answer saying what it needs, and every family the editor's matrix names
+(web/ui/src/lib/forms.ts) drawn by a component (spec/query_panel.py FAMILY_KIND: the query panel folded into the
+components, D9).
 
 The families were the 2026-11-22 page's (static/plots-*.js, tested by this file then); the React port dropped them
-and phase 1 of docs/roadmap/panels-consolidation.md ported them back. Each panel is a ``query`` panel of a dashboard
-declared in the model; /api/query is answered here from the fixtures, by the text each panel's query carries.
+and phase 1 of docs/roadmap/panels-consolidation.md ported them back; since 2026-11-30 each is a component of its own
+(xy, frequency, distribution, heatmap, candlestick), and line, bar, stat, table and graph are the components that drew
+them already. Each panel is a component of a dashboard declared in the model; /api/query is answered here from the
+fixtures, by the text each panel's query carries.
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_plot_forms.py
 
@@ -23,6 +26,7 @@ import os
 import random
 import re
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -33,6 +37,7 @@ from ergostat import web
 from ergostat.query.frames import SHAPES, describe
 from ergostat.query.spread import box as spread_box
 from ergostat.spec import dashboards as sd
+from ergostat.spec.query_panel import FAMILY_KIND
 from ergostat.store import Project
 from ergostat.web import server as ws
 
@@ -77,8 +82,8 @@ def wave(i, a=30.0, b=12.0, k=9.0):
     return a + b * math.sin(i / k) + 0.3 * b * math.sin(i / 2.3)
 
 
-def time_result(names=("ready", "review", "merged"), unit="items"):
-    return shaped({"times": TIMES, "unit": unit, "series": [
+def time_result(names=("ready", "review", "merged"), unit="items", times=None):
+    return shaped({"times": times or TIMES, "unit": unit, "series": [
         {"name": n, "values": [None if 50 <= i < 54 else round(wave(i, 30 + 14 * k, 8 + 3 * k), 3) for i in range(120)]}
         for k, n in enumerate(names)]})
 
@@ -172,7 +177,8 @@ LINE = {"x": {"type": "field", "label": "a", "unit": ""}, "unit": "",
 
 # each case: its family, its options, and the answer its query gets
 CASES: dict[str, tuple[str, dict, dict]] = {
-    "line": ("line", {"style": "smooth"}, time_result()),
+    # (the time chart draws the page's window, ending now: the line's answer its last ten hours)
+    "line": ("line", {"style": "smooth"}, time_result(times=[time.time() - 300 * (119 - i) for i in range(120)])),
     "bar": ("bar", {}, categories()),
     "stat": ("stat", {}, time_result(("done",))),
     "table": ("table", {}, time_result()),
@@ -210,9 +216,20 @@ CHECKS: dict[str, tuple[str, dict, dict]] = {
 ANSWERS = {**CASES, **CHECKS}
 
 
+OWN = {"line": ("time-chart", {"style": "smooth"}), "bar": ("bars", {}), "bar-sorted": ("bars", {"sort": "value-desc"})}
+
+
 def panel(name: str, form: str, options: dict) -> dict:
-    return {"panel": "query", "title": name, "form": form, "size": "m", "options": options,
-            "queries": [{"id": "a", "source": "sql", "text": f"select '{name}' as fixture"}]}
+    """A component drawing the family: its kind and draw.form by FAMILY_KIND, its options its draw (on and off its
+    flags); the old line, bar, stat, table and graph the components that drew them."""
+    kind, family = FAMILY_KIND[form]
+    draw = dict(OWN[name][1]) if name in OWN else {k: {"on": True, "off": False}.get(v, v) for k, v in options.items()}
+    if name in OWN:
+        kind = OWN[name][0]
+    if family:
+        draw["form"] = family
+    return {"panel": kind, "title": name, "size": "m", **({"draw": draw} if draw else {}),
+            "query": [{"id": "a", "sql": f"select '{name}' as fixture"}]}
 
 
 def yaml_of(dashboards: dict) -> str:
@@ -227,8 +244,8 @@ def site(tmp_path_factory):
     shutil.copytree(ROOT / "tests" / "fixtures" / "first-loop", d, ignore=shutil.ignore_patterns("run", "__pycache__", "inbox"))
     gallery = [panel(n, *CASES[n][:2]) for n in GALLERY]
     checks = [panel(n, *CHECKS[n][:2]) for n in CHECKS]
-    checks.append({"panel": "query", "title": "asks-ohlc", "form": "candlestick", "size": "s",
-                   "queries": [{"id": "a", "source": "series", "series": "inbox", "agg": "avg"}]})
+    checks.append({"panel": "candlestick", "title": "asks-ohlc", "size": "s",
+                   "query": [{"id": "a", "source": "series", "series": "inbox", "agg": "avg"}]})
     f = d / "ergostat.yaml"
     f.write_text(f.read_text() + yaml_of({"forms": gallery, "checks": checks}))
     p = Project(mdl.load(d))
@@ -271,7 +288,7 @@ class Page:
         self.asked.append(payload)
         out = []
         for x in payload["queries"]:
-            m = re.search(r"select '([^']+)'", x.get("text") or "")
+            m = re.search(r"select '([^']+)'", x.get("text") or x.get("sql") or "")
             got = ANSWERS[m.group(1)][2] if m and m.group(1) in ANSWERS else candles()
             out.append({**got, "id": x["id"]})
         route.fulfill(json={"now": NOW, "since": NOW - STEP * 119, "until": NOW, "step": STEP, "results": out})
@@ -317,9 +334,11 @@ def families_ts() -> list[str]:
     return re.findall(r'^  \{ name: "([a-z-]+)"', body, re.M)
 
 
-def test_the_page_and_the_model_name_the_same_families():
-    assert tuple(families_ts()) == sd.FORMS
-    assert set(GALLERY) == set(sd.FORMS), "the gallery draws every family"
+def test_every_family_is_drawn_by_a_component():
+    assert set(families_ts()) <= set(FAMILY_KIND), "a family no component draws"
+    assert {FAMILY_KIND[f][0] for f in families_ts()} <= set(sd.COMPONENTS)
+    assert set(GALLERY) == set(families_ts()), "the gallery draws every family"
+    assert "query" in sd.DELETED and "query" not in sd.KINDS
 
 
 def test_each_family_takes_only_the_servers_shapes():
@@ -343,7 +362,7 @@ def test_each_family_takes_only_the_servers_shapes():
 
 # ---- every family drawn
 
-@pytest.mark.parametrize("name", [n for n in GALLERY if n not in ("stat", "table")])
+@pytest.mark.parametrize("name", [n for n in GALLERY if n not in ("stat", "table", "line", "bar", "graph")])
 def test_each_family_draws_from_its_shape(forms, name):
     m = forms.drawn(name)
     assert m is not None
@@ -359,9 +378,16 @@ def test_each_family_draws_from_its_shape(forms, name):
         forms.panel(name).screenshot(path=str(out / f"{name}.png"))
 
 
-def test_stat_and_table_still_draw(forms):
+def test_line_bar_stat_table_and_graph_are_drawn_by_their_components(forms):
     forms.panel("stat").locator(".panel-stat-num").first.wait_for(timeout=WAIT)
-    forms.panel("table").locator("table").first.wait_for(timeout=WAIT)
+    forms.panel("table").locator("table tbody tr").first.wait_for(timeout=WAIT)
+    forms.panel("line").locator(".time-chart svg path.tc-line").first.wait_for(timeout=WAIT)   # (smooth: a curve)
+    assert " C " in forms.panel("line").locator(".time-chart svg path.tc-line").first.get_attribute("d")
+    forms.panel("bar").locator("table.stays tbody tr[data-state=merged] .stay-p50").wait_for(state="attached", timeout=WAIT)
+    g = forms.panel("graph").locator(".graph-view")
+    g.wait_for(timeout=WAIT)
+    assert g.get_attribute("data-nodes") == "6" and g.get_attribute("data-edges") == "6"
+    assert not forms.panel("bar").locator('[data-testid="panel-mismatch"]').count()
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -369,7 +395,7 @@ def test_stat_and_table_still_draw(forms):
 def test_the_gallery_has_no_page_scroll(browser, site, scheme, width):
     p = Page(browser, site + "/forms", width=width, scheme=scheme)
     p.drawn("bode")
-    p.drawn("graph")
+    p.panel("graph").locator(".graph-view").wait_for(timeout=WAIT)
     assert p.pg.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     if os.environ.get("PLOT_SHOTS"):
         p.pg.screenshot(path=str(Path(os.environ["PLOT_SHOTS"]) / f"gallery-{scheme}-{width}.png"), full_page=True)
@@ -481,15 +507,11 @@ def test_scatter_colours_and_sizes_from_the_items(forms):
     assert m["bySize"] == "sizes" and sorted(m["groups"]) == ["large", "small"]
 
 
-def test_a_sorted_horizontal_bar(checks):
-    m = checks.drawn("bar-sorted")
-    assert m["horizontal"] is True and m["order"][0] == "merged" and m["order"][-1] == "failed"
-
-
-def test_graph_lays_out_every_node(forms):
-    m = forms.drawn("graph")
-    assert m["nodes"] == 6 and m["edges"] == 6 and len(m["at"]) == 6
-    assert any("not evidence" in n for n in m["notes"]) and any("declared" in n for n in m["notes"])
+def test_sorted_bars(checks):
+    rows = checks.panel("bar-sorted").locator("table.stays tbody tr")
+    rows.first.wait_for(timeout=WAIT)
+    states = rows.evaluate_all("rs => rs.map(r => r.dataset.state)")
+    assert states[0] == "merged" and states[-1] == "failed", states
 
 
 # ---- the matrix on the page: a family that does not take the answer says what it needs
@@ -508,23 +530,26 @@ def test_a_candlestick_asks_for_ohlc(checks):
     assert sent and all(q["agg"] == "ohlc" and q["transform"] == "none" for q in sent)
 
 
-def test_the_editor_offers_what_the_answers_shape_allows_and_says_what_a_choice_needs(browser, site):
-    """The panel editor's Chart lists every family, each the answer does not allow said with the shape it needs; the
-    family chosen says how to get its shape, and its own options are drawn (lib/forms.ts)."""
+def test_the_editor_greys_the_components_an_answer_cannot_be_drawn_by_and_says_what_a_choice_needs(browser, site):
+    """The panel editor's kind select lists every kind, each component the answer cannot be drawn by greyed with what
+    it needs (lib/pivot.ts `cannot`, the Bible 5.4); the kind chosen says how to get its shape, and its own draw:
+    options are drawn (the family's, as GET /api/panel-kinds declares them)."""
     p = Page(browser, site + "/checks")
     p.panel("bode-on-series").locator('[data-testid="panel-mismatch"]').wait_for(timeout=WAIT)
     p.pg.get_by_role("button", name="Edit", exact=True).first.click()
     p.pg.get_by_role("button", name="Edit bode-on-series", exact=True).click()
     editor = p.pg.locator("[aria-label='Edit panel']")
-    editor.locator('[data-testid="pe-form-needs"]').wait_for(timeout=WAIT)
-    assert "Bode plot needs a frequency response" in editor.locator('[data-testid="pe-form-needs"]').inner_text()
-    chart = editor.get_by_label("Chart")
-    labels = dict(chart.locator("option").evaluate_all("os => os.map(o => [o.value, o.textContent])"))
-    assert labels["line"] == "Line" and labels["histogram"] == "Histogram", "values over time: a line, a histogram"
-    assert "needs a frequency response" in labels["nyquist"] and "needs" in labels["candlestick"]
-    assert editor.locator("fieldset.pe-form-options[data-form='bode']").get_by_label("Low coherence").count() == 1
-    chart.select_option("line")
-    editor.locator('[data-testid="pe-form-needs"]').wait_for(state="detached", timeout=WAIT)
-    assert editor.locator("fieldset.pe-form-options[data-form='line']").get_by_label("Line style").count() == 1
+    needs = editor.locator('[data-testid="pe-kind-needs"]')
+    needs.wait_for(timeout=WAIT)
+    assert "needs a frequency response" in needs.inner_text()
+    kinds = editor.get_by_label("Kind of panel")
+    labels = dict(kinds.locator("option").evaluate_all("os => os.map(o => [o.value, [o.disabled, o.textContent]])"))
+    assert labels["time-chart"][0] is False and labels["distribution"][0] is False, "values over time: a time chart, a histogram"
+    assert labels["candlestick"][0] is True and "open, high, low and close" in labels["candlestick"][1]
+    assert editor.locator("[data-draw=coherence]").count() == 1
+    kinds.select_option("time-chart")
+    needs.wait_for(state="detached", timeout=WAIT)
+    assert editor.locator("[data-draw=stack]").count() == 1
+    editor.locator("[aria-label='The panel as it will draw'] .time-chart").wait_for(timeout=WAIT)
     assert not p.errors, p.errors
     p.close()

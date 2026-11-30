@@ -5,7 +5,7 @@ import type { Vocabulary } from "./modelQuery";
 import type { QueryEditorProps } from "./types";
 import "../../styles/query-editor.css";
 
-export { LivePreview, ModelNotes } from "./LivePreview";
+export { ModelNotes } from "./LivePreview";
 export type { QueryEditorProps } from "./types";
 
 /* A query in its source's own language: <QueryEditor source="sql" | "promql" value onChange />. The editor

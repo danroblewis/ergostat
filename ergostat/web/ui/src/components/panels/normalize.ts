@@ -15,11 +15,60 @@ export function normalizePanel(x: any, i = 0): PanelDef {
       p.query = { model: modelFromAddress(view, q).text.replace(/\$item\b/, JSON.stringify(d.item || "")) };
       if (d.system) p.system = d.system;
       delete p.diagram; delete p.form; delete p.queries;
-    } else p.panel = "query";
+    } else return normalizePanel(fromQueryPanel(p), i);
   }
+  if (p.panel === "query") return normalizePanel(fromQueryPanel(p), i);
   if (typeof p.size === "string" && p.size.endsWith("-tall")) { p.size = p.size.slice(0, -5) as PanelDef["size"]; p.tall = true; }
   if (!p.id) p.id = `p${i + 1}`;
   return p;
+}
+
+/** Each chart family a draft kept by an older page names (`form:`) → the component that draws it now and its
+ *  `draw.form` (the query panel folded into the components, D9: spec/query_panel.py FAMILY_KIND, the same). */
+const FAMILY_KIND: Record<string, [string, string?]> = {
+  line: ["time-chart"], area: ["time-chart"], stacked: ["time-chart"], step: ["time-chart"], bar: ["bars"], bars: ["bars"],
+  hbar: ["bars"], stat: ["stat"], table: ["table"], graph: ["graph"], scatter: ["xy", "scatter"], phase: ["xy", "phase"],
+  histogram: ["distribution", "histogram"], box: ["distribution", "box"], heatmap: ["heatmap"], candlestick: ["candlestick"],
+  bode: ["frequency", "bode"], nyquist: ["frequency", "nyquist"], "pole-zero": ["frequency", "pole-zero"],
+};
+const TEXT_SOURCE: Record<string, string> = { promql: "promql", ergostat: "promql", sql: "sql", model: "model" };
+
+/** A chart of queries a draft kept (`{form, options, queries, display}`) as the component that draws it now: its
+ *  queries its `query:` (text under its source's name; a generator's keys as written), its options its `draw:`. */
+export function fromQueryPanel(x: any): PanelDef {
+  const form = String(x.form || "line");
+  const qs: any[] = Array.isArray(x.queries) ? x.queries.filter((q: any) => q && typeof q === "object") : [];
+  const overTime = qs.every((q) => (!q.x?.type || q.x.type === "time")
+    && (TEXT_SOURCE[q.source] !== "sql" || /\bas\s+time\b|^\s*select\s+time\b/i.test(String(q.text || "")))
+    && (TEXT_SOURCE[q.source] !== "model" || /\|\s*as\s+series\b/.test(String(q.text || ""))));
+  let [kind, family] = FAMILY_KIND[form] || ["time-chart"];
+  if (kind === "bars" && overTime) kind = "time-chart";
+  if (kind === "time-chart" && form === "line" && !overTime) [kind, family] = ["xy", "line"];
+  const unit = x.display?.unit || undefined;
+  const query = qs.map((q) => {
+    const src = TEXT_SOURCE[q.source];
+    const { id, label, hidden, source: _s, text: _t, ...rest } = q;
+    const e: Record<string, unknown> = src && typeof q.text === "string" ? { [src]: q.text, ...(q.params && src !== "sql" ? { params: q.params } : {}) }
+      : { source: q.source, ...rest, ...(q.text != null ? { text: q.text } : {}) };
+    return { ...(id != null ? { id: String(id) } : {}), ...e, ...(hidden ? { hidden: true } : {}), ...(label ? { name: label } : {}),
+      ...(unit && kind === "time-chart" ? { unit } : {}) };
+  });
+  const o = { ...(x.options || {}) };
+  const draw: Record<string, unknown> = family ? { form: family } : {};
+  if (kind === "time-chart") {
+    const st = form === "bar" || form === "bars" ? "bars" : form === "area" || form === "stacked" || o.fill === "area" ? "area"
+      : form === "step" || String(o.style || "").startsWith("step") ? "step" : o.style === "smooth" ? "smooth" : null;
+    if (st) draw.style = st;
+    if (form === "stacked" || form === "bars" || (o.stack && o.stack !== "none")) draw.stack = o.stack && o.stack !== "none" ? o.stack : "stacked";
+    for (const k of ["nulls", "width", "points"]) if (o[k] != null && o[k] !== "gap" && o[k] !== "auto") draw[k] = o[k];
+  } else if (kind === "bars") { if (o.sort && o.sort !== "none") draw.sort = o.sort; }
+  else if (family || kind === "heatmap" || kind === "candlestick") {         // (a family's on and off: the component's flags)
+    const flags = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "on" ? true : v === "off" && k !== "coherence" ? false : v]));
+    Object.assign(draw, flags, family ? { form: family } : {}, unit ? { unit } : {});
+  }
+  const { form: _f, options: _o, queries: _q, display: _d, layout: _l, ...kept } = x;
+  return { ...kept, panel: kind, query: query.length === 1 && query[0].id == null ? query[0] : query,
+    ...(Object.keys(draw).length ? { draw } : {}) } as PanelDef;
 }
 
 /** The page's own words (query/parse.py ADDRESS): a query's `:WORD` (SQL) or `$WORD` (a model or an event query)

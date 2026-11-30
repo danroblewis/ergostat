@@ -1,14 +1,11 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
-import { charted, presetOf, usePresets } from "../../../lib/presets";
 import { dur } from "../../../lib/format";
 import type { Panel } from "../../../lib/query";
 import { Chart } from "../../charts/Chart";
 import { lineInk } from "../../charts/inks";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
-import { QueryPanel } from "../../charts/QueryPanel";
 import { Loading } from "../../ui";
-import { useScope, varsFor } from "../../../state/variables";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 
@@ -30,27 +27,6 @@ export const asQueryPanel = (def: PanelDef): Panel => ({
   queries: def.queries || [], display: def.display, options: def.options, layout: def.layout,
   brush: def.on?.drag === "window", share: def.axis === "share",
 });
-
-/** A chart of queries: an entry naming a preset written out (lib/presets.ts `charted`), its title, chart family and
- *  options the preset's unless the panel says its own. */
-function QueryFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?: ReactNode }) {
-  const presets = usePresets();
-  const named = (def.queries || []).some((q: any) => q?.preset != null);
-  const preset = named ? presetOf(def.queries, presets) : undefined;
-  const { bound } = useScope();
-  const panel = useMemo(() => {
-    const p = asQueryPanel(def);
-    const withVars = (qs: Panel["queries"]) => qs.map((q) => {           // the dashboard's variables each names
-      const vars = varsFor(q.text, q.source, bound);
-      return vars ? { ...q, vars } : q;
-    });
-    if (!named || !presets) return { ...p, queries: withVars(p.queries) };
-    return { ...p, title: def.title ?? preset?.title ?? "", note: def.note ?? preset?.note, form: def.form || preset?.form || "line",
-      options: { ...(preset?.options || {}), ...(def.options || {}) }, queries: withVars(charted(p.queries, presets)) };
-  }, [def, presets, bound]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (named && !presets) return <PanelFrame panel={asQueryPanel(def)} tools={tools}><Loading /></PanelFrame>;
-  return <QueryPanel panel={panel} every={every} refreshKey={refreshKey} tools={tools} />;
-}
 
 /** A level held between readings: each gap after a reading filled with that reading (a stock is what it was last read
  *  as until it is read again), so a sparse series draws as steps, never as scattered points. */
@@ -124,7 +100,6 @@ function CycleTimeBody({ def, every, refreshKey }: PanelBodyProps) {
 
 /** Every kind of panel, by its name in `dashboards:`. */
 export const CORE: Record<string, PanelKind> = {
-  query: { label: "Query (PromQL or SQL)", needs: "queries", Frame: QueryFrame },
   diagram: { label: "Diagram (a model query, drawn)", needs: "query", Frame: ({ def, tools }) => (
     <Suspense fallback={<PanelFrame panel={asQueryPanel(def)} tools={tools} className="panel-form-diagram"><Loading /></PanelFrame>}>
       <DiagramPanel def={def} tools={tools} />

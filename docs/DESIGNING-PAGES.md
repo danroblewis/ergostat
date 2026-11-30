@@ -122,7 +122,22 @@ option this section does not name.
 | S6, S7, S8 (`as dynamics`, `control`, `process`) | `diagram` | [C9 Dynamics, C10 Blocks, C11 Process](DESIGN-BIBLE.md#c9-dynamics-diagram--takes-s6--c10-blocks-diagram--takes-s7--c11-process-map--takes-s8-and-s5) |
 | S2 (profile *actions*), repeated | `decisions` | [C12 Decisions](DESIGN-BIBLE.md#c12-decisions--takes-s2-profile-actions-drawn-once-per-entry-owner-2026-11-29) |
 | S10 (profile *transcript*) | `transcript` | [C18 Transcript](DESIGN-BIBLE.md#c18-transcript--takes-s10-profile-transcript-owner-2026-11-29) |
-| S12 points, S13 response, S4 distribution, candles | `query` with `form:` | C13 to C17 (below) |
+| S12 points, S1 two signals, S2 two numbers | `xy` | [C13 XY](DESIGN-BIBLE.md#c13-xy--takes-s12-s1-two-signals-s2-two-measures) |
+| S13 response | `frequency` | [C14 Frequency](DESIGN-BIBLE.md#c14-frequency--takes-s13) |
+| S4 distribution, S1 | `distribution` | [C15 Distribution](DESIGN-BIBLE.md#c15-distribution--takes-s4-s1) |
+| S12 points, S4 bins over time, S5 | `heatmap` | [C16 Heatmap](DESIGN-BIBLE.md#c16-heatmap--takes-s12-s4-bins-over-time-s5-its-adjacency-matrix) |
+| S1 (candle roles) | `candlestick` | [C17 Candlestick](DESIGN-BIBLE.md#c17-candlestick--takes-s1-candle-roles) |
+
+**The pivot rule** (D9, 2026-11-30, awaiting the owner's review). Every general component (`table`, `stat`, `bars`,
+`time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer (S2) by defaults, as an OLAP pivot is
+drawn by any chart: the first text or time column its category or X, the numbers its measures (bars: the first number
+its length, the others said beside it; stat: a tile a row, its words the first text column, its number the last
+number; time chart: X its first time column, a series each number, or each value of a text column; xy and heatmap: X
+the first number, Y the next; distribution: the values of the first number). What `draw:` names is taken as named. In
+the panel editor's preview a quiet line says what it assumed (`category: source; measures: events, last minute`).
+The special ones (`frequency`, `candlestick`, `spans`, `graph`, `log`, `transcript`, `decisions`, `diagram`) say what
+they need instead; the editor's Kind select greys each that cannot draw the answer, with what it needs
+(`lib/pivot.ts`).
 
 Each component's built options. Where an option names a column, it is a column of the query's answer; where it
 takes `{column}`s, it is a template as `says:` is (section 1).
@@ -168,15 +183,20 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `hide_zero` (a tile of 0 or none not drawn), `count` (`true` or query ids: a tile a query, its number how many rows
   it answers, its words the entry's `name:`, its link the entry's `href:`), `cap` (a column or a number: the number
   against it as a thin bar, over it said in red), `segments` (a column of `{state, n, finished}`: a thin bar of its
-  parts, as a projection's `by state` reads).
+  parts, as a projection's `by state` reads). `reduce`: of values over time, each tile the series' last (none), or its
+  avg, min, max or sum over the window.
 - **`time-chart`**:
-  - `style`: line, step, area, stacked, bars, points (none: levels step, rates a line, counts bars). `split`: role
+  - `style`: line, smooth, step, area, stacked, bars, points (none: levels step, rates a line, counts bars). `stack`:
+    none, stacked (a pane's series each on the ones before it, bars on bars, areas on areas) or percent (each step's
+    share); several bar series unstacked stand side by side, each its grey. `nulls`: gap, connect or zero. `points`:
+    auto or always (a dot at each value of a line). `width`: a line's width in px, 1 to 4. `split`: role
     (each kind, level, rate, count, its own pane) or unit. `series`: a query's own drawing by its id, `{ID: {style,
     dash}}` (dash: auto, never a hue). `legend`: end, below, none.
   - `y`: `{min, max, clip}`, clip `p95`, `outliers` or a number (a value above it cut, with a break, named under the
     chart).
   - `band`: a setpoint as a muted dash, or a region shaded: `{query: ID}` (that query's one row's `value`, or `lo`
-    and `hi`), `{value: N}`, or `{values: [LO, HI]}`; `on: ID` the pane of that query; `style: dash | shade`.
+    and `hi`), `{value: N}`, or `{values: [LO, HI]}`; `on: ID` the pane of that query; `label`: the words it is named with ("goal: p90 under
+    2 h"; none: setpoint N); `style: dash | shade`.
   - `marks`: times marked with a muted dash from a query's rows (`time`, `label`, `id`): `{query: ID, label: COLUMN,
     delta: true}` (delta: the series' change across each); a click follows its `id` with `on: {click: link}`.
   - `mode`: chart, or response (panes of y and r, e, u on one axis); `u`, in response mode: `{style: impulses,
@@ -188,7 +208,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - A query entry's `kind`, `role`, `unit`, `name` say how a series is drawn.
 - **`bars`**: `category`, `value`, `range` (two columns: solid to the first, lighter to the second), `format` (number,
   duration, share), `columns` (said beside each bar: a column's name, or `{name, title, format}`), `hover`
-  (`{column}`s), `empty`.
+  (`{column}`s), `sort` (none, value-desc, value-asc), `empty`. Values over time draw a bar a series, its last.
 - **`spans`**: `lane` (a column, or `{column, link: true}`: a lane's name a link to its item), `label`, `start`,
   `end` (null: still open), `lanes` (their order, each drawn even with no span), `still_open` (outline, dashed),
   `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
@@ -232,9 +252,29 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
   (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
   (`{user, assistant}`), `order` (oldest, newest), `empty`.
-- **`query`** (C13 to C17): `form:` one of `line`, `bar`, `stat`, `table`, `scatter`, `phase`, `histogram`, `box`,
-  `heatmap`, `candlestick`, `bode`, `nyquist`, `pole-zero`, `graph` (`ergostat/web/ui/src/lib/forms.ts` lists each
-  family's shapes and options), `options:` the family's own, `queries:` a list of `{id, source, text}`.
+- **`xy`** (C13): `form` scatter (none), phase (one signal against another in time order) or line (a line whose X
+  is a number). A table's `x` and `y` columns (none: its first number and the next). Scatter: `size` (px, or a
+  numeric column whose area it shows), `opacity`, `trend` (none, linear), `color_by` (series, or a column). Phase:
+  `direction`, `fade`, `markers` (each on or off). Line: `style` (linear, smooth, step-after, step-before,
+  step-middle), `fill` (none, area, gradient), `stack` (none, stacked, percent), `points` (auto, always, never),
+  `width`, `nulls` (gap, connect, zero). `unit`, `empty`.
+- **`frequency`** (C14): `form` bode (none), nyquist or pole-zero; `coherence` (shade, hide-low, off), `phase_wrap`
+  (unwrapped, wrapped), `unit_circle` (on, off), `mirror` (off, on), `empty`. Its query a response (`goal NAME | as
+  response`).
+- **`distribution`** (C15): `form` histogram (none) or box. A table's `value` column (none: its first number) and,
+  for a box, `by` (a box for each value of a column; none: its first text column). Histogram: `bins`, `cumulative`
+  (off, on), `normalize` (count, percent, density), `stack` (none, stacked). Box: `whiskers` (tukey, min-max,
+  p5-p95), `outliers` (on, off), `orientation` (vertical, horizontal), `violin` (off, on). `unit`, `empty`.
+- **`heatmap`** (C16): `x`, `y` (a table's columns), `y_bins`, `scale` (linear, log), `palette` (sequential,
+  diverging), `empty` (blank, zero), `unit`.
+- **`candlestick`** (C17): `style` (candle, ohlc-bar, hollow), `volume` (off, on), `up_is` (good, bad), `unit`,
+  `empty`. Asks its query as candles (a model query's `agg: ohlc`).
+
+The `query` panel is deleted (D9): a dashboard naming it is `bad-dashboard`, the error writing the component its
+`form:` is drawn by now, its `queries:` that component's `query:` and its `options:` its `draw:` (line: `time-chart`;
+bar: `bars`, or a `time-chart` of bars over time; stat, table, graph: their own; scatter, phase: `xy`; histogram, box:
+`distribution`; heatmap; candlestick; bode, nyquist, pole-zero: `frequency`). A generator's query (`{source: items |
+moves | counts | series | events, ...}`, the old editor's shortcuts) is still an entry of a component's `query:`.
 
 A design may still name one of today's other panel kinds (`note`,
 `projection-summary`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet

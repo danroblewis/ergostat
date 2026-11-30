@@ -11,17 +11,27 @@ page is, over the chosen design's (SPEC §4f, *The project's own pages*); edit m
 (an agent's and a goal's too) offers a third, first: *Save for this item only*, kept under its projection by the item's
 key (`dashboards: items: KEY:`) and drawn for that item alone, **Revert** taking it out (SPEC §4f, *One item's own
 page*). The nav bar's
-**+**, shown on hover, starts a new one, saved under a name and put in the nav bar. A panel of queries is a
-`chartPanel` config: a title, a note, a form, its options, how it is displayed, and the queries it asks of
-`GET /api/query` (SPEC §4e). Every panel config below is a real one: a test loads each and asks its queries of the
-query API (see *How this document is checked*, at the end).
+**+**, shown on hover, starts a new one, saved under a name and put in the nav bar. A panel is a query and a kind of
+panel that draws it: `{panel: KIND, query: ..., draw: ...}`, the kind one of the Design Bible's components
+(docs/DESIGN-BIBLE.md, section 3), its query the queries it asks of `GET /api/query` (SPEC §4e) and `draw:` how it is
+drawn. Changing a panel's kind keeps its query and draws it again. Every panel below is a real one, written as the
+model's `dashboards:` holds it (in JSON, one panel a block): a test puts each in a dashboard of the example model,
+checks it as `ergostat check` does, and asks its queries of the query API (see *How this document is checked*, at the
+end).
 
 The diagrams come first in ergostat (CLAUDE.md, invariant 9): a dashboard is for the numbers a diagram does not
 show at a glance, read by someone who has a decision to make.
 
-The panels this document shows are the `query` panel's chart families. A panel may also be one of the Design Bible's
-components (docs/DESIGN-BIBLE.md, section 3: a table, a time chart, spans, a document, a diagram, ...), a query and
-how it is drawn (`query:`, `draw:`); a dashboard may declare `variables:` its panels read, and a panel says what a
+**One level.** The `query` panel kind is gone (2026-11-30, D9, awaiting the owner's review): its chart families are
+components (`line`: `time-chart`; `bar`: `bars` over categories, a `time-chart` with `style: bars` over time; `stat`,
+`table`, `graph`: their own; `scatter`, `phase`: `xy`; `histogram`, `box`: `distribution`; `heatmap`; `candlestick`;
+`bode`, `nyquist`, `pole-zero`: `frequency`, its family as `draw.form`). A component's `query:` is a list of entries,
+each with an `id`: a PromQL, SQL or model query's text under its source's name (`{promql: TEXT}`, `{sql: TEXT}`,
+`{model: TEXT}`), or a generator's query (`{source: moves | counts | items | series | events, ...}`, as written
+below), its `name` the series' words. A dashboard that still says `panel: query` is refused by `ergostat check`, the error writing the component to use
+instead. Every general component draws any table answer by defaults (the first text or time column its category or
+X, the numbers its measures), so a query can be tried under each kind until it looks right. A dashboard may declare
+`variables:` its panels read, and a panel says what a
 click, a hover or a drag does (`on:`, `axis:`, `repeat:`, `live:`: the Bible's 5.5). ergostat's own pages come in
 page designs (current, v1, v2, v3), chosen in the header's Design select or by the model's `page-design:` (the
 Bible's 5.6).
@@ -43,8 +53,8 @@ waiting to be asked when the case comes.
 ## 2. Layout
 
 - **The headline state first**: the top row answers "is everything all right?" in one look, as a few stat panels
-  (size `s`, a quarter of the row each), each with its goal as a threshold.
-- **Then rates**: what is flowing in and out, a row of line or bar panels (size `m`, half the row).
+  (size `s`, a quarter of the row each), each with its goal in its note.
+- **Then rates**: what is flowing in and out, a row of time charts, lines or bars (size `m`, half the row).
 - **Then detail**: where it is stuck, what it cost by group, the tables for looking things up (size `l` or `full`).
 - **Few panels.** A dashboard holds at most 32; a good one has six to twelve. Past one screen, split it into a second
   dashboard for a second audience, not a longer page.
@@ -93,37 +103,43 @@ waiting to be asked when the case comes.
   limit), **S**aturation (the backlog waiting for it), **E**rrors (its failures). Use it where there is a resource
   with a limit; a flow of items with no shared resource is a RED question.
 
-## 4. Choosing the form
+## 4. Choosing the component
 
-| Form | For | Not for |
+Its options are the component's `draw:` (DESIGNING-PAGES.md, section 3, has every one).
+
+| Component | For | Not for |
 |---|---|---|
-| `line` | a measure over time; a few series to compare | more than about five series; a discrete period's total (use bars) |
-| `line` with `fill: area, stack: stacked` | **parts of a whole only**: one query split by `group_by`, whose parts add up to something real (items by state) | series that overlap or do not add (percentiles, arrivals and completions, two different projections' durations) |
-| `bar` | discrete periods (per hour, per day, with a fixed `bucket`), or categories | a continuous level, whose bars imply a total per bar |
-| `stat` | a current value, with `sparkline: on` for its recent shape and `color: thresholds` for its goal | a value whose trend is the point (use a line) |
-| `table` | looking things up: a value per group, sorted (`sort`), with `columns` | seeing a change over time |
+| `time-chart` | a measure over time; a few series to compare (`style`: line, smooth, step, points; `nulls`, `width`) | more than about five series; a discrete period's total (use `style: bars`) |
+| `time-chart` with `style: area, stack: stacked` | **parts of a whole only**: one query split by `group_by`, whose parts add up to something real (items by state) | series that overlap or do not add (percentiles, arrivals and completions, two different projections' durations) |
+| `time-chart` with `style: bars` | discrete periods (per hour, per day, with a fixed `bucket`); several series side by side, or `stack: stacked` | a continuous level, whose bars imply a total per bar |
+| `bars` | categories: a bar a row, its numbers beside it, `sort` by value | time (use a time chart's bars) |
+| `stat` | a current value: its last, or over the window with `reduce` (avg, min, max, sum) | a value whose trend is the point (use a time chart) |
+| `table` | looking things up: a value per group; of a series answer a row a series, its `columns` of series, last, avg, min, max | seeing a change over time |
 
-Percent stacking (`stack: percent`) answers "what share", never "how many": say so in the title.
+Percent stacking (`stack: percent`) answers "what share", never "how many": say so in the title. Not ported from the
+old chart families: a stat's sparkline and its colour by thresholds, a table's own sort of series, a bar's vertical
+orientation and value labels (bars are horizontal, their numbers beside them), a line's gradient fill (drawn as an
+area).
 
 ## 5. Units, scales, thresholds, legends
 
-- **Units.** Leave `display.unit` at `auto`: the answer carries its unit (a field's name ending `_usd` is money, a
-  duration is seconds, a rate says `/h`), and the panel picks the readable scale. Set it only when the answer cannot
-  know it.
+- **Units.** Leave the unit out: the answer carries its unit (a field's name ending `_usd` is money, a
+  duration is seconds, a rate says `/h`), and the panel picks the readable scale. Set it (a query entry's `unit`, a stat's
+  `draw.unit`) only when the answer cannot know it.
 - **One unit per panel, and no dual axes.** A panel has one y axis. Two units on it (a backlog in items and a cost in
   dollars) draw one of them against the wrong scale, and the panel warns. Make two panels, aligned.
 - **Scales** start at zero for rates and counts (the panel does this for bars and filled areas); a log scale
-  (`display.y.log`) only for a line spanning decades, and say so in the note.
-- **Thresholds tied to real goals.** A threshold is the goal it stands for, at the goal's value, with the goal's name
-  as its `label` ("goal: p90 under 2 h"). A threshold no goal or decision stands behind is a line people learn to
+  only for a line spanning decades (not built on the time chart: `draw.y` takes `min`, `max` and `clip`), and say so in the note.
+- **Thresholds tied to real goals.** A threshold is the time chart's `band` (`{value, label}`), the goal it stands
+  for, at the goal's value, with the goal's name as its `label` ("goal: p90 under 2 h"). A threshold no goal or decision stands behind is a line people learn to
   ignore. The model's goals (SPEC §8) are the first place to look for them.
-- **Legends beside the plot** (the default, `legend: right`; it moves under a narrow panel by itself). Hide it only for
+- **Legends under the plot** (the default with several series; `legend: end` names each at its line's end). Hide it only for
   a single series the title names. Nothing is drawn over a plot but the cursor.
 - **Cardinality.** `group_by` a field with few values (`state`, `projection`, a size or a team): at most 12 groups are drawn,
   the rest added up as `other` (the answer's `capped` says how many). A field with many values (a requester, an id) is
   a filter (`where`), or a table sorted by value; never a line per value. A group relation (a gap's `milestone`) is
   a category too, and `state_group` each item's stage in it (done, in progress, waiting, stopped): gaps by milestone,
-  stacked, is a `bar` with `stack: stacked` of four `counts` queries, each `x: {type: category, by: milestone}` and
+  stacked, is a `bars` of four `counts` queries, each `x: {type: category, by: milestone}` and
   `where: {state_group: ...}` one stage.
 
 ## 6. What a panel costs, and when one is slow
@@ -251,13 +267,7 @@ Arrivals beside completions, as rates, on one panel:
 
 <!-- panel: flowing -->
 ```json
-{"id": "flowing", "title": "Is work flowing?", "size": "m", "form": "line",
- "note": "If completions stay under arrivals for a day, add an agent to working.",
- "queries": [
-   {"id": "in", "label": "arrived", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting",
-    "transform": "rate", "rate_per": "hour"},
-   {"id": "out", "label": "finished", "source": "moves", "projection": "request", "measure": "entries", "state": ["done", "failed"],
-    "transform": "rate", "rate_per": "hour"}]}
+{"id": "flowing", "panel": "time-chart", "title": "Is work flowing?", "note": "If completions stay under arrivals for a day, add an agent to working.", "size": "m", "query": [{"id": "in", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting", "transform": "rate", "rate_per": "hour", "name": "arrived"}, {"id": "out", "source": "moves", "projection": "request", "measure": "entries", "state": ["done", "failed"], "transform": "rate", "rate_per": "hour", "name": "finished"}]}
 ```
 
 ### 7b. Where is it stuck?
@@ -266,22 +276,14 @@ Items in each state: a stock, split into parts of a whole, so a stacked area is 
 
 <!-- panel: where-stuck -->
 ```json
-{"id": "where-stuck", "title": "Where is the work?", "size": "m", "form": "line",
- "options": {"fill": "area", "stack": "stacked"},
- "note": "The band that keeps growing is the stage to look at first.",
- "queries": [{"id": "wip", "source": "counts", "projection": "request", "group_by": "state",
-              "state": ["waiting", "working", "review"]}]}
+{"id": "where-stuck", "panel": "time-chart", "title": "Where is the work?", "note": "The band that keeps growing is the stage to look at first.", "size": "m", "query": [{"id": "wip", "source": "counts", "projection": "request", "group_by": "state", "state": ["waiting", "working", "review"]}], "draw": {"style": "area", "stack": "stacked"}}
 ```
 
 And how long what is there now has been there, by state, as a table to look up:
 
 <!-- panel: how-long-stuck -->
 ```json
-{"id": "how-long-stuck", "title": "How long has it been there? (p90)", "size": "m", "form": "table",
- "options": {"columns": ["last", "max"], "sort": "last"},
- "note": "A state whose p90 age passes a day holds something nobody is working on: open the Items tab on it.",
- "queries": [{"id": "age", "source": "moves", "projection": "request", "measure": "time_in_state",
-              "state": ["waiting", "working", "review"], "group_by": "state", "agg": "p90", "include_open": true}]}
+{"id": "how-long-stuck", "panel": "table", "title": "How long has it been there? (p90)", "note": "A state whose p90 age passes a day holds something nobody is working on: open the Items tab on it.", "size": "m", "query": [{"id": "age", "source": "moves", "projection": "request", "measure": "time_in_state", "state": ["waiting", "working", "review"], "group_by": "state", "agg": "p90", "include_open": true}], "draw": {"columns": ["series", "last", "max"]}}
 ```
 
 ### 7c. What does it cost?
@@ -290,34 +292,24 @@ The running total against the day's budget, as a stat:
 
 <!-- panel: cost-today -->
 ```json
-{"id": "cost-today", "title": "Spent in the window", "size": "s", "form": "stat",
- "options": {"value": "last", "sparkline": "on", "color": "thresholds"},
- "display": {"thresholds": [{"value": 20, "label": "daily budget"}]},
- "note": "Past the daily budget, pause the AI tier and ask the owner.",
- "queries": [{"id": "spent", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum",
-              "transform": "cumulative"}]}
+{"id": "cost-today", "panel": "stat", "title": "Spent in the window", "note": "Past the daily budget, pause the AI tier and ask the owner.", "size": "s", "query": [{"id": "spent", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "transform": "cumulative"}]}
 ```
 
 And by the hour, as bars, since an hour is a discrete period:
 
 <!-- panel: cost-by-hour -->
 ```json
-{"id": "cost-by-hour", "title": "Cost per hour", "size": "m", "form": "bar",
- "note": "An hour far above the rest names the runs to read in the Record.",
- "queries": [{"id": "hourly", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "bucket": "1h"}]}
+{"id": "cost-by-hour", "panel": "time-chart", "title": "Cost per hour", "note": "An hour far above the rest names the runs to read in the Record.", "size": "m", "query": [{"id": "hourly", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "bucket": "1h"}], "draw": {"style": "bars"}}
 ```
 
 ### 7d. Are we keeping up?
 
-The backlog, its goal as a threshold:
+The backlog now, its goal in its note (a stat draws no threshold: the goal as a band is the time chart's,
+section 8's `bare-line`):
 
 <!-- panel: backlog -->
 ```json
-{"id": "backlog", "title": "Backlog", "size": "s", "form": "stat",
- "options": {"value": "last", "sparkline": "on", "color": "thresholds"},
- "display": {"thresholds": [{"value": 12, "label": "goal: backlog under 12"}]},
- "note": "Over the goal for an hour: raise the pool's limit or stop taking new requests.",
- "queries": [{"id": "level", "source": "series", "series": "sensor/backlog.count", "agg": "last"}]}
+{"id": "backlog", "panel": "stat", "title": "Backlog", "note": "Over the goal for an hour: raise the pool's limit or stop taking new requests.", "size": "s", "query": [{"id": "level", "source": "series", "series": "sensor/backlog.count", "agg": "last"}]}
 ```
 
 Little's law as a check on one state, three stats side by side: the items in *working* (L), the rate they leave it
@@ -326,27 +318,17 @@ duration is right: read as a number beside the other two, never watched as a lin
 
 <!-- panel: littles-l -->
 ```json
-{"id": "littles-l", "title": "In working (L)", "size": "s", "form": "stat",
- "options": {"value": "avg"},
- "note": "Should be near λ × W; far off, the record has holes (items never finished, events missing): fix them before trusting the rest.",
- "queries": [{"id": "l", "source": "counts", "projection": "request", "state": "working", "group_by": "projection"}]}
+{"id": "littles-l", "panel": "stat", "title": "In working (L)", "note": "Should be near λ × W; far off, the record has holes (items never finished, events missing): fix them before trusting the rest.", "size": "s", "query": [{"id": "l", "source": "counts", "projection": "request", "state": "working", "group_by": "projection"}], "draw": {"reduce": "avg"}}
 ```
 
 <!-- panel: littles-lambda -->
 ```json
-{"id": "littles-lambda", "title": "Leaving working (λ)", "size": "s", "form": "stat",
- "options": {"value": "avg"},
- "note": "Read with L and W: L ≈ λW.",
- "queries": [{"id": "lambda", "source": "moves", "projection": "request", "measure": "exits", "state": "working",
-              "transform": "rate", "rate_per": "hour"}]}
+{"id": "littles-lambda", "panel": "stat", "title": "Leaving working (λ)", "note": "Read with L and W: L ≈ λW.", "size": "s", "query": [{"id": "lambda", "source": "moves", "projection": "request", "measure": "exits", "state": "working", "transform": "rate", "rate_per": "hour"}], "draw": {"reduce": "avg"}}
 ```
 
 <!-- panel: littles-w -->
 ```json
-{"id": "littles-w", "title": "Time in working (W, mean)", "size": "s", "form": "stat",
- "options": {"value": "avg"},
- "note": "Read with L and λ: L ≈ λW, with W in hours.",
- "queries": [{"id": "w", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "avg"}]}
+{"id": "littles-w", "panel": "stat", "title": "Time in working (W, mean)", "note": "Read with L and λ: L ≈ λW, with W in hours.", "size": "s", "query": [{"id": "w", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "avg"}], "draw": {"reduce": "avg"}}
 ```
 
 The pool, by the USE method: utilisation as busy agents against the limit (saturation is the backlog above, errors
@@ -354,11 +336,7 @@ the failures in 7e):
 
 <!-- panel: pool-use -->
 ```json
-{"id": "pool-use", "title": "Agents busy", "size": "m", "form": "line",
- "options": {"style": "step-after"},
- "display": {"thresholds": [{"value": 4, "label": "pool limit"}]},
- "note": "Busy at the limit while the backlog grows: the pool is the constraint; raise it or shed work.",
- "queries": [{"id": "busy", "source": "series", "series": "sensor/agents.busy", "agg": "max"}]}
+{"id": "pool-use", "panel": "time-chart", "title": "Agents busy", "note": "Busy at the limit while the backlog grows: the pool is the constraint; raise it or shed work.", "size": "m", "query": [{"id": "busy", "source": "series", "series": "sensor/agents.busy", "agg": "max"}], "draw": {"style": "step", "band": {"value": 4, "label": "pool limit"}}}
 ```
 
 ### 7e. What changed?
@@ -367,21 +345,14 @@ What happened, by type, per hour; a type that appears or vanishes is the change:
 
 <!-- panel: what-changed -->
 ```json
-{"id": "what-changed", "title": "What happened, per hour", "size": "full", "form": "bar",
- "options": {"stack": "stacked"},
- "note": "A new type, or one that stopped, is where to read the Record from.",
- "queries": [{"id": "types", "source": "events", "group_by": "type", "bucket": "1h"}]}
+{"id": "what-changed", "panel": "time-chart", "title": "What happened, per hour", "note": "A new type, or one that stopped, is where to read the Record from.", "size": "full", "query": [{"id": "types", "source": "events", "group_by": "type", "bucket": "1h"}], "draw": {"style": "bars", "stack": "stacked"}}
 ```
 
 Errors by the RED method, as a rate beside the duration that matters:
 
 <!-- panel: failures -->
 ```json
-{"id": "failures", "title": "Failures per hour", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 1, "label": "goal: under one an hour"}]},
- "note": "Over the goal: read the latest failed request's Record before retrying any.",
- "queries": [{"id": "failed", "source": "moves", "projection": "request", "measure": "entries", "state": "failed",
-              "transform": "rate", "rate_per": "hour"}]}
+{"id": "failures", "panel": "time-chart", "title": "Failures per hour", "note": "Over the goal: read the latest failed request's Record before retrying any.", "size": "m", "query": [{"id": "failed", "source": "moves", "projection": "request", "measure": "entries", "state": "failed", "transform": "rate", "rate_per": "hour"}], "draw": {"band": {"value": 1, "label": "goal: under one an hour"}}}
 ```
 
 ## 8. Bad panels and their fixes
@@ -392,9 +363,7 @@ Each bad panel below asks real queries that answer; it is bad as a panel, and br
 
 <!-- panel: avg-duration, bad: duration-averaged -->
 ```json
-{"id": "avg-duration-bad", "title": "Time to work a request", "size": "m", "form": "line",
- "note": "If it rises, look at working.",
- "queries": [{"id": "t", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "avg"}]}
+{"id": "avg-duration-bad", "panel": "time-chart", "title": "Time to work a request", "note": "If it rises, look at working.", "size": "m", "query": [{"id": "t", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "avg"}]}
 ```
 
 One request left in *working* over a weekend moves the average for everyone, and the average hides the tail. The
@@ -402,24 +371,14 @@ fix: the median and the tail, with the goal on the tail:
 
 <!-- panel: avg-duration, fix -->
 ```json
-{"id": "avg-duration", "title": "Time to work a request", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 7200, "label": "goal: p90 under 2 h"}]},
- "note": "p90 over the goal for half a day: split the work, or add an agent to working.",
- "queries": [
-   {"id": "p50", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "p50"},
-   {"id": "p90", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "p90"}]}
+{"id": "avg-duration", "panel": "time-chart", "title": "Time to work a request", "note": "p90 over the goal for half a day: split the work, or add an agent to working.", "size": "m", "query": [{"id": "p50", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "p50"}, {"id": "p90", "source": "moves", "projection": "request", "measure": "time_in_state", "state": "working", "agg": "p90"}], "draw": {"band": {"value": 7200, "label": "goal: p90 under 2 h"}}}
 ```
 
 ### Stacked series that are not parts of a whole
 
 <!-- panel: stacked-flows, bad: stacked-not-a-whole -->
 ```json
-{"id": "stacked-flows-bad", "title": "Requests", "size": "m", "form": "line",
- "options": {"fill": "area", "stack": "stacked"},
- "note": "If it falls, look at intake.",
- "queries": [
-   {"id": "in", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting", "transform": "rate", "rate_per": "hour"},
-   {"id": "out", "source": "moves", "projection": "request", "measure": "entries", "state": "done", "transform": "rate", "rate_per": "hour"}]}
+{"id": "stacked-flows-bad", "panel": "time-chart", "title": "Requests", "note": "If it falls, look at intake.", "size": "m", "query": [{"id": "in", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting", "transform": "rate", "rate_per": "hour"}, {"id": "out", "source": "moves", "projection": "request", "measure": "entries", "state": "done", "transform": "rate", "rate_per": "hour"}], "draw": {"style": "area", "stack": "stacked"}}
 ```
 
 Arrivals and completions are the same requests counted twice; their stacked total is nothing, and the top band's
@@ -427,22 +386,14 @@ height cannot be read. The fix is section 7a's panel: two lines, unstacked:
 
 <!-- panel: stacked-flows, fix -->
 ```json
-{"id": "stacked-flows", "title": "Arrivals and completions", "size": "m", "form": "line",
- "note": "Completions under arrivals for a day: add an agent to working.",
- "queries": [
-   {"id": "in", "label": "arrived", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting", "transform": "rate", "rate_per": "hour"},
-   {"id": "out", "label": "done", "source": "moves", "projection": "request", "measure": "entries", "state": "done", "transform": "rate", "rate_per": "hour"}]}
+{"id": "stacked-flows", "panel": "time-chart", "title": "Arrivals and completions", "note": "Completions under arrivals for a day: add an agent to working.", "size": "m", "query": [{"id": "in", "source": "moves", "projection": "request", "measure": "entries", "state": "waiting", "transform": "rate", "rate_per": "hour", "name": "arrived"}, {"id": "out", "source": "moves", "projection": "request", "measure": "entries", "state": "done", "transform": "rate", "rate_per": "hour", "name": "done"}]}
 ```
 
 ### Two units on one axis
 
 <!-- panel: two-units, bad: units-apart -->
 ```json
-{"id": "two-units-bad", "title": "Backlog and cost", "size": "m", "form": "line",
- "note": "If either rises, look into it.",
- "queries": [
-   {"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"},
-   {"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "transform": "rate", "rate_per": "hour"}]}
+{"id": "two-units-bad", "panel": "time-chart", "title": "Backlog and cost", "note": "If either rises, look into it.", "size": "m", "query": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}, {"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "transform": "rate", "rate_per": "hour"}]}
 ```
 
 Requests and dollars per hour share one scale, so the smaller is a flat line along the bottom; a second axis would
@@ -450,28 +401,19 @@ only make the crossing points mean something they do not. The fix: two panels, a
 
 <!-- panel: two-units, fix -->
 ```json
-{"id": "two-units-backlog", "title": "Backlog", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 12, "label": "goal: backlog under 12"}]},
- "note": "Over the goal for an hour: raise the pool's limit.",
- "queries": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}]}
+{"id": "two-units-backlog", "panel": "time-chart", "title": "Backlog", "note": "Over the goal for an hour: raise the pool's limit.", "size": "m", "query": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}], "draw": {"band": {"value": 12, "label": "goal: backlog under 12"}}}
 ```
 
 <!-- panel: two-units, fix -->
 ```json
-{"id": "two-units-cost", "title": "Cost per hour", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 2, "label": "planned: $2/h"}]},
- "note": "Over plan for three hours: find the runs behind it before the day's budget goes.",
- "queries": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "transform": "rate", "rate_per": "hour"}]}
+{"id": "two-units-cost", "panel": "time-chart", "title": "Cost per hour", "note": "Over plan for three hours: find the runs behind it before the day's budget goes.", "size": "m", "query": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "transform": "rate", "rate_per": "hour"}], "draw": {"band": {"value": 2, "label": "planned: $2/h"}}}
 ```
 
 ### A line per requester
 
 <!-- panel: per-requester, bad: too-many-groups -->
 ```json
-{"id": "per-requester-bad", "title": "Cost by requester", "size": "m", "form": "line",
- "note": "Find who is spending the most.",
- "queries": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "group_by": "requester",
-              "transform": "rate", "rate_per": "hour"}]}
+{"id": "per-requester-bad", "panel": "time-chart", "title": "Cost by requester", "note": "Find who is spending the most.", "size": "m", "query": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "group_by": "requester", "transform": "rate", "rate_per": "hour"}]}
 ```
 
 Fifteen requesters: twelve tangled lines, the rest lumped into `other`, and the one asked about may be in it. The
@@ -479,20 +421,14 @@ question is a lookup, so the fix groups by a field with few values and leaves th
 
 <!-- panel: per-requester, fix -->
 ```json
-{"id": "per-requester", "title": "Cost by size of request", "size": "m", "form": "table",
- "options": {"columns": ["last", "avg", "max"], "sort": "avg"},
- "note": "If large requests cost most, size the work before it is taken.",
- "queries": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "group_by": "size",
-              "transform": "rate", "rate_per": "hour"}]}
+{"id": "per-requester", "panel": "table", "title": "Cost by size of request", "note": "If large requests cost most, size the work before it is taken.", "size": "m", "query": [{"id": "cost", "source": "items", "projection": "request", "field": "cost_usd", "agg": "sum", "group_by": "size", "transform": "rate", "rate_per": "hour"}], "draw": {"columns": ["series", "last", "avg", "max"]}}
 ```
 
 ### A flow counted per automatic bucket
 
 <!-- panel: done-count, bad: flow-as-a-count -->
 ```json
-{"id": "done-count-bad", "title": "Requests done", "size": "m", "form": "line",
- "note": "If it drops, find out why.",
- "queries": [{"id": "done", "source": "moves", "projection": "request", "measure": "entries", "state": "done"}]}
+{"id": "done-count-bad", "panel": "time-chart", "title": "Requests done", "note": "If it drops, find out why.", "size": "m", "query": [{"id": "done", "source": "moves", "projection": "request", "measure": "entries", "state": "done"}]}
 ```
 
 The count in each bucket depends on the bucket, which depends on the window and the panel's width: the same flow
@@ -500,20 +436,14 @@ reads 2 on a day and 14 on a week. The fix asks for a rate, which reads the same
 
 <!-- panel: done-count, fix -->
 ```json
-{"id": "done-count", "title": "Requests done per hour", "size": "m", "form": "line",
- "note": "Under one an hour while the backlog is over its goal: look at review, the last stage before done.",
- "queries": [{"id": "done", "source": "moves", "projection": "request", "measure": "entries", "state": "done",
-              "transform": "rate", "rate_per": "hour"}]}
+{"id": "done-count", "panel": "time-chart", "title": "Requests done per hour", "note": "Under one an hour while the backlog is over its goal: look at review, the last stage before done.", "size": "m", "query": [{"id": "done", "source": "moves", "projection": "request", "measure": "entries", "state": "done", "transform": "rate", "rate_per": "hour"}]}
 ```
 
 ### A threshold that is not a goal
 
 <!-- panel: bare-line, bad: threshold-unnamed -->
 ```json
-{"id": "bare-line-bad", "title": "Backlog", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 10}]},
- "note": "Act when it crosses the line.",
- "queries": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}]}
+{"id": "bare-line-bad", "panel": "time-chart", "title": "Backlog", "note": "Act when it crosses the line.", "size": "m", "query": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}], "draw": {"band": {"value": 10}}}
 ```
 
 Nobody remembers why the line is at 10, so nobody acts when it is crossed. The fix names the goal it stands for and
@@ -521,18 +451,14 @@ puts it at that goal's value (section 7d's `backlog` panel, drawn as a line).
 
 <!-- panel: bare-line, fix -->
 ```json
-{"id": "bare-line", "title": "Backlog", "size": "m", "form": "line",
- "display": {"thresholds": [{"value": 12, "label": "goal: backlog under 12"}]},
- "note": "Over the goal for an hour: raise the pool's limit or stop taking new requests.",
- "queries": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}]}
+{"id": "bare-line", "panel": "time-chart", "title": "Backlog", "note": "Over the goal for an hour: raise the pool's limit or stop taking new requests.", "size": "m", "query": [{"id": "backlog", "source": "series", "series": "sensor/backlog.count", "agg": "last"}], "draw": {"band": {"value": 12, "label": "goal: backlog under 12"}}}
 ```
 
 ### A panel with no decision
 
 <!-- panel: no-decision, bad: no-decision -->
 ```json
-{"id": "no-decision-bad", "title": "Events", "size": "m", "form": "line",
- "queries": [{"id": "all", "source": "events", "transform": "rate", "rate_per": "hour"}]}
+{"id": "no-decision-bad", "panel": "time-chart", "title": "Events", "size": "m", "query": [{"id": "all", "source": "events", "transform": "rate", "rate_per": "hour"}]}
 ```
 
 What would anyone do differently at any value of it? Nothing, so the fix is to remove it. If a real question was
@@ -589,11 +515,11 @@ projections:
 ## How this document is checked
 
 `tests/test_dashboards_doc.py` reads every panel above (each fenced `json` block after a `<!-- panel: ... -->` mark)
-and the example model. For each panel it checks the config's keys, its form, its options against the choices
-`panels.js` declares for that form, and its display; then it asks the panel's queries of the query API over a record
-of the example model, and every query must answer, without an error and with a value. It also checks the rules this
-document can state as checks: no panel has no note; no line or bar of a duration is an average; no panel answers in two units; a
-stacked panel is one query split by a group; no answer folds groups into `other`; a flow on a line or bars is a rate
-or has a fixed bucket; every threshold has a label. Every panel not marked bad keeps all of them, and every bad panel
-breaks exactly the rule it is marked with. The rest of this document (the layout, the choice of question) is advice
+and the example model. It puts each panel in a dashboard of the example model and checks it as `ergostat check` does
+(its kind, its options, its queries, the projections they read: no error); then it asks the panel's queries of the
+query API over a record of the example model, and every query must answer, without an error and with a value. It
+also checks the rules this document can state as checks: no panel has no note; no time chart of a duration is an
+average; no panel answers in two units; a stacked panel is one query split by a group; no answer folds groups into
+`other`; a flow on a time chart is a rate, or bars of a fixed bucket; every band has a label. Every panel not marked
+bad keeps all of them, and every bad panel breaks exactly the rule it is marked with. The rest of this document (the layout, the choice of question) is advice
 no test can judge.

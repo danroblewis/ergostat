@@ -555,15 +555,13 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "events",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-events",
-       "projection": "ergostat.goal"
-      }
-     ]
+     "query": {
+      "preset": "projection-events",
+      "projection": "ergostat.goal"
+     }
     },
     {
      "panel": "bars",
@@ -591,15 +589,13 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "arrivals",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-arrivals",
-       "projection": "ergostat.goal"
-      }
-     ]
+     "query": {
+      "preset": "projection-arrivals",
+      "projection": "ergostat.goal"
+     }
     },
     {
      "panel": "table",
@@ -958,15 +954,13 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "events",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-events",
-       "projection": "ergostat.agent"
-      }
-     ]
+     "query": {
+      "preset": "projection-events",
+      "projection": "ergostat.agent"
+     }
     },
     {
      "panel": "bars",
@@ -994,15 +988,13 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "arrivals",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-arrivals",
-       "projection": "ergostat.agent"
-      }
-     ]
+     "query": {
+      "preset": "projection-arrivals",
+      "projection": "ergostat.agent"
+     }
     },
     {
      "panel": "table",
@@ -2006,14 +1998,12 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "events",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-events"
-      }
-     ]
+     "query": {
+      "preset": "projection-events"
+     }
     },
     {
      "panel": "bars",
@@ -2040,14 +2030,12 @@
      }
     },
     {
-     "panel": "query",
+     "panel": "time-chart",
      "id": "arrivals",
      "size": "m",
-     "queries": [
-      {
-       "preset": "projection-arrivals"
-      }
-     ]
+     "query": {
+      "preset": "projection-arrivals"
+     }
     }
    ],
    "variables": {

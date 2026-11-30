@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { parse, stringify } from "yaml";
 import { wordsOf } from "../../diagram/DiagramPanel";
 import { viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
 import { ModelNotes, QueryEditor } from "../../query";
-import { what } from "../../../lib/forms";
+import { cannot } from "../../../lib/pivot";
 import { entries, PARAMS, type Entry } from "../../../lib/presets";
 import type { Result } from "../../../lib/query";
 import { useScope } from "../../../state/variables";
@@ -12,12 +13,30 @@ import { useApi } from "../../../hooks/useApi";
 import { diagramHref, diagramOf } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
 import { rowsOf } from "../../general";
-import { useAnswerColumns, useComponentAnswers } from "../kinds/general";
-import { asQueryPanel, KINDS } from "../kinds/index";
-import { filled, normalizePanel } from "../normalize";
+import { SayAssumed, useAnswerColumns, useComponentAnswers } from "../kinds/general";
+import { KINDS } from "../kinds/index";
+import { filled } from "../normalize";
 import { PanelBox } from "../PanelBox";
 import type { PanelDef } from "../types";
-import { Editor, EditorFrame, SIZES } from "./Editor";
+
+export const SIZES: [string, string][] = [["s", "Small (a third)"], ["m", "Medium (half)"], ["l", "Large (two thirds)"], ["full", "Full width"]];
+
+/** The editor's frame: a dialog over the page, its heading, then what it edits. Drawn on the document's body (a
+ *  portal), so no ancestor of the panel moves it (a translated box, like a dashboard's cell, holds what is fixed inside
+ *  it); laid out from the viewport's top and scrolling within itself, so its head is always in view (a column centred
+ *  in a box shorter than it starts above the box's top, out of reach: the cut-off editor of 2026-11-29). */
+export function EditorFrame({ heading, onCancel, children }: { heading: string; onCancel: () => void; children: ReactNode }) {
+  return createPortal(
+    <div className="pe-overlay pe-frame" role="dialog" aria-modal="true" aria-label="Edit panel"
+      onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
+      <div className="dash-editor">
+        <h2 style={{ margin: 0 }}>{heading}</h2>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 /* A panel's settings, whatever its kind (SPEC §4f, *Editing in place*). Every kind's editor says what it is: its
    kind's name, a select of every kind to change it, one sentence on what that kind shows and how, then a form of its
@@ -26,8 +45,10 @@ import { Editor, EditorFrame, SIZES } from "./Editor";
    name (`$system`, `$projection`, `$item`, `$agent` or `$goal` take it from the page's address), a list
    (comma-separated, as the address writes it) or one of its words. Under the form, the panel drawn from that same
    declaration, as the page draws it (its `$WORD`s filled from the page's address): what is seen here is what is
-   saved. Its YAML, as the model will hold it, is the advanced view, editable too. A chart of queries keeps the query
-   editor's form (Editor.tsx) under the same head. A kind drawn by a component (and a diagram) has its `draw:` options
+   saved. Its YAML, as the model will hold it, is the advanced view, editable too. The kind select lists every kind;
+   a component that cannot draw the query's answer is greyed with what it needs (the Bible's 5.4; lib/pivot.ts: a
+   general one draws any table by its defaults, said in a quiet line under the preview). A kind drawn by a component
+   (and a diagram) has its `draw:` options
    last, "How it is drawn" (the Design Bible 5.4 step 4), each from its declaration (`draw` in GET /api/panel-kinds):
    a select of its words, a box for a flag, a number, the answer's columns by name for one that names a column, and
    YAML for one that is a map; a diagram's only those of the view its model query draws. */
@@ -42,19 +63,28 @@ type Kinds = Record<string, KindSchema>;
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
 const SHARED_WORDS: Record<string, string> = { title: "Title", note: "Note", size: "Size", fit: "As tall as what it shows", quiet: "Not drawn while it has nothing to say" };
 /** What a kind starts with when it is chosen: what it cannot do without, where there is a plain first choice. */
-const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "$system | as dynamics" } },
-  query: { form: "line", queries: [] } };
+const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "$system | as dynamics" } } };
 const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 
-/** The kind's head: its name, a select of every kind, and what it shows. */
-function KindHead({ kind, schema, onKind }: { kind: string; schema?: KindSchema; onKind: (k: string) => void }) {
+/** A kind drawn by a Design Bible component from its query (not the diagram: its own model query's view). */
+const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "diagram";
+
+/** The kind's head: its name, a select of every kind, and what it shows. A component that cannot draw the query's
+ *  answer (`results`) is greyed, with what it needs said beside it and in full on hover (the Bible's 5.4). */
+function KindHead({ kind, schema, onKind, results, draw }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
+  results?: Result[]; draw?: Record<string, unknown> }) {
   const known = Object.keys(KINDS);
+  const why = (k: string) => (results && isComponent(k) && k !== kind ? cannot(k, KINDS[k].label, results, k === kind ? draw : {}) : null);
+  const needs = (w: string) => /needs (.*?);/.exec(w)?.[1] || "another answer";
   return (
     <div className="pe-kind" data-kind={kind}>
       <label>Kind of panel<br />
         <Select aria-label="Kind of panel" value={kind} onChange={(e) => onKind(e.target.value)}
           options={[...(known.includes(kind) ? [] : [{ value: kind, label: `${kind} (not a kind this page draws)` }]),
-            ...known.map((k) => ({ value: k, label: `${k}: ${KINDS[k].label}` }))]} />
+            ...known.map((k) => {
+              const w = why(k);
+              return { value: k, label: w ? `${k}: needs ${needs(w)}` : `${k}: ${KINDS[k].label}`, disabled: !!w, title: w || undefined };
+            })]} />
       </label>
       <p className="pe-kind-about"><code className="pe-kind-name">{kind}</code>{" "}
         <span>{schema?.about || KINDS[kind]?.label || "Not a kind of panel this page knows."}</span></p>
@@ -94,31 +124,7 @@ const PLACEHOLDER: Record<Src, string> = { model: "$system | drop where internal
   sql: "select state, count(*) as n from item_list group by state", promql: "rate(http_requests_total[5m])",
   events: "type == 'valve.opened'" };
 
-/** The answer's shapes each component draws (the Design Bible's 2.15 and section 3, as each kind's frame reads its
- *  answer: kinds/general.tsx), what that is in words, and how to ask for it. */
-const TAKES: Record<string, { shapes: string[]; needs: string; ask: string }> = {
-  table: { shapes: ["table", "pivot"], needs: "a table", ask: "ask for rows (a model query ending in | as table, or SQL)" },
-  bars: { shapes: ["table"], needs: "a table of a category and its measures",
-    ask: "ask for a category and a number on each row (a model query ending in | as table, or SQL with group by)" },
-  stat: { shapes: ["table", "series"], needs: "a table (a tile a row) or values over time (each series' last)",
-    ask: "ask for rows of a label and a value, or one measure over time" },
-  "time-chart": { shapes: ["series"], needs: "values over time", ask: "ask for values over time (a model query ending in | as series, or PromQL)" },
-  spans: { shapes: ["table"], needs: "a table of spans (lane, start, end, label)", ask: "ask for rows with a start and an end" },
-  graph: { shapes: ["graph"], needs: "a graph", ask: "ask a model query ending in | as graph, or SQL of nodes and edges" },
-  log: { shapes: ["log"], needs: "a log of the record's events", ask: "write an events query, or a model query ending in | events | as log" },
-  document: { shapes: ["table", "document"], needs: "rows of text", ask: "ask for a row whose column is the text" },
-  decisions: { shapes: ["table"], needs: "a table of decisions (the inbox's rows with their verbs)", ask: "ask for the inbox's rows (SQL of ergostat.inbox)" },
-  transcript: { shapes: ["log"], needs: "a session's events", ask: "ask a model query ending in | events | as log" },
-};
-
-/** Null when the kind draws every one of these answers; else what it needs and how to ask for it (lib/forms.ts
- *  `what` says what the answer is, as the query panel's chart note does). */
-function kindMismatch(kind: string, label: string, results: Result[]): string | null {
-  const t = TAKES[kind];
-  const off = t && results.find((r) => r.shape && !r.error && !t.shapes.includes(String(r.shape)));
-  return off ? `${label} needs ${t.needs}; this answer is ${what(off)}: ${t.ask}.` : null;
-}
-
+/* (what each component draws, and what it needs when it cannot: lib/pivot.ts `cannot`, the pivot rule) */
 /** The source an entry is written in: one of the four, a preset, or something only its YAML says. */
 function sourceOf(e: Entry): Src | "preset" | "other" {
   if (e.preset != null) return "preset";
@@ -173,9 +179,11 @@ function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; on
  *  asked as the panel asks it; several (a list, each with an id) each with add and remove, as its YAML holds them. A
  *  preset or a shortcut stays as written (its words in the YAML). Under them, when an answer is not a shape the kind
  *  draws, what it needs and how to ask for it. */
-function ComponentQuery({ d, words, about, set, bind, onCopy }: {
+function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
   d: PanelDef; words: ReactNode; about: string; set: (k: string, v: unknown) => void; bind?: Record<string, string>;
   onCopy?: (d: PanelDef) => void;
+  /** told each answer, so the kind select greys the components that cannot draw it */
+  onResults?: (r: Result[] | undefined) => void;
 }) {
   const log = d.panel === "log";
   const list = Array.isArray(d.query);
@@ -187,6 +195,10 @@ function ComponentQuery({ d, words, about, set, bind, onCopy }: {
   const asked = shown.map((e, i) => ({ ...(e.events != null ? written(e, "events", String(e.events), false) : e), id: String(e.id ?? i) }))
     .filter((e) => e.preset != null || sourceOf(e) === "other" || textOf(e).trim());
   const answers = useComponentAnswers({ ...filled({ ...d, query: asked }, bind), id: `${d.id || "panel"}-editor` });
+  useEffect(() => { onResults?.(answers.results); }, [answers.results]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the four sources, each the server lists as unavailable said so, disabled with its reason (the old editor's)
+  const fields = useApi<{ datasources?: { name: string; available: boolean; reason?: string }[] }>("query/fields", {}, { window: false });
+  const listed = fields.data?.datasources || [];
   const put = (next: Entry[]) => set("query", next.length > 1 || list ? next : next[0]);
   const change = (i: number, e: Entry) => put(shown.map((x, n) => (n === i ? e : x)));
   const add = () => {
@@ -199,7 +211,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy }: {
     set("query", next.length > 1 ? next : next[0]);
   };
   const vars = [...new Set([...declared, ...MODEL_WORDS])];
-  const needs = answers.results ? kindMismatch(d.panel, KINDS[d.panel]?.label || d.panel, answers.results) : null;
+  const needs = answers.results ? cannot(d.panel, KINDS[d.panel]?.label || d.panel, answers.results, d.draw || {}) : null;
   return (
     <fieldset className="pe-query" title={about} data-testid="pe-query">
       <legend>{words}</legend>
@@ -217,7 +229,10 @@ function ComponentQuery({ d, words, about, set, bind, onCopy }: {
               <label>Source<br />
                 <Select aria-label={`${named} source`} value={src}
                   onChange={(x) => change(i, written(e, x.target.value as Src, src === "preset" || src === "other" ? "" : textOf(e), log))}
-                  options={[...SOURCES.map(([value, label]) => ({ value, label })),
+                  options={[...SOURCES.map(([value, label]) => {
+                    const ds = listed.find((x) => x.name === value);
+                    return ds && !ds.available ? { value, label: `${label}: unavailable`, disabled: value !== src, title: ds.reason } : { value, label };
+                  }),
                     ...(src === "preset" ? [{ value: "preset", label: `Preset ${e.preset}` }]
                       : src === "other" ? [{ value: "other", label: `${e.source} (in its YAML)` }] : [])]} />
               </label>
@@ -245,8 +260,8 @@ function ComponentQuery({ d, words, about, set, bind, onCopy }: {
 }
 
 /** A panel's own form, from its kind's schema: its shared options (title, note, size...) and its own. */
-function KindForm({ d, schema, set, bind, onCopy }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
-  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void }) {
+function KindForm({ d, schema, set, bind, onCopy, onResults }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
+  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void; onResults?: (r: Result[] | undefined) => void }) {
   const typed = (k: string, o: Option, raw: string): unknown => {
     if (raw.trim() === "") return undefined;
     if (o.type === "number") return Number.isFinite(+raw) ? +raw : raw;
@@ -289,8 +304,8 @@ function KindForm({ d, schema, set, bind, onCopy }: { d: PanelDef; schema: KindS
     if (k === "query" && d.panel === "diagram") {   // a diagram's model query, as text (its words beside it kept)
       return <DiagramQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} />;
     }
-    if (k === "query" && d.panel in TAKES) {        // a component's query: its source, its text, its answer beneath
-      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} />;
+    if (k === "query" && isComponent(d.panel)) {    // a component's query: its source, its text, its answer beneath
+      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} onResults={onResults} />;
     }
     return (
       <label key={k} title={o.about}>{words}<br />
@@ -302,7 +317,7 @@ function KindForm({ d, schema, set, bind, onCopy }: { d: PanelDef; schema: KindS
       </label>
     );
   };
-  const own = Object.entries(schema.params).filter(([k, o]) => o.type !== "data" || (k === "query" && (d.panel === "diagram" || d.panel in TAKES)))
+  const own = Object.entries(schema.params).filter(([k, o]) => o.type !== "data" || (k === "query" && (d.panel === "diagram" || isComponent(d.panel))))
     .sort(([a], [b]) => Number(b === "query") - Number(a === "query"));      // (the query first: it decides what can draw it)
   return (
     <>
@@ -446,7 +461,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     if (held.top.query != null && JSON.stringify(d.query) === JSON.stringify(STARTS[d.panel]?.query)) all.query = held.top.query;
     const draws: Record<string, unknown> = { ...held.draw, ...(d.draw && typeof d.draw === "object" && !Array.isArray(d.draw) ? d.draw : {}) };
     const qs = entries(all.query);
-    const queryKept = all.query != null && (k === "diagram" ? qs.length === 1 && qs[0].model != null : k in TAKES);
+    const queryKept = all.query != null && (k === "diagram" ? qs.length === 1 && qs[0].model != null : isComponent(k));
     const keepTop = Object.keys(all).filter((x) => x !== "panel" && x !== "draw" && all[x] !== undefined
       && (x === "query" ? queryKept : takes.has(x)) && (x !== "system" || !!next?.params.system));
     const keepDraw = Object.keys(draws).filter((x) => drawn.has(x));
@@ -457,11 +472,8 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
       ...(keepDraw.length ? { draw } : {}) } as PanelDef);
     setYamlKey((n) => n + 1);
   };
-  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} />;
-  if (d.panel === "query") {
-    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel} onCopy={onCopy} bind={bind}
-      onSave={(x) => onSave({ ...normalizePanel(x), id: def.id, fit: d.fit, quiet: d.quiet })} />;
-  }
+  const [results, setResults] = useState<Result[] | undefined>(undefined);
+  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={isComponent(d.panel) ? results : undefined} draw={d.draw} />;
   const set = (k: string, v: unknown) => {
     setD((x) => {
       const n = { ...x, [k]: v };
@@ -473,19 +485,19 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   const needs = schema?.needs;
   // (a component's query: empty while none of its entries says anything)
   const empty = (k?: string | null) => !k || d[k] == null || d[k] === ""
-    || (k === "query" && d.panel in TAKES && !entries(d[k]).some((e) => e.preset != null || sourceOf(e) === "other" || textOf(e).trim()));
+    || (k === "query" && isComponent(d.panel) && !entries(d[k]).some((e) => e.preset != null || sourceOf(e) === "other" || textOf(e).trim()));
   const missing = !!needs && empty(needs) && empty(schema?.instead);
   return (
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
       <ErrorNote error={kinds.error} />
-      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} onResults={setResults} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
       {schema?.draw && (d.panel === "diagram"
         ? <DrawForm d={d} options={schema.draw} set={set} view={viewOfQuery(String((d.query as any)?.model || "$system | as dynamics"))} />
         : <ComponentDrawForm d={d} options={schema.draw} set={set} bind={bind} />)}
       <YamlView key={yamlKey} d={d} onChange={setD} />
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
-        <PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} />
+        <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>
       </section>
       <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>

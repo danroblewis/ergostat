@@ -1,84 +1,7 @@
-import { useEffect, useState } from "react";
-import { PanelView } from "../charts";
+import { useState } from "react";
 import type { PanelDef } from "../panels/types";
-import { modelWords } from "../panels/normalize";
 import { PARAMS } from "../../lib/presets";
-import { useApi } from "../../hooks/useApi";
-import { useTime } from "../../state/time";
-import { FAMILY } from "../../lib/forms";
-import { encodeQuery, normalizeForm, type Answer, type Panel, type Query, type Result } from "../../lib/query";
-
-/* A panel as it would draw, always: asked again on its own a moment (WAIT) after the last change, so typing asks
-   nothing until it pauses; the answer asked before is dropped, and its request cancelled, when a newer one is asked
-   (lib/api.ts). A query whose text is still empty is not asked. What a shortcut asked (its ``compiled`` SQL or PromQL)
-   is shown under the panel, so it is plainly just SQL or PromQL. */
-export const WAIT = 400;   // ms after the last change
-
-function useSettled<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  const key = JSON.stringify(value);
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ms]);
-  return settled;
-}
-
-/** A query written as text in a source's own language (an empty one is not asked). */
-export const written = (q: Query) => ["sql", "promql", "ergostat", "model"].includes(q.source)
-  || (q.source === "events" && typeof q.text === "string");
-// a model query's answer says what it compiled beneath its own box (ModelNotes), not here
-const shortcutOf = (q: Query | undefined) => !q || (q.source !== "model" && !(q.source === "events" && typeof q.text === "string"));
-
-/** `onResults`: told each answer, so the editor offers the renderings its shapes allow (lib/forms.ts). */
-export function LivePreview({ panel, onResults, bind }: { panel: Panel; onResults?: (r: Result[] | undefined) => void;
-  /** the page's words: each query sent with those it reads (":projection" on a projection's page), as the page sends them */
-  bind?: Record<string, string> }) {
-  const settled = useSettled(panel, WAIT);
-  const shown: Panel = { ...settled, id: `${settled.id}-preview`, size: "full" };
-  return (
-    <section className="qe-preview" aria-label="The panel as it will draw">
-      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} onResults={onResults} bind={bind} />
-    </section>
-  );
-}
-
-function QueryPreview({ panel, pending, onResults, bind = {} }: { panel: Panel; pending: boolean; onResults?: (r: Result[] | undefined) => void;
-  bind?: Record<string, string> }) {
-  const { span, at } = useTime();
-  const { form, options } = normalizeForm(panel);
-  const ask = FAMILY[form]?.ask;
-  const asked = panel.queries.filter((q) => !written(q) || (q.text || "").trim());
-  const q = asked.length ? encodeQuery({ since: span, until: at, points: 120,
-    queries: asked.map((x, n) => { const one = { ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) };
-      const w = modelWords(one as Record<string, unknown>, bind);     // (the words its text reads, beside it: as params)
-      const more = Object.fromEntries(Object.entries(w).filter(([k]) => !(k in one)));
-      const worded = Object.keys(more).length && written(one) && one.source !== "model"
-        ? { ...one, params: { ...more, ...((one as { params?: Record<string, unknown> }).params || {}) } } : one;
-      return ask ? ask(worded, options) : worded; }) }) : null;
-  const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
-  useEffect(() => { onResults?.(got.data?.results); }, [got.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const compiled = (got.data?.results || []).filter((r) => shortcutOf(asked.find((x, n) => (x.id ?? String(n)) === r.id)))
-    .flatMap((r) => (r.compiled || []).map((c: { source: string; text: string }) => ({ id: r.id, ...c })));
-  if (!q) return <p className="muted qe-preview-empty">{panel.queries.length ? "Write a query to see it drawn here." : "Add a query to see it drawn here."}</p>;
-  const busy = pending || got.loading;
-  return (
-    <>
-      <p className="qe-preview-state muted small" role="status" aria-live="polite">{busy ? "Updating…" : "Up to date"}</p>
-      <div className="panel-grid"><PanelView panel={panel} results={got.data?.results} loading={got.loading} error={got.error} /></div>
-      {compiled.length > 0 && (
-        <div className="pe-compiled">
-          <p className="muted small qe-flush">What the shortcuts asked (the same text can be asked of the source itself):</p>
-          {compiled.map((c, i) => (
-            <p key={i} className="qe-flush"><span className="muted small">{c.id} · {c.source}</span><br />
-              <code className="qe-compiled-text">{c.text}</code></p>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
+import type { Result } from "../../lib/query";
 
 // ---- a model query's answer, beneath its box (docs/bible/proposals/model-query.md 5.8)
 
@@ -99,9 +22,11 @@ export function customPanel(c: Compiled): PanelDef {
   const title = c.written_in?.length ? `${base} (written in: ${c.written_in.join(", ")})` : base;
   const text = c.copy ?? c.text;
   if (c.source === "events") return { panel: "events", title, size: "m", query: text, window: true };
-  const used = pageWords(c.source, text);
-  return { panel: "query", title, size: "m", form: c.source === "sql" ? "table" : "line",
-    queries: [{ id: "a", source: c.source, text, ...(used.length ? { params: Object.fromEntries(used.map((w) => [w, `$${w}`])) } : {}) }] };
+  // a component of its query (D9): SQL a table, PromQL a time chart; a SQL query's :WORDs read the page's words
+  // themselves (never written beside it), PromQL's each given as $WORD
+  const used = c.source === "sql" ? [] : pageWords(c.source, text);
+  return { panel: c.source === "sql" ? "table" : "time-chart", title, size: "m",
+    query: { [c.source === "sql" ? "sql" : "promql"]: text, ...(used.length ? { params: Object.fromEntries(used.map((w) => [w, `$${w}`])) } : {}) } };
 }
 
 /** The page's words a text uses (SQL's `:NAME`, PromQL's `$NAME` and those worked out from them), each given the
