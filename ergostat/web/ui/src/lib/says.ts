@@ -34,6 +34,11 @@ function aggregate(fn: string, col: string, rows: Row[]): number | null {
     : xs.reduce((a, b) => a + b, 0) / xs.length;
 }
 
+/** A number in a sentence: grouped by thousands from 1,000 (a whole one, or one rounded past 100), else as the page
+ *  writes it. */
+const numberSaid = (n: number): string =>
+  Math.abs(n) >= 1000 ? Math.round(n).toLocaleString("en-US").replace(/^-/, "−") : fmt(n);
+
 /** One value in a format, as the page says it (null: nothing to say). */
 export function sayValue(v: unknown, format?: string): string | null {
   if (v == null || v === "" || (typeof v === "number" && !Number.isFinite(v))) return null;
@@ -44,10 +49,10 @@ export function sayValue(v: unknown, format?: string): string | null {
     case "time": return n == null ? String(v) : stamp(n);
     case "clock": return n == null ? String(v) : clock(n);
     case "share": return n == null ? String(v) : shareText(n);
-    case "number": return n == null ? String(v) : fmt(n);
+    case "number": return n == null ? String(v) : numberSaid(n);
     case "text": return typeof v === "string" ? v : JSON.stringify(v);
     default:
-      if (typeof v === "number") return fmt(v);
+      if (typeof v === "number") return numberSaid(v);
       if (typeof v === "boolean") return v ? "yes" : "no";
       return typeof v === "string" ? v : Array.isArray(v) ? v.map(String).join(", ") : JSON.stringify(v);
   }

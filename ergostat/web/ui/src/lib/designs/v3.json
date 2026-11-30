@@ -17,7 +17,7 @@
       "panels": [
         {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Overview' as name"},
          "draw": {"format": "fields", "crumbs": "address"}},
-        {"panel": "time-chart", "id": "arrivals", "says": ["{value|number} events a step now; mean {mean|number}, most {max|number}"], "size": "s",
+        {"panel": "time-chart", "id": "arrivals", "says": ["{value|number} events in its last step, {max|number} in its busiest"], "size": "s",
          "note": "a collector (a block whose daemon ergostat runs): its events a step, as an individuals chart: the centre line the mean, dashed the natural limits (mean ± 2.66 × the mean moving range)",
          "query": {"id": "n", "model": "all | keep $row | events | as series", "kind": "count", "unit": "events"},
          "draw": {"style": "points", "limits": "xmr",

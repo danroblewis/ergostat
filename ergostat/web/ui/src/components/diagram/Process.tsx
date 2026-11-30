@@ -302,12 +302,17 @@ export function ValueStreamDrawing({ g, draw, acts = {} }: { g: any; draw: Proce
             const ahead = r.open && lastX < end.x + end.w ? `M${lastX},${up} L${end.x + end.w},${up}` : "";
             const endX = v.written ? v.written.x : end.x + end.w + 10;
             const lx = v.sources ? v.sources.x : 0;
+            // (its words end before the first step's wait: cut to the room there, whole on hover; about 6 px a letter)
+            const room = Math.max(8, Math.floor(((v.steps[0]?.x ?? 200) - v.gap - lx - 8) / 6));
+            const cut = (t: string) => (t.length > room ? `${t.slice(0, room - 1)}…` : t);
+            const sub = r.open ? `${r.sub}, not finished` : r.sub;
             return (
               <g key={r.id} className="pm-vs-rung" data-ladder={r.id} data-reach={r.reach} data-open={r.open ? "" : undefined}>
+                <title>{`${r.label}: ${sub}`}</title>
                 <a href={itemHref(r.id)} onClick={tokenClick(acts, r.id)}>
-                  <text x={lx} y={v.sources ? up : r.y} className="pm-grid-sub" data-ladder-label>{r.label}</text>
+                  <text x={lx} y={v.sources ? up : r.y} className="pm-grid-sub" data-ladder-label>{cut(r.label)}</text>
                 </a>
-                <text x={lx} y={v.sources ? up + 14 : r.y + 12} className="pm-grid-said">{r.open ? `${r.sub}, not finished` : r.sub}</text>
+                <text x={lx} y={v.sources ? up + 14 : r.y + 12} className="pm-grid-said">{cut(sub)}</text>
                 {pts.length > 1 && <polyline points={pts.join(" ")} fill="none" stroke="var(--ink)" strokeWidth={1.5} />}
                 {ahead && <path d={ahead} fill="none" stroke="var(--ink-2)" strokeWidth={1.2} strokeDasharray="5 4" data-ahead />}
                 {said.map((x) => <text key={x.key} x={x.x} y={x.y} textAnchor="middle" className="pm-grid-time">{x.t || "0s"}</text>)}
