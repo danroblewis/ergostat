@@ -119,6 +119,19 @@ def test_v3_control_charts_a_point_a_minute_the_outside_counted(browser, site):
     pg.close()
 
 
+def test_spans_say_the_date_once_and_never_cut_a_lane_s_name(browser, site):
+    pg = opened(browser, site + "/modelling/goals/events-explained?design=v3")
+    j = panel(pg, "What exactly is happening? Each unexplained-events item's journey through the steps")
+    j.locator(".spans-lane-name").first.wait_for(timeout=WAIT)
+    settled(pg)
+    for n in j.locator(".spans-lane-name").all():                                # its whole name, never "source: ec2…"
+        assert n.evaluate("e => e.scrollWidth <= e.clientWidth"), n.inner_text()
+    ticks = j.locator(".item-timeline-axis span").all_inner_texts()
+    assert sum(bool(re.search(r"\d{4}-\d\d-\d\d", t)) for t in ticks) == 1, ticks      # the date once, then times
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_small_drawing_gets_a_panel_its_size(browser, site):
     pg = opened(browser, site + "/agents/drafter?design=v1")
     d = panel(pg, "Its place in the stocks and flows")

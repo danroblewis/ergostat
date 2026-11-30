@@ -498,7 +498,11 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   if (!spans.length && !(lane && lanes?.length)) return null;
   const t0 = range ? range[0] : Math.min(...spans.map((s) => s.from)), t1 = range ? range[1] : Math.max(t0 + 1, ...spans.map((s) => s.to));
   const whole = Math.max(1, t1 - t0);
-  const bandW = Math.max(40, width - (shared ? AXIS.left + AXIS.right : lane ? AXIS.left : 0));
+  // the lane names' gutter: the shared axis's (so it lines up with the charts beside it), else as wide as its longest
+  // name (never one cut short), at most a third of the width
+  const gutter = shared ? AXIS.left : lane ? Math.round(Math.max(AXIS.left, Math.min(width / 3,
+    Math.max(0, ...named.map((n) => n.length)) * LETTER + 12))) : 0;
+  const bandW = Math.max(40, width - (shared ? AXIS.left + AXIS.right : gutter));
   const timeAt = (x: number, b: DOMRect) => t0 + whole * Math.max(0, Math.min(1, (x - b.left) / (b.width || 1)));
   const pct = (t: number) => `${(100 * (Math.max(t0, Math.min(t1, t)) - t0)) / whole}%`;
   const band = (onBrush || onHover) ? {
@@ -546,7 +550,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
       {named.map((l) => (
         <div key={l} className="spans-lane" data-lane={l}>
           {(lane || shared) && (
-            <div className="spans-lane-name small" style={{ flexBasis: AXIS.left, width: AXIS.left }} title={l}>
+            <div className="spans-lane-name small" style={{ flexBasis: gutter, width: gutter }} title={l}>
               {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink> : l}
             </div>
           )}
@@ -579,8 +583,9 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
           </div>
         </div>
       ))}
-      <div className="item-timeline-axis muted small" style={lane || shared ? { marginLeft: AXIS.left } : undefined}>
-        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${clock(now)}` : range ? clock(t) : stamp(t)}</span>)}
+      <div className="item-timeline-axis muted small" style={lane || shared ? { marginLeft: gutter } : undefined}>
+        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${clock(now)}`
+          : range || (i > 0 && whole < 86400) ? clock(t) : stamp(t)}</span>)}
       </div>
       {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
       {!lane && labels.length > 0 && (
