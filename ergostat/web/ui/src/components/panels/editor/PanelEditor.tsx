@@ -38,7 +38,7 @@ type Kinds = Record<string, KindSchema>;
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
 const SHARED_WORDS: Record<string, string> = { title: "Title", note: "Note", size: "Size", fit: "As tall as what it shows", quiet: "Not drawn while it has nothing to say" };
 /** What a kind starts with when it is chosen: what it cannot do without, where there is a plain first choice. */
-const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "$system | as dynamics", system: "$system" } },
+const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "$system | as dynamics" } },
   query: { form: "line", queries: [] } };
 const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 

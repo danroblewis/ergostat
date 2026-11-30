@@ -307,7 +307,8 @@ _VAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
 def bind(text: str, given: dict | None) -> tuple[str, dict]:
-    """A query's ``$NAME``s (a dashboard's variables, outside a string) as names of its parse, and what each stands
+    """A query's ``$NAME``s (the page's words, like ``$agent``, and a dashboard's variables, outside a string: the page
+    sends each it names, as a variable is sent) as names of its parse, and what each stands
     for: the one value chosen (a text), null for none, a list for several. Never written into the text: each is a
     constant of the parse (handlers.compile_value ``bound``), so no value can change what the query means. A
     ``$NAME`` none was given for is a QueryError saying so; one inside a string is the string's own."""
@@ -327,7 +328,9 @@ def bind(text: str, given: dict | None) -> tuple[str, dict]:
         elif ch == "$" and (m := _VAR.match(text, i)):
             name = m.group(1)
             if name not in given:
-                raise QueryError(f"query: ${name} has no value: it is a dashboard's variable, and none was given")
+                raise QueryError(f"query: ${name} has no value here: the page has no word {name} and the dashboard no "
+                                 f"variable {name} (the page's words: system, projection, item, agent, goal, session; "
+                                 "or a variable)")
             vs = [str(v) for v in given[name]]
             consts[f"__var_{name}"] = vs[0] if len(vs) == 1 else None if not vs else vs
             out.append(f"__var_{name}")

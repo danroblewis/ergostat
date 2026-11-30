@@ -1284,22 +1284,36 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
     """A model query (``{model: TEXT}``: modelquery/), a diagram's or a component's: its text read, the parts,
     goals, projections and budgets it names the model's (the flat model, once it is made: ``check``)."""
-    from ..query.parse import PARAMS
+    if isinstance(v, dict) and (beside := sorted(set(v) & {*ADDRESS_WORDS, "params"})):   # (its $WORDs read them)
+        c.err(f"{what}.query.{beside[0]}: a model query takes no words beside it: its text's ${beside[0]} reads the "
+              f"page's word {beside[0]} itself; drop {beside[0]}:", w, "bad-dashboard")
+        return False
     if not isinstance(v, dict) or not isinstance(v.get("model"), str) or not v["model"].strip() or \
-            (not entry and set(v) - {"model", "id", "params", *PARAMS}):
+            (not entry and set(v) - {"model", "id"}):
         c.err(f"{what}.query: {{model: TEXT}}, the model query, like {{model: \"$system | as dynamics\"}}", w,
               "bad-dashboard")
         return False
     if not _words_bound(c, [{k: x for k, x in v.items() if k != "model"}], f"{what}.query", w, binds, own):
         return False
     from ..modelquery import parse
-    from ..modelquery.parse import QueryError
+    from ..modelquery.parse import QueryError, tokens
     try:
         parse(v["model"])
     except QueryError as e:
         c.err(f"{what}.query.model: {e.reason} (at character {(e.at or (0, 0))[0] + 1})", w, "bad-dashboard")
         return False
+    for t in tokens(v["model"]):
+        if t.kind == "var" and t.text not in binds and t.text not in own:
+            c.err(f"{what}.query.model: ${t.text} (at character {t.at + 1}) is taken from no address: this page has no "
+                  f"word {t.text} and the dashboard no variable {t.text}"
+                  + (f" (this page's words: {', '.join(f'${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
+            return False
     return True
+
+
+# the page's words a query's $WORD (a model or an event query) or :WORD (SQL) reads (query/parse.py PARAMS, less the
+# words a table's own controls bind: field, state, n, offset, q, sort)
+ADDRESS_WORDS = ("system", "projection", "item", "agent", "goal", "session")
 
 
 LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the event record's (D3), as GET /api/events
@@ -1317,7 +1331,7 @@ def _log_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
         return False
     if not _words_bound(c, [v], f"{what}.query", w, binds, own):
         return False
-    if (bad := _bad_query(v["events"], own)) is not None:
+    if (bad := _bad_query(v["events"], (*own, *binds))) is not None:      # (the page's words too, as variables)
         c.err(f"{what}.query.events: {bad}", w, "bad-dashboard")
         return False
     if "n" in v and (isinstance(v["n"], bool) or not isinstance(v["n"], int) or not 1 <= v["n"] <= 500):
@@ -1535,6 +1549,7 @@ def _queries(c, spec, v, what: str, w, binds: tuple = (), own: tuple = ()) -> bo
 
 def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None) -> bool:
     """Queries as sent, each asked as the engine reads it (``query.parse``), the projection each names the model's."""
+    from ..datasources._interpolate import sql_dollar
     from ..query.parse import BadQuery, Refused, parse
     v = flat if v is None else v
     try:
@@ -1547,6 +1562,12 @@ def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = Non
         if isinstance(q, Refused):
             whose = ", ".join(mine for mine, went in wanted if went == q.id) or q.id
             c.err(f"{what}.queries: {whose}: {q.error}", w, "bad-dashboard")
+            ok = False
+        elif getattr(q, "source", None) == "sql" and (got_ := sql_dollar(q.text)) is not None:
+            whose = ", ".join(mine for mine, went in wanted if went == q.id) or q.id
+            name, line = got_
+            c.err(f"{what}.queries: {whose}: ${name} (line {line} of its SQL): in SQL a word or a variable is a bound "
+                  f"parameter, never text written in: write :{name}", w, "bad-dashboard")
             ok = False
     for x in v:
         k = (x.get("projection") or (x.get("params") or {}).get("projection")) if isinstance(x, dict) else None

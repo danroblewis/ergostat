@@ -52,18 +52,80 @@ class Selection:
     notes: list[str] = field(default_factory=list)
 
 
-class Binding:
-    """The request's values for the query's variables: each a text, never read as query text."""
+class _All:
+    """A dashboard variable that is ``all``, or has none chosen: ``where PROP = $NAME`` then filters nothing."""
 
-    def __init__(self, values: dict[str, str]):
+    def __repr__(self) -> str:
+        return "ALL"
+
+
+ALL = _All()
+
+
+def unbound(name: str, at) -> QueryError:
+    """A ``$NAME`` the page has no word of that name for, and no dashboard variable either."""
+    return QueryError(f"${name} has no value here: the page has no word {name} and the dashboard no variable {name} "
+                      "(the page's words: system, projection, item, agent, goal, session; or a variable)", at)
+
+
+class Binding:
+    """The request's values for the query's variables: each a text, never read as query text; ``ALL`` a dashboard
+    variable that is all or has none chosen (``where PROP = $NAME`` filters nothing: ``unfiltered``)."""
+
+    def __init__(self, values: dict):
         self.values = values
 
     def text(self, v: Val) -> str:
         if v.kind != "var":
             return v.text
-        if v.text not in self.values or self.values[v.text] in (None, ""):
-            raise QueryError(f"${v.text} has no value here (the page's words, or the dashboard's variables)", v.at)
+        if v.text not in self.values or self.values[v.text] is None:
+            raise unbound(v.text, v.at)
+        if self.values[v.text] is ALL:
+            raise QueryError(f"${v.text} is all, or none is chosen: it is one value only in where PROP = ${v.text} "
+                             "(which then filters nothing); choose one", v.at)
+        if self.values[v.text] == "":
+            raise QueryError(f"${v.text} is empty here: the page gives it no value", v.at)
         return str(self.values[v.text])
+
+    def any(self, v) -> bool:
+        return isinstance(v, Val) and v.kind == "var" and self.values.get(v.text) is ALL
+
+
+_TRUE = Cond("true")
+
+
+def unfiltered(cond: Cond, b: Binding) -> Cond:
+    """A ``where`` condition with each test of a variable that is all (``PROP = $NAME``, ``PROP ~ $NAME``, or one of
+    ``in (...)``) held true, so "all or one" is one query; ``_TRUE`` when nothing is left to test. Any other use of such
+    a variable (``!=``, under ``not``) is an error at it: it would say something other than "no filter"."""
+    if cond.op in ("and", "or"):
+        args = [unfiltered(c, b) for c in cond.args]
+        if cond.op == "or" and any(a is _TRUE for a in args):
+            return _TRUE
+        args = [a for a in args if a is not _TRUE]
+        return _TRUE if not args else args[0] if len(args) == 1 else Cond(cond.op, args, cond.prop, cond.value, cond.at)
+    if cond.op == "not":
+        inner = unfiltered(cond.args[0], b)
+        if inner is not cond.args[0]:
+            v = _any_var(cond.args[0], b)
+            raise QueryError(f"${v.text} is all, or none is chosen: not (... = ${v.text}) would match nothing; "
+                             "choose one", v.at)
+        return cond
+    if cond.op == "in" and any(b.any(v) for v in cond.value):
+        return _TRUE
+    if cond.op == "cmp" and b.any(cond.value[1]):
+        if cond.value[0] == "!=":
+            raise QueryError(f"${cond.value[1].text} is all, or none is chosen: {cond.prop} != ${cond.value[1].text} "
+                             "would match nothing; choose one", cond.value[1].at)
+        return _TRUE
+    return cond
+
+
+def _any_var(cond: Cond, b: Binding) -> Val:
+    if cond.op in ("and", "or", "not"):
+        return next(v for c in cond.args if (v := _any_var(c, b)) is not None)
+    vals = cond.value if cond.op == "in" else [cond.value[1]] if cond.op == "cmp" else []
+    return next((v for v in vals if b.any(v)), None)
 
 
 def part_of(g: ModelGraph, b: Binding, v: Val) -> str:

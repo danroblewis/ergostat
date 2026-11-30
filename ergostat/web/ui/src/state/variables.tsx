@@ -125,11 +125,12 @@ export function named(text: unknown, names: string[], source: string): string[] 
   return names.filter((n) => new RegExp(source === "sql" ? `:${n}\\b` : `\\$(${n}\\b|\\{${n}\\})`).test(text));
 }
 
-/** A query's `vars`: each variable it names, as its source takes it (SQL: one value or none, null; all is null too). */
+/** A query's `vars`: each variable it names, as its source takes it (SQL: one value or none, null; all is null too; a
+ *  model query: one value, or none when all or none is chosen, and then its `where PROP = $NAME` filters nothing). */
 export function varsFor(text: unknown, source: string, bound: Record<string, Bound>): Record<string, string[]> | undefined {
   const names = named(text, Object.keys(bound), source);
   if (!names.length) return undefined;
-  return Object.fromEntries(names.map((n) => [n, source === "sql" && bound[n].all ? [] : bound[n].values]));
+  return Object.fromEntries(names.map((n) => [n, (source === "sql" || source === "model") && bound[n].all ? [] : bound[n].values]));
 }
 
 /** A panel's `$NAME` words (`item: $session`, a repeated copy's `$row`) filled with the variable's one value; one with

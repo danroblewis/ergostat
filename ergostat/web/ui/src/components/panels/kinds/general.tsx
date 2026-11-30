@@ -501,9 +501,12 @@ function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
   const q = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
   const text = q.events ? [`(${q.events})`, ...(f.unexplained ? ["unexplained()"] : []), ...(f.text ? [`(${f.text})`] : [])].join(" and ") : q.events;
   const names = named(text, Object.keys(bound), "events");
-  const vars = varsFor(text, "events", bound);
+  // the page's words its text names (`$agent`: normalize.ts modelWords), each a constant of its parse as a variable is
+  const words = Object.fromEntries(Object.entries(q.params && typeof q.params === "object" ? q.params : {})
+    .filter(([k, v]) => typeof v === "string" && !(k in bound)).map(([k, v]) => [k, [v as string]]));
+  const vars = { ...words, ...(varsFor(text, "events", bound) || {}) };
   const waiting = names.filter((n) => !bound[n]?.values.length);
-  const asked: Record<string, unknown> = { query: text, n: q.n ?? 80, ...(vars ? { vars: JSON.stringify(vars) } : {}) };
+  const asked: Record<string, unknown> = { query: text, n: q.n ?? 80, ...(Object.keys(vars).length ? { vars: JSON.stringify(vars) } : {}) };
   for (const k of ["item", "system", "match"]) if (q[k] != null && !String(q[k]).startsWith("$")) asked[k] = q[k];
   const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(q.events && !waiting.length ? "events" : null, asked,
     def.live ? LIVE_EVERY : every, refreshKey);

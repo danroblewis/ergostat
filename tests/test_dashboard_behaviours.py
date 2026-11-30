@@ -94,10 +94,36 @@ def test_variables_and_behaviours_check_and_reach_the_page(tmp_path):
     ("    panels: [{panel: table, query: {sql: select 1}, repeat: 3}]\n", "row, $VARIABLE or {by: QUERY}"),
     ("    panels: [{panel: log, query: {events: \"key == $nope\"}}]\n", "$nope has no value"),
     ("    panels: [{panel: table, query: {preset: item-state-timeline, item: $row}}]\n", "taken from no address"),
+    ("    panels: [{panel: table, query: {model: \"all | goal $goal | as table\"}}]\n",
+     "$goal (at character 12) is taken from no address: this page has no word goal"),
+    ("    panels: [{panel: table, query: {model: \"$system | as table\", system: $system}}]\n",
+     "query.system: a model query takes no words beside it"),
+    ("    panels: [{panel: diagram, query: {model: \"$system | as dynamics\", system: $system}}]\n",
+     "query.system: a model query takes no words beside it"),
+    ("    panels: [{panel: table, query: {sql: \"select id from ticket\\nwhere owner = $owner\"}}]\n",
+     "$owner (line 2 of its SQL): in SQL a word or a variable is a bound parameter, never text written in: write :owner"),
+    ("    panels: [{panel: log, query: {events: \"source == $agent\"}}]\n", "$agent has no value here"),
 ])
 def test_a_wrong_variable_or_behaviour_is_an_error_that_says_why(tmp_path, body, says):
     got = board(tmp_path, body)
     assert len(got) == 1 and says in got[0], got
+
+
+def test_a_query_reads_the_page_s_words_itself_with_nothing_beside_it(tmp_path):
+    assert board(tmp_path, """\
+    panels:
+      - {panel: table, query: {model: "$system | where kind = goal | as table"}}
+      - {panel: diagram, query: {model: "$system | as dynamics"}}
+      - {panel: log, query: {events: "source == $system"}}
+      - {panel: table, query: {sql: "select '$x' as a, :system as s -- $y"}}
+""") == []
+    assert board(tmp_path, """\
+    page: agent
+    panels:
+      - {panel: log, query: {events: "source == $agent"}}
+      - {panel: table, query: {model: "all | where kind = block and name = $agent | as table"}}
+      - {panel: transcript, query: {model: "all | sessions | where id = $item | events | as log"}}
+""") == []
 
 
 def test_the_editor_is_offered_each_behaviour_a_kind_takes():
@@ -153,6 +179,19 @@ def test_the_event_query_makes_a_variable_a_constant_of_its_parse(p):
         compile_query("key == $s")
     with pytest.raises(QueryError, match="only fold functions"):
         compile_query("$s(1)", {"s": ["x"]})              # (a value is never a name or a call)
+
+
+def test_the_event_query_binds_the_page_s_words_as_constants_of_its_parse(p):
+    q = {"id": "a", "source": "events", "text": "key == $item", "params": {"item": "ticket/2"}}
+    body = {"since": 3600.0, "until": T + 3600, "points": 60, "queries": [q]}
+    enc = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+    [r] = api(Live(p), "query", {"q": [enc]})["results"]
+    assert sorted(e["type"] for e in r["events"]) == ["ticket.opened", "ticket.started"], r
+    [r] = api(Live(p), "query", {"q": [base64.urlsafe_b64encode(json.dumps(
+        {**body, "queries": [{**q, "params": {}}]}).encode()).decode().rstrip("=")]})["results"]
+    assert r["error_kind"] == "refused" and "$item has no value here: the page has no word item" in r["error"], r
+    got = api(Live(p), "events", {"query": ["key == $agent"], "vars": [json.dumps({"agent": ["ticket/2"]})]})   # (the page sends it so)
+    assert [e["type"] for e in got["events"]] == ["ticket.opened", "ticket.started"]
 
 
 def test_the_events_endpoint_takes_a_dashboard_s_variables(p):

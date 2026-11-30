@@ -32,6 +32,10 @@ dashboards:
     page: agent
     panels:
       - {panel: agent-what, agent: $agent, size: full, fit: true}
+      - {panel: log, title: Its own events, query: {events: "source == $agent or key == $item"}, size: full,
+         draw: {empty: "Nothing of its own recorded."}}
+      - {panel: table, title: Its block, query: {model: "all | where kind = block and name = $agent | show name | as table"},
+         size: full, draw: {empty: "No block of that name."}}
   ticket:
     title: Tickets, my way
     panels:
@@ -89,6 +93,16 @@ def test_an_agent_page_in_place_takes_its_agent_from_the_address(browser, boards
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('One agent')", timeout=WAIT)
     pg.locator(".panel.panel-kind-agent-what").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('.panel-kind-agent-what')?.innerText.includes('Runs ls inbox')", timeout=WAIT)
+    # its words read by the event query and the model query themselves, nothing beside them: never "has no value"
+    log = pg.locator(".panel.panel-kind-log")
+    log.wait_for(timeout=WAIT)
+    pg.wait_for_function("""() => { const t = document.querySelector('.panel-kind-log')?.innerText || '';
+      return t.includes('Nothing of its own recorded.') || !!document.querySelector('.panel-kind-log table'); }""", timeout=WAIT)
+    assert "has no value" not in log.inner_text() and not log.locator(".lvl-error").count()
+    table = pg.locator(".panel.panel-kind-table")
+    pg.wait_for_function("""() => { const p = document.querySelector('.panel-kind-table');
+      return !!p && (p.querySelector('table') || p.innerText.includes('No block of that name.')); }""", timeout=WAIT)
+    assert "has no value" not in table.inner_text() and not table.locator(".lvl-error").count()
     assert settled(pg) == []
     pg.close()
 

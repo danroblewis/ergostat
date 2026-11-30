@@ -308,7 +308,8 @@ MOST_EVENTS = 200
 
 def _events(p, q: SourceQuery, since: float, until: float, work: Work) -> dict:
     """An events-language query: the newest MOST_EVENTS events in the window it holds for, read through the record's
-    index (eventquery.listed), never a scan; the dashboard's variables given as its ``$NAME``s."""
+    index (eventquery.listed), never a scan; the page's words (``params``) and the dashboard's variables given as its
+    ``$NAME``s, each a constant of its parse."""
     from ..eventquery import QueryError, listed
     if not q.text.strip():
         return {"id": q.id, "error": "events: the query text is empty; write it in the events language",
@@ -317,7 +318,7 @@ def _events(p, q: SourceQuery, since: float, until: float, work: Work) -> dict:
         return {"id": q.id, "error": f"events: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
     try:
         got = listed(p.events, q.text, spec=getattr(p.model, "spec", None), n=MOST_EVENTS, since=since, until=until,
-                     given=q.given)
+                     given={**{k: [str(v)] for k, v in q.params if v is not None}, **q.given})
     except QueryError as e:
         return {"id": q.id, "error": f"events: {e}", "error_kind": "refused", "read_log": False}
     return {"id": q.id, "shape": "log", "events": got["events"], "total": got.get("total"), "read_log": False}
@@ -344,12 +345,14 @@ MODEL = "model"             # the model query (ergostat/modelquery): it writes t
 
 
 def _model(live, p, q: SourceQuery, since: float, until: float, points: int, past: bool, work: Work) -> dict:
-    """A model query (modelquery/answer.py), its variables bound from the page's words (``params``) and the
-    dashboard's variables (``vars``, each its first value), kept like the rest under the data's versions."""
+    """A model query (modelquery/answer.py), its ``$WORD``s bound from the page's words (``params``: query/parse.py
+    PARAMS, as SQL's ``:WORD``) and the dashboard's variables (``vars``: each its first value; none, as when all or
+    none is chosen, ``ALL``: ``where PROP = $NAME`` then filters nothing), kept like the rest under the data's versions."""
     from ..modelquery import QueryError
     from ..modelquery.answer import answer as model_answer
-    values = {k: str(v) for k, v in q.params if v is not None}
-    values.update({k: v[0] for k, v in q.vars if v})
+    from ..modelquery.select import ALL
+    values: dict = {k: str(v) for k, v in q.params if v is not None}
+    values.update({k: v[0] if v else ALL for k, v in q.vars})
     ev, ms = p.events, getattr(p, "measurements", None)
     version = (ev.generation() if hasattr(ev, "generation") else None, ev.last_seq() if hasattr(ev, "last_seq") else None,
                ms.version() if hasattr(ms, "version") else None)

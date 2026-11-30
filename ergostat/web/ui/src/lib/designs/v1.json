@@ -54,8 +54,7 @@
      "fit": true,
      "note": "each block's events in the record, as their source: in the window and in its last minute",
      "query": {
-      "model": "$system | drop where internal | where kind = block | show rung, name, recorded, a minute | sort -recorded | as table",
-      "system": "$system"
+      "model": "$system | drop where internal | where kind = block | show rung, name, recorded, a minute | sort -recorded | as table"
      },
      "draw": {
       "columns": [
@@ -105,8 +104,7 @@
      "size": "m",
      "note": "the events each source recorded, a point a step",
      "query": {
-      "model": "$system | drop where internal | where kind = block | events | as series",
-      "system": "$system"
+      "model": "$system | drop where internal | where kind = block | events | as series"
      },
      "draw": {
       "style": "line",
@@ -169,8 +167,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show name, rung, model, recorded, a minute, runs today, spend today | as document",
-      "agent": "$agent"
+      "model": "all | where kind = block and name = $agent | show name, rung, model, recorded, a minute, runs today, spend today | as document"
      },
      "draw": {
       "format": "fields",
@@ -187,8 +184,7 @@
      "size": "full",
      "note": "the flows it fills or empties, and the stocks beside them",
      "query": {
-      "model": "all | around $agent within 0 | as dynamics",
-      "agent": "$agent"
+      "model": "all | around $agent within 0 | as dynamics"
      },
      "draw": {
       "empty": "It fills no flow: a collector measures and never acts, so nothing here is its valve."
@@ -201,8 +197,7 @@
      "size": "m",
      "note": "the events it recorded as their source, a point a step",
      "query": {
-      "model": "all | where kind = block and name = $agent | events | as series",
-      "agent": "$agent"
+      "model": "all | where kind = block and name = $agent | events | as series"
      },
      "draw": {
       "style": "line",
@@ -221,8 +216,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | runs | as table",
-      "agent": "$agent"
+      "model": "all | where kind = block and name = $agent | runs | as table"
      },
      "draw": {
       "start": "started",
@@ -243,8 +237,7 @@
      "fit": true,
      "note": "its AI sessions, newest first; a row opens the session's own page",
      "query": {
-      "model": "all | where kind = block and name = $agent | sessions | sort -started | as table",
-      "agent": "$agent"
+      "model": "all | where kind = block and name = $agent | sessions | sort -started | as table"
      },
      "draw": {
       "columns": [
@@ -290,8 +283,7 @@
      "quiet": true,
      "note": "the items of ergostat.unexplained whose source it is: its events no projection takes, by type; a row opens its page",
      "query": {
-      "model": "all | where kind = projection and name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
-      "agent": "$agent"
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table"
      },
      "draw": {
       "columns": [
@@ -335,8 +327,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | definition | as document",
-      "agent": "$agent"
+      "model": "all | where kind = block and name = $agent | definition | as document"
      },
      "draw": {
       "format": "yaml",
@@ -373,8 +364,7 @@
      "live": true,
      "note": "tool calls folded to a line; long results cut; thinking folded",
      "query": {
-      "model": "all | sessions | where id = $item | events | as log",
-      "item": "$item"
+      "model": "all | sessions | where id = $item | events | as log"
      },
      "draw": {
       "fold": {
@@ -480,8 +470,7 @@
      "fit": true,
      "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
      "query": {
-      "model": "all | projection $projection | states | as table",
-      "projection": "$projection"
+      "model": "all | projection $projection | states | as table"
      },
      "draw": {
       "category": "state",
@@ -519,8 +508,7 @@
      "fit": true,
      "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
      "query": {
-      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document",
-      "projection": "$projection"
+      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
      },
      "draw": {
       "format": "fields",
@@ -533,8 +521,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | projection $projection | kinds | as table",
-      "projection": "$projection"
+      "model": "all | projection $projection | kinds | as table"
      },
      "draw": {
       "columns": [
@@ -573,8 +560,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | projection $projection | definition | as document",
-      "projection": "$projection"
+      "model": "all | projection $projection | definition | as document"
      },
      "draw": {
       "format": "yaml",
@@ -656,8 +642,7 @@
      "panel": "diagram",
      "id": "diagram",
      "query": {
-      "model": "$system | drop where internal | as dynamics",
-      "system": "$system"
+      "model": "$system | drop where internal | as dynamics"
      },
      "system": "$system",
      "size": "full",
@@ -684,8 +669,7 @@
      "size": "m",
      "note": "its stocks, stepped",
      "query": {
-      "model": "$system | drop where internal | where kind = stock | as series",
-      "system": "$system"
+      "model": "$system | drop where internal | where kind = stock | as series"
      },
      "draw": {
       "style": "step",
@@ -701,8 +685,7 @@
      "size": "m",
      "note": "into and out of its stocks, per hour",
      "query": {
-      "model": "$system | drop where internal | where kind = flow | as series",
-      "system": "$system"
+      "model": "$system | drop where internal | where kind = flow | as series"
      },
      "draw": {
       "style": "line",
@@ -726,8 +709,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | show source, type, state, count, round, why, first | as document",
-      "item": "$item"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | show source, type, state, count, round, why, first | as document"
      },
      "draw": {
       "format": "fields",
@@ -869,8 +851,7 @@
      "size": "full",
      "note": "the stocks and flows of modelling's changes it passed through",
      "query": {
-      "model": "all | item $item | as dynamics",
-      "item": "$item"
+      "model": "all | item $item | as dynamics"
      },
      "draw": {
       "empty": "Not on the stocks and flows yet."

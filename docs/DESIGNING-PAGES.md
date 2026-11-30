@@ -138,9 +138,13 @@ A panel's `query:` is one of (Bible [5.1](DESIGN-BIBLE.md#51-how-a-panel-holds-i
 | `events` | `{events: TEXT}` (a `log`) | log | the record itself, through its index |
 
 or `{preset: NAME, ...its words}` (a shipped configuration: `ergostat/web/presets.yaml`), or a list of these, each
-with an `id` (a table's rows and its caption's head; a band's query). Beside the text, each `$WORD` the page gives is
-written as its own key: `{model: "all | goal $goal | as control", goal: $goal}`. A word the page does not give is a
-model error (`'$goal' is taken from no address`).
+with an `id` (a table's rows and its caption's head; a band's query). A model query's or an event query's `$WORD`
+reads the page's word of that name itself (`system`, `projection`, `item`, `agent`, `goal`, `session`: the words SQL
+binds as `:WORD`) or the dashboard's variable: write nothing beside it (`{model: "all | goal $goal | as control"}`;
+`check` refuses a `goal: $goal` beside a model query). A word the page does not have is an error naming it, from
+`check` at its line (`$goal (at character 12) is taken from no address: this page has no word goal`) and from the
+query when asked (`$goal has no value here: the page has no word goal ...`), never the whole model. SQL and a preset
+still take the page's words as keys beside them (`{sql: "... :projection", projection: $projection}`).
 
 ### The model query
 
@@ -204,14 +208,14 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
    - panel: document
      size: full
      fit: true
-     query: {model: "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document", goal: $goal}
+     query: {model: "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document"}
      draw: {format: fields, layout: row, crumbs: address, kind: goal}
    ```
 2. **A list of parts** (Table): every goal here and where its loop is.
    ```yaml
    - panel: table
      title: Its loops
-     query: {model: "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table", system: $system}
+     query: {model: "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table"}
      draw:
        columns: [{name: name, title: goal, format: link, to: goal}, {name: state}, {name: keeps},
                  {name: r, title: setpoint}, {name: y, title: now, format: number}, {name: stuck at, title: where}]
@@ -228,28 +232,28 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
    ```yaml
    - panel: bars
      title: Time in each state
-     query: {model: "all | projection $projection | states | show items now, median stay, p90 stay | as table", projection: $projection}
+     query: {model: "all | projection $projection | states | show items now, median stay, p90 stay | as table"}
      draw: {category: state, range: [median stay, p90 stay], format: duration, columns: [items now]}
    ```
 5. **Levels over time** (Time chart, stacked): objects in each unfinished state.
    ```yaml
    - panel: time-chart
      title: Objects in each state
-     query: {model: "all | projection $projection | states | where not finished | show items | as series", projection: $projection}
+     query: {model: "all | projection $projection | states | where not finished | show items | as series"}
      draw: {style: stacked, legend: end, empty: "Not measurable yet: no object in this window."}
    ```
 6. **Counts over time** (Time chart): events arriving, by source.
    ```yaml
    - panel: time-chart
      title: Events arriving, by source
-     query: {model: "$system | drop where internal | where kind = block | events | as series", system: $system}
+     query: {model: "$system | drop where internal | where kind = block | events | as series"}
      draw: {style: line, legend: end, y: {clip: outliers}, empty: "No events recorded in this window yet."}
    ```
 7. **A goal's response** (Time chart, `mode: response`): r, y, e and u on one time axis.
    ```yaml
    - panel: time-chart
      title: Its response
-     query: {model: "all | goal $goal | show r, y, e, u | as series", goal: $goal}
+     query: {model: "all | goal $goal | show r, y, e, u | as series"}
      draw: {mode: response, u: {style: impulses}}
      axis: share
      on: {drag: window}
@@ -258,20 +262,21 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
    ```yaml
    - panel: spans
      title: What acted
-     query: {model: "all | goal $goal | where kind = block | runs | as table", goal: $goal}
+     query: {model: "all | goal $goal | where kind = block | runs | as table"}
      draw: {lane: block, start: started, end: ended, label: outcome, still_open: outline, now: true, range: window,
             empty: "No block of its loop has run in this window."}
      axis: share
    ```
-9. **A source's events** (Table setting a variable, Log reading it). A `log` takes the events language only, and that
-   reads a dashboard variable, never an address word; the model query's `events | as log` draws in a Transcript.
+9. **A source's events** (Table setting a variable, Log reading it). A `log`'s events language reads a dashboard
+   variable or the page's words (`{events: "source == $agent"}`: a block's own events on its page); the model query's
+   `events | as log` draws in a Log or a Transcript.
    ```yaml
    variables:
      source: {values: none, default: none}
    panels:
      - panel: table
        title: Your events, by source
-       query: {model: "$system | drop where internal | where kind = block | show name, rung, recorded | sort -recorded | as table", system: $system}
+       query: {model: "$system | drop where internal | where kind = block | show name, rung, recorded | sort -recorded | as table"}
        draw: {columns: [{name: name, title: source}, {name: rung}, {name: recorded, title: events, format: number}]}
        on: {click: {set: source, from: name}}
      - panel: log
@@ -283,11 +288,11 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
 10. **A diagram** (Dynamics, Blocks or Process, by the `as`):
     ```yaml
     - panel: diagram
-      query: {model: "$system | drop where internal | as dynamics", system: $system}
+      query: {model: "$system | drop where internal | as dynamics"}
       draw: {layout: snake, pending: true}
     - panel: diagram
       title: Its states
-      query: {model: "all | projection $projection | as process", projection: $projection}
+      query: {model: "all | projection $projection | as process"}
       draw: {node: {wip: true, median: true}, counts: true, empty: "No object has entered a state yet."}
     ```
 
@@ -319,13 +324,15 @@ How:
   view by name. Every value is **bound**: the window `:since`, `:until`, `:step`; the page's words `:system`,
   `:projection`, `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state` (null when the page gives none); a
   dashboard variable as `:NAME`, null when "all" or none is chosen, so write `(:source is null or source = :source)`.
-  Never splice a value into the text; `$NAME` in SQL is refused when asked ([Bible 5.2](DESIGN-BIBLE.md#52-parameters-and-the-window)).
+  Never splice a value into the text; `$NAME` in SQL (outside its strings and comments) is refused by `check` at its
+  line ("write :name") and when asked ([Bible 5.2](DESIGN-BIBLE.md#52-parameters-and-the-window)).
   One SELECT, 10 s, 5,000 rows.
 - **PromQL** interpolates `$NAME` escaped for where it stands; the page gives `$window`, `$projection_metric`,
   `$system_stocks`, `$system_flows`, `$system_blocks`.
-- **The events language** (a `log`'s `{events: TEXT}`, with `item`, `system`, `match`, `n` beside it): `$NAME`, a
-  dashboard variable only, is a constant of its parse, never text (an address word like `$agent` is refused: "it is
-  a dashboard's variable, and none was given"). It reads through the record's index, never by scanning the record.
+- **The events language** (a `log`'s `{events: TEXT}`, with `item`, `system`, `match`, `n` beside it: these narrow
+  it): `$NAME`, the page's word of that name (`$agent`, `$item`, `$system`, ...) or a dashboard variable, is a
+  constant of its parse, never text; one the page does not have is an error naming it. It reads through the record's
+  index, never by scanning the record.
 - A preset (`{preset: projection-schema, projection: $projection}`) before hand-written SQL, where one says it.
 
 ## 5. Variables, scope and behaviours
@@ -333,9 +340,10 @@ How:
 A panel's query is bound to (Bible [5.5](DESIGN-BIBLE.md#55-variables-and-behaviours-built-2026-11-29-3543c595f)):
 
 - **the window**: the header's (`:since`, `:until`, `:step`, `$window`), or a brush (B4);
-- **the system**: `$system`, the system whose address the page is at. Write `system: $system` beside a model query
-  that starts `$system`: unbound, it answers the whole model;
-- **the address's words**: `$projection`, `$item`, `$agent`, `$goal` on the pages of one thing (section 6);
+- **the system**: `$system`, the system whose address the page is at (every page has one: "" at the top level, the
+  whole model); a query reads it itself, with nothing beside it;
+- **the address's words**: `$projection`, `$item`, `$agent`, `$goal` on the pages of one thing (section 6); a word
+  the page does not have is an error naming it, never the whole model;
 - **the dashboard's variables**: `$NAME`, declared under `variables:`;
 - **repeat-by**: `$row`, in each copy of a repeated panel.
 
@@ -348,7 +356,11 @@ variables:                      # at most 8; never since, until, step, window, s
   session: {values: none, default: none}       # set only by a panel's click
 ```
 
-A model query reads a variable as one value (a part or a name); filter by "all or one" in SQL.
+A model query reads a variable as one value (a part or a name). When the variable is `all`, or none is chosen,
+`where PROP = $NAME` (and `PROP ~ $NAME`, or `$NAME` in an `in (...)`) filters nothing, so "all or one" is one model
+query: `all | projection ergostat.unexplained | items | where source = $source | as table`. Anywhere else such a
+variable has no one value and is an error (`!= $NAME`, `not ... = $NAME`, `keep $NAME`, `goal $NAME`); a Log or a
+Transcript whose query names a variable with none chosen waits ("Nothing chosen yet") rather than ask.
 
 The behaviours (a component lists those it has; checked at load):
 
@@ -374,7 +386,7 @@ variables:
 panels:
   - panel: table
     title: Its sessions
-    query: {model: "all | where kind = block and name = $agent | sessions | sort -started | as table", agent: $agent}
+    query: {model: "all | where kind = block and name = $agent | sessions | sort -started | as table"}
     draw: {columns: [{name: started, format: time}, {name: took, format: duration}, {name: turns, format: number},
                      {name: cost, format: number, unit: USD}]}
     on: {click: {set: session, from: id}}
@@ -391,7 +403,7 @@ One loop per goal (B9), each copy's `$row` its goal's part id:
   title: The loop
   query: {model: "all | goal $row | as control"}
   draw: {layout: row, values: live, live: true, mark: true, notes: stuck}
-  repeat: {by: {model: "$system | where kind = goal | show state | sort state | as table", system: $system}}
+  repeat: {by: {model: "$system | where kind = goal | show state | sort state | as table"}}
 ```
 
 ## 6. Page designs
@@ -456,18 +468,18 @@ dashboard with `page: projection`, and pass `check`:
      "draw": {"format": "fields", "crumbs": "address"}},
     {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
      "note": "objects in each now; the moves between them in the window",
-     "query": {"model": "all | projection $projection | as process", "projection": "$projection"},
+     "query": {"model": "all | projection $projection | as process"},
      "draw": {"node": {"wip": true, "median": true}, "counts": true, "empty": "No object has entered a state yet."}},
     {"panel": "bars", "id": "stays", "title": "Time in each state", "size": "m", "fit": true,
-     "query": {"model": "all | projection $projection | states | show items now, median stay, p90 stay | as table", "projection": "$projection"},
+     "query": {"model": "all | projection $projection | states | show items now, median stay, p90 stay | as table"},
      "draw": {"category": "state", "range": ["median stay", "p90 stay"], "format": "duration", "columns": ["items now"]},
      "on": {"click": {"set": "state", "from": "state"}}},
     {"panel": "time-chart", "id": "levels", "title": "Objects in each state", "size": "m",
-     "query": {"model": "all | projection $projection | states | where not finished | show items | as series", "projection": "$projection"},
+     "query": {"model": "all | projection $projection | states | where not finished | show items | as series"},
      "draw": {"style": "stacked", "legend": "end", "empty": "Not measurable yet: no object in this window."},
      "axis": "share", "on": {"drag": "window"}},
     {"panel": "table", "id": "objects", "title": "Its objects", "size": "full", "fit": true,
-     "query": {"sql": "select id, state, last from item_list where projection = :projection and (:state is null or state = :state) order by last desc limit 50", "projection": "$projection"},
+     "query": {"model": "all | projection $projection | items | where state = $state | show id, state, last | sort -last | first 50 | as table"},
      "draw": {"columns": [{"name": "id", "title": "object", "format": "link", "to": "item"}, {"name": "state"},
                           {"name": "last", "title": "last moved", "format": "ago"}],
               "empty": "No object here yet.", "sortable": true},
@@ -476,7 +488,8 @@ dashboard with `page: projection`, and pass `check`:
 }
 ```
 
-The table is SQL because it filters by "all or the state clicked" (section 5); `why_sql` says so in a design.
+The table filters by "all or the state clicked" in the model query itself: with no state chosen, `where state =
+$state` filters nothing (section 5).
 
 ## 7. Before calling a page done
 

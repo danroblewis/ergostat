@@ -810,7 +810,11 @@ the window) and a level over time from the spans, never the record.
   `$projection_metric` (the projection's PromQL name, promnames.py: `gap` for `gap`, `merging_gap` when prefixed),
   `$system_stocks`, `$system_flows`, `$system_blocks` (the names the system contains, as a list for `=~`), and
   `$window` (the page's window as a duration, for a range selector) (datasources/__init__.py).
-- **The event query:** `$NAME` is a constant of its parse (`GET /api/events?vars=`), never text.
+- **The event query:** `$NAME` is a constant of its parse (`GET /api/events?vars=`), never text: a dashboard's
+  variable or the page's word of that name (`$agent`, sent as a variable is).
+- **The model query:** `$NAME` reads the page's word of that name (the words SQL binds as `:NAME`) or a dashboard
+  variable, with nothing written beside it; a word the page has not is an error naming it, never the whole model.
+  A variable that is all, or has none chosen, makes `where PROP = $NAME` filter nothing (2026-11-29).
 - **Scoping by system** in SQL: built, `model_contains(system, kind, name, ancillary)` (C.0), so `system: $system`
   is a join, not client-side filtering.
 

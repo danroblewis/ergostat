@@ -47,7 +47,7 @@ const looks = (projection: string): PanelDef[] => [
   { panel: "bars", id: "stays", size: "m", fit: true, query: { preset: "projection-stays", projection } },
   { panel: "time-chart", id: "states-over-time", size: "m", fit: true, title: "Its items in each state over time",
     note: "each state not finished, stacked", draw: { style: "stacked", empty: "None of its items is in a state not finished, in the window." },
-    query: { model: "all | projection $projection | states | where not finished | show items | as series", projection } },
+    query: { model: `all | projection ${projection} | states | where not finished | show items | as series` } },
   { panel: "query", id: "arrivals", size: "m", queries: [{ preset: "projection-arrivals", projection }] },
 ];
 
@@ -180,7 +180,7 @@ export const GOAL_PANELS: PanelDef[] = [
   half({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
   timeline(),
-  { panel: "diagram", id: "loop", title: "Its loop alone", query: { model: "all | goal $goal | as dynamics", goal: "$goal" }, size: "l" },
+  { panel: "diagram", id: "loop", title: "Its loop alone", query: { model: "all | goal $goal | as dynamics" }, size: "l" },
   full({ panel: "goal-parts", id: "parts", goal: "$goal" }),
   full({ panel: "goal-control", id: "control", goal: "$goal" }),
   half({ panel: "goal-crossings", id: "crossings", goal: "$goal" }),
@@ -209,7 +209,7 @@ export const ITEM_PANELS: PanelDef[] = [
 export const SESSION_PANELS: PanelDef[] = [
   full({ panel: "item-summary", id: "summary", item: "$item" }),
   full({ panel: "transcript", id: "transcript", title: "Transcript", live: true,
-    query: { model: SESSION_EVENTS, session: "$item" }, draw: { controls: ["expand", "thinking", "raw", "follow"] } }),
+    query: { model: "all | sessions | where id = $item | events | as log" }, draw: { controls: ["expand", "thinking", "raw", "follow"] } }),
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
@@ -221,15 +221,15 @@ export const SESSION_PANELS: PanelDef[] = [
 export const foldRules = (projection: string): PanelDef[] => [
   full({ panel: "document", id: "rules", title: "Its fold rules",
     note: "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
-    query: { model: "all | projection $projection | where kind = projection | show query, key, id pattern | as document", projection },
+    query: { model: `all | projection ${projection} | where kind = projection | show query, key, id pattern | as document` },
     draw: { format: "fields", layout: "row" } }),
   full({ panel: "table", id: "kinds",
-    query: { model: "all | projection $projection | kinds | as table", projection },
+    query: { model: `all | projection ${projection} | kinds | as table` },
     draw: { columns: [{ name: "kind", format: "code" }, { name: "when", format: "code", none: "" }, { name: "moves to", none: "" },
       { name: "writes", format: "code", lines: true, none: "" }, { name: "events", format: "number", title: "events in the window" }],
     flex: "when", empty: "It reads no kind of event." } }),
   full({ panel: "document", id: "rules-yaml",
-    query: { model: "all | projection $projection | definition | as document", projection },
+    query: { model: `all | projection ${projection} | definition | as document` },
     draw: { format: "yaml", fold: "As the model defines it" } }),
 ];
 

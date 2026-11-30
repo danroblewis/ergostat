@@ -15,7 +15,7 @@ import { ObjectPage } from "../items/ObjectPage";
 
 const EVERY = 4000;
 
-export default function AgentPage({ name }: { name: string }) {
+export default function AgentPage({ name, system = "" }: { name: string; system?: string }) {
   const { design } = useDesign();
   const page = designPage("agent", design);
   const ag = useApi<any>(`agents/${encodeURIComponent(name)}`, {}, { every: EVERY });
@@ -28,7 +28,7 @@ export default function AgentPage({ name }: { name: string }) {
   const logged = !!ag.data?.log?.length;
   return (
     <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={page.panels} variables={page.variables}
-      target={{ name: "agent", page: "agent" }} bind={{ agent: name }} every={EVERY}
+      target={{ name: "agent", page: "agent" }} bind={{ agent: name, system }} every={EVERY}
       only={(d) => d.panel !== "agent-log" || logged} />
   );
 }

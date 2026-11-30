@@ -23,13 +23,13 @@ const baseOf = (id: string, design: Parameters<typeof designPage>[1], projection
 };
 
 
-export default function ItemPage({ id, projection }: { id: string; projection?: string }) {
+export default function ItemPage({ id, projection, system = "" }: { id: string; projection?: string; system?: string }) {
   const asked = projection ? { projection } : {};
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
   const { design } = useDesign();
   const base = useMemo(() => baseOf(id, design, projection), [id, design, projection]);
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
-    bind: { item: id, ...(projection ? { projection } : {}) } });
+    bind: { item: id, system, ...(projection ? { projection } : {}) } });
   return (
     <Page title={headed(base.panels) ? null : item.data?.name || id}>
       {item.data?.name && !headed(base.panels) && <p className="muted small item-key" data-testid="item-key">{id}</p>}

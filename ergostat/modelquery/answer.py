@@ -18,7 +18,7 @@ from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, ModelGraph, graph_of
 from .parse import EXPAND, SELECT, Query, QueryError, Step, parse
 from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, part_of, path, prop_of,
-                     start_parts, stubs, test)
+                     start_parts, stubs, test, unbound, unfiltered)
 
 ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
             "document", "points", "response")
@@ -42,10 +42,10 @@ class State:
 
 
 def _start(q: Query, g: ModelGraph, a: Asker, b: Binding) -> str | None:
-    t = b.text(q.start) if q.start.kind == "var" and b.values.get(q.start.text) not in (None, "") else (
-        "" if q.start.kind == "var" else q.start.text)
-    if q.start.kind == "var" and q.start.text not in b.values and q.start.text != "system":   # ($system: none, all)
-        raise QueryError(f"${q.start.text} has no value here (the page's words, or the dashboard's variables)", q.start.at)
+    if q.start.kind == "var" and b.values.get(q.start.text) is None:      # (a word the page has not: never all)
+        raise unbound(q.start.text, q.start.at)
+    # ($system "": the top level's, all of it)
+    t = ("" if b.values[q.start.text] == "" else b.text(q.start)) if q.start.kind == "var" else q.start.text
     if t in ("", "all"):
         return None
     known = set(getattr(a.spec, "systems", None) or ()) | set(a.model.system_names())
@@ -515,12 +515,27 @@ def _first(st: State, s: Step) -> None:
         st.rows.log = st.rows.log[:s.args["n"]]
 
 
-def evaluate(a: Asker, q: Query, values: dict[str, str]) -> State:
+def _unfiltered_steps(steps: list[Step], b) -> list[Step]:
+    """The steps as answered: a ``where`` testing a variable that is all (or has none chosen) tests nothing of it, and a
+    ``where`` left with nothing to test is no step (select.unfiltered)."""
+    out = []
+    for s in steps:
+        if s.name == "where":
+            c = unfiltered(s.args["where"], b)
+            if c.op == "true":
+                continue
+            if c is not s.args["where"]:
+                s = Step(s.name, s.at, {**s.args, "where": c})
+        out.append(s)
+    return out
+
+
+def evaluate(a: Asker, q: Query, values: dict) -> State:
     g = graph_of(a.model)
     b = Binding(values)
     start = _start(q, g, a, b)
     st = State(a, g, b, Selection(start, start_parts(g, a.spec, start)))
-    steps = q.steps
+    steps = _unfiltered_steps(q.steps, b)
     i = 0
     while i < len(steps):
         s = steps[i]
@@ -1504,12 +1519,13 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     t0 = time.monotonic()
     q = parse(text_)
     a = Asker(live, p, since, until, points, deadline, past)
-    a.page = {k: str(v) for k, v in values.items() if v not in (None, "")}
+    given = {k: v for k, v in values.items() if isinstance(v, str) and v != ""}   # (not ALL: no one value)
+    a.page = given
     a.candles = agg == "ohlc"
     st = evaluate(a, q, values)
     shape, at = _shape(q, st)
     if shape in VIEWS:
-        got = as_drawing(st, shape, at, values)
+        got = as_drawing(st, shape, at, given)
         describe(a, st.g, st.sel.parts)
     elif shape in HANDLERS:
         got = HANDLERS[shape](st, at)

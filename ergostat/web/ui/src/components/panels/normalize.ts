@@ -22,20 +22,23 @@ export function normalizePanel(x: any, i = 0): PanelDef {
   return p;
 }
 
-/** The page's words a model query's text names (`$system`, `$projection`) and its entry does not say beside it: each
- *  sent with it as a word, so the server binds it (never written into the text). */
+/** The page's words a model query's or an event query's text names (`$system`, `$projection`, `$agent`): each sent
+ *  with it, so the server binds it (never written into the text): a model query's beside it (its params, query/parse.py
+ *  PARAMS), an event query's under `params` (the `item:` and `system:` beside it narrow it, a different thing). A word
+ *  the page has not is not sent, and the server says the query names a word this page has not. */
 export function modelWords(e: Record<string, unknown>, bind: Record<string, string>): Record<string, unknown> {
-  if (typeof e.model !== "string") return e;
+  const text = typeof e.model === "string" ? e.model : typeof e.events === "string" ? e.events : null;
+  if (text == null) return e;
   const more: Record<string, string> = {};
-  for (const m of e.model.matchAll(/\$([A-Za-z_][A-Za-z0-9_-]*)/g)) {
-    if (bind[m[1]] != null && !(m[1] in e)) more[m[1]] = bind[m[1]];
-  }
-  return Object.keys(more).length ? { ...e, ...more } : e;
+  const name = typeof e.model === "string" ? /\$([A-Za-z_][A-Za-z0-9_-]*)/g : /\$([A-Za-z_][A-Za-z0-9_]*)/g;   // (each language's)
+  for (const m of text.matchAll(name)) if (bind[m[1]] != null) more[m[1]] = bind[m[1]];
+  if (!Object.keys(more).length) return e;
+  const own = e.params && typeof e.params === "object" ? (e.params as Record<string, unknown>) : {};
+  return typeof e.model === "string" ? { ...more, ...e } : { ...e, params: { ...more, ...own } };
 }
 
-/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it (a model query's text keeps
- *  its own: they are its variables, bound by the server from the words beside it, and the page's words it names are
- *  sent beside it). A repeat's query (`repeat: {by: QUERY}`) has its words filled as the panel's own query has. */
+/** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it (a model query's and an event
+ *  query's text keep their own: the server binds each from the page's words it names, sent with it: `modelWords`). A repeat's query (`repeat: {by: QUERY}`) has its words filled as the panel's own query has. */
 export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
   const words = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v)   // a query's params: {projection: $projection}

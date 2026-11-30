@@ -108,7 +108,7 @@ export default function Resolve() {
       }
       const mine: DashboardListed | undefined = list.find((d) => d.name === at.name && d.declared);
       if (at.projection) {                                         // the model's dashboard named as a projection there
-        return builtin ? <Projection key={at.projection} projection={at.projection} />
+        return builtin ? <Projection key={at.projection} projection={at.projection} system={system} />
           : declared(at.name, { projection: at.projection });
       }
       if (mine && !(builtin && DEFAULT_PAGES[local])) return declared(at.name, {}, !!DEFAULT_PAGES[local]);
@@ -121,7 +121,7 @@ export default function Resolve() {
       const mine = !builtin && ownOf(list, name, "list");
       if (mine) return declared(mine.name, { projection: name });
       const t = !builtin && template("projection");
-      return t ? declared(t.name, { projection: name }) : <Projection key={name} projection={name} />;
+      return t ? declared(t.name, { projection: name }) : <Projection key={name} projection={name} system={system} />;
     }
     case "item": {
       const name = at.name, id = at.id!;
@@ -133,15 +133,15 @@ export default function Resolve() {
       const mine = !builtin && ownOf(list, name, "show");
       if (mine) return declared(mine.name, { item: id, projection: name });
       const t = !builtin && template("item");
-      return t ? declared(t.name, { item: id, projection: name }) : <Item key={`${name}:${id}`} id={id} projection={name} />;
+      return t ? declared(t.name, { item: id, projection: name }) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
     }
     case "goal": {
       const t = !builtin && template("goal");
-      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }) : <Goal key={at.name} name={at.name} />;
+      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }) : <Goal key={at.name} name={at.name} system={system} />;
     }
     case "agent": {
       const t = !builtin && template("agent");
-      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }) : <Agent key={at.name} name={at.name} />;
+      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }) : <Agent key={at.name} name={at.name} system={system} />;
     }
   }
   return <NothingHere pathname={pathname} />;

@@ -152,6 +152,48 @@ def test_variables_are_values_bound_never_spliced(chirp):
         ask(chirp, "chirp | keep $nothing")
 
 
+def test_every_word_the_page_has_not_is_an_error_naming_it_never_the_whole_model(chirp):
+    for text in ("$system | as table", "all | goal $goal | as table", "all | keep $agent | as table"):
+        word = text.split("$")[1].split()[0]
+        with pytest.raises(QueryError) as e:
+            ask(chirp, text, {})
+        assert e.value.reason.startswith(f"${word} has no value here: the page has no word {word}"), e.value.reason
+        assert text[e.value.at[0]:e.value.at[1]] == f"${word}"
+    assert parts(chirp, "$system", {"system": ""}) == parts(chirp, "all", {})          # (the top level: all of it)
+    assert parts(chirp, "$system", {"system": "chirp"}) == parts(chirp, "chirp", {})
+
+
+def test_where_a_variable_is_all_or_none_chosen_filters_nothing(chirp):
+    from ergostat.modelquery.select import ALL
+    goals = parts(chirp, "all | where kind = goal", {})
+    assert parts(chirp, "all | where kind = $k", {"k": "goal"}) == goals
+    assert parts(chirp, "all | where kind = $k", {"k": ALL}) == parts(chirp, "all", {})
+    assert parts(chirp, "all | where kind = goal and name = $n", {"n": ALL}) == goals
+    assert parts(chirp, "all | where kind = goal and name ~ $n", {"n": ALL}) == goals
+    assert parts(chirp, "all | where kind = goal and name in (x, $n)", {"n": ALL}) == goals
+    assert parts(chirp, "all | where kind = goal or name = $n", {"n": ALL}) == parts(chirp, "all", {})
+    items = ask(chirp, "chirp | projection task | items | where state = $s | as table", {"s": ALL})   # (asked as SQL)
+    assert sorted(r[0] for r in items["rows"]) == ["task/1", "task/2", "task/3"]
+    one = ask(chirp, "chirp | projection task | items | where state = $s | as table", {"s": "pending"})
+    assert [r[0] for r in one["rows"]] == ["task/2"]
+    guide = "chirp | projection task | items | where state = $s | show id, state, last | sort -last | first 50 | as table"
+    assert len(ask(chirp, guide, {"s": ALL})["rows"]) == 3 and len(ask(chirp, guide, {"s": "pending"})["rows"]) == 1
+    for text, says in (("all | where name != $n", "would match nothing"), ("all | where not name = $n", "would match nothing"),
+                       ("all | keep $n", "is all, or none is chosen")):
+        with pytest.raises(QueryError, match=says):
+            ask(chirp, text, {"n": ALL})
+
+
+def test_api_query_reads_a_variable_with_none_chosen_as_all(chirp):
+    p, live = chirp
+    asked = {"queries": [{"id": "a", "source": "model", "text": "all | where kind = $k | as table", "vars": {"k": []}},
+                         {"id": "b", "source": "model", "text": "all | where kind = $k | as table", "vars": {"k": ["goal"]}}]}
+    q = base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()
+    got = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
+    assert len(got["a"]["rows"]) > len(got["b"]["rows"]) > 0
+    assert all(r[0].startswith("goal.") for r in got["b"]["rows"])
+
+
 # ---- the steps (5.4)
 def test_connecting_follows_flows_unless_told(chirp):
     assert parts(chirp, "chirp | connecting stock.tasks-pending, stock.tasks-running") == {
@@ -368,7 +410,9 @@ def test_api_query_answers_a_model_query_with_what_it_compiled(chirp):
     asked = {"queries": [{"id": "a", "source": "model", "text": "$system | where kind = goal | as table",
                           "params": {"system": "chirp"}},
                          {"id": "b", "source": "model", "text": "chirp | keep stock.nowhere"},
-                         {"id": "c", "source": "model", "text": "$system | as control", "vars": {"x": ["1"]}},
+                         {"id": "c", "source": "model", "text": "$system | as control", "vars": {"x": ["1"]},
+                          "params": {"system": ""}},
+                         {"id": "e", "source": "model", "text": "$system | as control"},
                          {"id": "d", "source": "model", "text": "chirp | projection task | as process"}]}
     q = base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()
     got = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
@@ -376,7 +420,9 @@ def test_api_query_answers_a_model_query_with_what_it_compiled(chirp):
     assert got["a"]["meta"]["source"] == "model" and "readings" in got["a"]
     assert got["b"]["error"].startswith("model: stock.nowhere is not a part") and got["b"]["error_span"] == [13, 26]
     assert got["b"]["error_at"] == [1, 14]
-    assert got["c"]["shape"] == "control" and got["c"]["kind"] == "blocks"
+    assert got["c"]["shape"] == "control" and got["c"]["kind"] == "blocks"      # ($system "": the top level, all)
+    assert got["e"]["error_kind"] == "refused" and "$system has no value here" in got["e"]["error"]   # never all
+    assert got["e"]["error_span"] == [0, 7]
     assert got["d"]["shape"] == "process" and got["d"]["meta"]["n"] == len(got["d"]["nodes"])
     again = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
     assert again["a"]["rows"] == got["a"]["rows"]                       # kept, under the data's versions
@@ -432,7 +478,7 @@ def test_a_diagram_panel_holds_a_model_query_and_an_address_is_an_error_saying_w
 dashboards:
   pics:
     panels:
-      - {panel: diagram, title: Loop, query: {model: "$system | goal pending-short | as control", system: $system}}
+      - {panel: diagram, title: Loop, query: {model: "$system | goal pending-short | as control"}}
 """)
     assert not [x for x in load(f).problems if x.level == "error"] if hasattr(load(f), "problems") else True
     f.write_text(base + """

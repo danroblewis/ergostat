@@ -77,7 +77,7 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const { design } = useDesign();
   const base = useMemo(() => { const p = designPage("projection", design); return { title: "", panels: p.panels, variables: p.variables }; }, [design]);
   const ed = useEditing({
-    base, target: { projection, role: "list" }, bind: { projection },
+    base, target: { projection, role: "list" }, bind: { projection, system },
     before: async () => {
       if (text != null && (creating || text !== was)) {
         await apiSend("projections/save", { name: projection, yaml: text, system: system || undefined, new: creating || undefined });

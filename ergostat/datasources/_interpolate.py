@@ -112,14 +112,44 @@ def _value(name: str, values: list, quote: str | None, kind: str | None, rules: 
     return _literal(_one(name, values), quote)
 
 
+_SQL_DOLLAR = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def sql_dollar(text: str) -> tuple[str, int] | None:
+    """The first ``$NAME`` of a SQL text outside its strings, quoted names and comments, and the line it is on (from
+    1): SQL binds the page's words and the variables as ``:NAME``, never ``$NAME`` (datasources/sql.py)."""
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"`[":
+            end = text.find("]" if ch == "[" else ch, i + 1)
+            while end >= 0 and ch != "[" and text[end + 1:end + 2] == ch:   # ('' inside a string: one quote)
+                end = text.find(ch, end + 2)
+            i = n if end < 0 else end + 1
+        elif text.startswith("--", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        elif ch == "$" and (m := _SQL_DOLLAR.match(text, i)):
+            return m.group(1), text.count("\n", 0, i) + 1
+        else:
+            i += 1
+    return None
+
+
 def interpolate(language: str, text: str, given: dict) -> str:
     """``text`` with each variable in ``given`` (name: list of values) written in, by ``language``'s rules; SourceError
     (refused) when a value cannot go where it is used, or the language has no rules and a variable is used."""
+    if str(language).lower() == "sql" and (got := sql_dollar(text)) is not None:
+        raise SourceError("refused", f"in SQL a word or a variable is a bound parameter, never text written in: write "
+                                     f":{got[0]}, not ${got[0]} (line {got[1]})")
     named = {n for n in uses(text) if n in given}
     if not named:
         return text
     rules = LANGUAGES.get(str(language).lower())
-    if rules is None and str(language).lower() == "sql":
+    if rules is None and str(language).lower() == "sql":       # (even in a string: never written in)
         raise SourceError("refused", f"in SQL a variable is a bound parameter, never text written in: write "
                                      f":{sorted(named)[0]}, not ${sorted(named)[0]}")
     if rules is None:
