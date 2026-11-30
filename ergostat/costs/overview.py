@@ -71,9 +71,10 @@ def _caps(spec, groups: set[str]) -> dict[str, dict]:
     return out
 
 
-def costs(p, spec, system: str | None, since: float, until: float, n: int = 24, now: float | None = None) -> dict:
+def costs(p, spec, system: str | None, since: float, until: float, n: int = 24, now: float | None = None,
+          most: int = MOST_TOP) -> dict:
     """The system's three resources over [since, until] in ``n`` buckets, by line ("" its own, else an internal
-    subsystem's name), with the top consumers of each."""
+    subsystem's name), with the top consumers of each (``most`` of them)."""
     n = max(2, min(int(n), 120))
     now = until if now is None else now
     size, times = _buckets(since, until, n)
@@ -143,7 +144,7 @@ def costs(p, spec, system: str | None, since: float, until: float, n: int = 24, 
     caps = _caps(spec, set(lines))
 
     def ranked(k: str, scale: float = 1.0) -> list[dict]:
-        rows = sorted(top[k].items(), key=lambda x: -x[1])[:MOST_TOP]
+        rows = sorted(top[k].items(), key=lambda x: -x[1])[:most]
         return [{"who": w, "line": g, "value": round(v * scale, 6)} for (w, g), v in rows if v > 0]
 
     def series(by: dict, scale: float, fill: float | None) -> dict[str, list]:

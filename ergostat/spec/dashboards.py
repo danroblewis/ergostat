@@ -100,26 +100,9 @@ CHECKS_ITEMS = {
     **{k: {"item": _text} for k in _ONE_ITEM},
 }
 
-# ---- a system's runs and costs (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
-KINDS.update({
-    "costs": {"system", "points", "span", "resources"},   # GET /api/costs: AI spend ($/h, the day's against its cap),
-    #                                                       CPU (cores) and peak memory, each with its top consumers;
-    #                                                       span: its own window (24h); resources: those drawn
-})
-RESOURCES = ("usd", "cpu", "memory")
-
-
-def _span(v):
-    from ..durations import DurationError, parse_duration
-    try:
-        parse_duration(v)
-    except DurationError:
-        return "a duration, like 24h or 7d"
-    return None
-
-
-CHECKS_OVERVIEW = {"diagram": {"compact": _flag},
-                   "costs": {"span": _span}}
+# (a system's runs and costs: a time chart and a table since round 6, and the model query's costs step: the costs
+#  kind, deleted)
+CHECKS_OVERVIEW = {"diagram": {"compact": _flag}}
 
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
@@ -600,9 +583,8 @@ INSTEAD: dict[str, str] = {}     # KIND → the parameter that does instead of w
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text"}
 LISTS = {"refs", "state"}     # a list, or one string (comma-separated as the address writes it)
-LISTS |= LISTS_ATTENTION | {"resources"}
-CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION,   # a parameter whose every word is one of these
-                             "resources": RESOURCES}
+LISTS |= LISTS_ATTENTION
+CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION}   # a parameter whose every word is one of these
 
 # ---- the kinds deleted (2026-11-29: docs/roadmap/panels-consolidation.md, its inventory), each drawn now by a Design
 # Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
@@ -845,6 +827,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
                           'repeated by projection, as the Overview draws them: {row: "{name}", repeat: {by: {model: '
                           '"... | show quiet | where not quiet | as table"}}, panels: a document of its readings, a '
                           'graph of all | where id = $row | moves, a stacked time-chart of its states by stage})'),
+    # (round 6: what a system's work consumed, each consumer's and each line's, the model query's costs step)
+    "costs": (None, '{panel: time-chart, title: AI spend, query: {model: "$system | costs | show spend | as series"}} '
+                    '(and show cpu, show memory, each its own; the consumers: {panel: table, query: {model: "$system | '
+                    'costs | first 8 | as table"}}; the day against its cap: a stat of $system | where kind = budget | show '
+                    'name, spent, cap)'),
     # (round 6: a flow's rate as the model query's series where no sensor's series reads it: its items moving, its
     # valves' openings, its declared rate, its stock's changes, as the chart read it (series.rate), said how)
     "chart": (None, '{panel: time-chart, query: {model: "all | where kind in (stock, auxiliary) and scope = $system | '
@@ -889,8 +876,6 @@ ABOUT = {
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",
-    "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
-             "peak memory in MB, each over the window with its top consumers.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
@@ -953,8 +938,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "sort": ("text", "the field sorted by (-FIELD: descending)"),
     "item": ("name", "the item, by its id ($item: the page's)"),
     "field": ("text", "only this numeric field"),
-    "span": ("duration", "its own window, ending at the page's moment, like 24h or 7d (none: the page's window)"),
-    "resources": ("choice", "the resources drawn: usd (AI spend), cpu, memory (none: all three)"),
     "match": ("text", "only events whose type matches (a glob: valve.*)"),
     "query": ("text", "the event query: plain words a search, else an expression"),
     "about": ("name", "only events about this goal"),

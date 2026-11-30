@@ -58,10 +58,12 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert tile.locator(".stat-segments > span").count() >= 1
     glance.locator(".stat-group[data-group='Health'] [data-tile='ergostat.run']").wait_for(timeout=WAIT)
     pg.locator("[data-panel='health']").get_by_text("No alarm, fault, failing sensor or daemon down.").wait_for(timeout=WAIT)
-    # what it costs, right after the goals: AI spend, CPU and memory, each its own chart
-    assert kinds[2] == "panel-kind-costs", kinds
-    for r in ("usd", "cpu", "memory"):
-        pg.locator(f".panel-kind-costs .costs-col[data-resource='{r}']").wait_for(timeout=WAIT)
+    # what it costs, right after the goals: a row of AI spend, CPU and memory over the window, each its own chart (the
+    # model query's costs, a line its own and one each internal subsystem), and what consumed the most
+    assert ids[2:5] == ["costs-spend", "costs-cpu", "costs-memory"], ids
+    for x in ("costs-spend", "costs-cpu", "costs-memory"):
+        pg.locator(f"[data-panel='{x}'] .time-chart, [data-panel='{x}'] .panel-body p").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel='costs-top'] table, [data-panel='costs-top'] .panel-body p").first.wait_for(timeout=WAIT)
     # the three diagrams reduced: each the real drawing, each with a way into the whole one
     pg.locator("[data-panel='dynamics'] .diagram-reduced svg.canvas .node[data-id='stock:inbox']").wait_for(timeout=WAIT)
     pg.locator("[data-panel='blocks'] .diagram-reduced svg.canvas .bd-node").first.wait_for(timeout=WAIT)

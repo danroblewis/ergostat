@@ -88,12 +88,103 @@
      }
     },
     {
-     "panel": "costs",
+     "row": "What it costs",
      "id": "costs",
-     "title": "What it costs",
-     "size": "m",
-     "fit": true,
-     "system": "$system"
+     "panels": [
+      {
+       "panel": "time-chart",
+       "id": "costs-spend",
+       "title": "AI spend",
+       "size": "s",
+       "query": {
+        "model": "$system | costs | show spend | as series"
+       },
+       "draw": {
+        "empty": "Nothing spent in the window."
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "costs-cpu",
+       "title": "CPU, cores used on average",
+       "size": "s",
+       "query": {
+        "model": "$system | costs | show cpu | as series"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "costs-memory",
+       "title": "Memory, the largest peak resident",
+       "size": "s",
+       "query": {
+        "model": "$system | costs | show memory | as series"
+       }
+      },
+      {
+       "panel": "stat",
+       "id": "costs-caps",
+       "title": "AI spend against its cap",
+       "size": "s",
+       "fit": true,
+       "query": {
+        "model": "$system | where kind = budget | show name, spent, cap | as table"
+       },
+       "draw": {
+        "value": "spent",
+        "label": "name",
+        "cap": "cap",
+        "empty": "No AI cap here."
+       }
+      },
+      {
+       "panel": "table",
+       "id": "costs-top",
+       "title": "What consumed the most",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "model": "$system | costs | first 8 | as table"
+       },
+       "draw": {
+        "empty": "Nothing consumed anything in the window.",
+        "columns": [
+         {
+          "name": "link",
+          "title": "consumer",
+          "format": "link",
+          "to": "path",
+          "text": [
+           "{name}"
+          ]
+         },
+         {
+          "name": "line",
+          "title": "",
+          "none": ""
+         },
+         {
+          "name": "spend",
+          "title": "AI spend",
+          "format": "bar",
+          "none": ""
+         },
+         {
+          "name": "cpu",
+          "title": "CPU",
+          "format": "bar",
+          "none": ""
+         },
+         {
+          "name": "memory",
+          "title": "memory",
+          "format": "bar",
+          "none": ""
+         }
+        ]
+       }
+      }
+     ]
     },
     {
      "panel": "stat",
@@ -398,7 +489,6 @@
      "title": "Nothing in the window",
      "size": "full",
      "fit": true,
-     "quiet": true,
      "query": {
       "model": "all | where kind = projection and scope = $system and not name in (ergostat.run, ergostat.inbox, ergostat.goal, ergostat.agent) | show title, quiet | where quiet | as table"
      },
@@ -414,7 +504,8 @@
          "{name}"
         ]
        }
-      ]
+      ],
+      "empty": "Every projection here took events in the window."
      }
     }
    ]

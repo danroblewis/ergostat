@@ -751,6 +751,12 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   values in words: min, median and max, earliest and latest, true and false, commonest keys, lengths) and `not its
   type`. Computed from spec/itemstats.py as the deleted item-compare and projection-fields read it: the index's newest
   2,000 folded objects and its stays, kept until the index folds something new, never the record whole.
+- **Round 6 of phase 6 (2026-11-30), what a system costs:** the expand step `costs` after a system
+  (`$system | costs`): a row a consumer (a block, or a daemon serving blocks, a run it served counted there
+  once), `name`, `kind`, `line` (ergostat's own subsystem it is in), `spend` ($ in the window), `cpu` (cores on
+  average), `memory` (its largest peak MB) and `link`; `| show spend | as series` (or `cpu`, `memory`) a
+  series a line, its own and each internal subsystem's. Computed (costs/overview.py): the window's run ends
+  by the record's index and the daemons' own measurements, never a scan.
 - **Round 6 of phase 6 (2026-11-30), the Overview's projections:** a projection's readings `finished an hour`
   (its items finished in the window, an hour: the card's "out") and `quiet` (it took no event in the window: `show quiet | where
   not quiet` gives the rows the Overview repeats).

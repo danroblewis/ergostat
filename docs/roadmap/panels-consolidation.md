@@ -16,14 +16,14 @@
 > today's, the Bible's 5.6), not moved page by page; phase 4's last step is done: today's pages are a set too
 > (`current.json`). Phase 5 is replaced by a model error
 > (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
-> progress: 53 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
+> progress: 54 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3, `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
 > `attention` in round 4, `item-refused` and `agent-log` in round 5, `goal-error`, `goal-parts`, `goal-acting`,
 > `goal-measure`, `goal-runbook`, `goal-decisions`, `item-list`, `ladder`, `agents`, `goal-crossings`, `states`,
 > `projection-now`, `item-state-timeline`, `item-relations`, `item-compare`, `projection-fields`, `note`, `agent-summary`,
 > `agent-what`, `agent-definition`, `agent-place`, `agent-runs`, `runs`, `goal-control`, `item-field-chart`,
 > `item-events-histogram`, `projection-summary` and
-> `items-by-projection`, `chart`, `projection-model`, `projections` in round 6), 7 blocked (the inventory below).
+> `items-by-projection`, `chart`, `projection-model`, `projections`, `costs` in round 6), 6 blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -35,15 +35,26 @@
 ## The inventory (2026-11-29)
 
 **Counts.** Kinds before: **72** (62 of today's kinds, appendix B of the Bible, and the 10 components `table`, `stat`,
-`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 53** (round 1, 9:
+`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 54** (round 1, 9:
 df68e73ef; round 2, 1: `projection-states`; round 3, 3: `daemons`, `quiet-systems`, `goal-stuck`; round 4, 7: `legend`,
 `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals`, `attention`; round 5, 2: `item-refused`,
-`agent-log`; round 6, 31: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
+`agent-log`; round 6, 32: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
 `goal-decisions`; `item-list`; `ladder`, `agents`; `goal-crossings`; `states`, `projection-now`;
 `item-state-timeline`, `item-relations`; `item-compare`, `projection-fields`; `note`; `agent-summary`, `agent-what`, `agent-definition`,
-`agent-place`, `agent-runs`, `runs`, `goal-control`; `item-field-chart`, `item-events-histogram`; `projection-summary`; `items-by-projection`; `chart`; `projection-model`; `projections`). Kept: **19** (the 10
-components; `diagram` and `query`, kept by design; **7
+`agent-place`, `agent-runs`, `runs`, `goal-control`; `item-field-chart`, `item-events-histogram`; `projection-summary`; `items-by-projection`; `chart`; `projection-model`; `projections`; `costs`). Kept: **18** (the 10
+components; `diagram` and `query`, kept by design; **6
 blocked**, each with what its replacement lacks).
+
+**Round 6 (2026-11-30: what a system costs; decided by the builder, the owner away).** Built: the model query's expand
+step `costs` after a system (`$system | costs`: a row a consumer, a block or a daemon serving blocks, its `spend`,
+`cpu`, `memory` over the window and its `line`; `| show spend | as series`, or `cpu`, `memory`: a series a line, its
+own and each internal subsystem's), read by costs/overview.py as the panel read it (the window's run ends by the index,
+the daemons' own measurements). `costs` is drawn by these and deleted: current.json's Overview has a row "What it
+costs" right after the goals: three Time charts (AI spend $/h, CPU cores, memory MB), a stat of its budgets' spent
+against their cap, and a table of what consumed the most (bars). What changed as drawn, information kept: three
+panels, not one with three columns; the day's spend against its cap is the budgets' own (`ai-daily`, `draft-budget`),
+not a line per subsystem (the model's `budget.daily` has no part: not drawn); the consumers are one table across
+resources, not a list under each; `span:` and `resources:` go (a panel's own window: none of the components has one).
 
 **Round 6 (2026-11-30: the Overview's projections; decided by the builder, the owner away).** Built: a projection's
 readings `finished an hour` (its items finished in the window, an hour: the card's "out") and `quiet` (it took no event
@@ -337,14 +348,13 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (7): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (6): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
 | `item-summary` | cur (agent, goal, item, session pages) | `document` `format: fields` + `item $item \| items \| show state, entered, events, first, last, expected done, expected by, expected why` | its path in System dynamics and in Blocks (links), the notes beside it (not in the model, seen by several projections, a draft, a group of unexplained events, a finding), what it belongs to: no query answers them, so a row of panels does not help (round 4) |
 | `item-why` | cur (an item's page) | `document` `format: fields` + `item $item \| items \| show waiting, next, why, evidence \| where waiting`, `quiet` | its evidence's links (a list cell draws text; each piece links what it is about), "It is done" and "asked of the record as it is now" said when not quiet; the why itself is read now (round 3) |
 | `item-fields` | cur (agent, goal, item, session pages) | `document` `format: fields` | nested maps as rows, an id a link, a built-in's bookkeeping folded apart |
-| `costs` | cur (Overview) | a row: `time-chart` + `bars` + `stat` (`cap`, built round 4) | CPU and memory per consumer (from the record and the daemons' own measurements: no metric a query reads holds them; only `ergostat_run_cost_usd`), a line per internal subsystem, the `ai-daily` caps (a model `budget`'s `cap` and `spent` readings draw the day's spend against its cap) |
 | `events` | cur (Events, an item's sessions) | `log` with `filter` and `page` (round 4) | a remote's events and the remotes' links in the filter bar; the filter's choices kept in the page's address (`q=`, `runs=`, the scope); the line saying how the query was read (matched, index or scan, capped, dropped); `sessions: $item` (an agent's or a run's AI sessions: C18 takes one session by id); the listing with no query, which leaves out runs and claude.* lines |
 | `diagram-projections` | cur (Diagrams) | `table` + `$system \| where kind = projection \| show ...` (its projections and counts are readings) | since when the record is read (and whether capped), a state's click opening its detail, the address's narrowed process map (`projections=`, `by=`, `paths=`) |
 

@@ -732,7 +732,6 @@
             "item-summary",
             "item-why",
             "item-fields",
-            "costs",
             "events",
             "diagram-projections",
             "table",
@@ -932,31 +931,6 @@
                 "repeat",
                 "says",
                 "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "costs"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "points",
-                "quiet",
-                "repeat",
-                "resources",
-                "says",
-                "size",
-                "span",
-                "system",
                 "title",
                 "views"
               ]

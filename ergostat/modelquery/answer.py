@@ -448,6 +448,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
         st.rows = {"steps": R.steps, "funnel": R.funnel, "parts": R.loop_parts, "decisions": R.decisions,
                    "crossings": R.crossings, "proposals": R.proposals}[s.name](a, gs)
+    elif s.name == "costs":                          # (what the start system's work consumed, each consumer's)
+        if prev is not None:
+            raise QueryError(f"costs follows a system (its blocks' and daemons'), not rows of {prev.kind}", s.at)
+        st.rows = R.costs(a, sel.start)
     elif s.name == "loops":
         if prev is not None:
             raise QueryError(f"loops follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
@@ -890,6 +894,8 @@ def as_series(st: State, at) -> dict:
             return _counted_series(st, gr, at)
         if st.rows.kind in ("numbers", "buckets"):
             return _own_series(st)
+        if st.rows.kind == "costs":
+            return _costs_series(st, at)
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)
     shown = st.shown
     for i in sorted(st.sel.parts):
@@ -923,6 +929,29 @@ def as_series(st: State, at) -> dict:
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": _candled(st, out, gr), "unit": "",
                 "roles": list(CANDLE)}
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+COST_SERIES = {"spend": ("usd", "per_hour", "$/h", "rate"), "cpu": ("cpu", "cores", "cores", "rate"),
+               "memory": ("memory", "peak_mb", "MB", "level")}
+
+
+def _costs_series(st: State, at) -> dict:
+    """What a system's work consumed over the window, a series a line (its own, and each internal subsystem's beside
+    it): ``show spend`` its AI spend an hour, ``show cpu`` the cores its runs and daemons used, ``show memory`` the
+    largest peak resident memory of any one (costs/overview.py, as the costs panel read it)."""
+    got = st.rows.doc or {}
+    shown = [c for c in (st.shown or ["spend"]) if c in COST_SERIES]
+    if len(shown) != 1:
+        raise QueryError("as series of costs draws one of spend, cpu or memory: | costs | show cpu | as series", at)
+    res, key, unit, kind = COST_SERIES[shown[0]]
+    times, step = got.get("times") or [], got.get("size")
+    r = got.get(res) or {}
+    if res != "usd" and not r.get("measured", True):
+        return {"shape": "series", "times": times, "step": step, "series": [], "unit": unit, "empty": r.get("why")}
+    own = got.get("system") or "its own"
+    out = [{"name": g or own, "part": None, "reading": shown[0], "values": vals, "role": kind, "kind": kind, "unit": unit}
+           for g, vals in (r.get(key) or {}).items()]
+    return {"shape": "series", "times": times, "step": step, "series": out, "unit": unit}
 
 
 def _own_series(st: State) -> dict:

@@ -1260,6 +1260,7 @@ NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90
            "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"),
            "proposals": ("id", "kind", "title", "reason", "diff", "actions"),
            "counted": ("kind", "name", "why", "system", "state", "link"),
+           "costs": ("name", "kind", "line", "spend", "cpu", "memory", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -1713,6 +1714,39 @@ def decisions(a: Asker, goals: list[str]) -> Rows:
     return Rows("decisions", cols, rows)
 
 
+
+
+COSTS_MOST = 50         # the consumers a system's costs answers, its most costly first
+
+
+def costs(a: Asker, system: str | None) -> Rows:
+    """What a system's work consumed over the window, a row a consumer (a block, or a daemon serving blocks: its own
+    CPU and memory, a run it served counted there once): ``spend`` (its runs' AI dollars), ``cpu`` (the cores it used
+    on average), ``memory`` (its largest peak resident MB), ``line`` (ergostat's own subsystem it is in, else none) and
+    ``link`` its agent's page; costs/overview.py, as the costs panel read it: the window's run ends (the record's index
+    by type) and the daemons' own measurements. The answer's series (``show cpu | as series``) are its lines'."""
+    from urllib.parse import quote as q
+
+    from ..costs.overview import costs as read
+    if a.p is None:
+        return Rows("costs", [], [])
+    a.computed_reading(f"system.{system or ''}", "costs")
+    got = read(a.p, a.spec, system or None, a.since, a.until, n=min(120, max(2, int(a.points or 24))), now=a.until,
+               most=COSTS_MOST)
+    by: dict[str, dict] = {}
+    for res, col_ in (("usd", "spend"), ("cpu", "cpu"), ("memory", "memory")):
+        for r in (got.get(res) or {}).get("top") or []:
+            who = r["who"]
+            daemon = who.startswith("daemon ")
+            x = by.setdefault(who, {"name": who[len("daemon "):] if daemon else who, "kind": "daemon" if daemon else "block",
+                                    "line": r.get("line") or None, "spend": None, "cpu": None, "memory": None,
+                                    "link": None if daemon else f"/agents/{q(who, safe='')}"})
+            x[col_] = r["value"]
+    rows = sorted(by.values(), key=lambda r: (-(r["spend"] or 0), -(r["cpu"] or 0), -(r["memory"] or 0), r["name"]))
+    cols = [col("name", role="dim", cls=COMPUTED), col("kind", role="dim", cls=COMPUTED), col("line", cls=COMPUTED),
+            col("spend", "number", "measure", COMPUTED, "$"), col("cpu", "number", "measure", COMPUTED, "cores"),
+            col("memory", "number", "measure", COMPUTED, "MB"), col("link", cls=COMPUTED)]
+    return Rows("costs", cols, rows, doc=got)
 
 
 POLARITY = {"B": "balancing", "R": "reinforcing"}
