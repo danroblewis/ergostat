@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "time-chart", "projection-model", "item-summary", "item-why",
-         "item-fields", "log", "projection-fields", "item-compare",
+         "item-fields", "log", "bars",
          "item-events-histogram")
 BOARD = """
 dashboards:
@@ -40,8 +40,8 @@ dashboards:
       - {panel: table, title: Its relations, query: {preset: item-relations, item: ticket/1}, quiet: true}
       - {panel: item-fields, item: ticket/1}
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
-      - {panel: projection-fields, projection: ticket}
-      - {panel: item-compare, item: ticket/1}
+      - {panel: table, title: Its fields, query: {model: "all | projection ticket | as schema"}, draw: {columns: [{name: field, format: code}, type, fold, filled, {name: spread, format: histogram}, holds, description], emphasis: key}}
+      - {panel: bars, title: How it compares, query: {model: "all | item ticket/1 | items | compare | as table"}, draw: {category: state, range: [p50, p90], mark: took, format: duration, columns: [{name: took, title: it}, p50, p90, {name: now, title: ""}]}}
       - {panel: item-events-histogram, item: ticket/1}
 """
 COUNTED = {"stocks:\n": "stocks:\n  open-tickets:\n    sensor: {projection: ticket, state: [opened, working]}\n",
@@ -79,9 +79,11 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     pg.locator(".panel[aria-label='Tickets listed'] table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-entry").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-move").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-projection-fields .projection-field[data-field=title]").wait_for(timeout=WAIT)
+    fields = pg.locator(".panel[aria-label='Its fields'] tbody tr", has_text="title")   # (projection-fields, deleted)
+    fields.first.wait_for(timeout=WAIT)
+    assert "3" in fields.first.inner_text().split("\t")                           # filled in its 3 objects
     pg.locator(".panel-kind-item-events-histogram .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-compare .item-compare").wait_for(timeout=WAIT)
+    pg.locator(".panel[aria-label='How it compares'] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-why .why, .panel-kind-item-why p.muted").first.wait_for(timeout=WAIT)   # ticket/1 is working
     assert "Nothing is recorded" not in pg.locator("#main").inner_text()
     assert settled(pg, 2500) == []
@@ -189,7 +191,7 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     for kind in ("item-summary", "item-fields", "log"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
-    pg.locator(".panel-kind-item-compare tr[data-state=working]").wait_for(timeout=WAIT)   # how it compares: so far
+    pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far
     pg.locator(".panel-kind-item-events-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)   # counted by the server
     pg.locator(".panel[data-panel=relations]").wait_for(state="detached", timeout=WAIT)   # no relations: not drawn (quiet)
     went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more

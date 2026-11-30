@@ -1152,6 +1152,109 @@ def relations(a: Asker, ids: list[str], at) -> Rows:
     return Rows("relations", cols, rows[:MOST_ROWS])
 
 
+COMPARE = ("state", "took", "now", "visits", "p50", "p90", "stays", "past")
+PLACED = ("field", "value", "as", "placed")
+
+
+def _compared(a: Asker, k: str | None, ids: list[str], step: str, at) -> dict | None:
+    """One item against its projection's other items (spec/itemstats.compare, as its page read it: the index's folded
+    objects, the newest 2,000, and its stays, kept until the index folds something new; never the record whole)."""
+    if len(ids) > 1:
+        raise QueryError(f"{step} follows one item: item I | items | {step}; these are {len(ids)}", at)
+    if not ids or a.p is None or a.spec is None:
+        return None
+    from ..spec import itemstats
+    a.computed_reading(f"item.{ids[0]}", step)
+    got = itemstats.compare(a.p, a.spec, ids[0], k, now=a.until)
+    if got and got.get("objects"):
+        a.note(f"with the {got['projection']} items: the newest {min(got['sampled'], got['objects']):,} of "
+               f"{got['objects']:,}")
+    return got
+
+
+def compare(a: Asker, k: str | None, ids: list[str], at) -> Rows:
+    """One item's time in each state it has been in that is not finished (the one it is in so far, ``now``), beside
+    its projection's median (``p50``) and 90th percentile (``p90``) there over ``stays`` stays; ``past`` when it took
+    longer than 9 in 10 of them. Computed (``_compared``)."""
+    cols = [col("state", role="dim", cls=COMPUTED), col("took", "duration", "measure", COMPUTED),
+            col("now", cls=COMPUTED), col("visits", "number", "measure", COMPUTED),
+            col("p50", "duration", "measure", COMPUTED), col("p90", "duration", "measure", COMPUTED),
+            col("stays", "number", "measure", COMPUTED), col("past", "bool", cls=COMPUTED)]
+    got = _compared(a, k, ids, "compare", at) or {}
+    rows = [{"state": r["state"], "took": r["took"], "now": "now" if r.get("now") else None, "visits": r.get("visits"),
+             "p50": r.get("p50"), "p90": r.get("p90"), "stays": r.get("count"),
+             "past": r.get("p90") is not None and r["took"] > r["p90"]} for r in got.get("states") or ()]
+    return Rows("compare", cols, rows, projection=got.get("projection") or k)
+
+
+def _pct(x: float) -> str:
+    return f"{round(100 * x)}%"
+
+
+def _ord(k: int) -> str:
+    return "" if k == 1 else f"{k}{'nd' if k % 10 == 2 and k % 100 != 12 else 'rd' if k % 10 == 3 and k % 100 != 13 else 'th'} "
+
+
+def placed_words(x: dict) -> str:
+    """Where a value stands among its peers', in words: ``4.2: above 92% of them (the median 3.1, from 1 to 9)``, or
+    a text's ``web: as 33% of them, the 2nd commonest of 3 values``."""
+    def n(v):
+        return f"{v:g}" if isinstance(v, float) else str(v)
+    if x["as"] == "number":
+        above = x["above_share"]
+        where = (f"above {_pct(above)} of them" if above >= 0.5
+                 else f"below {_pct((x['peers'] - x['below'] - x['same']) / x['peers'])} of them")
+        return f"{n(x['value'])}: {where} (the median {n(x['median'])}, from {n(x['min'])} to {n(x['max'])})"
+    v = str(x["value"]).lower() if x["as"] == "boolean" else str(x["value"])
+    v = v if len(v) <= 40 else v[:39] + "…"
+    return f"{v}: as {_pct(x['share'])} of them, the {_ord(x['rank'])}commonest of {x['distinct']:,} values"
+
+
+def placed(a: Asker, k: str | None, ids: list[str], at) -> Rows:
+    """One item's fields whose place among its peers' says something (never a key, a map or a list, a value of its
+    own, or one every peer has alike): its ``value``, ``as`` (number, text or boolean) and where it is ``placed``, in
+    words (``placed_words``). Computed (``_compared``)."""
+    cols = [col("field", role="dim", cls=COMPUTED), col("value", cls=COMPUTED), col("as", cls=COMPUTED),
+            col("placed", cls=COMPUTED)]
+    got = _compared(a, k, ids, "placed", at) or {}
+    rows = [{"field": x["field"], "value": x["value"], "as": x["as"], "placed": placed_words(x)}
+            for x in got.get("fields") or ()]
+    return Rows("placed", cols, rows, projection=got.get("projection") or k)
+
+
+def _iso_words(v) -> str:
+    return str(v).replace("T", " ").removesuffix("Z").removesuffix("+00:00")[:16]
+
+
+def holds_words(f: dict) -> str | None:
+    """What a field's folded objects hold, in words (itemstats.fields' row): a number's min, median and max, a time's
+    earliest and latest, true and false counted, a map's commonest keys, a list's lengths."""
+    out = []
+    if f.get("histogram") and isinstance(f.get("min"), str):
+        out.append(f"earliest {_iso_words(f['min'])}, latest {_iso_words(f['max'])}")
+    elif f.get("histogram"):
+        med = f" · median {f['median']:g}" if isinstance(f.get("median"), int | float) else ""
+        out.append(f"min {f['min']:g}{med} · max {f['max']:g}")
+    if f.get("booleans"):
+        out.append(f"true {f['booleans']['true']:,} · false {f['booleans']['false']:,}")
+    if f.get("keys"):
+        out.append("commonest keys: " + ", ".join(f"{x} ({c:,})" for x, c in f["keys"]))
+    if f.get("lengths"):
+        out.append("lengths: " + ", ".join(f"{x} ({c:,})" for x, c in f["lengths"]))
+    return "; ".join(out) or None
+
+
+def field_holds(a: Asker, k: str) -> dict[str, tuple[str | None, int | None]]:
+    """Each field's ``holds`` (``holds_words``) and how many objects hold a value ``not its type``, over the newest
+    2,000 folded objects (spec/itemstats.fields: kept until the index folds something new; never the record whole)."""
+    if a.p is None or a.spec is None or a.dry:
+        return {}
+    from ..spec import itemstats
+    got = itemstats.fields(a.p, a.spec, k) or {}
+    a.computed_reading(f"projection.{k}", "holds")
+    return {f["field"]: (holds_words(f), f.get("not_its_type")) for f in got.get("fields") or ()}
+
+
 def funnel(a: Asker, goals: list[str]) -> Rows:
     """A goal's maker of changes' steps as a funnel, while it misses: drafted (every change it made over the last day),
     then how many reached each step forward (judged, passed the judge, waiting for you or after, written), and those

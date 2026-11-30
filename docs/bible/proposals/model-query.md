@@ -730,6 +730,14 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   relations`: a row a related item both ways, `relation`, `rule` precedence, parent or derived, `way`, `other`,
   `name`, `title`, `projection`, `state`, `done`, `waiting`, and on every row `waiting on` and `waits on` for a
   panel's words). The presets `item-state-timeline` and `item-relations` are these; both kinds are deleted.
+  The expand steps `compare` and `placed` after one item's row (`item I | items | compare`, `placed`; after more than
+  one an error): its time in each state it has been in that is not finished (`state`, `took`, `now` so far, `visits`,
+  its projection's `p50` and `p90` there over `stays` stays, `past` when longer than 9 in 10), and its fields whose
+  place among its peers' says something (`field`, `value`, `as`, `placed` in words: `96: above 96% of them (the
+  median 49.5, from 0 to 99)`); and `as schema`'s rows a field's `fold`, `description`, `from`, `unit`, `holds` (its
+  values in words: min, median and max, earliest and latest, true and false, commonest keys, lengths) and `not its
+  type`. Computed from spec/itemstats.py as the deleted item-compare and projection-fields read it: the index's newest
+  2,000 folded objects and its stays, kept until the index folds something new, never the record whole.
 - **Round 6 of phase 6 (2026-11-30):** a projection's state says its `stage` (`states | show state, stage`): waiting
   (its first state and those a block takes from), working, stopped (paused, dead) or done (its finished states), from
   the model alone (rows.stage_of, the Overview's grouping); `states | show stage, items | as series` sums its states

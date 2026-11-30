@@ -16,6 +16,7 @@ from ergostat.inbox import entries
 from ergostat.query.parse import PARAMS, parse
 from ergostat.query.presets import BadPreset, charted, expand, presets
 from ergostat.spec import dashboards as sd
+from ergostat.spec import itemstats
 from ergostat.store import Project
 from ergostat.web.server import Live, api
 
@@ -83,7 +84,7 @@ def old(p, path: str, **q) -> dict:
 def test_the_schema_says_what_projection_fields_said(p):
     got = asked(p, "projection-schema", projection="ticket")
     rows = {r["field"]: r for r in got["rows"]}
-    was = {f["field"]: f for f in old(p, "projection-fields", projection="ticket")["fields"]}
+    was = {f["field"]: f for f in itemstats.fields(p, p.model.spec, "ticket")["fields"]}   # (its endpoint is gone)
     assert set(rows) == set(was)                                              # every field, declared or held
     n = len(TICKETS)
     for f, x in was.items():

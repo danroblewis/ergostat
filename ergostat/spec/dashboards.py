@@ -91,19 +91,12 @@ KINDS.update({
     "item-events-histogram": _ITEM,                       # GET /api/items/ITEM?buckets=30: its events per time
     #                                                       bucket, by kind (counted by the server)
 })
-# ---- what a projection's objects hold, and one item among its peers (ergostat/web/ui/src/components/panels/kinds/
-# stats.tsx; spec/itemstats.py)
-KINDS.update({
-    "projection-fields": {"projection"},                  # GET /api/projection-fields: each field, and what its newest
-    #                                                       objects hold (how many have it, its distribution)
-    "item-compare": _ITEM | {"projection"},               # GET /api/item-compare: its time in each state against the
-    #                                                       projection's p50 and p90, its fields among its peers'
-})
+# (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
+#  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`)
 NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
                                "projection-summary": "projection",
                                **{k: "item" for k in _ONE_ITEM},
-                               "item-field-chart": "item", "item-events-histogram": "item",
-                               "projection-fields": "projection", "item-compare": "item"}
+                               "item-field-chart": "item", "item-events-histogram": "item"}
 
 
 def _one_of(*words):
@@ -133,7 +126,6 @@ CHECKS_ITEMS = {
     **{k: {"item": _text} for k in _ONE_ITEM},
     "item-field-chart": {"item": _text, "field": _text},
     "item-events-histogram": {"item": _text},
-    "item-compare": {"item": _text},
 }
 
 # ---- a system's runs and costs (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
@@ -295,9 +287,13 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "bars": {
         "category": ("text", "the column each bar is named by"), "value": ("text", "the column of each bar's length"),
         "range": ("list", "two columns: the bar solid to the first, lighter to the second (the median, the 90th)"),
+        "mark": ("text", "a column whose value is marked on each bar, a tick in ink (one item against its peers' "
+                         "range: each bar then scaled to its own row); a row whose mark is past the range's second "
+                         "said in amber"),
         "format": ("text", "how the numbers are said: number, duration or share"),
         "columns": ("data", "the columns said beside each bar, in order: each a column's name, or {name, title, "
-                            "format} (its own format: number, duration, share or ago; none: the bars' format)"),
+                            "format, none} (its own format: number, duration, share or ago; none: the bars' format; "
+                            "none: what an empty cell says, – unless given)"),
         "hover": ("text", "what a bar says when hovered: {column}"),
         "sort": ("choice", "value-desc: the longest bar first; value-asc: the shortest first (none: the answer's order)"),
         "empty": ("text", "the words when there are no rows"),
@@ -601,7 +597,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "log": {"filter": LOG_FILTER},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href", "group", "cap", "segments"), "bars": ("category", "value", "range", "columns"),
+    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href", "group", "cap", "segments"), "bars": ("category", "value", "range", "mark", "columns"),
     "xy": ("x", "y", "size", "color_by"), "distribution": ("value", "by"), "heatmap": ("x", "y"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
@@ -736,6 +732,19 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "item-relations": ("item", '{panel: table, query: {preset: item-relations, item: {P}}, says: ["Waiting on {waiting '
                                'on}: not finished yet.", "Nothing it waits on is unfinished ({waits on})."], quiet: true} '
                                '(the model query "all | item {P} | items | relations | as table")'),
+    # (round 6: bars' mark, one item against its peers: the model query's compare and placed after one item)
+    "item-compare": ("item", '{panel: bars, title: How it compares, query: {model: "all | item {P} | items | compare | '
+                             'as table"{B}}, draw: {category: state, range: [p50, p90], mark: took, format: duration, '
+                             'columns: [{name: took, title: it}, p50, p90, {name: now, title: "", none: ""}], hover: "{state}: '
+                             '{took} (p50 {p50}, p90 {p90}, over {stays} stays)"}, quiet: true} and {panel: table, '
+                             'title: Its fields among its peers, query: {model: "all | item {P} | items | placed | as '
+                             'table"{B}}, draw: {columns: [{name: field, format: code}, placed]}, quiet: true}'),
+    # (round 6: each field's fold, description and from, and what its objects hold in words, in the schema's rows)
+    "projection-fields": ("projection", '{panel: table, title: Its fields, query: {model: "all | projection {P} | as '
+                                        'schema"{B}}, draw: {columns: [{name: field, format: code}, type, {name: '
+                                        'values, format: list, none: ""}, fold, {name: from, format: code, none: ""}, '
+                                        'filled, {name: spread, format: histogram}, holds, {name: not its type, none: '
+                                        '""}, {name: description, none: ""}], emphasis: key}}'),
     # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
     "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
                                 'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
@@ -820,9 +829,6 @@ ABOUT = {
     "item-fields": "One item's fields, as its events folded them.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
     "item-events-histogram": "One item's events over time, counted per bucket by kind.",
-    "projection-fields": "Each field of one projection's items, and how its values are spread over the newest items.",
-    "item-compare": "One item's time in each state against its projection's median and 90th percentile, and its fields "
-                    "among its peers'.",
     "runs": "Runs started per bucket by how they ended (stacked bars), and a row a block: its durations and cost.",
     "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
              "peak memory in MB, each over the window with its top consumers.",

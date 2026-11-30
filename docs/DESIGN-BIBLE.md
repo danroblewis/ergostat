@@ -490,8 +490,11 @@ The workhorse: most kinds become a table.
   the second), `format` (number, duration or share), `columns` (said beside each bar: what `count` was to be; each a
   column's name, or `{name, title, format}` in its own format: a state's objects now as a number beside its median and
   90th as durations), `sort` (`value-desc`, `value-asc`: ported from the bar family, D9),
-  `hover` (`{column}`), `empty`; bars in greys; a bar's click may set a variable (B2). Not built: several values and
-  `stacked`, `mark`, `orientation`, `top`, `histogram`.
+  `hover` (`{column}`), `empty`; bars in greys; a bar's click may set a variable (B2). Since round 6 of phase 6
+  (2026-11-30): `mark` (a column's value marked on each bar, a tick in ink, each bar then scaled to its own row; a row
+  whose mark is past the range's second in amber: one item's time in a state against its peers', which replaced the
+  `item-compare` kind) and a beside column's `none` (what an empty cell says). Not built: several values and
+  `stacked`, `orientation`, `top`, `histogram`.
 - **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each
   state).
 
@@ -1108,8 +1111,9 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 > is a model error that says the component and query to write (spec/dashboards.py `DELETED`). `query` is deleted too (D9,
 > 2026-11-30, awaiting the owner's review): its chart families are components. `diagram` is kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
-> replace and keep it: `projection-fields` (the schema preset lacks each field's description, fold, `from:`, values not
-> of its type, keys and lengths). The `item-relations` and `item-state-timeline` presets were short too (the waiting
+> replace and keep it: `projection-fields` (the schema preset lacked each field's description, fold,
+> `from:`, values not of its type, keys and lengths: read since round 6 as `as schema`'s rows, and the
+> kind deleted). The `item-relations` and `item-state-timeline` presets were short too (the waiting
 > note and each relation's rule; the band from a `state` field's changes and the moving event's why) until round 6
 > of phase 6 read them as the model query's `relations` and `spans` after one item: both kinds are deleted.
 
@@ -1159,12 +1163,12 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` | **Deleted** (round 6): C5 of preset `item-state-timeline`, `item $item \| items \| spans` (its moves, else its `state` field's changes; what moved it on hover) |
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
 | 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
-| 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* |
+| 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* | **Deleted** (round 6): C1 of `projection P \| as schema` (its rows' `fold`, `description`, `from`, `unit`, `holds` and `not its type`); its endpoint deleted |
 | 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked (`style: bars, stack: stacked`) | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
 | 40 | projection-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| projection P \| states \| where not finished \| show items \| as series` |
 | 41 | projection-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where projection = :projection and finished)) as finished from transitions where projection = :projection and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `projection-arrivals` |
 | 42 | projection-stays | /api/projection-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
-| 43 | item-compare | /api/item-compare | S2 ranges → C4 (mark); S2 → C1 | split in two presets: its time in each state against the peers' p50 and p90 (C.1's query ⋈ its own `item_spans`), and its fields among its peers' (C.2's distribution, its value marked) |
+| 43 | item-compare | /api/item-compare | S2 ranges → C4 (mark); S2 → C1 | split in two presets: its time in each state against the peers' p50 and p90 (C.1's query ⋈ its own `item_spans`), and its fields among its peers' (C.2's distribution, its value marked) | **Deleted** (round 6): C4 with `mark` of `item I \| items \| compare`, and C1 of `item I \| items \| placed`; its endpoint deleted |
 | 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each projection's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` | **Deleted** (round 4): two C2 of model queries, `group`, `segments: by state`, `hide_zero`; the health `count: true`
 | 45 | runs | /api/runs | S1 + S3 → C3, C1 | split: runs started per bucket by outcome (SQL over `item_list` ⋈ `item_fields` of `ergostat.run`, long form `time, outcome, n`), and each block's row (runs, failed, durations histogram, p50, p90, cost bar) |
 | 46 | costs | /api/costs | S1 + S2 → C3, C4, C2 | split per resource: AI spend `sum(sum_over_time(ergostat_run_cost_usd{block=~"$system_blocks"}[1h]))`; CPU and memory from `ergostat_run_cpu`, `ergostat_run_memory` and the daemons' own; top consumers `topk(5, ...)` → C4; the day against its cap → C2 with `cap` from `model_budget` *View* | Round 4: `cap` built (kept: CPU and memory per consumer are in no metric a query reads)

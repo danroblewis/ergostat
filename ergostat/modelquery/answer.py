@@ -510,6 +510,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
         st.rows = {"refused": R.refused, "spans": R.item_spans, "relations": R.relations}[s.name](a, _ids_of(prev), s.at)
+    elif s.name in ("compare", "placed"):
+        if prev is None or prev.kind != "items":
+            raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
+        st.rows = (R.compare if s.name == "compare" else R.placed)(a, prev.projection, _ids_of(prev), s.at)
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
@@ -1662,7 +1666,9 @@ def as_schema(st: State, at) -> dict:
             R.col("computed", "bool", cls=R.LITERAL), R.col("declared", "bool", cls=R.LITERAL),
             R.col("values", "list", cls=R.LITERAL), R.col("filled", "number", "measure"),
             R.col("distinct", "number", "measure"), R.col("empty", "number", "measure"),
-            R.col("spread", "distribution"), R.col("commonest")]
+            R.col("spread", "distribution"), R.col("commonest"), R.col("fold", cls=R.LITERAL),
+            R.col("description", cls=R.LITERAL), R.col("from", cls=R.LITERAL), R.col("unit", cls=R.LITERAL),
+            R.col("holds", cls=R.COMPUTED), R.col("not its type", "number", "measure", R.COMPUTED)]
     if not ks:
         if sel.parts:
             raise QueryError("as schema draws one projection: select it first (projection NAME | as schema)", at)
@@ -1672,8 +1678,10 @@ def as_schema(st: State, at) -> dict:
         raise QueryError(f"as schema draws one projection; these parts hold {len(ks)} ({', '.join(ks)})", at)
     got = dict(st.a.reading(f"projection.{ks[0]}", "schema", R.schema, st.a, ks[0]))
     got["pattern"] = got.pop("id")       # (its id pattern: an answer's id is the query's, which a panel reads it by)
-    rows =[[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["values"], f["filled"], f["distinct"],
-             f["empty"], f["spread"], f["commonest"]] for f in got["fields"]]
+    held = R.field_holds(st.a, ks[0])
+    rows = [[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["values"], f["filled"], f["distinct"],
+             f["empty"], f["spread"], f["commonest"], f["fold"], f["description"], f["from"], f["unit"],
+             *held.get(f["name"], (None, None))] for f in got["fields"]]
     return {"shape": "schema", **got, "columns": cols, "rows": rows}
 
 

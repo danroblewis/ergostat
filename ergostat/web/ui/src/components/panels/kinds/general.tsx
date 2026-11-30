@@ -357,7 +357,8 @@ function BarsFrame({ def, every, refreshKey, tools }: FrameProps) {
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
         return <>{perRow(def, rows, (rs) => <BarsView rows={rs} category={b.category} value={range ? c.draw.value : b.value} format={c.draw.format}
-          range={range} columns={c.draw.columns ?? (b.beside?.length ? [b.value!, ...b.beside] : undefined)} hover={c.draw.hover} pick={pick} />)}
+          range={range} mark={typeof c.draw.mark === "string" ? c.draw.mark : undefined}
+          columns={c.draw.columns ?? (b.beside?.length ? [b.value!, ...b.beside] : undefined)} hover={c.draw.hover} pick={pick} />)}
           <Assumed words={range ? undefined : b.assumed} /></>;
       }}
     </Framed>

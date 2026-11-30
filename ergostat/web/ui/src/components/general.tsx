@@ -561,38 +561,46 @@ export function statHref(to: string | undefined, system: string, dashboard: (sys
   return (v) => linkTo(to, v);
 }
 
-/** A column said beside C4's bars: its name, or `{name, title, format}` (its own format: number, duration, share, ago;
- *  none: the bars' format). */
-export type BesideColumn = string | { name: string; title?: string; format?: string };
+/** A column said beside C4's bars: its name, or `{name, title, format, none}` (its own format: number, duration, share,
+ *  ago; none: the bars' format; `none` what an empty cell says, `–` unless given). */
+export type BesideColumn = string | { name: string; title?: string; format?: string; none?: string };
 
 /** C4: a bar a row; a `range` drawn solid to its first column and lighter to its second (the median, the 90th
- *  percentile), the numbers said beside it (each column in its own format when it gives one), a hovered bar saying
- *  `hover`. */
-export function BarsView({ rows, category, value, range, format, columns, hover, pick }: {
-  rows: Row[]; category: string; value?: string; range?: [string, string]; format?: string; columns?: BesideColumn[]; hover?: string;
+ *  percentile), `mark` a column's value marked on it in ink (one item against its peers': each bar then scaled to its
+ *  own row, its range and mark, as a stay is read against its own state's; past the range's second, the row in
+ *  amber), the numbers said beside it (each column in its own format when it gives one), a hovered bar
+ *  saying `hover`. */
+export function BarsView({ rows, category, value, range, mark, format, columns, hover, pick }: {
+  rows: Row[]; category: string; value?: string; range?: [string, string]; mark?: string; format?: string; columns?: BesideColumn[]; hover?: string;
   pick?: Pick;
 }) {
   const hi = range ? range[1] : value || "";
   const top = Math.max(1, ...rows.map((r) => Number(r[hi]) || 0));
-  const at = (x: number) => `${Math.min(100, (100 * x) / top)}%`;
+  const past = (r: Row) => !!mark && !!range && r[mark] != null && r[range[1]] != null && Number(r[mark]) > Number(r[range[1]]);
+  const rowTop = (r: Row) => (mark ? Math.max(1, Number(r[hi]) || 0, Number(r[mark]) || 0) * 1.1 : top);
+  const atOf = (r: Row) => (x: number) => `${Math.min(100, (100 * x) / rowTop(r))}%`;
   const beside = (columns || (range ? [...range] : value ? [value] : []))
     .map((c) => (typeof c === "string" ? { name: c } : c)).filter((c) => c && c.name);
   const own = new Map(beside.map((c) => [c.name, c.format]));
-  const say = (k: string, v: unknown) => (own.get(k) ? said(v, own.get(k)) : typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
+  const none = new Map(beside.filter((c) => "none" in c).map((c) => [c.name, (c as { none?: string }).none ?? ""]));
+  const say = (k: string, v: unknown) => (v == null && none.has(k) ? none.get(k)! : own.get(k) ? said(v, own.get(k)) : typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
   return (
     <table className="stays" aria-label={category}>
       <thead><tr><th>{category}</th><th />{beside.map((c) => <th key={c.name} className="num" data-col={c.name}>{c.title ?? c.name}</th>)}</tr></thead>
       <tbody>
         {rows.map((r, i) => {
           const words = hover ? filledIn(hover, r, say) : `${r[category]}: ${say(hi, r[hi])}`;
+          const at = atOf(r);
           return (
-            <tr key={i} data-state={String(r[category])} className={pickedClass(pick, r) || undefined}
+            <tr key={i} data-state={String(r[category])} data-past={past(r) || undefined}
+              className={[pickedClass(pick, r), past(r) ? "lvl-warn" : ""].filter(Boolean).join(" ") || undefined}
               aria-selected={pick ? pick.picked(r) : undefined} onClick={pick ? () => pick.pick(r) : undefined} title={pick?.label}>
               <th scope="row">{String(r[category])}</th>
               <td className="stays-bar">
                 <span className="stay-bar" title={words} aria-label={words}>
                   {range && r[range[1]] != null && <span className="stay-p90" style={{ width: at(Number(r[range[1]])) }} />}
                   {(range ? r[range[0]] : r[value || ""]) != null && <span className="stay-p50" style={{ width: at(Number(range ? r[range[0]] : r[value || ""])) }} />}
+                  {mark && r[mark] != null && <span className="stay-mark" data-mark style={{ left: at(Number(r[mark])) }} />}
                 </span>
               </td>
               {beside.map((c) => <td key={c.name} className="num" data-col={c.name}>{say(c.name, r[c.name])}</td>)}

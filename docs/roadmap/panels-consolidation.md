@@ -16,11 +16,12 @@
 > today's, the Bible's 5.6), not moved page by page; phase 4's last step is done: today's pages are a set too
 > (`current.json`). Phase 5 is replaced by a model error
 > (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
-> progress: 36 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
+> progress: 38 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3, `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
 > `attention` in round 4, `item-refused` and `agent-log` in round 5, `goal-error`, `goal-parts`, `goal-acting`,
 > `goal-measure`, `goal-runbook`, `goal-decisions`, `item-list`, `ladder`, `agents`, `goal-crossings`, `states`,
-> `projection-now`, `item-state-timeline` and `item-relations` in round 6), 24 blocked (the inventory below).
+> `projection-now`, `item-state-timeline`, `item-relations`, `item-compare` and `projection-fields` in
+> round 6), 22 blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -32,13 +33,13 @@
 ## The inventory (2026-11-29)
 
 **Counts.** Kinds before: **72** (62 of today's kinds, appendix B of the Bible, and the 10 components `table`, `stat`,
-`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 36** (round 1, 9:
+`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 38** (round 1, 9:
 df68e73ef; round 2, 1: `projection-states`; round 3, 3: `daemons`, `quiet-systems`, `goal-stuck`; round 4, 7: `legend`,
 `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals`, `attention`; round 5, 2: `item-refused`,
-`agent-log`; round 6, 14: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
+`agent-log`; round 6, 16: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
 `goal-decisions`; `item-list`; `ladder`, `agents`; `goal-crossings`; `states`, `projection-now`;
-`item-state-timeline`, `item-relations`). Kept: **36** (the 10 components; `diagram` and `query`,
-kept by design; **24
+`item-state-timeline`, `item-relations`; `item-compare`, `projection-fields`). Kept: **34** (the 10 components; `diagram` and `query`,
+kept by design; **22
 blocked**, each with what its replacement lacks).
 
 **Round 6 (2026-11-30: a goal's page as tables and documents of the model query).** Built: the expand steps
@@ -186,7 +187,7 @@ any panel draws at least as much.
 (lib/designs/). ergostat/library/templates, examples/ and the owner's demos (~/ergostat-demos) name no kind of panel.
 Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_react_panels_*.py).
 
-**Deleted (36).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
+**Deleted (38).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
 
 | kind | drew | now: component + query | its uses, converted |
 |---|---|---|---|
@@ -214,6 +215,8 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 | `states` (round 6) | a projection's items over the window, its states summed by stage (waiting, working, stopped, done), stacked; "N finished in the window, the median took T" | `time-chart` + `all \| projection P \| states \| show stage, items \| as series`, `draw: {style: stacked}` (a real stack since round 6: from zero, a band a stage), `says:` of `all \| where kind = projection and name = P \| show finished, median took \| as table` | none |
 | `projection-now` (round 6) | as `states`, with its link to the process map; a toggle to each state | as `states`, its `says:` with `· [process map]({process map})` (the projection's reading `process map`; a `says:` line may hold a link since round 6); the each-state view is the page's own "Its items in each state over time" | cur: a projection's page (`now`) |
 | `agent-log` (round 5) | the end of an agent's log, its last 15 lines; drawn while it has one | `document` + `all \| where kind = block and name = $agent \| where log \| show log \| as document`, `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true` | cur: an agent's page (`its-log`; the page's own "drawn while it has one" is the panel's `quiet`) |
+| `item-compare` (round 6) | one item's time in each state it has been in that is not finished (the one it is in so far) against its peers' p50 and p90, past the p90 marked; its fields placed among its peers' | `bars` + `all \| item I \| items \| compare \| as table`, `draw: {category: state, range: [p50, p90], mark: took, format: duration, columns: [{name: took, title: it}, p50, p90, {name: now, title: "", none: ""}]}`, `quiet: true`; and `table` + `all \| item I \| items \| placed \| as table` (field, placed in words), `quiet: true` | cur: an item's page (`compare`, `placed`) |
+| `projection-fields` (round 6) | each field: its type, values, fold, description, key, `from:`, filled of its objects, its distribution (a number's min, median, max and histogram, a time's earliest and latest, true and false, a text's commonest, a map's keys, a list's lengths), not of its type | `table` + `all \| projection P \| as schema` (its rows' `fold`, `description`, `from`, `unit`, `holds` in words and `not its type`, from itemstats.fields: the newest 2,000 objects, kept until the index folds something new), `spread` a `histogram` cell | none |
 | `item-list` (round 6) | a projection's items a page at a time: each its name (else its id, a link), state, the fields its `show:` lists, in its state since, events, latest event, last; sorted and searched by the server, the finished hidden with "show", the page's size chosen, the state chosen said beside it | `table` + `all \| projection P \| items \| where state = $state \| show id, name, state, its fields, entered, events, latest, last \| as table`, `draw: {columns: [{name: id, format: link, to: item, text: ["{name}", "{id}"]}, state, ..., ...], page: 25, sizes: true, flex: id, sortable: true, search: true, finished: hide, address: true}` | cur: the Goals, Agents and Inbox pages and a projection's page (`items`); v1 (a projection's, the Inbox), v2, v3; pages/items/ProjectionPage.tsx binds nothing to it now |
 | `item-state-timeline` (round 6) | one item's states over time as a band, from its moves (else its `state` field's changes), the time in each; a span hovered says the event that moved it there, its source and why | `spans` + preset `item-state-timeline`: `all \| item $item \| items \| spans \| as table` (`state`, `start`, `end`, `by`, `source`, `why`, `moved` in words, `event`), `hover: "moved here {moved}"` | none (cur already the preset: an item's, a goal's and an agent's pages) |
 | `item-relations` (round 6) | one item's relations both ways, each related item by its name with its state and title, each relation's rule; "Waiting on X: not finished yet" | `table` + preset `item-relations`: `all \| item $item \| items \| relations \| as table` (`relation`, `rule`, `way`, `other`, `name`, `title`, `state`, `done`, `waiting`, `waiting on`, `waits on`), the link's text `{name}`, `says: ["Waiting on {waiting on}: not finished yet.", "Nothing it waits on is unfinished ({waits on})."]` | none (cur already the preset: an item's page) |
@@ -230,7 +233,9 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 
 The endpoints only these kinds asked (round 1 left them; round 2): `/api/projection-events` and
 `/api/projection-stays` are **deleted** (their tests check the presets against the record itself:
-tests/test_panel_presets.py, tests/test_projection_stats.py; `itemstats.stays` stays, as `item-compare` reads it).
+tests/test_panel_presets.py, tests/test_projection_stats.py; `itemstats.stays` stays, as the model query's `compare`
+reads it). `/api/projection-fields` and `/api/item-compare` are **deleted** with their kinds (round 6): the model
+query reads spec/itemstats.py itself.
 **Kept:** `/api/loop-scope` (series.scope: its u says the valve's limits and the share of openings at them,
 `saturated`, which no model query answers: `goal G | show u` says the changes and the runs only; tests/test_series.py)
 and `/api/items-graph` (the dependency network with the estimates merged, `eta.calibration` and `eta_pending`: SPEC
@@ -243,7 +248,7 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (24): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (22): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
@@ -253,13 +258,11 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `items-by-projection` | none | `table` with `group` | each projection's own columns (a projection's fields: one table has one set of columns), `finished: waits`, the newest N per projection with its search over every projection's fields |
 | `projection-model` | cur (a projection's page) | `table` over the parts a projection counts | a model query step for "what counts it" (sensors, stocks, flows, goals and loops of a projection: `projection P \| as table` lists parts, not why each is there) and its links to the diagram |
 | `projection-summary` | cur (lists, Inbox, a projection's page), v2, v3 | `document` `format: fields` (a page head) | the count not finished of a projection with finishing states, and the system as a link; a head with `crumbs` draws it in v1 |
-| `projection-fields` | none | `table` + preset `projection-schema` | each field's description, its fold, how it is computed (`from:`), the count not of its type, the commonest keys and lengths of map and list values, a time field's earliest and latest |
 | `item-summary` | cur (agent, goal, item, session pages) | `document` `format: fields` + `item $item \| items \| show state, entered, events, first, last, expected done, expected by, expected why` | its path in System dynamics and in Blocks (links), the notes beside it (not in the model, seen by several projections, a draft, a group of unexplained events, a finding), what it belongs to: no query answers them, so a row of panels does not help (round 4) |
 | `item-why` | cur (an item's page) | `document` `format: fields` + `item $item \| items \| show waiting, next, why, evidence \| where waiting`, `quiet` | its evidence's links (a list cell draws text; each piece links what it is about), "It is done" and "asked of the record as it is now" said when not quiet; the why itself is read now (round 3) |
 | `item-fields` | cur (agent, goal, item, session pages) | `document` `format: fields` | nested maps as rows, an id a link, a built-in's bookkeeping folded apart |
 | `item-field-chart` | cur (an item's page) | `time-chart` + SQL long form over `item_numbers` | each field its own chart titled with its unit, and only the fields that changed twice (time-chart's panes are by role or unit, never by field) |
 | `item-events-histogram` | cur (an item's page) | `query` bars, stacked | an item's events per bucket are not in the index's views (*Record*) |
-| `item-compare` | cur (an item's page) | `bars` with `mark` + `table` | `bars`' `mark` (one value marked against the range) is not built; its fields placed among its peers' |
 | `agent-summary` | cur (an agent's page) | `document` + `keep $agent \| show rung, ... \| as document` | its machine, the goals it serves with their words, how it is set going, its mode, where it is defined |
 | `agent-what` | cur | `document` + `where kind = block and name = $agent \| show prompt \| as document` | round 5: its prompt or program's text is the reading `prompt`; still missing, by its rung: a person's "asked now", an AI agent's keys (model, tools, actions, read, workspace, emits, takes, lease) and its wrapper's files, a narrow AI's specification, a decision's answers in the window, a program's other files and ergostat's own module, a rule's law with its rows |
 | `agent-definition` | cur | `document` + `where kind = block and name = $agent \| definition` (v1's) | the file and line it is defined at, its references as links, "not written: ergostat put it in front of X" |
@@ -275,9 +278,9 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 not yet (its roles, who commands it, its machine and mode, a run's nack and asked actions: `agent-place`,
 `agent-summary`, `agent-runs`: 3; round 6 read a loop's parts, a run's rung and outcome words, a goal's measuring); what the item index does not hold (its events per bucket,
 D3: `item-events-histogram`: 1; a related item's name built in round 6; an item's name and latest event and
-a goal's crossings with how far off built in round 6); component options not built (C4's `mark`, C3's duration axis
-and median line, a list cell's links, nested fields, C3's trend: `item-compare`, `cycle-time`, `item-why`,
-`item-fields`: 4; round 6: a goal's trend is its reading); a projection's state groups (`states: groups`) and its finished line (`states`,
+a goal's crossings with how far off built in round 6); component options not built (C3's duration axis
+and median line, a list cell's links, nested fields, C3's trend: `cycle-time`, `item-why`, `item-fields`: 3; C4's
+`mark` built in round 6, `item-compare` deleted; round 6: a goal's trend is its reading); a projection's state groups (`states: groups`) and its finished line (`states`,
 `projection-now`, `projections`: 3); metrics not recorded or not over the window (CPU and memory per consumer, runs
 and cost over the page's window: `costs`, `runs`: 2; round 6 read a block's over the window); what an agent is by its rung beyond its `prompt` (1:
 `agent-what`);

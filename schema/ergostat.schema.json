@@ -745,8 +745,6 @@
             "item-fields",
             "item-field-chart",
             "item-events-histogram",
-            "projection-fields",
-            "item-compare",
             "runs",
             "costs",
             "events",
@@ -1251,53 +1249,6 @@
                 "live",
                 "note",
                 "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-fields"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-compare"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "projection",
                 "quiet",
                 "repeat",
                 "says",

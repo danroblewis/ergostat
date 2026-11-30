@@ -9,6 +9,7 @@ import time
 import pytest
 
 from ergostat import model as mdl
+from ergostat.modelquery.answer import answer
 from ergostat.spec import dashboards as dash
 from ergostat.spec import itemindex, itemstats
 from ergostat.store import Project
@@ -66,6 +67,13 @@ def size(x) -> int:
     return len(json.dumps(x, default=str))
 
 
+def ask(live, p, text: str) -> list[dict]:
+    """A model query's rows, as maps (a table's answer)."""
+    got = answer(live, p, text, {}, time.time() - 7200, time.time() + 5, 60, time.monotonic() + 20, False)
+    names = [c["name"] for c in got["columns"]]
+    return [dict(zip(names, r)) for r in got["rows"]]
+
+
 def test_the_fields_are_read_from_the_newest_objects_only(busy, monkeypatch):
     p, live = busy
     asked = []
@@ -73,7 +81,7 @@ def test_the_fields_are_read_from_the_newest_objects_only(busy, monkeypatch):
     monkeypatch.setattr(itemindex.Index, "items", lambda self, *a, **k: (asked.append(k.get("n")) if (a[:1] or [k.get("kind")])[0] == "ticket" and k.get("ids") is None
                                               else None) or real(self, *a, **k))
     itemstats._kept.clear()
-    d = server.api(live, "projection-fields", {"projection": ["ticket"]})
+    d = itemstats.fields(p, p.model.spec, "ticket")
     assert asked == [itemstats.SAMPLE]                                   # the newest SAMPLE, never every object
     assert d["objects"] == N and d["sampled"] == itemstats.SAMPLE
     by = {f["field"]: f for f in d["fields"]}
@@ -85,8 +93,22 @@ def test_the_fields_are_read_from_the_newest_objects_only(busy, monkeypatch):
     assert by["urgent"]["booleans"]["true"] + by["urgent"]["booleans"]["false"] == itemstats.SAMPLE
     assert dict(by["meta"]["keys"])["a"] == itemstats.SAMPLE
     assert "values" not in d and size(d) < 20_000
-    server.api(live, "projection-fields", {"projection": ["ticket"]})   # kept: nothing new folded, nothing read again
+    itemstats.fields(p, p.model.spec, "ticket")      # kept: nothing new folded, nothing read again
     assert len(asked) == 1
+
+
+def test_the_schema_says_each_fields_fold_description_and_what_its_objects_hold(busy):
+    """What the projection-fields kind drew (deleted): ``projection P | as schema``'s rows carry each field's fold,
+    description, from and unit (the model's) and ``holds`` (a number's min, median and max, a time's earliest and
+    latest, true and false counted, a map's commonest keys, a list's lengths) and ``not its type``, from the same
+    bounded answer (the newest 2,000 objects, kept until the index folds something new)."""
+    p, live = busy
+    by = {r["field"]: r for r in ask(live, p, "all | projection ticket | as schema")}
+    assert by["cost"]["description"] == "what it cost" and by["cost"]["fold"] == "replace"
+    assert by["cost"]["holds"].startswith("min 0 · median") and by["cost"]["holds"].endswith("max 99")
+    assert by["urgent"]["holds"].startswith("true ") and " · false " in by["urgent"]["holds"]
+    assert by["meta"]["holds"].startswith(f"commonest keys: a ({itemstats.SAMPLE:,}), b (")
+    assert by["team"]["not its type"] is None
 
 
 def test_events_over_time_are_the_window_minutes_counted_by_kind(busy):
@@ -125,17 +147,21 @@ def test_time_in_each_state_from_the_newest_items_moves(busy):
 
 
 def test_an_item_compared_with_its_peers(busy):
+    """What the item-compare kind drew (deleted): ``item I | items | compare`` (its time in each state against its
+    peers' p50 and p90, past the p90 said) and ``placed`` (its fields among its peers', in words)."""
     p, live = busy
-    d = server.api(live, "item-compare", {"item": ["ticket/2996"]})      # cost 96: above most; done after 1200 s
-    assert d["projection"] == "ticket"
-    states = {r["state"]: r for r in d["states"]}
+    states = {r["state"]: r for r in ask(live, p, "all | item ticket/2996 | items | compare | as table")}
     assert states["doing"]["took"] == pytest.approx(1200) and states["doing"]["p90"] == pytest.approx(1200)
+    assert states["doing"]["past"] is False and states["open"]["stays"] > 0
     assert "done" not in states                                          # a finished state: no time to compare
-    fields = {x["field"]: x for x in d["fields"]}
-    assert fields["cost"]["above_share"] > 0.9 and fields["team"]["share"] == pytest.approx(1 / 3, abs=0.02)
+    fields = {x["field"]: x for x in ask(live, p, "all | item ticket/2996 | items | placed | as table")}
+    assert fields["cost"]["placed"].startswith("96: above 9")
+    assert fields["team"]["placed"].startswith("ops: as 33% of them")
     assert "meta" not in fields
-    open_ = server.api(live, "item-compare", {"item": ["ticket/2999"]})  # still doing: so far
-    assert {r["state"]: r for r in open_["states"]}["doing"]["now"] is True
+    open_ = {r["state"]: r for r in ask(live, p, "all | item ticket/2999 | items | compare | as table")}
+    assert open_["doing"]["now"] == "now"                                # still doing: so far
+    with pytest.raises(Exception):
+        ask(live, p, "all | projection ticket | items | compare | as table")   # one item's, never many
 
 
 def test_an_items_answer_carries_no_events_whole_and_its_histogram_is_counted(busy):
@@ -159,8 +185,7 @@ def test_a_busy_items_answer_is_small_without_its_events(tmp_path):
     assert b["total"] == 3000 and size(b) < 5_000
 
 
-def test_the_kinds_are_declared_and_need_their_parameter():
-    assert dash.KINDS["projection-fields"] >= {"projection"} and dash.NEEDS["projection-fields"] == "projection"
-    for k in ("projection-events", "projection-states-over-time", "projection-arrivals", "projection-stays"):
+def test_the_kinds_are_deleted_each_saying_the_panel_to_write():
+    for k in ("projection-events", "projection-states-over-time", "projection-arrivals", "projection-stays",
+              "projection-fields", "item-compare"):
         assert k not in dash.KINDS and k in dash.DELETED          # components and presets now (the inventory)
-    assert dash.NEEDS["item-compare"] == "item"

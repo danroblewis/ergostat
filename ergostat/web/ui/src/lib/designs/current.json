@@ -1700,12 +1700,62 @@
      }
     },
     {
-     "panel": "item-compare",
+     "panel": "bars",
      "id": "compare",
+     "title": "How it compares",
      "size": "full",
      "fit": true,
      "quiet": true,
-     "item": "$item"
+     "note": "its time in each state against its peers': the median solid, the 90th percentile lighter, it marked",
+     "query": {
+      "model": "all | item $item | items | compare | as table"
+     },
+     "draw": {
+      "category": "state",
+      "range": [
+       "p50",
+       "p90"
+      ],
+      "mark": "took",
+      "format": "duration",
+      "columns": [
+       {
+        "name": "took",
+        "title": "it"
+       },
+       "p50",
+       "p90",
+       {
+        "name": "now",
+        "title": "",
+        "none": ""
+       }
+      ],
+      "hover": "{state}: {took} (p50 {p50}, p90 {p90}, over {stays} stays)"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "placed",
+     "title": "Its fields among its peers'",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | placed | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "placed",
+        "title": "where it stands"
+       }
+      ]
+     }
     },
     {
      "panel": "item-field-chart",
