@@ -73,7 +73,7 @@ def _number(v) -> bool:
 
 
 # the views' columns that hold a moment (Unix seconds; _itemviews.py), a column of one of these names answered as a time
-TIME_COLUMNS = frozenset(("at", "time", "first", "last", "entered", "left", "p50", "p90", "start", "raised", "since",
+TIME_COLUMNS = frozenset(("at", "time", "first", "last", "entered", "arrived", "left", "p50", "p90", "start", "raised", "since",
                           "until", "started", "ended", "asked", "answered", "decided", "computed", "created", "updated",
                           "approved", "reviewed", "written", "opened", "closed", "resolved", "due", "when"))   # (format.ts TIME_FIELD's too)
 _EPOCHS = (1e9, 1e10)                  # 2001 to 2286: a number of seconds a moment, not a count named "first"

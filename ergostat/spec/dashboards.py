@@ -755,10 +755,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              'state, not its stage: show items)'),
     "projection-now": ("projection", '{panel: time-chart, title: Now, query: {model: "all | projection {P} | states | '
                                      'show stage, items | as series"}, draw: {style: stacked}, says: {query: '
-                                     '{model: "all | where kind = projection and name = {P} | show finished, median '
-                                     'took, process map | as table"}, text: ["{finished} finished in the window, '
-                                     'the median took {median took|duration} · [process map]({process map})", "None '
-                                     'finished in the window · [process map]({process map})"]}}'),
+                                     '{model: "all | where kind = projection and name = {P} | show finished, finished '
+                                     'states, median took, process map | as table"}, text: ["{finished} reached '
+                                     '{finished states} in the window, the median took {median took|duration} · '
+                                     '[process map]({process map})", "None reached {finished states} in the window · '
+                                     '[process map]({process map})"]}}'),
     # (round 6: a projection's title, its not finished and description as readings; a document's heading and columns)
     "projection-summary": ("projection", '{panel: document, query: {model: "all | where kind = projection and name = '
                                          '{P} | show name, title, id pattern, objects, not finished, system, '

@@ -2879,11 +2879,12 @@
      },
      "says": {
       "query": {
-       "model": "all | where kind = projection and name = $projection | show finished, median took, process map | as table"
+       "model": "all | where kind = projection and name = $projection | show finished, finished states, median took, process map | as table"
       },
       "text": [
-       "{finished} finished in the window, the median took {median took|duration} · [process map]({process map})",
-       "None finished in the window · [process map]({process map})"
+       "{finished} reached {finished states} in the window, the median took {median took|duration} · [process map]({process map})",
+       "None reached {finished states} in the window · [process map]({process map})",
+       "No state of it is finished: none is declared (finished:), and its items have left each one · [process map]({process map})"
       ]
      }
     },

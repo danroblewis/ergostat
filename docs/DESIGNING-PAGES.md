@@ -367,7 +367,8 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   finished), `by state` (its objects in each state now: a stat's `segments`), `arrived` (in the window, a count),
   `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
   hour over the window; `show arrivals | as series`: its objects arriving a step, a count), `finished` (in the window)
-  and `median took` (how long those took from arriving), `process map` (its address: a `says:` link); sensor `latest`, `health`
+  and `median took` (how long those took from arriving), `finished states` (its finished states, declared or inferred,
+  as words; none when it has none: it lives on), `process map` (its address: a `says:` link); sensor `latest`, `health`
   (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read`; valve `position`,
   `openings`; daemon `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`,
   `concurrency`, `cpu`, `memory` (MB), `alarm`, `object` (its `ergostat.daemon/NAME`), `run`; system `quiet` (its
@@ -555,7 +556,8 @@ readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arriva
 How:
 
 - **SQL** reads the stable views (`ergostat/datasources/_itemviews.py`, its docstring says each one's columns):
-  - the items: `item_list(id, projection, state, first, last, entered, events, latest)`, `item_fields(id, projection,
+  - the items: `item_list(id, projection, state, first, last, entered, events, latest, arrived)` (`first` and `last`
+    when its events were recorded; `arrived` and `entered` by their own time, as the spans are), `item_fields(id, projection,
     field, value)`, `item_spans(id, projection, state, entered, left, entry, reason)`, `transitions(id, projection,
     at, from_state, to_state, event, type)`, `item_links`, `item_numbers`, `item_labels`, `item_state_groups`;
   - the counts the index keeps: `events(type, source, at, n)` (events of each type and source in the minute ending

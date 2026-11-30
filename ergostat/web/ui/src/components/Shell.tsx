@@ -189,7 +189,8 @@ function NewProjection({ scope, path, taken }: { scope: string; path: string; ta
 function ProjectionNav({ projections, carried, scoped }: { projections: ProjectionRoute[]; carried: string; scoped: Scoped | null }) {
   const navigate = useNavigate();
   const { at, table, scope } = useAddress();
-  const named = (n: string) => title(nameAt(table, "projections", n, scope));   // a remote's by its short name in it
+  // (its name as the model writes it, never capitalised: ec2inst, not Ec2inst; a remote's by its short name in it)
+  const named = (n: string) => projections.find((p) => p.name === n)?.title || nameAt(table, "projections", n, scope);
   const here = at && (at.kind === "projection" || at.kind === "item") ? at.name : at?.projection ?? null;
   const to = (name: string) => projectionHref(name, "", scoped?.system) + carried;
   const seen = new Set<string>();
@@ -204,7 +205,7 @@ function ProjectionNav({ projections, carried, scoped }: { projections: Projecti
       const members = projections.filter((q) => q.group === p.group);
       const all = members.every((q) => ancillaryMark(scoped, "projections", q.name).className);
       out.push(
-        <Menu key={`group:${p.group}`} label={title(p.group)}
+        <Menu key={`group:${p.group}`} label={p.group}
           buttonClassName={[members.some((q) => q.name === here) ? "on" : "", all ? "ancillary" : ""].join(" ").trim()}>
           {members.map((q) => <Menu.Item key={q.name} checked={q.name === here}
             onSelect={() => navigate(to(q.name))}>

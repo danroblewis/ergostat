@@ -18,8 +18,13 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
   parent not one), the expected number ``out`` and ``lost`` within the horizon and the ``yield``; ``forecast_group_by`` one row
   for each k-th member out (``n``): the date it is out by in half (``p50``) and nine tenths (``p90``) of the runs; and
   the functions ``GROUP_FUNCTIONS`` answer a group's counts by any date (``_group_functions``).
-- ``item_list(id, projection, state, first, last, entered, events, latest)``: every item of every projection, as it is
-  now; ``latest`` the type of its latest event (as the index keeps it while it folds).
+- ``item_list(id, projection, state, first, last, entered, events, latest, arrived)``: every item of every projection,
+  as it is now; ``latest`` the type of its latest event (as the index keeps it while it folds). Two time bases, said
+  plainly: ``first`` and ``last`` are when its first and its latest event were *recorded* (reached ergostat);
+  ``arrived`` (its first move, into its first state) and ``entered`` (into the state it is in) are by its events' *own*
+  time, the projection's ``time:`` (a cloud event's ``data.time``), else when recorded too. So a backfill or a late
+  delivery has ``arrived`` (and ``entered``) before ``first``: compare a time with one of its own base
+  (``entered - arrived``: how long it took to reach its state), and the spans and ``transitions.at`` are own time too.
 - ``item_numbers(id, projection, field, at, value, delta)``: each change of an item's numeric field (the item fields shortcut).
 - ``item_labels(id, projection, label, value)``: what an item is labelled by for a filter or a group: ``state``, and each
   top-level field as a word (query/labels.py ``word``: an empty or missing one ``none``, a list or a map ``many``).
@@ -41,7 +46,8 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
   JSON list), ``model_goals(goal, system, of, op, setpoint, tolerance, unit, description)`` and
   ``model_contains(system, kind, name, ancillary)`` (what each system contains: spec/scope.py, "" the top level).
 - one view per projection, named for the projection (``-`` read as ``_``; a name that is not then a plain word, or that is one
-  of the views above, has none): ``(id, state, first, last, entered, events, <the projection's show: fields>)``, read
+  of the views above, has none): ``(id, state, first, last, entered, events, arrived, <the projection's show: fields>)``
+  (the times as ``item_list`` says them), read
   from the projection's own table of the index (an id several projections match is a row of each, folded by each one's
   rules). The views above hold every projection's rows, each with its ``projection``: an id two projections match is
   two rows of ``item_list``, one per projection.
@@ -75,7 +81,7 @@ STABLE = {
     "transitions": ("id", "projection", "at", "from_state", "to_state", "event", "type"),
     "item_fields": ("id", "projection", "field", "value"),
     "item_spans": ("id", "projection", "state", "entered", "left", "entry", "reason"),
-    "item_list": ("id", "projection", "state", "first", "last", "entered", "events", "latest"),
+    "item_list": ("id", "projection", "state", "first", "last", "entered", "events", "latest", "arrived"),
     "item_numbers": ("id", "projection", "field", "at", "value", "delta"),
     "item_labels": ("id", "projection", "label", "value"),
     "events": ("type", "source", "at", "n"),
@@ -102,7 +108,7 @@ MODEL = {                                               # (made from the model: 
     "model_goals": ("goal", "system", "of", "op", "setpoint", "tolerance", "unit", "description"),
     "model_contains": ("system", "kind", "name", "ancillary"),
 }
-KIND_COLUMNS = ("id", "state", "first", "last", "entered", "events")
+KIND_COLUMNS = ("id", "state", "first", "last", "entered", "events", "arrived")
 # the views a refusal names, so the one who wrote it knows what it may read
 VIEWS_SAID = ", ".join([*STABLE, *MODEL, *FORECAST])
 FUNCTIONS = frozenset((
@@ -185,10 +191,11 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
     }
     out["item_list"] = each(lambda k, q, t: (
         f"select i.id as id, {q} as projection, n.name as state, i.first as first, i.last as last, "
-        f"i.entered as entered, i.n as events, y.name as latest from {t} i " + names.format(a="n", c="i.state")
+        f"i.entered as entered, i.n as events, y.name as latest, i.arrived as arrived from {t} i "
+        + names.format(a="n", c="i.state")
         + " " + names.format(a="y", c="i.latest")),
         "select null as id, null as projection, null as state, null as first, null as last, null as entered, "
-        "null as events, null as latest where 0")
+        "null as events, null as latest, null as arrived where 0")
     out["item_numbers"] = each(lambda k, q, t: (
         f"select i.id as id, {q} as projection, f.name as field, l.t as at, l.value as value, "
         f"l.delta as delta from {t} i cross join main.number_log l on l.rid = i.rid join main.names f on f.id = l.field"),
@@ -217,7 +224,8 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
     for view, (kind, shown) in kind_views(spec).items():
         cols = "".join(f", json_extract(_fields(i.body), '$.{f}') as \"{f}\"" for f in shown)
         out[view] = (f"select i.id as id, n.name as state, i.first as first, i.last as last, i.entered as entered, "
-                     f"i.n as events{cols} from main.{table_of(kind)} i " + names.format(a="n", c="i.state"))
+                     f"i.n as events, i.arrived as arrived{cols} from main.{table_of(kind)} i "
+                     + names.format(a="n", c="i.state"))
     return out
 
 

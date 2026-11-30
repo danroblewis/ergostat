@@ -136,10 +136,10 @@ def build(model) -> ModelGraph:
     for n, x in goals.items():
         g.add("goal", n, x.system, of=str(x.of), hold=f"{x.hold.op} {x.hold.value:g}", unit="",
               tolerance=float(x.tolerance or 0.0))
-    from ..spec.item_systems import kind_systems
+    from ..spec.item_systems import OTHER, kind_systems
     where = kind_systems(sp) if sp is not None else {}
-    for n in kinds:
-        g.add("projection", n, (where.get(n) or {}).get("system"))
+    for n in kinds:                       # (one nothing places, the Items page's "other": in no system, at the top)
+        g.add("projection", n, (lambda s: None if s == OTHER else s)((where.get(n) or {}).get("system")))
     for n, s in model.sensors.items():
         tgt = model.stocks.get(s.measures) or model.flows.get(s.measures)
         g.add("sensor", n, sys_of(tgt) if tgt is not None else sys_of(s), measures=s.measures, implied=s.implied)

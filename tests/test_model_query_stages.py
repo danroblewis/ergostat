@@ -125,7 +125,34 @@ def test_states_over_time_are_counted_by_step_in_sql_and_match_each_move(tmp_pat
                     now = s
             k += now == state
         return float(k)
-    times = grid(NOW - 3600, NOW, 60).times
+    times = grid(NOW - 3600, NOW, 60).times[:-1] + [NOW]       # (the last point: the window's end, now)
     by = {s["name"]: s["values"] for s in got["series"]}
     for state in ("pending", "running", "stopped"):
         assert by[state] == [level(state, t) for t in times], state
+
+
+def test_the_last_point_is_now_as_the_projections_own_count_is(tmp_path):
+    """usersim3 (sre): the Now chart said working 32 beside the header's 28 not finished, its last point a step old."""
+    from ergostat.query.buckets import grid
+    p, live = _chirp(tmp_path / "chirp")
+    last = grid(NOW - 3600, NOW, 60).times[-1]
+    p.events.add("task.arrived", item="task/9", at=max(last + 1, NOW - 1))      # after the last bucket's start
+    got = ask((p, live), "chirp | projection task | states | show stage, items | as series")
+    waiting = next(s["values"] for s in got["series"] if s["name"] == "waiting")
+    row = ask((p, live), "all | where kind = projection and name = task | show not finished | as table")["rows"][0]
+    assert waiting[-1] == 2 and row[-1] == 3                                    # task/2 and task/9 wait; task/1 runs
+
+
+def test_a_projection_says_its_finished_states_and_none_when_it_has_none(chirp, tmp_path):
+    got = ask(chirp, "all | where kind = projection and name = task | show finished states | as table")
+    assert got["rows"][0][-1] == "stopped"
+    d = tmp_path / "m"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text("name: m\nprojections:\n  box:\n    query: key.startswith('b/')\n"
+                                     "    fields:\n      state: {values: [a, b]}\n    events:\n      moved:\n"
+                                     "        when: true\n        state: data.state\n")
+    p = Project(mdl.load(d))
+    for at, st in ((NOW - 60, "b"), (NOW - 50, "a")):       # (b left: no state is finished, none declared)
+        p.events.add("b.moved", item="b/1", data={"state": st}, at=at)
+    got = ask((p, Live(p)), "all | where kind = projection and name = box | show finished states, finished, system | as table")
+    assert got["rows"][0][-3:] == [None, 0, ""]          # (in no system: none said, never "other")

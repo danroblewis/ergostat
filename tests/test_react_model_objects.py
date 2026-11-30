@@ -47,7 +47,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     got = sections(pg)
     assert got[0] == ["Overview", "Diagrams", "Events"]
     assert got[1] == ["Inbox", "Goals", "Agents", "ergostat"]
-    assert got[2] == ["Ticket"]
+    assert got[2] == ["ticket"]
     assert pg.locator("#nav .nav-bar-sep").count() == 2
     pg.locator("#nav .nav-ergostat .menu-btn").click()                    # ergostat's other built-in projections
     words = [x.strip() for x in pg.locator("#nav .nav-ergostat .menu-item").all_inner_texts()]

@@ -132,7 +132,7 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     assert now.locator("[data-key-tone]").count() == 3                             # the legend's keys: each band's grey
     said = now.locator("[data-says]")
     said.wait_for(timeout=WAIT)
-    assert said.inner_text().startswith("1 finished in the window, the median took ")
+    assert said.inner_text().startswith("1 reached ") and " in the window, the median took " in said.inner_text()
     assert said.locator("a").get_attribute("href") == "/diagrams?view=process&projections=ticket"
     items = pg.locator(".panel-kind-table[data-panel=items]")                     # its items: a table of them
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query

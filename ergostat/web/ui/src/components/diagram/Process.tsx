@@ -1,6 +1,6 @@
 import { arrowHead, edgePoints, midOf, roundedPath } from "./geom";
 import { pmNodeSub, PM, type Layout } from "./layout";
-import { dur } from "../../lib/format";
+import { clock, dur, stamp } from "../../lib/format";
 import { itemHref } from "../../lib/hrefs";
 import type { Acts } from "./Dynamics";
 import { gridMap, shortId, stay, STRIP, valueStream, type GridBox, type ProcessDraw } from "./processGrid";
@@ -10,6 +10,12 @@ import { gridMap, shortId, stay, STRIP, valueStream, type GridBox, type ProcessD
 export const pmLabel = (e: any, show: string) =>
   show === "none" ? "" : e.kind === "related" ? (show === "times" ? e.relation : `${e.relation} ${e.count}`)
     : show === "times" ? (e.median != null ? dur(e.median) : "") : String(e.count);
+
+/** A frame's line: how many of its items moved in the window, and since when (the map reads the window's events, so
+ *  an item with none in it is not counted: never its objects in all), then how it is drawn. */
+export const moved = (k: { items?: number; by?: string }, since?: number) =>
+  `${k.items ?? ""} item${k.items === 1 ? "" : "s"} moved ${since != null && Number.isFinite(+since) ? `since ${Date.now() / 1000 - +since < 86400 ? clock(+since) : stamp(+since).slice(0, 16)}` : "in the window"}`
+  + (k.by ? ` · ${k.by}` : "");
 
 function PmNode({ n, w, h, most }: { n: any; w: number; h: number; most: number }) {
   if (n.kind !== "activity") {
@@ -48,7 +54,7 @@ export function ProcessDrawing({ g, lay, acts, show }: { g: any; lay: Layout; ac
             <g key={f.name} className="pm-frame hull" data-projection={f.name}>
               <rect x={f.x} y={f.y} width={f.width} height={f.height} rx={6} fill="none" stroke="var(--frame, #bbb)" />
               <text x={f.x + 14} y={f.y + 18} className="pm-title">
-                {f.name}<tspan className="t-sub" dx={8}>{`${k.items ?? ""} item${k.items === 1 ? "" : "s"} in the window${k.by ? ` · ${k.by}` : ""}`}</tspan>
+                {f.name}<tspan className="t-sub" dx={8}>{moved(k, g.since)}</tspan>
               </text>
             </g>
           );

@@ -1202,6 +1202,11 @@ READINGS: dict[str, dict[str, tuple]] = {
                           "and kind is not null and at > :since - 60 and at <= :until", {"projection": n.name}))),
                    # (its items finished in the window and the median time they took: the old Now chart's line)
                    "finished": (COMPILED, "number", lambda a, n: (lambda f: None if f is None else f[0])(_finished(a, n))),
+                   # (its finished states, in its states' order, as words: none when it has none, declared or
+                   #  inferred, so a line says "none reached terminated", never "none finished" of one that cannot finish)
+                   "finished states": (COMPILED, "text", lambda a, n: (lambda f: ", ".join(
+                       s for s in (getattr(_kind(a, n), "states", None) or sorted(f)) if s in f) or None)(
+                       finished_of(a, n.name))),
                    "median took": (COMPILED, "duration", lambda a, n: (lambda f: None if f is None else f[1])(
                        _finished(a, n))),
                    # (the address of its process map: the Diagrams page narrowed to it, a link a panel's says writes)
@@ -2182,7 +2187,9 @@ def states_series(a: Asker, k: str, wanted: list[str], times: list[float]) -> di
     level at the window's start (counted in SQL) and each entry and exit in the window (the window's moves, never
     every item's), each summed in SQL by the first of ``times`` it counts at (a grid's: ``times[0]`` the window's
     start, the rest a step apart; so a row a state and a step, never a row a move, however long the window), swept in
-    time. None when it cannot be asked."""
+    time. The last point is the level at the window's end, ``until`` (a move after the last of ``times`` counted in it),
+    so the chart's last value, its legend's, is now, as the projection's own count of its items in a state is.
+    None when it cannot be asked."""
     if not wanted:
         return {}
     n = len(times)
@@ -2207,7 +2214,7 @@ def states_series(a: Asker, k: str, wanted: list[str], times: list[float]) -> di
         if i is None:
             level[s] = level.get(s, 0) + int(d or 0)
         else:
-            moves.setdefault(max(1, int(i)), []).append((s, int(d or 0)))
+            moves.setdefault(min(n - 1, max(1, int(i))), []).append((s, int(d or 0)))   # (past the last: in it)
     out: dict[str, list[float]] = {s: [] for s in wanted}
     for j in range(n):
         for s, d in moves.get(j, ()):

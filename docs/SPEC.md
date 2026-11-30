@@ -1866,8 +1866,11 @@ just SQL or PromQL and can ask the same text of the source itself (`:since` and 
     - `reason` is the finished state the item ended in (the projection's finished states, as its page reckons
       them), and null while the item is open.
     - Write `left` quoted (`"left"`) where SQL would read it as a join.
-  - `item_list(id, projection, state, first, last, entered, events, latest)`: every item of every projection, as it is now (an id
-    several projections see is a row of each: section 5a, *Overlapping projections*); `latest` its latest event's type.
+  - `item_list(id, projection, state, first, last, entered, events, latest, arrived)`: every item of every projection, as it
+    is now (an id several projections see is a row of each: section 5a, *Overlapping projections*); `latest` its latest
+    event's type. Two time bases: `first` and `last` are when its first and latest event were *recorded*; `arrived` (its
+    first move) and `entered` (into its state now), like `item_spans` and `transitions.at`, are by its events' *own* time
+    (the projection's `time:`, else when recorded), so a backfill or a late delivery has `entered` before `first`.
   - `item_numbers(id, projection, field, at, value, delta)`: each change of an item's numeric field: when, the value it took
     and by how much it moved (what `items` reads).
   - `item_labels(id, projection, label, value)`: what each item is labelled by for a filter or a group: its `state`, and each
@@ -1878,7 +1881,7 @@ just SQL or PromQL and can ask the same text of the source itself (`:since` and 
   - `events(type, source, at, n)`: how many events of each type and source were recorded in each minute ending `at`
     (every event, about an item or not, by its own time; no transcript lines), as the item index counts them as they
     arrive (kept when events are taken out).
-  - One view per projection, named for the projection with `-` read as `_`: `(id, state, first, last, entered, events, ...)`,
+  - One view per projection, named for the projection with `-` read as `_`: `(id, state, first, last, entered, events, arrived, ...)`,
     then the projection's `show:` fields that are plain words, read from the projection's own table of the index. A projection whose name is not then a plain word, or that is named
     like a view above, has none.
   - `item_stages`, `stage_estimates` and `item_progress`: the stages of the items of each projection declaring `pipeline:`,

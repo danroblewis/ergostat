@@ -221,14 +221,14 @@ def test_the_views_survive_an_index_layout_change(p, monkeypatch):
         "projection_steps": ["projection", "from_state", "to_state", "n"],
         "projection_events": ["projection", "kind", "at", "n"],
         "transitions": ["id", "projection", "at", "from_state", "to_state", "event", "type"],
-        "item_list": ["id", "projection", "state", "first", "last", "entered", "events", "latest"],
+        "item_list": ["id", "projection", "state", "first", "last", "entered", "events", "latest", "arrived"],
         "item_numbers": ["id", "projection", "field", "at", "value", "delta"],
         "item_labels": ["id", "projection", "label", "value"],
         "events": ["type", "source", "at", "n"],
         "item_state_groups": ["id", "projection", "state_group"],
         "item_fields": ["id", "projection", "field", "value"],
         "item_spans": ["id", "projection", "state", "entered", "left", "entry", "reason"],
-        "ticket": ["id", "state", "first", "last", "entered", "events", "owner", "size"],
+        "ticket": ["id", "state", "first", "last", "entered", "events", "arrived", "owner", "size"],
         "item_stages": ["id", "projection", "span", "stage", "run", "run_kind", "state", "outcome", "started", "finished",
                         "seconds"],
         "stage_estimates": ["projection", "run_kind", "stage", "expected", "samples"],
@@ -326,3 +326,28 @@ def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_
     got = datasources.suggest("sql", "labels", "", "item_spans", project=p)
     assert got["suggestions"] == sorted(_itemviews.STABLE["item_spans"])
     assert sql.LANGUAGE == "SQL" and datasources._module("sql") is sql
+
+
+def test_item_list_says_its_own_time_arrival_beside_when_its_events_were_recorded(tmp_path):
+    """usersim3 (sre): 215 of 241 rows had entered < first, the two time bases mixed and unnamed. ``first``/``last`` are
+    when recorded; ``arrived`` and ``entered`` the events' own time (``time:``), so each compares with its own base."""
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
+        name: own
+        projections:
+          box:
+            query: key.startswith('box/')
+            time: data.time
+            fields:
+              state: {values: [new, open, shut]}
+            events:
+              moved:
+                when: true
+                state: data.state
+    """))
+    p = Project(mdl.load(tmp_path))
+    for at, own, st in ((T + 600, T + 10, "new"), (T + 600, T + 70, "open")):   # a backfill: recorded long after
+        p.events.add("box.moved", item="box/1", data={"state": st, "time": own}, at=at)
+    got = rows(p, "select first, last, arrived, entered from item_list where id = 'box/1'")
+    [[_, first, last, arrived, entered]] = got                 # (a row with a time column: its label first)
+    assert (first, last) == (T + 600, T + 600) and (arrived, entered) == (T + 10, T + 70)
+    assert rows(p, "select arrived from box")[0][-1] == T + 10
