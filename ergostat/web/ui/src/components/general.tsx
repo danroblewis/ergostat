@@ -1099,7 +1099,7 @@ export interface Mark { time: number; label?: string; row: Row }
 export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string; label?: string }
 
 /** A pane's number as it is said: in seconds (unit `s`) a duration (4m, 2h 10m), else as the page writes numbers. */
-const inUnitSaid = (v: number, unit?: string): string => (unit === "s" ? (Math.abs(v) < 0.5 ? "0" : `${v < 0 ? "−" : ""}${dur(Math.abs(v))}`) : fmt(+v.toPrecision(3)));
+const inUnitSaid = (v: number, unit?: string): string => (unit === "s" ? (Math.abs(v) < 0.5 ? "0s" : `${v < 0 ? "−" : ""}${dur(Math.abs(v))}`) : fmt(+v.toPrecision(3)));
 
 const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", count: "counts" };
 const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys

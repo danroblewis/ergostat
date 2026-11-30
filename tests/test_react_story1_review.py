@@ -75,9 +75,8 @@ def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(
     lv.locator(".tc-pane").first.wait_for(timeout=WAIT)
     heads = lv.locator(".tc-pane .tc-head").all_inner_texts()
     assert heads and "1" not in heads and all(h.strip() for h in heads), heads      # never a bare number, never none
-    # model-error's unit, 1: no reading in this window, so no empty axis; its unit named under the chart instead
-    said = " ".join(lv.locator("[data-said]").all_inner_texts())
-    assert "dimensionless" not in heads and "dimensionless" in said and "no reading in this window" in said, (heads, said)
+    # model-error's unit, 1: read (the fit the Fit page shows), its pane headed in words, never a bare "1"
+    assert "dimensionless" in heads, heads
     assert lv.locator("[data-no-reading]").count() == 0
     assert settled(pg) == []
     pg.close()
