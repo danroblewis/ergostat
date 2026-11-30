@@ -42,7 +42,7 @@
      "says": [
       "{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"
      ],
-     "note": "each collector's events in the window, a minute now, and over the window (a bucket off the scale cut, with a break)",
+     "note": "each collector's events in the window, a minute now, and a minute over the window: a minute above 60 cut, with a break (the backfill it printed as it started)",
      "query": {
       "model": "$system | drop where internal | where kind = block and daemon | show name, rung, recorded, a minute, recorded over window | sort name | as table"
      },
@@ -70,11 +70,12 @@
        },
        {
         "name": "recorded over window",
-        "title": "over the window",
+        "title": "a minute, over the window",
         "format": "sparkline",
         "y": {
          "max": 60
-        }
+        },
+        "bucket": 60
        }
       ],
       "empty": "No collector here records events yet."
@@ -146,7 +147,7 @@
      "title": "Modelling's progress",
      "size": "m",
      "quiet": true,
-     "note": "ergostat.unexplained: a box a state, its unexplained-events items now; an arrow a move with its count",
+     "note": "ergostat.unexplained: a box a state, its unexplained-events items now; an arrow a move along its main path with its count, the moves off it said under it",
      "query": {
       "model": "all | projection ergostat.unexplained | as process"
      },
@@ -156,7 +157,10 @@
       },
       "counts": true,
       "hide_unreached": true,
-      "empty": "No unexplained-events item yet: modelling makes them only while its drafting is on."
+      "empty": "No unexplained-events item yet: modelling makes them only while its drafting is on.",
+      "exceptions": {
+       "most": 0
+      }
      },
      "compact": true
     },
@@ -224,7 +228,9 @@
      },
      "draw": {
       "levels-only": true,
-      "empty": "No stock of yours here yet: modelling drafts a chain once a projection of yours is written."
+      "empty": "No stock of yours here yet: modelling drafts a chain once a projection of yours is written.",
+      "layout": "snake",
+      "per-row": 4
      }
     },
     {

@@ -264,7 +264,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
                             "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
                             "dashes, numbers or columns; style: bars, a bar a bucket; y: {max: N} a bucket above it "
-                            "cut, with a break; from: ID, a series of that query matched to the row by join}), "
+                            "cut, with a break; from: ID, a series of that query matched to the row by join; bucket: "
+                            "seconds a point, its counts summed, 60 a point a minute}), "
                             "actions (the row's verbs as buttons, answered through draw.answer; id: the column "
                             "naming what they answer, none: id), indicator (a hairline scale, the setpoint range a "
                             "grey segment, the value an ink tick: {value: COLUMN, band: [LO, HI], scale: [LO, HI or "
@@ -426,7 +427,8 @@ COMPONENTS = tuple(DRAW)
 # in strips outside the row; a finished state double-ruled), never laid out by ELK.
 DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "node": ("data", "what each state's box says: {wip: the count now, median: the median stay, tokens: the items "
-                     "themselves, as links, when it holds tokens_most or fewer}"),
+                     "themselves, as links, when it holds tokens_most or fewer: true, each by its id, or a "
+                     "template of its fields, {source} · {type}}"),
     "tokens_most": ("number", "items named in a state when it holds this many or fewer (1 to 10; 5)"),
     "counts": ("flag", "each move's count, in the gap above its line"),
     "times": ("text", "on each move, the time in the state before it: none, median, or p90 (the median and the 90th)"),
@@ -445,7 +447,8 @@ DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "exceptions": ("data", "which moves off a row's main path are drawn, each with its words (43 pending → "
                            "deprovisioning): {share: 0.02, most: 3}, those carrying at least that share of the row's "
                            "items (its arrivals), the largest few; all: every one. The rest are summed in a line "
-                           "under the row: and 22 rarer moves, 31 items"),
+                           "under the row: and 22 rarer moves, 31 items; most: 0, a small map's main path alone, the "
+                           "moves off it said in words under the row, the two largest named"),
     "empty": ("text", "the words when there is nothing to draw yet"),
 }
 VALUE_STREAM = ("steps", "suppliers", "owner", "queues", "bottleneck", "ladder", "sources", "written")
@@ -1572,6 +1575,8 @@ def _diagram_draw(c, v, what: str, w) -> bool:
     node = v.get("node")
     if node is not None and (not isinstance(node, dict) or set(node) - set(NODE_SAYS)):
         return bad(f".node: a map of {', '.join(NODE_SAYS)}")
+    if node and "tokens" in node and not isinstance(node["tokens"], (bool, str)):
+        return bad(".node.tokens: true, or a template of each item's fields ({source} · {type})")
     if "tokens_most" in v and (isinstance(v["tokens_most"], bool) or not isinstance(v["tokens_most"], int)
                                or not 1 <= v["tokens_most"] <= 10):
         return bad(".tokens_most: a whole number from 1 to 10")

@@ -24,7 +24,7 @@
      "panel": "time-chart",
      "id": "arrivals",
      "says": [
-      "{value|number} events in its last step, {max|number} in its busiest"
+      "{value|number} events in its last minute, {max|number} in its busiest"
      ],
      "size": "s",
      "note": "a collector (a block whose daemon ergostat runs): its events a minute, as an individuals chart: the centre line the mean, dashed the natural limits (mean ± 2.66 × the mean moving range)",
@@ -706,7 +706,7 @@
      "panel": "time-chart",
      "id": "inflow",
      "says": [
-      "mean {mean|number} objects arrived a step, the most {max|number}"
+      "mean {mean|number} objects arrived a minute, the most {max|number}"
      ],
      "title": "The flow into it, as a control chart",
      "size": "full",

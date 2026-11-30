@@ -138,7 +138,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     numbers), a line in ink: `range: [LO, HI]` two muted dashes (numbers or columns of the row); `style: bars` a
     bar a bucket; `y: {max: N}` a bucket above N cut, with a break; `from: ID` the series of that query of the
     panel whose name is the row's value in the table's `join` column (a series of a PromQL or a model query
-    matched to each row); `width` in px (120).
+    matched to each row); `bucket`: seconds a point, its counts summed (60: a point a minute, as the Time chart's);
+    `width` in px (120).
   - An `actions` cell is the row's verbs (a list, or comma-separated) as buttons, answered through the table's
     `answer: inbox`; `id`: the column naming what they answer (none: `id`).
   - An `indicator` cell is a value against its setpoint on a hairline scale: `{value: COLUMN, band: [LO, HI],
@@ -200,7 +201,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops` (names, tags or goals, or `all`),
     `subscript` (`{flow, by}`), `pending`, `levels-only`, `per` (min, h, day), `spark: level` (each stock's level
     over the window drawn under it, stepped, with its range and its value now).
-  - Process (`as process`): `node` (`{wip, median, tokens}`), `tokens_most`, `counts`, `times` (none, median, p90),
+  - Process (`as process`): `node` (`{wip, median, tokens}`; `tokens` true names each item by its id, or a
+    template of its fields names it by them: `"{source} · {type}"`), `tokens_most`, `counts`, `times` (none, median, p90),
     `hide_unreached`, `grid`, `value_stream`, `exceptions` (`{share, most}`, or all), `empty`.
   - The panel's own keys beside `draw:`: `system`, `controls` (the Diagrams page's own controls: its views, zoom,
     export; it then draws the address's diagram and keeps no `draw:` option), `compact`.
@@ -777,7 +779,6 @@ decided by the owner.
 - **A table link `to: system`**: a `link` goes to item, projection, agent, goal or path only.
 - **A question line above a panel's title** (the panel's frame has `title`, `note` and `says`, all under or as the
   title).
-- **`bucket` for a table's sparklines**: a series cell has the query's own step; `bucket` is the Time chart's.
 - **A `projection_residual` view**: no SQL view counts the events a projection read and could not key, or refused.
 - **`controls` that keep `draw` options**: a diagram with `controls: true` draws the address's diagram with its own
   controls and ignores `draw:`.

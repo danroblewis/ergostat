@@ -60,7 +60,7 @@
      "id": "events",
      "title": "Events arriving, by source",
      "size": "full",
-     "note": "how many events each block recorded, a point a step",
+     "note": "how many events each block recorded, a point a minute",
      "query": {
       "model": "$system | drop where internal | where kind = block | events | as series"
      },
@@ -70,7 +70,8 @@
       "y": {
        "clip": "outliers"
       },
-      "empty": "No events recorded in this window yet."
+      "empty": "No events recorded in this window yet.",
+      "bucket": 60
      }
     },
     {

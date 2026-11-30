@@ -374,6 +374,7 @@ READINGS: dict[str, dict[str, tuple]] = {
 SERIES_OF = {"stock": "level", "flow": "rate", "auxiliary": "value", "sensor": "latest", "valve": "position",
              "block": "spend today", "budget": "spent", "projection": "arrivals"}
 ALIASES = {"items": "items now", "spend": "spend today", "setpoint": "r", "error": "e"}
+READING_UNITS = {"arrivals": "per hour"}         # (a reading's unit, said beside its value: a projection's arrivals)
 
 
 def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, at: dict) -> Rows:
@@ -401,7 +402,7 @@ def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, 
             cols.append(col(c, cls=LITERAL))
             continue
         cls, ty = next(((r[0], r[1]) for k in kinds if (r := READINGS.get(k, {}).get(c))), (LITERAL, "text"))
-        cols.append(col(c, ty, "measure" if ty == "number" else None, cls))
+        cols.append(col(c, ty, "measure" if ty == "number" else None, cls, unit=READING_UNITS.get(c, "")))
     rows = []
     for i in ids:
         n = g.nodes[i]
@@ -776,6 +777,19 @@ def process_states(a: Asker, k: str) -> list[dict]:
         out.append({"state": s, "now": int(now or 0), "ids": ids, "median": med, "p90": p90,
                     "oldest": None if s in done or not now else oldest, "entered": int(entered or 0),
                     "finished": s in done})
+    # (the named items' short text fields, for a token's words: node.tokens "{source} · {type}")
+    named = sorted({i for x in out for i in x["ids"]})
+    if named:
+        params = {"projection": k, **{f"id{i}": x for i, x in enumerate(named)}}
+        inside = ", ".join(f":id{i}" for i in range(len(named)))
+        fs = a.sql(f"select f.id, f.field, f.value from item_fields f where f.projection = :projection "
+                   f"and f.id in ({inside})", params)
+        said: dict[str, dict] = {}
+        for i, f, v in (fs[1] if fs else []):
+            if isinstance(v, (str, int, float)) and len(str(v)) <= 80:
+                said.setdefault(str(i), {})[str(f)] = v
+        for x in out:
+            x["fields"] = {i: said.get(i, {}) for i in x["ids"]}
     return out
 
 

@@ -12,6 +12,8 @@
 export interface StateReading {
   state: string; now: number; ids: string[]; median: number | null; p90: number | null; oldest: number | null;
   entered: number; finished: boolean;
+  /** the named items' short text fields, by id (a token's words) */
+  fields?: Record<string, Record<string, unknown>>;
 }
 
 export interface ProcessDraw {
@@ -68,6 +70,17 @@ export function rarerSaid(rarer: { count?: number }[]): string {
   return `and ${rarer.length} rarer move${rarer.length === 1 ? "" : "s"}, ${n.toLocaleString("en")} item${n === 1 ? "" : "s"}`;
 }
 
+/** The moves off a row's main path in words, when the map draws none of them (`exceptions: {most: 0}`): the two
+ *  largest named, the rest summed: "off the main path: 208 provisioning → activating, 164 stopping → stopped; and 18
+ *  more moves, 569 items". */
+export function offPath<E extends { count?: number }>(off: E[], name: (e: E) => string): string {
+  if (!off.length) return "";
+  const by = [...off].sort((a, b) => (b.count || 0) - (a.count || 0));
+  const rest = by.slice(2), n = rest.reduce((a, e) => a + (e.count || 0), 0);
+  return `off the main path: ${by.slice(0, 2).map(name).join(", ")}`
+    + (rest.length ? `; and ${rest.length} more move${rest.length === 1 ? "" : "s"}, ${n.toLocaleString("en")} item${n === 1 ? "" : "s"}` : "");
+}
+
 /** Any option of the map: drawn on the grid, not laid out by ELK. */
 export const onGrid = (d: ProcessDraw | undefined | null): boolean => !!d && PROCESS_OPTIONS.some((k) => k in d);
 
@@ -82,6 +95,8 @@ export function stay(x: number | null | undefined): string {
 }
 
 export const BOX_W = 104, GRID = 152, ROW_H = 64, STRIP = 12, CHARS = 13;
+/** a sub line's character, about, in px at the drawings' small size (11 px) */
+const SUB_CHAR_W = 6.2;
 const LANE = 20;            // a drawn exception's strip on the map: room for its words over (or under) its line
 
 /** A state's short name for its box (proposal 4): its words after the projection's own name (task-pending in task:
@@ -101,7 +116,7 @@ export function shortId(id: string, chars = 16): string {
 
 export interface GridBox {
   id: string; projection: string; state: string; short: string; x: number; y: number; w: number; h: number;
-  r: StateReading; lines: string[]; tokens: string[]; more: number;
+  r: StateReading; lines: string[]; tokens: string[]; labels: string[]; more: number;
 }
 export interface GridLine {
   id: string; from: string; to: string; kind: "next" | "bypass" | "return" | "self" | "arrive";
@@ -116,17 +131,27 @@ const say = (d: ProcessDraw) => ({
   most: Math.max(1, Math.min(10, Number(d.tokens_most) || 5)),
 });
 
+/** A token's words: `node.tokens` a template of its item's fields ("{source} · {type}"), said when the item has each
+ *  of them; else its id, cut short. */
+export function tokenLabel(id: string, r: StateReading, d: ProcessDraw): string {
+  const t = typeof d.node?.tokens === "string" ? d.node.tokens : "";
+  const fields = r.fields?.[id] || {};
+  const filled = t ? t.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_m, f: string) => (f in fields ? String(fields[f]) : "\u0000")) : "";
+  return filled && !filled.includes("\u0000") ? filled : shortId(id);
+}
+
 /** The lines a state's box says under its name (the count now, the median stay), and the items named in it. */
-function boxLines(r: StateReading, d: ProcessDraw, compact: boolean): { lines: string[]; tokens: string[]; more: number } {
+function boxLines(r: StateReading, d: ProcessDraw, compact: boolean): { lines: string[]; tokens: string[]; labels: string[]; more: number } {
   const s = say(d);
   const tokens = s.tokens && r.now > 0 && r.now <= s.most ? r.ids.slice(0, s.most) : [];
+  const labels = tokens.map((id) => tokenLabel(id, r, d));
   const parts: string[] = [];
   if (r.finished && !s.tokens) parts.push(`${r.now} ended`);
   else {
     if (s.wip) parts.push(`now ${r.now}`);
     if (s.median && r.median != null && !compact) parts.push(stay(r.median));
   }
-  return { lines: parts.length ? [parts.join(" · ")] : [], tokens, more: 0 };
+  return { lines: parts.length ? [parts.join(" · ")] : [], tokens, labels, more: 0 };
 }
 
 /** Each projection drawn by its states as one row on the grid. */
@@ -155,11 +180,16 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const span = (e: any) => Math.abs(at[e.to] - at[e.from]);             // (the shortest nearest the row)
     const ups = real.filter((e: any) => at[e.to] > at[e.from] + 1).sort((a: any, b: any) => span(a) - span(b));
     const downs = real.filter((e: any) => at[e.to] <= at[e.from]).sort((a: any, b: any) => span(a) - span(b));
-    const said = rarerSaid(rarer);
+    // (exceptions: {most: 0}, a small map: the main path alone, the moves off it named in words under the row)
+    const none = typeof d.exceptions === "object" && d.exceptions && Number(d.exceptions.most) === 0;
+    const said = none ? offPath(rarer, (e: any) => `${e.count ?? ""} ${shortName(e.from, k.name)} → ${shortName(e.to, k.name)}`)
+      : rarerSaid(rarer);
     const top = y + 18 + (ups.length ? ups.length * LANE + 8 : 0);       // the row's caption, then the bypasses' strip
     const boxes: GridBox[] = shown.map((r, i) => {
-      const bl = boxLines(r, d, compact);
-      const h = ROW_H + (bl.tokens.length > 1 ? (bl.tokens.length - 1) * 14 : 0);
+      const got = boxLines(r, d, compact);
+      // (a line wider than its box, at the drawing's small size, a part a line: never touching the box's border)
+      const bl = { ...got, lines: got.lines.flatMap((l) => (l.length * SUB_CHAR_W > w - 10 ? l.split(" · ") : [l])) };
+      const h = ROW_H + Math.max(0, bl.lines.length + bl.tokens.length - 2) * 14;
       return { id: `${k.name}:${r.state}`, projection: k.name, state: r.state, short: shortName(r.state, k.name),
                x: i * col, y: top, w, h, r, ...bl };
     });

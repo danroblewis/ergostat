@@ -28,6 +28,7 @@ from ergostat.numbers import chaindraft as cd
 from ergostat.numbers import improve
 from ergostat.numbers import proposals as pr
 from ergostat.numbers import unexplained as ux
+from ergostat.numbers import version as ver
 from ergostat.numbers import yamledit as ye
 from ergostat.store import Project
 
@@ -128,7 +129,7 @@ def build(dest: Path, now: float | None = None) -> Project:
 
     for _ in range(3):
         ux.update(p)
-    ux.sync(p)
+    ux.sync(p, now=at(0.5))            # (raised as the first tick's backfill arrived, before they moved on)
     # ecs-feed's events, explained by task at 8 min: its item's whole journey, the value stream's step-by-step ladder
     ecs = UX + "ecs0000001"
     for state, m, data in (("unexplained", 0.5, {"source": "ecs-feed", "type": "aws.eventbridge", "count": 8327}),
@@ -138,10 +139,16 @@ def build(dest: Path, now: float | None = None) -> Project:
     for i in sorted(x for x in p.events.item_ids() if x.startswith(UX) and x != ecs):
         e = p.events.query(n=1, item=i)
         src = ((e[0].get("data") or {}).get("source")) if e else None
+        # (each along modelling's path: drafted while unexplained, judged, reviewed; ec2-feed's sent back from review)
         if src == "ec2-feed":
+            p.events.add("ergostat.unexplained.judging", item=i, source="ergostat", at=at(6),
+                         data={"round": 1, "change": "ergostat.model-change/7f3a9c"})
+            p.events.add("ergostat.unexplained.reviewing", item=i, source="ergostat", at=at(7.5), data={"round": 1})
             p.events.add("ergostat.unexplained.sent-back", item=i, source="ergostat", at=at(8.6),
                          data={"round": 2, "latest": "fold by the event's time", "change": "ergostat.model-change/7f3a9c"})
         if src == "ebs-feed":
+            p.events.add("ergostat.unexplained.judging", item=i, source="ergostat", at=at(10),
+                         data={"round": 1, "change": "ergostat.model-change/b41e07"})
             p.events.add("ergostat.unexplained.reviewing", item=i, source="ergostat", at=at(12),
                          data={"round": 1, "latest": "the judge passed it", "change": "ergostat.model-change/b41e07"})
 
@@ -202,16 +209,30 @@ def _decision(p: Project, t: float) -> None:
     goal = ["  tasks-pending-held:", "    stock: tasks-pending",
             "    hold: \"<= 2\"   # suggested from the record: the owner's to set", "    tolerance: 0", "    system: tasks",
             "    description: tasks waiting in pending, at most as many as the record held 90% of the time"]
-    edit = ye.merge(cd._section_edits(p.model.path, {"goals": [goal]})).as_dict()
+    merged = ye.merge(cd._section_edits(p.model.path, {"goals": [goal]}))
+    edit = merged.as_dict()
     raw = {"kind": "control", "title": "Goal tasks-pending-held: stock.tasks-pending <= 2 (suggested from the record)",
            "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
            "reasons": [{"says": "a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
                                 "record held 90% of the time; the setpoint is the owner's to set, suggested from the "
                                 "record (p90 2, max 17, now 0)",
                         "evidence": "fit:stock.tasks-pending.r2"}]}
-    got = improve.submit(p, "fixer", raw, at=t)
-    if got["status"] != "proposed":
-        raise RuntimeError(f"the fixture's decision was not proposed: {got['why']}")
+    # (recorded as improve.submit records a change it checked, without its check: the check replays and refits the
+    #  model, a minute and more on this record, and says what is written here)
+    pid = "c9d2e1"
+    made = {**raw, "made_by": "fixer", "made_by_rung": "program", "made": t, "created": t, "run": None,
+            "version": ver.version(p.model.spec), "structure": ver.structure(p.model.spec)}
+    pr.event(p, pid, "made", made, source="fixer")
+    reason = raw["reasons"][0]["says"]
+    pr.event(p, pid, "checked", {
+        "kind": "control", "said_kind": "control", "made_by": "fixer", "title": raw["title"], "confidence": 0.6,
+        "parts": ["goal.tasks-pending-held", "stock.tasks-pending"], "touched": ["stock.tasks-pending"],
+        "reasons": [{"says": reason, "evidence": ["fit:stock.tasks-pending.r2"], "supported": True}],
+        "refused_reasons": [], "reason": reason, "edit": improve.stamped({"files": [edit], "diff": merged.diff()}, pid),
+        "made_by_rung": "program",
+        "method": "made by fixer (program); checked by ergostat on a scratch copy: compiled, checked, replayed and "
+                  "refitted on the reference window"}, source="fixer")
+    got = {"id": pid}
     pr.event(p, got["id"], "testing", source="judge")
     pr.event(p, got["id"], "passed", {"verdict": {"verdict": "passed", "why": "the fit no worse on the hold-out windows",
                                                   "by": "judge"}}, source="judge")

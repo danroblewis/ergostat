@@ -167,7 +167,7 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
                 {b.lines.map((t, i) => <text key={i} x={b.w / 2} y={40 + i * 14} textAnchor="middle" className="pm-grid-sub">{t}</text>)}
                 {b.tokens.map((id, i) => (
                   <a key={id} href={itemHref(id)} className="pm-grid-token" data-token={id} onClick={tokenClick(acts, id)}>
-                    <text x={b.w / 2} y={40 + (b.lines.length + i) * 14} textAnchor="middle">{shortId(id)}</text>
+                    <text x={b.w / 2} y={40 + (b.lines.length + i) * 14} textAnchor="middle">{b.labels?.[i] ?? shortId(id)}</text>
                   </a>
                 ))}
               </g>

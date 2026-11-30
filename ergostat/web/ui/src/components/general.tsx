@@ -6,7 +6,7 @@ import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
-import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
+import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { Code, Markdown } from "./Markdown";
 import { StateGraph } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
@@ -45,8 +45,9 @@ export interface ColumnDef {
   /** a list cell: a value a line (its row as tall as its longest list), not separated by dots on one line */
   lines?: boolean;
   /** sparkline: two muted dashes (numbers, or columns of the row); bars a bucket; a bucket above y.max cut, with a
-   *  break; from: a query whose series named by the row's `join` column is its cell */
-  range?: [number | string, number | string]; style?: string; y?: { max?: number }; from?: string;
+   *  break; from: a query whose series named by the row's `join` column is its cell; bucket: seconds a point, its
+   *  counts summed (60: a point a minute) */
+  range?: [number | string, number | string]; style?: string; y?: { max?: number }; from?: string; bucket?: number;
   /** indicator: the value's column, the setpoint range and the scale's ends (numbers, or columns; a scale's hi auto) */
   value?: string; band?: [number | string | null, number | string | null]; scale?: [number | string, number | string];
   /** actions: the column naming what its buttons answer (none: id); indicator: the words with no value ({column}s) */
@@ -163,12 +164,34 @@ function Actions({ verbs, id, ctx }: { verbs: string[]; id: string; ctx?: CellCo
 }
 
 /** A sparkline's series from another of the panel's answers: the one named by the row's `join` column. */
-function joined(c: ColumnDef, row: Row, ctx?: CellContext): (number | null)[] | null {
+function joined(c: ColumnDef, row: Row, ctx?: CellContext): Spark | null {
   const r = c.from ? ctx?.answers?.get(c.from) : undefined;
   if (!r || !Array.isArray(r.series) || !ctx?.join) return null;
   const want = String(row[ctx.join] ?? "");
   const s: any = r.series.find((x: any) => String(x.name) === want || String(x.labels?.[ctx.join!] ?? "") === want);
-  return s ? seriesValues(s) : null;
+  const vs = s ? seriesValues(s) : null;
+  return vs ? { values: vs, times: Array.isArray(r.times) && r.times.length === vs.length ? r.times : undefined } : null;
+}
+
+/** A series cell's values, and their times when it says them (a model query's: its `since` and `step`). */
+interface Spark { values: (number | null)[]; times?: number[] }
+
+function sparkOf(v: unknown): Spark | null {
+  const vs = seriesValues(v);
+  if (!vs) return null;
+  const x = parsed(v);
+  const step = Number(x?.step), since = Number(x?.since);
+  return { values: vs, times: step > 0 && Number.isFinite(since) ? vs.map((_, i) => since + (i + 1) * step) : undefined };
+}
+
+/** A sparkline's points merged into buckets of `seconds` (C1 sparkline `bucket`, as the Time chart's: 60, a point a
+ *  minute), a bucket's counts summed; a series that says no times, or a step already as long, as it was. */
+export function sparkBuckets(s: Spark, seconds: number | undefined): (number | null)[] {
+  if (!(Number(seconds) > 0) || !s.times || s.times.length < 2) return s.values;
+  const [t0, t1] = s.times;
+  if (t1 - t0 >= Number(seconds)) return s.values;
+  return bucketed([{ query: "", at: 0, name: "", times: s.times, values: s.values, kind: "count", unit: "" } as any],
+    Number(seconds))[0].values;
 }
 
 /** A small histogram, a cell's own: a strip of bars at the row's text height (a sparkline's size), a bar a bucket or a
@@ -264,7 +287,8 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
   }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
   if (c.format === "sparkline") {
-    const vs = c.from ? joined(c, row, ctx) : seriesValues(v);
+    const s = c.from ? joined(c, row, ctx) : sparkOf(v);
+    const vs = s ? sparkBuckets(s, c.bucket) : null;
     return vs ? <Sparkline values={vs} c={c} row={row} label={c.title || c.name} /> : <span className="muted">–</span>;
   }
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return c.format === "bar" ? <CellBar v={null} most={most} />
@@ -713,8 +737,12 @@ const wordColumns = (t: string | undefined, fallback: string): string[] =>
   !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
 
 /** A field's value in words, as the answer types it (`types`): a time and a duration written as one. */
-export const fieldSaid = (types: Record<string, string | undefined>, k: string, v: unknown): string =>
+/** A field's value as a document says it: a time or a duration as one, a number rounded and grouped with its unit
+ *  (`types` each field's type; `units` its unit: arrivals 2,729 per hour), else as it is. */
+export const fieldSaid = (types: Record<string, string | undefined>, k: string, v: unknown,
+  units: Record<string, string | undefined> = {}): string =>
   typeof v === "number" && types[k] === "time" ? stamp(v) : typeof v === "number" && types[k] === "duration" ? dur(v)
+    : typeof v === "number" && types[k] === "number" ? `${fmt(v)}${units[k] ? ` ${units[k]}` : ""}`
     : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
@@ -753,7 +781,9 @@ function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?:
 
 /** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked; a row of
  *  fields with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, head, against, context, types = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
+export function DocumentView({ text, row, format, fold, layout, head, against, context, types = {}, units = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
+  /** fields only: each field's unit, said beside its number */
+  units?: Record<string, string | undefined>;
   /** fields only: row, one row of labelled values (a page's head facts) */
   layout?: string;
   /** fields only: the page's head */
@@ -770,12 +800,12 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   else if (format === "fields" && layout === "row") body = (
     <dl className="general-fields-row" data-layout="row">
       {Object.entries(row || {}).filter(([, v]) => v != null && v !== "").map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v)}</dd></div>))}
+        <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v, units)}</dd></div>))}
     </dl>
   );
   else if (format === "fields") body = (
     <dl className="dl general-fields">
-      {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : fieldSaid(types, k, v)}</dd></div>)}
+      {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : fieldSaid(types, k, v, units)}</dd></div>)}
     </dl>
   );
   else if (format === "markdown") body = <Markdown source={String(text ?? "")} />;
@@ -888,6 +918,26 @@ export function TimeChartView(p: ChartProps) {
       ...(bandOn?.lo != null && bandOn?.hi != null ? [bandOn.lo, bandOn.hi] : [])];
     const sc = scaleOf(lim ? kept : vals.filter((v) => cut == null || v <= cut), p.y, extra, lim ? Math.max(lim.hi, ...kept) * 1.08 : cut);
     const Y = (v: number) => base - ((base - top) * (Math.max(sc.lo, Math.min(sc.hi, v)) - sc.lo)) / (sc.hi - sc.lo || 1);
+    // legend: end: each line's words at its end, never one over another: pushed apart a line's height, those the
+    // pane has no room for said as "and N more" (their names on hover)
+    const endAt = new Map<number, number>();
+    let endMore: { y: number; names: string[] } | null = null;
+    if (endLegend && !d.role) {
+      const GAP = 12, lo = top + 8, room = Math.max(1, Math.floor((base - lo) / GAP) + 1);
+      const want = own.map((s, si) => ({ si, last: numbers(s.values).slice(-1)[0] }))
+        .filter((w) => w.last != null).map((w) => ({ si: w.si, y: Math.max(lo, Math.min(base, Y(Math.min(w.last!, sc.hi)) + 4)) }))
+        .sort((a, b) => a.y - b.y);
+      const kept = want.length > room ? want.slice(0, room - 1) : want;
+      // (down from each one's own place, then back up from the pane's foot: only those crowded there move)
+      let at = -Infinity;
+      const ys = kept.map((w) => (at = Math.max(w.y, at + GAP)));
+      let below = base + (want.length > kept.length ? -GAP : 0) + GAP;
+      for (let i = ys.length - 1; i >= 0; i--) below = ys[i] = Math.max(lo, Math.min(ys[i], below - GAP));
+      kept.forEach((w, i) => endAt.set(w.si, ys[i]));
+      if (want.length > kept.length) {
+        endMore = { y: base, names: want.slice(kept.length).map((w) => own[w.si].name) };
+      }
+    }
     const off = (v: number | null) => v != null && v > sc.hi * 1.0001;
     const tickVals = (lim ? [lim.lo, lim.mean, lim.hi] : d.role ? [] : ticks(sc.lo, sc.hi, 3))
       .filter((v, i, all) => all.slice(0, i).every((w) => Math.abs(Y(w) - Y(v)) >= 12));   // (never one word over another)
@@ -1027,14 +1077,16 @@ export function TimeChartView(p: ChartProps) {
       // legend: end: its name and value now at the line's end
       if (endLegend && !d.role) {
         const last = numbers(s.values).slice(-1)[0];
-        if (last != null) {
+        if (last != null && endAt.has(si)) {
           const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };
           parts.push(<text key={`le${si}`} className={`tc-end${p.pick?.picked(row) ? " is-picked" : ""}`} data-legend-end={s.name} x={G + plotW + 6}
-            y={Math.max(top + 8, Math.min(base, Y(Math.min(last, sc.hi)) + 4 + si * 0))} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
+            y={endAt.get(si)} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
             {s.name.length > 16 ? `${s.name.slice(0, 15)}…` : s.name} {fmt(last)}</text>);
         }
       }
     });
+    if (endMore) parts.push(<text key="le-more" className="tc-end" data-legend-more x={G + plotW + 6} y={endMore.y}>
+      <title>{endMore.names.join(", ")}</title>{`and ${endMore.names.length} more`}</text>);
     // marks: a muted dash at each, its words (and the change across it) in the first pane
     const rows: number[] = [];                              // each row of mark words: where its last one ends
     for (const [mi, m] of (p.marks || []).entries()) {

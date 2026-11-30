@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { expand, usePresets } from "../../lib/presets";
 import type { Panel, Result } from "../../lib/query";
 import { said, saysOf } from "../../lib/says";
+import { bucketed, seriesOf, type Drawn } from "../../lib/timechart";
 import { useScope, varsFor } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
 import { rowsOf } from "../general";
@@ -35,7 +36,18 @@ export function useSays(def: PanelDef, results?: Result[], rowsId?: string, opts
   const want = s.from ?? (own ? undefined : rowsId);
   const r = want != null ? pool.find((x) => String(x.id) === want) : pool[0];
   if (!r || r.error) return undefined;
-  return said(s, rowsOfAnswer(r)) ?? undefined;
+  // (a Time chart's own series read as it draws them: per its `bucket`, so its words and its drawing say one number)
+  const bucket = !own && def.panel === "time-chart" ? Number((def.draw as any)?.bucket) || 0 : 0;
+  return said(s, bucket > 0 && Array.isArray(r.series) ? bucketedRows(r, def, bucket) : rowsOfAnswer(r)) ?? undefined;
+}
+
+/** A series answer's rows (as rowsOfAnswer), its series first merged into buckets of `seconds` as the Time chart
+ *  merges them (lib/timechart.ts `bucketed`: counts summed, a rate their mean, a level its last). */
+function bucketedRows(r: Result, def: PanelDef, seconds: number): Record<string, any>[] {
+  const drawn: Drawn[] = (Array.isArray(def.query) ? def.query : def.query ? [def.query] : []).map((e: any, i: number) =>
+    ({ id: String(e?.id ?? i), kind: e?.kind, role: e?.role, unit: e?.unit, name: e?.name }));
+  const series = bucketed(seriesOf([r], drawn, new Set()), seconds);
+  return rowsOfAnswer({ ...r, series: series.map((x) => ({ name: x.name, values: x.values })) } as Result);
 }
 
 /** An answer's rows as a template reads them: a table's rows; a series answer a row a series (its `name`, its last

@@ -148,6 +148,8 @@ stocks:
     sensor: {projection: task, state: stopped}
 
 flows:
+  # the fixer's chain of task (chaindraft.draft), its main path: the moves along the states' order; the
+  # record's rarer moves (a state skipped, out of order) left out, as the owner keeps the chain readable
   tasks-arrived:
     to: tasks-provisioning
     system: tasks
@@ -159,232 +161,48 @@ flows:
     system: tasks
     description: tasks moving from provisioning to pending
     driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-pending-share * stock.tasks-provisioning / tasks-provisioning-time
+    equation: stock.tasks-provisioning / tasks-provisioning-time
     sensor: {projection: task, entering: pending, from: provisioning}
-  tasks-provisioning-to-activating:
-    from: tasks-provisioning
-    to: tasks-activating
-    system: tasks
-    description: tasks moving from provisioning to activating
-    driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-activating-share * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: activating, from: provisioning}
-  tasks-provisioning-to-running:
-    from: tasks-provisioning
-    to: tasks-running
-    system: tasks
-    description: tasks moving from provisioning to running
-    driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-running-share * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: running, from: provisioning}
-  tasks-provisioning-to-deactivating:
-    from: tasks-provisioning
-    to: tasks-deactivating
-    system: tasks
-    description: tasks moving from provisioning to deactivating
-    driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-deactivating-share * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: deactivating, from: provisioning}
-  tasks-provisioning-to-stopping:
-    from: tasks-provisioning
-    to: tasks-stopping
-    system: tasks
-    description: tasks moving from provisioning to stopping
-    driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-stopping-share * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: stopping, from: provisioning}
-  tasks-provisioning-to-deprovisioning:
-    from: tasks-provisioning
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from provisioning to deprovisioning
-    driven-by: +stock.tasks-provisioning
-    equation: tasks-provisioning-to-deprovisioning-share * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: deprovisioning, from: provisioning}
-  tasks-provisioning-to-stopped:
-    from: tasks-provisioning
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from provisioning to stopped
-    driven-by: +stock.tasks-provisioning
-    equation: (1 - tasks-provisioning-to-pending-share - tasks-provisioning-to-activating-share - tasks-provisioning-to-running-share - tasks-provisioning-to-deactivating-share - tasks-provisioning-to-stopping-share - tasks-provisioning-to-deprovisioning-share) * stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: stopped, from: provisioning}
   tasks-pending-to-activating:
     from: tasks-pending
     to: tasks-activating
     system: tasks
     description: tasks moving from pending to activating
     driven-by: +stock.tasks-pending
-    equation: tasks-pending-to-activating-share * stock.tasks-pending / tasks-pending-time
+    equation: stock.tasks-pending / tasks-pending-time
     sensor: {projection: task, entering: activating, from: pending}
-  tasks-pending-to-running:
-    from: tasks-pending
-    to: tasks-running
-    system: tasks
-    description: tasks moving from pending to running
-    driven-by: +stock.tasks-pending
-    equation: tasks-pending-to-running-share * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: running, from: pending}
-  tasks-pending-to-deactivating:
-    from: tasks-pending
-    to: tasks-deactivating
-    system: tasks
-    description: tasks moving from pending to deactivating
-    driven-by: +stock.tasks-pending
-    equation: tasks-pending-to-deactivating-share * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: deactivating, from: pending}
-  tasks-pending-to-stopping:
-    from: tasks-pending
-    to: tasks-stopping
-    system: tasks
-    description: tasks moving from pending to stopping
-    driven-by: +stock.tasks-pending
-    equation: (1 - tasks-pending-to-activating-share - tasks-pending-to-running-share - tasks-pending-to-deprovisioning-share - tasks-pending-to-stopped-share - tasks-pending-to-deactivating-share) * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: stopping, from: pending}
-  tasks-pending-to-deprovisioning:
-    from: tasks-pending
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from pending to deprovisioning
-    driven-by: +stock.tasks-pending
-    equation: tasks-pending-to-deprovisioning-share * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: deprovisioning, from: pending}
-  tasks-pending-to-stopped:
-    from: tasks-pending
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from pending to stopped
-    driven-by: +stock.tasks-pending
-    equation: tasks-pending-to-stopped-share * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: stopped, from: pending}
   tasks-activating-to-running:
     from: tasks-activating
     to: tasks-running
     system: tasks
     description: tasks moving from activating to running
     driven-by: +stock.tasks-activating
-    equation: tasks-activating-to-running-share * stock.tasks-activating / tasks-activating-time
+    equation: stock.tasks-activating / tasks-activating-time
     sensor: {projection: task, entering: running, from: activating}
-  tasks-activating-to-deactivating:
-    from: tasks-activating
-    to: tasks-deactivating
-    system: tasks
-    description: tasks moving from activating to deactivating
-    driven-by: +stock.tasks-activating
-    equation: tasks-activating-to-deactivating-share * stock.tasks-activating / tasks-activating-time
-    sensor: {projection: task, entering: deactivating, from: activating}
-  tasks-activating-to-stopping:
-    from: tasks-activating
-    to: tasks-stopping
-    system: tasks
-    description: tasks moving from activating to stopping
-    driven-by: +stock.tasks-activating
-    equation: tasks-activating-to-stopping-share * stock.tasks-activating / tasks-activating-time
-    sensor: {projection: task, entering: stopping, from: activating}
-  tasks-activating-to-deprovisioning:
-    from: tasks-activating
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from activating to deprovisioning
-    driven-by: +stock.tasks-activating
-    equation: tasks-activating-to-deprovisioning-share * stock.tasks-activating / tasks-activating-time
-    sensor: {projection: task, entering: deprovisioning, from: activating}
-  tasks-activating-to-stopped:
-    from: tasks-activating
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from activating to stopped
-    driven-by: +stock.tasks-activating
-    equation: (1 - tasks-activating-to-running-share - tasks-activating-to-deactivating-share - tasks-activating-to-stopping-share - tasks-activating-to-deprovisioning-share) * stock.tasks-activating / tasks-activating-time
-    sensor: {projection: task, entering: stopped, from: activating}
-  tasks-running-to-provisioning:
-    from: tasks-running
-    to: tasks-provisioning
-    system: tasks
-    description: tasks moving from running to provisioning
-    driven-by: +stock.tasks-running
-    equation: tasks-running-to-provisioning-share * stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: provisioning, from: running}
-  tasks-running-to-pending:
-    from: tasks-running
-    to: tasks-pending
-    system: tasks
-    description: tasks moving from running to pending
-    driven-by: +stock.tasks-running
-    equation: (1 - tasks-running-to-deactivating-share - tasks-running-to-stopping-share - tasks-running-to-deprovisioning-share - tasks-running-to-stopped-share - tasks-running-to-provisioning-share) * stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: pending, from: running}
   tasks-running-to-deactivating:
     from: tasks-running
     to: tasks-deactivating
     system: tasks
     description: tasks moving from running to deactivating
     driven-by: +stock.tasks-running
-    equation: tasks-running-to-deactivating-share * stock.tasks-running / tasks-running-time
+    equation: stock.tasks-running / tasks-running-time
     sensor: {projection: task, entering: deactivating, from: running}
-  tasks-running-to-stopping:
-    from: tasks-running
-    to: tasks-stopping
-    system: tasks
-    description: tasks moving from running to stopping
-    driven-by: +stock.tasks-running
-    equation: tasks-running-to-stopping-share * stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: stopping, from: running}
-  tasks-running-to-deprovisioning:
-    from: tasks-running
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from running to deprovisioning
-    driven-by: +stock.tasks-running
-    equation: tasks-running-to-deprovisioning-share * stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: deprovisioning, from: running}
-  tasks-running-to-stopped:
-    from: tasks-running
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from running to stopped
-    driven-by: +stock.tasks-running
-    equation: tasks-running-to-stopped-share * stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: stopped, from: running}
   tasks-deactivating-to-stopping:
     from: tasks-deactivating
     to: tasks-stopping
     system: tasks
     description: tasks moving from deactivating to stopping
     driven-by: +stock.tasks-deactivating
-    equation: tasks-deactivating-to-stopping-share * stock.tasks-deactivating / tasks-deactivating-time
+    equation: stock.tasks-deactivating / tasks-deactivating-time
     sensor: {projection: task, entering: stopping, from: deactivating}
-  tasks-deactivating-to-deprovisioning:
-    from: tasks-deactivating
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from deactivating to deprovisioning
-    driven-by: +stock.tasks-deactivating
-    equation: tasks-deactivating-to-deprovisioning-share * stock.tasks-deactivating / tasks-deactivating-time
-    sensor: {projection: task, entering: deprovisioning, from: deactivating}
-  tasks-deactivating-to-stopped:
-    from: tasks-deactivating
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from deactivating to stopped
-    driven-by: +stock.tasks-deactivating
-    equation: (1 - tasks-deactivating-to-stopping-share - tasks-deactivating-to-deprovisioning-share) * stock.tasks-deactivating / tasks-deactivating-time
-    sensor: {projection: task, entering: stopped, from: deactivating}
   tasks-stopping-to-deprovisioning:
     from: tasks-stopping
     to: tasks-deprovisioning
     system: tasks
     description: tasks moving from stopping to deprovisioning
     driven-by: +stock.tasks-stopping
-    equation: tasks-stopping-to-deprovisioning-share * stock.tasks-stopping / tasks-stopping-time
+    equation: stock.tasks-stopping / tasks-stopping-time
     sensor: {projection: task, entering: deprovisioning, from: stopping}
-  tasks-stopping-to-stopped:
-    from: tasks-stopping
-    to: tasks-stopped
-    system: tasks
-    description: tasks moving from stopping to stopped
-    driven-by: +stock.tasks-stopping
-    equation: (1 - tasks-stopping-to-deprovisioning-share) * stock.tasks-stopping / tasks-stopping-time
-    sensor: {projection: task, entering: stopped, from: stopping}
   tasks-deprovisioning-to-stopped:
     from: tasks-deprovisioning
     to: tasks-stopped
@@ -392,63 +210,7 @@ flows:
     description: tasks moving from deprovisioning to stopped
     driven-by: +stock.tasks-deprovisioning
     equation: stock.tasks-deprovisioning / tasks-deprovisioning-time
-    sensor: {projection: task, leaving: deprovisioning}
-  tasks-stopped-to-provisioning:
-    from: tasks-stopped
-    to: tasks-provisioning
-    system: tasks
-    description: tasks moving from stopped to provisioning
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-provisioning-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: provisioning, from: stopped}
-  tasks-stopped-to-pending:
-    from: tasks-stopped
-    to: tasks-pending
-    system: tasks
-    description: tasks moving from stopped to pending
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-pending-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: pending, from: stopped}
-  tasks-stopped-to-activating:
-    from: tasks-stopped
-    to: tasks-activating
-    system: tasks
-    description: tasks moving from stopped to activating
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-activating-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: activating, from: stopped}
-  tasks-stopped-to-running:
-    from: tasks-stopped
-    to: tasks-running
-    system: tasks
-    description: tasks moving from stopped to running
-    driven-by: +stock.tasks-stopped
-    equation: (1 - tasks-stopped-to-deactivating-share - tasks-stopped-to-stopping-share - tasks-stopped-to-deprovisioning-share - tasks-stopped-to-provisioning-share - tasks-stopped-to-pending-share - tasks-stopped-to-activating-share) * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: running, from: stopped}
-  tasks-stopped-to-deactivating:
-    from: tasks-stopped
-    to: tasks-deactivating
-    system: tasks
-    description: tasks moving from stopped to deactivating
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-deactivating-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: deactivating, from: stopped}
-  tasks-stopped-to-stopping:
-    from: tasks-stopped
-    to: tasks-stopping
-    system: tasks
-    description: tasks moving from stopped to stopping
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-stopping-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: stopping, from: stopped}
-  tasks-stopped-to-deprovisioning:
-    from: tasks-stopped
-    to: tasks-deprovisioning
-    system: tasks
-    description: tasks moving from stopped to deprovisioning
-    driven-by: +stock.tasks-stopped
-    equation: tasks-stopped-to-deprovisioning-share * stock.tasks-stopped / tasks-stopped-time
-    sensor: {projection: task, entering: deprovisioning, from: stopped}
+    sensor: {projection: task, entering: stopped, from: deprovisioning}
 
 parameters:
   tasks-provisioning-time:
@@ -457,248 +219,39 @@ parameters:
     estimate: true
     system: tasks
     description: "the mean time a task stays in provisioning before it moves on, from 1480 stays in the record (median 0s)"
-  tasks-provisioning-to-pending-share:
-    value: 0.4142
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to pending, from 613 of 1480 moves in the record"
-  tasks-provisioning-to-activating-share:
-    value: 0.2169
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to activating, from 321 of 1480 moves in the record"
-  tasks-provisioning-to-running-share:
-    value: 0.1264
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to running, from 187 of 1480 moves in the record"
-  tasks-provisioning-to-deactivating-share:
-    value: 0.08108
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to deactivating, from 120 of 1480 moves in the record"
-  tasks-provisioning-to-stopping-share:
-    value: 0.05541
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to stopping, from 82 of 1480 moves in the record"
-  tasks-provisioning-to-deprovisioning-share:
-    value: 0.05473
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving provisioning that go to deprovisioning, from 81 of 1480 moves in the record"
   tasks-pending-time:
     value: 0.1692s
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in pending before it moves on, from 906 stays in the record (median 0.0108s)"
-  tasks-pending-to-activating-share:
-    value: 0.574
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving pending that go to activating, from 520 of 906 moves in the record"
-  tasks-pending-to-running-share:
-    value: 0.2494
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving pending that go to running, from 226 of 906 moves in the record"
-  tasks-pending-to-deprovisioning-share:
-    value: 0.09934
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving pending that go to deprovisioning, from 90 of 906 moves in the record"
-  tasks-pending-to-stopped-share:
-    value: 0.05519
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving pending that go to stopped, from 50 of 906 moves in the record"
-  tasks-pending-to-deactivating-share:
-    value: 0.01545
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving pending that go to deactivating, from 14 of 906 moves in the record"
   tasks-activating-time:
     value: 0.1512s
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in activating before it moves on, from 1012 stays in the record (median 0.0108s)"
-  tasks-activating-to-running-share:
-    value: 0.9536
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving activating that go to running, from 965 of 1012 moves in the record"
-  tasks-activating-to-deactivating-share:
-    value: 0.0247
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving activating that go to deactivating, from 25 of 1012 moves in the record"
-  tasks-activating-to-stopping-share:
-    value: 0.01186
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving activating that go to stopping, from 12 of 1012 moves in the record"
-  tasks-activating-to-deprovisioning-share:
-    value: 0.008893
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving activating that go to deprovisioning, from 9 of 1012 moves in the record"
   tasks-running-time:
     value: 2.345m
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in running before it moves on, from 1438 stays in the record (median 0.0468s)"
-  tasks-running-to-deactivating-share:
-    value: 0.4339
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving running that go to deactivating, from 624 of 1438 moves in the record"
-  tasks-running-to-stopping-share:
-    value: 0.2309
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving running that go to stopping, from 332 of 1438 moves in the record"
-  tasks-running-to-deprovisioning-share:
-    value: 0.1711
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving running that go to deprovisioning, from 246 of 1438 moves in the record"
-  tasks-running-to-stopped-share:
-    value: 0.09805
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving running that go to stopped, from 141 of 1438 moves in the record"
-  tasks-running-to-provisioning-share:
-    value: 0.06259
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving running that go to provisioning, from 90 of 1438 moves in the record"
   tasks-deactivating-time:
     value: 0.1224s
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in deactivating before it moves on, from 2468 stays in the record (median 0.0108s)"
-  tasks-deactivating-to-stopping-share:
-    value: 0.4882
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving deactivating that go to stopping, from 1205 of 2468 moves in the record"
-  tasks-deactivating-to-deprovisioning-share:
-    value: 0.3181
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving deactivating that go to deprovisioning, from 785 of 2468 moves in the record"
   tasks-stopping-time:
     value: 0.1404s
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in stopping before it moves on, from 2574 stays in the record (median 0.0108s)"
-  tasks-stopping-to-deprovisioning-share:
-    value: 0.6185
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopping that go to deprovisioning, from 1592 of 2574 moves in the record"
   tasks-deprovisioning-time:
     value: 0.108s
     unit: h
     estimate: true
     system: tasks
     description: "the mean time a task stays in deprovisioning before it moves on, from 3465 stays in the record (median 0.0216s)"
-  tasks-stopped-time:
-    value: 34.89m
-    unit: h
-    estimate: true
-    system: tasks
-    description: "the mean time a task stays in stopped before it moves on, from 4257 stays in the record (median 30.65s)"
-  tasks-stopped-to-deactivating-share:
-    value: 0.3958
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to deactivating, from 1685 of 4257 moves in the record"
-  tasks-stopped-to-stopping-share:
-    value: 0.2201
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to stopping, from 937 of 4257 moves in the record"
-  tasks-stopped-to-deprovisioning-share:
-    value: 0.1555
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to deprovisioning, from 662 of 4257 moves in the record"
-  tasks-stopped-to-provisioning-share:
-    value: 0.1022
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to provisioning, from 435 of 4257 moves in the record"
-  tasks-stopped-to-pending-share:
-    value: 0.06765
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to pending, from 288 of 4257 moves in the record"
-  tasks-stopped-to-activating-share:
-    value: 0.04017
-    unit: share
-    range: [0, 1]
-    estimate: true
-    system: tasks
-    description: "the share of tasks leaving stopped that go to activating, from 171 of 4257 moves in the record"

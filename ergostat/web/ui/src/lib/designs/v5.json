@@ -27,14 +27,14 @@
     {
      "panel": "table",
      "id": "arriving",
-     "title": "Events arriving",
+     "title": "Is my data getting in?",
      "size": "full",
      "fit": true,
      "says": [
-      "{#rows} sources have recorded {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute.",
-      "No source records events yet."
+      "Yes. {#rows} sources have recorded {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute; a bar a minute, the first minute's backfill cut at 45.",
+      "No: no source records events yet."
      ],
-     "note": "Is my data getting in? Each collector (a block whose daemon ergostat runs): its events in the window, a bar a step, a step above 8 cut (the backfill it printed as it started), and its last minute.",
+     "note": "Events arriving: each collector (a block whose daemon ergostat runs), its events in the window, a bar a minute, a minute above 45 cut (the backfill it printed as it started), and its last minute.",
      "query": [
       {
        "id": "rows",
@@ -65,14 +65,15 @@
        },
        {
         "name": "spark",
-        "title": "a step",
+        "title": "a minute",
         "format": "sparkline",
         "from": "spark",
         "style": "bars",
         "y": {
-         "max": 8
+         "max": 45
         },
-        "width": 240
+        "width": 240,
+        "bucket": 60
        },
        {
         "name": "a minute",
@@ -86,7 +87,7 @@
     {
      "panel": "diagram",
      "id": "progress",
-     "title": "Events no projection takes, and how far modelling is",
+     "title": "Is ergostat doing something with it, and how far along?",
      "size": "full",
      "fit": true,
      "says": {
@@ -94,12 +95,12 @@
        "model": "all | where kind = goal and name = events-explained | show state, keeps, y, acting, stuck at | as table"
       },
       "text": [
-       "Goal events-explained: {state} ({stuck at}). It keeps {keeps}; now {y|number}.",
-       "Goal events-explained: {state}. It keeps {keeps}; now {y|number}. Acting for it: {acting}.",
-       "Goal events-explained: {state}. It keeps {keeps}."
+       "Yes, but its loop is stuck at {stuck at}. Goal events-explained keeps {keeps}; now {y|number}.",
+       "Yes: {acting} acting. Goal events-explained is {state}: it keeps {keeps}; now {y|number}.",
+       "Not yet: goal events-explained is {state}. It keeps {keeps}."
       ]
      },
-     "note": "Is ergostat doing something with it, and how far along? A box a state of ergostat.unexplained (an item: one source's events of one type that no projection takes), with the items in it now; an arrow the moves so far and the median time in the state before.",
+     "note": "Events no projection takes, and how far modelling is: a box a state of ergostat.unexplained (an item: one source's events of one type that no projection takes), with the items in it now; an arrow the moves so far and the median time in the state before.",
      "query": {
       "model": "all | keep projection.ergostat.unexplained | as process"
      },
@@ -107,13 +108,14 @@
       "node": {
        "wip": true,
        "median": true,
-       "tokens": true
+       "tokens": "{source} · {type}"
       },
       "tokens_most": 3,
       "counts": true,
       "times": "median",
       "hide_unreached": true,
-      "empty": "No unexplained-events item yet: modelling makes one for each source's events that no projection takes while its drafting is on (ai: true)."
+      "empty": "No unexplained-events item yet: modelling makes one for each source's events that no projection takes while its drafting is on (ai: true).",
+      "grid": 240
      },
      "on": {
       "click": "link"
@@ -122,16 +124,16 @@
     {
      "panel": "time-chart",
      "id": "worked",
-     "title": "unexplained-events",
+     "title": "Did it work?",
      "size": "full",
      "says": {
       "from": "y",
       "text": [
-       "{value|number} events no projection takes now; the goal keeps it at 0.",
-       "Not measurable yet."
+       "So far: unexplained-events holds {value|number} events no projection takes now; the goal keeps it at 0, and each change written is marked where it took its events out.",
+       "Not measurable yet: modelling's sensor has not read unexplained-events."
       ]
      },
-     "note": "Did it work? The stock of events no projection takes, stepped, its setpoint 0 dashed; each model change written marked where it took its events out.",
+     "note": "unexplained-events, the stock of events no projection takes, stepped, its setpoint 0 dashed; each model change written marked where it took its events out.",
      "query": [
       {
        "id": "y",
@@ -182,10 +184,10 @@
     {
      "panel": "stat",
      "id": "takes",
-     "title": "What it takes",
+     "title": "Did it understand my data?",
      "size": "full",
      "fit": true,
-     "note": "Did it understand my data? The events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
+     "note": "What it takes: the events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
      "query": {
       "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since"
      },
@@ -194,6 +196,13 @@
       "label": "label",
       "format": "number",
       "of": "{says}"
+     },
+     "says": {
+      "row": "last",
+      "text": [
+       "{value|number} of the events it reads no kind of event takes (its remainder).",
+       "Not measurable yet: it has read no event in this window."
+      ]
      }
     },
     {
@@ -252,7 +261,7 @@
      "title": "Its states",
      "size": "full",
      "fit": true,
-     "note": "a box a state, with its objects in it now and their median time there; an arrow the moves, with their count; double-ruled: finished",
+     "note": "a box a state, with its objects in it now and their median time there; an arrow the moves along its main path, with their count, the moves off it said under it; double-ruled: finished",
      "query": {
       "model": "all | projection $projection | as process"
      },
@@ -262,7 +271,10 @@
        "median": true
       },
       "counts": true,
-      "empty": "No object has entered a state yet."
+      "empty": "No object has entered a state yet.",
+      "exceptions": {
+       "most": 0
+      }
      }
     },
     {
@@ -359,7 +371,7 @@
     {
      "panel": "diagram",
      "id": "dynamics",
-     "title": "Stocks and flows",
+     "title": "What does my system look like?",
      "size": "full",
      "fit": true,
      "says": {
@@ -412,7 +424,7 @@
     {
      "panel": "diagram",
      "id": "loop",
-     "title": "Its loop: events-explained",
+     "title": "Is it stuck?",
      "size": "full",
      "fit": true,
      "says": {
@@ -420,12 +432,12 @@
        "model": "all | where kind = goal and name = events-explained | show state, acting, stuck at | as table"
       },
       "text": [
-       "Stuck at {stuck at}.",
-       "Not stuck: {state}, {acting} acting.",
-       "Not stuck: {state}."
+       "Yes: stuck at {stuck at}.",
+       "No: {state}, {acting} acting.",
+       "No: {state}."
       ]
      },
-     "note": "Is it stuck? The loop that keeps every event taken by a projection; the block drawn heavier is where it is now.",
+     "note": "Its loop, events-explained: the loop that keeps every event taken by a projection; the block drawn heavier is where it is now.",
      "query": {
       "model": "all | goal events-explained | as control"
      },
@@ -439,9 +451,9 @@
     {
      "panel": "time-chart",
      "id": "response",
-     "title": "Its response",
+     "title": "What exactly is happening?",
      "size": "full",
-     "note": "What exactly is happening? y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis",
+     "note": "Its response: y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis.",
      "query": {
       "id": "y",
       "sql": "select at as time, 'y: its events no projection takes' as label, value from item_numbers where id = :item and field = 'count' order by at"
@@ -459,6 +471,13 @@
      "axis": "share",
      "on": {
       "drag": "window"
+     },
+     "says": {
+      "from": "y",
+      "text": [
+       "{value|number} of its events no projection takes now, against r = 0; its stays and its loop's runs under it.",
+       "Not measurable yet: its count has not been recorded."
+      ]
      }
     },
     {
