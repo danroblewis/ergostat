@@ -380,14 +380,17 @@ def test_agents_that_acted_say_what_they_did_and_the_header_says_what_is_not_run
     assert "its process is gone" in st["engine"]["why"]
 
 
-def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(seeded):
+def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(seeded, monkeypatch):
     """The drafter's second run has begun and not ended: its object (ergostat.agent, never given a running state of its
     own) is said "running for Nm (since HH:MM)" from its open run in ergostat.run, on its item's answer, in the
-    projection's list and as the model query's block `state`; the fixer, with no run open, keeps its own state."""
+    projection's list and as the model query's block `state`; the fixer, with no run open, keeps its own state. (While
+    an engine runs the project: the seeded copy has none, so one is said to run here.)"""
+    from ergostat import runner
     from ergostat.modelquery.answer import answer
     from ergostat.spec import items as its
     from ergostat.spec.modelitems import AGENT
     from ergostat.web.server import Live, api
+    monkeypatch.setattr(runner, "running_pid", lambda *a, **k: 4242)
     p, now = seeded
     live = Live(p)
     d = its.detail(p.events, p.model.spec, f"{AGENT}/drafter")
@@ -479,3 +482,27 @@ def test_model_fits_is_measured_beside_the_fit_the_fit_page_shows(seeded):
     snap = state.snapshot(p, now=now)
     assert snap["stocks"]["model-error"]["value"] == pytest.approx(0.352, abs=0.01)
     assert snap["loops"]["model-fits"]["status"] != "unknown"
+
+
+def test_a_run_left_open_when_ergostat_stopped_was_running_then_not_now(seeded):
+    """Round 3 (morning 2, 5, 9): the seeded instance is not running, yet the drafter's open run said "the drafter is
+    running (for 7m50s)" and "running for 9m" beside "Not running". A run begun and not ended when ergostat stopped
+    (here its process gone: the newest event on the record) was running then: said so, and never running now."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.spec.modelitems import AGENT
+    from ergostat.stuck import block_step
+    from ergostat.web.server import Live, api
+    p, now = seeded
+    live = Live(p)
+    snap = live.snapshot(p, 900, None)
+    assert snap["agents"]["drafter"]["running_stopped"] >= snap["agents"]["drafter"]["running_since"]
+    step = block_step(p, snap, p.model, p.model.spec, "drafter", time.time(), None)
+    assert step["says"].startswith("the drafter was running when ergostat stopped (") and "is running" not in step["says"]
+    by = {i["id"]: i for i in api(live, "items", {"projection": [AGENT], "n": ["50"]})["items"]}
+    assert by[f"{AGENT}/drafter"]["running_stopped"] == snap["agents"]["drafter"]["running_stopped"]
+    got = answer(live, p, "all | where kind = block | show name, state, running for | as table", {},
+                 now - 3600, time.time(), 60, time.monotonic() + 30)
+    names = [c["name"] for c in got["columns"]]
+    rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
+    assert re.match(r"was running when ergostat stopped \(\d\d:\d\d\)$", rows["drafter"]["state"])
+    assert rows["drafter"]["running for"] is None

@@ -188,29 +188,27 @@ def test_a_projection_s_states_and_items(browser, site):
 
 
 def test_an_agent_with_a_run_open_is_said_running_for_never_idle(browser, site):
-    """The drafter's run has begun and not ended (its open run in ergostat.run): its page's summary says "running for Nm
-    (since HH:MM)" where it said "idle for 11m", the Agents page's list of their objects says it in its state's place, and
-    v1's head says it as its state; an agent with no run open keeps its state."""
+    """The drafter's run has begun and not ended (its open run in ergostat.run), and the seeded instance is not running
+    (round 3: "the drafter is running" beside "Not running"): its page's summary says it "was running when ergostat
+    stopped", never "idle for" nor "running for", the Agents page's list of their objects says it in its state's place,
+    and v1's head says it as its state; an agent with no run open keeps its state."""
     pg = opened(browser, site + "/agents/drafter")
-    pg.locator("main").get_by_text(re.compile(r"running for \d+m")).first.wait_for(timeout=WAIT)   # its summary's state
+    pg.locator("main").get_by_text("was running when ergostat stopped").first.wait_for(timeout=WAIT)   # its summary's state
     said = pg.locator("main").inner_text()
-    assert re.search(r"running for \d+m \(since \d\d:\d\d\)", said), said[:600]
-    assert "idle for" not in said
+    assert "idle for" not in said and not re.search(r"running for \d+m", said), said[:600]
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/agents")
     row = pg.locator("[data-panel='items'] table tbody tr", has_text="drafter")
     row.first.wait_for(timeout=WAIT)
-    assert re.search(r"running for \d+m \(since \d\d:\d\d\)", row.first.inner_text())
+    assert re.search(r"was running when ergostat stopped \(\d\d:\d\d", row.first.inner_text())
     assert "running" not in pg.locator("[data-panel='items'] table tbody tr", has_text="fixer").first.inner_text()
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/agents/drafter?design=v1")
-    facts = pg.locator("[data-page-head] .general-fields-row")
-    facts.wait_for(timeout=WAIT)
-    pg.wait_for_function("() => /running for/.test(document.querySelector('[data-page-head]')?.textContent || '')",
+    pg.locator("[data-page-head] .general-fields-row").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => /was running when ergostat stopped/.test(document.querySelector('[data-page-head]')?.textContent || '')",
                          timeout=WAIT)
-    assert re.search(r"running for \d+m\S* \(since \d\d:\d\d\)", facts.inner_text())
     assert settled(pg) == []
     pg.close()
 

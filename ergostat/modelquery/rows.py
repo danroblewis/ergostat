@@ -144,6 +144,9 @@ def _running_said(a: Asker, block: str) -> str | None:
     since = _open_since(a, block)
     if since is None:
         return None
+    stop = ((a.snap.get("agents") or {}).get(block) or {}).get("running_stopped")
+    if stop is not None and stop >= since:        # left open when ergostat stopped: it was running then, not now
+        return f"was running when ergostat stopped ({_t.strftime('%H:%M', _t.localtime(stop))})"
     d = max(0.0, a.until - since)                    # (in whole minutes under the hour, as the page says a duration)
     return f"running for {f'{round(d / 60)}m' if 60 <= d < 3600 else human(d)} (since {_t.strftime('%H:%M', _t.localtime(since))})"
 
@@ -445,6 +448,8 @@ def _last_run(a: Asker, n: Node) -> str | None:
     if not x.get("last") and not x.get("running_since") and acted:
         return f"no run here; {acted}"
     if x.get("runs_itself"):
+        if x.get("running_stopped"):
+            return "was running when ergostat stopped"
         if x.get("running_since"):
             return f"running for {human(max(0.0, a.until - x['running_since']))}"
         return _ago(a, (x.get("last") or {}).get("time")) or "never ran"
@@ -1118,7 +1123,7 @@ READINGS: dict[str, dict[str, tuple]] = {
               "alarm": (COMPUTED, "text", _alarm),
               "running since": (COMPILED, "time", _running_since),
               "running for": (COMPUTED, "duration", lambda a, n: (lambda t: None if t is None else max(0.0, a.until - t))(
-                  _running_since(a, n))),
+                  None if _agent(a, n).get("running_stopped") else _running_since(a, n))),   # (none once ergostat stopped)
               "state": (COMPUTED, "text", _agent_state),
               "rung n": (LITERAL, "number", _rung_n),
               "ran": (COMPUTED, "bool", lambda a, n: bool(_agent(a, n).get("runs")) and not _collects(a, n)),

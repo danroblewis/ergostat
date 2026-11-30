@@ -405,6 +405,14 @@ def _snapshot(project, window: float, now: float | None) -> dict:
     names = list(m.agents)
     ran, failed, started = (latest(project, t, names, now) for t in ("agent.ran", "agent.failed", "agent.started"))
     tallied = runs(project, names, since, now)
+    down: list = []                                   # when ergostat stopped, asked once and only for a run left open
+
+    def stopped(begun_at: float) -> float | None:
+        if not down:
+            from .runner import stopped_at
+            down.append(stopped_at(project))
+        t = down[0]
+        return t if t is not None and begun_at <= t <= now + 1 else None
     for a in m.agents.values():
         counted = tallied[a.name]
         last_any = max((e for e in (ran[a.name], failed[a.name]) if e), key=lambda e: e["seq"], default=None)
@@ -430,6 +438,8 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                           "last": last_any, "failing": bool(last_any and last_any["type"] == "agent.failed"),
                           "stale": stale, "runs_itself": bool(a.command and a.kind != "person"),
                           "running_since": running_since, "contradicted": len(contradicted.get(a.name, [])),
+                          # (a run left open when ergostat stopped: it was running then, not now)
+                          **({"running_stopped": stop_} if running_since is not None and (stop_ := stopped(running_since)) else {}),
                           **({"stand_in": True} if " standin " in f" {a.command or ''} " else {}),   # ergostat's free stand-in runs it
                           "contradicted_latest": (contradicted[a.name][-1]["data"].get("why") if contradicted.get(a.name)
                                                   else None)}

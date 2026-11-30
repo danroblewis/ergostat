@@ -785,6 +785,20 @@ def _held_up(p) -> dict:
     return headline(p)
 
 
+def _stopped_runs(p, snap: dict, ds: list[dict]) -> list[dict]:
+    """Of these items, an agent's object whose run is left open (``running_since``) carries ``running_stopped`` when
+    ergostat stopped after it began (``runner.stopped_at``): it was running then, and is not now (round 3: "the drafter
+    is running" beside "Not running")."""
+    if not any(d.get("running_since") is not None for d in ds):
+        return ds
+    from ..runner import stopped_at
+    t = stopped_at(p)
+    if t is None:
+        return ds
+    return [{**d, "running_stopped": t} if d.get("running_since") is not None and d["running_since"] <= t
+            <= (snap.get("at") or t) + 1 else d for d in ds]
+
+
 def _not_running(p) -> dict:
     """What is not running when no engine runs this project, since when and why, from its last start or stop on the
     record (the header's "Not running since 03:40"): stopped then; started then and its process gone (a crash, a
@@ -1288,6 +1302,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                     d = {**d, "history": {f: d["history"].get(f, []) for f in asked}} if asked else \
                         {k: v for k, v in d.items() if k != "history"}
                 d["file_sizes"] = _sizes(p, d["fields"])
+                if d.get("running_since") is not None:       # an agent's run left open: was ergostat stopped since?
+                    d = _stopped_runs(p, snap, [d])[0]
             est = _estimates(p, m, snap, one("whatif"))
             # its estimate, when worked out since its latest event: one from before it moved says where it waited then
             # ("waiting in running" beside "stopped for 31s"), so it waits for the next working out instead
@@ -1371,7 +1387,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             out["items"] = [{**i, "eta": {k: est["items"][i["id"]].get(k) for k in ("p50", "p90", "why", "runs")}}
                             if i["id"] in est["items"] else i for i in out["items"]]
         if spec is not None:                          # an agent's object with a run open: "running for 11m" in its state's place
-            out["items"] = its.with_runs(p.events, spec, out["items"], snap["at"])
+            out["items"] = _stopped_runs(p, snap, its.with_runs(p.events, spec, out["items"], snap["at"]))
         return out
     if head == "series":                          # behaviour over time: each part's values, bucketed over the window
         refs = [r for r in (one("refs") or "").split(",") if r]

@@ -81,6 +81,9 @@ export const repeatsId = (items: any[], f: string): boolean => {
 /** An item's state as a page says it: an agent's object with a run of it open (the answer's `running_since`, from its
  *  open run in ergostat.run) "running for 11m (since 14:03)", else its state ("for" how long it has been in it: `long`). */
 export function StateSaid({ i, now = nowS(), long = false }: { i: any; now?: number; long?: boolean }) {
+  if (i.running_since != null && i.running_stopped != null) {     // left open when ergostat stopped: not running now
+    return <span data-running={i.running_run || ""}>was running when ergostat stopped<span className="muted">{` (${clock(i.running_stopped)}; begun ${clock(i.running_since)})`}</span></span>;
+  }
   if (i.running_since != null) {
     return <span data-running={i.running_run || ""}><b>running</b>{` for ${dur(now - i.running_since)}`}<span className="muted">{` (since ${clock(i.running_since)})`}</span></span>;
   }

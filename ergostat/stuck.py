@@ -226,6 +226,10 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     out = {"step": "block", "block": name, "link": agent_link(name), "runs": a.get("runs") or 0,
            "failed": a.get("failed") or 0}
     last = a.get("last")
+    if a.get("running_stopped"):                     # a run left open when ergostat stopped: not running now
+        return {**out, "stuck": False, "says": f"the {name} was running when ergostat stopped "
+                                               f"({time.strftime('%H:%M', time.localtime(a['running_stopped']))}); "
+                                               f"nothing runs it until ergostat runs again"}
     if a.get("running_since"):
         return {**out, "stuck": False, "says": f"the {name} is running (for {human(now - a['running_since'])})"}
     if last is None and reviewed:                   # it acted (the changes say so), its runs not on the record

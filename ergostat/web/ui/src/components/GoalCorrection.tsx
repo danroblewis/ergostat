@@ -3,7 +3,7 @@ import { measuredRows } from "./diagram/PartDetail";
 import { Fields } from "./Table";
 import { AgentLink, ItemLink } from "./links";
 import { Muted, Rung, StatusWord } from "./ui";
-import { ago, dur, fmt } from "../lib/format";
+import { ago, clock, dur, fmt } from "../lib/format";
 import { goalKeeps, goalWord } from "../lib/goals";
 
 /* A goal's correction at work, as its page's panels draw it from /api/loops/NAME (ergostat/correction.py, SPEC §8):
@@ -45,7 +45,8 @@ export function GoalActing({ lp }: { lp: any }) {
             {a.stand_in ? <Muted>{" · run by its free stand-in: no AI is called, nothing is spent"}</Muted> : null}
             {a.schedule ? <Muted>{` · ${a.schedule}`}</Muted> : null}
             {a.valves?.length ? <Muted>{` · its valve${a.valves.length > 1 ? "s" : ""} ${a.valves.join(", ")}`}</Muted> : null}
-            {a.running_since ? <span className="s-correcting">{` · running for ${dur(Date.now() / 1000 - a.running_since)}`}</span>
+            {a.running_since && a.running_stopped ? <Muted>{` · was running when ergostat stopped (${clock(a.running_stopped)})`}</Muted>
+              : a.running_since ? <span className="s-correcting">{` · running for ${dur(Date.now() / 1000 - a.running_since)}`}</span>
               : a.failing ? <span className="s-stuck"> · its last run failed</span> : null}
             {a.cost_usd != null ? <Muted>{` · $${fmt(a.cost_usd)} over these runs`}</Muted> : null}
           </p>
