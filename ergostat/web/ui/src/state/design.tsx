@@ -7,47 +7,64 @@ import { useDashboards } from "./dashboards";
 
 /* The page design a viewer sees (lib/designs): the address's ?design= when it names one (a link pasted opens the
    same pages), else the one this viewer chose last (kept in this browser, localStorage: a convenience, so read and
-   written in try/catch and never needed), else the project's `page-design:` (GET /api/routes), else current. A
-   design the address names is remembered as the viewer's choice. */
+   written in try/catch and never needed), else "yours" when the project has pages of its own, else the project's
+   `page-design:` (GET /api/routes), else current. "yours" draws the project's own pages (`pages:`, and an item's own
+   page) over the project's `page-design:` (else current); a design chosen by name draws its own pages alone, so the
+   designs can be compared with the owner's pages (round 3: a page saved for every overview hid v5's). A choice the
+   address names is remembered as the viewer's. */
 
 const KEY = "ergostat.page-design";
 
-function kept(): Design | null {
+/** The header's choice: a design by name, or "yours" (the project's own pages, over its `page-design:`). */
+export type Choice = Design | "yours";
+export const isChoice = (v: unknown): v is Choice => v === "yours" || isDesign(v);
+
+function kept(): Choice | null {
   try {
     const v = localStorage.getItem(KEY);
-    return isDesign(v) ? v : null;
+    return isChoice(v) ? v : null;
   } catch {
     return null;
   }
 }
 
-function keep(d: Design | null) {
+function keep(d: Choice | null) {
   try {
     if (d) localStorage.setItem(KEY, d); else localStorage.removeItem(KEY);
   } catch { /* this page only */ }
 }
 
-export function useDesign(): { design: Design; setDesign: (d: Design) => void } {
+export function useDesign(): {
+  /** the design whose pages are drawn (under "yours": the project's `page-design:`, else current) */
+  design: Design;
+  /** the project's own pages are drawn over it */
+  yours: boolean;
+  choice: Choice;
+  /** the project has pages of its own (so "yours" is offered) */
+  hasOwn: boolean;
+  setDesign: (d: Choice) => void } {
   const [q, setQ] = useSearchParams();
-  const { design: project } = useDashboards();
+  const { design: project, pages, items } = useDashboards();
+  const hasOwn = Object.keys(pages).length > 0 || Object.values(items).some((x) => Object.keys(x).length > 0);
+  const base: Design = isDesign(project) ? project : "current";
   const asked = q.get("design");
-  const design: Design = isDesign(asked) ? asked : kept() ?? (isDesign(project) ? project : "current");
-  useEffect(() => { if (isDesign(asked) && kept() !== asked) keep(asked); }, [asked]);
-  const setDesign = useCallback((d: Design) => {
+  const choice: Choice = isChoice(asked) ? asked : kept() ?? (hasOwn ? "yours" : base);
+  useEffect(() => { if (isChoice(asked) && kept() !== asked) keep(asked); }, [asked]);
+  const setDesign = useCallback((d: Choice) => {
     keep(d);
     setQ((p) => { const n = new URLSearchParams(p); n.set("design", d); return n; }, { replace: true });
   }, [setQ]);
-  return { design, setDesign };
+  return { design: choice === "yours" ? base : choice, yours: choice === "yours", choice, hasOwn, setDesign };
 }
 
 /** What a page that is a default draws (lib/designs pageLevels: an item's page its own, the project's own `pages:`,
  *  else the design's, else today's), the level it comes from, and what edit mode needs to save it at each level
  *  (`PageLevel`). `key`: an item's page, the item's key in its projection (/P/KEY), for its own level. */
 export function usePage(page: PageName, projection?: string, key?: string): { def: PageDef; level: PageLevel } {
-  const { design } = useDesign();
+  const { design, yours } = useDesign();
   const { pages, items } = useDashboards();
-  const mine = pages[page];
-  const its = projection && key != null ? items[projection]?.[key] : undefined;
+  const mine = yours ? pages[page] : undefined;          // (a design chosen by name: its own pages alone)
+  const its = yours && projection && key != null ? items[projection]?.[key] : undefined;
   const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined, its),
     [page, design, projection, mine, its]);
   return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection,

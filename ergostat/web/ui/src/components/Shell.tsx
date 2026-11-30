@@ -321,11 +321,13 @@ function InboxCount() {
 /* the page design (lib/designs: a set of default dashboards), a word in a plain select: kept in the address and
    remembered in this browser (state/design.tsx) */
 function DesignChoice() {
-  const { design, setDesign } = useDesign();
+  const { design, choice, hasOwn, setDesign } = useDesign();
   return (
-    <label className="design-choice small muted" title="Page design: the set of default dashboards the pages are drawn with (v1 stocks and flows first, v2 control first, v3 process first); your own dashboards always win">
+    <label className="design-choice small muted" title={"Page design: the set of default dashboards the pages are drawn with (v1 stocks and flows first, v2 control first, v3 process first)"
+      + `; yours: this project's own pages, over design ${design}; a dashboard the model names for one system always wins`}>
       Design{" "}
-      <select value={design} onChange={(e) => { if (isDesign(e.target.value)) setDesign(e.target.value); }} aria-label="Page design">
+      <select value={choice} onChange={(e) => { const v = e.target.value; if (v === "yours" || isDesign(v)) setDesign(v); }} aria-label="Page design">
+        {(hasOwn || choice === "yours") && <option value="yours">yours</option>}
         {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_WORDS[d]}</option>)}
       </select>
     </label>

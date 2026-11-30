@@ -76,7 +76,11 @@ export function EventsTable({ events, compact, fold, caption = "Events, the late
   const detail = useDetail();
   const show = useShowEvent();
   const runs: { sig: string; evs: RecordEvent[] }[] = [];
-  for (const e of events.slice().reverse()) {
+  // newest first by the time on the record (a writer may give an earlier time than the record's order: a backfill),
+  // the later recorded first where two say one time
+  const newest = events.map((e, i) => ({ e, i })).sort((a, b) => (b.e.time - a.e.time) || ((b.e.seq ?? b.i) - (a.e.seq ?? a.i)) || (b.i - a.i))
+    .map((x) => x.e);
+  for (const e of newest) {
     const last = runs[runs.length - 1];
     const sig = JSON.stringify([e.type, e.source, e.item, changeOf(e)]);
     if (fold && last && last.sig === sig) last.evs.push(e);
@@ -87,7 +91,7 @@ export function EventsTable({ events, compact, fold, caption = "Events, the late
       <>
         <div className="kind">Events in a row</div>
         <h2>{`${run[0].type} ×${run.length}`}</h2>
-        <EventsTable events={run.slice().reverse()} compact={compact} />
+        <EventsTable events={run} compact={compact} />
       </>
     ));
   const own = events.some((e) => e.own != null);   // a projection reads some by their own time: that time too

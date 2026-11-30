@@ -71,15 +71,30 @@ def test_an_overview_saved_for_every_overview_is_drawn_in_another_system(browser
         assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: this project's overview (over design current)"
         assert bar.get_by_role("button", name="Revert to the design's").is_visible()
         bar.get_by_role("button", name="Cancel").click()
-        pg.goto(url + "/factory/delivery/overview?design=v5")             # over whichever design is chosen
+        choice = pg.locator("#when select[aria-label='Page design']")
+        assert choice.input_value() == "yours"                             # the project's own pages: a choice of the select
+        pg.goto(url + "/factory/delivery/overview?design=v5")             # a design by name: its own pages, to compare
+        bar = editing(pg)
+        assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: design v5"
+        assert bar.get_by_role("button", name="Revert to the design's").count() == 0
+        bar.get_by_role("button", name="Cancel").click()
+        choice.select_option("yours")                                     # and back to yours, over the project's design
         pg.locator(".panel[aria-label='At a glance']").wait_for(timeout=WAIT)
+        assert pg.locator(".panel[aria-label='Health']").count() == 0
         pg.goto(url + "/factory/intake/overview?design=current")          # one system's own still wins
         pg.locator(".panel[aria-label='Health']").wait_for(timeout=WAIT)
         assert pg.locator(".panel[aria-label='At a glance']").count() == 0
 
-        pg.goto(url + "/factory/delivery/overview")                       # back to the design's
+        pg.goto(url + "/factory/delivery/overview?design=yours")          # back to the design's: it asks first
         pg.locator(".panel[aria-label='At a glance']").wait_for(timeout=WAIT)
         bar = editing(pg)
+        asked = []
+        pg.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+        bar.get_by_role("button", name="Revert to the design's").click()
+        pg.wait_for_timeout(300)
+        assert asked and "every overview in every system" in asked[0], asked
+        assert "\npages:\n" in (tmp_path / "ergostat.yaml").read_text()   # dismissed: nothing taken out
+        pg.once("dialog", lambda d: d.accept())
         bar.get_by_role("button", name="Revert to the design's").click()
         saved(pg)
         pg.locator(".panel[aria-label='Health']").wait_for(timeout=WAIT)

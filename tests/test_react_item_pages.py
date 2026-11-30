@@ -59,6 +59,7 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
         pg.locator(".panel").first.wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: this item's own"
+        pg.once("dialog", lambda d: d.accept())                           # (it asks first)
         bar.get_by_role("button", name="Revert", exact=True).click()
         saved(pg)
         pg.locator(".panel[aria-label='History']").wait_for(timeout=WAIT)

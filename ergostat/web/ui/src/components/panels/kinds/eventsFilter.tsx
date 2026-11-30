@@ -161,6 +161,7 @@ interface Queried { events: RecordEvent[]; total: number; shown: number; scanned
 
 /** The line saying how the query was read: matched, shown, through the index or scanned, capped, dropped, its time. */
 function QuerySays({ a }: { a: Queried }) {
+  const again = deliveredAgain(a.events);
   const how = a.scanned ? `the newest ${a.walked ?? ""} events scanned: no part of the query is indexed`
     : a.exact ? "from the index" : `${a.candidates ?? 0} candidates from the index, each evaluated`;
   return (
@@ -169,12 +170,27 @@ function QuerySays({ a }: { a: Queried }) {
       <p className="muted small" data-testid="events-query-count">
         {a.unexplained && !a.total ? "Unexplained events: not counted"
           : `${a.total} event${a.total === 1 ? "" : "s"} match`}{a.shown < a.total ? `, the newest ${a.shown} shown` : ""}
+        {again ? ` (each delivery counted: ${again} of the ${a.events.length} shown delivered more than once)` : ""}
         {` · ${how}${a.capped ? " (cut at the most it reads)" : ""}`}
         {a.dropped ? ` · ${a.dropped} a projection now takes left out` : ""}
         {a.took_ms != null ? `, ${Math.round(a.took_ms)} ms` : ""}
       </p>
     </>
   );
+}
+
+/** How many of these events repeat an earlier one's delivery: the same type, source and data whole (an upstream's own
+ *  event id in it, as EventBridge's data.id), recorded again under another id. */
+export function deliveredAgain(evs: RecordEvent[]): number {
+  const seen = new Set<string>();
+  let again = 0;
+  for (const e of evs) {
+    if (!e.data || !Object.keys(e.data).length) continue;
+    const sig = JSON.stringify([e.type, e.source, e.data]);
+    if (seen.has(sig)) again += 1;
+    else seen.add(sig);
+  }
+  return again;
 }
 
 const LIVE_EVERY = 2000;                          // a live tail's pace (B11)
@@ -210,7 +226,7 @@ export function AddressedEventLog({ def, every, refreshKey, tools }: PanelBodyPr
   const evs: RecordEvent[] | undefined = queried ? queried.events : got.data;
   const match = typed || (typeof f.match === "string" ? f.match : "");
   const body = remote ? <RemoteEvents remote={remote} got={got} match={typeof f.match === "string" ? f.match : undefined} />
-    : got.error && !got.data ? <p className="muted">{got.error.message}</p>
+    : got.error ? <p className="muted" data-testid="events-query-error">{got.error.message}</p>   // (never the last answer's events under it)
     : !evs ? <Loading />
     : <>
       {draw.read && queried && <QuerySays a={queried} />}

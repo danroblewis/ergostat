@@ -4,9 +4,10 @@ import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
-import { asDesign, levelWords } from "../../lib/designs";
+import { asDesign, levelWords, PAGE_WORDS } from "../../lib/designs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
+import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
 import { Button, ErrorNote, Note, Select } from "../ui";
@@ -113,6 +114,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   level?: PageLevel;
 }): Editing {
   const { refresh, pages } = useDashboards();
+  const { design, setDesign } = useDesign();
   const { status } = useStatus();
   const [copied, setCopied] = useState("");
   const [draft, setDraft] = useState<PanelDef[] | null>(start ? [] : null);
@@ -321,6 +323,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       const got = await apiSend<any>(`dashboards/${reset ? "reset" : "save"}`, body);
       setDraft(null);
       refresh();
+      if (!reset && (project || item)) setDesign("yours");     // the page just saved is drawn: the project's own
       onDone?.(String(got?.dashboard || where.name || ""), reset);
     } catch (e) {
       setError(String((e as Error).message || e));
@@ -331,6 +334,18 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
 
   const words = level ? levelWords(level.page, level.system || (target && "name" in target && target.system) || status?.name || "the project",
     level.projection, level.item?.key) : null;
+  /** Revert asks first, saying what it takes out and where that is drawn now (round 3: one click took a page out of
+   *  every overview, with no word). */
+  const revert = (item: boolean) => {
+    if (!level) return;
+    const what = item && level.item
+      ? `this item's own page (${level.item.key}): drawn for it alone`
+      : `this project's ${PAGE_WORDS[level.page]}: drawn on every ${level.page === "projection" ? "projection's list"
+        : level.page === "item" ? "item of every projection" : PAGE_WORDS[level.page]} in every system of the project`;
+    const then = item ? "the next level's page is drawn for it again" : `design ${design}'s is drawn there again`;
+    if (!window.confirm(`Take out ${what}? It is removed from the model's YAML, and ${then}.`)) return;
+    send(true, !item, item);
+  };
   const copyDesign = async () => {
     const text = JSON.stringify(asDesign(pages), null, 2) + "\n";
     try { await navigator.clipboard.writeText(text); } catch { /* the download has it */ }
@@ -362,10 +377,10 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       <Button disabled={busy} onClick={cancel}>Cancel</Button>
       {saved && <Button disabled={busy} onClick={() => send(true)}
         title="Take the saved dashboard out of the model's YAML: ergostat's own is drawn here again">Reset to ergostat's</Button>}
-      {level?.item?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, false, true)}
+      {level?.item?.own && <Button data-save="revert" disabled={busy} onClick={() => revert(true)}
         title="Take this item's own page out of the model's YAML: the next level's is drawn here again">Revert</Button>}
-      {level?.own && !level.item?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, true)}
-        title="Take this page out of this project's pages: the design's is drawn here again">Revert to the design's</Button>}
+      {level?.own && !level.item?.own && <Button data-save="revert" disabled={busy} onClick={() => revert(false)}
+        title="Take this page out of this project's pages, for every such page in every system (it asks first): the design's is drawn here again">Revert to the design's</Button>}
       {Object.keys(pages).length > 0 && <Button onClick={copyDesign}
         title="This project's pages: as a design's file (about, pages, items): copied, and downloaded as design.json">Copy as a design</Button>}
       {level && <span className="muted small dash-drawn" data-testid="drawn-from">drawn from: {level.from}</span>}
