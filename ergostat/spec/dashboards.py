@@ -761,9 +761,10 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "item-compare": ("item", '{panel: bars, title: How it compares, query: {model: "all | item {P} | items | compare | '
                              'as table"{B}}, draw: {category: state, range: [p50, p90], mark: took, format: duration, '
                              'columns: [{name: took, title: it}, p50, p90, {name: now, title: "", none: ""}], hover: "{state}: '
-                             '{took} (p50 {p50}, p90 {p90}, over {stays} stays)"}, quiet: true} and {panel: table, '
+                             '{took}: p50 {p50}, p90 {p90}, over {stays} stays"}, quiet: true} (and its fields among its peers: '
+                             '{panel: table, '
                              'title: Its fields among its peers, query: {model: "all | item {P} | items | placed | as '
-                             'table"{B}}, draw: {columns: [{name: field, format: code}, placed]}, quiet: true}'),
+                             'table"{B}}, draw: {columns: [{name: field, format: code}, placed]}, quiet: true})'),
     # (round 6: each field's fold, description and from, and what its objects hold in words, in the schema's rows)
     "projection-fields": ("projection", '{panel: table, title: Its fields, query: {model: "all | projection {P} | as '
                                         'schema"{B}}, draw: {columns: [{name: field, format: code}, type, {name: '
