@@ -329,7 +329,7 @@ flows:
     description: projections the drafter drafted, or kinds of event it added to one, for events no projection takes
     driven-by:                        # what is unexplained, and a draft the reviewer sent back: drafted again (rework)
       - +stock.unexplained-events
-      - +flow.changes-sent-back
+      - {unless: "${review.when|auto} == off", value: +flow.changes-sent-back}   # as changes-sent-back is there
     sensor:
       projection: ergostat.model-change
       entering: made

@@ -91,11 +91,16 @@ def check_transcript(pg):
     assert t.locator(".transcript-running").count() == 1                                    # running: no end recorded
 
 
-def test_an_ai_blocks_page_draws_the_chosen_session_as_its_transcript(browser, site):
+def test_an_ai_blocks_page_lists_its_sessions_and_a_row_opens_the_sessions_page(browser, site):
+    """The owner (2026-11-29): "if I am on a page for an ai agent called drafter, and i see a list of sessions, and I
+    click on the session, then it would open the session page"; the transcript is the session page's, not the
+    block's."""
     pg = opened(browser, site + "/agents/worker")
-    pg.wait_for_selector(f".panel-kind-table tr.is-picked[data-row='{ITEM}']", timeout=WAIT)    # its newest, chosen
+    row = pg.locator(f".panel-kind-table tr[data-row='{ITEM}']").first
+    row.wait_for(timeout=WAIT)
+    assert pg.locator(".panel-kind-transcript").count() == 0
+    row.click()
     check_transcript(pg)
-    assert pg.locator(".panel-kind-log").count() == 0
     assert settled(pg) == []
     pg.close()
 
