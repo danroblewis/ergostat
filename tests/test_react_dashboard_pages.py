@@ -60,7 +60,8 @@ def boards(tmp_path):
 def test_a_nav_dashboard_is_in_the_header_at_its_own_address(browser, boards):
     _, url = boards
     pg = opened(browser, url + "/diagrams")
-    pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'Crew')", timeout=WAIT)
+    pg.wait_for_function("() => ['Crew', 'Ticket'].every((t) => [...document.querySelectorAll('#nav a')]"
+                         ".some((a) => a.textContent === t))", timeout=WAIT)   # the owner's and the projections' both drawn
     assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Events", "Inbox", "Goals", "Agents", "Crew",
                                                       "Ticket"]     # ergostat's, its projections' pages, the owner's
     pg.locator("#nav a", has_text="Crew").click()
