@@ -21,6 +21,7 @@ from tests.test_dashboards import MODEL, project
 
 QUERY = {"id": "a", "source": "counts", "projection": "ticket", "state": ["open", "doing"], "group_by": "projection", "agg": "last",
          "transform": "none", "label": "open"}
+ENTRY = {**{k: v for k, v in QUERY.items() if k != "label"}, "name": "open", "unit": "items"}   # (as a component's)
 DRAFT = {"title": "Desk Watch", "since": "1d", "panels": [
     {"id": "p1", "title": "tickets open", "form": "stacked", "size": "m", "tall": True, "note": "",
      "queries": [QUERY], "display": {"unit": "items", "y": {"min": 0}}, "layout": {"x": 0, "y": 0, "w": 6, "h": 8}}]}
@@ -50,8 +51,10 @@ def test_keep_then_accept_declares_a_dashboard_check_passes_and_the_api_lists(tm
     p2 = Project(mdl.load(tmp_path))
     assert "desk-watch" in [d["name"] for d in dashboard_api.listing(p2)]
     d = p2.model.spec.dashboards["desk-watch"]
-    assert (d.title, d.window, d.panels[0].panel, d.panels[0].size) == ("Desk Watch", 86400.0, "query", "m-tall")
-    assert d.panels[0].params["queries"] == [QUERY] and d.panels[0].params["form"] == "stacked"
+    # (a chart of queries kept as the component its family is now: D9, spec/query_panel.py)
+    assert (d.title, d.window, d.panels[0].panel, d.panels[0].size) == ("Desk Watch", 86400.0, "time-chart", "m-tall")
+    assert d.panels[0].params["query"] == [ENTRY] and d.panels[0].params["draw"] == {"style": "area", "stack": "stacked",
+                                                                                     "y": {"min": 0}}
     accepted = p2.events.query(n=None, type=f"{MODEL_CHANGE}.accepted")
     assert [e["source"] for e in accepted] == ["owner"]
     again = display.keep(p2, {**DRAFT, "panels": [{**DRAFT["panels"][0], "title": "open now"}]})
@@ -91,7 +94,7 @@ def test_a_long_chain_of_shared_references_is_sent_as_the_page_sends_it(tmp_path
         display.keep(p, draft)
     except pr.ProposalError:
         pass
-    with pytest.raises(pr.ProposalError, match=f"1 to {MOST_QUERIES} queries"):
+    with pytest.raises(pr.ProposalError, match=f"at most {MOST_QUERIES}"):
         display.keep(p, {**DRAFT, "panels": [{**DRAFT["panels"][0], "queries": chain + [{**QUERY, "id": "more"}]}]})
 
 
@@ -163,5 +166,5 @@ def test_the_batched_answer_answers_a_query_panel(tmp_path, monkeypatch):
     live = server.Live(Project(mdl.load(tmp_path)))
     got = dashboard_api.answer(live, live.get(), "desk-watch", {}, wait=True)
     [panel] = got["panels"]
-    assert panel["panel"]["queries"] == [QUERY] and "error" not in panel, json.dumps(panel)[:400]
+    assert panel["panel"]["query"] == [ENTRY] and "error" not in panel, json.dumps(panel)[:400]
     assert [r["id"] for r in panel["answer"]["results"]] == ["a"]

@@ -134,7 +134,8 @@ export function pointsOf(r: Result, draw: Rec, ordered = false): { result: Resul
     xs: xs.filter((_, i) => String(recs[i][by] ?? "") === g), values: ys.filter((_, i) => String(recs[i][by] ?? "") === g), ids: null }))
     : [{ name: y, xs, values: ys, ids: null }];
   return { result: { id: r.id, shape: "points", ...(ordered ? { order: "time" } : {}),
-    x: { type: "field", label: x === "row" ? "row" : x, unit: "", scale: "number" }, series } as Result,
+    // (a time column on a time axis: its ticks clock times, never 1.8 billion)
+    x: { type: cols.find((c) => c.name === x)?.type === "time" ? "time" : "field", label: x === "row" ? "row" : x, unit: "", scale: "number" }, series } as Result,
   assumed: said([["x", draw.x == null ? (x === "row" ? "each row's place" : x) : undefined], ["y", draw.y == null ? y : undefined],
     ["series by", series.length > 1 ? by : undefined]]) };
 }

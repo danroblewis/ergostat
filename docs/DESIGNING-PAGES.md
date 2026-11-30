@@ -143,6 +143,7 @@ Each component's built options. Where an option names a column, it is a column o
 takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
+  - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
   - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
     `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
@@ -220,7 +221,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).
-- **`document`**: `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
+- **`document`**: `text` (its own words, drawn in its format, with no query: a note), `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
   none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`, `lines` (the
   lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other text's first
   N). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,

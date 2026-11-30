@@ -642,8 +642,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                'end: end}}'),
     "projection-definition": ("projection", "{panel: document, query: {preset: projection-definition, projection: "
                                             "{P}}}"),
-    "projection-events": ("projection", "{panel: query, queries: [{preset: projection-events, projection: {P}}]}"),
-    "projection-arrivals": ("projection", "{panel: query, queries: [{preset: projection-arrivals, projection: {P}}]}"),
+    "projection-events": ("projection", "{panel: time-chart, query: {preset: projection-events, projection: {P}}}"),
+    "projection-arrivals": ("projection", "{panel: time-chart, query: {preset: projection-arrivals, projection: {P}}}"),
     "projection-stays": ("projection", "{panel: bars, query: {preset: projection-stays, projection: {P}}}"),
     "projection-states-over-time": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states '
                                                   '| where not finished | show items | as series"{B}}, draw: {style: '
