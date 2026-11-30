@@ -99,6 +99,26 @@ def test_v1_overview_marks_its_two_loops_every_sign_and_one_rate_unit(browser, s
     pg.close()
 
 
+def test_v3_control_charts_a_point_a_minute_the_outside_counted(browser, site):
+    pg = opened(browser, site + "/overview?design=v3")
+    pg.locator("article.panel-kind-time-chart [data-limits]").first.wait_for(timeout=WAIT)
+    settled(pg)
+    charts = pg.locator("article.panel-kind-time-chart").all()
+    assert len(charts) == 4
+    for c in charts:
+        dots = c.locator("circle.tc-dot, circle.tc-hollow").count()
+        assert 0 < dots <= 32, dots                                            # a minute a point, not every 10 s step
+        assert c.locator("[data-outside-label]").count() <= 2                 # the extreme each side, no more
+        assert c.locator("[data-said]").count() <= 3, c.locator("[data-said]").all_inner_texts()
+        boxes = [b for b in (x.bounding_box() for x in c.locator("text.tc-words").all()) if b]
+        for i, a in enumerate(boxes):                                          # never one label over another
+            for b in boxes[i + 1:]:
+                assert not (a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"]
+                            and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]), (a, b)
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_small_drawing_gets_a_panel_its_size(browser, site):
     pg = opened(browser, site + "/agents/drafter?design=v1")
     d = panel(pg, "Its place in the stocks and flows")

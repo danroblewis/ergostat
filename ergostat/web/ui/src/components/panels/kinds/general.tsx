@@ -5,7 +5,7 @@ import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../
 import { useAddress } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
-import { coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
+import { bucketed, coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
 import { named, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
@@ -310,7 +310,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const asQuery = (v: unknown) => (v != null && typeof v === "object" ? (v as any).query : undefined);
   const empty = d.empty && typeof d.empty === "object" ? d.empty : d.empty != null ? { say: String(d.empty) } : null;
   const used = new Set([asQuery(d.band), asQuery(d.marks), d.u?.effort, asQuery(d.exclude), empty?.head].filter(Boolean).map(String));
-  const asked = seriesOf(c.results || [], drawnBy, used, window);
+  const asked = bucketed(seriesOf(c.results || [], drawnBy, used, window), Number(d.bucket) || 0);
   const coarse = Number(d.coarsen) > 0 ? coarsened(asked, Number(d.coarsen)) : { series: asked, k: 1 };
   const series = coarse.series;
   const stepOf = (s: { times: number[] }) => (s.times.length > 1 ? s.times[1] - s.times[0] : 0);

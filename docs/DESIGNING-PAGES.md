@@ -96,7 +96,7 @@ Each component's built options, one line each (`DRAW` says what each does):
   `ago`, `share`, `bar`, `histogram`, `list`, `link` with `to: item | projection | agent | goal`, `rung`, `code`,
   `json`), `rows`, `caption`, `key`, `emphasis`, `flex`, `empty`, `sortable`, `search`, `page`.
 - **`stat`**: `value`, `label`, `unit`, `format` (number, duration, share, ago), `href`, `empty`. One tile a row.
-- **`time-chart`**: `style` (line, step, area, stacked, bars, points), `split` (role, unit), `series`, `legend` (end,
+- **`time-chart`**: `style` (line, step, area, stacked, bars, points), `bucket` (seconds a point), `split` (role, unit), `series`, `legend` (end,
   below, none), `y` (`{min, max, clip}`), `band`, `marks`, `mode` (chart, response) with `u`, `limits: xmr` with
   `exclude`, `empty`. A query entry's `kind`, `role`, `unit`, `name` say how a series is drawn.
 - **`bars`**: `category`, `value`, `range` (two columns: solid to the first, lighter to the second), `format`,

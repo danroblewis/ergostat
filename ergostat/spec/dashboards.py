@@ -334,6 +334,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "{query: ID} (its rows' times), and say: the words it is named with"),
         "empty": ("data", "the words while a series has no points yet (never drawn as failing): text, or {say, head: "
                           "ID} filled from that query's one row ({column}, {row})"),
+        "bucket": ("number", "seconds a point (60: a point a minute, on the clock's minutes): the query's steps in each "
+                             "merged, counts summed, a rate their mean, a level its last; a step already as long or "
+                             "longer is drawn as it is"),
         "coarsen": ("number", "at most this many buckets drawn: neighbouring buckets merged (counts summed, a rate "
                               "their mean, a level its last), the merged step said under the chart"),
     },

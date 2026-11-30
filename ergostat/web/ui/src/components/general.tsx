@@ -947,13 +947,24 @@ export function TimeChartView(p: ChartProps) {
           width={Math.max(2, stepW * 0.8)} height={Math.max(0, Y(Math.max(sc.lo, 0)) - Y(v as number))} />);
       } else if (st === "points") {
         if (lim) parts.push(<polyline key={`pl${si}`} className="tc-line" points={shown.map(([t, v]) => `${X(t)},${Y(v as number)}`).join(" ")} />);
+        const above: [number, number][] = [], below: [number, number][] = [];
         for (const [t, v] of shown) {
           const i = s.times.indexOf(t), out = lim && si === 0 && lim.outside.includes(i);
           parts.push(<circle key={`p${si}${t}`} className={out ? "tc-hollow" : "tc-dot"} data-outside={out ? "" : undefined} cx={X(t)} cy={Y(v as number)} r={2.4} />);
-          if (out) {
-            parts.push(<text key={`pt${si}${t}`} className="tc-words" x={X(t) + 5} y={Y(v as number) - 4}>{fmt(v)}, {clock(t)}</text>);
-            said.push({ key: `o${si}${t}`, text: `${clock(t)}: ${fmt(v)}, ${(v as number) > lim!.hi ? "above its upper" : "below its lower"} limit` });
-          }
+          if (out) ((v as number) > lim!.hi ? above : below).push([t, v as number]);
+        }
+        // outside the limits: the extreme one each side labelled (never one label over another), the rest counted
+        const labelAt = (t: number, v: number, key: string) => {
+          const words = `${fmt(v)}, ${clock(t)}`, w = words.length * 6.2, right = X(t) + 5 + w > G + plotW;
+          parts.push(<text key={key} className="tc-words" data-outside-label x={right ? X(t) - 5 : X(t) + 5} y={Y(v) - 4}
+            textAnchor={right ? "end" : "start"}>{words}</text>);
+        };
+        for (const [side, pts2, word] of [["hi", above, "above its upper"], ["lo", below, "below its lower"]] as const) {
+          if (!pts2.length) continue;
+          const [mt, mv] = pts2.reduce((a, b) => (side === "hi" ? (b[1] > a[1] ? b : a) : (b[1] < a[1] ? b : a)));
+          labelAt(mt, mv, `pt${si}${side}`);
+          said.push({ key: `o${si}${side}`, text: pts2.length === 1 ? `${clock(mt)}: ${fmt(mv)}, ${word} limit`
+            : `${pts2.length} points ${word} limit; the ${side === "hi" ? "most" : "least"} ${fmt(mv)} at ${clock(mt)}` });
         }
       } else {
         const runs: [number, number][][] = [];               // a gap (null, cut) breaks the line
