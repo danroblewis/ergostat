@@ -1,4 +1,4 @@
-import { ago, clock, dur, fmt, shareText, stamp } from "./format";
+import { ago, clock, dur, fmt, shareText, stamp, wordsOf } from "./format";
 
 /* Words filled from a query's answer (the Design Bible 4.3: a panel's `says:`, a stat's `of`, a table column's `text`):
    a template, never code. `{column}` is the row's value as the page says it; `{column|FORMAT}` in one of the page's
@@ -54,7 +54,7 @@ export function sayValue(v: unknown, format?: string): string | null {
     default:
       if (typeof v === "number") return numberSaid(v);
       if (typeof v === "boolean") return v ? "yes" : "no";
-      return typeof v === "string" ? v : Array.isArray(v) ? v.map(String).join(", ") : JSON.stringify(v);
+      return typeof v === "string" ? v : Array.isArray(v) ? v.map((x) => wordsOf(x, 1)).join(", ") : wordsOf(v);
   }
 }
 

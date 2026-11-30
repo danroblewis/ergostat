@@ -3,10 +3,41 @@
 const MINUS = "−";
 export const DASH = "–";
 
+/** A link a value carries (a map of `text` and `to`, nothing else: `to` an address ergostat wrote, or a web address;
+ *  none, plain words). Null: it is not one. */
+export function linkPair(v: unknown): { text: string; to: string | null } | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.text !== "string" || Object.keys(o).some((k) => k !== "text" && k !== "to")) return null;
+  return { text: o.text, to: typeof o.to === "string" && o.to ? o.to : null };
+}
+
+/** A value in words, never "[object Object]": a map its key: value pairs (" · " between them; a map within one in
+ *  braces, its pairs by commas), a list its items (a list within one in brackets), a link its text, a number as fmt
+ *  writes it. */
+export function wordsOf(v: unknown, depth = 0): string {
+  if (v == null) return "";
+  if (typeof v === "number") return fmt(v);
+  if (typeof v !== "object") return String(v);
+  const l = linkPair(v);
+  if (l) return l.text;
+  const sep = depth ? ", " : " · ";
+  if (Array.isArray(v)) {
+    const t = v.map((x) => wordsOf(x, depth + 1)).join(sep);
+    return depth ? `[${t}]` : t;
+  }
+  const t = Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${wordsOf(x, depth + 1)}`).join(sep);
+  return depth ? `{${t}}` : t;
+}
+
+/** A value as plain text: a map or a list in words (wordsOf), none empty, the rest as it is. */
+export const textOf = (v: unknown): string => (v == null ? "" : typeof v === "object" ? wordsOf(v) : String(v));
+
 /** Integers as they are (thousands separated from 1,000), others to three significant figures, a real minus; never in
  *  scientific notation (a small number as its decimals, to two significant figures: 0.00000086). */
 export function fmt(x: unknown): string {
   if (x == null) return "?";
+  if (x && typeof x === "object") return wordsOf(x);
   if (typeof x !== "number") return String(x);
   if (!Number.isFinite(x)) return String(x);
   let n = x;

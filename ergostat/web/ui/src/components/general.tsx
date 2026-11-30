@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
-import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
+import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
@@ -38,6 +38,31 @@ const parsed = (v: unknown): any => {
 };
 
 // ---- C1's cell formats
+
+/** An address a link pair names (lib/format linkPair): an item's (/item/ID, as ergostat's own answers write it) at its
+ *  projection's address; another of the page's as written; a web address as it is. */
+export const pairHref = (to: string): string => {
+  if (to.startsWith("/item/")) { let id = to.slice(6).split("?")[0]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return itemHref(id); }
+  return to;
+};
+
+/** A link pair drawn: its text, linked when it names where to (a web address opened apart). */
+export function PairLink({ text, to }: { text: string; to: string | null }) {
+  if (!to) return <>{text}</>;
+  return /^https?:\/\//.test(to) ? <a href={to} target="_blank" rel="noopener noreferrer">{text}</a> : <AppLink to={pairHref(to)}>{text}</AppLink>;
+}
+
+/** A map or a list where a word goes (a cell, a tile's label): its link pairs as links; else its words, cut at `n`
+ *  letters, in full on hover. Never "[object Object]". */
+export function Brief({ v, n = 80 }: { v: unknown; n?: number }) {
+  const xs = Array.isArray(v) ? v : [v];
+  const links = xs.map(linkPair);
+  if (xs.length && links.every(Boolean)) return (
+    <span className="cell-list" data-links>{links.map((l, i) => <span key={i}>{i ? " · " : ""}<PairLink {...l!} /></span>)}</span>
+  );
+  const w = wordsOf(v);
+  return <span className="cell-words" title={w}>{w.length > n ? `${w.slice(0, n - 1)}…` : w}</span>;
+}
 
 export interface ColumnDef {
   /** unit: the words after a number (a time in hours, h or hours, said as a duration: 21m); `{column}` the row's own
@@ -263,8 +288,8 @@ export function MiniHist({ spread, label }: { spread: any; label: string }) {
 /** A cell's text, as its full words on hover when cut short (a list's values separated by a centred dot). */
 const cellText = (v: unknown, c: ColumnDef): string => {
   if (v == null) return "";
-  if (c.format === "list" || c.format === "code") { const xs = parsed(v); if (Array.isArray(xs)) return xs.map(String).join(" · "); }
-  return typeof v === "string" ? v : typeof v === "number" ? fmt(v) : JSON.stringify(v);
+  if (c.format === "list" || c.format === "code") { const xs = parsed(v); if (Array.isArray(xs)) return xs.map((x) => wordsOf(x, 1)).join(" · "); }
+  return typeof v === "string" ? v : c.format === "json" ? JSON.stringify(v) : wordsOf(v);
 };
 
 /** The formats whose cells are words of any length (the others are short: a number, a time, a bar, a strip). */
@@ -341,16 +366,19 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
     case "share": return shareText(Number(v));
     case "bar": return <CellBar v={Number(v)} most={most} unit={c.unit} />;
     case "histogram": return <MiniHist spread={v} label={`${c.title || c.name}: how its values spread`} />;
-    case "list": { const xs = parsed(v); return !Array.isArray(xs) ? String(v)
-      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <span key={i}>{String(x)}</span>)}</span>
+    case "list": { const xs = parsed(v); return !Array.isArray(xs) ? (xs && typeof xs === "object" ? <Brief v={xs} /> : String(v))
+      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <span key={i}>{x && typeof x === "object" ? <Brief v={x} /> : String(x)}</span>)}</span>
+      : xs.some((x) => x && typeof x === "object") ? <Brief v={xs} />           // (links, or maps in words)
       : <span className="cell-list">{xs.map(String).join(" · ")}</span>; }
-    case "link": { const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
+    case "link": {
+      if (typeof v === "object") return <Brief v={v} />;               // (a link pair, or a list of them: their own)
+      const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
     case "rung": { const r = typeof v === "number" ? v : RUNG_NAMES.indexOf(String(v) as any); return <Rung rung={r >= 0 ? r : null} />; }
-    case "code": { const xs = parsed(v); return !Array.isArray(xs) ? <code>{String(v)}</code>   // a list: each in code,
-      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <code key={i}>{String(x)}</code>)}</span>   // a line each
-      : <span className="cell-list">{xs.map((x, i) => <span key={i}>{i ? " · " : ""}<code>{String(x)}</code></span>)}</span>; }
+    case "code": { const xs = parsed(v); return !Array.isArray(xs) ? <code>{textOf(xs)}</code>   // a list: each in code,
+      : c.lines ? <span className="cell-lines">{xs.map((x, i) => <code key={i}>{wordsOf(x, 1)}</code>)}</span>   // a line each
+      : <span className="cell-list">{xs.map((x, i) => <span key={i}>{i ? " · " : ""}<code>{wordsOf(x, 1)}</code></span>)}</span>; }
     case "json": return <code className="cell-json">{typeof v === "string" ? v : JSON.stringify(v)}</code>;
-    default: return typeof v === "number" ? fmt(v) : String(v);
+    default: return typeof v === "number" ? fmt(v) : typeof v === "object" ? <Brief v={v} /> : String(v);
   }
 }
 
@@ -439,7 +467,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   const groups = (rs: Row[], level: number, path: string): ReactNode[] => {
     if (level >= by.length) return rs.map((r, i) => row(r, `${path}/${i}`));
     const at = new Map<string, Row[]>();
-    for (const r of rs) { const k = String(r[by[level]] ?? "–"); if (!at.has(k)) at.set(k, []); at.get(k)!.push(r); }
+    for (const r of rs) { const k = r[by[level]] == null ? "–" : textOf(r[by[level]]); if (!at.has(k)) at.set(k, []); at.get(k)!.push(r); }
     return [...at.entries()].flatMap(([k, inside]) => {
       const key = `${path}/${k}`, shut = folded.has(key);
       const words = group?.head && level === by.length - 1 ? filledIn(group.head, inside[0]) : `${by[level]}: ${k}`;
@@ -480,7 +508,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
 }
 
 /** A number as the format says. */
-const said = (v: unknown, format?: string, unit?: string): string => (v == null ? "–" : typeof v !== "number" ? String(v)
+const said = (v: unknown, format?: string, unit?: string): string => (v == null ? "–" : typeof v !== "number" ? textOf(v)
   : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : `${fmt(v)}${unit ? ` ${unit}` : ""}`);
 
 /** C2's tiles under headings (`group`), each a value of that column, in the order first met. */
@@ -488,7 +516,7 @@ function grouped(rows: Row[], by: string | undefined): [string | null, Row[]][] 
   if (!by) return [[null, rows]];
   const out = new Map<string, Row[]>();
   for (const r of rows) {
-    const k = r[by] == null ? "" : String(r[by]);
+    const k = textOf(r[by]);
     out.set(k, [...(out.get(k) || []), r]);
   }
   return [...out.entries()];
@@ -541,7 +569,7 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
     const body = (
       <>
         <div className="panel-stat-num">{said(r[value], format, u)}</div>
-        {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
+        {label && <div className="panel-stat-name"><span>{textOf(r[label])}</span></div>}
         {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, shown); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
         {cap != null && <CapBar v={r[value]} cap={typeof cap === "number" ? cap : r[cap] ?? (Number.isFinite(Number(cap)) ? Number(cap) : null)} format={format} unit={u} />}
         {segments && <SegmentsBar v={r[segments]} />}
@@ -549,7 +577,7 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
           const vs = seriesValues(r[spark]);
           return vs && vs.some((v) => v != null)
             ? <div className="panel-stat-spark" data-spark><Sparkline values={vs} c={{ name: spark, width: 120 }} row={r}
-                label={label ? String(r[label] ?? spark) : spark} /></div> : null;
+                label={label ? (r[label] == null ? spark : textOf(r[label])) : spark} /></div> : null;
         })()}
       </>
     );
@@ -558,7 +586,7 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
         title={pick.label} onClick={() => pick.pick(r)}>{body}</button>
     );
     const link = href && r[href] ? (to ? to(String(r[href])) : String(r[href])) : null;
-    return <div className="panel-stat" key={i} data-tile={label ? String(r[label] ?? "") : undefined}>{link ? <AppLink className="plain" to={link}>{body}</AppLink> : body}</div>;
+    return <div className="panel-stat" key={i} data-tile={label ? textOf(r[label]) : undefined}>{link ? <AppLink className="plain" to={link}>{body}</AppLink> : body}</div>;
   };
   const groups = grouped(shown, group);
   if (!group) return <div className="panel-stats general-stats" data-count={shown.length}>{shown.map(tile)}</div>;
@@ -612,10 +640,10 @@ export function BarsView({ rows, category, value, range, mark, format, columns, 
           const words = hover ? filledIn(hover, r, say) : `${r[category]}: ${say(hi, r[hi])}`;
           const at = atOf(r);
           return (
-            <tr key={i} data-state={String(r[category])} data-past={past(r) || undefined}
+            <tr key={i} data-state={textOf(r[category])} data-past={past(r) || undefined}
               className={[pickedClass(pick, r), past(r) ? "lvl-warn" : ""].filter(Boolean).join(" ") || undefined}
               aria-selected={pick ? pick.picked(r) : undefined} onClick={pick ? () => pick.pick(r) : undefined} title={pick?.label}>
-              <th scope="row">{String(r[category])}</th>
+              <th scope="row">{textOf(r[category])}</th>
               <td className="stays-bar">
                 <span className="stay-bar" title={words} aria-label={words}>
                   {range && r[range[1]] != null && <span className="stay-p90" style={{ width: at(Number(r[range[1]])) }} />}
@@ -665,7 +693,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const [drag, setDrag] = useState<{ a: number; b: number; box: DOMRect } | null>(null);
   const [box, width] = useWidth<HTMLDivElement>();
   const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now, open: r[end] == null }));
-  const named = lane ? [...new Set([...(lanes || []), ...spans.map((s) => String(s.r[lane] ?? ""))])] : [""];
+  const named = lane ? [...new Set([...(lanes || []), ...spans.map((s) => textOf(s.r[lane]))])] : [""];
   if (!spans.length && !(lane && lanes?.length)) return null;
   const t0 = range ? range[0] : Math.min(...spans.map((s) => s.from)), t1 = range ? range[1] : Math.max(t0 + 1, ...spans.map((s) => s.to));
   const whole = Math.max(1, t1 - t0);
@@ -695,7 +723,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
     },
     onMouseLeave: () => { setDrag(null); onHover?.(null); },
   } : {};
-  const words = (s: (typeof spans)[number]) => (label ? String(s.r[label] ?? "") : "");
+  const words = (s: (typeof spans)[number]) => (label ? textOf(s.r[label]) : "");
   const says = (s: (typeof spans)[number]) => `${lane ? `${s.r[lane]}: ` : ""}${words(s)}${words(s) ? ", " : ""}`
     + (s.to === s.from ? `at ${stamp(s.from)}` : `from ${stamp(s.from)} for ${dur(s.to - s.from)}${s.open ? " so far" : ""}`)
     + `${hover ? `, ${filledIn(hover, s.r, (_k, v) => String(v ?? ""))}` : ""}`;
@@ -725,10 +753,10 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
               {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink> : l}
             </div>
           )}
-          <div className="item-timeline-band" role="img" aria-label={`${l ? `${l}: ` : ""}${spans.filter((s) => !lane || String(s.r[lane] ?? "") === l).map(words).join(", ") || "nothing"}`}
+          <div className="item-timeline-band" role="img" aria-label={`${l ? `${l}: ` : ""}${spans.filter((s) => !lane || textOf(s.r[lane]) === l).map(words).join(", ") || "nothing"}`}
             data-brush={onBrush ? "" : undefined} {...band}>
             {spans.map((s, i) => {
-              if (lane && String(s.r[lane] ?? "") !== l) return null;
+              if (lane && textOf(s.r[lane]) !== l) return null;
               if (s.to < t0 || s.from > t1) return null;
               const tick = s.to === s.from;
               const w = where(s);
@@ -742,7 +770,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
                 </span>
               );
             })}
-            {spans.map((s, i) => ((lane && String(s.r[lane] ?? "") !== l) || where(s) !== "after" || !words(s) || s.from > t1 ? null : (
+            {spans.map((s, i) => ((lane && textOf(s.r[lane]) !== l) || where(s) !== "after" || !words(s) || s.from > t1 ? null : (
               <span key={`w${i}`} className="span-after small" data-after style={{ left: pct(s.to) }}>{words(s)}</span>
             )))}
             {nowIn && <span className="spans-now" data-now style={{ left: pct(now) }} />}
@@ -857,7 +885,7 @@ export const headWord = (t: string | string[] | undefined, row: Row, fallback = 
     const ok = t.find((x) => wordColumns(x, fallback).every((k) => row[k] != null && row[k] !== ""));
     return headWord(ok ?? t[t.length - 1], row, fallback);
   }
-  const say = (k: string, v: unknown) => (v == null ? "" : k === "rung" ? RUNG_SAID[String(v)] ?? String(v) : typeof v === "number" ? fmt(v) : String(v));
+  const say = (k: string, v: unknown) => (v == null ? "" : k === "rung" ? RUNG_SAID[String(v)] ?? String(v) : typeof v === "number" ? fmt(v) : textOf(v));
   if (!t) return fallback in row ? say(fallback, row[fallback]) : "";
   return t.includes("{") ? filledIn(t, row, say).trim() : t in row ? say(t, row[t]) : t;
 };
@@ -874,7 +902,7 @@ export const fieldSaid = (types: Record<string, string | undefined>, k: string, 
     : typeof v === "number" && types[k] === "share" ? shareText(v)
     : typeof v === "number" && types[k] === "number" ? `${fmt(v)}${units[k] ? ` ${units[k]}` : ""}`
     : Array.isArray(v) && v.every((x) => x == null || typeof x !== "object") ? (v.length ? v.join(", ") : "none")   // a list: its values
-    : typeof v === "object" ? JSON.stringify(v) : String(v);
+    : typeof v === "object" ? wordsOf(v) : String(v);
 
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
  *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */

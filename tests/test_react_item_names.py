@@ -42,3 +42,14 @@ def test_the_item_page_is_titled_by_its_name(site, browser):
     assert pg.get_by_test_id("item-key").inner_text() == "eu/i-1"
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_map_in_a_cell_is_its_pairs_never_object_object(site, browser):
+    pg = opened(browser, site + "/instance")
+    row = pg.locator("[data-panel='items'] table tbody tr", has_text="web-1")
+    row.first.wait_for(timeout=WAIT)
+    cell = row.first.locator(".cell-words", has_text="Name: web-1")       # its key: value pairs, in full on hover
+    assert cell.count() == 1 and cell.get_attribute("title") == "Name: web-1"
+    assert "[object Object]" not in pg.locator("#main").inner_text()
+    assert settled(pg) == []
+    pg.close()
