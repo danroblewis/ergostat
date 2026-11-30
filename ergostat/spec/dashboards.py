@@ -478,8 +478,11 @@ DRAW["diagram"] = {
     "levels-only": ("flag", "Dynamics: the stocks and their levels alone (Level 1): no valves, flow names or rates, no "
                             "information links; a stock named without its chain's prefix (its full name on hover)"),
     "per-row": ("number", "Dynamics: the stocks in a snake's row (4)"),
+    "per": ("text", "Dynamics: every flow's rate in one time unit, min, h or day (none: each in its own), the number "
+                    "and /UNIT alone, so the diagram says one unit"),
 }
-DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live", "none"), "notes": ("stuck",)}
+DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live", "none"), "notes": ("stuck",),
+                "per": ("min", "h", "day")}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
@@ -488,7 +491,7 @@ ANSWERS = ("inbox",)                 # the action sets a component's buttons ans
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
 # DRAW_OFFERS: words offered beside those DRAW_WORDS checks at load (these are not checked: offered, never required).
 DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
-    "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "times": TIMES},
+    "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "per": DIAGRAM_DRAW["per"], "times": TIMES},
     "stat": {"format": ("number", "duration", "share", "ago")},
     "bars": {"format": ("number", "duration", "share")},
     "document": {"format": ("markdown", "yaml", "json", "code", "fields")},
@@ -504,7 +507,7 @@ DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes"),
-    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row"),
+    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per"),
     "process": tuple(DRAW_DIAGRAM)}
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)

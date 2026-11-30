@@ -194,15 +194,17 @@ def _connectors(spec, routes: dict) -> tuple[dict[tuple[str, str], dict], set[st
             old["sign"] = None                           # two ways round disagree: not known
         old["rules"] += [r for r in rules if r not in old["rules"]]
 
-    def into(block: str, sign, src: str | None, rules: list[str], seen: set[str]) -> None:
+    def into(block: str, sign, src: str | None, rules: list[str], seen: set[str], read: str | None = None) -> None:
         name = block.split(".", 1)[1]
         if block in decide:
             add(src, f"decision:{name}", sign, rules)
             return
-        through(block, sign, src, rules + [name], seen | {block})
+        through(block, sign, src, rules + [name], seen | {block}, _passed_to(spec, name, read))
 
-    def through(block: str, sign, src: str | None, rules: list[str], seen: set[str]) -> None:
+    def through(block: str, sign, src: str | None, rules: list[str], seen: set[str], only: set[str] | None = None) -> None:
         for x in out_of.get(block, []):
+            if only is not None and x.target not in only:
+                continue
             s = None if sign is None or x.sign is None else sign * x.sign
             if x.target.startswith("block."):
                 if x.target not in seen:
@@ -216,7 +218,7 @@ def _connectors(spec, routes: dict) -> tuple[dict[tuple[str, str], dict], set[st
         if x.target.startswith("block.") and (x.source, x.target) in routes:   # (a gap is desired − actual: sign turned)
             into(x.target, None if x.sign is None else -x.sign, f"gap:{routes[(x.source, x.target)]}", [], set())
         elif x.target.startswith("block."):
-            into(x.target, x.sign, _drawn_id(x.source), [], set())
+            into(x.target, x.sign, _drawn_id(x.source), [], set(), x.source)
         else:
             add(_drawn_id(x.source), _drawn_id(x.target, True, x.kind), x.sign, [], x.kind == "influence")
     for d in decide:
@@ -228,6 +230,23 @@ def _connectors(spec, routes: dict) -> tuple[dict[tuple[str, str], dict], set[st
         if c["sign"] is not None and (a in flip) != (b in flip):
             c["sign"] = -c["sign"]
     return out, decide
+
+
+# a judge's outputs each of its inputs moves (SPEC §12e): the changes waiting are started; those testing pass, fail and
+# (passed, by its policy) are accepted
+JUDGE_PASSES = {"waiting": ("testing",), "testing": ("passed", "failed", "accepted")}
+
+
+def _passed_to(spec, block: str, read: str | None) -> set[str] | None:
+    """What a block moves of what it read at ``read`` (a part): a judge's by its ports (``JUDGE_PASSES``); None, every
+    output, for any other block, or a part it reads at no port the map names."""
+    b = spec.blocks.get(block)
+    if b is None or b.type != "judge" or read is None:
+        return None
+    ports = [p for p, r in b.inputs.items() if f"{r.kind}.{r.name}" == read and p in JUDGE_PASSES]
+    if not ports:
+        return None
+    return {f"{r.kind}.{r.name}" for p in ports for o in JUDGE_PASSES[p] for r in b.outputs.get(o, [])}
 
 
 def _loop_nodes(c: dict, decide: set[str], routes: dict) -> list[str]:

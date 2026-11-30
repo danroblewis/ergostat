@@ -83,6 +83,22 @@ def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(
     pg.close()
 
 
+def test_v1_overview_marks_its_two_loops_every_sign_and_one_rate_unit(browser, site):
+    pg = opened(browser, site + "/overview?design=v1")
+    d = panel(pg, "Your events, and what modelling does with them")
+    d.locator(".sd-loop-mark").first.wait_for(timeout=WAIT)
+    settled(pg)
+    marks = sorted(d.locator(".sd-loop-mark").all_text_contents())
+    assert [m.replace(" ", "") for m in marks] == ["↻B1events-explained", "↻R1rework"], marks   # never B20
+    assert d.locator(".polarity.unknown").count() == 0                            # no ? where the sign is known
+    rates = [t for t in d.locator(".viewport text.sd-value").all_text_contents() if re.match(r"^[\d.,]+/", t)]
+    assert rates and all(t.endswith("/h") for t in rates), rates                  # one rate unit, said once
+    said = " ".join(d.locator(".viewport text").all_text_contents())             # (a merged stub names them on hover)
+    assert "changes-made-by-redesigner" not in said and "3 more inflows" in said
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_small_drawing_gets_a_panel_its_size(browser, site):
     pg = opened(browser, site + "/agents/drafter?design=v1")
     d = panel(pg, "Its place in the stocks and flows")

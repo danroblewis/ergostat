@@ -652,6 +652,7 @@ export function layoutChain(g: any, perRowAsked?: number): Layout {
     }
     return c0;
   };
+  const stacked = new Set(flows.filter((f) => f.how === "stack" && f.valve).map((f) => f.valve!));
   const labelled = [
     ...flows.filter((f) => f.valve && boxes[f.valve] && !vertical.has(f.valve)).map((f) => f.valve!),
     ...flows.filter((f) => f.valve && boxes[f.valve] && vertical.has(f.valve)).map((f) => f.valve!),
@@ -673,6 +674,9 @@ export function layoutChain(g: any, perRowAsked?: number): Layout {
     } else {
       const under = (dx: number, dy: number): Box => ({ x: c.x - w / 2 + dx, y: c.y + C.LABEL_DY + dy, w, h: lh });
       const over = (dx: number, dy: number): Box => ({ x: c.x - w / 2 + dx, y: c.y - C.LABEL_DY - lh - dy, w, h: lh });
+      // an inflow stacked into a chain's first stock: over its own pipe, so each label is beside the pipe it names
+      // (under, it meets its cloud and the next pipe down)
+      if (stacked.has(id)) { cands.push(over(0, 0)); for (let k = 1; k <= 3; k++) cands.push(over(0, k * 6)); }
       cands.push(under(0, 0));
       for (let k = 1; k <= 6; k++) cands.push(under(0, k * 8));
       // beside a link that comes up into the valve: left or right of it, lower once clear of the stocks

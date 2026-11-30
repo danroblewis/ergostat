@@ -5,6 +5,7 @@
      subscript    an SD array, {flow, by: source}: one pipe a source, from the flow's rate by source in the answer
      pending      a dashed frame, with words, for each projection that counts no stock or flow yet
      levels-only  the stocks and their levels alone (Level 1), each named without its chain's prefix
+     per          every rate in one time unit (min, h or day), the number and /UNIT alone: the stocks say the material
      layout       chain (chain.ts: the stock-and-flow chain, wrapped at the width), or snake (the same, wrapped at
                   per-row stocks a row, each row turning back) */
 import { fmt } from "../../lib/format";
@@ -16,6 +17,17 @@ export interface DynamicsDraw {
   "levels-only"?: boolean;
   layout?: "chain" | "snake";
   "per-row"?: number;
+  per?: "min" | "h" | "day";
+}
+
+const PER_HOUR = { min: 1 / 60, h: 1, day: 24 } as const;
+
+/** Every flow's rate (the answer's, an hour) in one time unit: `9.1/min`, the unit said once a diagram. */
+export function perUnit(g: any, per: DynamicsDraw["per"]): any {
+  const k = per ? PER_HOUR[per] : undefined;
+  if (k == null) return g;
+  return { ...g, nodes: g.nodes.map((n: any) => ((n.kind === "valve" || n.kind === "disturbance") && typeof n.rate === "number"
+    ? { ...n, rateText: `${fmt(n.rate * k)}/${per}` } : n)) };
 }
 
 /** A loop marked on the drawing: its tag (B1), its name, and the drawn parts it runs through. */
@@ -36,8 +48,12 @@ export function loopMarks(g: any, loops: DynamicsDraw["loops"]): LoopMark[] {
   if (!want) return [];
   const ids = new Set((g?.nodes || []).map((n: any) => n.id));
   const drawnId = (t: string) => t.replace(/^term:/, "").replace(/^(stock|flow):/, (_m, k) => `${k}:`);
-  return (g?.causalLoops || [])
-    .filter((l: any) => (want === "all" ? !l.minor : want.some((w) => w === l.name || w === l.label || w === l.goal || w === l.shown)))
+  const all: any[] = g?.causalLoops || [];
+  // a name matching a loop the drawing names (not minor) marks that one alone: never a minor sibling of the same goal
+  const hits = (w: string) => { const m = all.filter((l) => w === l.name || w === l.label || w === l.goal || w === l.shown);
+    const major = m.filter((l) => !l.minor); return major.length ? major : m; };
+  const chosen = want === "all" ? all.filter((l) => !l.minor) : [...new Set(want.flatMap(hits))];
+  return chosen
     .map((l: any) => ({ id: String(l.label || l.name), tag: String(l.label || l.polarity || ""), name: String(l.goal || l.shown || l.name),
       parts: (l.nodes || []).map(drawnId).filter((i: string) => ids.has(i)) }))
     .filter((m: LoopMark) => m.parts.length);
@@ -119,6 +135,7 @@ export function drawnDynamics(g: any, draw: DynamicsDraw): any {
   if (!g?.nodes) return g;
   let out = g;
   if (draw.subscript) out = subscripted(out, draw.subscript);
+  if (draw.per) out = perUnit(out, draw.per);
   if (draw.pending) out = withPending(out);
   if (draw["levels-only"]) out = levelsOnly(out);
   return out;

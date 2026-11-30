@@ -47,3 +47,30 @@ def test_unexplained_arrived_is_read_by_source_from_the_tally(seeded):
     by = {x["value"]: x["rate"] for x in n["by"]["source"]}
     assert set(by) == {"ec2-feed", "ebs-feed", "rds-feed"} and all(r > 0 for r in by.values())   # (ecs-feed's: explained)
     assert list(by) == sorted(by, key=lambda s: -by[s])                                          # the most first
+
+
+V1_CHAIN = ("modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, "
+            "stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, "
+            "flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, "
+            "flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics")
+
+
+def test_the_events_explained_chain_draws_only_what_it_means(seeded):
+    """v1's Overview: the chain alone, a stock's other flows one stub a side, no information stub, every sign known, the
+    judge moving each stock's own flows (not every flow from every stock), and the rework loop R1 declared."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    got = answer(Live(p), p, V1_CHAIN, {}, now - 900, now, 60, time.monotonic() + 30)
+    stubs = {n["id"]: n for n in got["nodes"] if n.get("role") == "stub"}
+    assert set(stubs) == {"stub:cut:stock:pending-changes:in", "stub:cut:flow.changes-superseded"}
+    assert stubs["stub:cut:stock:pending-changes:in"]["label"] == "3 more inflows"
+    assert set(stubs["stub:cut:stock:pending-changes:in"]["names"]) == {"changes-made", "changes-made-by-modeller",
+                                                                         "changes-made-by-redesigner"}
+    conns = {(e["source"], e["target"]): e for e in got["edges"] if e["kind"] == "connector" and not e.get("cut")}
+    assert all(e["polarity"] in ("+", "-") for e in conns.values())
+    assert ("stock:pending-changes", "flow:changes-accepted") not in conns        # (the judge starts what waits)
+    assert ("stock:pending-changes", "flow:tests-started") in conns
+    assert conns[("flow:changes-sent-back", "flow:changes-made-by-drafter")]["polarity"] == "+"
+    tags = {c["name"]: (c["label"], c["minor"]) for c in got["causalLoops"]}
+    assert tags["rework"] == ("R1", False)

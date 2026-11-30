@@ -1272,21 +1272,34 @@ def _drawn_id(g: ModelGraph, nid: str) -> str | None:
 
 
 def _stubbed(got: dict, g: ModelGraph, cut: list[dict]) -> dict:
-    """Each kept part drawn that lost a neighbour drawn in this view (a stock, an auxiliary or a flow): a stub naming
-    it, as shadows() marks what a fold hides (dynamics.py), so the cut is never read as disconnected."""
+    """The cut marked where it means something to the drawing, as shadows() marks what a fold hides (dynamics.py), so
+    the cut is never read as disconnected: a kept stock's lost flows, one stub for its other inflows and one for its
+    other outflows (one flow by its name, several by their count, each named on hover), and a kept flow's lost stock.
+    An information link to or from a part left out is not drawn (the answer's ``stubs`` still lists it): the parts
+    were chosen, and what they inform elsewhere is another drawing's."""
     ids = {n["id"] for n in got.get("nodes", [])}
     nodes, edges = list(got.get("nodes", [])), list(got.get("edges", []))
+    groups: dict[tuple[str, str], list[str]] = {}
     for c in cut:
+        if c["edge"] != "flow":
+            continue
         src, other = _drawn_id(g, c["part"]), _drawn_id(g, c["neighbour"])
         if src not in ids or other is None or other in ids:
             continue
-        sid = f"stub:cut:{c['neighbour']}"
+        groups.setdefault((src, c["direction"]), []).append(c["neighbour"])
+    for (src, direction), lost in groups.items():
+        lost = sorted(dict.fromkeys(lost))
+        one = g.nodes[lost[0]]
+        if len(lost) == 1:
+            sid, label = f"stub:cut:{lost[0]}", one.name
+        else:
+            sid = f"stub:cut:{src}:{direction}"
+            label = f"{len(lost)} more {'inflows' if direction == 'in' else 'outflows'}"
         if sid not in ids:
-            n = g.nodes[c["neighbour"]]
-            nodes.append({"id": sid, "kind": "terminal", "role": "stub", "label": n.name, "of": n.kind, "systems": [],
-                          "valueText": "", "sd": True, "cut": True})
+            nodes.append({"id": sid, "kind": "terminal", "role": "stub", "label": label, "of": one.kind, "systems": [],
+                          "valueText": "", "sd": True, "cut": True, "names": [g.nodes[x].name for x in lost]})
             ids.add(sid)
-        a_, b_ = (src, sid) if c["direction"] == "out" else (sid, src)
+        a_, b_ = (src, sid) if direction == "out" else (sid, src)
         edges.append({"id": f"connector:{a_}->{b_}~cut", "source": a_, "target": b_, "kind": "connector", "from": a_,
                       "to": b_, "loops": [], "causal": [], "cut": True})
     return {**got, "nodes": nodes, "edges": edges}

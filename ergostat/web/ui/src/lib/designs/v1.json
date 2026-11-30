@@ -23,19 +23,21 @@
      "id": "dynamics",
      "title": "Your events, and what modelling does with them",
      "size": "full",
-     "note": "the loop that keeps your events explained: each source's arrivals, the changes drafted to take them; modelling's other loops are on its Diagrams",
+     "note": "the loop that keeps your events explained: each source's arrivals, the changes drafted to take them, rates an hour; modelling's other loops are on its Diagrams",
      "query": {
       "model": "modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
       "loops": [
-       "events-explained"
+       "events-explained",
+       "rework"
       ],
       "subscript": {
        "flow": "unexplained-arrived",
        "by": "source"
       },
-      "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here."
+      "empty": "Modelling is not in this model: use: modelling draws its stocks and flows here.",
+      "per": "h"
      }
     },
     {
@@ -48,7 +50,10 @@
     },
     {
      "panel": "table",
-     "id": "sources", "says": ["{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"],
+     "id": "sources",
+     "says": [
+      "{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"
+     ],
      "title": "Your events, by source",
      "size": "m",
      "fit": true,
@@ -117,7 +122,10 @@
     },
     {
      "panel": "table",
-     "id": "unexplained", "says": ["{#rows} sources' events no projection takes yet, {sum(count)|number} events in all; the first, {source}: {state}"],
+     "id": "unexplained",
+     "says": [
+      "{#rows} sources' events no projection takes yet, {sum(count)|number} events in all; the first, {source}: {state}"
+     ],
      "title": "What unexplained-events holds",
      "size": "full",
      "fit": true,
@@ -139,7 +147,11 @@
         "title": "events"
        },
        {
-        "name": "state", "text": ["{state}, round {round}", "{state}"]
+        "name": "state",
+        "text": [
+         "{state}, round {round}",
+         "{state}"
+        ]
        },
        {
         "name": "round",
@@ -210,7 +222,11 @@
     },
     {
      "panel": "spans",
-     "id": "runs", "says": ["{#rows} runs in the window; the last started {max(started)|ago}", "{#rows} runs in the window"],
+     "id": "runs",
+     "says": [
+      "{#rows} runs in the window; the last started {max(started)|ago}",
+      "{#rows} runs in the window"
+     ],
      "title": "Its runs",
      "size": "m",
      "fit": true,
@@ -231,7 +247,11 @@
     },
     {
      "panel": "table",
-     "id": "sessions", "says": ["{#rows} sessions, ${sum(cost)|number} spent", "{#rows} sessions"],
+     "id": "sessions",
+     "says": [
+      "{#rows} sessions, ${sum(cost)|number} spent",
+      "{#rows} sessions"
+     ],
      "title": "Its sessions",
      "size": "full",
      "fit": true,
@@ -276,7 +296,10 @@
     },
     {
      "panel": "table",
-     "id": "records", "says": ["{#rows} kinds of its events no projection takes, {sum(count)|number} events"],
+     "id": "records",
+     "says": [
+      "{#rows} kinds of its events no projection takes, {sum(count)|number} events"
+     ],
      "title": "What it records",
      "size": "full",
      "fit": true,
@@ -463,7 +486,10 @@
     },
     {
      "panel": "bars",
-     "id": "states", "says": ["{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"],
+     "id": "states",
+     "says": [
+      "{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"
+     ],
      "title": "Its objects in each state",
      "size": "m",
      "fit": true,
@@ -738,7 +764,13 @@
     },
     {
      "panel": "table",
-     "id": "steps", "says": {"row": "last", "text": ["now {to_state}, since {at|clock}: {#rows} steps so far"]},
+     "id": "steps",
+     "says": {
+      "row": "last",
+      "text": [
+       "now {to_state}, since {at|clock}: {#rows} steps so far"
+      ]
+     },
      "title": "Where the loop is",
      "size": "full",
      "fit": true,
@@ -869,7 +901,12 @@
      },
      "draw": {
       "lane": "lane",
-      "lanes": ["drafter", "judge", "model-reviewer", "you"],
+      "lanes": [
+       "drafter",
+       "judge",
+       "model-reviewer",
+       "you"
+      ],
       "label": "label",
       "start": "start",
       "end": "end",
@@ -883,7 +920,11 @@
     },
     {
      "panel": "document",
-     "id": "judge", "says": ["{verdict} by {by}: {why}", "{verdict} by {by}"],
+     "id": "judge",
+     "says": [
+      "{verdict} by {by}: {why}",
+      "{verdict} by {by}"
+     ],
      "title": "The judge's numbers",
      "size": "m",
      "fit": true,
@@ -899,7 +940,10 @@
     },
     {
      "panel": "table",
-     "id": "findings", "says": ["{#rows} found by the reviewer; the first on {check}"],
+     "id": "findings",
+     "says": [
+      "{#rows} found by the reviewer; the first on {check}"
+     ],
      "title": "The reviewer's findings",
      "size": "m",
      "fit": true,

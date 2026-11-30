@@ -110,7 +110,7 @@ Each component's built options, one line each (`DRAW` says what each does):
   it) or a model query ending `events | as log` (`… | items | where id = $item | events | as log`: c65dd0fd0).
 - **`diagram`**: by the view its model query answers. Blocks (`as control`): `layout` (row, system), `values` (live,
   none), `live`, `mark`, `notes: stuck`. Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops`,
-  `subscript`, `pending`, `levels-only`. Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
+  `subscript`, `pending`, `levels-only`, `per` (min, h, day: every rate in one unit). Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
   `counts`, `times`, `hide_unreached`, `grid`, `value_stream`, `empty`. The panel's own `system`, `controls`,
   `compact`.
 - **`decisions`**: `answer: inbox`, `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.

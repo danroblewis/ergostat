@@ -75,6 +75,8 @@ def _passes(b: Block) -> int | None:
     """The sign a built-in block gives what it reads."""
     if b.type in ("limit", "delay", "select", "timer", "counter"):
         return 1
+    if b.type == "judge":                               # the more changes waiting or testing, the more it moves on
+        return 1
     if b.type == "compare":
         return 1 if b.params.get("above") is not None else -1
     if b.type == "lookup":

@@ -148,6 +148,7 @@ function Terminal({ n, w, h }: { n: any; w: number; h: number }) {
   return (
     <g>
       <rect className="hit" width={w} height={h} rx={4} fill="transparent" stroke="transparent" />
+      {stub && n.names?.length > 1 && <title>{n.names.join(", ")}</title>}
       {n.of === "stock" && !stub && <rect className="sd-shadow-stock" x={1} y={2} width={w - 2} height={h - 4} />}
       <text x={stub ? 2 : w / 2} y={h / 2 + 4} textAnchor={stub ? "start" : "middle"} className="t-sub sd-shadow">{stub ? n.label : `<${n.label}>`}</text>
     </g>
@@ -236,7 +237,7 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
     <g className={cls} data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
       <path d={c.d} className={"info sd-connector" + (e.drivenBy ? " driven-by" : "")} />
       <path d={arrowHead([c.tail, c.tip], 7)} className="head sd-head" />
-      <text x={sx} y={sy} textAnchor="middle" className={"polarity" + (s ? "" : " unknown")} paintOrder="stroke" data-edge={e.id}>{s || "?"}</text>
+      {!e.cut && <text x={sx} y={sy} textAnchor="middle" className={"polarity" + (s ? "" : " unknown")} paintOrder="stroke" data-edge={e.id}>{s || "?"}</text>}
       <path d={roundedPath(pts, 7)} className="edge-hit" />
     </g>
   );

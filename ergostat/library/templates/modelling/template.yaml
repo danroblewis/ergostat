@@ -327,7 +327,9 @@ flows:
     if: ${ai}
     to: pending-changes
     description: projections the drafter drafted, or kinds of event it added to one, for events no projection takes
-    driven-by: +stock.unexplained-events
+    driven-by:                        # what is unexplained, and a draft the reviewer sent back: drafted again (rework)
+      - +stock.unexplained-events
+      - +flow.changes-sent-back
     sensor:
       projection: ergostat.model-change
       entering: made
@@ -420,6 +422,12 @@ flows:
       projection: ergostat.model-change
       entering: accepted
       over: ${over}
+loops:
+  rework:                             # a draft the reviewer sends back is drafted again, and comes round to it again
+    if: ${ai}
+    unless: ${review.when|auto} == off
+    through: [flow.changes-sent-back, flow.changes-made-by-drafter]
+    description: a change the model-reviewer sends back is drafted again by its author (the next round)
 goals:
   requests-handled:
     stock: unanswered-requests

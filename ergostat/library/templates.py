@@ -22,7 +22,7 @@ from . import untrusted as ut
 HERE = Path(__file__).resolve().parent / "templates"
 ENV = "ERGOSTAT_LIBRARY"
 BODY = ("projections", "systems", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks", "agents", "workspaces", "actions",
-        "uses")
+        "loops", "uses")
 HEAD = {"template", "description", "reading", "params", "example", "standins", "once", "internal", "exports"}
 EXPORT = re.compile(r"^(stock|flow|goal|auxiliary|block)\.([a-z][a-z0-9-]*)$")      # what an exports: entry may name
 EXPORT_SECTIONS = {"stock": "stocks", "flow": "flows", "goal": "goals", "auxiliary": "auxiliaries", "block": "blocks"}
