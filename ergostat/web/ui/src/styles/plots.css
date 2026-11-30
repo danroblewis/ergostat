@@ -177,6 +177,8 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .costs-top td.costs-bar .bars-bar { width: 100%; }
 .costs-top td.num { white-space: nowrap; padding-left: var(--sp-1); }
 .panel.panel-diagram-compact { --panel-h: calc(var(--sp-7) * 6); }
+.panel.panel-diagram-rows { height: auto; }                    /* loops in rows: as tall as its loops */
+.panel.panel-diagram-rows > .panel-body { padding: var(--sp-2) var(--sp-3); overflow: visible; }
 .diagram-open { white-space: nowrap; }
 .chart-groups { gap: var(--sp-1); }
 .chart-group { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }

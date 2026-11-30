@@ -78,6 +78,8 @@ def _select(st: State, s: Step) -> None:
         sel.narrowed = sel.cut = True
     elif s.name == "goal":
         name = b.text(s.args["name"])
+        if name.startswith("goal.") and name in g.nodes and f"goal.{name}" not in g.nodes:
+            name = name[5:]                          # (its id, as a model table's first column names it)
         if f"goal.{name}" not in g.nodes:
             raise QueryError(f"{name} is not a goal of the model", s.args["name"].at)
         sel.parts &= goal_loop(g, a.model, name)
@@ -601,6 +603,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
             got = _stubbed(got, g, cut)
     if view == "blocks" and block_parts is not None and spec is not None:
         _whole_loops(got, spec, block_parts)
+    if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
+        from .control import loop_rows
+        got = {**got, "rows": loop_rows(a, g, sel.goals, system)}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}
 
 

@@ -313,6 +313,20 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
 }
 COMPONENTS = tuple(DRAW)
 KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
+# the Blocks diagram's options (the Bible's C10; the component sheet K-Blocks, v2's Proposal 1), on the diagram panel
+# that draws a model query's `as control`: how each loop is laid out, what it says on it
+DRAW["diagram"] = {
+    "layout": ("text", "row: each goal's loop as one textbook row, r → Σ → controller → actuators → Σ ← d → process → "
+                       "y, the sensor on the return path below, the same geometry for every loop; system (none): the "
+                       "whole control system, as the Diagrams page draws it"),
+    "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone"),
+    "live": ("flag", "a block working now drawn heavier (status by weight, never colour)"),
+    "mark": ("data", "the current step of a stuck or correcting loop, drawn heavier with its word: true (where its "
+                     "steps say it is), or {part, says} (a block's name, process, sensor or valve, and the word)"),
+    "notes": ("text", "stuck: one line under the loop, where it is stuck or what it is doing"),
+}
+DIAGRAM_DRAW = {"layout": ("row", "system"), "values": ("live", "none"), "notes": ("stuck",)}
+KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
@@ -495,7 +509,9 @@ KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
                       "list of them, each with an id"),
     "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
 KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (docs/bible/proposals/model-query.md), "
-                                             "like {model: \"$system | drop where internal | as dynamics\"}")}
+                                             "like {model: \"$system | drop where internal | as dynamics\"}"),
+                           "draw": ("data", "how the Blocks diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
+                                    + ")")}
 
 
 def option_of(kind: str, k: str) -> tuple[str, str]:
@@ -923,7 +939,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = _component_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind == "diagram":
             ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
-        elif k == "draw" and kind in COMPONENTS:
+        elif k == "draw" and kind in DRAW:
             ok = _draw(c, kind, v, what, w) and ok
         elif k in ("display", "layout", "options") and not isinstance(v, dict):
             c.err(f"{what}.{k}: a map", w, "bad-dashboard")
@@ -1089,6 +1105,21 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
         c.err(f"{what}.draw: {extra[0]!r} is not an option of a {kind} (its options: {', '.join(DRAW[kind])})", w,
               "bad-dashboard")
         return False
+    if kind == "diagram":
+        for o, words in DIAGRAM_DRAW.items():
+            if o in v and v[o] not in words and not (o == "notes" and v[o] is True):
+                c.err(f"{what}.draw.{o}: one of {', '.join(words)}", w, "bad-dashboard")
+                return False
+        if "live" in v and not isinstance(v["live"], bool):
+            c.err(f"{what}.draw.live: true or false", w, "bad-dashboard")
+            return False
+        m = v.get("mark")
+        if m is not None and not isinstance(m, bool) and not (
+                isinstance(m, dict) and "part" in m and set(m) <= {"part", "says"}
+                and all(isinstance(x, str) and x for x in m.values())):
+            c.err(f"{what}.draw.mark: true, or {{part: NAME, says: WORDS}}", w, "bad-dashboard")
+            return False
+        return True
     if v.get("answer") is not None and v["answer"] not in ANSWERS:
         c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
         return False

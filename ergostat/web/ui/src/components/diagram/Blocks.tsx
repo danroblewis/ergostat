@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { itemHref } from "../../lib/hrefs";
+import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath } from "./geom";
 import { bdCaption, UPKEEP, type Layout } from "./layout";
 import type { Acts } from "./Dynamics";
@@ -120,5 +121,202 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
         })}
       </g>
     </>
+  );
+}
+
+/* ---- the Blocks diagram's `layout: row` (the component sheet K-Blocks; v2's Proposal 1): each goal's loop as one
+   textbook row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor H on the one return path below,
+   drawn from the answer's `rows` (modelquery/control.py). Blocks are 56 × 44 with the function inside; the name and
+   rung in a caption under the block, never inside it; signals short italic symbols with their values under the wire;
+   the disturbance from above in the lighter line; every loop the same geometry. Status is weight and words, never
+   colour: a block working now (`live`) or the loop's current step (`mark`) is drawn heavier, the step with its word.
+   `compact`: the sums, the actuators and the stock, with r and y alone (no captions, no sensor box, no inner values). */
+
+export type RowDraw = { values?: "live" | "none"; live?: boolean; mark?: boolean | { part: string; says?: string }; notes?: "stuck" | boolean };
+
+const RB = { W: 56, H: 44, SLOT: 104, SUM: 24, Y: 96, LOW: 206 };
+const RUNG: Record<string, string> = { ai: "AI", "narrow-ai": "narrow AI", person: "person", decision: "decision", program: "program", rule: "rule" };
+const PER: Record<string, string> = { hour: "/h", minute: "/min", second: "/s", day: "/d" };
+
+function rungWords(c: any): string {
+  const r = RUNG[c.rung] || c.rung || "";
+  const said = c.model ? `${r} (${c.model})` : c.implied ? `${r} (implied)` : r;
+  const also = (c.also || []).map((x: any) => `${x.block} (${RUNG[x.rung] || x.rung})`);
+  return also.length ? `${said}, then ${also.join(", ")}` : said;
+}
+
+/** A reading as the row says it: 9,136; −0.07; none yet. */
+export function rowNum(v: unknown, signed = false): string {
+  if (v == null || v === "") return "none yet";
+  if (typeof v !== "number") return String(v);
+  const a = Math.abs(v);
+  const s = a >= 100 ? Math.round(a).toLocaleString("en-US") : Number(a.toPrecision(3)).toLocaleString("en-US");
+  return v < 0 ? `−${s}` : `${signed && v > 0 ? "+" : ""}${s}`;
+}
+const clock = (t: unknown) => (typeof t === "number" ? new Date(t * 1000).toTimeString().slice(0, 5) : "");
+
+function Go({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+  const navigate = useNavigate();
+  return <a href={to} className={className} onClick={(e) => { e.preventDefault(); navigate(to); }}>{children}</a>;
+}
+
+function Wire({ pts, light, dashed, head = true }: { pts: [number, number][]; light?: boolean; dashed?: boolean; head?: boolean }) {
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"} ${x} ${y}`).join(" ");
+  const [x1, y1] = pts[pts.length - 2], [x2, y2] = pts[pts.length - 1];
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 7, s = 3.5;
+  const p = (dx: number, dy: number) => `${x2 - L * Math.cos(a) + dx} ${y2 - L * Math.sin(a) + dy}`;
+  const hd = `M ${x2} ${y2} L ${p(s * Math.sin(a), -s * Math.cos(a))} L ${p(-s * Math.sin(a), s * Math.cos(a))} Z`;
+  return (
+    <g className={`lr-wire${light ? " lr-light" : ""}`}>
+      <path d={d} strokeDasharray={dashed ? "5 4" : undefined} />
+      {head && <path d={hd} className="lr-head" />}
+    </g>
+  );
+}
+
+function Sig({ x, y, sym, sub, value, title, show }: { x: number; y: number; sym: string; sub?: string; value?: string; title?: string; show: boolean }) {
+  return (
+    <g className="lr-sig" data-sig={sym + (sub || "")}>
+      {title && <title>{title}</title>}
+      <text x={x} y={y} textAnchor="middle" className="lr-sym">{sym}{sub && <tspan baselineShift="sub" className="lr-subs">{sub}</tspan>}</text>
+      {show && value != null && <text x={x} y={y + 34} textAnchor="middle" className="lr-val">{value}</text>}
+    </g>
+  );
+}
+
+function Box({ x, y, fn, heavy, dashed, part, cap, sub, word, to, compact }: {
+  x: number; y: number; fn: string; heavy?: boolean; dashed?: boolean; part: string; cap?: string; sub?: string;
+  word?: string; to?: string | null; compact?: boolean }) {
+  const cx = x + RB.W / 2;
+  const f = fn === "1/s" ? <>1/<tspan className="lr-mi">s</tspan></> : fn;
+  return (
+    <g className={`lr-block${heavy ? " lr-heavy" : ""}${dashed ? " lr-open" : ""}`} data-part={part}>
+      <rect x={x} y={y} width={RB.W} height={RB.H} strokeDasharray={dashed ? "5 4" : undefined} />
+      {fn && <text x={cx} y={y + RB.H / 2 + 4} textAnchor="middle" className="lr-fn">{f}</text>}
+      {!compact && cap && <text x={cx} y={y + RB.H + 18} textAnchor="middle" className="lr-cap">
+        {to ? <Go to={to}><tspan className="lr-name">{cap}</tspan></Go> : <tspan className="lr-name">{cap}</tspan>}</text>}
+      {!compact && sub && <text x={cx} y={y + RB.H + 32} textAnchor="middle" className="lr-cap">{sub}</text>}
+      {word && <text x={cx} y={y + RB.H + (compact ? 18 : 48)} textAnchor="middle" className="lr-word">{word}</text>}
+    </g>
+  );
+}
+
+/** One goal's loop, drawn as the row it is. */
+export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: RowDraw; compact?: boolean }) {
+  const values = !compact && draw.values === "live";
+  const mark = draw.mark === true ? row.step : draw.mark && typeof draw.mark === "object" ? { says: "", ...draw.mark } : null;
+  const marked = (part: string) => !!mark && mark.part === part;
+  const ctl = row.controller;
+  const blocks: any[] = [ctl ? { ...ctl, kind: "block" } : { kind: "none" }, ...(row.chain || []).map((c: any) => ({ ...c, kind: "block" }))];
+  if (row.valve?.drawn) blocks.push({ ...row.valve, kind: "valve" });
+  const cx1 = 68, x0 = 144, n = blocks.length;
+  const xl = x0 + (n - 1) * RB.SLOT + RB.W;           // the last actuator's right edge
+  const cx2 = xl + 56 + RB.SUM / 2, xp = cx2 + RB.SUM / 2 + 48, xb = xp + RB.W + 40, xe = xp + RB.W + 100;
+  const W = xe + 8, top = RB.Y - RB.H / 2, H = compact ? 168 : 272, low = compact ? 150 : RB.LOW;
+  const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
+  const y = row.y || {}, sen = row.sensor;
+  const per = (p: string) => PER[p] || `/${p}`;
+  const unit = y.unit && y.unit !== "1" ? ` ${y.unit}` : "";
+  const dv = row.d ? (row.d.value == null ? "none yet" : `${rowNum(row.d.value, true)} ${per(row.d.per)}`) : "";
+  const vv = row.v ? (row.v.value == null ? "none yet" : `${rowNum(row.v.value)} ${per(row.v.per)}`) : "";
+  const sign = (s: number) => (s > 0 ? "+" : "−");
+  return (
+    <svg className={`lr${compact ? " lr-compact" : ""}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" data-goal={row.goal}
+      aria-label={`The loop of ${row.goal}: ${row.keeps}${row.word && row.word !== "met" ? `, ${row.word}` : ""}`}>
+      {/* r into the first sum, e to the controller */}
+      <Wire pts={[[16, RB.Y], [cx1 - RB.SUM / 2, RB.Y]]} />
+      <Sig x={24} y={RB.Y - 10} sym="r" value={row.r?.value} show title={`r, the setpoint: ${row.r?.value} (from the model)`} />
+      <circle cx={cx1} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+      {!compact && <text x={cx1 - 22} y={RB.Y - 8} className="lr-sign">+</text>}
+      {!compact && <text x={cx1 + 7} y={RB.Y + 28} className="lr-sign">−</text>}
+      <Wire pts={[[cx1 + RB.SUM / 2, RB.Y], [x0, RB.Y]]} />
+      {!compact && <Sig x={112} y={RB.Y - 10} sym="e" value={rowNum(row.e?.value)} show={values} title={`e = r − y: ${rowNum(row.e?.value)}${unit}`} />}
+      {/* the controller and the actuators, a slot each */}
+      {blocks.map((b, i) => {
+        const x = x0 + i * RB.SLOT, last = i === n - 1;
+        const next = last ? cx2 - RB.SUM / 2 : x0 + (i + 1) * RB.SLOT;
+        const wire = <Wire pts={[[x + RB.W, RB.Y], [next, RB.Y]]} dashed={b.kind === "none"} />;
+        const after = (sym: string, value: string, title: string) =>
+          !compact && <Sig x={x + RB.W + (last ? 28 : 24)} y={RB.Y - 10} sym={sym} value={value} show={values} title={title} />;
+        if (b.kind === "none") return (
+          <g key={i}>
+            <Box x={x} y={top} fn="" dashed part="controller" cap="nothing acts for it" compact={compact} />
+            {wire}
+            {after("u", "none", "u: nothing acts for it, so nothing is moved")}
+          </g>
+        );
+        const part = b.kind === "valve" ? "valve" : b.block;
+        const word = marked(part) ? mark.says : b.role === "valve" && marked("valve") ? mark.says : undefined;
+        return (
+          <g key={i}>
+            <Box x={x} y={top} fn={b.fn} heavy={marked(part) || !!word || (!!draw.live && b.running)} part={part}
+              cap={b.kind === "valve" ? b.flow : b.block} sub={b.kind === "valve" ? (b.block ? `valve, by ${b.block}` : "valve") : rungWords(b)}
+              word={word} to={b.kind === "valve" ? null : agentHref(b.block)} compact={compact} />
+            {wire}
+            {i === 0 && !last && after("u", row.u?.value, `u, the controller's output: ${row.u?.value}`)}
+            {last && row.v && after("v", vv, `v, ${row.valve?.flow}: ${vv}`)}
+          </g>
+        );
+      })}
+      {/* the stock's sum: v from the left, d from above in the lighter line */}
+      <circle cx={cx2} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+      {!compact && row.v && <text x={cx2 - 24} y={RB.Y - 8} className="lr-sign">{sign(row.v.sign)}</text>}
+      {!compact && row.d && (
+        <g className="lr-dist" data-sig="d">
+          <title>{`d, what no valve controls (${row.d.names.join(", ")}): ${dv}`}</title>
+          <Wire pts={[[cx2, 26], [cx2, RB.Y - RB.SUM / 2]]} light />
+          <text x={cx2 + 8} y={RB.Y - 20} className="lr-sign">{row.d.signs.length === 1 ? sign(row.d.signs[0]) : "+"}</text>
+          <text x={cx2 - 12} y={48} textAnchor="middle" className="lr-sym lr-light">d</text>
+          <text x={cx2 + 12} y={14} className="lr-val">{row.d.names.join(", ")}</text>
+          {values && <text x={cx2 + 12} y={30} className="lr-val">{dv}</text>}
+        </g>
+      )}
+      <Wire pts={[[cx2 + RB.SUM / 2, RB.Y], [xp, RB.Y]]} />
+      <Box x={xp} y={top} fn={row.process?.fn || "P"} part="process" heavy={marked("process")} word={marked("process") ? mark.says : undefined}
+        cap={row.process?.name} sub={row.process?.fn === "P" && !row.process?.identified ? "P, not identified" : row.process?.says}
+        to={null} compact={compact} />
+      {/* y out, and back along the one return path through the sensor */}
+      <Wire pts={[[xp + RB.W, RB.Y], [xe, RB.Y]]} />
+      <Sig x={xb + 30} y={RB.Y - 10} sym="y" value={`${rowNum(y.value)}${y.value != null ? unit : ""}`} show={values || compact}
+        title={`y, ${y.part}: ${rowNum(y.value)}${unit}`} />
+      <circle cx={xb} cy={RB.Y} r={3} className="lr-dot" />
+      {compact || !sen ? (
+        <Wire pts={[[xb, RB.Y], [xb, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />
+      ) : (
+        <>
+          <Wire pts={[[xb, RB.Y], [xb, low], [xs + RB.W, low]]} />
+          <Box x={xs} y={low - RB.H / 2} fn={sen.fn} part="sensor" heavy={marked("sensor")} word={marked("sensor") ? mark.says : undefined}
+            cap={sen.name} sub={[sen.rung, sen.every].filter(Boolean).join(", ")} to={null} />
+          <Wire pts={[[xs, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />
+          <Sig x={Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}
+            value={row.ym?.value == null ? "none yet" : `${rowNum(row.ym.value)} at ${clock(row.ym.at)}`}
+            title={`yₘ, the sensor's reading: ${rowNum(row.ym?.value)}${unit}${row.ym?.at ? `, read ${clock(row.ym.at)}` : ""}`} />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Every loop of the answer, one row each, with its head line (its name, its word unless met, what it keeps) and,
+ *  with `notes`, one line under it: where it is stuck, or what it is doing. */
+export function LoopRows({ rows, draw = {}, compact = false, system = "" }: { rows: any[]; draw?: RowDraw; compact?: boolean; system?: string }) {
+  if (!rows.length) return <p className="muted small lr-empty">No loop yet: {system || "this system"} has no goal written.</p>;
+  return (
+    <div className="lr-rows">
+      {rows.map((r) => (
+        <figure key={r.goal} className="lr-loop" data-goal={r.goal} data-word={r.word}>
+          {!compact && (
+            <figcaption className="lr-headline">
+              <Go to={goalHref(r.goal)}>{r.goal}</Go>
+              {r.word && r.word !== "met" && <span className={r.word === "stuck" ? "s-stuck" : undefined}>{r.word}</span>}
+              <span className="muted">{r.keeps}</span>
+            </figcaption>
+          )}
+          <div className="lr-scroll"><LoopRow row={r} draw={draw} compact={compact} /></div>
+          {!compact && draw.notes && r.word !== "met" && (r.step?.line || r.why) &&
+            <p className="lr-note">{r.word === "stuck" ? <span className="s-stuck">Stuck</span> : r.word === "correcting" ? "Correcting" : "Not measurable yet"}: {r.step?.line || r.why}</p>}
+        </figure>
+      ))}
+    </div>
   );
 }

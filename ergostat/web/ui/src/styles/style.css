@@ -654,6 +654,33 @@ svg.bd { color: var(--ink); }
 /* secondary signals, in the ink's second tone: what a collector records, its bus, a port's or a disturbance's line */
 .bd :is(.bd-record, .bd-aside) .bd-wire,.bd :is(.bd-record, .bd-aside) .bd-slash { stroke: var(--ink-2-line); }
 .bd :is(.bd-record, .bd-aside) .bd-head, .bd .bd-bus .bd-bar { fill: var(--ink-2-line); }
+/* the Blocks diagram's layout: row (Blocks.tsx LoopRow): one loop a textbook row, monochrome; status by weight and words */
+.lr-rows { display: flex; flex-direction: column; gap: var(--sp-4); }
+.lr-loop { margin: 0; min-width: 0; }
+.lr-headline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: baseline; font-size: var(--text); }
+.lr-scroll { overflow-x: auto; }
+.lr-note { margin: var(--sp-1) 0 0; font-size: var(--text-sm); color: var(--ink); max-width: 960px; }
+svg.lr { display: block; font-family: var(--font); }
+svg.lr .lr-wire path { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+svg.lr .lr-wire .lr-head { fill: var(--ink); stroke: none; }
+svg.lr .lr-wire.lr-light path { stroke: var(--ink-2-line); }
+svg.lr .lr-wire.lr-light .lr-head { fill: var(--ink-2-line); }
+svg.lr .lr-sum, svg.lr .lr-block rect { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+svg.lr .lr-dot { fill: var(--ink); }
+svg.lr .lr-block.lr-heavy rect { stroke-width: 2.5; }
+svg.lr .lr-block.lr-heavy .lr-fn { font-weight: 600; }
+svg.lr .lr-block.lr-open rect { stroke: var(--ink-2-line); }
+svg.lr .lr-fn { fill: var(--ink); font-size: var(--canvas-lg); }
+svg.lr .lr-mi, svg.lr .lr-sym { font-style: italic; }
+svg.lr .lr-sym { fill: var(--ink); font-size: var(--canvas-lg); }
+svg.lr .lr-sym.lr-light { fill: var(--ink-2-line); }
+svg.lr .lr-subs { font-size: var(--canvas-sm); font-style: normal; }
+svg.lr .lr-val, svg.lr .lr-cap { fill: var(--muted); font-size: var(--canvas); }
+svg.lr .lr-name { fill: var(--ink); font-weight: 600; }
+svg.lr a .lr-name:hover { fill: var(--accent); }
+svg.lr a:focus-visible { outline: 2px solid var(--accent); }
+svg.lr .lr-word { fill: var(--ink); font-weight: 600; font-size: var(--canvas); }
+svg.lr .lr-sign { fill: var(--ink); font-size: var(--canvas-lg); }
 .bd .bd-dot { fill: var(--ink); }
 .bd .bd-slight .bd-line { stroke: var(--muted); }   /* a sensor's sampler whose T is slight against its loop's */
 .bd .bd-slight .bd-dot { fill: var(--muted); }

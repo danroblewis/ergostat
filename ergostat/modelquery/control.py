@@ -1,0 +1,221 @@
+"""Each goal's loop as one textbook row (the Blocks diagram's ``layout: row``, the component sheet K-Blocks; v2's
+Proposal 1): r → Σ → controller → actuators → valve → Σ ← d → process → y, the sensor on the one return path below.
+The parts come from the model (``Spec.loop``: its controllers, the blocks along it, the flow that moves what it holds,
+its disturbances and sensors); the readings from the moment's snapshot (each loop's value, error and word, each
+flow's rate, each block's running); where it is stopped or under way from its steps (stuck.py), never a scan of the
+record. Each value says its class: ``literal`` (from the model) or ``computed`` (ergostat's own number).
+
+A goal nothing acts for has no controller (``controller: None``: drawn dashed, "nothing acts for it"); a process
+nobody identified is ``P``, ``identified: False`` (drawn "P, not identified", never a made-up transfer function:
+docs/MODELLING-WELL.md section 2)."""
+
+from __future__ import annotations
+
+LITERAL, COMPUTED = "literal", "computed"
+LAWS = {"judge": "test", "onoff": "on/off", "proportional": "Kₚ", "expr": "f(·)", "select": "select"}
+
+
+def verb(name: str) -> str:
+    """A block's function, the short word drawn inside it, from its name: drafter draft, model-reviewer review,
+    improver improve, modeller model; a flow's from its name: events-taken take, task-starts start. A name it cannot
+    read is its last word as it is."""
+    w = (name or "").split("-")[-1].lower()
+    base = w
+    for suf in ("er", "or"):
+        if w.endswith(suf) and len(w) > len(suf) + 2:
+            base = w[: -len(suf)]
+            break
+    else:
+        if w.endswith("en") and len(w) > 4:               # taken, written: take, write
+            base = w[:-1] if not w[-3] == w[-4] else w[:-3] + "e"
+        elif w.endswith("ed") and len(w) > 4:
+            base = w[:-2]
+        elif w.endswith("s") and not w.endswith("ss") and len(w) > 4:
+            return w[:-1]
+        else:
+            return w[:10]
+    if len(base) > 2 and base[-1] == base[-2] and base[-1] not in "s":
+        return base[:-1]                                  # modell, writt: model, writ
+    if base[-1:] in ("v", "c", "z", "g") or (base.endswith("s") and base[-2:-1] in "aeiou"):
+        return base + "e"                                 # improv, rais, chang: improve, raise, change
+    return base
+
+
+def _block(spec, g, snap: dict, name: str, role: str) -> dict:
+    b = spec.blocks.get(name)
+    node = g.nodes.get(f"block.{name}")
+    props = node.props if node is not None else {}
+    rung = props.get("rung") or (b.builtin_rung if b is not None and b.builtin else "program")
+    ag = (snap.get("agents") or {}).get(name) or {}
+    fn = LAWS.get(getattr(b, "type", ""), "") or verb(name)
+    return {"block": name, "rung": rung, "model": props.get("model"), "type": getattr(b, "type", None), "fn": fn,
+            "role": role, "running": bool(ag.get("running_since")), "implied": bool(getattr(b, "implied", False)),
+            "pool": getattr(b, "pool", 1) or 1}
+
+
+def _mover(spec, flow: str) -> str | None:
+    """The block whose output is this flow, if one is."""
+    for b in spec.blocks.values():
+        if any(t.kind == "flow" and t.name == flow for t in b.targets()):
+            return b.name
+    return None
+
+
+def _rate(snap: dict, flow: str) -> tuple[float | None, str]:
+    f = (snap.get("flows") or {}).get(flow) or {}
+    return f.get("rate"), f.get("per") or "hour"
+
+
+def _sign(spec, flow: str, stock: str) -> int:
+    f = spec.flows.get(flow)
+    return 1 if f is not None and f.target == stock else -1
+
+
+def _sensor(spec, what) -> dict | None:
+    t = spec.measured(what.kind).get(what.name)
+    xs = [x for x in (t.sensors.values() if t else []) if x.measured or x.manual]
+    if not xs:
+        return None
+    x = xs[0]
+    from ..durations import human
+    every = f"every {human(x.every)}" if x.every else "on a cron schedule" if x.cron else ""
+    if x.manual:
+        fn, rung, how = "read", "person", "read by hand"
+    elif x.items:
+        fn, rung, how = "count", "projection", every
+    elif x.builtin:
+        fn, rung, how = "measure", "built-in measure", every
+    elif x.changes:
+        fn, rung, how = "rate", "computed", every
+    else:
+        fn, rung, how = "read", "program", every
+    return {"part": f"sensor.{what.name}.{x.name}", "name": x.description if 0 < len(x.description or "") <= 40
+            else (what.name if x.name == "main" else x.name), "fn": fn, "rung": rung, "every": how}
+
+
+def _step(spec, chain: list[dict], got: dict | None, word: str) -> dict | None:
+    """Where the loop is now, as a part of its row and a word: the first step that stops (stuck here), else the one
+    under way (now); with its line (what stuck.py says of it)."""
+    if not got:
+        return None
+    steps = got.get("steps") or []
+    names = [c["block"] for c in chain]
+    stop = next((s for s in steps if s.get("stuck")), None)
+    s = stop or next((s for s in steps if s.get("step") == "changes" and s.get("at")), None) \
+        or next((s for s in steps if s.get("step") == "block" and "is running" in (s.get("says") or "")), None)
+    if s is None:
+        return None
+    part = None
+    if s.get("step") == "block":
+        part = s.get("block")
+    elif s.get("step") == "changes":
+        at = s.get("at")
+        if at == "judge":
+            part = next((c["block"] for c in chain if c.get("type") == "judge"), None)
+        elif at == "reviewer":
+            part = next((n for n in names if n.endswith("reviewer")), None) or \
+                next((c["block"] for c in chain if c.get("type") == "judge"), None)
+        elif at == "you":
+            part = "valve"
+    elif s.get("step") == "stock":
+        part = "process"
+    if part is None:
+        part = names[0] if names else "process"
+    return {"part": part, "says": "stuck here" if s.get("stuck") else "now", "stuck": bool(s.get("stuck")),
+            "line": s.get("says") or ""}
+
+
+def loop_row(a, g, name: str) -> dict:
+    """Goal ``name``'s loop as the row the Blocks diagram draws (``layout: row``)."""
+    from ..blockdiagram import _hold, process_text
+    spec, snap = a.spec, a.snap
+    gl = spec.goals[name]
+    lp = spec.loop(name)
+    snl = (snap.get("loops") or {}).get(name) or {}
+    what = gl.of
+    st = (snap.get("stocks") or {}).get(what.name) or {}
+    unit = st.get("unit") or getattr(spec.stocks.get(what.name), "unit", "") or ""
+
+    # the controller: the blocks that read it (written first; an implied on/off only when nothing written reads it)
+    written = [c for c in lp.controllers if not getattr(spec.blocks.get(c), "implied", False)]
+    ctl_names = written or list(lp.controllers)
+    controller = None
+    if ctl_names:
+        controller = _block(spec, g, snap, ctl_names[0], "controller")
+        controller["also"] = [{"block": c, "rung": _block(spec, g, snap, c, "controller")["rung"]} for c in ctl_names[1:]]
+    seen = set(ctl_names) | set(lp.controllers)
+    chain = []
+    for x in [*(t.split(".", 1)[1] for t in lp.through if t.startswith("block.")), *lp.actuators]:
+        if x not in seen and x in spec.blocks:
+            seen.add(x)
+            chain.append(_block(spec, g, snap, x, "actuator"))
+
+    # the valve: the flow that moves what it holds (a block's output, else the last flow along the loop into it)
+    flows_of = {f.name for f in spec.flows_of(what.name)} if what.kind == "stock" else set()
+    along = [t.split(".", 1)[1] for t in lp.through if t.startswith("flow.") and t.split(".", 1)[1] in flows_of]
+    vflow = (lp.valves or along[-1:] or [None])[0]
+    valve = None
+    if vflow:
+        rate, per = _rate(snap, vflow)
+        mover = _mover(spec, vflow)
+        by = next((c for c in [*([controller] if controller else []), *chain] if c["block"] == mover), None)
+        if by is not None and by is (chain[-1] if chain else controller):
+            by["role"] = "valve"                          # the last actuator moves it: it is the valve
+            valve = {"flow": vflow, "block": by["block"], "drawn": False}
+        else:
+            valve = {"flow": vflow, "block": mover, "fn": verb(vflow), "drawn": True,
+                     "rung": _block(spec, g, snap, mover, "valve")["rung"] if mover else "flow",
+                     "running": bool(mover and ((snap.get("agents") or {}).get(mover) or {}).get("running_since"))}
+        valve.update({"value": rate, "per": per, "sign": _sign(spec, vflow, what.name), "class": COMPUTED})
+
+    ds = [f for f in lp.disturbances if f != vflow]
+    rates = [_rate(snap, f) for f in ds]
+    known = [r for r, _ in rates if r is not None]
+    net = sum(r * _sign(spec, f, what.name) for f, (r, _) in zip(ds, rates) if r is not None) if known else None
+    d = {"names": ds, "value": net, "per": rates[0][1] if rates else "hour",
+         "signs": [_sign(spec, f, what.name) for f in ds], "class": COMPUTED} if ds else None
+
+    if gl.process:
+        num, den = process_text(gl.process)
+        process = {"fn": f"{num}/({den})", "identified": True}
+    elif what.kind == "stock" and flows_of:
+        process = {"fn": "1/s", "identified": False, "integrator": True}     # a stock: an integrator
+    else:
+        process = {"fn": "P", "identified": False}
+    process.update({"part": f"{what.kind}.{what.name}", "name": what.name,
+                    "says": f"{'stock' if what.kind == 'stock' else what.kind}{', ' + unit if unit not in ('', '1') else ''}"})
+
+    running = sum(1 for c in [controller] if c and c["running"])
+    u = ({"value": f"{running} of {controller['pool']}" if running else "0", "class": COMPUTED} if controller
+         else {"value": "none", "class": COMPUTED})
+    got = snl.get("stuck")
+    if got is None and snl.get("status") == "off" and controller is not None:
+        from .. import stuck
+        try:
+            got = stuck.of(a.p, snap, name)
+        except Exception as e:                      # (never the answer's undoing)
+            got = {"says": f"cannot say ({type(e).__name__})", "steps": []}
+    word = snl.get("word") or "unmeasured"
+    return {
+        "goal": name, "system": gl.system, "keeps": snl.get("keeps") or f"keeps {what.name} {_hold(gl)}",
+        "word": word, "why": snl.get("why"), "defined": "declared", "off_since": snl.get("off_since"),
+        "r": {"value": _hold(gl), "class": LITERAL},
+        "e": {"value": snl.get("error"), "class": COMPUTED},
+        "y": {"part": f"{what.kind}.{what.name}", "value": snl.get("value"), "unit": unit, "class": COMPUTED},
+        "ym": {"value": st.get("value"), "at": st.get("at"), "class": COMPUTED},
+        "d": d, "u": u, "v": {k: valve[k] for k in ("value", "per", "sign", "class")} if valve else None,
+        "controller": controller, "chain": chain, "valve": valve, "process": process,
+        "sensor": _sensor(spec, what),
+        "step": _step(spec, [*([controller] if controller else []), *chain], got, word),
+    }
+
+
+def loop_rows(a, g, goals: list[str] | None, system: str | None) -> list[dict]:
+    """The rows of ``goals`` (a ``goal`` step's), else of every goal in ``system`` (its own and its subsystems')."""
+    spec = a.spec
+    if spec is None:
+        return []
+    if not goals:
+        goals = [n for n, gl in spec.goals.items() if not system or system in ("all", "*")
+                 or system in spec.chain(gl.system)]
+    return [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]

@@ -3,8 +3,10 @@ import { diagramHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
 import { PanelFrame } from "../charts/PanelView";
 import type { PanelDef } from "../panels/types";
+import { useScope, varsFor } from "../../state/variables";
 import { AppLink } from "../ui";
 import { AddressDiagram } from "./AddressDiagram";
+import { LoopRows } from "./Blocks";
 import { Diagram } from "./Diagram";
 import { openStep, viewOfQuery, withStep } from "./model";
 import { useModelAnswer } from "./useModelAnswer";
@@ -15,7 +17,10 @@ import { useModelAnswer } from "./useModelAnswer";
    (`system: $system`, `goal: $goal` beside `model:`, and the panel's `system`) are its variables, bound by the server,
    never written into its text. With `controls: true` its controls are its own and drawn over it, every choice kept in
    the page's address and read as the steps it is (AddressDiagram.tsx): the Diagrams page's diagram. With
-   `compact: true` it is drawn reduced (reduce.ts), its head a link to the whole one: a system's Overview's three. */
+   `compact: true` it is drawn reduced (reduce.ts), its head a link to the whole one: a system's Overview's three.
+   The Blocks diagram's `draw: {layout: row}` draws each goal's loop as one textbook row (Blocks.tsx LoopRows) from
+   the answer's `rows`, with `values`, `live`, `mark` and `notes`; `compact` then the sums, actuators and stock alone.
+   The dashboard's variables its text names (a repeated copy's `$row`) are sent as its vars, bound by the server. */
 
 /** The page's words a model query entry names (those still `$WORD`: none given), and the panel's `system`. */
 export function wordsOf(def: PanelDef): Record<string, unknown> {
@@ -38,12 +43,17 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   useEffect(() => { setSystem(system0); setOpen(null); }, [system0]);     // asked for another system: drawn afresh
   const view = viewOfQuery(text);
   const asked = open != null ? withStep(text, openStep(open)) : text;
-  const got = useModelAnswer(def.id || "diagram", def.controls ? "" : asked, { ...words, system });
+  const { bound } = useScope();
+  const got = useModelAnswer(def.id || "diagram", def.controls ? "" : asked, { ...words, system }, varsFor(asked, "model", bound) || {});
+  const draw = def.draw && typeof def.draw === "object" ? def.draw : {};
+  const row = view === "blocks" && draw.layout === "row";
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
   return (
     <PanelFrame panel={{ id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, form: "diagram", queries: [] }}
-      tools={<>{def.compact ? link : null}{tools}</>} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}`}>
+      tools={<>{def.compact ? link : null}{tools}</>} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
       {def.controls ? <AddressDiagram system={system0} />
+        : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
+          : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} height="100%" className="in-panel"
             reduced={!!def.compact} onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
     </PanelFrame>
