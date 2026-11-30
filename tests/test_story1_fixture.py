@@ -487,7 +487,7 @@ def test_model_fits_is_measured_beside_the_fit_the_fit_page_shows(seeded):
 def test_a_run_left_open_when_ergostat_stopped_was_running_then_not_now(seeded):
     """Round 3 (morning 2, 5, 9): the seeded instance is not running, yet the drafter's open run said "the drafter is
     running (for 7m50s)" and "running for 9m" beside "Not running". A run begun and not ended when ergostat stopped
-    (here its process gone: the newest event on the record) was running then: said so, and never running now."""
+    (here its process gone: its newest run event on the record) was running then: said so, and never running now."""
     from ergostat.modelquery.answer import answer
     from ergostat.spec.modelitems import AGENT
     from ergostat.stuck import block_step

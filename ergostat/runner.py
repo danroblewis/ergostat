@@ -770,14 +770,16 @@ def running_pid(project, wait: bool = True) -> int | None:
 
 def stopped_at(project) -> float | None:
     """When ergostat stopped running this project: None while an engine runs it; else its ``ergostat.stopped``, or,
-    started and its process gone (a crash, a kill), the newest event on the record (the last it is known to have
+    started and its process gone (a crash, a kill), its newest run event on the record (the last it is known to have
     done). A run begun and not ended then "was running when ergostat stopped", never running now. Two events read."""
     if running_pid(project, wait=False):
         return None
     last = project.events.query(n=1, type="ergostat.started,ergostat.stopped")
     if last and last[-1]["type"] == "ergostat.stopped":
         return last[-1]["time"]
-    newest = project.events.query(n=1)
+    # its process gone: the engine's last run event (a page served on a stopped record still writes its own events,
+    # the inbox's: never the engine's doing, so never when it stopped)
+    newest = project.events.query(n=1, type="agent.started,agent.ran,agent.failed")
     return newest[-1]["time"] if newest else None
 
 
