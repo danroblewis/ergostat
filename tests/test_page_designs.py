@@ -150,3 +150,30 @@ def test_a_reading_shown_of_no_parts_is_no_rows_never_an_error(chirp):
     """v3's goal line: a goal modelling has not got (its drafting off) answers nothing, said by the panel's empty."""
     got = ask(chirp, "all | where kind = goal and name = nowhere | show state, keeps, stuck at | as document")
     assert "error" not in got and not got.get("rows")
+
+
+def test_no_design_says_group_or_feed():
+    """The owner's words (docs/stories/01: "never use undefined words"): no design's text a reader sees (titles, notes,
+    captions, empty states, column titles) says "group" or "feed"; a collector is named by its block, an
+    unexplained-events item by its source and type. SQL and field names are not text a reader sees."""
+    import json
+    import re
+    seen = {"title", "note", "says", "empty", "text", "of", "caption", "group_head"}
+    bad = re.compile(r"\b(groups?|feeds?)\b", re.I)
+    found = []
+
+    def walk(x, where):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in seen and isinstance(v, (str, list)):
+                    for s in ([v] if isinstance(v, str) else v):
+                        if isinstance(s, str) and bad.search(re.sub(r"\{[^}]*\}|[a-z0-9]+-feed", "", s)):
+                            found.append(f"{where}.{k}: {s}")
+                walk(v, f"{where}.{k}")
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                walk(v, f"{where}[{i}]")
+
+    for f in sorted((ROOT.parent / "ergostat" / "web" / "ui" / "src" / "lib" / "designs").glob("*.json")):
+        walk(json.loads(f.read_text()), f.name)
+    assert found == []

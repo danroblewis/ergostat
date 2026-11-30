@@ -36,7 +36,7 @@
          "query": {"model": "all | where kind = goal and name = events-explained | show state, keeps, y, acting, stuck at | as document"},
          "draw": {"format": "fields", "layout": "row",
                   "empty": "Not measurable yet: modelling's drafting is off (ai: false), so no unexplained-events item is made and nothing moves through the steps below. With ai: true each source's events that no projection takes become an item of ergostat.unexplained, and the drafter drafts a projection for each."}},
-        {"panel": "diagram", "id": "stream", "says": {"query": {"model": "all | where kind = projection and name = ergostat.unexplained | items | show source, state, count | as table"}, "text": ["{#rows} sources' groups of events in the stream, {sum(count)|number} events no projection takes yet"]}, "title": "Modelling's value stream", "size": "full", "fit": true,
+        {"panel": "diagram", "id": "stream", "says": {"query": {"model": "all | where kind = projection and name = ergostat.unexplained | items | show source, state, count | as table"}, "text": ["{#rows} sources' unexplained events in the stream, {sum(count)|number} events no projection takes yet"]}, "title": "Modelling's value stream", "size": "full", "fit": true,
          "note": "each unexplained-events item (ergostat.unexplained: a source's events that no projection takes), from the queue before Draft to written; a step: who fills it (block, rung), in work now, done, cycle p50; ▵ what waits before it, the count and the oldest wait",
          "query": {"model": "all | keep projection.ergostat.unexplained | as process"},
          "draw": {"value_stream": {
