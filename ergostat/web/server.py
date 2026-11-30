@@ -863,13 +863,20 @@ def _item_record(d: dict) -> dict:
 START = "start"     # since=start: the window from the record's first moment (the page's "Since start")
 
 
+def _record_start(p) -> float | None:
+    from ..spec.itemindex import record_start
+    return record_start(p)
+
+
 def from_start(p, at=None) -> str:
     """The window from the record's first moment to ``at`` (now when None), as a duration: anchored to the record, so a
     stopped instance's numbers hold still from one reload to the next (a window measured back from now slides with the
-    clock). The first moment is the store's own (``first_time``: kept, never a scan of the record)."""
+    clock). The first moment is the earliest event's, by its own time (``itemindex.record_start``: kept, never a scan),
+    a second before it, so the window (from, to] holds that event."""
     end = float(at) if at not in (None, "") and str(at).replace(".", "", 1).isdigit() else time.time()
-    first = p.events.first_time()
-    return f"{max(1.0, end - first) if first is not None else 3600.0:.3f}s"
+    from ..spec.itemindex import record_start
+    first = record_start(p)
+    return f"{max(1.0, end - first + 1.0) if first is not None else 3600.0:.3f}s"
 
 
 def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
@@ -1003,6 +1010,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             held = {g: lp for g, lp in snap["loops"].items() if g in said["controlled"]}
             said["controlled_off"] = st.goals_off({"loops": held})
         return {"name": m.name, **said, "running": running, "live": snap["live"], "first": p.events.first_time(),
+                "start": _record_start(p),                  # where Since start begins: the earliest event, by its own time
                 "attention": ([{"level": "bad", "what": "the model", "says": edited["banner"]}] if edited else [])
                 + st.attention(snap, running and snap["live"], m), "loops": snap["loops"], "goals_off": st.goals_off(snap),
                 "sensors_failing": snap.get("sensors_failing", []),

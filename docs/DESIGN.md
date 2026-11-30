@@ -382,8 +382,9 @@ its cumulative flow and cycle times. Every
 chart in one place shares its cursor and covers the page's window. One control in the header
 holds the window and the moment: its menu sets the window and slides the page to a past moment
 (the API's `at`), with "Back to live". A record younger than the default hour is looked over whole, "Since start": the window is `since=start`
-(a query's `"since": "start"`), which the server anchors to the record's first moment (the store's own first time,
-kept, never a scan), so a stopped instance's numbers hold still from one reload to the next (owner, 2026-11-30); a
+(a query's `"since": "start"`), which the server anchors to the record's first moment: its earliest event by its own
+time (a backfill's are hours before they were recorded), the lesser of the store's first time and the item index's
+earliest move, each kept as it comes, never a scan (`itemindex.record_start`), so a stopped instance's numbers hold still from one reload to the next (owner, 2026-11-30); a
 window measured back from now slides with the clock. Light theme first, a dark one from the same tokens; usable at
 phone width.
 

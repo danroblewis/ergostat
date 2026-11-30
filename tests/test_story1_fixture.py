@@ -19,8 +19,9 @@ def seeded(tmp_path_factory):
 
 def test_since_start_is_anchored_to_the_record_so_a_stopped_instance_holds_still(seeded, monkeypatch):
     """"Since start" measured back from now slid with the clock: the engineer's Process map counted 44, 41, 42 on three
-    reloads of a stopped instance. since=start is from the record's first moment (the store's own first time) wherever
-    now is: the same counts a minute later, and a query's window begins there."""
+    reloads of a stopped instance, and covered 44 of the record's 955 tasks. since=start is from the record's first
+    moment (its earliest event, by its own time) wherever now is: the same counts a minute later, every task, and a
+    query's window begins there."""
     import base64
     import json
 
@@ -36,13 +37,15 @@ def test_since_start_is_anchored_to_the_record_so_a_stopped_instance_holds_still
         monkeypatch.setattr(time, "time", real)
         return {n["label"]: n.get("count") for n in g["nodes"] if n.get("kind") == "activity"}
     a, b = counts(now + 30), counts(now + 95)
-    assert a == b and a["provisioning"] > 0
-    first = p.events.first_time()
-    assert server.from_start(p, str(now + 60)) == f"{now + 60 - first:.3f}s"
+    assert a == b and a["provisioning"] == 955          # the whole record: every task, by its events' own time
+    from ergostat.spec.itemindex import record_start
+    first = record_start(p)
+    assert first < p.events.first_time() - 5 * 3600    # (the backfill's own times, hours before it was recorded)
+    assert server.from_start(p, str(now + 60)) == f"{now + 60 - first + 1:.3f}s"
     q = base64.urlsafe_b64encode(json.dumps({"since": "start", "queries": [
         {"id": "a", "source": "model", "text": "chirp | where kind = stock | as series"}]}).encode()).decode()
     got = api(live, "query", {"q": [q]})
-    assert got["since"] == pytest.approx(first)
+    assert got["since"] == pytest.approx(first - 1)
 
 
 def test_a_stock_s_significant_residual_is_drawn_as_an_inferred_flow_to_a_cloud(seeded):

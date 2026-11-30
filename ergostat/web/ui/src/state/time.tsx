@@ -52,11 +52,11 @@ function useAge(asked: boolean): { age: number | null; first: number | null; kno
   useEffect(() => {
     if (asked || old) return;
     let stop = false;
-    const ask = () => apiGet<{ first?: number | null }>("status").then((s) => {
+    const ask = () => apiGet<{ first?: number | null; start?: number | null }>("status").then((s) => {
       if (stop) return;
       const a = s?.first != null ? Date.now() / 1000 - s.first : null;
       setAge(a);
-      setFirst(s?.first ?? null);
+      setFirst(s?.start ?? s?.first ?? null);      // the earliest event by its own time: where Since start begins
       if (a != null && a >= DEFAULT) setOld(true);
     }).catch(() => {}).finally(() => { if (!stop) setKnown(true); });
     ask();

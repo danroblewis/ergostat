@@ -395,9 +395,14 @@ def answer(live, p, raw: str | None, reader: bool = False) -> dict:
     now = time.time()
     until = asked.until if asked.until is not None else now // LIVE_EVERY * LIVE_EVERY
     first = p.events.first_time()
-    # "Since start": anchored to the record's first moment, so a stopped instance's numbers hold still between reloads
-    since = (first if first is not None and first < until else until - 3600.0) if asked.since == FROM_START \
-        else until - asked.since
+    # "Since start": anchored to the record's first moment (its earliest event, by its own time: itemindex.record_start),
+    # a second before it so the window (from, to] holds that event, and a stopped instance's numbers hold still
+    if asked.since == FROM_START:
+        from ..spec.itemindex import record_start
+        start = record_start(p)
+        since = start - 1.0 if start is not None and start < until else until - 3600.0
+    else:
+        since = until - asked.since
     by_id = {q.id: q for q in asked.queries if isinstance(q, Query | SourceQuery)}
     refused = {q.id for q in asked.queries if isinstance(q, Refused)}
     work = Work(_kept(live))

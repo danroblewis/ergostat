@@ -507,6 +507,14 @@ class Index:
             r = self.db.execute("select value from meta where key = ?", (key,)).fetchone()
         return r[0] if r else default
 
+    def first_own(self, default=None):
+        """The earliest move any item made, by its event's own time (a projection's ``time:``: a backfill's are
+        earlier than the record's recording of them); kept as a minimum while folding, never a scan."""
+        got = getattr(self, "_first_own", None)
+        if got is None:
+            got = self._first_own = self._meta("first_own")
+        return default if got is None else got
+
     def _set_meta(self, **kv) -> None:
         for k, v in kv.items():
             self.db.execute("insert into meta(key, value) values (?, ?) on conflict(key) do update set value = excluded.value",
@@ -639,6 +647,7 @@ class Index:
         self.names, self.rnames = {None: None}, {None: None}
         self.cache.clear()
         self._left.clear()
+        self._first_own = None                        # (meta emptied: folded again, kept again)
         self._set_meta(version=VERSION, epoch=uuid.uuid4().hex, steps=1)   # (what follows its rows sees it was made again: counts.py)
 
     def _reconcile(self, events) -> None:
@@ -800,6 +809,10 @@ class Index:
                 self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type, source) values (?,?,?,?,?,?,?,?)",
                                     [(rid, kn, m["time"], self.nid(m["from"]), self.nid(m["to"]), m["event"], self.nid(m["type"]),
                                       self.nid(m.get("source"))) for m in it.moves])
+                lo = min(m["time"] for m in it.moves)        # the earliest move by its event's own time, kept as it comes
+                if lo is not None and lo < self.first_own(default=float("inf")):
+                    self._set_meta(first_own=lo)
+                    self._first_own = lo
                 left = {(kn, self.nid(m["from"])) for m in it.moves if m["from"] is not None}
                 self.db.executemany("insert or ignore into left(kind, state) values (?, ?)", left)
                 self.db.executemany("insert or ignore into reached(kind, state) values (?, ?)",
@@ -1539,3 +1552,20 @@ def reindex(events, spec) -> dict:
                 n = ix.total()
         out["transcript" if tr else "items"] = {"items": n if ix else 0, "seconds": round(time.time() - t, 2)}
     return out
+
+
+def record_start(p) -> float | None:
+    """The record's first moment, for "Since start" (the whole record): its earliest event, by the time the store
+    recorded it or, for a projection's items, by their events' own time (a backfill's, hours before it was recorded),
+    whichever is earlier. Both kept, never a scan: the store's ``first_time`` and the item index's ``first_own``."""
+    got = [t for t in (p.events.first_time(),) if t is not None]
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    if spec is not None and getattr(spec, "items", None):
+        try:
+            ix = index_for(p.events, spec, False, made=True)
+        except Exception:                                   # (an index that cannot be opened: the store's alone)
+            ix = None
+        own = ix.first_own() if ix is not None else None
+        if own is not None:
+            got.append(float(own))
+    return min(got) if got else None
