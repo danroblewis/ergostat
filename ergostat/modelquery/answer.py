@@ -788,6 +788,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     t0 = time.monotonic()
     q = parse(text_)
     a = Asker(live, p, since, until, points, deadline, past)
+    a.page = {k: str(v) for k, v in values.items() if v not in (None, "")}
     st = evaluate(a, q, values)
     shape, at = _shape(q, st)
     if shape in VIEWS:

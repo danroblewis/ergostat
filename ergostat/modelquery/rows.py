@@ -43,7 +43,8 @@ def col(name: str, type_: str = "text", role: str | None = None, cls: str = COMP
 
 
 def _window(a: Asker) -> str:
-    return f"{max(1, int(a.until - a.since))}s"
+    """The page's window in a range selector: a variable, written in when asked (so a copy of it follows the page)."""
+    return "$window"
 
 
 # ---- the readings of each kind of part (5.6): column → (class, type, how it is read)
@@ -74,7 +75,7 @@ def _openings(a: Asker, valves) -> int | None:
 
 def _runs_today(a: Asker, n: Node) -> int | None:
     got = a.sql("select count(*) as runs from item_list where projection = :projection and id >= :lo and id < :hi "
-                "and first >= :day", {"projection": RUN, **_range(n.name), "day": a.until - DAY})
+                f"and first >= :until - {DAY:g}", {"projection": RUN, **_range(n.name)})   # (the day to the window's end)
     return got[1][0][0] if got and got[1] else None
 
 

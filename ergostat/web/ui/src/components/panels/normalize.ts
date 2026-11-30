@@ -26,8 +26,12 @@ export function normalizePanel(x: any, i = 0): PanelDef {
  *  its own: they are its variables, bound by the server from the words beside it). */
 export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
+  const words = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v)   // a query's params: {projection: $projection}
+    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])   // (a word the page has not: none, null)
+      .filter(([, x]) => !(typeof x === "string" && x.startsWith("$")))) : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["model", "sql", "promql", "events", "text"].includes(k) ? v : fill(v)])) : e);
+    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["model", "sql", "promql", "events", "text"].includes(k) ? v
+      : k === "params" ? words(v) : fill(v)])) : e);
   return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
 }
 

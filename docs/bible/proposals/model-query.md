@@ -226,7 +226,7 @@ two parts (`connecting` of two is that), a direction on `around`, `open`.
 | `inferred` | `stock`, `flow`, `auxiliary`, `parameter`, `information` edges | invariant 11. Elsewhere not held yet: the query is an error that says so |
 | `state` | `goal` | met, correcting, stuck, unmeasured (NOTES.md, *Goals*) |
 
-Examples: `drop where internal`, `keep where kind = block and rung in (ai, narrow-ai)`, `drop where in modelling`.
+Examples: `drop where internal`, `where kind = block and rung in (ai, narrow-ai)`, `drop where in modelling`.
 
 ### 5.6 The readings each part carries
 
@@ -286,8 +286,8 @@ text.
 | a system's Overview, compact (today `internal=hide` + `compact`) | `$system \| drop where internal \| drop edges information` |
 | v4 Level 1, levels only | the above, with the component's `levels-only` |
 | chirp's Diagrams, modelling folded | `all \| fold modelling` |
-| v2 one loop; a goal's page | `modelling \| goal events-explained \| as blocks` |
-| v2 three loops (repeat by goal, B9) | `modelling \| goal $row \| as blocks` |
+| v2 one loop; a goal's page | `modelling \| goal events-explained \| as control` |
+| v2 three loops (repeat by goal, B9) | `modelling \| goal $row \| as control` |
 | v1 the drafter's valve with its neighbours | `modelling \| around flow.changes-made-by-drafter within 1` (stubs for the rest) |
 | v1 an unexplained item's share and its path | `modelling \| item $item` |
 | v1 the rework loop named | `modelling \| loop R1` |
@@ -296,8 +296,8 @@ text.
 | the owner's: these stocks and what connects them | `chirp \| connecting stock.tasks-pending, stock.tasks-running` |
 | v1 the chain from arrivals to what modelling writes | `modelling \| connecting stock.unexplained-events, stock.accepted-changes` |
 | the owner's: shortest path | `modelling \| path flow.unexplained-arrived to stock.accepted-changes` |
-| modelling's goals against their setpoints (a table) | `modelling \| keep where kind = goal \| as parts` |
-| a system's AI blocks, their runs and spend today | `$system \| keep where kind = block and rung = ai \| as parts` |
+| modelling's goals against their setpoints (a table) | `modelling \| where kind = goal \| as table` |
+| a system's AI blocks, their runs and spend today | `$system \| where kind = block and rung = ai \| as table` |
 | three flows' rates (a time chart) | `chirp \| keep flow.task-arrivals, flow.task-starts, flow.task-stops \| as series` |
 | an AI block's page: its valve, and a click sets `$stock` | `$system \| around $stock within 1` |
 

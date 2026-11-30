@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PanelView } from "../charts";
 import type { PanelDef } from "../panels/types";
+import { PARAMS } from "../../lib/presets";
 import { useApi } from "../../hooks/useApi";
 import { useTime } from "../../state/time";
 import { FAMILY } from "../../lib/forms";
@@ -72,27 +73,34 @@ function QueryPreview({ panel, pending, onResults }: { panel: Panel; pending: bo
 
 // ---- a model query's answer, beneath its box (docs/bible/proposals/model-query.md 5.8)
 
-interface Compiled { source: string; text: string; params?: Record<string, unknown>; part?: string; reading?: string }
+interface Compiled { source: string; text: string; params?: Record<string, unknown>; part?: string; reading?: string;
+  /** the text a custom panel asks: the window and the page's words still parameters (modelquery/ask.py custom) */
+  copy?: string;
+  /** the values written in, no page word holding them */
+  written_in?: string[] }
 const DRAWN = new Set(["dynamics", "control", "process", "graph"]);
 const SOURCES: [string, string][] = [["promql", "PromQL"], ["sql", "SQL"], ["events", "Events"]];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** A SQL text with the words it was asked with written in as SQL literals: a custom panel of its own, bound to nothing. */
-function sqlWithWords(text: string, params: Record<string, unknown> = {}): string {
-  return text.replace(/:([A-Za-z_]\w*)/g, (all, k: string) => {
-    if (!(k in params)) return all;
-    const v = params[k];
-    return typeof v === "number" ? String(v) : v == null ? "null" : `'${String(v).replace(/'/g, "''")}'`;
-  });
+/** The panel a compiled query starts: in that source, with the text the server wrote for it (``copy``: the window and
+ *  the page's words still parameters, so it follows the page), not linked to the model query it came from. A value
+ *  no page word holds was written in, and its title says which. */
+export function customPanel(c: Compiled): PanelDef {
+  const base = c.part ? `${c.part} · ${c.reading}` : `A ${c.source} query`;
+  const title = c.written_in?.length ? `${base} (written in: ${c.written_in.join(", ")})` : base;
+  const text = c.copy ?? c.text;
+  if (c.source === "events") return { panel: "events", title, size: "m", query: text, window: true };
+  const used = pageWords(c.source, text);
+  return { panel: "query", title, size: "m", form: c.source === "sql" ? "table" : "line",
+    queries: [{ id: "a", source: c.source, text, ...(used.length ? { params: Object.fromEntries(used.map((w) => [w, `$${w}`])) } : {}) }] };
 }
 
-/** The panel a compiled query starts: in that source, with that text, not linked to the model query it came from. */
-export function customPanel(c: Compiled): PanelDef {
-  const title = c.part ? `${c.part} · ${c.reading}` : `A ${c.source} query`;
-  if (c.source === "events") return { panel: "events", title, size: "m", query: c.text };
-  const text = c.source === "sql" ? sqlWithWords(c.text, c.params) : c.text;
-  return { panel: "query", title, size: "m", form: c.source === "sql" ? "table" : "line",
-    queries: [{ id: "a", source: c.source, text }] };
+/** The page's words a text uses (SQL's `:NAME`, PromQL's `$NAME` and those worked out from them), each given the
+ *  panel as `$NAME`, filled from the page's address where it is drawn (normalize.ts filled). */
+function pageWords(source: string, text: string): string[] {
+  const named = [...text.matchAll(source === "sql" ? /(?<!:):([A-Za-z_]\w*)/g : /\$([A-Za-z_]\w*)/g)].map((m) => m[1])
+    .map((w) => (w.startsWith("system_") ? "system" : w === "projection_metric" ? "projection" : w));
+  return [...new Set(named.filter((w) => (PARAMS as readonly string[]).includes(w)))];
 }
 
 /** The answer's shape and size ("dynamics · 6 of 23 parts · 9 readings (6 compiled, 3 computed)"), then what it

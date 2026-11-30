@@ -26,6 +26,7 @@ class Asker:
         self.notes: list[str] = []
         self.about: tuple[str, str] | None = None    # the part and the reading being read: what each query is for
         self.dry = False                        # written only, never asked (the readings a drawing's parts carry)
+        self.page: dict[str, str] = {}          # the page's words and the dashboard's variables it was asked with
         self._snap = None
 
     @property
@@ -43,8 +44,10 @@ class Asker:
             self.notes.append(words)
 
     def _kept(self, source: str, text: str, params: dict | None = None) -> None:
+        copy, written = custom(source, text, params or {}, self.page)
         x = {"source": source, "text": text, **({"params": params} if params else {}),
-             **({"part": self.about[0], "reading": self.about[1]} if self.about else {})}
+             **({"part": self.about[0], "reading": self.about[1]} if self.about else {}),
+             "copy": copy, **({"written_in": written} if written else {})}
         if x not in self.compiled:
             self.compiled.append(x)
 
@@ -93,7 +96,8 @@ class Asker:
             return None
         try:
             return datasources.query(self.spec, "promql", text, grid(self.since, self.until, self.points),
-                                     self.seconds(), None, store=getattr(self.p, "measurements", None), project=self.p)
+                                     self.seconds(), {"window": [window(self.since, self.until)]},
+                                     store=getattr(self.p, "measurements", None), project=self.p)
         except datasources.SourceError as e:
             self.note(f"promql: {e}")
             return None
@@ -133,6 +137,46 @@ class Asker:
         except Exception as e:
             self.note(f"events: could not be read ({type(e).__name__}: {e})")
             return None
+
+
+WINDOW_WORDS = ("since", "until", "step")       # the window: every SQL query is asked with them (datasources/sql.py)
+
+
+def window(since: float, until: float) -> str:
+    """``$window`` as PromQL takes it (datasources.promql_words)."""
+    return f"{max(1, round(until - since))}s"
+
+
+def custom(source: str, text: str, params: dict, page: dict[str, str]) -> tuple[str, list[str]]:
+    """A compiled query as a custom panel of its own asks it ("Copy as a custom panel"), following the page as the
+    compiled one does: the window and the page's words (and the dashboard's variables) stay parameters (SQL's ``:NAME``,
+    PromQL's ``$window`` and ``$NAME``); a value the model query put in that some page word holds is that word; only a
+    value no page word holds is written in, as a literal, and named in what it returns beside the text."""
+    import re
+    if source == "sql":
+        written: list[str] = []
+
+        def one(m):
+            k = m.group(1)
+            if k in WINDOW_WORDS or k not in params:
+                return m.group(0)
+            v = params[k]
+            if v is not None and page.get(k) == str(v):
+                return m.group(0)                          # the page's own word, bound as the page binds it
+            same = next((w for w, pv in sorted(page.items()) if v is not None and pv == str(v)), None)
+            if same is not None:
+                return f":{same}"
+            written.append(k)
+            return str(v) if isinstance(v, int | float) and not isinstance(v, bool) else "null" if v is None \
+                else "'" + str(v).replace("'", "''") + "'"
+        return re.sub(r"(?<!:):([A-Za-z_]\w*)", one, text), list(dict.fromkeys(written))
+    if source == "promql":                           # a label value a page word holds: that word, written in by its rules
+        def lab(m):
+            v = m.group(2).replace('\\"', '"').replace("\\\\", "\\")
+            same = next((w for w, pv in sorted(page.items()) if pv == v), None)
+            return f'{m.group(1)}"${same}"' if same else m.group(0)
+        return re.sub(r'(=~?|!=)"((?:[^"\\]|\\.)*)"', lab, text), []
+    return text, []
 
 
 def label(v: str) -> str:

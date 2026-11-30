@@ -457,7 +457,7 @@ def test_api_query_check_answers_the_span_and_reason(chirp):
 def test_each_compiled_query_says_its_part_and_reading_and_the_computed_are_listed(chirp):
     got = ask(chirp, "chirp | keep flow.task-arrivals, stock.tasks-pending | as series")
     assert {"source": "promql", "text": "task_arrivals", "part": "flow.task-arrivals",
-            "reading": "rate over the window"} in got["compiled"]
+            "reading": "rate over the window", "copy": "task_arrivals"} in got["compiled"]
     got = ask(chirp, "chirp | where kind = goal | show state, keeps | as table")
     assert {"part": "goal.pending-short", "reading": "state"} in got["computed"]
     assert got["parts"] == 1 and got["of_parts"] > got["parts"]
@@ -473,6 +473,40 @@ def test_a_drawing_lists_its_parts_readings_written_never_asked(chirp, monkeypat
     assert ("stock.tasks-running", "level over the window") in readings
     assert {"part": "stock.tasks-running", "reading": "level"} in got["computed"]
     assert {"part": "flow.task-starts", "reading": "rate"} in got["computed"]
+
+
+def _sql_copy(chirp, text, values):
+    got = ask(chirp, text, values)
+    return next(c for c in got["compiled"] if c["source"] == "sql")
+
+
+def test_a_copy_keeps_the_pages_words_and_window_as_parameters_and_follows_the_page(chirp):
+    """Copy as a custom panel: the window and the page's words stay parameters, so the copy's answer follows the
+    page; a value no page word holds is written in, and named."""
+    p, live = chirp
+    c = _sql_copy(chirp, "$system | projection $projection | states | as table", {"system": "chirp", "projection": "task"})
+    assert c["copy"] == c["text"] and ":projection" in c["copy"] and ":until" in c["copy"] and "written_in" not in c
+
+    def asked(until):
+        body = {"since": 3600, "until": until, "points": 4, "queries": [
+            {"id": "a", "source": "sql", "text": c["copy"], "params": {"projection": "task"}}]}
+        q = base64.urlsafe_b64encode(json.dumps(body).encode()).decode()
+        [r] = _answer(live, "query", {"q": [q]}, p)["results"]
+        assert "error" not in r, r
+        return r["rows"]
+    assert asked(NOW) != asked(NOW - 120)                                # another window, another answer
+    lit = _sql_copy(chirp, "chirp | projection task | states | as table", {"system": "chirp"})
+    assert lit["written_in"] == ["projection"] and "l.projection = 'task'" in lit["copy"]
+    assert ":until" in lit["copy"] and ":since" in lit["copy"]          # the window: always the page's
+    runs = _sql_copy(chirp, "chirp | keep block.ec2-feed | show runs today | as table", {"system": "chirp"})
+    assert ":until - 86400" in runs["copy"] and runs["written_in"] == ["projection", "lo", "hi"]
+
+
+def test_a_promql_copy_keeps_the_window_a_variable():
+    from ergostat.modelquery.ask import custom
+    text = 'last_over_time(ergostat_valve_position{valve="drop"}[$window])'
+    assert custom("promql", text, {}, {"system": "chirp"}) == (text, [])
+    assert custom("promql", 'x{block="drafter"}', {}, {"agent": "drafter"}) == ('x{block="$agent"}', [])
 
 
 def test_the_events_source_answers_a_log_of_the_window(chirp):
