@@ -31,7 +31,7 @@ def test_a_draft_with_a_diagram_a_note_and_a_table_is_kept_as_written_and_checks
     pr.accept(p, x["id"], snap(), by="owner")
     assert main(["-C", str(tmp_path), "check"]) == 0
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["ops"]
-    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("document", "s"), ("table", "m-tall"), ("query", "m-tall")]
+    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("document", "s"), ("table", "m-tall"), ("time-chart", "m-tall")]  # (a query draft: its component now)
     assert d.panels[0].params == {"query": {"model": "all | as control"}} and d.panels[1].params == {"draw": {"text": "What this board is for"}}
     assert "id" not in d.panels[0].params                          # the page's handle is never written
 

@@ -800,8 +800,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
                         'for you: the decisions panel, or this table without where)'),
     # (2026-11-30, D9 for the owner's review: the query panel folded into the components, its chart family (form:) the
     # component that draws it, its queries the component's query: and its options its draw: (spec/query_panel.py))
-    "query": (None, "{panel: time-chart, bars, stat, table, graph, xy, frequency, distribution, heatmap or "
-                    "candlestick, query: [its queries], draw: {its options}}"),
+    "query": (None, "{panel: time-chart, query: {promql: \"its query\"}} (or by its form: bars, stat, table, graph, "
+                    "xy, frequency, distribution, heatmap or candlestick, its queries and options kept)"),
 }
 
 
