@@ -4,7 +4,8 @@ block run. ``build(dest)`` copies the project into dest and writes its record:
 - about 18k aws.eventbridge events from the simulators in batch mode (seeds 1 to 4, --speed 60), six and a quarter
   hours of AWS time, recorded as the live run records them: the backfill at the run's start, the rest as delivered;
 - the unexplained-events items modelling raises for them (two of them moved on: sent back, reviewing);
-- three model changes (one accepted, one sent back, one under review);
+- three model changes (one accepted, one sent back, one under review), and a fourth, the fixer's goal suggested on the
+  chain of task (tasks-pending-held, kind control), passed by the judge: the one decision waiting in the Inbox;
 - two drafter sessions with their transcripts (one finished, one running);
 - fifteen minutes of stock readings, stepped every 30 s (60 s for the flows).
 
@@ -22,7 +23,12 @@ from pathlib import Path
 
 from ergostat import model as mdl
 from ergostat import transcripts as tr
+from ergostat.inbox.entries import entries
+from ergostat.numbers import chaindraft as cd
+from ergostat.numbers import improve
+from ergostat.numbers import proposals as pr
 from ergostat.numbers import unexplained as ux
+from ergostat.numbers import yamledit as ye
 from ergostat.store import Project
 
 HERE = Path(__file__).resolve().parent
@@ -80,13 +86,23 @@ def _readings(p: Project, now: float) -> None:
     stepped("passed-changes", lambda m: (1 if 5 <= m < 8 else 0) + (1 if 7 <= m < 7.5 else 0) + (1 if m >= 11 else 0))
     stepped("accepted-changes", lambda m: 1 if m >= 8 else 0)
     stepped("unanswered-requests", lambda m: 0)
-    stepped("tasks-running", lambda m: 15 + int(3 * ((m * 7) % 3) / 3))
-    stepped("tasks-pending", lambda m: int((m * 5) % 3))
     stepped("changes-made-by-drafter", lambda m: 1 if int(m) in (2, 5, 9) else 0, every=60)
     stepped("events-taken", lambda m: 8191 if 7.5 <= m < 8.5 else 0, every=60)
-    stepped("task-starts", lambda m: 2 + (int(m * 3) % 2), every=60)
-    stepped("task-stops", lambda m: 2 + (int(m * 5) % 2), every=60)
-    stepped("task-launches", lambda m: 2 + (int(m * 2) % 2), every=60)
+    # the fixer's chain of task (ergostat.yaml's system tasks): its stocks about the simulated cluster's levels (within
+    # tasks-provisioning-held's 3), and every flow it drafted: the main path's moves a few an hour, the rest about one
+    for state, f in (("provisioning", lambda m: int((m * 3) % 3)), ("pending", lambda m: int((m * 5) % 3)),
+                     ("activating", lambda m: int((m * 7) % 2)), ("running", lambda m: 15 + int(3 * ((m * 7) % 3) / 3)),
+                     ("deactivating", lambda m: int((m * 4) % 2)), ("stopping", lambda m: int((m * 6) % 2)),
+                     ("deprovisioning", lambda m: int((m * 2) % 2)), ("stopped", lambda m: 936 + int(m * 2.5))):
+        stepped(f"tasks-{state}", f)
+    stepped("oldest-task-running", lambda m: 0.12 + 0.004 * (m % 6))      # hours: within tasks-running-on-time's 21 min
+    main = {"tasks-arrived", "tasks-provisioning-to-pending", "tasks-pending-to-activating", "tasks-activating-to-running",
+            "tasks-running-to-deactivating", "tasks-deactivating-to-stopping", "tasks-stopping-to-deprovisioning",
+            "tasks-deprovisioning-to-stopped"}
+    chain = sorted(n for n, x in p.model.spec.flows.items() if n.startswith("tasks-"))
+    for i, name in enumerate(chain):
+        stepped(name, (lambda m, i=i: 2 + (int(m * (2 + i % 4)) % 2)) if name in main else
+                (lambda m, i=i: int(m * (1 + i % 3)) % 2), every=60)
     p.measurements.flush()
 
 
@@ -175,4 +191,27 @@ def build(dest: Path, now: float | None = None) -> Project:
             p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data={"exit": 0})
 
     _readings(p, now)
+    _decision(p, at(13))
+    entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
+
+
+def _decision(p: Project, t: float) -> None:
+    """One decision waiting for the owner: a goal on the chain the fixer suggested (a change of kind control, which no
+    policy writes), checked, tested and passed by the judge, so the Inbox asks to accept or dismiss it."""
+    goal = ["  tasks-pending-held:", "    stock: tasks-pending",
+            "    hold: \"<= 2\"   # suggested from the record: the owner's to set", "    tolerance: 0", "    system: tasks",
+            "    description: tasks waiting in pending, at most as many as the record held 90% of the time"]
+    edit = ye.merge(cd._section_edits(p.model.path, {"goals": [goal]})).as_dict()
+    raw = {"kind": "control", "title": "Goal tasks-pending-held: stock.tasks-pending <= 2 (suggested from the record)",
+           "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
+           "reasons": [{"says": "a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
+                                "record held 90% of the time; the setpoint is the owner's to set, suggested from the "
+                                "record (p90 2, max 17, now 0)",
+                        "evidence": "fit:stock.tasks-pending.r2"}]}
+    got = improve.submit(p, "fixer", raw, at=t)
+    if got["status"] != "proposed":
+        raise RuntimeError(f"the fixture's decision was not proposed: {got['why']}")
+    pr.event(p, got["id"], "testing", source="judge")
+    pr.event(p, got["id"], "passed", {"verdict": {"verdict": "passed", "why": "the fit no worse on the hold-out windows",
+                                                  "by": "judge"}}, source="judge")

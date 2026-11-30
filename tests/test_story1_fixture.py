@@ -23,7 +23,7 @@ def test_the_record_is_the_story(seeded):
     assert len(events) > 15000
     ids = set(p.events.item_ids())
     assert any(i.startswith("ergostat.unexplained/") for i in ids)
-    assert len([i for i in ids if i.startswith("ergostat.model-change/")]) == 3
+    assert len([i for i in ids if i.startswith("ergostat.model-change/")]) == 4
     sessions = [i for i in ids if i.startswith("session/")]
     assert len(sessions) == 2
     for s in sessions:
@@ -124,3 +124,23 @@ def test_the_events_explained_chain_draws_only_what_it_means(seeded):
     assert conns[("flow:changes-sent-back", "flow:changes-made-by-drafter")]["polarity"] == "+"
     tags = {c["name"]: (c["label"], c["minor"]) for c in got["causalLoops"]}
     assert tags["rework"] == ("R1", False)
+
+
+def test_the_fixers_chain_its_two_goals_met_and_one_decision_waiting(seeded):
+    """The chain of task as the fixer drafts it (eight stocks, in system tasks within chirp, each read), its two goals
+    met, and the one decision waiting in the Inbox: the fixer's third goal, to accept or dismiss."""
+    from ergostat.spec import items as its
+    from ergostat.spec.ir import INBOX
+    from ergostat.web.server import Live
+    p, now = seeded
+    spec = p.model.spec
+    states = ("provisioning", "pending", "activating", "running", "deactivating", "stopping", "deprovisioning", "stopped")
+    assert {s for s in spec.stocks if s.startswith("tasks-")} == {f"tasks-{s}" for s in states}
+    assert spec.within.get("tasks") == "chirp"
+    for s in states:
+        assert p.measurements.range(f"sensor/tasks-{s}.main", now - 900)
+    loops = Live(p).snapshot(p, 900, None)["loops"]
+    assert loops["tasks-provisioning-held"]["word"] == loops["tasks-running-on-time"]["word"] == "met"
+    _, _, waiting = its.in_states(p.events, spec, INBOX, ["waiting"], items=True)
+    [d] = waiting
+    assert d.fields["title"].startswith("Goal tasks-pending-held") and d.fields["verbs"] == ["approve", "deny"]
