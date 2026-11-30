@@ -658,12 +658,87 @@
      "projection": "ergostat.agent"
     },
     {
-     "panel": "ladder",
+     "panel": "stat",
      "id": "ladder",
      "title": "The ladder",
      "size": "full",
      "fit": true,
-     "system": "$system"
+     "note": "Agents on each rung, most general → most specific.",
+     "query": [
+      {
+       "id": "person",
+       "name": "person",
+       "model": "all | where kind = block and scope = $system and rung = person | as table"
+      },
+      {
+       "id": "ai",
+       "name": "AI",
+       "model": "all | where kind = block and scope = $system and rung = ai | as table"
+      },
+      {
+       "id": "narrow-ai",
+       "name": "narrow AI",
+       "model": "all | where kind = block and scope = $system and rung = narrow-ai | as table"
+      },
+      {
+       "id": "decision",
+       "name": "decision",
+       "model": "all | where kind = block and scope = $system and rung = decision | as table"
+      },
+      {
+       "id": "program",
+       "name": "program",
+       "model": "all | where kind = block and scope = $system and rung = program | as table"
+      },
+      {
+       "id": "rule",
+       "name": "rule",
+       "model": "all | where kind = block and scope = $system and rung = rule | as table"
+      },
+      {
+       "id": "retired",
+       "name": "retired",
+       "model": "all | where kind = block and scope = $system and not rung in (person, ai, narrow-ai, decision, program, rule) | as table"
+      }
+     ],
+     "draw": {
+      "count": true
+     }
+    },
+    {
+     "panel": "stat",
+     "id": "standing-out",
+     "title": "Standing out",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "failed",
+       "name": "last run failed",
+       "model": "all | where kind = block and scope = $system and exception = 'last run failed' | as table"
+      },
+      {
+       "id": "never",
+       "name": "never ran",
+       "model": "all | where kind = block and scope = $system and exception = 'never ran' | as table"
+      },
+      {
+       "id": "behind",
+       "name": "behind schedule",
+       "model": "all | where kind = block and scope = $system and exception ~ 'behind*' | as table"
+      },
+      {
+       "id": "daemon",
+       "name": "daemon stopped",
+       "model": "all | where kind = block and scope = $system and exception ~ 'daemon *' | as table"
+      }
+     ],
+     "draw": {
+      "count": true,
+      "hide_zero": true,
+      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule."
+     }
     },
     {
      "panel": "graph",
@@ -676,12 +751,142 @@
      }
     },
     {
-     "panel": "agents",
+     "panel": "table",
      "id": "agents",
      "title": "Agents, by rung",
      "size": "full",
      "fit": true,
-     "system": "$system"
+     "note": "What the runs cost over the page's window: dollars their AI sessions cost (as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, the CPU time of each run's processes (user and system), and the most memory one run held. Open an agent for what it is and its history, run by run.",
+     "query": {
+      "model": "all | where kind = block and scope = $system | show name, rung, rung n, rung hint, exception, exception why, not run, not run why, roles, hints, runs in window, last run, runs when, cost in window, cost known, tokens in window, cpu in window, peak memory | sort rung n, name | as table"
+     },
+     "draw": {
+      "group": [
+       "rung"
+      ],
+      "group_head": "{rung} · rung {rung n}, {rung hint}",
+      "totals": [
+       "runs in window",
+       "cost in window",
+       "tokens in window",
+       "cpu in window"
+      ],
+      "columns": [
+       {
+        "name": "name",
+        "title": "agent",
+        "format": "link",
+        "to": "agent",
+        "text": [
+         "{name} · {exception}",
+         "{name} · {not run}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "exception why",
+        "title": "",
+        "text": [
+         "{exception why}",
+         "{not run why}"
+        ],
+        "none": ""
+       },
+       {
+        "name": "roles",
+        "format": "list",
+        "lines": true,
+        "none": "no roles"
+       },
+       {
+        "name": "hints",
+        "format": "list",
+        "lines": true,
+        "none": ""
+       },
+       {
+        "name": "runs in window",
+        "title": "runs",
+        "format": "number"
+       },
+       {
+        "name": "last run"
+       },
+       {
+        "name": "runs when"
+       },
+       {
+        "name": "cost in window",
+        "title": "cost",
+        "format": "number",
+        "unit": "USD"
+       },
+       {
+        "name": "tokens in window",
+        "title": "tokens",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "cpu in window",
+        "title": "CPU",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "peak memory",
+        "format": "number",
+        "unit": "MB",
+        "none": ""
+       }
+      ],
+      "flex": "exception why",
+      "empty": "No agents in the model."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "elsewhere",
+     "title": "Not counted here",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "Agents of the model that this system does not contain, each under its own system as the diagrams draw it (modelling, ergostat's upkeep of the model, is its own).",
+     "query": {
+      "model": "all | where kind = block and not scope = $system | show name, system, rung, runs in window, cost in window | sort system, name | as table"
+     },
+     "draw": {
+      "group": [
+       "system"
+      ],
+      "totals": [
+       "runs in window",
+       "cost in window"
+      ],
+      "columns": [
+       {
+        "name": "name",
+        "title": "agent",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "runs in window",
+        "title": "runs",
+        "format": "number"
+       },
+       {
+        "name": "cost in window",
+        "title": "cost",
+        "format": "number",
+        "unit": "USD"
+       }
+      ]
+     }
     },
     {
      "panel": "table",

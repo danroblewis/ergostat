@@ -22,15 +22,15 @@ dashboards:
   crew:
     title: The crew
     panels:
-      - {panel: ladder, title: Ladder, size: full, fit: true}
-      - {panel: agents, title: Every agent, size: full, fit: true}
+      - {panel: stat, title: Ladder, query: [{id: program, name: program, model: "all | where kind = block and rung = program | as table"}], draw: {count: true}, size: full, fit: true}
+      - {panel: table, title: Every agent, query: {model: "all | where kind = block | show name, rung, runs in window, last run | as table"}, draw: {group: [rung], columns: [{name: name, format: link, to: agent}, runs in window, last run]}, size: full, fit: true}
       - {panel: agent-what, agent: worker, size: m}
       - {panel: agent-definition, agent: worker, size: m}
       - {panel: agent-place, agent: worker, size: m}
       - {panel: agent-runs, agent: worker, size: full, fit: true}
       - {panel: document, title: End of its log, query: {model: "all | where kind = block and name = worker | where log | show log | as document"}, draw: {format: log-tail, column: log, lines: 15}, quiet: true, size: m}
 """
-KINDS = ("ladder", "agents", "agent-what", "agent-definition", "agent-place", "agent-runs", "document")
+KINDS = ("stat", "table", "agent-what", "agent-definition", "agent-place", "agent-runs", "document")
 
 
 @pytest.fixture(scope="module")
@@ -56,8 +56,8 @@ def test_each_agents_kind_draws_on_a_declared_dashboard(browser, crew):  # noqa:
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('The crew')", timeout=WAIT)
     for kind in KINDS:
         pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-ladder .ladder-line .step").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-agents table a.agent-link", has_text="worker").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-stat", has_text="program").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table", has_text="Every agent").locator("a", has_text="worker").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-agent-definition pre, .panel-kind-agent-definition code").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-agent-what .panel-title").inner_text() == "Its program"     # its title, by its rung
     pg.locator(".panel-kind-agent-place a", has_text="Show on Blocks").wait_for(timeout=WAIT)
@@ -69,9 +69,13 @@ def test_each_agents_kind_draws_on_a_declared_dashboard(browser, crew):  # noqa:
 def test_the_agents_page_draws_the_ladder_and_the_table(browser, crew):  # noqa: F811
     pg = opened(browser, crew + "/agents")
     assert heading(pg).startswith("Agents")
-    pg.locator(".panel-kind-ladder .ladder-line").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-agents table a.agent-link", has_text="worker").wait_for(timeout=WAIT)
-    assert "What the runs cost" in pg.locator(".panel-kind-agents").inner_text()
+    ladder = pg.locator("[data-panel=ladder].panel-kind-stat")             # a tile a rung, its count
+    ladder.locator(".general-stats").first.wait_for(timeout=WAIT)
+    assert "program" in ladder.inner_text() and "rule" in ladder.inner_text()
+    table = pg.locator("[data-panel=agents].panel-kind-table")             # by rung, a heading each, with the totals
+    table.locator("a", has_text="worker").first.wait_for(timeout=WAIT)
+    assert "What the runs cost" in table.inner_text()
+    assert "deterministic code" in table.inner_text()                     # (its rung's heading: rung 4, its hint)
     assert settled(pg) == []
     pg.close()
 

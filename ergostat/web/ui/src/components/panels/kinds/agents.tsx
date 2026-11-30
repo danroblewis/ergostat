@@ -1,77 +1,21 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../../lib/api";
-import { AgentsTable, CostNote, LadderLine } from "../../agents/AgentsLists";
 import { Definition, noSpec, Place, RUNG_SECTION, Runs, rungOf, Serves, WhatItIs } from "../../agents/AgentSections";
 import { engagedText } from "../../agents/agentParts";
 import { Meta } from "../../controls";
 import { PanelFrame } from "../../charts/PanelView";
-import { ancillaryMark, scopedBy, type Scoped } from "../../../lib/scoped";
 import { scopeHref } from "../../../lib/hrefs";
-import { usd } from "../../../lib/format";
-import { RUNG_NAMES } from "../../../lib/rung";
-import { useDashboards } from "../../../state/dashboards";
-import { AppLink, Async, ErrorNote, Loading, Rung } from "../../ui";
+import { AppLink, ErrorNote, Loading, Rung } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 import { asQueryPanel } from "./core";
 
-/* The agents group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its agents block): the Agents
-   page's ladder and agents table, and each section of an agent's own page (its log's end: a document of the block's reading log), for the agent its `agent` names. */
+/* The agents group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its agents block): each
+   section of an agent's own page, for the agent its `agent` names (its log's end: a document of the block's reading log;
+   the Agents page's ladder and table: stat and table panels of the block's readings). */
 
 /** Whether an answer says the agent is not the model's (its endpoint's 404). */
 export const noAgent = (e: Error | null | undefined) => !!e && (e instanceof ApiError && e.status === 404 || /not in this snapshot/.test(e.message));
-
-/** The agents a system contains (`system`), or every one. */
-const mine = (d: Record<string, any>, s: Scoped | null) => (s ? Object.fromEntries(Object.entries(d).filter(([n]) => s.has("agents", n))) : d);
-
-function LadderBody({ def, every, refreshKey }: PanelBodyProps) {
-  const got = usePanelApi<Record<string, any>>("agents", {}, every, refreshKey);
-  const s = scopedBy(useDashboards().table, def.system);
-  return <Async state={got}>{(d) => <LadderLine agents={mine(d, s)} />}</Async>;
-}
-
-/** The agents a system's page leaves out, counted under the systems that hold them (modelling, ergostat's upkeep of
- *  the model, is its own system, as the diagrams draw it): by system, their rungs and what they cost, each a link. */
-function Elsewhere({ agents, s }: { agents: Record<string, any>; s: Scoped | null }) {
-  const table = useDashboards().table as any;
-  if (!s) return null;
-  const by: Record<string, any[]> = {};
-  for (const [n, a] of Object.entries(agents)) {
-    if (s.has("agents", n)) continue;
-    const at = table?.agents?.[n]?.defined_in;
-    (by[at || "ergostat's own"] ||= []).push(a);
-  }
-  const parts = Object.entries(by).map(([sys, xs]) => {
-    const rungs = RUNG_NAMES.map((k, i) => [k, xs.filter((a) => a.rung === i).length] as const).filter(([, n]) => n)
-      .map(([k, n]) => `${n} ${k}`).join(", ");
-    const spent = xs.reduce((t, a) => t + ((a.use || {}).cost_usd || 0), 0);
-    const n = `${xs.length} agent${xs.length === 1 ? "" : "s"} (${rungs}${spent ? `, ${usd(spent)}` : ", $0"})`;
-    return (
-      <span key={sys}>
-        {sys === "ergostat's own" ? `ergostat's own upkeep, ${n}` : <><AppLink to={scopeHref(sys, "agents")}>{sys === "" ? "the top level" : sys}</AppLink>{`, ${n}`}</>}
-      </span>
-    );
-  });
-  if (!parts.length) return null;
-  return (
-    <p className="note elsewhere-agents">
-      {"Not counted here, each under its own system as the diagrams draw it: "}{parts.map((x, i) => <span key={i}>{i ? "; " : ""}{x}</span>)}
-      {"."}
-    </p>
-  );
-}
-
-function AgentsBody({ def, every, refreshKey }: PanelBodyProps) {
-  const got = usePanelApi<Record<string, any>>("agents", {}, every, refreshKey);
-  const s = scopedBy(useDashboards().table, def.system);
-  return (
-    <div className="panel-table">
-      <Async state={got}>{(d) => <><AgentsTable agents={mine(d, s)} caption={def.title || "Agents, by rung"}
-        mark={(n) => ancillaryMark(s, "agents", n)} label={s ? (n) => s.label("agents", n) : undefined} />
-        <Elsewhere agents={d} s={s} /><CostNote /></>}</Async>
-    </div>
-  );
-}
 
 type Part = { a: any; name: string; def: PanelDef; every?: number | null; refreshKey?: unknown };
 
@@ -128,8 +72,6 @@ function SummaryPart({ a, every, refreshKey }: Part) {
 }
 
 export const AGENTS: Record<string, PanelKind> = {
-  ladder: { label: "The ladder: agents on each rung", Body: LadderBody },
-  agents: { label: "Agents, by rung, with what their runs cost", Body: AgentsBody },
   "agent-summary": agentKind("An agent: its kind, by its rung, and where it serves", () => "The agent", SummaryPart),
   "agent-what": agentKind("What an agent is", (a) => RUNG_SECTION[rungOf(a) ?? 5] || "Its law", WhatPart),
   "agent-definition": agentKind("An agent's definition", () => "Its definition", ({ a }) => <Definition a={a} />),

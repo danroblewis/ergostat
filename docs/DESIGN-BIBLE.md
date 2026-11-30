@@ -836,7 +836,10 @@ the window) and a level over time from the spans, never the record.
   controller's decisions in the window, alike folded, counted); a goal's readings `trend`, `stock`, `sensors`, `last
   read`, `measured from`, `measured by`, `remedy` and `description`; a run's `rung`, `took`, `produced`, `error` and
   `tokens` (`runs`). A goal's page is tables and documents of these (goal-error, goal-parts, goal-acting,
-  goal-measure, goal-runbook and goal-decisions deleted).
+  goal-measure, goal-runbook and goal-decisions deleted). A block's readings over the page's window and as the
+  Agents list says it: `rung n`, `rung hint`, `roles`, `hints`, `exception`, `not run` (each with its `why`), `last
+  run`, `runs when`, `runs in window`, `cost in window`, `tokens in window`, `cpu in window`, `peak memory` (ladder and
+  agents deleted).
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
 - **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never
@@ -1087,8 +1090,8 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 9 | timeline | /api/items-graph (not drawn) | S2 spans → C5 | SQL `select id as lane, state as label, entered as start, "left" as end from item_spans where projection in (...) and coalesce("left", :until) >= :since`. **Deleted** (never drawn): C5 over `item_spans` |
 | 10 | query | /api/query | any | **goes away as a kind**: it is the general panel. Its forms map: line, area, stacked, step, bar → C3; stat → C2; table → C1 |
 | 11 | diagram | /api/graph | S6/S7/S8 → C9/C10/C11 | **(b) custom, keep**: the three diagrams. Data from the model analysis (not a query); live values PromQL; the process map's counts SQL |
-| 12 | ladder | /api/agents | S2 stat → C2 | SQL `select rung, count(*) from model_agents where name in (select name from model_contains where system = :system and kind = 'agent') group by rung` ⋈ `ergostat.agent` retired *View* |
-| 13 | agents | /api/agents | S2 → C1 (rung, bar) | SQL `model_agents` ⋈ `ergostat.agent` fields (last_run, outcome); runs and cost per block: PromQL `sum by (block) (sum_over_time(ergostat_run_cost_usd[$window]))` joined on block. *Dup-ish of runs' table* |
+| 12 | ladder | /api/agents | S2 stat → C2 | SQL `select rung, count(*) from model_agents where name in (select name from model_contains where system = :system and kind = 'agent') group by rung` ⋈ `ergostat.agent` retired *View* | **Deleted** (round 6): C2 `count: true`, a query a rung (`all \| where kind = block and scope = $system and rung = R`) and a C2 of what stands out (`exception`, `hide_zero`) |
+| 13 | agents | /api/agents | S2 → C1 (rung, bar) | SQL `model_agents` ⋈ `ergostat.agent` fields (last_run, outcome); runs and cost per block: PromQL `sum by (block) (sum_over_time(ergostat_run_cost_usd[$window]))` joined on block. *Dup-ish of runs' table* | **Deleted** (round 6): C1 of a block's readings over the window (`runs in window`, `cost in window`, `tokens in window`, `cpu in window`, `peak memory`, `exception`, `roles`, `last run`, `runs when`), `group: [rung]`, `totals` |
 | 14 | daemons | /api/daemons (snapshot) | S2 → C1 | SQL over `ergostat.daemon` (state; fields pid, restarts, serves, alarm, why). **Deleted** (round 3): C1 with the model query `all \| where kind = daemon \| show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm \| as table`, `quiet` (the daemon parts, as the engine last saw each) |
 | 15 | agent-summary | /api/agents/A | S11 fields → C8 | SQL one row: `model_agents` (rung, machine, system, schedule, where defined) ⋈ `ergostat.agent` *View*. *Dup group: agent-summary, agent-what, agent-definition* |
 | 16 | agent-what | /api/agents/A (+files) | S11 → C8 | SQL `select prompt, program, rule from model_agents where name = :agent`; its files' text: `file:` (D4) | Round 5: its prompt or program's text is the block's reading `prompt` (kept: by its rung, an AI agent's keys and wrapper, a narrow AI's specification, a decision's answers, a rule's law) |

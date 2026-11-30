@@ -285,6 +285,154 @@ def _failing(a: Asker, n: Node) -> str | None:
     return ((x.get("last") or {}).get("data") or {}).get("note") or "failed"
 
 
+RUNG_WORDS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
+RUNG_HINTS = ("the most general agent", "a universal AI agent", "an AI agent with one job",
+              "a short model call with fixed answers", "deterministic code", "a threshold or a table",
+              "the work designed out")
+
+
+def _rung_n(a: Asker, n: Node) -> int:
+    """Its rung as a place on the ladder, most general first (0 a person ... 5 a rule; 6 retired)."""
+    r = str(n.props.get("rung") or "")
+    return RUNG_WORDS.index(r) if r in RUNG_WORDS else 6
+
+
+def _sched(x: dict) -> str:
+    from ..durations import human
+    return x.get("schedule") or (f"every {human(x['every'])}" if x.get("every") else "")
+
+
+def _ago(a: Asker, t) -> str:
+    from ..durations import human
+    return f"{human(max(0.0, a.until - float(t)))} ago" if isinstance(t, (int, float)) else ""
+
+
+def _collects(a: Asker, n: Node) -> dict | None:
+    """A block only its daemon runs (a collector: a daemon and no schedule, trigger or lease): its daemon, as the
+    engine last saw it."""
+    x = _agent(a, n)
+    b = (a.spec.blocks or {}).get(n.name) if a.spec is not None else None
+    dn = (b.params or {}).get("daemon") if b is not None else None
+    if not dn or x.get("every") or x.get("cron") or x.get("on") or x.get("leased"):
+        return None
+    from ..daemons.supervise import of_daemon
+    return {"name": dn, **of_daemon(a.snap.get("daemons", {}), dn)}
+
+
+def _not_run(a: Asker, n: Node) -> tuple[str, str] | None:
+    """A block with no run on the record that is not failing, and why (it acted, as its changes say; or ergostat is
+    not running here): its words and why, as the Agents list said them (agentParts.quiet)."""
+    x = _agent(a, n)
+    if x.get("last") or x.get("running_since") or _collects(a, n) or not (x.get("runs_itself") or x.get("every")
+                                                                           or x.get("cron")):
+        return None
+    acted = (x.get("acted") or {}).get("says")
+    if acted:
+        return "no run here", f"it {acted} over the last day; no run of it is on this record"
+    from ..runner import running_pid
+    if not running_pid(a.p):
+        return "not run yet", f"ergostat is not running here, so nothing runs it ({_sched(x) or 'it runs itself'})"
+    return None
+
+
+def _stands_out(a: Asker, n: Node) -> tuple[str, str] | None:
+    """What makes a block stand out, and why: its daemon stopped, its last run failed, it never ran on its schedule, or
+    it ran under half the runs its interval asks for over the window's record (agentParts.exception)."""
+    from ..durations import human
+    if _not_run(a, n):
+        return None
+    x = _agent(a, n)
+    d = _collects(a, n)
+    if d is not None:
+        st = str(d.get("state") or "")
+        if not st or st.startswith("running"):
+            return None
+        return f"daemon {st}", f"its daemon {d['name']} is {st}" + (f": {d['why']}" if d.get("why") else "") \
+            + ", so its events stop"
+    last = x.get("last") or {}
+    if x.get("failing"):
+        note = (last.get("data") or {}).get("note")
+        return "last run failed", f"its last run, {_ago(a, last.get('time'))}, failed" + (f": {note}" if note else "")
+    if not last and (x.get("runs_itself") or x.get("every") or x.get("cron")):
+        return "never ran", f"{_sched(x) or 'it runs itself'}, but no run of it is in the record" + (
+            "" if x.get("runs_itself") else " (it is not run here: whatever runs it records nothing)")
+    span = min(float(a.snap.get("window") or 0), float(a.snap.get("recorded") or 0))
+    expected = int(span // x["every"]) if x.get("every") else None
+    runs = x.get("runs") or 0
+    if expected is not None and expected >= 4 and runs < expected / 2:
+        return f"behind: {runs} of ~{expected}", (f"{_sched(x)} over the {human(span)} of record in the window asks "
+                                                  f"for about {expected} runs; {runs} are recorded")
+    return None
+
+
+def _last_run(a: Asker, n: Node) -> str | None:
+    """When it last ran, or why that is not asked (agentParts.lastText)."""
+    from ..durations import human
+    x = _agent(a, n)
+    d = _collects(a, n)
+    if d is not None:
+        return f"last event line {_ago(a, d['last_line'])}" if d.get("last_line") else \
+            f"daemon {d.get('state') or 'not started'}, no line yet"
+    acted = (x.get("acted") or {}).get("says")
+    if not x.get("last") and not x.get("running_since") and acted:
+        return f"no run here; {acted}"
+    if x.get("runs_itself"):
+        if x.get("running_since"):
+            return f"running for {human(max(0.0, a.until - x['running_since']))}"
+        return _ago(a, (x.get("last") or {}).get("time")) or "never ran"
+    return "a person" if x.get("kind") == "person" else "not run here"
+
+
+def _runs_when(a: Asker, n: Node) -> str:
+    """How it is set going, in words: continuously (its daemon), its schedule, per item by its lease, on demand, by a
+    person, or not run here."""
+    x = _agent(a, n)
+    if _collects(a, n):
+        return "continuously (a daemon)"
+    return _sched(x) or ("on demand, per item (leased)" if x.get("leased") else "on demand" if x.get("runs_itself")
+                         else "by a person" if x.get("kind") == "person" else "not run here")
+
+
+def _use(a: Asker, n: Node) -> dict:
+    """What its runs ended in the window cost (costs.per_block: dollars, tokens, CPU, its largest peak memory), read
+    once a query for every block, as the Agents page read it."""
+    got = getattr(a, "_per_block", None)
+    if got is None:
+        from ..costs import record as costs
+        a.computed_reading("blocks", "use")
+        got = a._per_block = costs.per_block(a.p, a.since, a.until)
+    return got.get(n.name) or {}
+
+
+def _cost(a: Asker, n: Node) -> float | None:
+    u, x = _use(a, n), _agent(a, n)
+    if _collects(a, n):                              # (a collector has no runs: its daemon is what it does)
+        return None
+    if u.get("cost_usd"):
+        return u["cost_usd"]
+    return 0.0 if x.get("runs_itself") or x.get("every") or x.get("cron") else None
+
+
+def _roles(a: Asker, n: Node) -> list[str]:
+    """Its roles, each valve with the goal it serves: ``valve work → goal kept-short`` (agentParts.rolesText)."""
+    rs = _agent(a, n).get("roles") or []
+    return [f"{r.get('kind')} {r.get('name')}" + (f" → goal {r['goal']}" if r.get("goal") else "") for r in rs]
+
+
+def _hints(a: Asker, n: Node) -> list[str]:
+    """The ladder's hints about it: a cheaper rung could fill it, or its loop's remedy."""
+    out = []
+    for h in a.snap.get("hints") or ():
+        if h.get("agent") != n.name:
+            continue
+        if h.get("about") == "loop":
+            out.append(str(h.get("says") or "").replace("<=", "≤").replace(">=", "≥"))
+        else:
+            out.append(f"{h.get('controller')}: “{h.get('decision')}” {round((h.get('share') or 0) * 100)}% of "
+                       f"{h.get('count')}; a cheaper rung could fill it")
+    return out
+
+
 def _fault(a: Asker, n: Node) -> str | None:
     """The engine's own faults open now on a block's steps (its costs, claims, workspace's release: faults.py), each
     "WHAT failing since HH:MM: WHY"; none open: none."""
@@ -649,6 +797,23 @@ READINGS: dict[str, dict[str, tuple]] = {
               "running for": (COMPUTED, "duration", lambda a, n: (lambda t: None if t is None else max(0.0, a.until - t))(
                   _running_since(a, n))),
               "state": (COMPUTED, "text", _agent_state),
+              "rung n": (LITERAL, "number", _rung_n),
+              "rung hint": (LITERAL, "text", lambda a, n: RUNG_HINTS[_rung_n(a, n)]),
+              "roles": (COMPUTED, "list", _roles),
+              "hints": (COMPUTED, "list", _hints),
+              "exception": (COMPUTED, "text", lambda a, n: (_stands_out(a, n) or (None, None))[0]),
+              "exception why": (COMPUTED, "text", lambda a, n: (_stands_out(a, n) or (None, None))[1]),
+              "not run": (COMPUTED, "text", lambda a, n: (_not_run(a, n) or (None, None))[0]),
+              "not run why": (COMPUTED, "text", lambda a, n: (_not_run(a, n) or (None, None))[1]),
+              "last run": (COMPUTED, "text", _last_run),
+              "runs when": (COMPUTED, "text", _runs_when),
+              "runs in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("runs")),
+              "cost in window": (COMPUTED, "number", _cost),
+              "cost known": (COMPUTED, "text", lambda a, n: _use(a, n).get("cost")),
+              "tokens in window": (COMPUTED, "number", lambda a, n: _use(a, n).get("tokens") if _use(a, n).get("ai_runs")
+                                   else None),
+              "cpu in window": (COMPUTED, "duration", lambda a, n: _use(a, n).get("cpu")),
+              "peak memory": (COMPUTED, "number", lambda a, n: _mb(_use(a, n).get("memory_peak"))),
               "prompt": (LITERAL, "text", _prompt),
               "log": (COMPUTED, "text", _log)},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),

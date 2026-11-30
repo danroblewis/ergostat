@@ -27,7 +27,7 @@ dashboards:
     title: The crew
     nav: true
     panels:
-      - {panel: agents, size: full}
+      - {panel: events, size: full}
   watch:
     title: Watch
     nav: On watch
@@ -36,7 +36,7 @@ dashboards:
   goals:
     title: My goals
     panels:
-      - {panel: ladder, quiet: true}
+      - {panel: events, quiet: true}
       - {panel: table, query: {model: "all | where kind = goal | as table"}, fit: true}
   one-agent:
     title: One agent
@@ -117,7 +117,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("      - {panel: projection-now, projection: $projection}", "      - {panel: projection-now, projection: $item}", "bad-dashboard"),
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
-    ("{panel: ladder, quiet: true}", "{panel: ladder, quiet: maybe}", "bad-dashboard"),
+    ("{panel: events, quiet: true}", "{panel: events, quiet: maybe}", "bad-dashboard"),
 ])
 def test_a_wrong_nav_page_or_binding_is_an_error(tmp_path, old, new, code):
     board = BOARD.replace(old, new, 1)
@@ -147,7 +147,7 @@ def test_a_dashboard_in_a_pages_place_is_answered_bound_to_the_address(tmp_path,
 def test_keep_writes_nav_and_page_and_keeps_them_in_place(tmp_path):
     d = write(tmp_path, "")
     p = Project(mdl.load(d))
-    draft = {"title": "Crew Board", "nav": "Crew", "panels": [{"panel": "agents", "size": "full", "fit": True}]}
+    draft = {"title": "Crew Board", "nav": "Crew", "panels": [{"panel": "events", "size": "full", "fit": True}]}
     x = display.keep(p, draft)
     pr.accept(p, x["id"], {"at": time.time(), "window": 3600.0}, by="owner")
     assert main(["-C", str(d), "check"]) == 0

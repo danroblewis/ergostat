@@ -98,7 +98,7 @@ def test_the_agents_page_is_the_agent_projections_list(browser, objs):
     pg = opened(browser, objs + "/agents")
     pg.locator(".panel-kind-projection-summary [data-projection='ergostat.agent']").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Agents")
-    pg.locator(".panel-kind-ladder .ladder-line").wait_for(timeout=WAIT)
+    pg.locator("[data-panel=ladder].panel-kind-stat .general-stats").first.wait_for(timeout=WAIT)   # a tile a rung
     link = pg.locator(".panel-kind-table:has(input[type=search]) a", has_text="worker").first
     link.wait_for(timeout=WAIT)
     assert (link.get_attribute("href") or "").endswith("/agents/worker")

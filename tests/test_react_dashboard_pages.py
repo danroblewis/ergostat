@@ -22,7 +22,7 @@ dashboards:
     title: The crew
     nav: Crew
     panels:
-      - {panel: ladder, size: full, fit: true}
+      - {panel: table, title: Rungs, query: {model: "all | where kind = block | show name, rung | as table"}, size: full, fit: true}
   goals:
     title: My goals
     panels:
@@ -67,7 +67,7 @@ def test_a_nav_dashboard_is_in_the_header_at_its_own_address(browser, boards):
     pg.locator("#nav a", has_text="Crew").click()
     pg.wait_for_url("**/crew", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('The crew')", timeout=WAIT)
-    pg.locator(".panel.panel-kind-ladder").wait_for(timeout=WAIT)
+    pg.locator(".panel.panel-kind-table", has_text="Rungs").wait_for(timeout=WAIT)
     assert pg.locator("#nav a.on").inner_text() == "Crew"
     assert settled(pg) == []
     pg.close()

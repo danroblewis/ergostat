@@ -19,8 +19,8 @@
 > progress: 29 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3, `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
 > `attention` in round 4, `item-refused` and `agent-log` in round 5, `goal-error`, `goal-parts`, `goal-acting`,
-> `goal-measure`, `goal-runbook`, `goal-decisions` and `item-list` in round 6), 31 blocked (the inventory
-> below).
+> `goal-measure`, `goal-runbook`, `goal-decisions`, `item-list`, `ladder` and `agents` in round 6), 29
+> blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -32,11 +32,12 @@
 ## The inventory (2026-11-29)
 
 **Counts.** Kinds before: **72** (62 of today's kinds, appendix B of the Bible, and the 10 components `table`, `stat`,
-`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 29** (round 1, 9:
+`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 31** (round 1, 9:
 df68e73ef; round 2, 1: `projection-states`; round 3, 3: `daemons`, `quiet-systems`, `goal-stuck`; round 4, 7: `legend`,
 `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals`, `attention`; round 5, 2: `item-refused`,
-`agent-log`; round 6, 7: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
-`goal-decisions`; `item-list`). Kept: **43** (the 10 components; `diagram` and `query`, kept by design; **31
+`agent-log`; round 6, 9: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
+`goal-decisions`; `item-list`; `ladder`, `agents`). Kept: **41** (the 10 components; `diagram` and `query`,
+kept by design; **29
 blocked**, each with what its replacement lacks).
 
 **Round 6 (2026-11-30: a goal's page as tables and documents of the model query).** Built: the expand steps
@@ -74,6 +75,19 @@ none`) said in the head of each panel whose query reads it while chosen ("state 
 is drawn fully by these and deleted. What changed as drawn, information kept: an item is a link (the accent), not bold
 ink; "in state 25s" is "entered its state 25s ago"; the pager says "Earlier 1 to 25 of 936 Later"; an id that several
 projections match links /item/ID, which asks which.
+
+**Round 6, the Agents page.** Built: a block's readings over the page's window and as the Agents list said it:
+`rung n` (its place on the ladder, 0 a person to 5 a rule, 6 retired) and `rung hint`, `roles` (a list: `valve work →
+goal kept-short`), `hints` (the ladder's), `exception` and `exception why` (its daemon stopped, its last run failed,
+it never ran, or `behind: 3 of ~15` its interval's runs over the window's record), `not run` and `not run why` (it acted
+with no run here, or ergostat is not running here), `last run` (in words), `runs when`, `runs in window` (the
+snapshot's), `cost in window`, `cost known`, `tokens in window`, `cpu in window` and `peak memory` (costs.per_block over
+the window, read once a query for every block, as /api/agents read it); a group head's `{column}` may be words
+(`{rung n}`). `ladder` is two stat panels of counted queries (a tile a rung, `scope = $system`; what stands out,
+`hide_zero`) and `agents` a table grouped by rung (`group_head: "{rung} · rung {rung n}, {rung hint}"`, totals of runs,
+cost, tokens and CPU) with a quiet table of the agents the system does not contain, by system (`not scope = $system`).
+What changed as drawn, information kept: the exceptions are tiles of their own under the ladder; an agent's exception
+is said after its name and why beside it, not on a line under it; its roles a line each.
 
 **Round 5 (2026-11-30: the refused changes and D4's smallest form, under the owner's approval of model query
 extensions).** Built: the model query's expand step `refused` after one item's row (`item $item | items | refused`:
@@ -159,7 +173,7 @@ any panel draws at least as much.
 (lib/designs/). ergostat/library/templates, examples/ and the owner's demos (~/ergostat-demos) name no kind of panel.
 Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_react_panels_*.py).
 
-**Deleted (29).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
+**Deleted (31).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
 
 | kind | drew | now: component + query | its uses, converted |
 |---|---|---|---|
@@ -192,6 +206,8 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 | `goal-measure` (round 6) | its sensor and what its stock is measured from | `document` `format: fields` + `goal G \| where kind = goal \| show stock, sensors, last read, measured from, measured by` | cur |
 | `goal-runbook` (round 6) | its runbook, remedy and numbers | `document` `format: fields` of its readings (state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, description) + `table` of `goal G \| loops` | cur |
 | `goal-decisions` (round 6) | its controller's decisions, alike folded | `table` + `all \| goal G \| decisions \| sort -count \| as table` | cur |
+| `ladder` (round 6) | how many agents fill each rung, and which stand out | `stat` `count: true`, a query a rung (`all \| where kind = block and scope = $system and rung = R \| as table`), and a `stat` of what stands out (`exception`), `hide_zero` | cur: Agents |
+| `agents` (round 6) | every agent by rung: roles, runs, last run, schedule, cost, tokens, CPU, memory over the window | `table` + `all \| where kind = block and scope = $system \| show name, rung, rung n, rung hint, exception, ..., runs in window, cost in window, ... \| sort rung n, name`, `group: [rung]`, `totals`; and the agents elsewhere: `not scope = $system`, by system | cur: Agents |
 
 The endpoints only these kinds asked (round 1 left them; round 2): `/api/projection-events` and
 `/api/projection-stays` are **deleted** (their tests check the presets against the record itself:
@@ -208,7 +224,7 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (31): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (29): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
@@ -230,8 +246,6 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `item-field-chart` | cur (an item's page) | `time-chart` + SQL long form over `item_numbers` | each field its own chart titled with its unit, and only the fields that changed twice (time-chart's panes are by role or unit, never by field) |
 | `item-events-histogram` | cur (an item's page) | `query` bars, stacked | an item's events per bucket are not in the index's views (*Record*) |
 | `item-compare` | cur (an item's page) | `bars` with `mark` + `table` | `bars`' `mark` (one value marked against the range) is not built; its fields placed among its peers' |
-| `ladder` | cur (Agents) | `stat` + `$system \| where kind = block \| show rung \| as table` | the exceptions beside each count (last run failed, never ran, behind); the retired said as a success |
-| `agents` | cur (Agents) | `table` + `$system \| where kind = block \| show rung, runs today, spend today \| as table` | runs and cost over the page's window (the model query's readings are today's), its cost note |
 | `agent-summary` | cur (an agent's page) | `document` + `keep $agent \| show rung, ... \| as document` | its machine, the goals it serves with their words, how it is set going, its mode, where it is defined |
 | `agent-what` | cur | `document` + `where kind = block and name = $agent \| show prompt \| as document` | round 5: its prompt or program's text is the reading `prompt`; still missing, by its rung: a person's "asked now", an AI agent's keys (model, tools, actions, read, workspace, emits, takes, lease) and its wrapper's files, a narrow AI's specification, a decision's answers in the window, a program's other files and ergostat's own module, a rule's law with its rows |
 | `agent-definition` | cur | `document` + `where kind = block and name = $agent \| definition` (v1's) | the file and line it is defined at, its references as links, "not written: ergostat put it in front of X" |
@@ -252,7 +266,7 @@ a related item's name, a move's event data, D3: `item-events-histogram`, `item-r
 and median line, a list cell's links, nested fields, C3's trend: `item-compare`, `cycle-time`, `item-why`,
 `item-fields`: 4; round 6: a goal's trend is its reading); a projection's state groups (`states: groups`) and its finished line (`states`,
 `projection-now`, `projections`: 3); metrics not recorded or not over the window (CPU and memory per consumer, runs
-and cost over the page's window: `costs`, `agents`, `runs`: 3); what an agent is by its rung beyond its `prompt` (1:
+and cost over the page's window: `costs`, `runs`: 2; round 6 read a block's over the window); what an agent is by its rung beyond its `prompt` (1:
 `agent-what`);
 the Events page's own (remotes, sessions, how the query was read: `events`, 1); the loop analysis's proposals as an
 action set (1: `goal-control`).

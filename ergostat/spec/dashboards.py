@@ -70,8 +70,6 @@ KINDS = {
 }
 # ---- the agents group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/agents.tsx): KIND → its parameters
 KINDS.update({
-    "ladder": {"system"},                                 # GET /api/agents: how many on each rung, and the exceptions
-    "agents": {"system"},                                 # GET /api/agents: every agent by rung (a system's), their cost
     "agent-summary": {"agent"},                           # GET /api/agents/AGENT: its kind by rung, where it serves
     "agent-what": {"agent"},                              # GET /api/agents/AGENT (and its files): what it is, by rung
     "agent-definition": {"agent"},                        # GET /api/agents/AGENT: its block as written
@@ -603,6 +601,18 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              'keeps, why, value, how far, time off, times off, answers in, back in, slowest back, '
                              'acted, open loop, remedy, description | as document"{B}}, draw: {format: fields}} (its '
                              'feedback loops: {panel: table, query: {model: "all | goal {P} | loops | as table"{B}}})'),
+    # (round 6: a block's readings over the page's window, its exception and how it is set going)
+    "ladder": (None, '{panel: stat, query: [' + ", ".join(
+        f'{{id: {r}, name: {r}, model: "all | where kind = block and scope = $system and rung = {r} | as table"}}'
+        for r in ("person", "ai", "narrow-ai", "decision", "program", "rule")) + '], draw: {count: true}} (and what '
+        'stands out: {panel: stat, query: [{id: failed, name: last run failed, model: "all | where kind = block and scope = $system '
+        'and exception = \'last run failed\' | as table"}, {id: never, name: never ran, model: "all | where kind = '
+        'block and scope = $system and exception = \'never ran\' | as table"}], draw: {count: true, hide_zero: true}})'),
+    "agents": (None, '{panel: table, query: {model: "all | where kind = block and scope = $system | show name, rung, '
+                     'rung n, rung hint, '
+                     'exception, roles, runs in window, last run, runs when, cost in window, tokens in window, cpu in '
+                     'window, peak memory | sort rung n, name | as table"}, draw: {group: [rung], group_head: "{rung} · '
+                     'rung {rung n}, {rung hint}", totals: [runs in window, cost in window]}}'),
     "goal-decisions": ("goal", '{panel: table, query: {model: "all | goal {P} | decisions | sort -count | as '
                                'table"{B}}, draw: {columns: [{name: count, format: number}, {name: link, title: '
                                'decision, format: link, to: path, text: "{decision}"}]}}'),
@@ -689,8 +699,6 @@ ABOUT = {
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
-    "ladder": "How many agents are on each rung of the ladder, from AI agent down to rule, and which are retired.",
-    "agents": "Every agent by its rung, with how many runs it made and what they cost.",
     "agent-summary": "One agent's kind by its rung, and where it serves.",
     "agent-what": "What one agent is: its prompt, its program or its rule, by its rung.",
     "agent-definition": "One agent's block as written in the model.",

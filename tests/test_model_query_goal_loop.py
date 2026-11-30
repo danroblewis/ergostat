@@ -93,3 +93,29 @@ def test_a_runs_rung_time_taken_what_it_produced_and_its_error_are_columns(loop)
     (r,) = rows(ask(loop, "all | goal inbox-short | where kind = block | runs | as table"))
     assert r["block"] == "worker" and r["rung"] == "program" and r["took"] == 10.0
     assert r["produced"] == "moved 5 along flow.processed" and r["error"] is None
+
+
+# ---- the Agents page's readings: a block's rung on the ladder, what stands out, and its runs over the window
+
+AGENTS = ("all | where kind = block | show name, rung, rung n, rung hint, exception, exception why, not run, roles, "
+          "runs in window, last run, runs when, cost in window, tokens in window, cpu in window, peak memory | sort "
+          "rung n, name | as table")
+
+
+def test_each_block_says_its_rung_what_stands_out_and_its_runs_over_the_window(loop):
+    rs = {r["name"]: r for r in rows(ask(loop, AGENTS))}
+    w, d = rs["worker"], rs["drop"]
+    assert (w["rung"], w["rung n"], w["rung hint"]) == ("program", 4, "deterministic code")
+    assert w["runs in window"] == 1 and w["last run"].endswith(" ago") and w["exception"] is None
+    assert any(r.startswith("valve") and r.endswith("→ goal inbox-short") for r in w["roles"])
+    assert d["runs when"] == "every 5s" and d["runs in window"] == 0
+    assert (d["exception"] or d["not run"]) in ("never ran", "not run yet")     # (ergostat is not running here)
+    assert w["cost in window"] == 0.0 and w["tokens in window"] is None
+
+
+def test_a_rung_and_what_stands_out_are_said_in_a_where(loop):
+    got = rows(ask(loop, "all | where kind = block and rung = program and not exception ~ 'behind*' | show name | "
+                         "as table"))
+    assert {r["name"] for r in got} >= {"worker"}
+    assert rows(ask(loop, "all | where kind = block and not rung in (person, ai, narrow-ai, decision, program, rule) | "
+                          "as table")) == []

@@ -34,7 +34,7 @@ MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS = {"chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
-PATHS.update({"ladder": "agents", "agents": "agents", **{k: "agents/{agent}" for k in (
+PATHS.update({**{k: "agents/{agent}" for k in (
     "agent-what", "agent-definition", "agent-place", "agent-runs")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
               "projection-model": "projections/{projection}",
@@ -50,7 +50,7 @@ PATHS.update({"diagram-projections": "graph",
 PATHS.update({"runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
-SCOPED_HERE = ("agents", "ladder", "chart", "projections", "runs")
+SCOPED_HERE = ("chart", "projections", "runs")
 FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
@@ -317,9 +317,6 @@ def _run(live, p, panel: Panel, q: dict, snap):
     for k in [k for k in asked if "{" + k + "}" in path]:   # a path naming one thing (agents/{agent}): it, not a query
         path = path.replace("{" + k + "}", quote(str(asked.pop(k)), safe=""))
     got = _answer(live, path, {**q, **FIXED.get(panel.panel, {}), **query(asked)}, p, snap)
-    if panel.panel in ("agents", "ladder") and isinstance(got, dict) and contains is not None:
-        mine = {r["name"] for k in ("agents", "blocks") for r in contains.get(k, [])}   # an agent: its block's name too
-        got = {g: v for g, v in got.items() if g in mine}
     return got
 
 

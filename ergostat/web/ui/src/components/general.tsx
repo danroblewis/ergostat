@@ -29,7 +29,7 @@ export function rowsOf(r: Result | undefined): { columns: string[]; rows: Row[] 
 
 /** A template's `{column}`s filled from a row (an unknown one left as written). */
 export const filledIn = (t: string, row: Row, say: (k: string, v: unknown) => string = (_k, v) => fmt(v)) =>
-  t.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, k: string) => (k in row ? say(k, row[k]) : m));
+  t.replace(/\{([A-Za-z_][A-Za-z0-9_ ]*?)\}/g, (m, k: string) => (k in row ? say(k, row[k]) : m));   // (a column of words: {rung n})
 
 const parsed = (v: unknown): any => {
   if (typeof v !== "string") return v;

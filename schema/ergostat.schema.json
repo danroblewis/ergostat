@@ -734,8 +734,6 @@
             "cycle-time",
             "query",
             "diagram",
-            "ladder",
-            "agents",
             "agent-summary",
             "agent-what",
             "agent-definition",
@@ -1003,50 +1001,6 @@
                 "note",
                 "on",
                 "query",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "ladder"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agents"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
                 "quiet",
                 "repeat",
                 "says",

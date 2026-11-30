@@ -707,7 +707,11 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   SQL, PromQL or command, the absolute paths taken out), literal; `last read`, `remedy` (the ladder's hints about its
   loop), computed; `description`, literal. `runs` carries each run's `rung` (its start's, else its agent's in the
   model), `took` (seconds), `produced` (what it moved, in words), `error` and `tokens`, from the run's own fields in the
-  item index.
+  item index. A block's readings, as the Agents list says them: `rung n` (0 a person to 5 a rule, 6 retired) and
+  `rung hint` (literal); `roles` (a list), `hints`, `exception` and `exception why` (its daemon stopped, its last run
+  failed, it never ran, or `behind: N of ~M` over the window's record), `not run` and `not run why`, `last run` and
+  `runs when` (words), `runs in window` (the snapshot's), and `cost in window`, `cost known`, `tokens in window`, `cpu
+  in window` and `peak memory` (costs.per_block over the window, once a query for every block), computed.
 - **Round 6 of phase 6 (2026-11-30):** an item's columns `latest` (its latest event's type: the `item_list` view's,
   as the index keeps it; compiled) and `name` (its projection's `name:` over its fields, computed for the rows read
   alone from `item_fields`; none when it writes none), each the projection's own field instead when it declares or

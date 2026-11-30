@@ -140,7 +140,7 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     p = project(tmp_path)
     agents = {"name": "agents", "title": "Agents", "panels": [
         {"panel": "note", "text": "Second, now first.", "size": "l", "tall": True, "id": "p2"},
-        {"panel": "ladder", "size": "full", "fit": True, "id": "p1"},
+        {"panel": "events", "size": "full", "fit": True, "id": "p1"},
         {"panel": "note", "text": "Small.", "size": "s", "id": "p3"}]}
     display.save(p, agents, snap())
     after = p.model.path.read_text().split("  agents:\n")[1].splitlines()
@@ -148,10 +148,10 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     lines = [x for x in block.splitlines() if x.startswith("      - ")]
     assert len(lines) == 3
     assert '"Second, now first."' in lines[0] and '"size": "l-tall"' in lines[0] and '"tall"' not in lines[0]
-    assert '"ladder"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
+    assert '"events"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
     assert '"size": "s"' in lines[2] and '"id"' not in block
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["agents"]
-    assert [x.panel for x in d.panels] == ["note", "ladder", "note"]
+    assert [x.panel for x in d.panels] == ["note", "events", "note"]
     assert [x.size for x in d.panels] == ["l-tall", "full", "s"]
 
 
