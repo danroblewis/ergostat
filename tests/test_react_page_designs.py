@@ -109,8 +109,9 @@ def test_v2_overview(browser, site):
 def test_v2_goals_is_one_loop_a_goal(browser, site):
     pg = opened(browser, site + "/goals?design=v2")
     for g in ("events-explained", "model-fits", "requests-handled"):
-        panel(pg, f"The loop: goal.{g}").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)
-        present(pg, f"Its response: goal.{g}")
+        panel(pg, f"The loop: {g}").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)   # titled by its name
+        present(pg, f"Its response: {g}")
+    assert pg.locator('article.panel[aria-label*="goal."]').count() == 0          # (never the part's id)
     present(pg, "How to read a loop")
     assert settled(pg) == []
     pg.close()
@@ -133,6 +134,7 @@ def test_v2_an_item_of_ergostat_unexplained(browser, site):
     present(pg, "Where it is", "Its states over time", "The change drafted for it")
     head = pg.locator("[data-page-head]")                                    # named by its fields, never "group"
     head.locator("h1", has_text="source: ec2-feed").wait_for(timeout=WAIT)
+    assert head.locator("dt", has_text="round").count() == 1 and "ergostat.unexplained/" not in head.locator("dl").inner_text()
     assert "group" not in head.inner_text()
     assert settled(pg) == []
     pg.close()
@@ -157,6 +159,7 @@ def test_the_owners_own_dashboard_wins_over_every_design(browser, site):
 def test_v2_diagrams(browser, site):
     pg = opened(browser, site + "/diagrams?design=v2&builtin=1")
     present(pg, "Not on the diagram yet", "How to read it")
+    panel(pg, "Not on the diagram yet").locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)
     pg.locator("article.panel svg").first.wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()

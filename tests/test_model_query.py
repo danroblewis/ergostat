@@ -144,7 +144,7 @@ def test_variables_are_values_bound_never_spliced(chirp):
     odd = {**VALUES, "item": "task/1' or 1=1 --"}
     got = ask(chirp, "chirp | projection task | items | where id = $item | as table", odd)
     sql = next(c for c in got["compiled"] if c["source"] == "sql")
-    assert ":id0" in sql["text"] and "1=1" not in sql["text"] and sql["params"]["id0"] == odd["item"]
+    assert ":w0" in sql["text"] and "1=1" not in sql["text"] and sql["params"]["w0"] == odd["item"]
     assert got["rows"] == []
     with pytest.raises(QueryError, match=r"\$nothing has no value"):
         ask(chirp, "chirp | keep $nothing")
@@ -214,7 +214,8 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
 
 # ---- the expand steps, each its own compiled query, which runs
 @pytest.mark.parametrize("text, source, columns", [
-    ("chirp | projection task | states", "sql", ["state", "items now", "median stay", "p90 stay", "finished"]),
+    ("chirp | projection task | states", "sql", ["state", "items now", "median stay", "p90 stay", "arrivals", "wip",
+                                                 "stay", "finished"]),
     ("chirp | projection task | fields", "sql", ["field", "type", "key", "distinct", "empty"]),
     ("chirp | projection task | items", "sql", ["id", "state", "first", "last"]),
     ("chirp | projection task | items | stays", "sql", ["id", "lane", "start", "end"]),
@@ -556,3 +557,95 @@ def test_a_running_runs_session_is_among_its_blocks_sessions(tmp_path):
     p.events.add("session.started", item="session/judge-a1", source="judge", data={"role": "judge"})
     got = ask((p, Live(p)), "all | where kind = block and name = drafter | sessions | as table")
     assert [r[0] for r in got["rows"]] == ["session/drafter-e02b"], got
+
+# ---- items carry their projection's fields; states over time and Little's law (the designs' SQL, as model queries)
+UX = "ergostat.unexplained"
+
+
+@pytest.fixture(scope="module")
+def ux(tmp_path_factory):
+    """chirp with modelling's unexplained-events items (ergostat.unexplained: built in, its fields undeclared)."""
+    d = tmp_path_factory.mktemp("mq") / "ux"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    for n, states in ((1, ("arrived", "started")), (2, ("arrived",)), (3, ("arrived", "started", "stopped"))):
+        for j, s in enumerate(states):
+            p.events.add(f"task.{s}", item=f"task/{n}", data={"cost": n}, at=NOW - 600 + 60 * n + 10 * j)
+    for n, (src, state) in enumerate((("ec2-feed", "unexplained"), ("rds-feed", "judging"), ("ebs-feed", "explained"))):
+        p.events.add(f"{UX}.{state}", item=f"{UX}/{src}", source="ergostat", at=NOW - 900 + 30 * n,
+                     data={"source": src, "type": "aws.eventbridge", "count": 1000 + n, "change": f"mc-{n}"})
+    return p, Live(p)
+
+
+def test_items_carry_the_fields_a_projection_declares_typed_as_declared(ux):
+    got = ask(ux, "chirp | projection task | items | show cost, state | sort -cost | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "cost", "state"]
+    assert next(c for c in got["columns"] if c["name"] == "cost")["type"] == "number"
+    assert [r[:2] for r in got["rows"]] == [["task/3", 3], ["task/2", 2], ["task/1", 1]]
+    [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
+    assert "item_fields" in sql["text"] and "'cost'" not in sql["text"] and "cost" in sql["params"].values()
+    assert "order by" in sql["text"] and sql["text"].index("is null") < sql["text"].index("l.last desc")   # asked sorted
+    with pytest.raises(QueryError) as e:                         # a projection that declares its fields: those only
+        ask(ux, "chirp | projection task | items | show colour")
+    assert "not a field of task" in e.value.reason and "cost" in e.value.reason and e.value.at == (39, 45)
+
+
+def test_a_built_in_projections_items_carry_its_fields_and_where_is_asked_of_the_source(ux):
+    got = ask(ux, f"all | projection {UX} | items | where state != explained and state != ignored "
+                  "| show source, type, count, change, state | sort -count | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "source", "type", "count", "change", "state"]
+    assert next(c for c in got["columns"] if c["name"] == "count")["type"] == "number"     # untyped: read from its values
+    assert [r[1] for r in got["rows"]] == ["rds-feed", "ec2-feed"]
+    [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
+    assert "'explained'" not in sql["text"] and {"explained", "ignored"} <= set(sql["params"].values())
+    one = ask(ux, f"all | projection {UX} | items | where source = $agent | show type, count | as table",
+              {**VALUES, "agent": "ec2-feed"})
+    assert one["rows"] == [[f"{UX}/ec2-feed", "aws.eventbridge", 1000]] and one["readings"]["count"] == "compiled"
+    head = ask(ux, f"all | projection {UX} | items | where id = $item | show state, source, count, first | as document",
+               {**VALUES, "item": f"{UX}/rds-feed"})
+    assert head["format"] == "fields" and list(head["value"]) == ["state", "source", "count", "first"]   # its id: the word
+    assert head["value"]["source"] == "rds-feed" and next(c for c in head["columns"] if c["name"] == "first")["type"] == "time"
+    none = ask(ux, f"all | projection {UX} | items | where id = $item | show state | as document",
+               {**VALUES, "item": f"{UX}/nowhere"})
+    assert none["rows"] == [] and "error" not in none                   # not there yet: the panel's empty words
+
+
+def test_a_projection_the_model_has_not_is_no_rows_never_an_error(loop):
+    got = ask(loop, f"all | where kind = projection and name = {UX} | items | show source | sort entered | as table")
+    assert got["rows"] == [] and [c["name"] for c in got["columns"]] == ["id", "source"]
+    s = ask(loop, f"all | where kind = projection and name = {UX} | states | show items | as series")
+    assert s["series"] == [] and "not measurable yet" in s["empty"]
+
+
+def test_states_answer_littles_law_over_the_window(ux):
+    """L (wip, the time-weighted mean in the state), λ (arrivals an hour) and W = L ÷ λ (stay), over the hour asked:
+    task/1 was pending 10 s and runs 530 s; task/2 waits 480 s; task/3 was pending 10 s, ran 10 s, stopped 400 s ago."""
+    got = ask(ux, "chirp | projection task | states | show items now, arrivals, wip, stay | as table")
+    rows = {r[0]: dict(zip([c["name"] for c in got["columns"]], r, strict=True)) for r in got["rows"]}
+    assert rows["pending"]["arrivals"] == pytest.approx(3.0) and rows["pending"]["wip"] == pytest.approx(500 / 3600)
+    assert rows["pending"]["stay"] == pytest.approx(500 / 3)
+    assert rows["running"]["arrivals"] == pytest.approx(2.0) and rows["running"]["wip"] == pytest.approx(540 / 3600)
+    assert rows["running"]["stay"] == pytest.approx(270.0)
+    assert got["readings"]["wip"] == got["readings"]["arrivals"] == got["readings"]["stay"] == "compiled"
+    assert {c["name"]: c.get("unit") for c in got["columns"]}["arrivals"] == "per hour"
+
+
+def test_states_over_time_are_a_level_a_state_from_the_spans(ux):
+    got = ask(ux, "chirp | projection task | states | where state != stopped | show items | as series")
+    assert [s["name"] for s in got["series"]] == ["pending", "running"]
+    assert all(s["role"] == "level" for s in got["series"]) and got["unit"] == "items"
+    pending, running = (s["values"] for s in got["series"])
+    assert pending[0] == running[0] == 0 and pending[-1] == running[-1] == 1     # none an hour ago; one in each now
+    [sql] = [c for c in got["compiled"] if c["source"] == "sql" and "union all" in c["text"]]
+    assert "item_spans" in sql["text"] and "'pending'" not in sql["text"] and sql["params"]["s0"] == "pending"
+
+
+def test_a_block_says_the_daemon_ergostat_runs_for_it(tmp_path):
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    f = d / "ergostat.yaml"
+    f.write_text(f.read_text().replace("\nblocks:\n", "\nblocks:\n  ecs-feed: {type: program, daemon: ecs-feed}\n", 1)
+                 + "\ndaemons:\n  ecs-feed:\n    run: python3 -c pass\n")
+    p = Project(mdl.load(d))
+    got = ask((p, Live(p)), "$system | where kind = block and daemon | as table", {"system": ""})
+    assert [r[0] for r in got["rows"]] == ["block.ecs-feed"]

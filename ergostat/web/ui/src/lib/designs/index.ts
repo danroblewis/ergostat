@@ -1,3 +1,4 @@
+import { filled } from "../../components/panels/normalize";
 import type { DashboardDef, PanelDef } from "../../components/panels/types";
 import { PAGES, type PageDef, type PageName } from "../pages";
 import { V1 } from "./v1";
@@ -39,13 +40,9 @@ export function designPage(page: PageName, design: Design, projection?: string):
 export const headed = (panels: PanelDef[] | undefined): boolean =>
   (panels || []).some((d) => d.panel === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs);
 
-/** A page as a dashboard, in a design: its title, panels and variables, `$WORD`s filled in from `bind` when given. */
+/** A page as a dashboard, in a design: its title, panels and variables, `$WORD`s filled in from `bind` when given (as
+ *  the page fills them: components/panels/normalize.ts `filled`). */
 export function pageDashboard(page: PageName, design: Design = "current", bind: Record<string, string> = {}, projection?: string): DashboardDef {
   const p = designPage(page, design, projection);
-  const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)     // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, fill(v)])) : e);
-  const one = (k: string, v: unknown) => (k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v));
-  return { title: p.title, variables: p.variables,
-    panels: p.panels.map((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, one(k, v)])) as PanelDef) };
+  return { title: p.title, variables: p.variables, panels: p.panels.map((x) => filled(x as PanelDef, bind)) };
 }

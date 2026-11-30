@@ -22,17 +22,33 @@ export function normalizePanel(x: any, i = 0): PanelDef {
   return p;
 }
 
+/** The page's words a model query's text names (`$system`, `$projection`) and its entry does not say beside it: each
+ *  sent with it as a word, so the server binds it (never written into the text). */
+export function modelWords(e: Record<string, unknown>, bind: Record<string, string>): Record<string, unknown> {
+  if (typeof e.model !== "string") return e;
+  const more: Record<string, string> = {};
+  for (const m of e.model.matchAll(/\$([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+    if (bind[m[1]] != null && !(m[1] in e)) more[m[1]] = bind[m[1]];
+  }
+  return Object.keys(more).length ? { ...e, ...more } : e;
+}
+
 /** A panel's `$WORD`s filled in from the address's words (`bind`), as the page draws it (a model query's text keeps
- *  its own: they are its variables, bound by the server from the words beside it). */
+ *  its own: they are its variables, bound by the server from the words beside it, and the page's words it names are
+ *  sent beside it). A repeat's query (`repeat: {by: QUERY}`) has its words filled as the panel's own query has. */
 export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
   const words = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v)   // a query's params: {projection: $projection}
     ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])   // (a word the page has not: none, null)
       .filter(([, x]) => !(typeof x === "string" && x.startsWith("$")))) : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["model", "sql", "promql", "events", "text"].includes(k) ? v
-      : k === "params" ? words(v) : fill(v)])) : e);
-  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
+    ? modelWords(Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ["model", "sql", "promql", "events", "text"].includes(k) ? v
+      : k === "params" ? words(v) : fill(v)])), bind) : e);
+  const query = (v: unknown) => (Array.isArray(v) ? v.map(entry) : entry(v));
+  const repeat = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "by" in v
+    ? { ...v, by: query((v as { by: unknown }).by) } : v);       // (row, or $VARIABLE: a name, never a word)
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "query" || k === "queries" ? query(v)
+    : k === "repeat" ? repeat(v) : fill(v)])) as PanelDef;
 }
 
 export function normalizeDashboard(d: any): DashboardDef {

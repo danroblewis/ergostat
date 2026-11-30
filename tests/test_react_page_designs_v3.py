@@ -108,6 +108,7 @@ def test_v3_overview(browser, site):
     present(pg, "Your events, by source", "Is ergostat doing something with them?", "Modelling's value stream",
             "Each source's unexplained events, and where they are")
     chart = panel(pg, "ecs-feed").first                     # a collector's individuals chart, its title its name
+    assert panel(pg, "block.ecs-feed").count() == 0         # (the part's name, never its id)
     chart.locator("[data-limits]").wait_for(timeout=WAIT)
     assert "limits" in chart.locator("[data-limits]").text_content()
     chart.get_by_text("what it printed as it started", exact=False).first.wait_for(timeout=WAIT)   # the step it started in, left out of the limits
@@ -150,7 +151,12 @@ def test_v3_a_projection(browser, site):
     present(pg, "What it holds", "How its objects move", "Little's law per state", "The flow into it",
             "Its objects")
     panel(pg, "How its objects move").locator(".pm-grid-state[data-state=running]").wait_for(timeout=WAIT)
-    panel(pg, "Little's law per state").locator("td", has_text="pending").first.wait_for(timeout=WAIT)
+    little = panel(pg, "Little's law per state")
+    little.locator("td", has_text="pending").first.wait_for(timeout=WAIT)
+    assert little.locator("th", has_text="λ, arrived an hour").count() == 1 and little.locator("td[data-col='wip']").count() >= 2
+    levels = panel(pg, "Behaviour over time: its objects in each state")
+    levels.locator("svg").first.wait_for(timeout=WAIT)
+    assert levels.locator(".lvl-error, [role=alert]").count() == 0 and "pending" in levels.inner_text()
     assert settled(pg) == []
     pg.close()
 
@@ -159,7 +165,9 @@ def test_v3_diagrams(browser, site):
     pg = opened(browser, site + "/diagrams?design=v3")
     present(pg, "Its process map", "Not on the map yet", "The same states as stocks and flows", "Its control loops")
     panel(pg, "Its process map").locator(".pm-grid-state[data-state=running]").first.wait_for(timeout=WAIT)
-    panel(pg, "Not on the map yet").get_by_text("aws.eventbridge from rds-feed").wait_for(timeout=WAIT)
+    pending = panel(pg, "Not on the map yet")
+    pending.locator("td[data-col='source']", has_text="rds-feed").wait_for(timeout=WAIT)
+    assert pending.locator("td[data-col='source']", has_text="ecs-feed").count() == 0       # explained: on the map
     assert settled(pg) == []
     pg.close()
 
@@ -170,5 +178,9 @@ def test_v3_an_unexplained_events_item(browser, site):
     present(pg, "Its journey through the steps", "The change drafted for it",
             "Why it came back: the reviewer's findings")
     panel(pg, "Why it came back").get_by_text("fold by the event's own time").wait_for(timeout=WAIT)
+    head = pg.locator("[data-page-head]")                    # its head: a model query of the item's fields
+    assert head.locator("[data-kind]").inner_text().strip() == UX and head.locator("dt", has_text="round").count() == 1
+    first = head.locator("dt", has_text="first").locator("xpath=following-sibling::dd")      # a time, written as one
+    assert not first.inner_text().replace(".", "").isdigit()
     assert settled(pg) == []
     pg.close()

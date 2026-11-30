@@ -6,7 +6,8 @@ Its nodes are model parts only, each ``kind.name`` as the model names it:
 - ``stock``, ``flow``, ``auxiliary``, ``parameter``: the dynamics parts;
 - ``sensor``, ``controller``, ``valve``: the three roles (invariant 2), named as the flat model names them (a sensor
   ``inbox.main``, a goal's controller by the goal's name, a valve by the block that moves its flow);
-- ``block``: an agent, with its rung (``person``, ``ai``, ``narrow-ai``, ``decision``, ``program``, ``rule``);
+- ``block``: an agent, with its rung (``person``, ``ai``, ``narrow-ai``, ``decision``, ``program``, ``rule``) and the
+  daemon ergostat runs for it (``daemon``: a collector's), if any;
 - ``goal``, ``projection`` and ``budget`` (a cap the model declares: ``budget.daily`` the model's own day budget, and a
   template's caps, modelling's ``ai-daily`` and ``draft-budget``, with the blocks each covers).
 
@@ -125,10 +126,10 @@ def build(model) -> ModelGraph:
     for n, a in model.agents.items():
         b = blocks.get(n)
         g.add("block", n, sys_of(b) if b is not None else None, rung=RUNG_WORDS.get(a.kind, a.kind),
-              type=getattr(b, "type", None), model=_model_of(b))
+              type=getattr(b, "type", None), model=_model_of(b), daemon=_daemon_of(b))
     for n, b in blocks.items():
         if f"block.{n}" not in g.nodes:
-            g.add("block", n, b.system, rung=None, type=b.type, model=_model_of(b))
+            g.add("block", n, b.system, rung=None, type=b.type, model=_model_of(b), daemon=_daemon_of(b))
     for n, x in goals.items():
         g.add("goal", n, x.system, of=str(x.of), hold=f"{x.hold.op} {x.hold.value:g}", unit="",
               tolerance=float(x.tolerance or 0.0))
@@ -206,6 +207,11 @@ def _model_of(b) -> str | None:
     p = getattr(b, "params", None) or {}
     v = p.get("model") or p.get("ai-model")
     return str(v) if v else None
+
+
+def _daemon_of(b) -> str | None:
+    """The daemon a block's runs are served by (its ``daemon:``, by name): one ergostat runs, a collector's."""
+    return ((getattr(b, "params", None) or {}).get("daemon") or None) if b is not None else None
 
 
 def _budgets(g: ModelGraph, spec, blocks: dict) -> None:

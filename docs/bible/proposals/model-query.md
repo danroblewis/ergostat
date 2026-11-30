@@ -223,6 +223,7 @@ two parts (`connecting` of two is that), a direction on `around`, `open`.
 | `in` | every part | a system; true when the part is in it or in a system inside it |
 | `internal` | every part | in one of ergostat's own subsystems (from its system's chain: fold.py) |
 | `rung` | `block` | person, ai, narrow-ai, decision, program, rule |
+| `daemon` | `block` | the daemon ergostat runs for it (its `daemon:`, a collector's); none: false |
 | `inferred` | `stock`, `flow`, `auxiliary`, `parameter`, `information` edges | invariant 11. Elsewhere not held yet: the query is an error that says so |
 | `state` | `goal` | met, correcting, stuck, unmeasured (NOTES.md, *Goals*) |
 
@@ -503,10 +504,10 @@ column     = word { word } ;                              (* "spend today", "med
 
 | step | from | to rows of | columns, with their roles | compiled as |
 |---|---|---|---|---|
-| `states` | a projection | its states | state (category), items now, median stay, p90 stay (lo, hi), finished | SQL `item_list`, `item_spans` |
+| `states` | a projection | its states | state (category), items now, median stay, p90 stay (lo, hi), arrivals (an hour), wip (L), stay (W = L ÷ λ), finished; `show items \| as series`: a level a state over the window | SQL `item_list`, `item_spans` |
 | `stays` | items | each item's time in each state | state (lane), entered (start), left (end) | SQL `item_spans` |
 | `fields` | a projection | its fields | field, type, key, distinct, empty, spread (a distribution cell) | model fields + SQL `item_fields` |
-| `items` | a projection | its objects | id (link), state, first, last, its `show:` columns | SQL `item_list`, `item_fields` |
+| `items` | a projection | its objects | id (link), state, first, last, and any field it declares (or, declaring none, any it holds) a `show`, `sort` or `where` names, typed as declared | SQL `item_list`, `item_fields` |
 | `moves` | a projection | its moves | from, to, count, median time | SQL `transitions` |
 | `runs` | blocks | their runs | id, block (lane), started (start), ended (end), outcome, cost, session | SQL over `ergostat.run` items |
 | `sessions` | blocks | their AI sessions | id (link), started, took, turns, tokens, cost | SQL over `session` items |
@@ -536,6 +537,26 @@ Examples, one per component (the owner's list):
 | Transcript | `modelling \| keep block.drafter \| sessions \| where id = $session \| events \| as log` |
 | Decisions | `$system \| inbox \| where state = waiting \| sort -age \| as table` |
 | Page head | `$system \| keep $agent \| show rung, model, spend today \| as document` |
+
+**As built (2026-11-29):**
+
+- `items` reads the fields its `show`, `sort` and `where` name, each a subquery of `item_fields` with the field's
+  name bound, typed by its declared type (an undeclared one by its values). A projection that declares its fields
+  (`fields:`) may be asked those, its `show:` and its key; one that declares none (ergostat's own: `ergostat.unexplained`'s
+  source, type, count, round, change ...) any. The `where` steps right after `items` and its first `sort` are
+  compiled into its SQL, their values bound, so a filter or an order is never cut short by the rows' limit; a bare
+  test (`where held`) is held against the rows read.
+- `states` carries Little's law over the window, the process engineer's three readings: `arrivals` (entries an hour),
+  `wip` (L, the time-weighted mean number in it) and `stay` (W = L ÷ λ), beside the median and p90 of the stays
+  themselves. `states | where not finished | show items | as series` is a level a state over the window (role
+  `level`; the Time chart stacks them with `style: stacked`), from the spans: the level at the window's start
+  counted in SQL, and each entry and exit in the window swept, never every item read.
+- An expand step over projections with no part selected (`all | where kind = projection and name =
+  ergostat.unexplained`, in a model that has not it) answers no rows, so the panel says its empty words.
+- `repeat: {by: QUERY}`: the repeat's query has the page's words filled as the panel's own query does, and a model
+  query's words its text names (`$system`, `$projection`) are sent beside it; a copy of a model query's parts is
+  titled by the part's name (`ec2-feed`), its `$row` still the part's id (`block.ec2-feed`, which `keep $row` and
+  `goal $row` take).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

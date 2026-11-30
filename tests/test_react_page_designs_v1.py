@@ -123,7 +123,8 @@ def test_v1_overview(browser, site):
     panel(pg, "Your events, and what modelling does with them").locator("svg").first.wait_for(timeout=WAIT)
     panel(pg, "Your events, by source").locator("a", has_text="ec2-feed").wait_for(timeout=WAIT)
     held = panel(pg, "What unexplained-events holds")
-    held.locator("td", has_text="source: ec2-feed").wait_for(timeout=WAIT)
+    held.locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)      # (a model query: its fields)
+    assert held.locator("td[data-col='count']", has_text="4136").count() == 1
     assert "ergostat.unexplained/" not in held.inner_text()             # a row opens its page; its id is not written
     assert settled(pg) == []
     pg.close()
@@ -131,8 +132,9 @@ def test_v1_overview(browser, site):
 
 def test_v1_a_collector(browser, site):
     pg = opened(browser, site + "/agents/ec2-feed?design=v1")
-    present(pg, "Its place in the stocks and flows", "Its events", "Its daemon", "Its definition")
+    present(pg, "Its place in the stocks and flows", "Its events", "Its daemon", "Its definition", "What it records")
     assert crumbs(pg)[-2:] == ["program block", "ec2-feed"]                  # system path / kind / name
+    panel(pg, "What it records").locator("td[data-col='type']", has_text="aws.eventbridge").wait_for(timeout=WAIT)
     assert head(pg).locator("[data-kind]").inner_text().strip() == "program block"   # its rung, small and grey
     assert "the model is empty" not in panel(pg, "Its place in the stocks and flows").inner_text()
     assert settled(pg) == []
@@ -157,6 +159,8 @@ def test_v1_an_item_of_ergostat_unexplained(browser, site):
     assert crumbs(pg)[-2:] == ["ergostat.unexplained", "source: ec2-feed · aws.eventbridge"]   # by its fields
     assert ITEM not in head(pg).locator("h1").inner_text() and "group" not in head(pg).inner_text()
     head(pg).locator("[data-trail] a").wait_for(timeout=WAIT)
+    first = head(pg).locator("dt", has_text="first").locator("xpath=following-sibling::dd")   # a time, written as one
+    assert not first.inner_text().replace(".", "").isdigit()
     panel(pg, "The draft citing it").locator("td", has_text="projection instance drafted").click()
     pg.wait_for_url("**/7f3a9c**", timeout=WAIT)                     # the row opens the change's page
     assert crumbs(pg)[-1] == "projection instance drafted"

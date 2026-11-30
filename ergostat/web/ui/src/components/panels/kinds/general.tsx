@@ -356,9 +356,10 @@ function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
         const head = c.draw.crumbs && (c.draw.format || "markdown") === "fields"
           ? { crumbs: crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")),
               kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail } : undefined;
+        const types = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
           (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout}
-            head={head} against={otherOf(rs[0])} context={diff?.context} />);
+            head={head} against={otherOf(rs[0])} context={diff?.context} types={types} />);
       }}
     </Framed>
   );

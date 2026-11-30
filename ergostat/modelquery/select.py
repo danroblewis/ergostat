@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from .graph import EDGE_KINDS, ModelGraph
 from .parse import Cond, QueryError, Val
 
-PROPS = ("kind", "name", "in", "internal", "rung", "inferred", "state", "system", "id")
+PROPS = ("kind", "name", "in", "internal", "rung", "daemon", "inferred", "state", "system", "id")
 INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
 GOAL_STATES = ("met", "correcting", "stuck", "unmeasured")
 ENDS = ("block", "goal", "projection", "budget")     # around: kept with the part beside them, never walked through
@@ -195,8 +195,8 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
     if prop == "internal":
         from ..fold import upkeep
         return any(upkeep(spec, s) for s in g.chains.get(nid, ()))
-    if prop == "rung":
-        return n.props.get("rung") if n.kind == "block" else None
+    if prop in ("rung", "daemon"):
+        return n.props.get(prop) if n.kind == "block" else None
     if prop == "inferred":
         if n.kind not in INFERRED_ON:
             raise QueryError(f"inferred is not held for a {n.kind} yet (only stocks, flows, auxiliaries, parameters "

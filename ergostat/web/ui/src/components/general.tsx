@@ -438,9 +438,14 @@ export const headWord = (t: string | undefined, row: Row, fallback = ""): string
 const wordColumns = (t: string | undefined, fallback: string): string[] =>
   !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
 
+/** A field's value in words, as the answer types it (`types`): a time and a duration written as one. */
+export const fieldSaid = (types: Record<string, string | undefined>, k: string, v: unknown): string =>
+  typeof v === "number" && types[k] === "time" ? stamp(v) : typeof v === "number" && types[k] === "duration" ? dur(v)
+    : typeof v === "object" ? JSON.stringify(v) : String(v);
+
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
  *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */
-function PageHeadView({ row, head }: { row: Row; head: Head }) {
+function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?: Record<string, string | undefined> }) {
   const kind = headWord(head.kind, row, "kind");
   const name = headWord(head.name, row, "name");
   const used = new Set([...wordColumns(head.kind, "kind"), head.name && head.name.includes("{") ? "" : head.name ?? "name"]);
@@ -463,7 +468,7 @@ function PageHeadView({ row, head }: { row: Row; head: Head }) {
         <h1 className="page-head-name">{kind && <span className="page-head-kind" data-kind>{kind} </span>}{name}</h1>
         {facts.length > 0 && (
           <dl className="general-fields-row" data-layout="row">
-            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}
+            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v)}</dd></div>)}
           </dl>
         )}
       </div>
@@ -474,7 +479,7 @@ function PageHeadView({ row, head }: { row: Row; head: Head }) {
 
 /** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked; a row of
  *  fields with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, head, against, context }: { text?: unknown; row?: Row; format?: string; fold?: string;
+export function DocumentView({ text, row, format, fold, layout, head, against, context, types = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
   /** fields only: row, one row of labelled values (a page's head facts) */
   layout?: string;
   /** fields only: the page's head */
@@ -482,19 +487,21 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   /** the text drawn against this one, as + and − lines (`diff: {against}`) */
   against?: unknown;
   /** a diff's lines kept around each change (all when not given) */
-  context?: number | string }) {
+  context?: number | string;
+  /** fields only: each field's type as the answer says it (a time, a duration: written as one) */
+  types?: Record<string, string | undefined> }) {
   let body: ReactNode;
-  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} />;
+  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} types={types} />;
   if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
   else if (format === "fields" && layout === "row") body = (
     <dl className="general-fields-row" data-layout="row">
       {Object.entries(row || {}).filter(([, v]) => v != null && v !== "").map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>))}
+        <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v)}</dd></div>))}
     </dl>
   );
   else if (format === "fields") body = (
     <dl className="dl general-fields">
-      {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}
+      {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : fieldSaid(types, k, v)}</dd></div>)}
     </dl>
   );
   else if (format === "markdown") body = <Markdown source={String(text ?? "")} />;

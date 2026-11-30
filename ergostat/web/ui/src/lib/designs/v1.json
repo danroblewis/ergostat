@@ -125,7 +125,7 @@
      "fit": true,
      "note": "the items of ergostat.unexplained: one for each source and type no projection takes, keyed by both; a row opens its page",
      "query": {
-      "sql": "select l.id, max(case when f.field = 'source' then 'source: ' || f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then cast(f.value as integer) end) as events, l.state, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'latest' then f.value end) as latest from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' group by l.id order by source, events desc limit 100"
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table"
      },
      "draw": {
       "columns": [
@@ -136,8 +136,9 @@
         "name": "type"
        },
        {
-        "name": "events",
-        "format": "number"
+        "name": "count",
+        "format": "number",
+        "title": "events"
        },
        {
         "name": "state"
@@ -289,7 +290,7 @@
      "quiet": true,
      "note": "the items of ergostat.unexplained whose source it is: its events no projection takes, by type; a row opens its page",
      "query": {
-      "sql": "select l.id, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then cast(f.value as integer) end) as events, l.state from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' and l.id in (select id from item_fields where projection = 'ergostat.unexplained' and field = 'source' and value = :agent) group by l.id order by events desc",
+      "model": "all | where kind = projection and name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
       "agent": "$agent"
      },
      "draw": {
@@ -298,8 +299,9 @@
         "name": "type"
        },
        {
-        "name": "events",
-        "format": "number"
+        "name": "count",
+        "format": "number",
+        "title": "events"
        },
        {
         "name": "state"
@@ -634,7 +636,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'ergostat.unexplained' as kind, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as events, max(case when f.field = 'round' then f.value end) as round, nullif(max(case when f.field = 'why' then f.value end), '') as why, strftime('%H:%M:%S', l.first, 'unixepoch', 'localtime') as since from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
+      "model": "all | projection ergostat.unexplained | items | where id = $item | show source, type, state, count, round, why, first | as document",
       "item": "$item"
      },
      "draw": {
@@ -643,7 +645,8 @@
       "empty": "Nothing is recorded about this item yet.",
       "crumbs": "address",
       "name": "source: {source} · {type}",
-      "trail": true
+      "trail": true,
+      "kind": "ergostat.unexplained"
      }
     },
     {

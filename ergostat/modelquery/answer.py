@@ -183,6 +183,118 @@ def _pushed_id(steps: list[Step], i: int, b: Binding) -> list[str] | None:
     return None
 
 
+def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
+    if c.op in ("and", "or", "not"):
+        return [x for a in c.args for x in _cond_props(a)]
+    return [(c.prop, c.at)]
+
+
+def _items(st: State, k: str, steps: list[Step], i: int) -> tuple[R.Rows, int]:
+    """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
+    field named by a ``show``, ``sort`` or ``where`` read with them, and the ``where`` steps right after it and the first
+    ``sort`` asked of the source itself (compiled to SQL, their words bound), so a filter or an order is never cut short
+    by the rows' limit. A field that a projection declaring its fields does not have is an error at its place. Returns
+    the rows, and how many of the steps after it the source took."""
+    a, b = st.a, st.b
+    types, open_ = R.item_fields(a.spec, k)
+    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *types}
+    named: list[str] = []
+    shown: list[str] = []
+    later = []
+    j = i + 1
+    while j < len(steps) and steps[j].name in ("where", "show", "sort", "first"):
+        later.append(steps[j])
+        j += 1
+    for x in later:
+        if x.name == "show":
+            got = list(x.args["columns"])
+            shown += [c for c, _ in got]
+        elif x.name == "sort":
+            got = [(c, at) for c, _down, at in x.args["columns"]]
+        elif x.name == "where":
+            got = _cond_props(x.args["where"])
+        else:
+            continue
+        for c, at in got:
+            if c in known or open_:
+                named.append(c)
+            elif x.name != "where":
+                raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events"
+                                 + "".join(f", {f}" for f in types) + ")", at)
+    fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS))
+    for n in fields:
+        types.setdefault(n, None)
+    expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items()}
+    params: dict = {}
+    for f in fields:
+        if f not in expr:                            # (a field: its subquery, its name bound)
+            expr[f] = R.field_sql(_bound(params, "n", f))
+    wheres: list[str] = []
+    took = 0
+    for x in later:                                  # the where steps right after it, while each compiles
+        if x.name != "where":
+            break
+        got = _sql_where(x.args["where"], b, expr, types, params)
+        if got is None:
+            break
+        wheres.append(got)
+        took += 1
+    order = None
+    rest = [x for x in later[took:] if x.name in ("sort", "first")]
+    if rest and rest[0].name == "sort":
+        order = _sql_order(rest[0].args["columns"], expr, types, params)
+    return R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types), took
+
+
+def _bound(params: dict, prefix: str, v) -> str:
+    """A value bound as ``:PREFIXn``."""
+    key = f"{prefix}{sum(1 for k in params if k.startswith(prefix))}"
+    params[key] = v
+    return key
+
+
+def _as_text(n: str, expr: dict, types: dict, params: dict) -> str:
+    """A column as the ``where`` test reads it: a text (none: empty; a boolean field true or false)."""
+    e = expr[n]
+    if n == "id":                                    # (an item's id: a text, never none; asked as itself, its index's)
+        return e
+    if n == "state":
+        return f"coalesce({e}, '')"
+    if types.get(n) == "bool":
+        return f"(case {e} when 1 then 'true' when 0 then 'false' else coalesce(cast({e} as text), '') end)"
+    return f"coalesce(cast({e} as text), '')"
+
+
+def _sql_where(c, b: Binding, expr: dict, types: dict, params: dict) -> str | None:
+    """A ``where`` over items as SQL, its values bound (``:wN``), testing as ``select.test`` does; None when it holds a
+    test SQL is not asked (a bare property: it is held against the rows read)."""
+    if c.op in ("and", "or"):
+        parts = [_sql_where(x, b, expr, types, params) for x in c.args]
+        return None if None in parts else "(" + f" {c.op} ".join(parts) + ")"
+    if c.op == "not":
+        inner = _sql_where(c.args[0], b, expr, types, params)
+        return None if inner is None else f"not ({inner})"
+    if c.prop not in expr or c.op not in ("in", "cmp"):
+        return None
+    if c.op == "in":
+        names = [":" + _bound(params, "w", b.text(v)) for v in c.value]
+        return f"{_as_text(c.prop, expr, types, params)} in ({', '.join(names)})"
+    op, v = c.value
+    key = _bound(params, "w", b.text(v))
+    return f"{_as_text(c.prop, expr, types, params)} {dict((('=', '='), ('!=', '!='), ('~', 'glob')))[op]} :{key}"
+
+
+def _sql_order(columns, expr: dict, types: dict, params: dict) -> str | None:
+    """A ``sort`` over items as SQL's order (nulls last, either way), as the rows are sorted after."""
+    out = []
+    for c, down, _at in columns:
+        if c not in expr:
+            return None
+        e = expr[c]
+        out.append(f"{e} is null, {e}{' desc' if down else ''}")
+    return ", ".join(out)
+
+
 def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     """The rows an expand step makes; how many of the steps after it it took in (a ``where`` the source answered)."""
     a, g, sel, b = st.a, st.g, st.sel, st.b
@@ -191,6 +303,9 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     if s.name in ("states", "fields", "moves", "items"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
+        if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
+            st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
+            return 0
         ks = R._projections(g, prev, sel.parts, s.name, s.at)
         if s.name == "states":
             st.rows = R.states(a, ks)
@@ -201,9 +316,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         elif s.name == "moves":
             st.rows = R.moves(a, ks[0])
         else:
-            ids = _pushed_id(steps, i, b)
-            st.rows = R.items(a, ks[0], ids)
-            took = int(ids is not None)
+            st.rows, took = _items(st, ks[0], steps, i)
     elif s.name == "stays":
         if prev is None or prev.kind != "items":
             raise QueryError("stays follows items: projection NAME | items | stays", s.at)
@@ -321,6 +434,8 @@ def _show(st: State, s: Step) -> None:
 def _sort(st: State, s: Step) -> None:
     if st.rows is None:
         st.rows = _parts_rows(st)
+    if not st.rows.rows:                            # (nothing to sort: none there yet)
+        return
     names = set(st.rows.names()) | {k for r in st.rows.rows for k in r}
     for c, down, at in reversed(s.args["columns"]):
         if c not in names:
@@ -394,13 +509,13 @@ def as_document(st: State, at) -> dict:
         d = rows.doc
         return {"shape": "document", "format": d["format"], "text": d["text"],
                 "columns": [R.col("text", cls=R.LITERAL)], "rows": [[d["text"]]]}
-    if not rows.rows and st.rows is None:      # no part there (yet): no fields, the panel's empty words say why
+    if not rows.rows:       # no part or item there (yet): no fields, the panel's empty words say why
         return {"shape": "document", "format": "fields", "value": {}, "columns": rows.columns, "rows": []}
     if len(rows.rows) != 1:
         raise QueryError(f"as document draws one row (a part's fields, a definition); these are {len(rows.rows)}", at)
     names = rows.names()
-    if st.rows is None and "id" not in (st.shown or []):     # a part's id is the query's word, never its fields'
-        names = [n for n in names if n != "id"]
+    if (st.rows is None or st.shown is not None) and "id" not in (st.shown or []):
+        names = [n for n in names if n != "id"]       # a part's or an item's id is the query's word, never its fields'
     value = {k: rows.rows[0].get(k) for k in names}
     return {"shape": "document", "format": "fields", "value": value,
             "columns": [c for c in rows.columns if c["name"] in names], "rows": [[value.get(n) for n in names]]}
@@ -502,14 +617,7 @@ def as_series(st: State, at) -> dict:
     empty = [None] * gr.n
     if st.rows is not None:
         if st.rows.kind == "states" and (st.shown or ["items"]) == ["items"]:
-            from ..promnames import word
-            k = st.rows.projection
-            for name, vals in _series_of(a, f"sum by (state) ({word(k)}_items)"):
-                out.append({"name": name, "values": vals, "role": "level", "kind": "level"})
-            if not out:
-                out = [{"name": r["state"], "values": empty, "role": "level", "kind": "level", "note": "no series read"}
-                       for r in st.rows.rows]
-            return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "items"}
+            return _states_series(st, gr, at)
         if st.rows.kind == "events":
             return _counted_series(st, gr, at)
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)
@@ -535,6 +643,28 @@ def as_series(st: State, at) -> dict:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
                          "valves, goals' r, y and u, blocks' spend, budgets)", at)
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+def _states_series(st: State, gr, at) -> dict:
+    """A projection's items in each of its states (the rows ``where`` left) over the window, a level a state in the
+    states' order (role ``level``: a Time chart stacks them as it is told), from the projection's spans in the item
+    index (rows.states_series: bound, the window's moves only, never the record)."""
+    a = st.a
+    if not st.rows.rows:                             # (no projection selected, or none of its states left)
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "items",
+                "empty": "not measurable yet: no state of a projection to count"}
+    ks = list(dict.fromkeys(r.get("projection") or st.rows.projection for r in st.rows.rows))
+    if len(ks) > 1:
+        raise QueryError("as series draws one projection's states over time; these rows hold "
+                         f"{len(ks)} ({', '.join(ks)})", at)
+    wanted = [r["state"] for r in st.rows.rows]
+    got = a.reading(f"projection.{ks[0]}", "items in each state over the window", R.states_series, a, ks[0], wanted,
+                    gr.times)
+    empty = [None] * gr.n
+    out = [{"name": s, "part": f"projection.{ks[0]}", "reading": "items", "role": "level", "kind": "level",
+            "values": (got or {}).get(s) or empty, **({} if got is not None else {"note": "no series"})}
+           for s in wanted]
+    return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "items"}
 
 
 def _counted_series(st: State, gr, at) -> dict:

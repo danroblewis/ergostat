@@ -222,6 +222,23 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
     return ks
 
 
+NO_ROWS = {"states": ("state", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
+           "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
+           "moves": ("from", "to", "count", "median time")}
+
+
+def no_rows(step: str, after) -> Rows:
+    """A projection's expand step when no part is selected: no rows, its columns (and those its ``show`` names) as
+    they would be, so a ``show`` and an ``as`` read them as they would any rows."""
+    names = list(NO_ROWS[step])
+    for x in after:
+        if x.name in ("show", "sort"):
+            names += [c[0] for c in x.args["columns"] if c[0] not in names]
+        elif x.name not in ("where", "first"):
+            break
+    return Rows(step, [col(n, cls=COMPILED) for n in names], [])
+
+
 def _blocks(g: ModelGraph, parts: set[str], step: str, at) -> list[str]:
     bs = sorted(g.nodes[i].name for i in parts if g.nodes[i].kind == "block")
     if not bs:
@@ -236,19 +253,37 @@ def _sql_rows(a: Asker, kind: str, sql: str, params: dict, cols: list[dict], pro
     return Rows(kind, cols, rows, projection=projection)
 
 
+HOUR = 3600.0
+STATES_SQL = (
+    # (one read of the projection's spans; each state's stays, and Little's law's three readings over the window: L the
+    #  time-weighted mean in it, λ its arrivals an hour, W = L ÷ λ)
+    'with sp as (select state, entered, "left" from item_spans where projection = :projection '
+    'and ("left" is null or "left" >= :since)), '
+    'g as (select state, median(coalesce("left", :until) - entered) as med, '
+    'percentile(coalesce("left", :until) - entered, 90) as p90, '
+    f'{HOUR:g} * sum(case when entered > :since and entered <= :until then 1 else 0 end) / (:until - :since) as arrivals, '
+    'sum(max(0, min(coalesce("left", :until), :until) - max(entered, :since))) / (:until - :since) as wip '
+    'from sp group by state) '
+    'select st.state as state, '
+    '(select count(*) from item_list l where l.projection = :projection and l.state = st.state) as "items now", '
+    'g.med as "median stay", g.p90 as "p90 stay", coalesce(g.arrivals, 0) as arrivals, coalesce(g.wip, 0) as wip, '
+    f'{HOUR:g} * g.wip / nullif(g.arrivals, 0) as stay '
+    'from model_states st left join g on g.state = st.state where st.projection = :projection order by st.ord')
+
+
 def states(a: Asker, ks: list[str]) -> Rows:
+    """A projection's states, in order: the items in each now, the median and p90 stay over the window (a stay still
+    open counts to now), and Little's law's readings over the window: ``arrivals`` (an hour), ``wip`` (the
+    time-weighted mean number in it: L) and ``stay`` (W = L ÷ λ, the mean stay Little's law says, against the
+    median and p90 of the stays themselves). Compiled SQL over ``item_spans`` and ``item_list``, ``:projection``
+    bound; the window's ends are the request's."""
     out = None
     for k in ks:
-        sql = ('select st.state as state, '
-               '(select count(*) from item_list l where l.projection = :projection and l.state = st.state) as "items now", '
-               '(select median(coalesce(sp."left", :until) - sp.entered) from item_spans sp where sp.projection = :projection '
-               'and sp.state = st.state and (sp."left" is null or sp."left" >= :since)) as "median stay", '
-               '(select percentile(coalesce(sp."left", :until) - sp.entered, 90) from item_spans sp '
-               'where sp.projection = :projection and sp.state = st.state and (sp."left" is null or sp."left" >= :since)) '
-               'as "p90 stay" from model_states st where st.projection = :projection order by st.ord')
         cols = [col("state", role="category"), col("items now", "number", "measure"),
-                col("median stay", "duration", "lo", unit="s"), col("p90 stay", "duration", "hi", unit="s")]
-        got = _sql_rows(a, "states", sql, {"projection": k}, cols, k)
+                col("median stay", "duration", "lo", unit="s"), col("p90 stay", "duration", "hi", unit="s"),
+                col("arrivals", "number", "measure", unit="per hour"), col("wip", "number", "measure", unit="items"),
+                col("stay", "duration", "measure", unit="s")]
+        got = _sql_rows(a, "states", STATES_SQL, {"projection": k}, cols, k)
         done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
         for r in got.rows:
             r["finished"] = r["state"] in done
@@ -261,6 +296,41 @@ def states(a: Asker, ks: list[str]) -> Rows:
             out.rows += got.rows
     if len(ks) > 1:
         out.columns.insert(0, col("projection", role="dim", cls=LITERAL))
+    return out
+
+
+def states_series(a: Asker, k: str, wanted: list[str], times: list[float]) -> dict[str, list[float]] | None:
+    """How many of a projection's items were in each of ``wanted`` states at each of ``times``: from its spans, the
+    level at the window's start (counted in SQL) and each entry and exit in the window (the window's moves, never
+    every item's), swept in time. None when it cannot be asked."""
+    if not wanted:
+        return {}
+    params: dict = {"projection": k, **{f"s{i}": s for i, s in enumerate(wanted)}}
+    inside = ", ".join(f":s{i}" for i in range(len(wanted)))
+    sql = ('with sp as (select state, entered, "left" from item_spans where projection = :projection '
+           f'and state in ({inside}) and entered <= :until and ("left" is null or "left" > :since)) '
+           'select state, null as at, count(*) as d from sp where entered <= :since group by state '
+           'union all select state, entered, 1 from sp where entered > :since '
+           'union all select state, "left", -1 from sp where "left" is not null and "left" <= :until')
+    got = a.sql(sql, params)
+    if got is None:
+        return None
+    level = dict.fromkeys(wanted, 0)
+    moves = []
+    for s, at, d in got[1]:
+        if at is None:
+            level[s] = level.get(s, 0) + int(d or 0)
+        else:
+            moves.append((float(at), s, int(d)))
+    moves.sort()
+    out: dict[str, list[float]] = {s: [] for s in wanted}
+    j = 0
+    for t in times:
+        while j < len(moves) and moves[j][0] <= t:
+            level[moves[j][1]] += moves[j][2]
+            j += 1
+        for s in wanted:
+            out[s].append(float(level[s]))
     return out
 
 
@@ -342,16 +412,87 @@ def fields(a: Asker, k: str) -> Rows:
                       col("empty", "number", "measure")], k)
 
 
-def items(a: Asker, k: str, ids: list[str] | None) -> Rows:
-    params: dict = {"projection": k}
-    where = ""
-    if ids is not None:
-        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
-        where = " and l.id in (" + ", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) + ")" if ids else " and 0"
-    sql = (f"select l.id as id, l.state as state, l.first as first, l.last as last from item_list l "
-           f"where l.projection = :projection{where} order by l.last desc limit {MOST_ROWS}")
-    return _sql_rows(a, "items", sql, params, [col("id", role="link"), col("state", role="dim"), col("first", "time"),
-                                                col("last", "time")], k)
+ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col("state", role="dim")),
+                "first": ("l.first", col("first", "time")), "last": ("l.last", col("last", "time"))}
+ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
+             "events": ("l.events", col("events", "number", "measure"))}  #  and how many events it has taken)
+FIELD_TYPES = {"number": "number", "integer": "number", "duration": "duration", "time": "time", "boolean": "bool",
+               "map": "json", "text": "text", "values": "text", "list": "list"}
+
+
+def item_fields(spec, k: str) -> tuple[dict[str, str | None], bool]:
+    """The fields a projection's items carry, each with its column type (None: untyped, read from its values): those
+    it declares (``fields:``, typed as declared), shows (``show:``) and keys by. ``open``: it declares none (ergostat's
+    own projections, and one that folds its events' data whole), so any field may be named."""
+    kind = (getattr(spec, "items", None) or {}).get(k)
+    if kind is None:
+        return {}, True
+    declared = getattr(kind, "declared", None) or {}
+    out: dict[str, str | None] = {}
+    for f, d in declared.items():
+        out[f] = FIELD_TYPES.get(getattr(d.type, "base", None) or "")
+    for f in [*(kind.show or ()), *(kind.key or ())]:
+        out.setdefault(str(f), None)
+    out.pop("state", None)
+    return out, not declared
+
+
+def field_sql(name_param: str) -> str:
+    """One field of each item (``l``) as SQL: its value now in ``item_fields``, the field's name bound."""
+    return f"(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = :{name_param})"
+
+
+def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str | None = None, params: dict | None = None,
+          order: str | None = None, types: dict[str, str | None] | None = None) -> Rows:
+    """A projection's items: ``id``, ``state``, ``first`` and ``last``, and the ``fields`` named after it (its fields,
+    ``entered``, ``events``: each its SQL), each a column when it is ``shown``; ``where`` and ``order`` the SQL the
+    steps after it were compiled to (``params`` their words, and the fields' names, bound), so the source answers them
+    before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``."""
+    params = {"projection": k, **(params or {})}
+    types = types or {}
+    sel = [f"{expr} as {_quoted(n)}" for n, (expr, _) in ITEM_COLUMNS.items()]
+    cols = [c for _, c in ITEM_COLUMNS.values()]
+    extra = [n for n in fields if n not in ITEM_COLUMNS]
+    sel += [f"{fields[n]} as {_quoted(n)}" for n in extra]
+    w = f" and ({where})" if where else ""
+    sql = (f"select {', '.join(sel)} from item_list l where l.projection = :projection{w} "
+           f"order by {order + ', ' if order else ''}l.last desc limit {MOST_ROWS}")
+    got = a.sql(sql, params)
+    names = [*ITEM_COLUMNS, *extra]
+    rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
+    for n in extra:
+        if n in ITEM_MORE:
+            if n in shown:
+                cols.append(ITEM_MORE[n][1])
+            continue
+        ty = types.get(n)
+        for r in rows:
+            r[n] = _typed(r.get(n), ty)
+        if ty is None:                              # (untyped: a number when every value it holds is one)
+            vals = [r[n] for r in rows if r.get(n) is not None]
+            ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
+        if n in shown:
+            cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None))
+    return Rows("items", cols, rows, projection=k)
+
+
+def _quoted(n: str) -> str:
+    return '"' + n.replace('"', '""') + '"'
+
+
+def _typed(v, ty: str | None):
+    """A field's value as SQLite gives it, as its declared type reads it: a list or a map from its JSON, a boolean
+    from 1 or 0."""
+    if v is None:
+        return None
+    if ty in ("list", "json") and isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    if ty == "bool" and isinstance(v, int):
+        return bool(v)
+    return v
 
 
 def stays(a: Asker, k: str, ids: list[str]) -> Rows:

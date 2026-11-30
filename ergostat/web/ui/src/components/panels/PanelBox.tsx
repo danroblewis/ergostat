@@ -24,19 +24,24 @@ export function PanelBox(props: Props) {
   return <One {...props} />;
 }
 
-function Copies({ values, props }: { values: string[]; props: Props }) {
+/** One copy a value (its `$row`), titled by its words: `titles[value]` when given, else the value. */
+function Copies({ values, props, titles = {} }: { values: string[]; props: Props; titles?: Record<string, string> }) {
   const { def } = props;
   if (!values.length) return null;
   return (
     <>
       {values.slice(0, MOST).map((v) => (
         <RowScope key={v} row={v}>
-          <One {...props} def={{ ...def, id: `${def.id || "panel"}:${v}`, title: `${def.title || ""}${def.title ? ": " : ""}${v}` }} />
+          <One {...props} def={{ ...def, id: `${def.id || "panel"}:${v}`,
+            title: `${def.title || ""}${def.title ? ": " : ""}${titles[v] ?? v}` }} />
         </RowScope>
       ))}
     </>
   );
 }
+
+/** What a model query's part is called (`block.ec2-feed`: ec2-feed), a copy's title; its id stays its `$row`. */
+const partName = (id: string) => (/^[a-z]+\.[^.]/.test(id) ? id.slice(id.indexOf(".") + 1) : id);
 
 function ByVariable({ name, ...props }: Props & { name: string }) {
   const b = useScope().bound[name];
@@ -56,7 +61,10 @@ function ByQuery(props: Props) {
   const got = byPanel.get("by")?.[0];
   const { columns, rows } = rowsOf(got);
   const values = [...new Set(rows.map((r) => String(r[columns[0]] ?? "")).filter(Boolean))];
-  return <Copies values={values} props={props} />;
+  // (a model query's parts lead with their id, kind.name: each copy is titled by the part's name, as the model names it)
+  const parts = panels[0]?.queries?.[0]?.source === "model" && (got as { of?: string } | undefined)?.of === "parts";
+  const titles = parts ? Object.fromEntries(values.map((v) => [v, partName(v)])) : undefined;
+  return <Copies values={values} props={props} titles={titles} />;
 }
 
 /** A query's own text (SQL, PromQL, the event query) is never filled: a variable there is bound by the server. */
@@ -67,8 +75,11 @@ function withWords(def: PanelDef, words: Record<string, string>): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && words[v.slice(1)] != null ? words[v.slice(1)] : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)
     ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, TEXTS.has(k) ? v : fill(v)])) : e);
-  return Object.fromEntries(Object.entries(def).map(([k, v]) => [k, k === "repeat" || k === "on" || k === "text" ? v
-    : k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v)])) as PanelDef;
+  const query = (v: unknown) => (Array.isArray(v) ? v.map(entry) : entry(v));
+  const repeat = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "by" in v   // (its query's words too)
+    ? { ...v, by: query((v as { by: unknown }).by) } : v);
+  return Object.fromEntries(Object.entries(def).map(([k, v]) => [k, k === "on" || k === "text" ? v
+    : k === "repeat" ? repeat(v) : k === "query" || k === "queries" ? query(v) : fill(v)])) as PanelDef;
 }
 
 function One({ def: declared, every, refreshKey, tools }: Props) {
