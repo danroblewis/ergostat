@@ -129,7 +129,13 @@ def build(dest: Path, now: float | None = None) -> Project:
 
     for _ in range(3):
         ux.update(p)
-    ux.sync(p, now=at(0.5))            # (raised as the first tick's backfill arrived, before they moved on)
+    # (raised as the first tick's backfill arrived, before they moved on: the sync's events recorded at that time)
+    add = p.events.add
+    p.events.add = lambda *a, **k: add(*a, **{"at": at(0.5), **k})
+    try:
+        ux.sync(p, now=at(0.5))
+    finally:
+        p.events.add = add
     # ecs-feed's events, explained by task at 8 min: its item's whole journey, the value stream's step-by-step ladder
     ecs = UX + "ecs0000001"
     for state, m, data in (("unexplained", 0.5, {"source": "ecs-feed", "type": "aws.eventbridge", "count": 8327}),
