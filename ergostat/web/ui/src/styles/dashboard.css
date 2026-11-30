@@ -106,7 +106,7 @@
 .page-edit { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
 /* Edit in the head's row, at the page's right (not a row of its own above it); while editing, the bar a row of its own */
 .page:has(> .page-edit) { position: relative; }
-.page:has(.panel-full .page-head) > .page-edit:not(:has(.dash-edit-bar)) { position: absolute; z-index: 2; top: var(--sp-5); right: var(--sp-6); margin: 0; }
+.page:has(.panel-full .page-head:not([data-heading])) > .page-edit:not(:has(.dash-edit-bar)) { position: absolute; z-index: 2; top: var(--sp-5); right: var(--sp-6); margin: 0; }
 .page-edit:empty { display: none; }
 /* the nav bar's + for a new dashboard: seen on hover or focus, at the end of its dashboards */
 #nav .nav-new { opacity: 0; min-height: 0; padding: 0 var(--sp-1); color: var(--ink-2); transition: opacity 120ms; position: relative; }

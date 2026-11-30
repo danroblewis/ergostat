@@ -20,7 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "time-chart", "projection-model", "item-summary", "item-why",
+KINDS = ("projections", "items-by-projection", "document", "graph", "time-chart", "projection-model", "item-summary", "item-why",
          "item-fields", "log", "bars")
 BOARD = """
 dashboards:
@@ -29,7 +29,7 @@ dashboards:
     panels:
       - {panel: projections, size: full}
       - {panel: items-by-projection, q: ticket, size: full}
-      - {panel: projection-summary, projection: ticket}
+      - {panel: document, query: {model: "all | where kind = projection and name = ticket | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 2, name: name, columns: [{name: name, format: link, to: projection}, {name: objects, title: items}, {name: not finished}]}}
       - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
       - {panel: time-chart, query: {model: "all | projection ticket | states | show items | as series"}, draw: {style: stacked}}
       - {panel: projection-model, projection: ticket}
@@ -102,7 +102,7 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
     assert {(e.get_attribute("data-from"), e.get_attribute("data-to")) for e in g.locator(".sg-edge").all()} == {
         ("opened", "working"), ("working", "done")}
     assert g.locator(".stbox[data-state=working]").get_attribute("href") == "/ticket?state=working"
-    assert pg.locator(".panel-kind-projection-summary .projection-bar[data-projection=ticket] h2").count() == 1
+    assert pg.locator(".panel-kind-document .page-head h2 a[href='/ticket']").count() == 1   # its head, a link
     g.locator(".stbox[data-state=working]").click()
     pg.wait_for_url("**/ticket?var-state=working", timeout=WAIT)   # read as its page's variable, chosen
     pg.locator(".panel[data-panel=items] table tbody tr").first.wait_for(timeout=WAIT)
@@ -122,9 +122,9 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
-    pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "graph", "projection-model"):
-        pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+    pg.locator("[data-panel=summary] .page-head h1").wait_for(timeout=WAIT)   # the page is all panels
+    for kind in ("document", "graph", "projection-model"):
+        pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
     # Now: its states by stage over the window, stacked from zero (a band a stage: waiting, working, done), its
     # finished said with the median they took, and its process map a link
     now = pg.locator(".panel-kind-time-chart[data-panel=now]")
@@ -188,7 +188,7 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     pg = opened(browser, f"{board}/ticket/1")
     assert heading(pg) == ITEM
     for kind in ("item-summary", "item-fields", "log"):
-        pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+        pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far
     # its events over its whole life, a bar a bucket stacked by kind (the model query's buckets), the bucket said

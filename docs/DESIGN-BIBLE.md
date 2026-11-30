@@ -397,7 +397,7 @@ The workhorse: most kinds become a table.
   (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `rung`, `code`, `json`; a column's `text` (its words filled from its row, a template of 4.3's `says:`); `rows` (which query's
   answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
-  (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac). A row's click is the panel's `on:` (B1 link, B2 set, B3
+  (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac), a link `to: system` (a system the page knows, its Overview; round 6). A row's click is the panel's `on:` (B1 link, B2 set, B3
   beside), which replaces `open`. Since c65dd0fd0: the formats `sparkline` (a series cell: the model query's
   `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break), `actions` (the
   row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
@@ -571,9 +571,12 @@ The workhorse: most kinds become a table.
   A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
   `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
   a log-tail's last N, any other text's first N); an agent's log's end is a document of its block's reading `log`
-  (it replaced the `agent-log` kind). Since round 6: `text` (`draw: {text: ...}`: the document's own words, in its
+  (it replaced the `agent-log` kind). Since round 6: `heading` (a fields document's head without breadcrumbs, at
+  level 1 to 3: its name, kind word and facts beside it), `columns` (with a head: the facts said, in order, each as a
+  table's cell is, the name's own column drawing the name; `title: ""` no label) and `under` (a column said as a
+  paragraph under the head's line), which replaced the `projection-summary` kind; `text` (`draw: {text: ...}`: the document's own words, in its
   format, Markdown when none; it asks no query, and a query beside it is a model error), the smaller change of the
-  two for a literal (it replaced the `note` kind). Not built: `heading` (the head is `crumbs` instead).
+  two for a literal (it replaced the `note` kind).
 - **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
   key-value list). Seen on an agent's page (the end of its log).
 
@@ -1166,7 +1169,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 23 | projection-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* | **Deleted** (round 6): as states, its `says:` with `[process map]({process map})`; the each-state toggle is the page's own states-over-time panel |
 | 24 | projection-model | /api/projections/P | S2 → C1 | SQL `select kind, name, role from model_parts where reads = :projection` (sensors, stocks, flows, goals) *View* |
 | 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
-| 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` |
+| 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` | **Deleted** (round 6): C8 `format: fields`, `heading`, `columns`, `under` of `where kind = projection and name = P \| show name, title, id pattern, objects, not finished, system, description`
 | 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
 | 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `projection P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
 | 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) |

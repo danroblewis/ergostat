@@ -244,11 +244,50 @@
      }
     },
     {
-     "panel": "projection-summary",
+     "panel": "document",
      "id": "summary",
-     "projection": "ergostat.goal",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "query": {
+      "model": "all | where kind = projection and name = ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "name": "name",
+      "under": "description",
+      "columns": [
+       {
+        "name": "name",
+        "format": "link",
+        "to": "projection",
+        "text": [
+         "{title}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "id pattern",
+        "title": "",
+        "format": "code"
+       },
+       {
+        "name": "objects",
+        "title": "items",
+        "format": "number"
+       },
+       {
+        "name": "not finished",
+        "format": "number"
+       },
+       {
+        "name": "system",
+        "title": "",
+        "format": "link",
+        "to": "system"
+       }
+      ]
+     }
     },
     {
      "row": "Goal: {goal}",
@@ -563,11 +602,50 @@
    "title": "A projection",
    "panels": [
     {
-     "panel": "projection-summary",
+     "panel": "document",
      "id": "summary",
-     "projection": "$projection",
      "size": "full",
-     "fit": true
+     "fit": true,
+     "query": {
+      "model": "all | where kind = projection and name = $projection | show name, title, id pattern, objects, not finished, system, description | as table"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 1,
+      "name": "name",
+      "under": "description",
+      "columns": [
+       {
+        "name": "name",
+        "format": "link",
+        "to": "projection",
+        "text": [
+         "{title}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "id pattern",
+        "title": "",
+        "format": "code"
+       },
+       {
+        "name": "objects",
+        "title": "items",
+        "format": "number"
+       },
+       {
+        "name": "not finished",
+        "format": "number"
+       },
+       {
+        "name": "system",
+        "title": "",
+        "format": "link",
+        "to": "system"
+       }
+      ]
+     }
     },
     {
      "panel": "table",

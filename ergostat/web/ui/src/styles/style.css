@@ -528,14 +528,6 @@ figure.plot-fig { margin: 0 0 var(--sp-3); }
   .projection-flow .cfd-states { flex-direction: row; max-height: none; }
 }
 /* a projection's bar (kinds.js), the same on the Items page and the projection's page */
-.projection-bar .states { margin: var(--sp-1) 0 0; }
-.projection-bar .projection-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); margin: 0; font-size: var(--text); font-weight: 600; }
-.page h1.projection-title { font-size: var(--text-xl); }
-.projection-bar .disclose { font: inherit; padding: var(--sp-0) var(--sp-1); margin-left: calc(-1 * var(--sp-1)); color: var(--muted); }
-.projection-bar .kname { color: var(--ink); overflow-wrap: anywhere; }
-.projection-bar .kname .mono, .projection-bar .projection-total { font-weight: 400; color: var(--muted); margin-left: var(--sp-1); font-size: var(--text-sm); }
-.projection-bar .projection-id { font-weight: 400; }
-.projection-bar .projection-desc { margin: var(--sp-1) 0 0; max-width: 60em; }
 /* the projection's page: its sections stack, each within the page's width */
 .projection-page .projection-flow { max-width: none; }
 .projection-page .projection-sect { min-width: 0; max-width: 100%; }

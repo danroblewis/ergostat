@@ -36,7 +36,6 @@ PATHS = {"chart": "series"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "projection-model": "projections/{projection}",
-              "projection-summary": "items",
               "item-why": "why", "item-summary": "items/{item}",
               "item-fields": "items/{item}"})   # items
 PATHS.update({"events": "events"})   # record
@@ -47,7 +46,7 @@ PATHS.update({"costs": "costs"})   # overview
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("chart", "projections")
 FIXED = {"diagram-projections": {"view": ["process"]},
-         **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary",)}}   # (its frame alone)
+         }
 
 
 def default(spec) -> Dashboard:

@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
-import type { PanelDef } from "../../components/panels/types";
 
 /* The Inbox (/inbox, /SYSTEM/inbox), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in
    projection ergostat.inbox, all panels (its summary, the page's heading; its graph of states; its items), each entry
@@ -17,11 +16,10 @@ export default function InboxPage({ system = "" }: { system?: string }) {
   const { def, level } = usePage("inbox");
   const base = useMemo(() => dashboardOf(def), [def]);
   const ed = useEditing({ base, target: { name: "inbox", system }, bind: { system }, level });
-  const heading = (d: PanelDef): PanelDef => (d.panel === "projection-summary" && d.projection === "ergostat.inbox" ? { ...d, heading: 1 } : d);
   return (
     <div className="page inbox-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}
-      <EditableDashboard ed={ed} every={EVERY} decorate={heading} />
+      <EditableDashboard ed={ed} every={EVERY} />
     </div>
   );
 }

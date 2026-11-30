@@ -74,14 +74,11 @@ KINDS.update({
     #                                                       system's: those it contains)
     "items-by-projection": {"q", "finished", "per_projection"},   # GET /api/items: each projection's newest, by system
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
-    "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
-    #                                                       its system
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
 })
 # (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
 #  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`)
 NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
-                               "projection-summary": "projection",
                                **{k: "item" for k in _ONE_ITEM}}
 
 
@@ -206,8 +203,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); formats text, "
-                            "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
-                            "or goal, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
+                            "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent, "
+                            "goal or system, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
                             "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
                             "dashes, numbers or columns; style: bars, a bar a bucket; y: {max: N} a bucket above it "
@@ -357,6 +354,13 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                          "words: AI, program); none: the column kind"),
         "name": ("text", "a head's name: a column, or {column}s (source: {source} · {type}); none: the column name"),
         "trail": ("flag", "a head's link up one level (Up to modelling)"),
+        "heading": ("number", "fields only: a heading of its own, without breadcrumbs, at this level (1 to 3: 1 the "
+                              "page's): its name, its kind word and its other fields beside it (a projection's head)"),
+        "columns": ("data", "fields only, with crumbs or heading: the fields said beside the name, in order, each as a "
+                            "table's column is ({name, title, format, to, text}; title \"\": no label): a link, a code, "
+                            "words filled from the row; the name's own column draws the name"),
+        "under": ("text", "fields only, with crumbs or heading: a column said as a paragraph under the head's line (a "
+                          "description)"),
         "diff": ("data", "the text against another, each line added (+) or taken out (−) marked: {against: a query id "
                          "or a column of the same row, context: all or N (the lines kept around each change)}"),
     },
@@ -805,6 +809,15 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                      'took, process map | as table"}, text: ["{finished} finished in the window, '
                                      'the median took {median took|duration} · [process map]({process map})", "None '
                                      'finished in the window · [process map]({process map})"]}}'),
+    # (round 6: a projection's title, its not finished and description as readings; a document's heading and columns)
+    "projection-summary": ("projection", '{panel: document, query: {model: "all | where kind = projection and name = '
+                                         '{P} | show name, title, id pattern, objects, not finished, system, '
+                                         'description | as table"{B}}, draw: {format: fields, heading: 2, name: name, '
+                                         'under: description, columns: [{name: name, format: link, to: projection, '
+                                         'text: ["{title}", "{name}"]}, {name: id pattern, title: "", format: code}, '
+                                         '{name: objects, title: items, format: number}, {name: not finished, format: '
+                                         'number}, {name: system, title: "", format: link, to: system}]}} (heading: 1 '
+                                         'when it is the page\'s own head)'),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -853,7 +866,6 @@ ABOUT = {
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
     "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
-    "projection-summary": "One projection's name, how many items it has, its description and its system.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",

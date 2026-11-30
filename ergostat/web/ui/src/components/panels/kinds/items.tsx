@@ -6,7 +6,6 @@ import { PanelFrame } from "../../charts/PanelView";
 import {
   ItemFields, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { ProjectionBar } from "../../items";
 import { EveryProjection, ProjectionModel, ProjectionsOverview } from "../../projectionParts";
 import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
@@ -18,7 +17,8 @@ import { asQueryPanel } from "./core";
    list is a table of its items now: the item-list kind, deleted; an item's states over time and its relations are a
    Spans and a Table panel of the model query's `item I | items | spans` and `relations`: item-state-timeline and
    item-relations, deleted; its numbers and its events over its life are Time charts of the model query's `numbers` and
-   `buckets`: item-field-chart and item-events-histogram, deleted). Each asks its own endpoint with exactly its
+   `buckets`: item-field-chart and item-events-histogram, deleted; a projection's summary a document of its
+   readings: projection-summary, deleted). Each asks its own endpoint with exactly its
    parameters, unless the page has asked the same (panels/shared.tsx).
 
    A page binds a panel with keys of its own, never declared in the model: `quiet` (a part with nothing to say is not
@@ -72,31 +72,6 @@ function ProjectionModelFrame({ def, every, refreshKey, tools }: FrameProps) {
     <Framed def={def} title="In the model" tools={tools}>
       <Async state={fp}>{(d) => <ProjectionModel fp={d} />}</Async>
     </Framed>
-  );
-}
-
-/** What the projection-summary panel asks GET /api/items: the projection's frame alone (its
- *  counts, moves, ends, description, system), the list's answer when the page has asked it (any of that path that
- *  lists the projection). */
-const frameParams = (def: PanelDef) => ({ projection: def.projection, n: 1, shown: 1, draft: def.draft });
-const listsIt = (def: PanelDef) => (d: any) => !!d?.projections?.some((x: any) => x.name === def.projection);
-
-function useFrame(def: PanelDef, every: number | null | undefined, refreshKey: unknown) {
-  const got = usePanelAnswer<any>(def.projection ? "items" : null, frameParams(def), every, refreshKey, listsIt(def));
-  return { got, k: got.data?.projections?.find((x: any) => x.name === def.projection) };
-}
-
-/** Its name, id pattern, how many items, its description and the system it is in. The page that is the projection's
- *  own draws its name as the page's heading (`heading: 1`, a page's key). */
-function ProjectionSummaryFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const { got, k } = useFrame(def, every, refreshKey);
-  return (
-    <PanelFrame panel={{ ...asQueryPanel(def), title: def.title || "", note: def.note }} tools={tools}
-      className={`panel-kind-${def.panel}${def.title ? "" : " panel-untitled"}`}>
-      {k ? <ProjectionBar k={k} level={def.heading === 1 ? 1 : 2} />
-        : got.error ? <p className="note lvl-error">{got.error.message}</p>
-        : got.data ? <p className="muted">{String(def.projection)} is not one of the model's projections.</p> : <Loading />}
-    </PanelFrame>
   );
 }
 
@@ -157,7 +132,6 @@ export const ITEMS: Record<string, PanelKind> = {
   projections: { label: "Projections, by system", Frame: ProjectionsFrame },
   "items-by-projection": { label: "Every projection's items", Frame: EveryProjectionFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
-  "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },

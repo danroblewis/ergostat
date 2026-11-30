@@ -47,7 +47,7 @@ dashboards:
   ticket:
     title: Tickets, my way
     panels:
-      - {panel: projection-summary, projection: $projection}
+      - {panel: projection-model, projection: $projection}
 projections:
   ticket:
     query: key.startswith('ticket/')
@@ -114,7 +114,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("    page: agent\n", "    page: agent\n    nav: true\n", "bad-dashboard"),
     ("    nav: true\n", "    page: agent\n", "defined-twice"),           # crew first: one-agent is the second
     ("  crew:\n", "  api:\n", "bad-name"),
-    ("      - {panel: projection-summary, projection: $projection}", "      - {panel: projection-summary, projection: $item}", "bad-dashboard"),
+    ("      - {panel: projection-model, projection: $projection}", "      - {panel: projection-model, projection: $item}", "bad-dashboard"),
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
     ("{panel: events, quiet: true}", "{panel: events, quiet: maybe}", "bad-dashboard"),

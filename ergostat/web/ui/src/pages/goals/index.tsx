@@ -2,10 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { GoalDetail, Note, useDetail } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import type { PanelDef } from "../../components/panels/types";
 import { windowNote } from "../../lib/format";
-import { GOAL } from "../../lib/pages";
-import { headed, dashboardOf } from "../../lib/designs";
+import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 import { useStatus } from "../../state/status";
 
@@ -44,14 +42,12 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
   const { def, level } = usePage("goals");
   const base = useMemo(() => dashboardOf(def), [def]);
   const ed = useEditing({ base, target: { name: "goals", system }, bind: { system }, level });
-  const decorate = useMemo(() => (d: PanelDef) => (d.panel === "projection-summary" && d.projection === GOAL
-    && !headed(base.panels) ? { ...d, heading: 1 } : d), [base]);
   const w = windowNote(status);
 
   return (
     <div className="page goals-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}
-      <EditableDashboard ed={ed} every={EVERY} decorate={decorate} />
+      <EditableDashboard ed={ed} every={EVERY} />
       {w && <Note>Time off and back in: {w}. Back in: typically, from going off to holding again.</Note>}
     </div>
   );

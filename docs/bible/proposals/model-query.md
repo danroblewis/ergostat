@@ -729,6 +729,9 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   order, those named in the same `show` once, one holding every row's own id left out); `:q` searched word by word
   (each word in its id or one of its fields) and `:finished hide` not applied while a `where state` the source answers
   or a search narrows them.
+  A projection's readings `title` (a built-in's plain title: Goals), `not finished` (its objects not in a finished
+  state, none for one that lives on) and `description` (its definition's), literal or compiled as `open` is: a
+  projection's head is a fields document of them (the `projection-summary` kind it replaced, deleted).
   The expand step `crossings` after a goal (`goal G | crossings`): its crossings in the window, the newest 20
   newest first, `time`, `crossing` (missed or met), `value`, `how far` (from the crossing's own data, its setpoint
   and error then, in its unit's words) and `link` (the Events page about it from it to the next); computed, read

@@ -67,7 +67,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
 
 def test_the_goals_page_is_the_goal_projections_list_with_the_goals_own_panels(browser, objs):
     pg = opened(browser, objs + "/goals")
-    pg.locator(".panel-kind-projection-summary [data-projection='ergostat.goal']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel=summary] .page-head h1", has_text="Goals").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Goals")
     for kind in ("graph", "table"):                                   # (table: its schema, the goals, the attention, its items)
         pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
@@ -96,7 +96,7 @@ def test_a_goals_page_is_its_objects_item_page_and_old_links_lead_there(browser,
 
 def test_the_agents_page_is_the_agent_projections_list(browser, objs):
     pg = opened(browser, objs + "/agents")
-    pg.locator(".panel-kind-projection-summary [data-projection='ergostat.agent']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel=summary] .page-head h1", has_text="Agents").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Agents")
     pg.locator("[data-panel=ladder].panel-kind-stat .general-stats").first.wait_for(timeout=WAIT)   # a tile a rung
     link = pg.locator(".panel-kind-table:has(input[type=search]) a", has_text="worker").first

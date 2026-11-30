@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
 import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
-import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
+import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
@@ -300,6 +300,7 @@ function linkTo(to: string | undefined, v: string): string | null {
   if (to === "agent") return agentHref(v);
   if (to === "goal") return goalHref(v);
   if (to === "path") return v.startsWith("/") ? v : null;          // (an address ergostat wrote: a step's, a finding's)
+  if (to === "system") return routeTable()?.scopes?.[v] ? scopeHref(v) : null;   // (a system the page knows: its Overview)
   return null;
 }
 
@@ -821,19 +822,31 @@ export function DiffView({ was, now, lines, context }: { was?: string; now?: str
 export interface Crumb { text: string; to?: string }
 /** A page head's options (C8 `format: fields` with `crumbs`): `kind` and `name` each a column, or a template of
  *  columns (`source: {source} · {type}`); a rung said in words (invariant 4); `trail`, a link up one level. */
-export interface Head { crumbs: Crumb[]; kind?: string; name?: string; trail?: boolean }
+export interface Head {
+  crumbs: Crumb[]; kind?: string; name?: string | string[]; trail?: boolean;
+  /** its heading's level (`heading`: 1 to 3; none, 1) */
+  level?: number;
+  /** the fields said, in order, each as a table's cell is (a link, a number, a list): the name's own too */
+  columns?: ColumnDef[];
+  /** a column said as a paragraph under the head's line (a description) */
+  under?: string;
+}
 
 const RUNG_SAID: Record<string, string> = { person: "person", ai: "AI", "narrow-ai": "narrow AI", decision: "decision", program: "program", rule: "rule" };
 /** A head's word from its row: a column's value, a template of columns filled in, or (an option the row has no
  *  column of) the words themselves: `kind: goal`. None given: the column `fallback`. */
-export const headWord = (t: string | undefined, row: Row, fallback = ""): string => {
+export const headWord = (t: string | string[] | undefined, row: Row, fallback = ""): string => {
+  if (Array.isArray(t)) {           // a list of them: the first whose columns the row holds, each with a value
+    const ok = t.find((x) => wordColumns(x, fallback).every((k) => row[k] != null && row[k] !== ""));
+    return headWord(ok ?? t[t.length - 1], row, fallback);
+  }
   const say = (k: string, v: unknown) => (v == null ? "" : k === "rung" ? RUNG_SAID[String(v)] ?? String(v) : typeof v === "number" ? fmt(v) : String(v));
   if (!t) return fallback in row ? say(fallback, row[fallback]) : "";
   return t.includes("{") ? filledIn(t, row, say).trim() : t in row ? say(t, row[t]) : t;
 };
 /** The columns a head's word is made of (left out of its facts): a column's, or the {column}s of a template. */
-const wordColumns = (t: string | undefined, fallback: string): string[] =>
-  !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
+const wordColumns = (t: string | string[] | undefined, fallback: string): string[] =>
+  Array.isArray(t) ? t.flatMap((x) => wordColumns(x, fallback)) : !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
 
 /** A field's value in words, as the answer types it (`types`): a time and a duration written as one. */
 /** A field's value as a document says it: a time, a duration or a share as one, a number rounded and grouped with its unit
@@ -850,13 +863,20 @@ export const fieldSaid = (types: Record<string, string | undefined>, k: string, 
  *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */
 function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?: Record<string, string | undefined> }) {
   const kind = headWord(head.kind, row, "kind");
-  const name = headWord(head.name, row, "name");
-  const used = new Set([...wordColumns(head.kind, "kind"), head.name && head.name.includes("{") ? "" : head.name ?? "name"]);
+  const nameCol = typeof head.name === "string" && !head.name.includes("{") ? head.name : "name";
+  const own = head.columns?.find((c) => c.name === nameCol);       // the name drawn as its column says (a link)
+  const name: ReactNode = own && (head.name == null || nameCol === head.name) ? <Cell v={row[nameCol]} c={own} most={0} row={row} />
+    : headWord(head.name, row, "name");
+  const used = new Set([...wordColumns(head.kind, "kind"), ...(typeof head.name === "string" && !head.name.includes("{") ? [head.name]
+    : head.name ? wordColumns(head.name, "name") : ["name"]), ...(head.under ? [head.under] : [])]);
   const facts = Object.entries(row).filter(([k, v]) => !used.has(k) && v != null && v !== "");
+  const cols = head.columns?.filter((c) => !used.has(c.name) && (c.text != null || (row[c.name] != null && row[c.name] !== "")));
+  const H = `h${Math.max(1, Math.min(3, head.level || 1))}` as "h1" | "h2" | "h3";
+  const under = head.under ? row[head.under] : null;
   const crumbs = head.crumbs;
   const up = [...crumbs.slice(0, -1)].reverse().find((c) => c.to);
   return (
-    <header className="page-head" data-page-head>
+    <header className="page-head" data-page-head data-heading={crumbs.length ? undefined : head.level || 1}>
       {crumbs.length > 0 && (
         <nav className="page-crumbs small" aria-label="Where it is" data-crumbs>
           {crumbs.map((c, i) => (
@@ -868,13 +888,19 @@ function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?:
         </nav>
       )}
       <div className="page-head-line">
-        <h1 className="page-head-name">{kind && <span className="page-head-kind" data-kind>{kind} </span>}{name}</h1>
-        {facts.length > 0 && (
+        <H className="page-head-name" data-level={head.level || 1}>{kind && <span className="page-head-kind" data-kind>{kind} </span>}{name}</H>
+        {cols ? cols.length > 0 && (
+          <dl className="general-fields-row" data-layout="row">
+            {cols.map((c) => <div key={c.name} data-field={c.name}>{c.title !== "" && <dt>{c.title ?? c.name}</dt>}
+              <dd><Cell v={row[c.name]} c={c} most={0} row={row} /></dd></div>)}
+          </dl>
+        ) : facts.length > 0 && (
           <dl className="general-fields-row" data-layout="row">
             {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v)}</dd></div>)}
           </dl>
         )}
       </div>
+      {under != null && under !== "" && <p className="page-head-under" data-under>{String(under)}</p>}
       {head.trail && up?.to && <p className="page-trail small" data-trail><AppLink to={up.to}>Up to {up.text}</AppLink></p>}
     </header>
   );

@@ -8,12 +8,11 @@ import type { PanelDef } from "../../components/panels/types";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { apiSend } from "../../lib/api";
 import { draftKey, keptDrop, keptGet, keptSet, stepsKey } from "../../lib/kept";
-import { headed } from "../../lib/designs";
 import { usePage } from "../../state/design";
 import { starter, useTry } from "./DefinitionEditor";
 import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
-/* /PROJECTION, a dashboard made in advance (kindpage.js), all panels: what it is (projection-summary: its name, the
+/* /PROJECTION, a dashboard made in advance (kindpage.js), all panels: what it is (a document of its readings: its name, the
    page's heading, its id pattern, count, description and system), its graph of states (a graph of `projection P | moves |
    as graph`: a state chosen sets the variable state, var-state=, which filters the list), Now (a Time chart of `states | show stage, items | as series`, stacked, saying how many finished in the window and
    how long they took, with a link to its process map), In the
@@ -109,10 +108,9 @@ export default function ProjectionPage({ projection, system = "", creating = fal
   const decorate = (d0: PanelDef): PanelDef => {
     const d = draft ? drafted(d0, projection, draft) : d0;
     const mine = d.projection === projection && draft ? { ...d, draft } : d;
-    const own = mine.projection === projection;
-    return mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 } : mine;
+    return mine;
   };
-  // (the projection's frame, as projection-summary asks it: its heading, and its answer shared)
+  // (the projection's frame: whether the model has it, and its answer shared)
   const asked = { projection, n: 1, shown: 1, draft };
   const items = usePanelApi<any>("items", asked, 5000, saved);
   const fpAsked = draft ? { draft } : {};

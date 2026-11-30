@@ -1,13 +1,11 @@
 import { useMemo } from "react";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import type { PanelDef } from "../../components/panels/types";
-import { AGENT } from "../../lib/pages";
 import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 
 /* Agents (/agents, /SYSTEM/agents), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
-   ergostat.agent (each agent of the model an object, always with its rung, folded from its runs: its summary, the
-   page's heading; its graph of states; what its objects hold; its objects), with the agents' own panels: the ladder,
+   ergostat.agent (each agent of the model an object, always with its rung, folded from its runs: its summary, a
+   document of its projection's readings, the page's heading; its graph of states; what its objects hold; its objects), with the agents' own panels: the ladder,
    every agent by rung from the most general to none with what each costs in the window, and the daemons (a table of
    the model query's daemon parts, quiet: drawn when there are any). An agent's own page is its object's (pages/agents/AgentPage.tsx). Edited in place, it is saved as the
    dashboard named agents of that system, drawn here in place of this page. */
@@ -19,11 +17,10 @@ export default function AgentsPage({ system = "" }: { system?: string }) {
   const { def, level } = usePage("agents");
   const base = useMemo(() => dashboardOf(def), [def]);
   const ed = useEditing({ base, target: { name: "agents", system }, bind: { system }, level });
-  const heading = (d: PanelDef): PanelDef => (d.panel === "projection-summary" && d.projection === AGENT ? { ...d, heading: 1 } : d);
   return (
     <div className="page agents-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}
-      <EditableDashboard ed={ed} every={EVERY} decorate={heading} />
+      <EditableDashboard ed={ed} every={EVERY} />
     </div>
   );
 }

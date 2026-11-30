@@ -71,8 +71,8 @@ def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, br
     assert g.locator(".sg-edge[data-to=verified], .sg-edge[data-from=verified]").count() == 0      # with no arrow
     assert "not reached yet" not in g.inner_text()                                                    # no line of its own
     assert "refused: finishes" in g.locator(".stbox[data-state=refused]").get_attribute("title")      # how it ends: on hover
-    summary = pg.locator(".panel-kind-projection-summary .projection-bar[data-projection=change]")
-    assert summary.locator("h1").count() == 1 and "11 items" in summary.inner_text()
+    summary = pg.locator("[data-panel=summary] .page-head")                    # its projection's readings
+    assert summary.locator("h1").count() == 1 and summary.locator("[data-field=objects] dd").inner_text() == "11"
     assert "finishes" not in pg.locator(".page").inner_text()                                         # no line of its own
     assert pg.locator(".page > .projection-bar").count() == 0                                         # nothing outside the panels
     box = {s: g.locator(f".sg-canvas .stbox[data-state={s}]").bounding_box() for s in ("made", "checked", "refused", "superseded", "verified")}

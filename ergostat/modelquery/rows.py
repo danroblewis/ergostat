@@ -265,6 +265,11 @@ def _kinds_of_event(a: Asker, n: Node) -> int | None:
     return len(k.kinds) if k.handlers is not None else len(k.on or {})
 
 
+def _title(name: str) -> str | None:
+    from ..spec.item_systems import TITLES
+    return TITLES.get(name)
+
+
 def _fields_of(a: Asker, n: Node) -> int | None:
     """The fields the model gives its objects: those it declares (or shows, and keys by), and its state."""
     k = _kind(a, n)
@@ -1122,6 +1127,11 @@ READINGS: dict[str, dict[str, tuple]] = {
                    "objects": (COMPILED, "number", lambda a, n: _one_number(
                        a, "select count(*) from item_list where projection = :projection", {"projection": n.name})),
                    "open": (COMPILED, "number", _counted),
+                   # (those not finished, said only of a projection with finished states: one that lives on, none)
+                   "not finished": (COMPILED, "number", lambda a, n: _counted(a, n) if finished_of(a, n.name) else None),
+                   # (a built-in's plain title, Goals for ergostat.goal; and the description its definition gives)
+                   "title": (LITERAL, "text", lambda a, n: _title(n.name)),
+                   "description": (LITERAL, "text", lambda a, n: getattr(_kind(a, n), "description", None) or None),
                    "by state": (COMPILED, "json", _by_state),
                    "arrived": (COMPILED, "number", lambda a, n: _one_number(a, ARRIVALS_SQL, {"projection": n.name})),
                    "events taken": (COMPILED, "number", lambda a, n: _one_number(

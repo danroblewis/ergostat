@@ -534,9 +534,14 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
           if (other && other !== rowsResult(c)) { const o = rowsOf(other); return o.rows.length ? o.rows[0][c.draw.column || o.columns[0]] ?? "" : ""; }
           return r[String(diff.against)] ?? "";
         };
-        const head = c.draw.crumbs && (c.draw.format || "markdown") === "fields"
-          ? { crumbs: crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")),
-              kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail } : undefined;
+        // a page's head (crumbs: address), or a heading of its own (heading: 1 to 3): its name, kind and facts
+        const fieldCols = Array.isArray(c.draw.columns)
+          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) as ColumnDef[] : undefined;
+        const head = (c.draw.crumbs || c.draw.heading) && (c.draw.format || "markdown") === "fields"
+          ? { crumbs: c.draw.crumbs ? crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")) : [],
+              kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail,
+              level: typeof c.draw.heading === "number" ? c.draw.heading : undefined,
+              columns: fieldCols, under: typeof c.draw.under === "string" ? c.draw.under : undefined } : undefined;
         const types = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
         const units = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; unit?: string }[]).map((x) => [x.name, x.unit]));
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),

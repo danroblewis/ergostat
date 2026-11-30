@@ -1,52 +1,17 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ago, clock, dur, fmt, nowS, plural, stamp, timeField } from "../lib/format";
-import { itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
+import { ago, clock, dur, fmt, nowS, stamp, timeField } from "../lib/format";
+import { itemHref, projectionHref } from "../lib/hrefs";
 import { StateGraph } from "./StateGraph";
 import { Markdown } from "./Markdown";
 import { Table } from "./Table";
 
-/* Items, the same on every page (kinds.js, pages.js pageItems): a projection's bar, a field's value, and a table of items.
+/* Items, the same on every page (kinds.js, pages.js pageItems): a projection's graph of states, a field's value, and a table of
+   items (a projection's bar is a document of its readings: the projection-summary kind, deleted).
    A projection's flow chart is charts/FlowChart; an item's events, events.tsx. */
 
 /** The states a list leaves out unless shown: a projection's finished and dead, none for one that lives on. */
 export const hiddenStates = (k: any): string[] => (!k || k.lives_on ? [] : [...(k.finished || []), ...(k.dead ? ["dead"] : [])]);
-
-/** A projection's bar (kinds.js kindBar), the projection-summary panel's body: title, id pattern, total, description,
-    the system it is in (a link to that system). Its graph of states is the projection-states panel's (ProjectionGraph). */
-export function ProjectionBar({ k, level = 3, open, onOpen }: {
-  k: any; level?: 1 | 2 | 3; open?: boolean; onOpen?: () => void;
-}) {
-  const total = Object.values<number>(k.counts || {}).reduce((a, b) => a + b, 0);
-  const ends = hiddenStates(k);                          // how many are not finished (the Inbox's: those waiting)
-  const unfinished = ends.length ? Object.entries<number>(k.counts || {}).filter(([s]) => !ends.includes(s)).reduce((a, [, n]) => a + n, 0) : null;
-  const H = `h${level}` as "h1" | "h2" | "h3";
-  const sys = k.system && routeTable()?.scopes?.[k.system] ? scopeHref(k.system) : null;
-  return (
-    <div className="projection-bar" data-projection={k.name}>
-      <H className="projection-title">
-        {onOpen && (
-          <button type="button" className="ghost disclose" aria-expanded={!!open}
-            aria-label={open ? `Hide the ${k.name} items` : `Show the ${k.name} items`} onClick={onOpen}>
-            <span className="tri" aria-hidden="true">{open ? "▾" : "▸"}</span>
-          </button>
-        )}
-        <Link to={projectionHref(k.name)} className="kname">
-          {k.title || k.name}
-          {k.title && <span className="mono">{k.name}</span>}
-        </Link>
-        <span className="muted small mono projection-id">{k.id || ""}</span>
-        <span className="muted projection-total"> {plural(total, "item")}{unfinished != null && total ? `, ${unfinished} not finished` : ""}</span>
-        {k.system === "other" && k.system_why === "nothing says"   // (item_systems.OTHER: no system declares or counts it)
-          ? <span className="muted small projection-sys" title="No system declares it (system:) nor counts it">in no system</span>
-          : k.system && (sys
-          ? <Link to={sys} className="small projection-sys" title={k.system_why || `the system ${k.system}`}>{k.system}</Link>
-          : <span className="muted small projection-sys" title={k.system_why || ""}>{k.system}</span>)}
-      </H>
-      {k.description && <p className="projection-desc">{k.description}</p>}
-    </div>
-  );
-}
 
 /** A projection's graph of states, the projection-states panel's body (StateGraph: each state's count now, the moves
     made between them, its ends boxed double); one without states, its total alone. */

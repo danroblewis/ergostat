@@ -16,10 +16,9 @@
    a column grid (the Process map's, the value stream) as tall as it is, to the same cap */
 .panel.panel-form-diagram:not(.panel-diagram-controls) { height: auto; }
 .panel.panel-form-diagram:not(.panel-diagram-controls) .diagram-grid { max-height: calc(var(--sp-7) * 19); }
-/* documents (C8), stat tiles (C2) and a projection's summary: as tall as what they say, never a box of whitespace */
-.panel.panel-kind-document, .panel.panel-kind-stat, .panel.panel-kind-projection-summary { height: auto; align-self: start; }
-.panel.panel-kind-document > .panel-body > .panel-table, .panel.panel-kind-stat > .panel-body > .panel-table,
-.panel.panel-kind-projection-summary > .panel-body > .panel-table { overflow: visible; }
+/* documents (C8) and stat tiles (C2): as tall as what they say, never a box of whitespace */
+.panel.panel-kind-document, .panel.panel-kind-stat { height: auto; align-self: start; }
+.panel.panel-kind-document > .panel-body > .panel-table, .panel.panel-kind-stat > .panel-body > .panel-table { overflow: visible; }
 .panel-form-stat:not(.panel-tall) { --panel-h: calc(var(--sp-7) * 4); }
 .panel-s { grid-column: span 4; } .panel-m { grid-column: span 6; } .panel-l { grid-column: span 8; } .panel-full { grid-column: span 12; }
 @media (max-width: 900px) { .panel-s, .panel-m { grid-column: span 6; } .panel-l, .panel-full { grid-column: span 12; } }
@@ -51,8 +50,16 @@
 /* C8 as the page's head (crumbs): its breadcrumbs, its name after its kind in small grey type, its facts beside it */
 .page-head { margin: 0; padding-right: calc(var(--sp-7) * 1.5); }       /* (the page's Edit sits at its right) */
 /* the page's head panel: no rule above it (the page's top is its edge) and no empty title row */
-.panel:has(.page-head) { border-top: 0; }
+.panel:has(.page-head:not([data-heading])) { border-top: 0; }
 .panel:has(.page-head) > .panel-head:not(:has(button, .panel-title, .panel-note)) { display: none; }
+/* C8 as a heading of its own (heading: 2): a projection's name, its facts small and grey beside it, its description under */
+.page-head[data-heading] { padding-right: 0; }
+.page .page-head-name[data-level="2"], .page .page-head-name[data-level="3"] { font-size: var(--text); }
+.page-head[data-heading] .page-head-line { gap: 0 var(--sp-3); }
+.page-head[data-heading] .general-fields-row { gap: 0 var(--sp-3); }
+.page-head[data-heading] .general-fields-row dd { font-size: var(--text-sm); color: var(--muted); }
+.page-head[data-heading] .page-head-name a { color: var(--ink); }
+.page-head-under { margin: var(--sp-1) 0 0; max-width: 60em; }
 .page-crumbs { color: var(--muted); margin: 0 0 var(--sp-1); }
 .page-head-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-5); }
 .page .page-head-name { margin: 0; font-size: var(--text-xl); font-weight: 600; overflow-wrap: anywhere; }

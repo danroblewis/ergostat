@@ -733,7 +733,6 @@
             "projections",
             "items-by-projection",
             "projection-model",
-            "projection-summary",
             "item-summary",
             "item-why",
             "item-fields",
@@ -951,29 +950,6 @@
         },
         {
           "if": {"properties": {"panel": {"const": "projection-model"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-summary"}}},
           "then": {
             "required": ["projection"],
             "propertyNames": {

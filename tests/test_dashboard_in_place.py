@@ -25,8 +25,8 @@ OWN = MODEL.replace("""    otherwise: rest
       list:
         title: Tickets, my way
         panels:
-          - {panel: projection-summary, projection: $projection, size: full}
-          - {panel: projection-summary, projection: $projection, size: full}
+          - {panel: projection-model, projection: $projection, size: full}
+          - {panel: projection-model, projection: $projection, size: full}
       show:
         panels:
           - {panel: item-fields, item: $item, size: full}
@@ -61,7 +61,7 @@ def errors(problems) -> list[str]:
 
 
 LIST = {"projection": "ticket", "role": "list", "panels": [
-    {"panel": "projection-summary", "projection": "$projection", "size": "full", "fit": True, "id": "now"},
+    {"panel": "projection-model", "projection": "$projection", "size": "full", "fit": True, "id": "now"},
     {"panel": "document", "size": "s", "id": "p2", "draw": {"text": "Mine."}}]}
 
 
@@ -74,7 +74,7 @@ def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_pat
     assert "    dashboards:\n      list:\n        panels:\n" in block and '"text": "Mine."' in block
     p2 = Project(mdl.load(tmp_path))
     d = p2.model.spec.dashboards["ticket.list"]
-    assert [x.panel for x in d.panels] == ["projection-summary", "document"] and d.panels[0].size == "full"
+    assert [x.panel for x in d.panels] == ["projection-model", "document"] and d.panels[0].size == "full"
     accepted = p2.events.query(n=None, type=f"{MODEL_CHANGE}.accepted")
     assert [e["source"] for e in accepted] == ["owner"]
     again = display.save(p2, {**LIST, "panels": LIST["panels"][:1]}, snap())       # saved again: in its place
