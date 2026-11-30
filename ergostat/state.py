@@ -371,7 +371,9 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                           "off_since": off_from, "off_before_window": off_from is not None and off_from <= start,
                           "answers_in": answers[len(answers) // 2] if answers else None,
                           "back_in": recoveries[len(recoveries) // 2] if recoveries else None,
-                          "back_in_slowest": recoveries[-1] if recoveries else None, "times_off": len(recoveries),
+                          "back_in_slowest": recoveries[-1] if recoveries else None,
+                          "times_off": len(episodes) + (off_from is not None),   # each time off in the window, this one too
+                          "times_back": len(recoveries),
                           **({"stale": stale, "on_stale": opted(m.spec).goals[lp.name]} if stale is not None else {})}
         if held:
             loops[lp.name].update(per=g.per, breaking=held[1], breaking_n=held[2],
@@ -969,12 +971,51 @@ def goal_word(project, lp: dict, name: str, live: bool, snap: dict | None = None
 
 
 def goal_words(project, snap: dict, live: bool) -> None:
-    """Each goal's word and why in the snapshot (``word``, ``why``), once where each loop is stuck is known."""
+    """Each goal's word and why in the snapshot (``word``, ``why``), once where each loop is stuck is known; said now
+    (``live``), recorded on a change (record_words), so its object says the same word."""
     for name, lp in snap["loops"].items():
         try:
             lp["word"], lp["why"] = goal_word(project, lp, name, live, snap)
         except Exception as e:                       # never the status's undoing
             lp["word"], lp["why"] = first_word(lp), f"cannot say ({type(e).__name__}: {e})"
+    if live:
+        try:
+            record_words(project, snap)
+        except Exception:                            # (a record that cannot be written now: said again next time)
+            pass
+
+
+_WORDS_LOCK = threading.Lock()
+_WORDS_SAID: dict = {}                               # (record, goal) -> the word last written: one write per change
+
+
+def record_words(project, snap: dict) -> None:
+    """A goal missed whose word moved between stuck and correcting, recorded (``goal.stuck`` with its why,
+    ``goal.acting``): the goal's object (``ergostat.goal``, spec/modelitems.py) folds these, so its state is the word
+    every surface says, worked out in one place (goal_word). Only on a change from what its last such event (or its
+    crossing, ``loop.off``: correcting) says: one event per change, never one per look. Met and unmeasured are its
+    crossings' and the model's own (the engine writes them)."""
+    from .spec import modelitems as mi
+    spec = getattr(project.model, "spec", None)
+    if spec is None or mi.GOAL not in (getattr(spec, "items", None) or {}):
+        return
+    key = id(project.events)
+    with _WORDS_LOCK:
+        for name, lp in snap["loops"].items():
+            w = lp.get("word")
+            if lp.get("status") != "off" or w not in ("stuck", "correcting"):
+                continue
+            if _WORDS_SAID.get((key, name)) == w:
+                continue
+            last = project.events.query(n=1, item=name, type=",".join((*mi.CROSSINGS, *mi.WORDS)))
+            was = {"loop.off": "correcting", mi.WORD_ACTING: "correcting", mi.WORD_STUCK: "stuck"}.get(
+                last[-1]["type"]) if last else None
+            if was is None:                          # not missed on the record yet: its crossing comes first
+                continue
+            if was != w:
+                project.events.add(mi.WORD_STUCK if w == "stuck" else mi.WORD_ACTING, item=name, source="ergostat",
+                                   data={"why": lp.get("why")} if lp.get("why") else {})
+            _WORDS_SAID[(key, name)] = w
 
 
 def off_by_words(setpoint: str, error, tolerance: float = 0.0, unit: str = "", off: bool = False) -> str | None:

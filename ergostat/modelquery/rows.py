@@ -517,7 +517,7 @@ READINGS: dict[str, dict[str, tuple]] = {
              "slowest back": (COMPUTED, "duration", lambda a, n: _goal(a, n, "back_in_slowest")),
              "times off": (COMPUTED, "number", lambda a, n: _goal(a, n, "times_off")),
              "answers in": (COMPUTED, "duration", lambda a, n: _goal(a, n, "answers_in")),
-             "acted": (COMPUTED, "bool", lambda a, n: _goal(a, n, "observed")),
+             "acted": (COMPUTED, "bool", lambda a, n: bool(_goal(a, n, "observed") or (_loop(a, n).get("stuck") or {}).get("acted"))),
              "open loop": (COMPUTED, "text", lambda a, n: "acts on its schedule, reads nothing"
                            if _goal(a, n, "open_loop") else None),
              "urgency": (COMPUTED, "number", lambda a, n: URGENCY.get(_loop(a, n).get("word") or "unmeasured", 2)),

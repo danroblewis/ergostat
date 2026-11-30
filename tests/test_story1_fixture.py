@@ -217,3 +217,33 @@ def test_the_goals_objects_say_what_their_readings_say(seeded):
     for name in ("tasks-provisioning-held", "tasks-running-on-time", "requests-handled", "events-explained"):
         it = its.one(p.events, p.model.spec, f"ergostat.goal/{name}", "ergostat.goal")
         assert it is not None and it.state == loops[name]["word"], (name, it and it.state, loops[name]["word"])
+
+
+def test_every_goal_and_agent_is_an_object_with_its_rung_and_its_one_state(seeded):
+    """The model's start is on the record (model.changed): every goal is an object, model-fits too (no reading:
+    unmeasured, as its word), and every agent with its rung (the drafter ai, never "-"); the drafter's finished run
+    says what it proposed, never "moved nothing"."""
+    from ergostat.spec import items as its
+    from ergostat.spec.runitems import moved_text
+    from ergostat.web.server import Live
+    p, now = seeded
+    loops = Live(p).snapshot(p, 900, None)["loops"]
+    for name, lp in loops.items():
+        it = its.one(p.events, p.model.spec, f"ergostat.goal/{name}", "ergostat.goal")
+        assert it is not None and it.state == lp["word"], (name, it and it.state, lp["word"])
+    drafter = its.one(p.events, p.model.spec, "ergostat.agent/drafter", "ergostat.agent")
+    assert drafter is not None and drafter.fields.get("rung") == "ai", drafter and drafter.fields
+    [end] = p.events.query(n=1, item="drafter", type="agent.ran")
+    assert moved_text(end["data"]) == "2 proposed"
+
+
+def test_the_task_projection_writes_each_field_it_declares_its_events_carry(seeded):
+    """The task projection writes cluster and task_definition, which every ECS task event carries (clusterArn,
+    taskDefinitionArn)."""
+    from ergostat.spec import items as its
+    p, now = seeded
+    _, _, items = its.in_states(p.events, p.model.spec, "task", items=True)
+    sample = list(items)[:20]
+    assert sample
+    assert all(str(x.fields.get("cluster") or "").startswith("arn:aws:ecs:") for x in sample), [x.fields for x in sample[:2]]
+    assert all(":task-definition/" in str(x.fields.get("task_definition") or "") for x in sample)

@@ -4,9 +4,10 @@ is an object*; §9.1, *An agent is an object*): one object per goal, ``ergostat.
 
 - a goal's from its crossings (``loop.off``, ``loop.holding``: their item is the goal's name) and from the model's own
   changes (``model.changed``, its ``added`` and ``removed`` ``controller:NAME``): unmeasured when it enters the model
-  (no crossing yet), met or correcting at each crossing (back within its setpoint; missed, its loop's turn), stuck when
-  a block serving it (its `goal:`) fails while it is correcting and correcting again once one runs (its runs' ends, read
-  as the goal's too, moving it only from those states: ``quiet_from``), removed when it leaves the model;
+  (no crossing yet), met or correcting at each crossing (back within its setpoint; missed, its loop's turn), stuck and
+  correcting again as its live word says (``goal.stuck`` with why, ``goal.acting``: written by state.record_words when
+  the word of a goal missed changes, so this object's state is the word every page says, from the one place that works
+  it out; moving it only from those states: ``quiet_from``), removed when it leaves the model;
 - an agent's from its runs' ends (``agent.ran``, ``agent.failed``: their item is its name) and from ``model.changed``
   (``agent:NAME`` added or removed, its rung from ``rungs``): idle when it enters the model and after a run that ran,
   failing after a run that failed, retired when it leaves the model (the work designed out, rung 6: a success,
@@ -35,13 +36,15 @@ from .ir import ItemKind
 GOAL, AGENT = "ergostat.goal", "ergostat.agent"
 MARK = "~own"                       # a reading's mark: only these fold into a goal's or agent's object
 CROSSINGS = ("loop.off", "loop.holding")
+WORD_STUCK, WORD_ACTING = "goal.stuck", "goal.acting"   # its live word (state.goal_word) said stuck, correcting again
+WORDS = (WORD_STUCK, WORD_ACTING)
 CHANGED = "model.changed"
-TYPES = (*CROSSINGS, "agent.ran", "agent.failed", CHANGED)
+TYPES = (*CROSSINGS, *WORDS, "agent.ran", "agent.failed", CHANGED)
 GOAL_STATES = ["unmeasured", "met", "correcting", "stuck", "removed"]   # its words (SPEC §8)
 AGENT_STATES = ["idle", "failing", "retired"]
 ENDS = ("agent.ran", "agent.failed")
 G_ADDED, G_REMOVED = f"{GOAL}.added", f"{GOAL}.removed"
-G_STUCK, G_ACTING = f"{GOAL}.stuck", f"{GOAL}.acting"   # a block serving it failed; ran again
+G_STUCK, G_ACTING = f"{GOAL}.stuck", f"{GOAL}.acting"   # its live word went stuck; correcting again (WORDS)
 A_ADDED, A_RETIRED = f"{AGENT}.added", f"{AGENT}.retired"
 RECENT = 200                        # an agent's newest run events its own page folds
 
@@ -51,8 +54,8 @@ def goal_kind() -> ItemKind:
           G_STUCK: "stuck", G_ACTING: "correcting"}
     return ItemKind(GOAL, f"{GOAL}/*", list(GOAL_STATES), on, ["of", "value", "setpoint", "off_by", "system"], {}, None,
                     "each goal of the model: unmeasured until its first crossing, met back within its setpoint, "
-                    "correcting once it misses it (its loop's turn to act), stuck when a block serving it fails while "
-                    "it is correcting (correcting again once one runs), removed when it leaves the model; what it "
+                    "correcting once it misses it (its loop's turn to act), stuck when its loop cannot act (correcting "
+                    "again once it can), removed when it leaves the model; what it "
                     "keeps, its value and how far off at its last crossing, its system and its loop's blocks (built "
                     "in; its page says the live word, and the steps where its loop stops)",
                     finished=["removed"], moves_from={G_ADDED: ("removed",), G_STUCK: ("correcting",), G_ACTING: ("stuck",)},
@@ -174,14 +177,10 @@ def derive(e: dict, spec=None, want=(GOAL, AGENT)) -> list[dict]:
                 **({"breaking": d["breaking_n"]} if d.get("breaking_n") is not None else {}),
                 **({"still": True} if d.get("still") else {})}
         return [_reading(e, f"{GOAL}/{name}", data)]
+    if t in WORDS and GOAL in want:                    # its live word, recorded on a change (state.record_words)
+        return [_reading(e, f"{GOAL}/{name}", {**({"why": str(d["why"])[:300]} if d.get("why") else {})},
+                         G_STUCK if t == WORD_STUCK else G_ACTING)]
     out = []
-    if t in ENDS and GOAL in want:                     # a block serving a goal: stuck when it fails, acting when it runs
-        b = (getattr(spec, "blocks", None) or {}).get(name) if spec is not None else None
-        if b is not None and b.goal and not getattr(b, "implied", False):
-            dd = {"by": name, **({"why": str(d.get("note") or "")[:200]} if t == "agent.failed" and d.get("note") else {})}
-            r = _reading(e, f"{GOAL}/{b.goal}", dd, G_STUCK if t == "agent.failed" else G_ACTING)
-            r["id"] = f"{e.get('id')}~goal"           # (the run's end is the agent's reading too: its own id)
-            out.append(r)
     if t in ENDS and AGENT in want:
         run = runitems.derive(e)
         if run is None:
@@ -206,12 +205,8 @@ def events_of(events, spec, id: str, until: float | None = None) -> list[dict]:
     if k is None:
         return []
     name = id[len(k) + 1:]
-    types = ",".join(CROSSINGS) if k == GOAL else ",".join(ENDS)
+    types = ",".join((*CROSSINGS, *WORDS)) if k == GOAL else ",".join(ENDS)
     evs = events.query(n=None if k == GOAL else RECENT, item=name, type=types, until=until)
-    if k == GOAL:                                     # the runs' ends of the blocks serving it
-        for b in (getattr(spec, "blocks", None) or {}).values() if spec is not None else ():
-            if b.goal == name and not getattr(b, "implied", False):
-                evs += events.query(n=RECENT, item=b.name, type=",".join(ENDS), until=until)
     evs += events.query(n=None, type=CHANGED, until=until)
     out = [x for x in derived(spec, evs, (k,)) if x["item"] == id]
     return sorted(out, key=lambda e: (e.get("seq") or 0))
@@ -219,5 +214,5 @@ def events_of(events, spec, id: str, until: float | None = None) -> list[dict]:
 
 def all_of(events, spec, until: float | None = None, want=(GOAL, AGENT)) -> list[dict]:
     """Every goal's and agent's readings (a record kept nowhere on disk: no index to follow them)."""
-    types = (*(CROSSINGS if GOAL in want else ()), *(ENDS if AGENT in want or GOAL in want else ()), CHANGED)
+    types = (*((*CROSSINGS, *WORDS) if GOAL in want else ()), *(ENDS if AGENT in want else ()), CHANGED)
     return derived(spec, events.query(n=None, type=",".join(types), until=until), want)

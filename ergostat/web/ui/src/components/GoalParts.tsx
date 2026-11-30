@@ -27,7 +27,7 @@ function unlisted(lp: any): string {
 
 function Runbook({ lp, at }: { lp: any; at: number | null }) {
   const word = goalWord(lp), far = lp.off_by_words ? `, ${lp.off_by_words}` : "", off = goalOffFor(lp, at);
-  const usual = lp.back_in != null ? `it is usually met again ${dur(lp.back_in)} after missing (${lp.times_off} times)`
+  const usual = lp.back_in != null ? `it is usually met again ${dur(lp.back_in)} after missing (${lp.times_back ?? lp.times_off} times)`
     : "it has not missed and come back in this window, so there is no usual time yet";
   const acts = lp.actors || [];
   return (
@@ -185,7 +185,7 @@ export function GoalRunbook({ name, lp }: { name: string; lp: any }) {
         ["time missed", `${shareText(lp.off_share)} ${windowWords}` + (lp.times_off >= FLAP_AT ? `; flapping: ${lp.times_off} crossings, missed and back` : "")],
         ["typically", lp.answers_in != null || lp.back_in != null ? [
           lp.answers_in != null ? `its valve opens ${dur(lp.answers_in)} after it misses` : null,
-          lp.back_in != null ? `it is met again ${dur(lp.back_in)} after (slowest ${dur(lp.back_in_slowest)}, ${lp.times_off} times)` : null,
+          lp.back_in != null ? `it is met again ${dur(lp.back_in)} after (slowest ${dur(lp.back_in_slowest)}, ${lp.times_back ?? lp.times_off} times)` : null,
         ].filter(Boolean).join("; ") : null],
         ["moves", Object.entries(lp.moves || {}).map(([f, r]) => `${f} ${rateText(r as number, "", status?.rate_units?.[f])}`).join(", ") || null],
         ["cycled", lp.observed ? "yes, in this window" : "not in this window"],

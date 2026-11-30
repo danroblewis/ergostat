@@ -22,7 +22,7 @@ export function GoalError({ lp }: { lp: any }) {
       <p>
         <StatusWord status={goalWord(lp)} />{` · it ${goalKeeps(lp)}; now ${fmt(lp.value)}`}
         {lp.off_by_words && lp.status === "off" ? `, ${lp.off_by_words}` : ""}
-        {t ? <span data-trend={t.word}>{` · ${TREND[t.word] || t.word}${t.word === "closing" || t.word === "widening" ? ` by ${fmt(Math.abs(t.per_hour))} an hour` : ""}`}</span> : null}
+        {t ? <span data-trend={t.word}>{` · ${TREND[t.word] || t.word}${t.word === "closing" || t.word === "widening" ? ` by ${fmt(Math.abs(t.per_hour))} an hour` : ""}${t.over && t.word !== "met" ? ` over its last ${dur(t.over)}` : ""}`}</span> : null}
       </p>
       {pts.length > 1 ? <Spark points={pts} w={560} h={120} allowed={lp.allowed} />
         : <Muted>No readings in the window yet.</Muted>}

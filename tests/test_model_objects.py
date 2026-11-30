@@ -61,10 +61,11 @@ def test_a_goal_moves_at_its_crossings_and_its_history_says_how_long_it_was_off(
     assert [e["event"]["type"] for e in log["log"]] == ["loop.holding", "loop.off", "ergostat.goal.added"]
 
 
-def test_a_goal_correcting_is_stuck_while_its_block_fails_and_correcting_again_once_it_runs(p):
-    """met, correcting, stuck, unmeasured (SPEC §8): a crossing out is correcting; the run of a block serving it
-    (its `goal:`) that fails makes it stuck, one that runs makes it correcting again; a run while it is met moves
-    nothing and is not refused (quiet_from)."""
+def test_a_goal_correcting_is_stuck_as_its_word_says_and_correcting_again(p):
+    """met, correcting, stuck, unmeasured (SPEC §8): a crossing out is correcting; stuck and correcting again as its live
+    word says them (goal.stuck with why, goal.acting: state.record_words writes them on a change), so its object and
+    every page say one state; a block's run alone moves it no more; a word while it is met moves nothing and is not
+    refused (quiet_from)."""
     history.note(p)
     s = p.events.add("agent.started", item="worker", source="ergostat", data={})
     p.events.add("agent.ran", item="worker", source="ergostat", causedby=s["id"], data={"seconds": 1})
@@ -73,14 +74,14 @@ def test_a_goal_correcting_is_stuck_while_its_block_fails_and_correcting_again_o
     assert objects(p, modelitems.GOAL)["inbox-short"].state == "correcting"
     s = p.events.add("agent.started", item="worker", source="ergostat", data={})
     p.events.add("agent.failed", item="worker", source="ergostat", causedby=s["id"], data={"note": "exit 1"})
+    assert objects(p, modelitems.GOAL)["inbox-short"].state == "correcting"     # (its word says it, not the run)
+    p.events.add("goal.stuck", item="inbox-short", source="ergostat", data={"why": "the worker's last run failed: exit 1"})
     g = objects(p, modelitems.GOAL)["inbox-short"]
-    assert g.state == "stuck" and g.fields["by"] == "worker" and g.fields["why"] == "exit 1"
-    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
-    p.events.add("agent.ran", item="worker", source="ergostat", causedby=s["id"], data={"seconds": 1})
+    assert g.state == "stuck" and g.fields["why"] == "the worker's last run failed: exit 1"
+    p.events.add("goal.acting", item="inbox-short", source="ergostat", data={})
     assert objects(p, modelitems.GOAL)["inbox-short"].state == "correcting"
     p.events.add("loop.holding", item="inbox-short", source="ergostat", data={"value": 12, "setpoint": "<= 20", "error": 0})
-    s = p.events.add("agent.started", item="worker", source="ergostat", data={})
-    p.events.add("agent.failed", item="worker", source="ergostat", causedby=s["id"], data={"note": "exit 1"})
+    p.events.add("goal.stuck", item="inbox-short", source="ergostat", data={"why": "late"})
     g = objects(p, modelitems.GOAL)["inbox-short"]
     assert g.state == "met" and not g.refused, g.refused
     assert objects(p, modelitems.AGENT)["worker"].state == "failing"     # the agent's own reading, as before

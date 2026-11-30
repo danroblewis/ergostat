@@ -300,25 +300,56 @@ def of(p, snap: dict, name: str, now: float | None = None, made: dict | None = N
                                                  or 0) for n in who)
     stock = lp.get("stock")
     if acted and stock:
-        s = snap["stocks"].get(stock) or {}
-        change = s.get("change")
-        op = str(lp.get("setpoint") or "").split(" ")[0]
-        toward = (change or 0) < 0 if op.startswith("<") else (change or 0) > 0 if op.startswith(">") else bool(change)
-        if not toward:
-            moved = ("did not move" if not change else f"{'rose' if change > 0 else 'fell'} by {_n(abs(change))}")
-            steps.append({"step": "stock", "stuck": True, "link": None,
-                          "says": f"it acted, and {stock} {moved} over the last {human(snap.get('window') or 3600)}"})
+        steps.append(stock_step(snap, lp, stock))
     stop = next((s for s in steps if s.get("stuck")), None)
     if stop is None and ch is not None and ch.get("at"):
         stop = ch                                      # nothing stops: where it is (with the judge, the reviewer)
     if stop is None:
-        return {"says": None, "link": None, "steps": steps}
-    return {"says": stop["says"], "link": stop.get("link"), "steps": steps}
+        return {"says": None, "link": None, "steps": steps, "acted": bool(acted)}
+    return {"says": stop["says"], "link": stop.get("link"), "steps": steps, "acted": bool(acted)}
+
+
+TURNED = 0.05          # a stock back from its worst by this share of how far its worst was off: it moved toward
+
+
+def stock_step(snap: dict, lp: dict, stock: str) -> dict:
+    """Once something acted, the stock: what its chart shows over the window, said as the chart shows it. Back toward
+    its setpoint from its worst in the window (a peak of a ``<=`` goal, a trough of a ``>=``): moving, not a stop,
+    said from its worst to now with when ("fell from 17,767 to 9,357 since 03:40"). Else what it did over the window
+    from its first reading (rose, fell away, did not move): a stop."""
+    s = snap["stocks"].get(stock) or {}
+    change, pts, now_v = s.get("change"), s.get("points") or [], lp.get("value")
+    op = str(lp.get("setpoint") or "").split(" ")[0]
+    win = human(snap.get("window") or 3600)
+    try:
+        bound = float(str(lp.get("setpoint") or "").split(" ")[1])
+    except (IndexError, ValueError):
+        bound = None
+    if now_v is None and pts:
+        now_v = pts[-1][1]
+    if pts and now_v is not None and bound is not None and op[:1] in "<>":
+        worst_t, worst = (max if op.startswith("<") else min)(pts, key=lambda x: x[1])
+        far = abs(worst - bound)
+        back = (worst - now_v) if op.startswith("<") else (now_v - worst)
+        if far > 0 and back > 0 and back >= TURNED * far:
+            at = time.strftime("%H:%M", time.localtime(worst_t))
+            return {"step": "stock", "stuck": False, "link": None,
+                    "says": f"it acted, and {stock} {'fell' if op.startswith('<') else 'rose'} from {_n(worst)} to "
+                            f"{_n(now_v)} since {at} (its {'peak' if op.startswith('<') else 'low'} over the last {win})"}
+    toward = (change or 0) < 0 if op.startswith("<") else (change or 0) > 0 if op.startswith(">") else bool(change)
+    if toward:
+        return {"step": "stock", "stuck": False, "link": None,
+                "says": f"it acted, and {stock} {'fell' if (change or 0) < 0 else 'rose'} by {_n(abs(change))} "
+                        f"over the last {win}"}
+    moved = ("did not move" if not change else f"{'rose' if change > 0 else 'fell'} by {_n(abs(change))}")
+    return {"step": "stock", "stuck": True, "link": None,
+            "says": f"it acted, and {stock} {moved} over the last {win}"}
 
 
 def _n(x: float) -> str:
+    """A number as the chart's axis prints it: a whole one past a thousand with its separators (17,767)."""
     from .state import fmt
-    return fmt(x)
+    return f"{round(x):,}" if abs(x) >= 1000 and float(x).is_integer() else fmt(x)
 
 
 def attach(p, snap: dict) -> None:

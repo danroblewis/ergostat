@@ -60,12 +60,13 @@ def run_of(id: str) -> tuple[str, str] | None:
 def moved_text(d: dict) -> str:
     """What a run did, as ``ergostat block NAME --now`` says it: the flows it moved and the lines it wrote."""
     parts = [f"{v:g} along flow.{k}" for k, v in (d.get("moved") or {}).items() if isinstance(v, (int, float)) and v]
-    flows = "moved " + ", ".join(parts) if parts else "moved nothing"
     did = [f"{d[k]} {w}" for k, w in (("openings", "openings"), ("commands", "commands"), ("decisions", "decisions"),
                                       ("events", "events"), ("proposed", "proposed"), ("claims", "claims"),
                                       ("answers", "answers"), ("refused", "refused"))
            if isinstance(d.get(k), int) and d.get(k)]
-    return flows + (f"; {', '.join(did)}" if did else "")
+    if not parts:                                    # (a run that proposed changes did something: never "moved nothing")
+        return ", ".join(did) if did else "moved nothing"
+    return "moved " + ", ".join(parts) + (f"; {', '.join(did)}" if did else "")
 
 
 def outcome_of(e: dict) -> str:

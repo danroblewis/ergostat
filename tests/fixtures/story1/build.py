@@ -21,6 +21,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ergostat import history
 from ergostat import model as mdl
 from ergostat import transcripts as tr
 from ergostat.costs import ai, prices
@@ -171,6 +172,12 @@ def build(dest: Path, now: float | None = None) -> Project:
     drop = getattr(p.measurements, "drop", None)    # (and its readings: a VictoriaMetrics keeps them by its place)
     if drop is not None:
         drop()
+    add = p.events.add                 # the model as ergostat's start records it (model.changed, each goal and agent
+    p.events.add = lambda *a, **k: add(*a, **{"at": t0, **k})     # added with its rung), before its first events
+    try:
+        history.note(p)
+    finally:
+        p.events.add = add
     p.events.add_many(events)
 
     for _ in range(3):
@@ -234,7 +241,7 @@ def build(dest: Path, now: float | None = None) -> Project:
             msg.update(usage=usage, id=mid, model="claude-haiku-4-5")
         return {"type": kind, "uuid": uid, "parentUuid": parent, "timestamp": _iso(t), "message": msg}
 
-    for sid, start, end in (("drafter-d7c1", 2, 6.2), ("drafter-e02b", 12, None)):
+    for sid, start, end in (("drafter-d7c1", 1.8, 6.2), ("drafter-e02b", 8.8, None)):   # (each before what it drafts)
         t = at(start)
         lines = [line("user", "### Requests (1)\n1. `source: ec2-feed`, 4,136 events", f"{sid}-u1", t + 1),
                  line("assistant", [{"type": "tool_use", "id": f"toolu_{sid}", "name": "Bash",
@@ -258,7 +265,7 @@ def build(dest: Path, now: float | None = None) -> Project:
             used.items.append(s)
             used.add_session(ran)
             done = {"exit": 0, "seconds": round(at(end) - t, 3), "why": "schedule", "model": MODEL, "taken_up": True,
-                    "ai": used.record()}
+                    "ai": used.record(), "proposed": 2}    # (the task and instance projections, drafted at 2 and 5 min)
             p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data=done)
             costs_record.write_series(p, "drafter", done, at(end))
 

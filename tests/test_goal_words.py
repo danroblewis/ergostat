@@ -193,3 +193,49 @@ def test_unexplained_events_is_a_stock_measured_from_outside_with_its_items_list
     assert n["kind"] == "stock" and n["measured"]["from"] == "outside"
     lp = state.snapshot(p)["loops"]["events-explained"]
     assert lp["keeps"] == "keeps unexplained-events at 0"
+
+
+def _state_of(p, goal: str = "backlog-empty") -> str:
+    from ergostat.spec import items as its
+    return its.detail(p.events, p.model.spec, f"ergostat.goal/{goal}")["state"]
+
+
+def test_a_goals_object_says_its_live_word_one_event_a_change(tmp_path):
+    """The goal's object (ergostat.goal) and its live word are one state: a goal missed whose block never ran is stuck on
+    its page and in its object; once its block runs it is correcting in both; each change one event, never one a look."""
+    p = project(tmp_path)
+    off(p)
+    p.events.add("loop.off", item="backlog-empty", source="ergostat", at=time.time() - 100,
+                 data={"value": 5, "setpoint": "<= 0", "error": -5})
+    assert word(p)[0] == "stuck"
+    assert _state_of(p) == "stuck"
+    word(p)
+    word(p)
+    assert len(p.events.query(n=None, item="backlog-empty", type="goal.stuck,goal.acting")) == 1
+    p.events.add("agent.started", item="clearer", source="ergostat", at=time.time() - 3, data={})
+    assert word(p)[0] == "correcting"
+    assert _state_of(p) == "correcting"
+    (e,) = p.events.query(n=1, item="backlog-empty", type="goal.stuck")
+    assert "never run" in e["data"]["why"]
+
+
+def test_a_stock_that_fell_from_its_peak_after_acting_is_correcting_said_as_its_chart_shows():
+    """Once something acted, a stock back from its worst in the window is moving, not stuck, and said from that worst
+    to now (the chart's own numbers), never "rose by" its first reading's distance."""
+    from ergostat import stuck
+    snap = {"window": 960, "stocks": {"u": {"change": 9353, "points": [(1000.0, 4), (1300.0, 17767), (1600.0, 9357)]}}}
+    lp = {"value": 9357, "setpoint": "<= 0"}
+    s = stuck.stock_step(snap, lp, "u")
+    assert not s["stuck"] and "fell from 17,767 to 9,357 since" in s["says"] and "rose" not in s["says"], s
+    flat = {"window": 960, "stocks": {"u": {"change": 9353, "points": [(1000.0, 4), (1600.0, 9357)]}}}
+    s = stuck.stock_step(flat, lp, "u")
+    assert s["stuck"] and "rose by 9,353" in s["says"], s
+
+
+def test_times_off_counts_the_time_it_is_off_now(tmp_path):
+    p = project(tmp_path)
+    off(p)
+    p.events.add("loop.off", item="backlog-empty", source="ergostat", at=time.time() - 100,
+                 data={"value": 5, "setpoint": "<= 0", "error": -5})
+    lp = state.snapshot(p)["loops"]["backlog-empty"]
+    assert lp["times_off"] == 1 and lp["times_back"] == 0 and lp["off_share"] > 0

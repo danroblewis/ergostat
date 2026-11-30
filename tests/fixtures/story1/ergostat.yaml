@@ -56,7 +56,9 @@ projections:
         when: data['detail-type'] == 'ECS Task State Change'
         taskArn: data.detail.taskArn
         state: lower(data.detail.lastStatus)
+        cluster: data.detail.clusterArn
         group: data.detail.group
+        task_definition: data.detail.taskDefinitionArn
         launch_type: data.detail.launchType
         cpu: data.detail.cpu
         memory: data.detail.memory

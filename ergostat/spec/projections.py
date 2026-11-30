@@ -64,7 +64,7 @@ FAMILIES = {                 # name: (item prefix and type prefix, its projectio
 }
 TYPED = {"steptest": "steptest"}      # a family whose events' types start other than its item prefix (``steptest.offered``)
 FORGOTTEN = "ergostat.forgotten"
-MARKS = ("loop.*", "trigger.tripped", "trigger.reset", "steptest.offered", "steptest.approved", "ergostat.daemon.failed",
+MARKS = ("loop.*", "goal.stuck", "goal.acting", "trigger.tripped", "trigger.reset", "steptest.offered", "steptest.approved", "ergostat.daemon.failed",
          "ergostat.daemon.started", EXPIRED, f"{MODEL_CHANGE}.*", f"{MODELLING_REQUEST}.*", FORGOTTEN,
          "ergostat.claim.contradicted")
 CHAINS = {"person.asked": (0, True), "agent.ran": (0, False),            # type: (chain, whether it asks)

@@ -58,7 +58,7 @@ def trend(points: list, b: dict | None) -> dict | None:
     scale = max(abs(md), abs(last), 1e-9)
     word = "met" if last == 0 and md == 0 else "flat" if abs(slope) * ((pts[-1][0] - pts[0][0]) / 3600.0) < 0.05 * scale \
         else "closing" if slope < 0 else "widening"
-    return {"word": word, "per_hour": slope, "outside": last}
+    return {"word": word, "per_hour": slope, "outside": last, "over": pts[-1][0] - pts[0][0]}   # over: the part read
 
 
 def acting(p, snap: dict, name: str, until: float) -> list[dict]:
