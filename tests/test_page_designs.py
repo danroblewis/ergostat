@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 UI = ROOT.parent / "ergostat" / "web" / "ui" / "src" / "lib" / "designs"
 FIXTURE = ROOT / "fixtures" / "model-query"
 # a page of one thing: the dashboard drawn in its place (spec/dashboards.py PAGES)
-IN_PLACE = {"goal": "goal", "projection": "projection", "agent": "agent", "item": "item"}
+IN_PLACE = {"goal": "goal", "projection": "projection", "agent": "agent", "item": "item", "session": "item"}
 
 
 def model(tmp_path: Path, extra: str = "") -> Path:
@@ -78,13 +78,24 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
     return out
 
 
-@pytest.mark.parametrize("design", ["v2"])
+# each design's own pages (every other page is today's), and the projections it gives an item page of their own
+DESIGN_PAGES = {
+    "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
+    "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
+}
+
+
+@pytest.mark.parametrize("design", ["v1", "v2"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}))
-    assert set(s["pages"]) == {"overview", "goals", "goal", "projection", "diagrams"}
-    f = model(tmp_path, yaml.safe_dump({"dashboards": boards}, sort_keys=False, allow_unicode=True))
-    assert [str(e) for e in errors(f)] == []
+    assert (set(s["pages"]), set(s.get("items", {}))) == DESIGN_PAGES[design]
+    # (the model draws one dashboard in an item's place: each of the design's item pages is checked in a model of its own)
+    items = [k for k, b in boards.items() if b.get("page") == "item"]
+    rest = {k: b for k, b in boards.items() if k not in items}
+    for i, one in enumerate([rest, *({k: boards[k]} for k in items)]):
+        f = model(tmp_path / str(i), yaml.safe_dump({"dashboards": one}, sort_keys=False, allow_unicode=True))
+        assert [str(e) for e in errors(f)] == []
 
 
 # ---- what v2's pages read, said as it is (the live check of 2026-11-29)

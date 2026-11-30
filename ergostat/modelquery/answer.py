@@ -522,7 +522,8 @@ def as_series(st: State, at) -> dict:
             if c not in R.READINGS.get(n.kind, {}) and not (n.kind == "goal" and c == "u"):
                 continue
             got, role = a.reading(n.id, f"{c} over the window", _one_series, a, g, n, c, gr)
-            out.append({"name": f"{n.id} {c}" if len(cols) > 1 or shown else n.id, "part": n.id, "reading": c,
+            out.append({"name": f"{n.name} {c}" if len(cols) > 1 or shown else n.name, "part": n.id,   # (words, not its id)
+                        "reading": c,
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         **({} if got is not None else {"note": "no series"})})
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
@@ -754,6 +755,8 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
         from .control import loop_rows
         got = {**got, "rows": loop_rows(a, g, sel.goals, system)}
+    if sel.narrowed and not got.get("nodes") and not got.get("subset"):   # (never "the model is empty": what it chose has none)
+        got = {**got, "subset": {"says": f"None of the parts this query selects is drawn in the {view} view"}}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}
 
 
