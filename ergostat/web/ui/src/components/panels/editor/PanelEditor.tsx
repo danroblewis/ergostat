@@ -274,7 +274,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   };
   const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} />;
   if (d.panel === "query") {
-    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel} onCopy={onCopy}
+    return <Editor key={`query-${yamlKey}`} panel={asQueryPanel(d)} adding={adding} kindPicker={head} onCancel={onCancel} onCopy={onCopy} bind={bind}
       onSave={(x) => onSave({ ...normalizePanel(x), id: def.id, fit: d.fit, quiet: d.quiet })} />;
   }
   const set = (k: string, v: unknown) => {

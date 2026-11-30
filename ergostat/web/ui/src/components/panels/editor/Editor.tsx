@@ -54,8 +54,10 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
   );
 }
 
-export function Editor({ panel, adding, kindPicker, after, onSave, onCancel, onCopy }: {
+export function Editor({ panel, adding, kindPicker, after, onSave, onCancel, onCopy, bind }: {
   panel: Panel; adding?: boolean; kindPicker?: ReactNode; after?: ReactNode; onSave: (p: Panel) => void; onCancel: () => void;
+  /** the page's words (its projection, item, system...), its preview asked with those its queries read, as the page asks */
+  bind?: Record<string, string>;
   /** a model query's compiled query started as a panel of its own, beside this one (the dashboard's) */
   onCopy?: (d: PanelDef) => void;
 }) {
@@ -113,7 +115,7 @@ export function Editor({ panel, adding, kindPicker, after, onSave, onCancel, onC
             onChange={(x) => setQuery(i, x)} onRemove={() => set({ queries: p.queries.filter((_, n) => n !== i) })} />
         ))}
         <div><Button onClick={addQuery} disabled={p.queries.length >= 12}>Add query</Button></div>
-        <LivePreview panel={p} onResults={setResults} />
+        <LivePreview panel={p} onResults={setResults} bind={bind} />
         {after}
         <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
           <Button onClick={onCancel}>Cancel</Button>
@@ -190,7 +192,7 @@ function QueryRow({ q, fields, sources, listed, result, onCopy, onChange, onRemo
         {!own && <label>Query<br />
           <Select value={ds ? "" : q.source} aria-label="Query" options={shortcuts} onChange={(e) => {
             const k = e.target.value;
-            onChange(!k ? { id: q.id, label: q.label, source: src, text: q.text ?? "" } : { id: q.id, label: q.label, source: k, agg: k === "series" ? "last" : "count", transform: "none" });
+            onChange(!k ? { id: q.id, label: q.label, source: src, text: q.text ?? "" } : { id: q.id, label: q.label, source: k, agg: k === "series" ? "last" : "count", transform: "none", ...(k === "moves" ? { measure: "entries" } : {}) });   // (its select shows entries: so it is set)
           }} />
         </label>}
         {!own && <label>Label<br /><input value={q.label || ""} onChange={(e) => set({ label: e.target.value || undefined })} /></label>}

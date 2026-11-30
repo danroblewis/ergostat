@@ -92,7 +92,8 @@ export default function Resolve() {
   const system = at.scope;
   const own = <OwnLink pathname={pathname} search={search} />;
   const declared = (name: string, bind: Record<string, string>, resettable = true) =>
-    <Declared key={`${name}:${JSON.stringify(bind)}`} name={name} bind={{ system, ...bind }} actions={() => own} resettable={resettable} />;
+    <Declared key={`${name}:${JSON.stringify(bind)}`} name={name} bind={{ system, ...bind }} resettable={resettable}
+      actions={resettable ? () => own : undefined} />;   // (a dashboard of the owner's own, in no page's place: no own page to link)
   const template = (page: string) => list.find((d) => d.page === page);
 
   switch (at.kind) {

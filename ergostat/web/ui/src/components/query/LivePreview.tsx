@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PanelView } from "../charts";
 import type { PanelDef } from "../panels/types";
+import { modelWords } from "../panels/normalize";
 import { PARAMS } from "../../lib/presets";
 import { useApi } from "../../hooks/useApi";
 import { useTime } from "../../state/time";
@@ -31,23 +32,31 @@ export const written = (q: Query) => ["sql", "promql", "ergostat", "model"].incl
 const shortcutOf = (q: Query | undefined) => !q || (q.source !== "model" && !(q.source === "events" && typeof q.text === "string"));
 
 /** `onResults`: told each answer, so the editor offers the renderings its shapes allow (lib/forms.ts). */
-export function LivePreview({ panel, onResults }: { panel: Panel; onResults?: (r: Result[] | undefined) => void }) {
+export function LivePreview({ panel, onResults, bind }: { panel: Panel; onResults?: (r: Result[] | undefined) => void;
+  /** the page's words: each query sent with those it reads (":projection" on a projection's page), as the page sends them */
+  bind?: Record<string, string> }) {
   const settled = useSettled(panel, WAIT);
   const shown: Panel = { ...settled, id: `${settled.id}-preview`, size: "full" };
   return (
     <section className="qe-preview" aria-label="The panel as it will draw">
-      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} onResults={onResults} />
+      <QueryPreview panel={shown} pending={JSON.stringify(panel) !== JSON.stringify(settled)} onResults={onResults} bind={bind} />
     </section>
   );
 }
 
-function QueryPreview({ panel, pending, onResults }: { panel: Panel; pending: boolean; onResults?: (r: Result[] | undefined) => void }) {
+function QueryPreview({ panel, pending, onResults, bind = {} }: { panel: Panel; pending: boolean; onResults?: (r: Result[] | undefined) => void;
+  bind?: Record<string, string> }) {
   const { seconds, at } = useTime();
   const { form, options } = normalizeForm(panel);
   const ask = FAMILY[form]?.ask;
   const asked = panel.queries.filter((q) => !written(q) || (q.text || "").trim());
   const q = asked.length ? encodeQuery({ since: seconds, until: at, points: 120,
-    queries: asked.map((x, n) => { const one = { ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) }; return ask ? ask(one, options) : one; }) }) : null;
+    queries: asked.map((x, n) => { const one = { ...x, label: undefined, hidden: undefined, id: x.id ?? String(n) };
+      const w = modelWords(one as Record<string, unknown>, bind);     // (the words its text reads, beside it: as params)
+      const more = Object.fromEntries(Object.entries(w).filter(([k]) => !(k in one)));
+      const worded = Object.keys(more).length && written(one) && one.source !== "model"
+        ? { ...one, params: { ...more, ...((one as { params?: Record<string, unknown> }).params || {}) } } : one;
+      return ask ? ask(worded, options) : worded; }) }) : null;
   const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
   useEffect(() => { onResults?.(got.data?.results); }, [got.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const compiled = (got.data?.results || []).filter((r) => shortcutOf(asked.find((x, n) => (x.id ?? String(n)) === r.id)))

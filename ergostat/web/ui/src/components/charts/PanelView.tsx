@@ -115,8 +115,11 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
   } else if (form === "table") body = <ResultTable results={fine} unit={unit} />;
   else body = <p className="note">The {form} plot is not drawn on this page yet.</p>;
 
+  // a table of a few rows as tall as its rows (a fixed height cut rows 6 to 10 with no word of it); many still scroll
+  const rowsOf = (fine.find((r) => Array.isArray(r.rows))?.rows || []).length;
+  const fits = form === "table" && (panel as any).fit == null && !panel.tall && rowsOf > 0 && rowsOf <= TABLE_FITS;
   return (
-    <PanelFrame panel={panel} tools={tools} className={`panel-form-${form}`}>
+    <PanelFrame panel={fits ? { ...panel, fit: true } as Panel : panel} tools={tools} className={`panel-form-${form}`}>
       {error && <p className="note lvl-error" role="alert" style={{ margin: 0, fontSize: "var(--text-sm)" }}>{error.message}</p>}
       {errors.map((r) => <p key={r.id} className="note lvl-error" role="alert" style={{ margin: 0, fontSize: "var(--text-sm)" }}>{r.error}</p>)}
       {body}
@@ -148,6 +151,9 @@ function fineWhole(values: (number | null)[]): number | null {
   const v = values.filter((x): x is number => x != null).sort((a, b) => a - b);
   return v.length ? v[Math.floor(v.length / 2)] : null;
 }
+
+/** The most rows a table panel grows to show whole (more: it keeps its height and scrolls). */
+const TABLE_FITS = 30;
 
 /** A result's columns: a table's typed columns, in order (SQL's shape: "table"), else its names then measures. */
 const columnsOf = (r: Result): string[] | undefined =>
