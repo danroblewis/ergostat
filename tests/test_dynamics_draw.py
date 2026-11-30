@@ -39,7 +39,7 @@ def test_each_option_loads(tmp_path, draw):
     ("{layout: spiral}", "draw.layout: one of row, system, chain, snake"),
     ("{per-row: 1}", "draw.per-row: a whole number from 2 to 12"),
     ("{pending: yes please}", "draw.pending: true or false"),
-    ("{subscript: {flow: task-arrivals}}", "draw.subscript: {flow: NAME, by: FIELD}"),
+    ("{subscript: {flow: task-arrivals}}", "draw.subscript: {flow: NAME, by: source}"),
     ("{spark: level}", "'spark' is not an option of a diagram"),
 ])
 def test_a_wrong_option_is_said(tmp_path, draw, says):
@@ -48,15 +48,35 @@ def test_a_wrong_option_is_said(tmp_path, draw, says):
     assert says in str(e.value)
 
 
-def test_a_subscript_s_query_is_beside_the_model_query_by_its_id(tmp_path):
-    loaded(tmp_path, '{panel: diagram, query: [{model: "chirp | as dynamics"}, '
-                     '{id: subscript, sql: "select 1 as source, 2 as rate"}], draw: {subscript: {flow: task-arrivals, by: source}}}')
+def test_a_subscript_is_read_by_the_model_query_never_by_a_query_beside_it(tmp_path):
+    loaded(tmp_path, '{panel: diagram, query: {model: "chirp | as dynamics"}, draw: {subscript: {flow: task-arrivals, by: source}}}')
+    with pytest.raises(mdl.ModelError) as e:              # (a list of queries: the model query answers its readings)
+        loaded(tmp_path, '{panel: diagram, query: [{model: "chirp | as dynamics"}, {id: subscript, sql: "select 1"}]}')
+    assert "query: {model: TEXT}, the model query" in str(e.value)
     with pytest.raises(mdl.ModelError) as e:
-        loaded(tmp_path, '{panel: diagram, query: [{sql: "select 1"}]}')
-    assert "one model query" in str(e.value)
-    with pytest.raises(mdl.ModelError) as e:
-        loaded(tmp_path, '{panel: diagram, query: [{model: "chirp"}, {sql: "select 1"}]}')
-    assert "each query beside the model query has an id" in str(e.value)
+        loaded(tmp_path, '{panel: diagram, query: {model: "chirp | as dynamics"}, draw: {subscript: {flow: task-arrivals, by: colour}}}')
+    assert "draw.subscript: {flow: NAME, by: source}" in str(e.value)
+
+
+def test_a_flow_s_rate_by_source_is_in_the_answer_from_the_index_s_moves(tmp_path):
+    """Two collectors' events bring tasks in: the flow that counts the arrivals carries its rate by each source (the
+    item index's moves, each by its event's source), the most first; a flow counted otherwise carries none."""
+    import time
+
+    from ergostat.modelquery.answer import answer
+    from ergostat.store import Project
+    from ergostat.web.server import Live
+    p = Project(loaded(tmp_path, '{panel: diagram, query: {model: "chirp | as dynamics"}}'))
+    now = time.time()
+    for n, src in enumerate(("ec2-feed", "ec2-feed", "ebs-feed", "ec2-feed")):
+        p.events.add("task.arrived", item=f"task/{n}", source=src, data={}, at=now - 600 + n)
+    p.events.add("task.started", item="task/0", source="starter", data={}, at=now - 300)
+    got = answer(Live(p), p, "chirp | as dynamics", {"system": "chirp"}, now - 3600, now, 60, time.monotonic() + 10)
+    nodes = {n["id"]: n for n in got["nodes"]}
+    assert nodes["flow:task-arrivals"]["by"] == {"source": [{"value": "ec2-feed", "rate": 3.0},
+                                                            {"value": "ebs-feed", "rate": 1.0}]}
+    assert nodes["flow:task-starts"]["by"] == {"source": [{"value": "starter", "rate": 1.0}]}
+    assert {"part": "flow.task-arrivals", "reading": "rate by source"} in got["computed"]
 
 
 def test_the_editor_is_told_every_drawing_option():

@@ -412,9 +412,10 @@ DRAW["diagram"] = {
     # drawn, never what is selected (that is its model query's steps)
     "loops": ("list", "Dynamics: the feedback loops marked, each with its tag (B1, R1) and its name muted: their "
                       "names, tags or goals, or all (none: no loop marked)"),
-    "subscript": ("data", "Dynamics: an SD array, {flow: NAME, by: FIELD}: one pipe a value of the field, each "
-                          "labelled NAME[FIELD: VALUE] with its number, from the query beside the model query with id "
-                          "subscript (a row or a series a value); the array's label always says its field"),
+    "subscript": ("data", "Dynamics: an SD array, {flow: NAME, by: source}: one pipe a source of the flow's events "
+                          "(a collector's block, a block's run), each labelled NAME[source: VALUE] with its rate, read "
+                          "by the model query itself (the flow's rate by source); the array's label always says its "
+                          "field"),
     "pending": ("flag", "Dynamics: a dashed frame, with words, for each projection that counts no stock or flow yet "
                         "(never drawn as failing)"),
     "levels-only": ("flag", "Dynamics: the stocks and their levels alone (Level 1): no valves, flow names or rates, no "
@@ -611,9 +612,7 @@ KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
                       "list of them, each with an id"),
     "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
 KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (docs/bible/proposals/model-query.md), "
-                                             "like {model: \"$system | drop where internal | as dynamics\"}; or a list: "
-                                             "the model query and, each with an id, the queries its drawing reads (a "
-                                             "subscript's)"),
+                                             "like {model: \"$system | drop where internal | as dynamics\"}"),
                            "draw": ("data", "how the diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
                                     + ")")}
 
@@ -1056,8 +1055,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
             ok = _component_query(c, spec, v, what, w, binds, mine) and ok
-        elif k == "query" and kind == "diagram" and isinstance(v, list):    # its model query, and what it draws
-            ok = _diagram_queries(c, spec, v, what, w, binds, mine) and ok   # beside it (a subscript's, by id)
         elif k == "query" and kind == "diagram":
             ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
         elif k == "draw" and kind in DRAW:
@@ -1347,22 +1344,7 @@ def _diagram_draw(c, v, what: str, w) -> bool:
     return True
 
 
-def _diagram_queries(c, spec, v: list, what: str, w, binds: tuple, own: tuple) -> bool:
-    """A diagram's ``query:`` as a list: its one model query (``{model: TEXT}``), and the queries by id its drawing
-    reads beside it (a subscript's elements: ``{id: subscript, promql: ...}``), each a component's query."""
-    models = [e for e in v if isinstance(e, dict) and "model" in e]
-    rest = [e for e in v if not (isinstance(e, dict) and "model" in e)]
-    if len(models) != 1:
-        c.err(f"{what}.query: one model query ({{model: TEXT}}), and beside it the queries its drawing reads, each with "
-              "an id", w, "bad-dashboard")
-        return False
-    if any(not isinstance(e, dict) or e.get("id") in (None, "") for e in rest):
-        c.err(f"{what}.query: each query beside the model query has an id (the drawing reads it by id: subscript)", w,
-              "bad-dashboard")
-        return False
-    if not _model_query(c, spec, {k: x for k, x in models[0].items() if k != "id"}, what, w, binds, own=own):
-        return False
-    return not rest or _component_query(c, spec, rest, what, w, binds, own)
+SUBSCRIPT_BY = ("source",)      # what a flow's reading is split by in the model query's answer (modelquery/answer.py)
 
 
 def _dynamics_draw(c, v: dict, what: str, w) -> bool:
@@ -1380,9 +1362,9 @@ def _dynamics_draw(c, v: dict, what: str, w) -> bool:
         return bad(".loops: all, or a list of loop names (B1, events-explained)")
     s = v.get("subscript")
     if s is not None and not (isinstance(s, dict) and isinstance(s.get("flow"), str) and s["flow"]
-                              and isinstance(s.get("by"), str) and s["by"] and set(s) <= {"flow", "by", "query", "unit"}):
-        return bad(".subscript: {flow: NAME, by: FIELD} (query: the id of the query its values are from, subscript; "
-                   "unit: what its numbers are in)")
+                              and s.get("by") in SUBSCRIPT_BY and set(s) <= {"flow", "by", "unit"}):
+        return bad(".subscript: {flow: NAME, by: source} (the field the model query reads a flow's rate by; unit: "
+                   "what its numbers are in)")
     return True
 
 

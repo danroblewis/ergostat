@@ -2,16 +2,15 @@
    how a model query's dynamics answer is drawn, never what is selected (that is the query's steps). Plain functions,
    no React: each turns the answer into the graph drawn.
      loops        the feedback loops marked, each ↻ with its tag and its name muted (all, or names, tags or goals)
-     subscript    an SD array, {flow, by}: one pipe a value of the field, from the panel's query with id subscript
+     subscript    an SD array, {flow, by: source}: one pipe a source, from the flow's rate by source in the answer
      pending      a dashed frame, with words, for each projection that counts no stock or flow yet
      levels-only  the stocks and their levels alone (Level 1), each named without its chain's prefix
      layout       chain, or snake (rows turning back: snake.ts), with per-row stocks a row */
 import { fmt } from "../../lib/format";
-import type { Result } from "../../lib/query";
 
 export interface DynamicsDraw {
   loops?: string[] | string;
-  subscript?: { flow: string; by: string; query?: string; unit?: string };
+  subscript?: { flow: string; by: string; unit?: string };
   pending?: boolean;
   "levels-only"?: boolean;
   layout?: "chain" | "snake";
@@ -43,33 +42,21 @@ export function loopMarks(g: any, loops: DynamicsDraw["loops"]): LoopMark[] {
     .filter((m: LoopMark) => m.parts.length);
 }
 
-/** A subscript's elements: each value of its field with its number, from a series' labels (its last value) or a
- *  table's rows (the field's column, and the first number beside it). */
-export function elementsOf(r: Result | undefined, by: string): { value: string; n: number | null }[] {
-  if (!r || r.error) return [];
-  if (Array.isArray(r.series)) {
-    return r.series.map((s) => {
-      const vs = (s.values || []).filter((x) => x != null) as number[];
-      return { value: String(s.labels?.[by] ?? s.name), n: vs.length ? vs[vs.length - 1] : null };
-    });
-  }
-  if (Array.isArray(r.rows) && Array.isArray(r.columns)) {
-    const at = r.columns.findIndex((c) => c.name === by);
-    const num = r.columns.findIndex((c, i) => i !== at && c.type === "number");
-    if (at < 0) return [];
-    return r.rows.map((row) => ({ value: String(row[at]), n: num >= 0 && row[num] != null ? Number(row[num]) : null }));
-  }
-  return [];
+/** A subscript's elements: each value of its field with its rate, as the model query's answer reads the flow by it
+ *  (its valve's `by`: `{source: [{value, rate}]}`, modelquery/answer.py by_source). */
+export function elementsOf(valve: any, by: string): { value: string; n: number | null }[] {
+  const got = valve?.by?.[by];
+  return Array.isArray(got) ? got.map((x: any) => ({ value: String(x.value), n: x.rate == null ? null : Number(x.rate) })) : [];
 }
 
 /** The flow named an SD array: one valve (and its cloud) a value of the field, each labelled with its value and its
  *  number; with no values read, the one valve, its label saying its field and that none is read yet. */
-export function subscripted(g: any, s: DynamicsDraw["subscript"], answer: Result | undefined): any {
+export function subscripted(g: any, s: DynamicsDraw["subscript"]): any {
   if (!s?.flow || !s.by || !g?.nodes) return g;
   const vid = `flow:${s.flow}`;
   const valve = g.nodes.find((n: any) => n.id === vid);
   if (!valve) return g;
-  const els = elementsOf(answer, s.by);
+  const els = elementsOf(valve, s.by);
   const unit = s.unit ?? "/h";
   if (!els.length) {
     return { ...g, nodes: g.nodes.map((n: any) => (n.id === vid ? { ...n, subscript: { by: s.by, value: null } } : n)) };
@@ -126,10 +113,10 @@ export function withPending(g: any): any {
 }
 
 /** The answer drawn as its options say: subscript first (it adds valves), then pending frames, then Level 1. */
-export function drawnDynamics(g: any, draw: DynamicsDraw, beside?: Map<string, Result>): any {
+export function drawnDynamics(g: any, draw: DynamicsDraw): any {
   if (!g?.nodes) return g;
   let out = g;
-  if (draw.subscript) out = subscripted(out, draw.subscript, beside?.get(draw.subscript.query || "subscript"));
+  if (draw.subscript) out = subscripted(out, draw.subscript);
   if (draw.pending) out = withPending(out);
   if (draw["levels-only"]) out = levelsOnly(out);
   return out;

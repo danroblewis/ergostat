@@ -209,7 +209,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
             it.first = e["time"]
             if kind and kind.states:                 # it arrives: a move into its first state, counted like any other
                 it.state, it.entered = kind.states[0], e["time"]
-                it.moves.append({"time": e["time"], "from": None, "to": it.state, "event": e["id"], "type": e["type"]})
+                it.moves.append({"time": e["time"], "from": None, "to": it.state, "event": e["id"], "type": e["type"],
+                               "source": e.get("source")})
         it.n += 1
         it.last = max(it.last, e["time"])
         it.latest = e["type"]
@@ -234,7 +235,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                     it.changes.append({"time": e["time"], "event": e["id"], "type": e["type"], "form": "lease",
                                        "op": "refused", "path": "", "before": None, "after": None, "why": why})
             elif to and to != it.state:
-                it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"]})
+                it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"],
+                               "source": e.get("source")})
                 it.state, it.entered = to, e["time"]
             continue
         if kind is not None and kind.name == OPERATING:      # an operating state entered or left (SPEC §9.5): ergostat's own
@@ -300,7 +302,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                                "why": f"after {it.state}: ignored"})
             to = kind.final[it.state].get(to)
         if to and to != it.state:
-            it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"]})
+            it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"],
+                               "source": e.get("source")})
             it.state, it.entered = to, e["time"]
         if lease is not None:
             lease_fold.renew(it, e)
@@ -461,6 +464,29 @@ def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: flo
     its = project(events, spec, kind, until=at if where else None, fields=tuple(where), transcript=transcript)
     return sorted(m["time"] for i in its if matches(i, where) for m in i.moves if m[key] == state
                   and since <= m["time"] <= until and _came_ok(m, came))
+
+
+def moved_by_source(events, spec: Spec, kind: str, key: str, state: str | None, since: float, until: float,
+                    came=None) -> dict[str | None, int]:
+    """``moved``'s moves (no ``where``) counted by the source of the event that made each: the index's moves for the
+    span alone, one count per source; for a record kept nowhere on disk, its items folded."""
+    from .itemindex import ANY
+    came = ANY if came is None else came
+    came = None if came is ARRIVALS else came
+    k = spec.items.get(kind)
+    if k is None:
+        return {}
+    transcript = asks_transcript([k], ())
+    ix = _index(events, spec, transcript)
+    if ix is not None:
+        with ix.lock:
+            return ix.moved_by_source(kind, key, state, since, until, came=came)
+    out: dict[str | None, int] = {}
+    for i in project(events, spec, kind, transcript=transcript):
+        for m in i.moves:
+            if m[key] == state and since <= m["time"] <= until and _came_ok(m, came):
+                out[m.get("source")] = out.get(m.get("source"), 0) + 1
+    return out
 
 
 def in_states(events, spec: Spec, kind: str, states=None, where: dict | None = None, until: float | None = None,

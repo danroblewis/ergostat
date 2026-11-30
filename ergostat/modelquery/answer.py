@@ -720,7 +720,7 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         got = _dropped_edges(got, sel.dropped_edges)
         if sel.cut and sel.narrowed:      # (the addresses' own selections drawn as they drew them)
             got = _stubbed(got, g, cut)
-        got = _readable(got, g, sel, spec)
+        got = _readable(got, g, sel, spec, a)
     if view == "blocks" and block_parts is not None and spec is not None:
         _whole_loops(got, spec, block_parts)
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
@@ -752,17 +752,23 @@ def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
     return {"states": states, "ladder": ladder, "blocks": blocks}
 
 
-def _readable(got: dict, g: ModelGraph, sel: Selection, spec) -> dict:
+def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
     """What C9 Dynamics says beside its parts, from the model (the Design Bible C9; v1's proposal 9): each valve's block
-    and its rung (its label's second line: ``program block ec2-feed``), and ``pending``, each projection selected that
-    counts no stock or flow yet (drawn, with ``draw: {pending: true}``, as a dashed frame with words: never failing).
-    The model's own lookups only: no record read."""
+    and its rung (its label's second line: ``program block ec2-feed``); each flow's reading by source (``by_source``:
+    what its ``subscript: {flow, by: source}`` draws); and ``pending``, each projection selected that counts no stock
+    or flow yet (drawn, with ``draw: {pending: true}``, as a dashed frame with words: never failing). The model's own
+    lookups, and the item index's moves for the window: no record read."""
     nodes = []
     for n in got.get("nodes", []):
         v = g.nodes.get(f"valve.{n.get('valve')}") if n.get("kind") == "valve" and n.get("valve") else None
         b = g.nodes.get(f"block.{v.props.get('agent')}") if v is not None and v.props.get("agent") else None
-        nodes.append({**n, "block": {"name": b.name, "rung": b.props.get("rung") or b.props.get("type")}}
-                     if b is not None else n)
+        if b is not None:
+            n = {**n, "block": {"name": b.name, "rung": b.props.get("rung") or b.props.get("type")}}
+        if n.get("kind") in ("valve", "disturbance") and str(n.get("id", "")).startswith("flow:"):
+            by = by_source(a, spec, n["id"].split(":", 1)[1])
+            if by is not None:
+                n = {**n, "by": {"source": by}}
+        nodes.append(n)
     # (one that counts nothing and says no system has none yet, "other": drawn with the whole of any system, never with
     # a narrowed query)
     from ..spec.ir import SESSION, template_made
@@ -779,6 +785,34 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec) -> dict:
                for i in sorted(ks) if g.nodes[i].kind == "projection" and own(g.nodes[i].name)
                and not g.neighbours(i, ("counts",), "out")]
     return {**got, "nodes": nodes, "pending": pending}
+
+
+NO_SOURCE = "(none)"       # the moves made by events that say no source
+
+
+def by_source(a: Asker, spec, flow: str) -> list[dict] | None:
+    """A flow's rate by source (per hour, over the window), when it counts the moves of a projection's items: each move
+    by the ``source`` of the event that made it (a collector's block, a block's run), the most first; from the item
+    index's moves for the window (``ItemIndex.moved_by_source``: one count, never the record). None for a flow counted
+    otherwise (a command, a query, its stock's changes) or by its items' fields (``where:``): it has no reading by
+    source, and its subscript says so."""
+    f = spec.flows.get(flow) if spec is not None else None
+    q = next((x.items for x in (f.sensors.values() if f else ()) if x.items), None)
+    if not q or q.get("where") or q.get("kind") not in spec.items:
+        return None
+    a.computed_reading(f"flow.{flow}", "rate by source")
+    if a.dry:
+        return None
+    from ..spec import items as its
+    key, state, came = its.move_of(q)
+    try:
+        got = its.moved_by_source(a.p.events, spec, q["kind"], key, state, a.since, a.until, came=its._arg(came))
+    except Exception as e:                       # (the index busy or damaged: said, never a wrong number)
+        a.note(f"by source: could not be read ({type(e).__name__})")
+        return None
+    hours = max(a.until - a.since, 60.0) / 3600.0
+    return sorted(({"value": s if s else NO_SOURCE, "rate": round(m / hours, 6)} for s, m in got.items() if m),
+                  key=lambda x: (-x["rate"], x["value"]))
 
 
 def _corresponded(got: dict, model) -> dict:

@@ -2,7 +2,7 @@
 proposal 3): diagram panels from model queries, each with one option, drawn with no page error and the option's
 drawing there: the readable stock and flow (level and unit apart, the flow's label in short lines with its rung word
 and block, a filled pipe head, a bowtie valve), loops marked, an SD array by a field from a query beside the model
-query, a dashed frame for a projection with no chain yet, Level 1 (levels only, the chain's prefix cut), and a snake
+query's own answer (the flow's rate by source), a dashed frame for a projection with no chain yet, Level 1 (levels only, the chain's prefix cut), and a snake
 whose rows turn back."""
 
 from __future__ import annotations
@@ -32,7 +32,8 @@ def model_text() -> str:
     and volume, a projection that counts nothing yet."""
     stocks = "".join(f"  tasks-{s}:\n    system: chirp\n    unit: tasks\n    sensor: {{projection: task, state: {s}}}\n"
                      for s in STATES)
-    flows = "  tasks-started:\n    system: chirp\n    to: tasks-provisioning\n"
+    flows = ("  tasks-started:\n    system: chirp\n    to: tasks-provisioning\n"
+             "    sensor: {projection: task, entering: provisioning}\n")
     flows += "".join(f"  tasks-to-{b}:\n    system: chirp\n    from: tasks-{a}\n    to: tasks-{b}\n"
                      for a, b in zip(STATES, FLOWS))
     flows += "  tasks-stopped:\n    system: chirp\n    from: tasks-deprovisioning\n"
@@ -93,9 +94,7 @@ dashboards:
         size: full
       - panel: diagram
         title: By source
-        query:
-          - {model: "chirp | as dynamics"}
-          - {id: subscript, sql: "select 'ec2-feed' as source, 11.1 as rate union all select 'ebs-feed', 9.8"}
+        query: {model: "chirp | as dynamics"}
         draw: {subscript: {flow: tasks-started, by: source}}
         size: full
       - panel: diagram
@@ -126,7 +125,8 @@ def site(tmp_path_factory):
     p = Project(mdl.load(d))
     now = time.time()
     for n in range(1, 6):
-        p.events.add("task.moved", item=f"task/{n}", data={"state": STATES[n % len(STATES)]}, at=now - 300 + 10 * n)
+        p.events.add("task.moved", item=f"task/{n}", source="ec2-feed" if n % 2 else "ebs-feed",    # two collectors
+                     data={"state": STATES[n % len(STATES)]}, at=now - 300 + 10 * n)
     server, url = web.serve(p, 0)
     try:
         yield p, url
@@ -143,6 +143,8 @@ def test_the_answer_says_each_valve_s_block_and_the_projections_with_no_chain(si
     assert blocks["flow:tasks-started"] == {"name": "ec2-feed", "rung": "program"}
     assert blocks["flow:tasks-to-activating"] == {"name": "starter", "rung": "program"}
     assert blocks["flow:tasks-stopped"] is None                      # a disturbance: no block moves it
+    started = next(n for n in got["nodes"] if n["id"] == "flow:tasks-started")         # its arrivals, by collector
+    assert [x["value"] for x in started["by"]["source"]] == ["ec2-feed", "ebs-feed"]
     assert [x["projection"] for x in got["pending"]] == ["volume"]   # task counts its stocks; volume nothing yet
     assert "not drafted" in got["pending"][0]["says"]
 

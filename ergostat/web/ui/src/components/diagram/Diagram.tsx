@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import { diagramHref } from "../../lib/hrefs";
 import { useDetail } from "../Detail";
 import { AppLink } from "../ui";
-import type { Result } from "../../lib/query";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { drawnDynamics, type DynamicsDraw } from "./dynamicsDraw";
 import { usePartPanels } from "./PartDetail";
@@ -43,8 +42,6 @@ export interface DiagramProps {
   draw?: ProcessDraw | DynamicsDraw | null;
   /** what a click on a state, or an item named in one, does on that grid (B2, B1) */
   gridActs?: GridActs;
-  /** the answers of the panel's other queries, by id, that the Dynamics view's options read (a subscript's) */
-  beside?: Map<string, Result>;
 }
 
 export function Diagram(props: DiagramProps) {
@@ -64,14 +61,14 @@ export function Diagram(props: DiagramProps) {
   return <ElkDiagram {...props} />;
 }
 
-function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0, beside }: DiagramProps) {
+function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0 }: DiagramProps) {
   const draw = drawn0 as DynamicsDraw | undefined;
   const detail = useDetail();
   const got = graphOf(view, data);
   const g = useMemo(() => {
-    const drawn = view === "dynamics" && draw ? drawnDynamics(got, draw, beside) : got;
+    const drawn = view === "dynamics" && draw ? drawnDynamics(got, draw) : got;
     return reduced ? reduce(drawn, view) : drawn;
-  }, [got, view, reduced, draw, beside]);
+  }, [got, view, reduced, draw]);
 
   const toggleSystem = useCallback((name: string) => {
     const now = new Set<string>(g?.open || []);

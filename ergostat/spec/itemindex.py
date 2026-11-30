@@ -84,13 +84,13 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 13                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 14                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
 #                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
 #                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
-#                             agents' objects, modelitems.py)
+#                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source)
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
 CHUNK = 50_000              # events folded per transaction: other processes read and write between them
 CACHED = 4096               # open items kept folded in memory, the latest touched
@@ -105,7 +105,8 @@ log = logging.getLogger("ergostat")
 SCHEMA = """
 create table if not exists meta (key text primary key, value);
 create table if not exists names (id integer primary key, name text unique not null);
-create table if not exists moves (rid integer, kind integer, t real, frm integer, dst integer, event text, type integer);
+create table if not exists moves (rid integer, kind integer, t real, frm integer, dst integer, event text, type integer,
+    source integer);
 create index if not exists moves_rid on moves(rid);
 create index if not exists moves_dst on moves(kind, dst, t);
 create index if not exists moves_frm on moves(kind, frm, t);
@@ -758,9 +759,9 @@ class Index:
             if it.moves:
                 kn = self.nid(it.kind)
                 self._count_moves(rid, kn, [(self.nid(m["from"]), self.nid(m["to"])) for m in it.moves])
-                self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type) values (?,?,?,?,?,?,?)",
-                                    [(rid, kn, m["time"], self.nid(m["from"]), self.nid(m["to"]), m["event"], self.nid(m["type"]))
-                                     for m in it.moves])
+                self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type, source) values (?,?,?,?,?,?,?,?)",
+                                    [(rid, kn, m["time"], self.nid(m["from"]), self.nid(m["to"]), m["event"], self.nid(m["type"]),
+                                      self.nid(m.get("source"))) for m in it.moves])
                 left = {(kn, self.nid(m["from"])) for m in it.moves if m["from"] is not None}
                 self.db.executemany("insert or ignore into left(kind, state) values (?, ?)", left)
                 self.db.executemany("insert or ignore into reached(kind, state) values (?, ?)",
@@ -1061,15 +1062,16 @@ class Index:
     def moves_of(self, rids: list[int]) -> dict[int, list[dict]]:
         out: dict[int, list[dict]] = {}
         if len(rids) > 2000:
-            got = self.db.execute("select rid, t, frm, dst, event, type from moves order by rowid")
+            got = self.db.execute("select rid, t, frm, dst, event, type, source from moves order by rowid")
             want = set(rids)
             rows = (r for r in got if r[0] in want)
         else:
             rows = (r for i in range(0, len(rids), 500) for r in self.db.execute(
-                f"select rid, t, frm, dst, event, type from moves where rid in ({','.join('?' * len(rids[i:i + 500]))}) "
+                f"select rid, t, frm, dst, event, type, source from moves where rid in ({','.join('?' * len(rids[i:i + 500]))}) "
                 "order by rowid", rids[i:i + 500]))
-        for rid, t, f, d, ev, ty in rows:
-            out.setdefault(rid, []).append({"time": t, "from": self.name(f), "to": self.name(d), "event": ev, "type": self.name(ty)})
+        for rid, t, f, d, ev, ty, so in rows:
+            out.setdefault(rid, []).append({"time": t, "from": self.name(f), "to": self.name(d), "event": ev, "type": self.name(ty),
+                                            "source": self.name(so)})
         return out
 
     @_healing
@@ -1096,6 +1098,26 @@ class Index:
             args.append(until_newest)
         return self.db.execute(f"select i.id, m.t from moves m join {self.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.{col} = ? "
                                f"and m.t >= ? and m.t <= ?{extra} order by m.t", args).fetchall()
+
+    @_healing
+    def moved_by_source(self, kind: str, key: str, state: str | None, since: float, until: float,
+                        came=ANY) -> dict[str | None, int]:
+        """How many of ``moved``'s moves each source made (the ``source`` of the event that moved the item: a
+        collector's block, a block's run), with ``since <= time <= until``: one indexed count, never the record."""
+        col = "dst" if key == "to" else "frm"
+        k, s = self.known(kind), self.known(state)
+        if k == -1 or s == -1:
+            return {}
+        extra, args = "", [k, s, since, until]
+        if came is not ANY:
+            c = self.known(came) if came is not None else None
+            if c == -1:
+                return {}
+            extra += " and frm is null" if c is None else " and frm = ?"
+            args += [] if c is None else [c]
+        return {self.name(so): n for so, n in self.db.execute(
+            f"select source, count(*) from moves where kind = ? and {col} = ? and t >= ? and t <= ?{extra} group by source",
+            args)}
 
     @_healing
     def arrivals(self, kind: str, since: float, until: float, until_newest: float | None = None) -> list[float]:
