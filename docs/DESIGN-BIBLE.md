@@ -379,8 +379,11 @@ The workhorse: most kinds become a table.
   answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
   (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac). A row's click is the panel's `on:` (B1 link, B2 set, B3
-  beside), which replaces `open`. Not built: the formats `segments`, `sparkline` and `actions`, a link `to` a
-  dashboard, `width` and `align`, `group` and `totals`, a default `sort`.
+  beside), which replaces `open`. Since c65dd0fd0: the formats `sparkline` (a series cell: the model query's
+  `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break), `actions` (the
+  row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
+  `group_head` (rows under a heading per value, folding). Since 48cf3d214: `lines` (a list cell a value a line) and
+  `none`. Not built: the format `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`.
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
@@ -478,9 +481,9 @@ The workhorse: most kinds become a table.
 - **Built** (panel `log`): its query the event query's text (`query: {events: QUERY}`, D3, through the record's
   index: eventquery.listed) or a model query answering `as log`; `fold` (runs of identical events one row, opened
   beside the page), `compact` (without its item and source columns), `empty`; the panel's `live: true` is its live
-  tail (B11). A query naming a variable not chosen yet says so ("Nothing chosen yet: $session"). Not built: `detail`
-  apart from the fold, `changes`, `page`, `filter` (the Events page's filter bar is still its own kind,
-  panels/kinds/eventsFilter.tsx).
+  tail (B11). A query naming a variable not chosen yet says so ("Nothing chosen yet: $session"). Since c65dd0fd0:
+  `filter` (the filter bar: the query box, unexplained only, the scope's words, show runs) and `changes` (each event's
+  move and field changes, for one item's events). Not built: `detail` apart from the fold, `page`.
 - **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
   `/events`, an item's page (History).
 
