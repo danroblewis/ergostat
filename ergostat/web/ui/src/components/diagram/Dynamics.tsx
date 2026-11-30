@@ -5,6 +5,7 @@ import { itemHref } from "../../lib/hrefs";
 import { measuredItemsHref, measuredWords } from "../../lib/stocks";
 import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWidth } from "./geom";
 import { loopMarks, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
+import { loopSpots } from "./chain";
 import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
 
 /* The Dynamics view: stocks, flows (pipes with their valves), clouds, auxiliaries, connectors, and closed systems as
@@ -108,7 +109,7 @@ function Valve({ n, w, h, vertical }: { n: any; w: number; h: number; vertical?:
 }
 
 /** A line of a part's label: a flow's name (600), its rung word and block (the rung word muted), or its rate. */
-function LabelLine({ l, x, y, anchor, cloud }: { l: SdLine; x: number; y: number; anchor: "start" | "middle"; cloud: boolean }) {
+function LabelLine({ l, x, y, anchor, cloud }: { l: SdLine; x: number; y: number; anchor: "start" | "middle" | "end"; cloud: boolean }) {
   if (l.kind === "block") {
     return (
       <text x={x} y={y} textAnchor={anchor} className="t-sub sd-flow-block">
@@ -120,12 +121,13 @@ function LabelLine({ l, x, y, anchor, cloud }: { l: SdLine; x: number; y: number
   return <text x={x} y={y} textAnchor={anchor} className={cls}>{l.text}</text>;
 }
 
-/** A feedback loop marked where its parts are: ↻, its tag, then its name muted. */
-function LoopMarkAt({ m, lay }: { m: LoopMark; lay: Layout }) {
-  const boxes = lay.children.filter((c) => m.parts.includes(c.id));
-  if (!boxes.length) return null;
-  const x = boxes.reduce((s, c) => s + c.x + c.width / 2, 0) / boxes.length;
-  const y = boxes.reduce((s, c) => s + c.y + c.height / 2, 0) / boxes.length + 34;
+/** A feedback loop's mark (↻, its tag, then its name muted): its width, for finding it room. */
+const markWidth = (m: LoopMark) => textWidth(m.tag) * 1.1 + textWidth(m.name) + 28;
+
+/** A feedback loop marked inside the loop it names (chain.ts loopSpots: clear of every part, label and line). */
+function LoopMarkAt({ m, at }: { m: LoopMark; at?: { x: number; y: number } }) {
+  if (!at) return null;
+  const x = at.x, y = at.y + 5;
   return (
     <text x={x} y={y} textAnchor="middle" className="sd-loop-mark" data-loop={m.id}>
       <tspan className="sd-loop-sym">↻</tspan><tspan className="sd-loop-tag" dx={4}>{m.tag}</tspan><tspan className="sd-loop-name" dx={5}>{m.name}</tspan>
@@ -224,7 +226,8 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
       </g>
     );
   }
-  const c = curve(pts);
+  // a link the chain layout routed (orthogonal, outside the chain) is drawn on its route; one ELK laid, as a curve
+  const c = le.ortho ? { d: roundedPath(pts, 6), tail: pts[pts.length - 2], tip: pts[pts.length - 1] } : curve(pts);
   const s = sign(e.polarity);
   const ang = Math.atan2(c.tip.y - c.tail.y, c.tip.x - c.tail.x);
   // its sign beside its head: back along the line and to its left (sdPlaceSigns searches; this only steps aside)
@@ -241,6 +244,7 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
 
 export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; acts: Acts; draw?: DynamicsDraw }) {
   const marks = loopMarks(g, draw?.loops);
+  const spots = marks.length ? loopSpots(g, lay, marks, (id) => markWidth(marks.find((m) => m.id === id)!)) : {};
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const { status } = useStatus();   // a part whose sensor's newest read failed is drawn unmeasured
   const failing = (n: any) => { const xs = failingOf(status, n.kind === "valve" || n.kind === "disturbance" ? `flow:${n.flow || n.label}` : n.id);
@@ -272,14 +276,14 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
               <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />
               {lb && lines.map((l, i) => (
-                <LabelLine key={i} l={l} x={lb.align === "start" ? lb.x : lb.x + lb.width / 2} y={lb.y + 13 + i * 16}
-                  anchor={lb.align === "start" ? "start" : "middle"} cloud={n.kind === "cloud"} />
+                <LabelLine key={i} l={l} x={lb.align === "start" ? lb.x : lb.align === "end" ? lb.x + lb.width : lb.x + lb.width / 2} y={lb.y + 13 + i * 16}
+                  anchor={lb.align === "start" || lb.align === "end" ? lb.align : "middle"} cloud={n.kind === "cloud"} />
               ))}
             </g>
           );
         })}
       </g>
-      {marks.length > 0 && <g className="sd-loop-marks">{marks.map((m) => <LoopMarkAt key={m.id} m={m} lay={lay} />)}</g>}
+      {marks.length > 0 && <g className="sd-loop-marks">{marks.map((m) => <LoopMarkAt key={m.id} m={m} at={spots[m.id]} />)}</g>}
     </>
   );
 }

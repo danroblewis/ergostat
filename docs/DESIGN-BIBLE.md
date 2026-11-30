@@ -538,9 +538,14 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   and flow (a stock's name and its level with its unit muted, its goal's setpoint a short line under; double-line
   pipes with a filled head; bowtie valves; each flow's label under its valve: its name, its rung word and block,
   "program block ec2-feed", its rate; information links in the lighter ink with their sign). Options: `layout`
-  (`chain`, none: left to right; `snake`: rows of `per-row` stocks (4), each turning back at the edge, a flow that
-  skips stocks dropping between the rows), `loops` (the feedback loops marked ↻, by name, tag or goal, or `all`: its
-  tag, its name muted), `subscript` (`{flow: NAME, by: source}`: an SD array, a pipe a source of the flow's events,
+  (`chain`, none: the stock-and-flow chain as Sterman and Vensim draw it (chain.ts, deterministic, no ELK): the main
+  chain, the longest path of stocks joined by flows, on one row at a fixed pitch, wrapped at the width with each row
+  turning back; side chains on rows of their own; inflows from clouds stacked left of the first stock, the last
+  stock's outflow on along the row, every other cloud flow down from its stock; a flow that skips stocks or goes back
+  under the row; information links orthogonal outside the chain, above going forward, below going back, never across
+  a stock; a goal's auxiliaries in a band over their stock; no label over another; `snake`: the same, wrapped at
+  `per-row` stocks (4)), `loops` (the feedback loops marked ↻, by name, tag or goal, or `all`: its tag, its name
+  muted, inside the loop it names), `subscript` (`{flow: NAME, by: source}`: an SD array, a pipe a source of the flow's events,
   each `NAME[source: VALUE]` with its rate, read by the model query itself from the item index, never the record;
   `by:` anything else is refused at load), `pending` (a dashed frame with words for each projection that counts no
   stock or flow yet, and, with the whole of a system drawn, each projection still being drafted: an
@@ -573,7 +578,7 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   projections (`ergostat.*`, `session`) out of a system's map. `source: try` is
   not built: a change records its draft's body, not its try's states and moves, and folding the draft again would
   read the record.
-- **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid; dynamicsDraw.ts, snake.ts,
+- **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid; dynamicsDraw.ts, chain.ts,
   Blocks.tsx, processGrid.ts). Seen at `/diagrams`.
 
 ### C12. Decisions — takes S2 (profile *actions*), drawn once per entry (owner, 2026-11-29)

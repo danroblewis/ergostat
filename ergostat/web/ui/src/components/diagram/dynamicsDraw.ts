@@ -5,7 +5,8 @@
      subscript    an SD array, {flow, by: source}: one pipe a source, from the flow's rate by source in the answer
      pending      a dashed frame, with words, for each projection that counts no stock or flow yet
      levels-only  the stocks and their levels alone (Level 1), each named without its chain's prefix
-     layout       chain, or snake (rows turning back: snake.ts), with per-row stocks a row */
+     layout       chain (chain.ts: the stock-and-flow chain, wrapped at the width), or snake (the same, wrapped at
+                  per-row stocks a row, each row turning back) */
 import { fmt } from "../../lib/format";
 
 export interface DynamicsDraw {

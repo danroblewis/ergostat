@@ -452,8 +452,9 @@ KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
 DRAW["diagram"] = {
     "layout": ("text", "row: each goal's loop as one textbook row, r → Σ → controller → actuators → Σ ← d → process → "
                        "y, the sensor on the return path below, the same geometry for every loop; system (none): the "
-                       "whole control system, as the Diagrams page draws it. Dynamics: chain (none: left to right), or "
-                       "snake: rows of per-row stocks, each row turning back at the edge, a flow that skips stocks "
+                       "whole control system, as the Diagrams page draws it. Dynamics: chain (none: the main chain on "
+                       "one row left to right, wrapped at the width, side chains under it), or snake: the same in "
+                       "rows of per-row stocks, each row turning back at the edge, a flow that skips stocks "
                        "dropping between the rows"),
     "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone"),
     "live": ("flag", "a block working now drawn heavier (status by weight, never colour)"),

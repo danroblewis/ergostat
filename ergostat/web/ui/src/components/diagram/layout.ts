@@ -5,6 +5,7 @@
 // @ts-ignore: the bundled build has the API's types
 import ELK from "elkjs/lib/elk.bundled.js";
 import { textWidth, wrapWords, CH } from "./geom";
+import { layoutChain } from "./chain";
 
 const elk = new (ELK as any)();
 
@@ -101,7 +102,7 @@ export function sdSize(n: any): [number, number] {
 export const systemDescLines = (n: any, w: number) =>
   n.remote ? [n.remote.says] : wrapWords(n.description || "a module: open it to see its structure", Math.floor((w - 32) / CH), 2);
 
-function hullsOf(g: any, children: Placed[]): Hull[] {
+export function hullsOf(g: any, children: Placed[]): Hull[] {
   const open: string[] = g.open || [];
   const byId = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const out: Hull[] = [];
@@ -177,8 +178,10 @@ export function flowOrder(g: any): string[] {
   return order;
 }
 
+/** The Dynamics view laid out: as a stock-and-flow chain (chain.ts) when it has stocks, `snake`'s `per-row` its wrap;
+ *  with none (closed systems alone), by ELK. */
 export async function layoutDynamics(g: any, snake?: { perRow: number }): Promise<Layout> {
-  if (snake) return (await import("./snake")).layoutSnake(g, snake.perRow);
+  if (g.nodes.some((n: any) => n.kind === "stock")) return layoutChain(g, snake?.perRow);
   const ids = new Set(g.nodes.map((n: any) => n.id));
   const rank = Object.fromEntries(flowOrder(g).map((id, i) => [id, i]));
   g = { ...g, nodes: [...g.nodes].sort((a: any, b: any) => rank[a.id] - rank[b.id]) };

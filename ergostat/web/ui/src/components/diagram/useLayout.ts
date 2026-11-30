@@ -41,6 +41,13 @@ export function useDiagramLayout(g: any, view: ViewKey, show = "", snake?: { per
 export function boundsOf(lay: Layout | null): { x: number; y: number; width: number; height: number } | null {
   const xs = lay ? [...lay.children, ...lay.hulls] : [];
   if (!xs.length) return null;
+  for (const c of lay!.children) for (const l of c.labels || []) {     // the labels: one may sit out beyond the parts
+    if (l?.width != null && l?.x != null) xs.push({ x: c.x + l.x, y: c.y + l.y, width: l.width, height: Math.max(0, l.height - 30) } as any);
+  }
+  for (const e of lay!.edges) {                               // the lines too: a link may run outside every part
+    const s = e.sections?.[0];
+    if (s) for (const p of [s.startPoint, ...(s.bendPoints || []), s.endPoint]) xs.push({ x: p.x, y: p.y, width: 0, height: 0 } as any);
+  }
   const x0 = Math.min(...xs.map((c) => c.x)), y0 = Math.min(...xs.map((c) => c.y));
   return { x: x0, y: y0, width: Math.max(...xs.map((c) => c.x + c.width)) - x0, height: Math.max(...xs.map((c) => c.y + c.height + 30)) - y0 };
 }

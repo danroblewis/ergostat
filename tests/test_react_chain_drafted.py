@@ -97,14 +97,20 @@ def test_the_dynamics_view_draws_the_chain_measured(site, browser):
         assert node.count() == 1, s
         assert "unmeasured" not in (node.get_attribute("class") or ""), s     # read: its readings, not "unmeasured"
     assert pg.locator('svg.canvas g.node.unmeasured[data-id^="stock:instances-"]').count() == 0
-    # read left to right along the flow: each stock after the stock that feeds it, the cycle (running, stopping,
-    # stopped, back to pending) broken at the pipe that returns, its valve after the stock it drains
-    x = {i: pg.locator(f'svg.canvas g.node[data-id="{i}"]').bounding_box()["x"] for i in (
+    # read left to right along the flow, the main chain on one row: each stock after the stock that feeds it, the
+    # cycle (running, stopping, stopped, back to pending) broken at the pipe that returns, drawn under the row back to
+    # pending (chain.ts); shutting-down, a side chain, on a row of its own under it
+    box = {i: pg.locator(f'svg.canvas g.node[data-id="{i}"]').bounding_box() for i in (
         "stock:instances-pending", "stock:instances-running", "stock:instances-stopping", "stock:instances-stopped",
         "flow:instances-stopped-to-pending", "stock:instances-shutting-down")}
+    x = {i: b["x"] for i, b in box.items()}
     assert (x["stock:instances-pending"] < x["stock:instances-running"] < x["stock:instances-stopping"]
-            < x["stock:instances-stopped"] < x["flow:instances-stopped-to-pending"]), x
-    assert x["stock:instances-running"] < x["stock:instances-shutting-down"], x
+            < x["stock:instances-stopped"]), x
+    row = box["stock:instances-pending"]
+    assert all(abs(box[f"stock:instances-{s}"]["y"] - row["y"]) < 1 for s in ("running", "stopping", "stopped"))
+    back = box["flow:instances-stopped-to-pending"]
+    assert back["y"] > row["y"] + row["height"] and x["stock:instances-pending"] < back["x"] < x["stock:instances-stopped"]
+    assert box["stock:instances-shutting-down"]["y"] > back["y"]
     shot(browser, f"{url}/diagrams?view=dynamics&window=7d", "dynamics")
     assert settled(pg) == []
     pg.close()
