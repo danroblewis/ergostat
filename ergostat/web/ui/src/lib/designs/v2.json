@@ -20,12 +20,12 @@
          "query": {"model": "$system | drop where internal | where kind = block | events | as series", "system": "$system"},
          "draw": {"style": "line", "legend": "end", "empty": "No events recorded in this window yet."}},
         {"panel": "table", "id": "groups", "title": "What modelling has made of them", "size": "full", "fit": true,
-         "note": "each group of events no projection takes yet, by source and type, and how far along its projection is",
+         "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is",
          "query": {"sql": "select l.id, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then cast(f.value as integer) end) as unexplained, l.state, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'latest' then f.value end) as latest from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' group by l.id order by unexplained desc limit 50"},
          "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "unexplained", "format": "number"},
                               {"name": "state"}, {"name": "round", "format": "number"}, {"name": "latest"},
-                              {"name": "id", "title": "group", "format": "link", "to": "item"}],
-                  "empty": "No group of unexplained events recorded. Modelling groups the events no projection takes only while its drafting is on (ai: true); with it off, they are not counted."}},
+                              {"name": "id", "title": "the item", "format": "link", "to": "item"}],
+                  "empty": "No unexplained-events item recorded. Modelling makes one for each source's events that no projection takes only while its drafting is on (ai: true); with it off, they are not counted."}},
         {"panel": "time-chart", "id": "unexplained", "title": "Events no projection takes", "size": "full",
          "note": "unexplained-events, held at 0 by the goal events-explained",
          "query": {"id": "y", "model": "all | where kind = stock and name = unexplained-events | as series"},
@@ -112,7 +112,7 @@
          "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written",
          "query": {"sql": "select l.id, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' and l.state not in ('explained', 'ignored') group by l.id order by l.last desc limit 50"},
          "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "state"},
-                              {"name": "id", "title": "group", "format": "link", "to": "item"}],
+                              {"name": "id", "title": "the item", "format": "link", "to": "item"}],
                   "empty": "Nothing waits to be drafted: every source's events are on the diagram."}},
         {"panel": "legend", "id": "legend", "title": "How to read it", "size": "m", "fit": true}
       ]
@@ -120,11 +120,11 @@
   },
   "items": {
     "ergostat.unexplained": {
-      "title": "A group of unexplained events",
+      "title": "An unexplained-events item",
       "panels": [
-        {"panel": "document", "id": "head", "title": "This group", "size": "full", "fit": true,
+        {"panel": "document", "id": "head", "title": "These events", "size": "full", "fit": true,
          "query": {"sql": "select l.state, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then f.value end) as events, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'change' then f.value end) as change, max(case when f.field = 'why' then f.value end) as why, l.first from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id", "item": "$item"},
-         "draw": {"format": "fields", "layout": "row", "empty": "Nothing is recorded about this group yet."}},
+         "draw": {"format": "fields", "layout": "row", "empty": "Nothing is recorded about these events yet."}},
         {"panel": "table", "id": "steps", "title": "Where it is", "size": "full", "fit": true,
          "note": "each step it took, in order",
          "query": {"sql": "select at, from_state, to_state, type from transitions where id = :item order by at", "item": "$item"},

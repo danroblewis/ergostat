@@ -129,8 +129,8 @@ def test_v2_one_goals_loop(browser, site):
 
 def test_v2_a_group_of_unexplained_events(browser, site):
     pg = opened(browser, site + "/" + GROUP + "?design=v2")
-    present(pg, "This group", "Where it is", "Its states over time", "The change drafted for it")
-    panel(pg, "This group").get_by_text("ec2-feed").first.wait_for(timeout=WAIT)
+    present(pg, "These events", "Where it is", "Its states over time", "The change drafted for it")
+    panel(pg, "These events").get_by_text("ec2-feed").first.wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
@@ -171,15 +171,15 @@ def test_the_header_is_one_line_and_a_panel_is_no_card(browser, site):
     pg.close()
 
 
-def test_with_no_groups_the_groups_table_never_says_every_event_is_taken(browser, tmp_path_factory):
-    d = tmp_path_factory.mktemp("nogroups") / "chirp"
+def test_with_no_unexplained_items_the_table_never_says_every_event_is_taken(browser, tmp_path_factory):
+    d = tmp_path_factory.mktemp("nounexplained") / "chirp"
     shutil.copytree(ROOT / "fixtures" / "model-query", d)
     p = Project(mdl.load(d))
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + "/overview?design=v2")
         g = panel(pg, "What modelling has made of them")
-        g.get_by_text("No group of unexplained events recorded").wait_for(timeout=WAIT)
+        g.get_by_text("No unexplained-events item recorded").wait_for(timeout=WAIT)
         assert "Every event" not in g.inner_text()
         assert settled(pg) == []
         pg.close()

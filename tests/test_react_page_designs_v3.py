@@ -1,8 +1,8 @@
 """Design v3 (process first) on the page (web/ui/src/lib/designs/v3.json): the switch to it, and each of its pages
 drawn with no page errors and its main panels there: the Overview (each collector's arrivals as an individuals chart
-with its natural limits, modelling's value stream, where each source's group is), a goal's page as the steps of its
+with its natural limits, modelling's value stream, where each source's unexplained events are), a goal's page as the steps of its
 loop, a projection's page (its process map, Little's law per state, the flow into it as a control chart), Diagrams
-(the process map first) and a group of unexplained events' own page."""
+(the process map first) and an unexplained-events item's own page."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ daemons:
     run: python3 -c "pass"
     description: a simulated feed
 """
-GROUPS = {"ec2-feed": ("unexplained", "judging", "reviewing", "sent-back"),
+UNEXPLAINED = {"ec2-feed": ("unexplained", "judging", "reviewing", "sent-back"),
           "ecs-feed": ("unexplained", "judging", "reviewing", "explained"),
           "ebs-feed": ("unexplained", "judging", "reviewing"),
           "rds-feed": ("unexplained",)}
@@ -38,7 +38,7 @@ GROUPS = {"ec2-feed": ("unexplained", "judging", "reviewing", "sent-back"),
 
 def built(d: Path) -> Project:
     """The model query's fixture with a collector (ecs-feed, its daemon started), its events, a projection's objects,
-    modelling's groups at each step and one change sent back with the reviewer's findings."""
+    modelling's unexplained-events items at each step and one change sent back with the reviewer's findings."""
     shutil.copytree(ROOT / "fixtures" / "model-query", d)
     f = d / "ergostat.yaml"
     f.write_text(f.read_text().replace("\nblocks:\n", "\nblocks:\n  ecs-feed: {type: program, daemon: ecs-feed, "
@@ -54,7 +54,7 @@ def built(d: Path) -> Project:
     for n in range(1, 4):
         for j, s in enumerate(("arrived", "started", "stopped")[:n]):
             p.events.add(f"task.{s}", item=f"task/{n}", data={"cost": n}, at=now - 600 + 60 * n + 10 * j)
-    for n, (src, states) in enumerate(GROUPS.items()):
+    for n, (src, states) in enumerate(UNEXPLAINED.items()):
         for j, s in enumerate(states):
             p.events.add(f"{UX}.{s}", item=f"{UX}/{src}", source="ergostat", at=now - 900 + 30 * n + 120 * j,
                          data={"source": src, "type": "aws.eventbridge", "count": 1000 + n,
@@ -106,7 +106,7 @@ def test_the_switch_to_v3_draws_the_value_stream(browser, site):
 def test_v3_overview(browser, site):
     pg = opened(browser, site + "/overview?design=v3")
     present(pg, "Your events, by source", "Is ergostat doing something with them?", "Modelling's value stream",
-            "Each source's events, and where its group is")
+            "Each source's unexplained events, and where they are")
     chart = panel(pg, "ecs-feed").first                     # a collector's individuals chart, its title its name
     chart.locator("[data-limits]").wait_for(timeout=WAIT)
     assert "limits" in chart.locator("[data-limits]").text_content()
@@ -117,27 +117,27 @@ def test_v3_overview(browser, site):
     assert vs.locator(".pm-vs-step.bottleneck").count() == 1
     assert "AI" in vs.locator(".pm-vs-step[data-step=Review]").text_content()                 # who fills it, its rung
     assert vs.locator(".pm-vs-owner").count() == 1 and vs.locator(".pm-vs-ladder").count() == 1
-    groups = panel(pg, "Each source's events, and where its group is")
-    groups.locator("td", has_text="Draft, round 2").wait_for(timeout=WAIT)
+    unexplained = panel(pg, "Each source's unexplained events, and where they are")
+    unexplained.locator("td", has_text="Draft, round 2").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
 
 def test_v3_a_goal_as_the_steps_of_its_loop(browser, site):
     pg = opened(browser, site + "/modelling/goals/events-explained?design=v3")
-    present(pg, "Where it stands", "Its steps now", "Each group's journey through the steps",
+    present(pg, "Where it stands", "Its steps now", "Each unexplained-events item's journey through the steps",
             "Little's law per step", "Is its loop working?")
     little = panel(pg, "Little's law per step")
     little.locator("td", has_text="waiting before Draft").wait_for(timeout=WAIT)
-    assert panel(pg, "Each group's journey").get_by_text("rds-feed's group").count() >= 1
+    assert panel(pg, "item's journey").get_by_text("source: rds-feed").count() >= 1
     assert settled(pg) == []
     pg.close()
 
 
-def test_v3_another_goal_has_no_groups_steps(browser, site):
+def test_v3_another_goal_has_no_unexplained_steps(browser, site):
     pg = opened(browser, site + "/chirp/goals/pending-short?design=v3")
     present(pg, "Where it stands", "Is its loop working?")
-    expect(panel(pg, "Its steps now")).to_have_count(0, timeout=WAIT)              # quiet: not its groups
+    expect(panel(pg, "Its steps now")).to_have_count(0, timeout=WAIT)              # quiet: it counts no unexplained events
     expect(panel(pg, "Little's law per step")).to_have_count(0, timeout=WAIT)
     assert settled(pg) == []
     pg.close()
@@ -162,9 +162,9 @@ def test_v3_diagrams(browser, site):
     pg.close()
 
 
-def test_v3_a_group_of_unexplained_events(browser, site):
+def test_v3_an_unexplained_events_item(browser, site):
     pg = opened(browser, site + f"/{UX}/ec2-feed?design=v3")
-    present(pg, "This group", "Its journey through the steps", "The change drafted for it",
+    present(pg, "These events", "Its journey through the steps", "The change drafted for it",
             "Why it came back: the reviewer's findings")
     panel(pg, "Why it came back").get_by_text("fold by the event's own time").wait_for(timeout=WAIT)
     assert settled(pg) == []
