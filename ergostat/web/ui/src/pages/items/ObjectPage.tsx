@@ -9,7 +9,7 @@ import { headed } from "../../lib/designs";
 
 /* The page of one of ergostat's own objects that is also a thing of the model (a goal, an agent): its object's item
    page (`id`, of `projection`: its summary, states over time, fields and history) with the thing's own panels, one
-   dashboard made in advance (lib/pages.ts GOAL_PANELS, AGENT_PANELS). The item's answer is asked once and handed to
+   dashboard made in advance (lib/designs: current.json's goal and agent). The item's answer is asked once and handed to
    its panels; with nothing recorded about it yet (a record pruned past its start), its item panels are left out and
    the thing's own are drawn. Edited in place, it is saved as the `page:` dashboard `target` names, drawn on every
    such page in place of this one. */

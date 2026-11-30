@@ -9,7 +9,7 @@ import { headed, pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 
-/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/pages.ts): the list page of the built-in projection
+/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
    ergostat.goal (each goal of the model an object, folded from its crossings: its summary, the page's heading; its
    graph of states; what its objects hold; its objects), with the goals' own panels: the goals off, each saying where
    its loop is stuck, the quiet systems (drawn only when a system is quiet) and every goal as its loop reads now. A

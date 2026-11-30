@@ -8,7 +8,7 @@ import { pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 
 /* A system's Diagrams (/diagrams for the top level: everything; /SYSTEM/diagrams: that system), a dashboard made by
-   ergostat (lib/designs: the design chosen, else lib/pages.ts): the diagram panel with its controls its own (`controls: true`,
+   ergostat (lib/designs: the design chosen, else lib/designs/current.json): the diagram panel with its controls its own (`controls: true`,
    components/diagram/AddressDiagram.tsx: the view's tabs Dynamics, Blocks, Process; the system drawn; the Process
    view's choices; zoom, Fit, Export SVG; every choice in the address: ?view=, open=, around=, item=, projection=,
    projections=, by=, paths=, show=), then the panels that read the view drawn, each drawn for its `views:`: how to

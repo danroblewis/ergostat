@@ -2171,7 +2171,7 @@ subsystem named as a default or as a dashboard its parent writes, a projection n
 **Dashboards per system.** Every dashboard is a system's (the top level's, "", when written in no system), and every
 one binds `$system`: a panel parameter written `system: $system` takes the system whose address it is drawn at. Each
 system, and the top level, has the default dashboards, drawn by ergostat's own pages, each made of these panels
-(`web/ui/src/lib/pages.ts`) scoped by `$system`:
+(`web/ui/src/lib/designs/current.json`) scoped by `$system`:
 
 | Default | At | Its panels |
 |---|---|---|

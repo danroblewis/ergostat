@@ -1,6 +1,6 @@
 """The page designs (web/ui/src/lib/designs): the project's `page-design:` checked by the model, the sets the Python and
-the page know the same, the project's default handed to the page (GET /api/routes), and design v2's default dashboards
-(v2.json) checked as the model checks an owner's dashboards: every panel a kind it has, every option one its component
+the page know the same, the project's default handed to the page (GET /api/routes), and each set's default dashboards
+(today's current.json, v1.json to v5.json) checked as the model checks an owner's dashboards: every panel a kind it has, every option one its component
 takes, every query one that reads."""
 
 from __future__ import annotations
@@ -81,8 +81,11 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
     return out
 
 
-# each design's own pages (every other page is today's), and the projections it gives an item page of their own
+# each design's own pages (every other page is today's: current's, which has every page), and the projections it gives
+# an item page of their own
 DESIGN_PAGES = {
+    "current": ({"overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item", "session",
+                 "projection"}, set()),
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
     "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
@@ -91,7 +94,7 @@ DESIGN_PAGES = {
 }
 
 
-@pytest.mark.parametrize("design", ["v1", "v2", "v3", "v4", "v5"])
+@pytest.mark.parametrize("design", ["current", "v1", "v2", "v3", "v4", "v5"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}))

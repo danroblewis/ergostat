@@ -1,0 +1,1100 @@
+{
+ "about": "Today's pages (current): ergostat's built-in default dashboards, the set every other design falls back to for a page it leaves out. Configuration only: each panel a query (a model query, SQL or a preset) or a panel kind of its own, with its options, as a dashboard under dashboards: would declare it.",
+ "pages": {
+  "overview": {
+   "title": "Overview",
+   "panels": [
+    {
+     "panel": "goals",
+     "id": "goals",
+     "title": "Goals",
+     "size": "full",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "costs",
+     "id": "costs",
+     "title": "What it costs",
+     "size": "m",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "glance",
+     "id": "glance",
+     "title": "At a glance",
+     "size": "m",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "diagram",
+     "id": "dynamics",
+     "title": "Stocks and flows",
+     "size": "m",
+     "system": "$system",
+     "compact": true,
+     "query": {
+      "model": "$system | drop where internal | drop edges information | as dynamics"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "blocks",
+     "title": "Control loops",
+     "size": "m",
+     "system": "$system",
+     "compact": true,
+     "query": {
+      "model": "$system | drop where internal | as control"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "process",
+     "title": "Process map",
+     "size": "full",
+     "system": "$system",
+     "compact": true,
+     "query": {
+      "model": "$system | as process"
+     }
+    },
+    {
+     "panel": "chart",
+     "id": "stocks",
+     "title": "Its stocks: levels over the window",
+     "system": "$system",
+     "parts": "stocks",
+     "size": "m"
+    },
+    {
+     "panel": "chart",
+     "id": "flows",
+     "title": "Its flows: rates over the window",
+     "system": "$system",
+     "parts": "flows",
+     "size": "m"
+    },
+    {
+     "panel": "runs",
+     "id": "runs",
+     "size": "full",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "projections",
+     "id": "projections",
+     "title": "Its projections",
+     "size": "full",
+     "fit": true,
+     "system": "$system"
+    }
+   ]
+  },
+  "diagrams": {
+   "title": "Diagrams",
+   "panels": [
+    {
+     "panel": "diagram",
+     "id": "diagram",
+     "query": {
+      "model": "$system | as dynamics"
+     },
+     "system": "$system",
+     "controls": true,
+     "size": "full"
+    },
+    {
+     "panel": "legend",
+     "id": "legend",
+     "title": "How to read it",
+     "size": "m",
+     "fit": true
+    },
+    {
+     "panel": "feedback-loops",
+     "id": "feedback-loops",
+     "title": "Feedback loops",
+     "size": "m",
+     "fit": true,
+     "system": "$system",
+     "views": [
+      "dynamics"
+     ]
+    },
+    {
+     "panel": "control-loops",
+     "id": "control-loops",
+     "title": "Control loops",
+     "size": "m",
+     "fit": true,
+     "system": "$system",
+     "views": [
+      "blocks"
+     ]
+    },
+    {
+     "panel": "diagram-projections",
+     "id": "projections",
+     "title": "Projections",
+     "size": "m",
+     "fit": true,
+     "system": "$system",
+     "views": [
+      "process"
+     ]
+    }
+   ]
+  },
+  "goals": {
+   "title": "Goals",
+   "panels": [
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "size": "m",
+     "fit": true,
+     "projection": "ergostat.goal"
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-schema",
+      "projection": "ergostat.goal"
+     }
+    },
+    {
+     "panel": "attention",
+     "id": "attention",
+     "size": "full",
+     "fit": true,
+     "show": [
+      "off",
+      "housekeeping",
+      "suggestions"
+     ],
+     "system": "$system"
+    },
+    {
+     "panel": "graph",
+     "id": "states",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.goal | moves | as graph"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "quiet",
+     "title": "Quiet systems",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = system and quiet | show name, quiet | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "title": "system",
+        "name": "name"
+       },
+       {
+        "title": "",
+        "name": "quiet"
+       }
+      ],
+      "flex": "quiet"
+     }
+    },
+    {
+     "panel": "goals",
+     "id": "goals",
+     "title": "Every goal",
+     "size": "full",
+     "fit": true,
+     "columns": "all",
+     "system": "$system"
+    },
+    {
+     "panel": "query",
+     "id": "events",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-events",
+       "projection": "ergostat.goal"
+      }
+     ]
+    },
+    {
+     "panel": "bars",
+     "id": "stays",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-stays",
+      "projection": "ergostat.goal"
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "states-over-time",
+     "title": "Its items in each state over time",
+     "size": "m",
+     "fit": true,
+     "note": "each state not finished, stacked",
+     "draw": {
+      "style": "stacked",
+      "empty": "None of its items is in a state not finished, in the window."
+     },
+     "query": {
+      "model": "all | projection ergostat.goal | states | where not finished | show items | as series"
+     }
+    },
+    {
+     "panel": "query",
+     "id": "arrivals",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-arrivals",
+       "projection": "ergostat.goal"
+      }
+     ]
+    },
+    {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Each goal's object",
+     "size": "full",
+     "fit": true,
+     "projection": "ergostat.goal"
+    }
+   ]
+  },
+  "agents": {
+   "title": "Agents",
+   "panels": [
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "size": "m",
+     "fit": true,
+     "projection": "ergostat.agent"
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-schema",
+      "projection": "ergostat.agent"
+     }
+    },
+    {
+     "panel": "ladder",
+     "id": "ladder",
+     "title": "The ladder",
+     "size": "full",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "graph",
+     "id": "states",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.agent | moves | as graph"
+     }
+    },
+    {
+     "panel": "agents",
+     "id": "agents",
+     "title": "Agents, by rung",
+     "size": "full",
+     "fit": true,
+     "system": "$system"
+    },
+    {
+     "panel": "table",
+     "id": "daemons",
+     "title": "Daemons",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = daemon | show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm | as table"
+     },
+     "note": "Long-lived processes the blocks' runs and the sensors' readings are handed to. Their CPU and memory are the process's, sampled; an item's run is charged its wall time only.",
+     "draw": {
+      "columns": [
+       {
+        "title": "daemon",
+        "name": "object",
+        "format": "link",
+        "to": "item",
+        "text": "{name}"
+       },
+       "state",
+       {
+        "name": "why",
+        "none": ""
+       },
+       {
+        "name": "serves",
+        "format": "list"
+       },
+       {
+        "name": "restarts",
+        "format": "number"
+       },
+       {
+        "name": "last line",
+        "format": "ago"
+       },
+       {
+        "name": "in flight",
+        "text": "{in flight} of {concurrency}"
+       },
+       {
+        "title": "CPU",
+        "name": "cpu",
+        "format": "duration"
+       },
+       {
+        "name": "memory",
+        "format": "number",
+        "unit": "MB"
+       },
+       {
+        "name": "alarm",
+        "none": ""
+       }
+      ],
+      "flex": "why"
+     }
+    },
+    {
+     "panel": "query",
+     "id": "events",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-events",
+       "projection": "ergostat.agent"
+      }
+     ]
+    },
+    {
+     "panel": "bars",
+     "id": "stays",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-stays",
+      "projection": "ergostat.agent"
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "states-over-time",
+     "title": "Its items in each state over time",
+     "size": "m",
+     "fit": true,
+     "note": "each state not finished, stacked",
+     "draw": {
+      "style": "stacked",
+      "empty": "None of its items is in a state not finished, in the window."
+     },
+     "query": {
+      "model": "all | projection ergostat.agent | states | where not finished | show items | as series"
+     }
+    },
+    {
+     "panel": "query",
+     "id": "arrivals",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-arrivals",
+       "projection": "ergostat.agent"
+      }
+     ]
+    },
+    {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Each agent's object",
+     "size": "full",
+     "fit": true,
+     "projection": "ergostat.agent"
+    }
+   ]
+  },
+  "events": {
+   "title": "Events",
+   "panels": [
+    {
+     "panel": "events",
+     "id": "events",
+     "title": "Events, newest first",
+     "size": "full",
+     "fit": true,
+     "system": "$system",
+     "filter": true
+    }
+   ]
+  },
+  "inbox": {
+   "title": "Inbox",
+   "panels": [
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "size": "full",
+     "fit": true,
+     "projection": "ergostat.inbox"
+    },
+    {
+     "panel": "decisions",
+     "id": "decisions",
+     "title": "Waiting for you",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "preset": "inbox-decisions"
+     },
+     "repeat": "row"
+    },
+    {
+     "panel": "graph",
+     "id": "states",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.inbox | moves | as graph"
+     }
+    },
+    {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Everything asked, answered or not",
+     "size": "full",
+     "fit": true,
+     "projection": "ergostat.inbox",
+     "finished": "show"
+    }
+   ]
+  },
+  "agent": {
+   "title": "An agent",
+   "panels": [
+    {
+     "panel": "agent-summary",
+     "id": "agent",
+     "size": "m",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "item-summary",
+     "id": "summary",
+     "size": "m",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "spans",
+     "id": "state-timeline",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "preset": "item-state-timeline",
+      "item": "$item"
+     }
+    },
+    {
+     "panel": "agent-what",
+     "id": "what-it-is",
+     "size": "m",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "agent-definition",
+     "id": "its-definition",
+     "size": "m",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "agent-place",
+     "id": "its-place",
+     "size": "full",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "agent-runs",
+     "id": "what-it-did",
+     "size": "full",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "agent-log",
+     "id": "its-log",
+     "size": "full",
+     "fit": true,
+     "agent": "$agent"
+    },
+    {
+     "panel": "table",
+     "id": "sessions",
+     "title": "Its AI sessions",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.first desc limit 50",
+      "agent": "$agent"
+     },
+     "on": {
+      "click": "link"
+     },
+     "draw": {
+      "columns": [
+       {
+        "title": "session",
+        "name": "id"
+       },
+       "state",
+       {
+        "name": "started",
+        "format": "ago"
+       },
+       "model",
+       {
+        "name": "turns",
+        "format": "number"
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "item-fields",
+     "id": "fields",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    }
+   ]
+  },
+  "goal": {
+   "title": "A goal",
+   "panels": [
+    {
+     "panel": "item-summary",
+     "id": "summary",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "goal-error",
+     "id": "value",
+     "title": "Its value, where it should be shaded",
+     "size": "full",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "table",
+     "id": "stuck",
+     "title": "Its correction, step by step",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "while it misses its setpoint: where its loop stops, or where its correction is",
+     "query": {
+      "model": "all | goal $goal | steps | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "title": "step",
+        "name": "link",
+        "format": "link",
+        "to": "path",
+        "text": "{says}"
+       },
+       {
+        "title": "",
+        "name": "stops",
+        "none": ""
+       }
+      ],
+      "flex": "link"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "funnel",
+     "title": "Its changes so far",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | goal $goal | funnel | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "title": "changes",
+        "name": "link",
+        "format": "link",
+        "to": "path",
+        "text": "{says}"
+       },
+       {
+        "name": "changes",
+        "format": "bar"
+       },
+       {
+        "name": "stopped by",
+        "format": "list",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "panel": "goal-acting",
+     "id": "acting",
+     "title": "What acts on it",
+     "size": "m",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "goal-measure",
+     "id": "measure",
+     "title": "What measures it",
+     "size": "m",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "goal-runbook",
+     "id": "runbook",
+     "size": "full",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "spans",
+     "id": "state-timeline",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "preset": "item-state-timeline",
+      "item": "$item"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "loop",
+     "title": "Its loop alone",
+     "query": {
+      "model": "all | goal $goal | as dynamics"
+     },
+     "size": "l"
+    },
+    {
+     "panel": "goal-parts",
+     "id": "parts",
+     "size": "full",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "goal-control",
+     "id": "control",
+     "size": "full",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "goal-crossings",
+     "id": "crossings",
+     "size": "m",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "goal-decisions",
+     "id": "decisions",
+     "size": "m",
+     "fit": true,
+     "goal": "$goal"
+    },
+    {
+     "panel": "item-fields",
+     "id": "fields",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    }
+   ]
+  },
+  "item": {
+   "title": "An item",
+   "panels": [
+    {
+     "panel": "item-why",
+     "id": "why",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-summary",
+     "id": "summary",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "spans",
+     "id": "state-timeline",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "preset": "item-state-timeline",
+      "item": "$item"
+     }
+    },
+    {
+     "panel": "item-compare",
+     "id": "compare",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-field-chart",
+     "id": "numbers",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-events-histogram",
+     "id": "events-over-time",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "item": "$item"
+    },
+    {
+     "panel": "table",
+     "id": "relations",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "preset": "item-relations",
+      "item": "$item"
+     }
+    },
+    {
+     "panel": "item-fields",
+     "id": "fields",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "events",
+     "id": "conversation",
+     "title": "Its AI sessions' conversation",
+     "size": "full",
+     "fit": true,
+     "sessions": "$item",
+     "quiet": true
+    }
+   ]
+  },
+  "session": {
+   "title": "An AI session",
+   "panels": [
+    {
+     "panel": "item-summary",
+     "id": "summary",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "transcript",
+     "id": "transcript",
+     "title": "Transcript",
+     "size": "full",
+     "fit": true,
+     "live": true,
+     "query": {
+      "model": "all | sessions | where id = $item | events | as log"
+     },
+     "draw": {
+      "controls": [
+       "expand",
+       "thinking",
+       "raw",
+       "follow"
+      ]
+     }
+    },
+    {
+     "panel": "item-fields",
+     "id": "fields",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    },
+    {
+     "panel": "item-history",
+     "id": "history",
+     "size": "full",
+     "fit": true,
+     "item": "$item"
+    }
+   ]
+  },
+  "projection": {
+   "title": "A projection",
+   "panels": [
+    {
+     "panel": "projection-summary",
+     "id": "summary",
+     "size": "m",
+     "fit": true,
+     "projection": "$projection"
+    },
+    {
+     "panel": "projection-now",
+     "id": "now",
+     "title": "Now",
+     "size": "m",
+     "fit": true,
+     "projection": "$projection"
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-schema",
+      "projection": "$projection"
+     }
+    },
+    {
+     "panel": "projection-model",
+     "id": "model",
+     "title": "In the model",
+     "size": "m",
+     "fit": true,
+     "projection": "$projection"
+    },
+    {
+     "panel": "graph",
+     "id": "states",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | moves | as graph"
+     },
+     "draw": {
+      "select": {
+       "set": "state"
+      }
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules",
+     "title": "Its fold rules",
+     "size": "full",
+     "fit": true,
+     "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+     "query": {
+      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "kinds",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | kinds | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind",
+        "format": "code"
+       },
+       {
+        "name": "when",
+        "format": "code",
+        "none": ""
+       },
+       {
+        "name": "moves to",
+        "none": ""
+       },
+       {
+        "name": "writes",
+        "format": "code",
+        "lines": true,
+        "none": ""
+       },
+       {
+        "title": "events in the window",
+        "name": "events",
+        "format": "number"
+       }
+      ],
+      "flex": "when",
+      "empty": "It reads no kind of event."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules-yaml",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | definition | as document"
+     },
+     "draw": {
+      "format": "yaml",
+      "fold": "As the model defines it"
+     }
+    },
+    {
+     "panel": "query",
+     "id": "events",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-events",
+       "projection": "$projection"
+      }
+     ]
+    },
+    {
+     "panel": "bars",
+     "id": "stays",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "preset": "projection-stays",
+      "projection": "$projection"
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "states-over-time",
+     "title": "Its items in each state over time",
+     "size": "m",
+     "fit": true,
+     "note": "each state not finished, stacked",
+     "draw": {
+      "style": "stacked",
+      "empty": "None of its items is in a state not finished, in the window."
+     },
+     "query": {
+      "model": "all | projection $projection | states | where not finished | show items | as series"
+     }
+    },
+    {
+     "panel": "query",
+     "id": "arrivals",
+     "size": "m",
+     "queries": [
+      {
+       "preset": "projection-arrivals",
+       "projection": "$projection"
+      }
+     ]
+    },
+    {
+     "panel": "item-list",
+     "id": "items",
+     "title": "Items",
+     "size": "full",
+     "fit": true,
+     "projection": "$projection"
+    }
+   ],
+   "variables": {
+    "state": {
+     "values": null,
+     "default": "none"
+    }
+   }
+  }
+ }
+}

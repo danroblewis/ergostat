@@ -25,8 +25,9 @@ header's project list and `ergostat snapshot`.
                              addresses per system, as spec/routes.py), hrefs.ts (every link at its canonical address:
                              itemHref, projectionHref, agentHref, goalHref, dashboardHref, scopeHref, eventsHref,
                              diagramHref), scoped.ts (what a panel's `system` shows: has, ancillary), routes.ts (id
-                             globs), goals.ts (a goal in words), query.ts (what a panel asks /api/query), pages.ts (each of
-                             the page's own pages as its panels: PAGES, pageDashboard, DEFAULTS), forms.ts (the chart
+                             globs), goals.ts (a goal in words), query.ts (what a panel asks /api/query), pages.ts (the
+                             page's own pages by name: PageName, DEFAULTS; their panels are designs/current.json),
+                             designs/ (the sets of default dashboards: current.json, v1-v5.json; pageDashboard), forms.ts (the chart
                              families and the answer shapes each takes: the Design Bible's matrix, docs/DESIGN-BIBLE.md
                              2.15; the editor offers only what an answer's shape allows)
       state/                 app-wide context: time.tsx (window and moment, in the address), status.tsx (/api/status
@@ -89,7 +90,7 @@ header's project list and `ergostat snapshot`.
 ## Rules
 
 - A page is a dashboard, and every dashboard is a system's: its sections are panels (components/panels), drawn with
-  `fit: true`, its panel list in `lib/pages.ts`, scoped by `system: $system` (the address's system); only what is the
+  `fit: true`, its panel list in `lib/designs/current.json`, scoped by `system: $system` (the address's system); only what is the
   page's own (its title, filters bound to the address) is written on the page. Links are built in `lib/hrefs.ts` only,
   never written by hand, so each is at its canonical address. The system is the address's: no state keeps it. It is
   editable where it is drawn: `useEditing` with where it is saved (a projection's list or show, or a dashboard's

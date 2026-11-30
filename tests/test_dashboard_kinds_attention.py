@@ -100,7 +100,7 @@ DIAGRAMS = """\
 
 
 def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, monkeypatch):
-    """The Diagrams page's own dashboard (web/ui/src/lib/pages.ts DIAGRAMS_PANELS), saved in the model: the diagram with
+    """The Diagrams page's own dashboard (web/ui/src/lib/designs/current.json's diagrams), saved in the model: the diagram with
     its controls, a legend of the address's view, and each view's list drawn for its `views:`; the process map's
     projections answered by the process graph."""
     from ergostat.spec import read

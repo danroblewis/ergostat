@@ -11,7 +11,7 @@ import { asQueryPanel } from "./core";
    ergostat/spec/dashboards.py, its items block): each field's distribution across its objects; one item's time in each
    state against its projection's median and 90th percentile, and its fields among its peers'. Each asks its own
    bounded endpoint (ergostat/spec/itemstats.py), so any dashboard may hold them. Its events, items in each state over
-   time, arrivals and stays are components and presets now (lib/pages.ts; ergostat/web/presets.yaml). */
+   time, arrivals and stays are components and presets now (lib/designs/current.json; ergostat/web/presets.yaml). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
 

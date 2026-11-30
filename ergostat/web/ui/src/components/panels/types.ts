@@ -29,7 +29,7 @@ export interface DashboardDef {
   name?: string;
   /** in the header's navigation, at /d/NAME: its link's words ("": its title) */
   nav?: string | null;
-  /** the page it is drawn in place of (lib/pages.ts PAGES) */
+  /** the page it is drawn in place of (lib/pages.ts PageName) */
   page?: string | null;
   /** its variables (`variables:`), each chosen in its top row or set by a panel's click (state/variables.tsx) */
   variables?: Variables;

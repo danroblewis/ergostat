@@ -576,8 +576,10 @@ rules). A page of six to twelve panels rarely needs one.
   `page: agent | goal | item | projection` draws in place of that page; `nav: true` (or its link's words) puts it in
   the nav bar. A projection's own: `projections: P: dashboards: {list, show}`. The in-page editor's Save writes here.
   **The owner's own dashboard always wins** over any design's default.
-- **ergostat's built-in defaults** are sets, the page designs: `current` (today's: `ergostat/web/ui/src/lib/pages.ts`
-  `PAGES`) and `v1` to `v5` (Story 1's directions), each configuration only, in `ergostat/web/ui/src/lib/designs/`.
+- **ergostat's built-in defaults** are sets, the page designs: `current` (today's, every page: `current.json`) and
+  `v1` to `v5` (Story 1's directions), each configuration only and each the same kind of thing, a JSON file in
+  `ergostat/web/ui/src/lib/designs/`. No page's panels are written in code. A default edited on the page is copied
+  into the owner's YAML on Save (the Bible's D5), and from then on the owner's wins.
 
 ### A page at a system's level
 
@@ -611,8 +613,8 @@ one configuration serves every level when its queries read `$system` (`$system |
 
 ### How a design set is written
 
-A set is one JSON file, `ergostat/web/ui/src/lib/designs/vN.json`, wrapped by `vN.ts` and listed in `index.ts`
-(`DESIGNS`, `SETS`):
+A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.json`, `v1.json`, ...), wrapped by
+`NAME.ts` and listed in `index.ts` (`DESIGNS`, `SETS`):
 
 ```jsonc
 { "about": "one line: what this direction puts first",
@@ -623,8 +625,8 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/vN.json`, wrapped by `v
 
 - **`pages`** keys are the page names (`lib/pages.ts` `PageName`): `overview`, `diagrams`, `goals`, `agents`,
   `events`, `inbox` (each binds `$system`), and the pages of one thing: `agent` (`$agent`, `$item`), `goal` (`$goal`,
-  `$item`), `projection` (`$projection`), `item` and `session` (`$item`). A set may leave a page out; today's is drawn
-  there.
+  `$item`), `projection` (`$projection`), `item` and `session` (`$item`). A set may leave a page out; today's
+  (`current.json`'s) is drawn there. `current` has every page: change today's page there.
 - **`items`** gives one projection's items a page of their own (`ergostat.unexplained`), drawn in place of the item
   page (binds `$item`).
 - Each panel is a dashboard panel as the YAML writes it, with an `id` unique in its page. A page that opens with a
@@ -635,7 +637,8 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/vN.json`, wrapped by `v
 - **It is checked as the model checks an owner's dashboards:** `tests/test_page_designs.py`
   (`test_a_designs_dashboards_are_what_the_model_checks`) loads each page as a dashboard of the fixture model; its
   `DESIGN_PAGES` lists the pages and item pages each set defines (update it with the set). Each set has a browser
-  test that opens each of its pages with no page errors and its main panels there:
+  test that opens each of its pages with no page errors and its main panels there (`current`'s: the page smoke suite,
+  `tests/test_react_pages.py`, and each page's own `tests/test_react_*.py`):
   `tests/test_react_page_designs_v1.py`, `tests/test_react_page_designs.py` (v2), `tests/test_react_page_designs_v3.py`,
   `tests/test_react_page_designs_v4.py`, `tests/test_react_page_designs_v5.py`.
 - The JSON is part of the page's bundle: after changing it, `npm run check` and `npm run build` in `ergostat/web/ui`

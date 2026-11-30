@@ -5,7 +5,7 @@ import { headed, pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 
-/* A system's Overview (/overview for the top level, /SYSTEM/overview), a dashboard made in advance (lib/designs: the design chosen, else lib/pages.ts): what
+/* A system's Overview (/overview for the top level, /SYSTEM/overview), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): what
    needs attention there, its goals, its stocks and flows, and its projections, each panel scoped to the system
    ($system: what spec/scope.py says it contains; what is ancillary there drawn greyer). Edited in place, it is saved
    as the dashboard named overview of that system, in the system's file, and drawn here in place of this one. */

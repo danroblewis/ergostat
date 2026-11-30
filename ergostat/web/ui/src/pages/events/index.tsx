@@ -4,7 +4,7 @@ import { EditableDashboard, useEditing } from "../../components/panels";
 import { pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 
-/* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/designs: the design chosen, else lib/pages.ts): one
+/* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/designs: the design chosen, else lib/designs/current.json): one
    events panel (panels/kinds/record.tsx) as tall as what it shows, with its own filter (`filter: true`,
    kinds/eventsFilter.tsx: the event query's box, "Unexplained only", the scope's words, the remotes' links and "Show
    runs"), what is chosen kept in the address (q=, runs=1, match=, about=, item=, machine=, remote=, from=, to=,

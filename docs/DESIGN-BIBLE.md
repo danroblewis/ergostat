@@ -927,7 +927,7 @@ then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, 
 ### 5.6 Page designs and the theme
 
 Pages are dashboards (CLAUDE.md, *The page*), and ergostat's own built-in default dashboards now come in sets
-(ab47f0a71): `current` (today's, lib/pages.ts `PAGES`) and Story 1's design directions `v1` (system dynamics first,
+(ab47f0a71): `current` (today's, every page: web/ui/src/lib/designs/current.json) and Story 1's design directions `v1` (system dynamics first,
 c264f9bbf), `v2` (control first, ab47f0a71) and `v3` (process first, fcd7faa95), each configuration only
 (web/ui/src/lib/designs/v1.json, v2.json, v3.json: every panel a query and a component of this Bible, a model query
 wherever the model says it). A set may leave a page out (today's is drawn there) and may give one projection's items
@@ -953,12 +953,14 @@ stylesheet's tokens and the canvas charts follow it.
    for that system; one with `page: agent | goal | item | projection` draws in place of that page; `nav:` puts it in
    the nav bar.
 2. **Each projection's own:** `projections: P: dashboards: {list, show}`, drawn at `/P` and at each of its items.
-3. **The built-in defaults are in the page's code**, not in Python: `ergostat/web/ui/src/lib/pages.ts` holds every
-   page's panel list (`OVERVIEW_PANELS`, `GOALS_PANELS`, `ITEM_PANELS`, `PROJECTION_PANELS`, ... and `PAGES`).
-   spec/routes.py `DEFAULTS` only names the pages (their addresses); `dashboard_api.default(spec)` makes the model's
-   `default` dashboard in Python (each top system's measures and goals). Beside today's (`current`), the page
-   designs v1, v2 and v3 are sets of default dashboards in `ergostat/web/ui/src/lib/designs/*.json`, one chosen per
-   viewer or by `page-design:` (5.6).
+3. **The built-in defaults are configuration, bundled with the page:** every set of default dashboards, today's
+   (`current`) and the page designs v1 to v5, is a JSON file in `ergostat/web/ui/src/lib/designs/` (`current.json`
+   has every page; a design may leave a page out and `current`'s is drawn), one chosen per viewer or by
+   `page-design:` (5.6). Each page is a dashboard as `dashboards:` writes it, checked by the model's own check
+   (tests/test_page_designs.py). `lib/pages.ts` only names the pages (`PageName`) and the nav bar's sections;
+   spec/routes.py `DEFAULTS` names their addresses; `dashboard_api.default(spec)` makes the model's `default`
+   dashboard in Python (each top system's measures and goals). Phase 4 (2026-11-29): `current` moved out of
+   `lib/pages.ts` into `current.json`, so every built-in page is the same kind of thing.
 4. **The in-page editor's Save** (EditableDashboard → `POST /api/dashboards/save`, web/numbers_api.py `save` →
    numbers/display.py `save`) writes the dashboard into the YAML where it belongs (the system's file, or the
    projection's `dashboards:`), comments kept, as a display change that must pass `check` and change nothing but
@@ -968,12 +970,14 @@ stylesheet's tokens and the canvas charts follow it.
    browser keeps only: the projection workbench's draft (sessionStorage, lib/kept.ts) and each goal's status
    hysteresis (localStorage, lib/goals.ts), neither of them configuration. No JSON file holds dashboards.
 
-**Where they should live:** all in YAML, in one format. The owner's stay where they are (1, 2, 4); a built-in
-default is copied into the owner's YAML when they first edit it, and drifts from ergostat's after that (D5). The
-built-in defaults move out of `lib/pages.ts` into YAML shipped in the package (`ergostat/web/pages.yaml`), read by
-the server and served to the page, with the presets beside them (`ergostat/web/presets.yaml`), so a default page
-and the owner's replacement of it are the same thing written in the same words, and a preset is configuration, not
-code.
+**Where they live now (phase 4, done 2026-11-29):** the owner's stay where they are (1, 2, 4); a built-in default is
+copied into the owner's YAML when they first edit it, and drifts from ergostat's after that (D5). The built-in
+defaults are configuration in one form for every set: JSON bundled with the page (3), not the `ergostat/web/pages.yaml`
+served by the server this appendix first proposed. Why: the five designs were already that form, checked by the
+model's own check as dashboards; bundled, a page draws its default without asking the server first (no request
+before every page's first panel, no endpoint to keep); and the sets are the page's, chosen per viewer, never read by
+Python. A default page and the owner's replacement of it are the same panels with the same keys, JSON in one and
+YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): queries the server answers.
 
 ## Appendix B. The 62 kinds mapped **[proposed]**
 

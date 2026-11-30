@@ -13,7 +13,8 @@
 >
 > **Progress (2026-11-29, evening).** Phases 1 and 2 are done. Phase 3 is mostly built (below) and its leftovers are
 > in progress. The pages are now designed as sets of default dashboards (the page designs v1, v2 and v3 beside
-> today's, the Bible's 5.6), not moved page by page, so phase 4 stays stopped. Phase 5 is replaced by a model error
+> today's, the Bible's 5.6), not moved page by page; phase 4's last step is done: today's pages are a set too
+> (`current.json`). Phase 5 is replaced by a model error
 > (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
 > progress: 13 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3), 47 blocked (the inventory below).
@@ -222,16 +223,22 @@ options checked).
   every component drawn by the page); the browser smoke suite (tests/test_react_pages.py) with one dashboard of
   every component.
 
-## Phase 4: the presets, page by page (begun, then stopped by the change of plan above)
+## Phase 4: the presets, page by page (stopped by the change of plan above; the built-in pages made configuration: done)
 
 **Done:** `ergostat/web/presets.yaml` (served at GET /api/presets, written out by query/presets.py and
 web/ui/src/lib/presets.ts), each checked against its old endpoint in tests/test_panel_presets.py: projection-schema
 (for projection-fields: first on every projection's list page), projection-stays, projection-events ("Events per
 minute, by type of event"), projection-arrivals, projection-definition, item-relations, item-state-timeline,
-inbox-decisions (the Inbox). `pages.yaml` is not made yet: the built-in pages are still lib/pages.ts.
+inbox-decisions (the Inbox). **The built-in pages are configuration (done 2026-11-29):** today's pages moved out of
+`lib/pages.ts` into `web/ui/src/lib/designs/current.json`, the `current` design set, the same form as v1 to v5
+(bundled JSON, not a served `pages.yaml`: the Bible's appendix A says why), checked as the model checks dashboards
+(tests/test_page_designs.py). Each page drew the same before and after on the Story 1 fixture. Moving the item
+page's panels to that check took two keys the model refuses (`item:` on its `spans` and `table` panels, which read
+their query's `item`), so the item page saved by the owner now checks.
 
 - `ergostat/web/presets.yaml` (each preset: its query and its component with options) and
-  `ergostat/web/pages.yaml` (the built-in pages' panels, out of `lib/pages.ts`), served by the server.
+  ~~`ergostat/web/pages.yaml` (the built-in pages' panels, out of `lib/pages.ts`), served by the server~~: done as
+  `lib/designs/current.json`, bundled (above).
 - One page at a time, each its own commit: a projection's page and an item's page first (most kinds, all SQL),
   then the agent's and the goal's pages, the Overview, the Diagrams page's lists, the Events page last (D3).
 - **Guards:** a parity test per preset (tests/test_panel_presets.py): on a fixture record, the preset's answer
