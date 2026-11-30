@@ -18,7 +18,6 @@ import time
 
 import pytest
 
-from ergostat import model as mdl
 from ergostat import segments, state
 from ergostat.inbox import entries, interventions, stats
 from ergostat.spec import itemindex, projections
@@ -94,7 +93,7 @@ def record(factory_state, tmp_path_factory):
     """A copy of the factory-size state directory (the shared one is never written), seeded, its index current."""
     d = tmp_path_factory.mktemp("status") / "state"
     shutil.copytree(factory_state.record, d)
-    p = Project(mdl.load(factory_state.model), d, note=False)
+    p = Project(factory_state.loaded(), d, note=False)       # (its extremes never run here: FactoryState.loaded)
     _seed(p, time.time())
     state.snapshot(p)                                     # the index caught up (built for this layout), caches warm
     return p

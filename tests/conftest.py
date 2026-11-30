@@ -487,10 +487,20 @@ class FactoryState:
             str(f.relative_to(self.record)): hashlib.sha256(f.read_bytes()).hexdigest()
             for f in sorted(self.record.rglob("*")) if f.is_file() and f.name != "repo.json"}
 
-    def project(self):
+    def loaded(self):
+        """Its model, without the extreme-conditions findings (``Model.problems``' late ones). Its record is opened at a
+        directory of its own, not the home's, so the extremes cache finds no state directory to hand those to a
+        low-priority process, and the first read of the model's problems (the status) would run them in a thread of
+        this process: a minute of CPU past the test, which starves the next tests on this worker of the GIL (a query
+        bounded in time then runs past its bound)."""
         from ergostat import model
+        m = model.load(self.model)
+        m.problems = list(m._problems or [])
+        return m
+
+    def project(self):
         from ergostat.store import Project
-        p = Project(model.load(self.model), self.record, note=False)
+        p = Project(self.loaded(), self.record, note=False)
         self.readings(p)
         return p
 

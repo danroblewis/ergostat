@@ -36,7 +36,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const navDashboards: [string, string][] = (list || []).filter((d) => d.nav != null && isScopes(d, scope, table))
     .map((d) => [dashboardHref(d.name), d.nav || d.title || d.name]);
   const builtIn = (p: ProjectionRoute) => p.name.startsWith("ergostat.");
-  const shown = (projections || []).filter((p) => !builtIn(p) && (s ? s.has("projections", p.name) : p.declared));
+  // (none until the route table is known: before it, the address's system is not, and the top level's would be drawn
+  //  in its place, each one unmarked, then redrawn as the system's)
+  const shown = !table ? [] : (projections || []).filter((p) => !builtIn(p) && (s ? s.has("projections", p.name) : p.declared));
   // ergostat's other built-in projections, as the model compiled them: the top level's every one, a system's its own
   const others = (projections || []).filter((p) => builtIn(p) && !PAGED_PROJECTIONS.includes(p.name)
     && (!scope || !s || s.has("projections", p.name)));
