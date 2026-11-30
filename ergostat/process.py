@@ -40,11 +40,17 @@ SCHEDULE = "ergostat.schedule"   # where a scheduled run's events come from: a f
 BY = ("states", "events")
 
 
+def stated(k) -> bool:
+    """Whether a projection's items move between states: it declares its states, or it has a ``state`` field whose
+    values it leaves to the record (the item index keeps its moves either way)."""
+    return bool(k.states) or "state" in (getattr(k, "declared", None) or {})
+
+
 def default_by(spec, kinds: list[str]) -> str:
-    """States when every kind drawn declares states (the workflow as the owner wrote it: fewer nodes, and the
-    same names as the stocks that count them); else events."""
+    """States when every kind drawn has states, declared or a ``state`` field's values as the record has them (the
+    workflow as the owner wrote it: fewer nodes, and the same names as the stocks that count them); else events."""
     ks = [spec.items[k] for k in kinds if k in spec.items]
-    return "states" if ks and all(k.states for k in ks) else "events"
+    return "states" if ks and all(stated(k) for k in ks) else "events"
 
 
 def kinds_of(spec, system: str | None) -> list[str]:
@@ -177,7 +183,7 @@ class Window:
         self.done_before: dict[str, set[str]] = {}   # (states) the states it entered before the span
         self.folded: dict[str, object] = {}
         for k in kinds:
-            if self.by == "states" and spec.items[k].states:
+            if self.by == "states" and stated(spec.items[k]):
                 self._states(k)
             else:
                 self._events(k)
@@ -211,14 +217,23 @@ class Window:
 
     def _events(self, kind: str) -> None:
         mine: dict[str, list[tuple]] = {}
+        k = self.spec.items[kind]
+        keyed = not k.by_item                      # its objects keyed by the events' data: each event's from its key
         for e in self.evs:
             it = e.get("item")
             if it and self.kind_of.get(it) == kind:
-                mine.setdefault(it, []).append((e["time"], e["type"], e["id"], e["type"]))
-        k = self.spec.items[kind]
+                ids = [it]
+            elif keyed and k.reads(e):
+                ids = k.keys_of(e)
+                for id in ids:
+                    self.kind_of.setdefault(id, kind)
+            else:
+                continue
+            for id in ids:
+                mine.setdefault(id, []).append((e["time"], e["type"], e["id"], e["type"]))
         got = _folded(self.events, self.spec, kind, mine)
         self.folded.update(got)
-        done = _done(self.spec, self.events, k) if k.states else set()
+        done = _done(self.spec, self.events, k) if stated(k) else set()
         for id, steps in mine.items():
             it = got.get(id)
             self.steps[id] = steps
@@ -289,7 +304,7 @@ class Window:
         if self.kind_of.get(e["item"]) == SCHEDULE:
             return e["item"].split("/")[1]                    # the block whose schedule it is
         k = self.spec.items.get(self.kind_of.get(e["item"], ""))
-        if self.by == "states" and k is not None and k.states:
+        if self.by == "states" and k is not None and stated(k):
             it = self.folded.get(e["item"])
             return _state_after(it, e["time"], e["id"]) if it is not None else None
         return e["type"]
@@ -338,7 +353,7 @@ class Window:
         k = self.spec.items[self.kind_of[id]]
         if self.started.get(id):
             yield (None, START, None, None), steps[0]
-        elif self.by == "states" and k.states:       # its first move in the span left a state it entered before
+        elif self.by == "states" and stated(k):       # its first move in the span left a state it entered before
             first = self.folded.get(id)
             m = next((m for m in unleased(first.moves if first else []) if m["event"] == steps[0][2]), None)
             if m is not None and m["from"] is not None:
@@ -545,7 +560,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
             continue
         ki = spec.items[k]
         info.append({"name": k, "states": list(ki.states), "drawn": k in present,
-                     "by": by if (by == "events" or ki.states) else "events",
+                     "by": by if (by == "events" or stated(ki)) else "events",
                      "items": sum(1 for id in w.steps if w.kind_of.get(id) == k), "returns": returns.get(k, 0)})
     out = {"kind": "process", "by": by, "paths": paths, "projections": info, "nodes": out_nodes, "edges": out_edges,
            "since": since, "until": until, "events": len(w.evs), "capped": {k: v for k, v in capped.items() if v},

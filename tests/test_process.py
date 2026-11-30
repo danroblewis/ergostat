@@ -436,3 +436,45 @@ def test_a_concurrent_log_with_no_repeated_step_shows_no_rework_and_its_planted_
     assert sum(want.values()) == 18
     g2 = pm.process(p2.events, p2.model.spec, ["job"], now - 24 * H, now, by)
     assert returns(g2) == {f"f:job:{x}{k.replace('>', '>' + x)}": n for k, n in want.items()}
+
+
+KEYED = """
+name: fleet
+projections:
+  instance:
+    query: "source == 'feed'"
+    key: instance_id
+    time: data.time
+    fields:
+      instance_id: {type: text}
+      state: {type: text}
+    events:
+      change:
+        when: "data['detail-type'] == 'change'"
+        instance_id: data.detail['instance-id']
+        state: data.detail.state
+"""
+
+
+def test_a_keyed_projection_with_an_undeclared_state_field_is_drawn_by_its_states(tmp_path):
+    """A projection made in the workbench: its objects keyed by the events' data (the events carry no item), its state a
+    text field with no values declared, each event's own time before it arrived (a backfill). Its map is drawn by the
+    states the record has (it was empty: no declared states read it by events, and none of the events names an item);
+    by events, each event under its object's key."""
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(KEYED))
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+    for i in (1, 2):
+        for j, s in enumerate(("pending", "running", "stopped")):
+            p.events.add("aws.eventbridge", source="feed", at=now - 60,
+                         data={"detail-type": "change", "time": iso(now - H + i * 60 + j * 300),
+                               "detail": {"instance-id": f"i-{i}", "state": s}})
+    assert pm.default_by(p.model.spec, ["instance"]) == "states"
+    g = pm.process(p.events, p.model.spec, ["instance"], now - 2 * H, now)
+    assert g["by"] == "states" and g["projections"][0]["items"] == 2
+    assert node(g, "instance", "running")["count"] == 2
+    assert edge(g, "instance", "pending", "running")["count"] == 2
+    assert edge(g, "instance", "running", "stopped")["median"] == pytest.approx(300, abs=1)
+    ev = pm.process(p.events, p.model.spec, ["instance"], now - 2 * H, now, "events")
+    assert ev["projections"][0]["items"] == 2 and node(ev, "instance", "aws.eventbridge")["count"] == 6
