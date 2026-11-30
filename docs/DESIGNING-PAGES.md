@@ -1,0 +1,544 @@
+# Designing a page
+
+The one brief to give any agent, or ergostat's own AI, that designs a page of ergostat or a page design (a set of
+default pages). With it you design by configuration alone: a page is YAML (or a design's JSON), never new React.
+
+This is a guide, not a second Design Bible. Where the Bible ([DESIGN-BIBLE.md](DESIGN-BIBLE.md)) is the reference,
+this links to it; where you act, this says exactly what to write. Read with it: `CLAUDE.md` (invariants, especially
+13, and *The page*) and `NOTES.md` (the words).
+
+## 1. What a page is
+
+- **A page is a dashboard of panels.** Every page, ergostat's own and the owner's, is a dashboard: a title, optional
+  `variables:`, and a list of panels. Never hand-build a page, a header or a section outside the panel system.
+- **A panel is a query, a component and its options:** `{panel: COMPONENT, query: ..., draw: {...}}`, plus how it
+  sits (`title`, `note`, `size`, `fit`, `quiet`) and what it does when used (`on`, `axis`, `repeat`, `live`). The
+  query makes a data set of one of the Bible's shapes; the component draws that shape; `draw:` configures it
+  ([Bible 4.3](DESIGN-BIBLE.md#43-a-use-case-is-a-configuration)).
+- **Pages are designed one at a time, from a user story and an approved mockup.** The stories are in
+  [docs/stories/](stories/) (Story 1: [01-new-project-from-event-feeds.md](stories/01-new-project-from-event-feeds.md)).
+  The order is: the story's step says what the reader does and what question the page answers; a text mockup names,
+  for each box, its component and its query; the owner refines it and approves it; then it is built as
+  configuration; then a screenshot is set beside the mockup (section 7). No page's layout changes outside an approved
+  mockup. Ask "what is this page for, in this story?" first, keep the page to what the story needs, and put the rest
+  behind a fold.
+- **What the owner cares about is an object** (a projection's item) with a page of its own. Each page is about one
+  noun, an item or a model part, and is titled by it.
+
+## 2. The look and the words
+
+### The look (invariant 13, [DESIGN.md §8.1](DESIGN.md#81-how-it-looks-and-why))
+
+A page looks as a system dynamics, control or process engineer would draw it in a textbook. Check each of these
+before calling a page done:
+
+1. Greyscale. Hue only in three places: **red with its word** for off or failing, **amber** for a warning or open,
+   **the blue accent for interaction only** (links, focus, the selected thing, a variable chosen by a click). Fine
+   is plain: no colour, no word.
+2. Chart lines are ink, told apart by dash, never by hue. A setpoint is a muted dash.
+3. No chips, pills, badges, status dots, cards, shadows, coloured stripes or boxes in boxes. A state is a word in a
+   column. (C1's `chip` column format is still accepted by the code; never use it.)
+4. Tables: hairlines between rows only, no outer border, no header fill, numbers right-aligned in tabular figures,
+   each cell on one line.
+5. Type: the platform's face; 12, 14, 17 and 22 px in the interface, 11 to 13 in drawings; weights 400 and 600;
+   headings in sentence case. Monospace only for ids, code and raw event data. No emoji.
+6. Status by words and weight, never colour alone (Blocks stays monochrome: Bible C10).
+7. The page's tokens only (`ergostat/web/ui/src/styles/style.css`): configuration never writes a colour or a size.
+8. It reads in both themes, light and dark (section 7).
+
+### The words (`NOTES.md`)
+
+- Use the settled terms and no others: work, item, projection, sensor, controller, valve, disturbance, residual,
+  agent, rung, retired, owner, Supervisor. Never "task", "worker" or "machine" for these, and never "kind" for a
+  projection.
+- **Never invent a domain word.** An undefined word on a page is a defect. Never "group" (an `ergostat.unexplained`
+  item is "an unexplained-events item", named by its projection and key) and never "feed" (say block, source, or
+  collector, as the model does).
+- **Say the field.** A filter, a subscript or a lane names its field: `source: ec2-feed`, never a bare `ec2-feed`.
+- **Nouns first.** A page is titled by its noun; a panel's title says what it shows ("Its states", "What acted"), and
+  its `note:` one line of how to read it.
+- **Never show a part's id as text.** A model query's rows carry `id` (`goal.events-explained`,
+  `block.ec2-feed`): show `name`, or `id` only as a `link` column (it then reads as the name). List `columns:`
+  explicitly.
+- **A block shows its rung** (invariant 4): a small grey word before its name ("program block", "AI block"), or a
+  `rung` column.
+- **A goal's state is one of four words**: met, correcting, stuck, unmeasured. Never "off" or "holding" to the owner.
+  A stuck goal says where its loop is stuck (`stuck at`).
+- **Never show something not broken as failing.** No data yet is "not measurable yet", in grey, said by the panel's
+  `empty:` words (a model query answers no rows, or an empty series saying so). A bad query is the only error.
+- **The Inbox is decisions only** (the owner answers them on the page). Faults, status and "not measurable yet" are
+  kept apart from it.
+
+## 3. Shapes and the components that draw them
+
+Find the shape your data has, then a component that draws it. The table is the Bible's
+[2.15](DESIGN-BIBLE.md#215-which-renderings-each-shape-allows) with the panel kind that draws each; the options are
+the built ones (`ergostat/spec/dashboards.py` `DRAW`, offered to the editor by `GET /api/panel-kinds`). An option the
+Bible names and `DRAW` does not have is not built: do not write it.
+
+| shape (Bible §2) | panel | component |
+|---|---|---|
+| S2 table, S3 pivot | `table` | [C1 Table](DESIGN-BIBLE.md#c1-table--takes-s2-s3) |
+| S2 (profile *stat*) | `stat` | [C2 Stat tiles](DESIGN-BIBLE.md#c2-stat-tiles--takes-s2-profile-stat-s1-each-series-last) |
+| S1 series | `time-chart` | [C3 Time chart](DESIGN-BIBLE.md#c3-time-chart--takes-s1) |
+| S2 (category, measures; *ranges*) | `bars` | [C4 Bars](DESIGN-BIBLE.md#c4-bars--takes-s2-category-and-measures-profile-ranges-s4) |
+| S2 (profile *spans*) | `spans` | [C5 Spans](DESIGN-BIBLE.md#c5-spans-timeline-gantt-band--takes-s2-profile-spans) |
+| S10 log | `log` | [C7 Log](DESIGN-BIBLE.md#c7-log--takes-s10) |
+| S11 document | `document` | [C8 Document](DESIGN-BIBLE.md#c8-document--takes-s11) |
+| S6, S7, S8 (`as dynamics`, `control`, `process`) | `diagram` | [C9 Dynamics, C10 Blocks, C11 Process](DESIGN-BIBLE.md#c9-dynamics-diagram--takes-s6--c10-blocks-diagram--takes-s7--c11-process-map--takes-s8-and-s5) |
+| S2 (profile *actions*), repeated | `decisions` | [C12 Decisions](DESIGN-BIBLE.md#c12-decisions--takes-s2-profile-actions-drawn-once-per-entry-owner-2026-11-29) |
+| S10 (profile *transcript*) | `transcript` | [C18 Transcript](DESIGN-BIBLE.md#c18-transcript--takes-s10-profile-transcript-owner-2026-11-29) |
+| S12 points, S13 response, S4 distribution, S5 graph, candles | `query` with `form:` | C13 to C17 and the graph family (below) |
+
+Each component's built options, one line each (`DRAW` says what each does):
+
+- **`table`**: `columns` (each `{name, title, format, unit, to}`; formats `text`, `number`, `duration`, `time`,
+  `ago`, `share`, `bar`, `histogram`, `list`, `link` with `to: item | projection | agent | goal`, `rung`, `code`,
+  `json`), `rows`, `caption`, `key`, `emphasis`, `flex`, `empty`, `sortable`, `search`, `page`.
+- **`stat`**: `value`, `label`, `unit`, `format` (number, duration, share, ago), `href`, `empty`. One tile a row.
+- **`time-chart`**: `style` (line, step, area, stacked, bars, points), `split` (role, unit), `series`, `legend` (end,
+  below, none), `y` (`{min, max, clip}`), `band`, `marks`, `mode` (chart, response) with `u`, `limits: xmr` with
+  `exclude`, `empty`. A query entry's `kind`, `role`, `unit`, `name` say how a series is drawn.
+- **`bars`**: `category`, `value`, `range` (two columns: solid to the first, lighter to the second), `format`,
+  `columns` (said beside each bar), `hover`, `empty`.
+- **`spans`**: `lane`, `label`, `start`, `end`, `lanes`, `still_open` (outline, dashed), `now`, `label_at` (inside,
+  after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
+- **`document`**: `format` (markdown, yaml, json, code, fields), `column`, `rows`, `fold`, `empty`; for fields
+  `layout: row`; a page's head with `crumbs: address`, `kind`, `name`, `trail`; `diff` (`{against, context}`).
+- **`log`**: `fold`, `compact`, `empty`. Its query is `{events: TEXT}` only, with `item`, `system`, `match` or `n`
+  beside it (`check` refuses a model query on a log, though Bible C7 says it takes one).
+- **`diagram`**: by the view its model query answers. Blocks (`as control`): `layout` (row, system), `values` (live,
+  none), `live`, `mark`, `notes: stuck`. Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops`,
+  `subscript`, `pending`, `levels-only`. Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
+  `counts`, `times`, `hide_unreached`, `grid`, `value_stream`, `empty`. The panel's own `system`, `controls`,
+  `compact`.
+- **`decisions`**: `answer: inbox`, `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
+- **`transcript`**: `fold` (`{tools, thinking}`), `cut`, `margin`, `controls`, `links`, `who`, `order`, `empty`.
+- **`query`** (C13 to C17 and the graph): `form:` one of `line`, `bar`, `stat`, `table`, `scatter`, `phase`,
+  `histogram`, `box`, `heatmap`, `candlestick`, `bode`, `nyquist`, `pole-zero`, `graph` (`ergostat/web/ui/src/lib/forms.ts`
+  lists each family's shapes and options), `options:` the family's own, `queries:` a list of `{id, source, text}`.
+  C6 Graph is not built as a component: a graph answer is the `graph` family here.
+
+A design may still name one of today's other panel kinds (`note`, `legend`, `item-list`, `item-history`,
+`projection-summary`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
+(its appendix B). Do not add a new use of one where a component draws the same thing.
+
+## 4. Queries
+
+### The four sources
+
+A panel's `query:` is one of (Bible [5.1](DESIGN-BIBLE.md#51-how-a-panel-holds-its-query)):
+
+| source | written | answers | use it for |
+|---|---|---|---|
+| `model` | `{model: TEXT}` | every shape a component here takes | **the default**: anything the model gives meaning to |
+| `sql` | `{sql: TEXT}` | table, series (first column `time`) | items and their fields the model query cannot say yet |
+| `promql` | `{promql: TEXT}` | series, table | a metric the model has no part for |
+| `events` | `{events: TEXT}` (a `log`'s only) | log | the record itself, through its index |
+
+or `{preset: NAME, ...its words}` (a shipped configuration: `ergostat/web/presets.yaml`), or a list of these, each
+with an `id` (a table's rows and its caption's head; a band's query). Beside the text, each `$WORD` the page gives is
+written as its own key: `{model: "all | goal $goal | as control", goal: $goal}`. A word the page does not give is a
+model error (`'$goal' is taken from no address`).
+
+### The model query
+
+The default. It says what the model means (which metric, which view, which states are finished, which cap), writes
+the PromQL, SQL and event queries itself, and shows them under the query box (read-only; "Copy as a custom panel"
+starts a SQL or PromQL panel from one). The reference is the proposal
+[model-query.md](bible/proposals/model-query.md), revision 4 ([section 12](bible/proposals/model-query.md#12-revision-4-2026-11-29-expanding-to-rows-shaping-as-a-data-shape),
+which wins over sections 5.2 to 5.7); as built in `ergostat/modelquery/` (the grammar in `parse.py`'s docstring).
+
+**A query reads: start → select parts → expand to rows → shape → `as` a shape.**
+
+```
+query  = start { "|" step } ;            start = SYSTEM | all | $system
+select = connecting PART, PART [along KINDS] | path PART to PART | around PART [within N]
+       | goal NAME | loop NAME | item REF | projection NAME | budget NAME
+       | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
+expand = states | stays | fields | items | moves | runs | sessions | events | definition | inbox
+shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
+as     = as series | table | distribution | graph | dynamics | control | process | log | document
+```
+
+A part is `KIND.NAME` (`stock.tasks-pending`, `block.ec2-feed`, `projection.ergostat.unexplained`) or a variable
+holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, projection, budget.
+Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#` starts a comment; `as` comes last.
+
+- **`where`** is the one filter: on parts before an expand, on the expanded rows after. On parts it tests `kind`,
+  `name` (`~` a glob), `in SYSTEM`, `internal` (ergostat's own subsystems), `rung` (person, ai, narrow-ai, decision,
+  program, rule), `daemon`, `inferred`, `state` (a goal's four words), with `and`, `or`, `not`, `in (A, B)`. After
+  `events` it tests `type`, `source`, `item` (`=`, `!=`, `~`) and `unexplained`, answered by the record's index.
+- **`show`** names readings of parts, or columns of expanded rows; a column may be several words (`stuck at`).
+  The readings of each part (proposal [5.6](bible/proposals/model-query.md#56-the-readings-each-part-carries)): every
+  part `id`, `kind`, `name`, `system`; stock `level`, `unit`; flow `rate`, `how`, `disturbance`; goal `state`,
+  `keeps`, `r` (setpoint), `y`, `e`, `value`, `acting`, `stuck at` (and `u` in a series); block `rung`, `type`,
+  `model`, `recorded`, `a minute`, `runs today`, `spend today`; budget `spent`, `cap`, `covers`; projection
+  `items now`, `states`; sensor `latest`; valve `position`, `openings`.
+- **The expand steps**, each following a link the model holds and answering these columns as built:
+
+| step | from | columns |
+|---|---|---|
+| `states` | a projection | state, items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state |
+| `stays` | items | id, lane (the state), start, end |
+| `fields` | a projection | field, type, key, distinct, empty |
+| `items` | a projection | id, state, first, last, and any field of it a `show`, `sort` or `where` names |
+| `moves` | a projection | from, to, count, median time |
+| `runs` | blocks | id, block, started, ended, outcome, cost, session |
+| `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
+| `events` | blocks (as sources), items, sessions | the log shape (`as log`), or a count a step (`as series`) |
+| `definition` | a projection, block or goal | its YAML as written (`as document`) |
+| `inbox` | parts | id, state, type, subject, from, age, verbs |
+
+- **`as`** names a data shape, never a component. `pivot`, `schema`, `points` and `response` are read but not
+  answered yet: ask a different shape, or SQL.
+
+### Ten worked examples, one per common panel
+
+Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its model query answers there (as
+`tests/test_page_designs.py`'s `ask` asks it); the words come from the page's address (section 6).
+
+1. **A page's head** (Document, fields, `crumbs: address`), on a goal's page:
+   ```yaml
+   - panel: document
+     size: full
+     fit: true
+     query: {model: "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document", goal: $goal}
+     draw: {format: fields, layout: row, crumbs: address, kind: goal}
+   ```
+2. **A list of parts** (Table): every goal here and where its loop is.
+   ```yaml
+   - panel: table
+     title: Its loops
+     query: {model: "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table", system: $system}
+     draw:
+       columns: [{name: name, title: goal, format: link, to: goal}, {name: state}, {name: keeps},
+                 {name: r, title: setpoint}, {name: y, title: now, format: number}, {name: stuck at, title: where}]
+       empty: "No goals here yet: nothing is held to a setpoint."
+   ```
+3. **Facts in a row** (Document, `layout: row`): a budget against its cap.
+   ```yaml
+   - panel: document
+     title: AI today
+     query: {model: "all | budget ai-daily | show name, spent, cap | as document"}
+     draw: {format: fields, layout: row, empty: "No AI cap: nothing here runs AI."}
+   ```
+4. **Time in each state** (Bars, median solid and 90th lighter), on a projection's page:
+   ```yaml
+   - panel: bars
+     title: Time in each state
+     query: {model: "all | projection $projection | states | show items now, median stay, p90 stay | as table", projection: $projection}
+     draw: {category: state, range: [median stay, p90 stay], format: duration, columns: [items now]}
+   ```
+5. **Levels over time** (Time chart, stacked): objects in each unfinished state.
+   ```yaml
+   - panel: time-chart
+     title: Objects in each state
+     query: {model: "all | projection $projection | states | where not finished | show items | as series", projection: $projection}
+     draw: {style: stacked, legend: end, empty: "Not measurable yet: no object in this window."}
+   ```
+6. **Counts over time** (Time chart): events arriving, by source.
+   ```yaml
+   - panel: time-chart
+     title: Events arriving, by source
+     query: {model: "$system | drop where internal | where kind = block | events | as series", system: $system}
+     draw: {style: line, legend: end, y: {clip: outliers}, empty: "No events recorded in this window yet."}
+   ```
+7. **A goal's response** (Time chart, `mode: response`): r, y, e and u on one time axis.
+   ```yaml
+   - panel: time-chart
+     title: Its response
+     query: {model: "all | goal $goal | show r, y, e, u | as series", goal: $goal}
+     draw: {mode: response, u: {style: impulses}}
+     axis: share
+     on: {drag: window}
+   ```
+8. **What acted** (Spans): the runs of the blocks in a goal's loop, on the same axis.
+   ```yaml
+   - panel: spans
+     title: What acted
+     query: {model: "all | goal $goal | where kind = block | runs | as table", goal: $goal}
+     draw: {lane: block, start: started, end: ended, label: outcome, still_open: outline, now: true, range: window,
+            empty: "No block of its loop has run in this window."}
+     axis: share
+   ```
+9. **A source's events** (Table setting a variable, Log reading it). A `log` takes the events language only, and that
+   reads a dashboard variable, never an address word; the model query's `events | as log` draws in a Transcript.
+   ```yaml
+   variables:
+     source: {values: none, default: none}
+   panels:
+     - panel: table
+       title: Your events, by source
+       query: {model: "$system | drop where internal | where kind = block | show name, rung, recorded | sort -recorded | as table", system: $system}
+       draw: {columns: [{name: name, title: source}, {name: rung}, {name: recorded, title: events, format: number}]}
+       on: {click: {set: source, from: name}}
+     - panel: log
+       title: Its events
+       query: {events: "source == $source", n: 50}
+       draw: {compact: true, empty: "Choose a source above."}
+       live: true
+   ```
+10. **A diagram** (Dynamics, Blocks or Process, by the `as`):
+    ```yaml
+    - panel: diagram
+      query: {model: "$system | drop where internal | as dynamics", system: $system}
+      draw: {layout: snake, pending: true}
+    - panel: diagram
+      title: Its states
+      query: {model: "all | projection $projection | as process", projection: $projection}
+      draw: {node: {wip: true, median: true}, counts: true, empty: "No object has entered a state yet."}
+    ```
+
+More in the designs themselves (`ergostat/web/ui/src/lib/designs/v1.json`, `v2.json`, `v3.json`): a transcript
+(`all | sessions | where id = $item | events | as log`), a projection's objects with their fields
+(`all | projection P | items | where state = running | show cost | sort -cost | first 20 | as table`), its definition
+(`all | projection $projection | definition | as document`, `format: yaml`).
+
+### When to fall back, and how
+
+Fall back to SQL, PromQL or the events language only when the model query cannot say it, and say why in the panel's
+`note:` or, in a design, its `why_sql` (v3.json keeps one per panel). What it cannot say yet (v3.json `why_sql` and
+revision 4's *Kept out*):
+
+- joins, `by`, `sum` and arithmetic across rows (SQL's job, by design);
+- following an item's field to another item (a model change named by an unexplained-events item's `change` field);
+- a lane or a label taken from an item's field (`stays` names lanes by state, rows by id);
+- words the model has no word for (a state's step word: "Draft, round 2");
+- arrivals a step over time (`moves` answers counts over the window, not a series);
+- several readings that no one expand step answers (objects, events taken and fields together);
+- `as pivot`, `as schema`, `as points`, `as response`.
+
+How:
+
+- **SQL** reads the stable views (`ergostat/datasources/_itemviews.py`: `item_list`, `item_fields`, `item_spans`,
+  `transitions`, `item_links`, `item_numbers`, `projection_steps`; the model's `model_projections`, `model_states`,
+  `model_fields`, `model_goals`, `model_contains`), filtered by `projection = :projection`, never a projection's own
+  view by name. Every value is **bound**: the window `:since`, `:until`, `:step`; the page's words `:system`,
+  `:projection`, `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state` (null when the page gives none); a
+  dashboard variable as `:NAME`, null when "all" or none is chosen, so write `(:source is null or source = :source)`.
+  Never splice a value into the text; `$NAME` in SQL is refused when asked ([Bible 5.2](DESIGN-BIBLE.md#52-parameters-and-the-window)).
+  One SELECT, 10 s, 5,000 rows.
+- **PromQL** interpolates `$NAME` escaped for where it stands; the page gives `$window`, `$projection_metric`,
+  `$system_stocks`, `$system_flows`, `$system_blocks`.
+- **The events language** (a `log`'s `{events: TEXT}`, with `item`, `system`, `match`, `n` beside it): `$NAME`, a
+  dashboard variable only, is a constant of its parse, never text (an address word like `$agent` is refused: "it is
+  a dashboard's variable, and none was given"). It reads through the record's index, never by scanning the record.
+- A preset (`{preset: projection-schema, projection: $projection}`) before hand-written SQL, where one says it.
+
+## 5. Variables, scope and behaviours
+
+A panel's query is bound to (Bible [5.5](DESIGN-BIBLE.md#55-variables-and-behaviours-built-2026-11-29-3543c595f)):
+
+- **the window**: the header's (`:since`, `:until`, `:step`, `$window`), or a brush (B4);
+- **the system**: `$system`, the system whose address the page is at. Write `system: $system` beside a model query
+  that starts `$system`: unbound, it answers the whole model;
+- **the address's words**: `$projection`, `$item`, `$agent`, `$goal` on the pages of one thing (section 6);
+- **the dashboard's variables**: `$NAME`, declared under `variables:`;
+- **repeat-by**: `$row`, in each copy of a repeated panel.
+
+```yaml
+variables:                      # at most 8; never since, until, step, window, system, row, n, offset, q, sort, at
+  source:
+    title: source
+    values: {sql: "select distinct value from item_fields where projection = 'ergostat.unexplained' and field = 'source'"}
+    default: all                # all, latest, none, or a value; kept in the address as var-source=VALUE
+  session: {values: none, default: none}       # set only by a panel's click
+```
+
+A model query reads a variable as one value (a part or a name); filter by "all or one" in SQL.
+
+The behaviours (a component lists those it has; checked at load):
+
+| | behaviour | YAML | on |
+|---|---|---|---|
+| B1 | follow a link (built from the row's kind and id) | `on: {click: link}` | table, stat, bars, spans, diagram, time-chart |
+| B2 | set a variable; a second click clears it | `on: {click: {set: session, from: id}}` | the same |
+| B3 | open beside the page | `on: {click: beside}` | the same |
+| B4 | brush time: a drag sets the window | `on: {drag: window}` | time-chart, spans, query |
+| B5 | shared crosshair | `axis: share` | time-chart, spans, query |
+| B6 | fold | the component's `fold` option | document, log, transcript |
+| B7 | answer (writes through a named action set, then asks again) | `draw: {answer: inbox}` | decisions |
+| B8 | sort, search, page (`:sort`, `:q`, `:n`, `:offset`) | `draw: {sortable: true, search: true, page: 50}` | table |
+| B9 | repeat by (at most 24 copies) | `repeat: row` (a component's own rows); `repeat: {by: QUERY}`; `repeat: $VARIABLE` (one with `values:`) | any panel; `row` a component |
+| B10 | hover detail | `on: {hover: detail}` (always on) | any |
+| B11 | live tail | `live: true` | table, log, transcript |
+
+A table of sessions that chooses the Transcript beside it (B2):
+
+```yaml
+variables:
+  session: {values: none, default: latest}
+panels:
+  - panel: table
+    title: Its sessions
+    query: {model: "all | where kind = block and name = $agent | sessions | sort -started | as table", agent: $agent}
+    draw: {columns: [{name: started, format: time}, {name: took, format: duration}, {name: turns, format: number},
+                     {name: cost, format: number, unit: USD}]}
+    on: {click: {set: session, from: id}}
+  - panel: transcript
+    title: The session
+    query: {model: "all | sessions | where id = $session | events | as log"}
+    live: true
+```
+
+One loop per goal (B9), each copy's `$row` its goal's part id:
+
+```yaml
+- panel: diagram
+  title: The loop
+  query: {model: "all | goal $row | as control"}
+  draw: {layout: row, values: live, live: true, mark: true, notes: stuck}
+  repeat: {by: {model: "$system | where kind = goal | show state | sort state | as table", system: $system}}
+```
+
+## 6. Page designs
+
+### Where a page's configuration goes
+
+- **The owner's own pages** are in the model's YAML, `dashboards:` (Bible
+  [appendix A](DESIGN-BIBLE.md#appendix-a-where-configurations-live)). A dashboard named as one of ergostat's pages
+  (`overview`, `diagrams`, `goals`, `agents`, `events`, `inbox`) replaces that page for its system; one with
+  `page: agent | goal | item | projection` draws in place of that page; `nav: true` (or its link's words) puts it in
+  the nav bar. A projection's own: `projections: P: dashboards: {list, show}`. The in-page editor's Save writes here.
+  **The owner's own dashboard always wins** over any design's default.
+- **ergostat's built-in defaults** are sets, the page designs: `current` (today's: `ergostat/web/ui/src/lib/pages.ts`
+  `PAGES`) and `v1`, `v2`, `v3` (Story 1's three directions), each configuration only, in
+  `ergostat/web/ui/src/lib/designs/`.
+
+### How a design set is written
+
+A set is one JSON file, `ergostat/web/ui/src/lib/designs/vN.json`, wrapped by `vN.ts` and listed in `index.ts`
+(`DESIGNS`, `SETS`):
+
+```jsonc
+{ "about": "one line: what this direction puts first",
+  "why_sql": { "PAGE.PANEL-ID": "what the model query cannot say here" },
+  "pages": { "PAGE": { "title": "...", "variables": { ... }, "panels": [ { "id": "...", "panel": "...", ... } ] } },
+  "items": { "PROJECTION": { "title": "...", "panels": [ ... ] } } }
+```
+
+- **`pages`** keys are the page names (`lib/pages.ts` `PageName`): `overview`, `diagrams`, `goals`, `agents`,
+  `events`, `inbox` (each binds `$system`), and the pages of one thing: `agent` (`$agent`, `$item`), `goal` (`$goal`,
+  `$item`), `projection` (`$projection`), `item` and `session` (`$item`). A set may leave a page out; today's is drawn
+  there.
+- **`items`** gives one projection's items a page of their own (`ergostat.unexplained`), drawn in place of the item
+  page (binds `$item`).
+- Each panel is a dashboard panel as the YAML writes it, with an `id` unique in its page. A page that opens with a
+  Document drawn with `crumbs:` draws no title of its own (`index.ts` `headed`).
+- **Which set a viewer sees:** the address's `?design=`, else the header's Design select (remembered in this
+  browser), else the project's `page-design:` (in the main `ergostat.yaml` only, one of `spec/dashboards.py`
+  `DESIGNS`; `check` refuses another: `bad-page-design`), else `current`.
+- **It is checked as the model checks an owner's dashboards:** `tests/test_page_designs.py`
+  (`test_a_designs_dashboards_are_what_the_model_checks`) loads each page as a dashboard of the fixture model; its
+  `DESIGN_PAGES` lists the pages and item pages each set defines (update it with the set). Each set has a browser
+  test that opens each of its pages with no page errors and its main panels there:
+  `tests/test_react_page_designs_v1.py`, `tests/test_react_page_designs.py` (v2), `tests/test_react_page_designs_v3.py`.
+- The JSON is part of the page's bundle: after changing it, `npm run check` and `npm run build` in `ergostat/web/ui`
+  and commit the build (`ergostat/web/ui/README.md`).
+- A new set (a `v4`) also touches code: `DESIGNS` in `index.ts` and in `spec/dashboards.py`, `DESIGN_WORDS`, `SETS`,
+  and the tests that pin them. Only when the owner asks for one.
+
+### A minimal complete page
+
+A projection's page in a design (`"pages": {"projection": ...}`); the same panels, without the `id`s, are an owner's
+dashboard with `page: projection`, and pass `check`:
+
+```json
+"projection": {
+  "title": "A projection",
+  "variables": {"state": {"values": "none", "default": "none", "title": "state"}},
+  "panels": [
+    {"panel": "document", "id": "head", "size": "full", "fit": true,
+     "query": {"sql": "select 'projection' as kind, :projection as name", "projection": "$projection"},
+     "draw": {"format": "fields", "crumbs": "address"}},
+    {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
+     "note": "objects in each now; the moves between them in the window",
+     "query": {"model": "all | projection $projection | as process", "projection": "$projection"},
+     "draw": {"node": {"wip": true, "median": true}, "counts": true, "empty": "No object has entered a state yet."}},
+    {"panel": "bars", "id": "stays", "title": "Time in each state", "size": "m", "fit": true,
+     "query": {"model": "all | projection $projection | states | show items now, median stay, p90 stay | as table", "projection": "$projection"},
+     "draw": {"category": "state", "range": ["median stay", "p90 stay"], "format": "duration", "columns": ["items now"]},
+     "on": {"click": {"set": "state", "from": "state"}}},
+    {"panel": "time-chart", "id": "levels", "title": "Objects in each state", "size": "m",
+     "query": {"model": "all | projection $projection | states | where not finished | show items | as series", "projection": "$projection"},
+     "draw": {"style": "stacked", "legend": "end", "empty": "Not measurable yet: no object in this window."},
+     "axis": "share", "on": {"drag": "window"}},
+    {"panel": "table", "id": "objects", "title": "Its objects", "size": "full", "fit": true,
+     "query": {"sql": "select id, state, last from item_list where projection = :projection and (:state is null or state = :state) order by last desc limit 50", "projection": "$projection"},
+     "draw": {"columns": [{"name": "id", "title": "object", "format": "link", "to": "item"}, {"name": "state"},
+                          {"name": "last", "title": "last moved", "format": "ago"}],
+              "empty": "No object here yet.", "sortable": true},
+     "live": true}
+  ]
+}
+```
+
+The table is SQL because it filters by "all or the state clicked" (section 5); `why_sql` says so in a design.
+
+## 7. Before calling a page done
+
+1. **`check` passes.** The configuration loads with no error: `uv run ergostat check -C DIR` for an owner's
+   dashboards; `uv run python -m pytest -q tests/test_page_designs.py` for a design.
+2. **See it live, on a copy of `examples/aws-sim`, with AI off.** Never spend the owner's AI budget to test: never
+   `ai: true`, never run a drafter, reviewer or modeller to fill a page. Use a scratch folder and a home of its own:
+
+   ```sh
+   D=SCRATCH/aws; H=SCRATCH/home; mkdir -p $D $H
+   cp examples/aws-sim/*.py $D/
+   sed 's/ai: true/ai: false/' examples/aws-sim/ergostat.example.yaml > $D/ergostat.yaml
+   ERGOSTAT_HOME=$H uv run ergostat check -C $D
+   ERGOSTAT_HOME=$H uv run ergostat run -C $D --port 8823      # a free port; never 8790, the owner's
+   # ... look (below) ...
+   ERGOSTAT_HOME=$H uv run ergostat run -C $D --stop           # always, when done
+   ```
+
+   The four collectors record about 6 h of backfill in the first seconds, then events every 10 s.
+3. **Seed what AI off leaves empty.** With drafting off, modelling's pages (unexplained-events items, model changes,
+   sessions) stay empty. Record events as the browser tests do (`tests/test_react_page_designs.py`, `site`), with the
+   run stopped:
+
+   ```sh
+   ERGOSTAT_HOME=$H uv run python -c "
+   from pathlib import Path
+   from ergostat import model as mdl
+   from ergostat.store import Project
+   p = Project(mdl.load(Path('$D'))); g = 'ergostat.unexplained/ec2-feed'
+   p.events.add('ergostat.unexplained.unexplained', item=g, source='ergostat', data={'source': 'ec2-feed', 'type': 'aws.eventbridge', 'count': 4136})
+   p.events.add('ergostat.unexplained.sent-back', item=g, source='ergostat', data={'round': 2, 'latest': 'keyed on the first instance only'})"
+   ```
+
+   An empty panel must still read right: its `empty:` words, in grey, never as failing.
+4. **Screenshot each page at 1280 wide, in light and in dark**, with `scripts/walk.py` (docs/DEVELOPMENT.md,
+   *Looking at a running demo*). The header's theme button (`#when button[data-theme-choice]`) steps Auto, Light,
+   Dark; `{"dark": true}` sets the system's scheme, which Auto follows. A design is chosen by `?design=vN`.
+
+   ```sh
+   uv run --with playwright==1.63.0 python scripts/walk.py --size 1280x900 --shots SCRATCH/shots \
+     '[{"goto": "http://127.0.0.1:8823/overview?design=v2"}, {"wait": 8000}, {"shot": "overview-light.png", "full": true},
+       {"click": "#when button[data-theme-choice]"}, {"click": "#when button[data-theme-choice]"},
+       {"wait": 1000}, {"shot": "overview-dark.png", "full": true}]'
+   ```
+
+   Look at every shot: against the mockup (every box there, in its order, with its words), against section 2's look
+   and words, and for what overlaps, is cut short or reads as failing. `walk.py` ends with the console errors and
+   failed requests: both must be 0.
+5. **A browser test per page**: it opens the page with no page errors and its main panels there
+   (`article.panel[aria-label="TITLE"]`), as `tests/test_react_page_designs_v3.py` does, seeded like its `site`.
+   Run it under the watchdog: `uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m
+   pytest -q tests/test_react_page_designs_v3.py`.
+
+## 8. When configuration cannot do it
+
+Stop. Never write a new component, a new `.tsx` under `components/`, or an endpoint a panel would call
+([Bible 4.2](DESIGN-BIBLE.md#42-when-to-stop-and-think-about-design-instead-of-code)).
+
+1. Try again: another component the shape allows (§3), another option, a preset, a model query with another expand
+   step, SQL as the fallback.
+2. If one **option** on an existing component would do it, say so: that is ordinary reviewed code, not yours to add
+   while designing.
+3. If it needs a new **component** or **shape**, write the proposal by [Bible 4.4](DESIGN-BIBLE.md#44-proposing-an-addition-to-the-bible)
+   (`docs/bible/proposals/NAME.md`: what was tried, the shape, the options, two uses, the cost); someone else reviews
+   it and the owner decides. Until then the page goes without it, and the mockup says what is missing.
+4. If the data is in no store, ask first whether it should be an object (a projection folded from events) or a model
+   view; never a JSON file, a log line or a view stitched from several stores.

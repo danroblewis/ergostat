@@ -85,6 +85,13 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   - **Never add a component or a shape yourself.** If none fits, stop and propose it to the owner; an addition is
     written up, reviewed by someone else and decided by the owner (its section 4.4). Chart families ergostat had
     before (git history, 2026-11-22) are ported back, not redesigned.
+- **Designing a page or a page design** (a set of default pages): from a user story (docs/stories/) to a text mockup
+  naming each box's component and query, approved by the owner; then the page as configuration only, an owner's
+  dashboard in YAML or a design's dashboards in `ergostat/web/ui/src/lib/designs/*.json`; model queries first, SQL or
+  PromQL only where the model query cannot say it (and say why); then `check`, and the page seen live on a copy of
+  `examples/aws-sim` with AI off, screenshotted at 1280 wide in light and dark beside the mockup. How, in full:
+  [docs/DESIGNING-PAGES.md](docs/DESIGNING-PAGES.md); the components: [docs/DESIGN-BIBLE.md](docs/DESIGN-BIBLE.md);
+  the model query: [docs/bible/proposals/model-query.md](docs/bible/proposals/model-query.md).
 - **What the owner cares about is an object**: a projection folded from events, with a page, a history, and a query on
   the Events page. Not a JSON file, a log line, an in-memory table, or a view stitched from several stores; not one
   thing split across several projections the owner must cross-reference.
