@@ -82,7 +82,7 @@ def projection_events(p, spec, kind: str, since: float, until: float, n: int = 6
             if e["type"] == its.SNAPSHOT or not k.reads(e):
                 continue
             ek = k.kind_of(e) if k.handlers is not None and not e["type"].startswith("ergostat.") else None
-            name = ek.name if ek is not None else e["type"]
+            name = ek.name if ek is not None else "(the remainder)" if k.left_over(e) else e["type"]
             b = min(m - 1, int((e["time"] - start) // size))
             per.setdefault(name, {})[b] = per.setdefault(name, {}).get(b, 0) + 1
         kinds = sorted(per, key=lambda x: (-sum(per[x].values()), x))

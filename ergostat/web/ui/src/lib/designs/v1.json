@@ -427,46 +427,6 @@
      }
     },
     {
-     "panel": "table",
-     "id": "kinds",
-     "title": "Its kinds of event",
-     "size": "m",
-     "fit": true,
-     "note": "how many of its events each kind took in the window; the remainder: events its query matches that no kind takes",
-     "query": {
-      "sql": "select coalesce(kind, '(the remainder)') as kind, sum(n) as events from projection_events where projection = :projection and at >= :since group by kind order by kind is null, events desc",
-      "projection": "$projection"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "kind",
-        "format": "code"
-       },
-       {
-        "name": "events",
-        "format": "number"
-       }
-      ],
-      "empty": "No event of its in this window."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "rules",
-     "title": "Its fold rules",
-     "size": "m",
-     "fit": true,
-     "note": "its query, key and kinds of event, each one's when and the fields it writes, as the model defines them",
-     "query": {
-      "model": "all | projection $projection | definition | as document",
-      "projection": "$projection"
-     },
-     "draw": {
-      "format": "yaml"
-     }
-    },
-    {
      "panel": "bars",
      "id": "states",
      "title": "Its objects in each state",
@@ -489,6 +449,74 @@
        "items now"
       ],
       "empty": "It has no states."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules",
+     "title": "Its fold rules",
+     "size": "full",
+     "fit": true,
+     "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+     "query": {
+      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document",
+      "projection": "$projection"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "kinds",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | kinds | as table",
+      "projection": "$projection"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind",
+        "format": "code"
+       },
+       {
+        "name": "when",
+        "format": "code",
+        "none": ""
+       },
+       {
+        "name": "moves to",
+        "none": ""
+       },
+       {
+        "name": "writes",
+        "format": "code",
+        "none": ""
+       },
+       {
+        "name": "events",
+        "format": "number",
+        "title": "events in the window"
+       }
+      ],
+      "empty": "It reads no kind of event."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "rules-yaml",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | definition | as document",
+      "projection": "$projection"
+     },
+     "draw": {
+      "format": "yaml",
+      "fold": "As the model defines it"
      }
     },
     {

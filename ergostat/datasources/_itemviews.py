@@ -29,7 +29,8 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
 - ``projection_steps(projection, from_state, to_state, n)``: how many times a projection's items moved from one state to
   another (``from_state`` null: arrived), as the index counts them while it folds.
 - ``projection_events(projection, kind, at, n)``: how many of a projection's events each of its kinds of event took
-  in the minute starting ``at`` (an event no kind took: by its type).
+  in the minute starting ``at`` (an event of ergostat's own, or of a projection with no kinds of event: by its type;
+  the events it reads that no kind takes, its remainder: ``kind`` null).
 - the model's own, made from the model when a text names one (the Design Bible C.0; ``model_rows``, once per version
   of the model): ``model_projections(projection, id, system, description, key, source)`` (``key`` its key fields as a
   JSON list, ``source`` its definition as YAML), ``model_states(projection, state, ord, finished)``,
@@ -205,7 +206,7 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
                                "from main.steps s join main.names k on k.id = s.kind join main.names d on d.id = s.dst "
                                "left join main.names f on f.id = s.frm where s.n > 0")
     out["projection_events"] = ("select k.name as projection, e.name as kind, x.at as at, x.n as n from main.kind_events x "
-                                "join main.names k on k.id = x.kind join main.names e on e.id = x.ev")
+                                "join main.names k on k.id = x.kind left join main.names e on e.id = x.ev")   # (ev 0: the remainder, null)
     for view, (kind, shown) in kind_views(spec).items():
         cols = "".join(f", json_extract(_fields(i.body), '$.{f}') as \"{f}\"" for f in shown)
         out[view] = (f"select i.id as id, n.name as state, i.first as first, i.last as last, i.entered as entered, "

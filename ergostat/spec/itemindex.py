@@ -28,7 +28,8 @@ folds only what is newer than it.
 - ``records``, ``marks``, ``voids``, ``asks``: what the status answer reads from the record (``projections.py``),
   followed in the same transactions.
 - ``kind_events``: per projection, how many of its objects' events of each kind (its kind of event, else the type)
-  were folded in each minute, kept when events are taken out: a projection's events over time read only its window's
+  were folded in each minute, and its remainder's (the events it reads that no kind of event takes: ev 0), kept when
+  events are taken out: a projection's events over time read only its window's
   minutes (``itemstats.py``), never the record.
 - ``event_counts`` and ``carried``, for the item metrics (``itemmetrics.py``): how many events of each type and
   source were folded in each minute (kept when events are taken out), and what the items a prune forgot had counted.
@@ -84,13 +85,16 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 14                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 15                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
 #                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
 #                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
-#                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source)
+#                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source;
+#                             15: kind_events counts each projection's remainder, ev REMAINDER)
+REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
+REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
 CHUNK = 50_000              # events folded per transaction: other processes read and write between them
 CACHED = 4096               # open items kept folded in memory, the latest touched
@@ -449,11 +453,12 @@ class Index:
             self._kinds_of[id] = ks
         return ks
 
-    def routes(self, e: dict) -> list[tuple]:
+    def routes(self, e: dict, left: list | None = None) -> list[tuple]:
         """Every (projection, item) event ``e`` folds into (``items.routes``); for a model whose projections all read
-        their events by item id alone, by the id's projections, kept."""
+        their events by item id alone, by the id's projections, kept. ``left``: each projection it is the remainder of
+        (read, no kind of event takes it) is added to it."""
         if str(e.get("source") or "").startswith("projection:"):   # a projection's own (SPEC §5a): read when named
-            return routes(self.spec, e) if self.kinds else []
+            return routes(self.spec, e, left) if self.kinds else []
         if str(e.get("item") or "").startswith(RUN + "/"):          # a run's: only what is derived (runitems.py)
             k = self.kinds.get(RUN) if self.kinds else None
             return [(k, e["item"])] if k is not None and e.get(RUN_MARK) else []
@@ -462,9 +467,16 @@ class Index:
             return [(k, e["item"])] if k is not None and e.get(OWN_MARK) else []
         if self.kinds and all(k.query is None and k.by_item for k in self.kinds.values()):
             item = e.get("item")
-            return [(k, item) for k in self.kinds_of(item) if k is None or k.handlers is None or k.keys_of(e)] \
-                if isinstance(item, str) and "/" in item else []
-        return routes(self.spec, e) if self.kinds else ([(None, e["item"])] if "/" in str(e.get("item") or "") else [])
+            if not (isinstance(item, str) and "/" in item):
+                return []
+            out = []
+            for k in self.kinds_of(item):
+                if k is None or k.handlers is None or k.keys_of(e):
+                    out.append((k, item))
+                elif left is not None and k.left_over(e):
+                    left.append(k)
+            return out
+        return routes(self.spec, e, left) if self.kinds else ([(None, e["item"])] if "/" in str(e.get("item") or "") else [])
 
     def tables(self) -> list[str]:
         """Every table of rows: one per projection, then ``unprojected``."""
@@ -681,9 +693,17 @@ class Index:
 
     def _fold(self, new: list[dict]) -> None:
         by: dict[tuple, list[dict]] = {}                     # an item: (projection, id), and its events
+        left: dict[tuple, int] = {}                          # (projection, minute): its remainder's events counted
         for e in new:
-            for k, key in self.routes(e):
+            rest: list = []
+            for k, key in self.routes(e, rest):
                 by.setdefault((k.name if k else None, key), []).append(e)
+            for k in rest:
+                m = (self.nid(k.name), math.floor(e["time"] / 60) * 60.0, REMAINDER)
+                left[m] = left.get(m, 0) + 1
+        if left:
+            self.db.executemany("insert into kind_events(kind, at, ev, n) values (?,?,?,?) "
+                                "on conflict(kind, at, ev) do update set n = n + excluded.n", [(*k, n) for k, n in left.items()])
         if not by:
             return
         per: dict[tuple, int] = {}                           # (type, source, minute): events counted (itemmetrics.py)
@@ -815,7 +835,8 @@ class Index:
                                "and at <= ? group by 1, 2", (since, size, k, math.floor(since / 60) * 60.0, until)).fetchall()
         out: dict[str, dict[int, int]] = {}
         for ev, b, n in rows:
-            out.setdefault(self.name(ev) or "event", {})[max(0, int(b))] = int(n)
+            name = REMAINDER_WORDS if ev == REMAINDER else self.name(ev) or "event"
+            out.setdefault(name, {})[max(0, int(b))] = int(n)
         order = sorted(out, key=lambda x: (-sum(out[x].values()), x))
         return order, out
 

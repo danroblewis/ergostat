@@ -1227,6 +1227,16 @@ class ItemKind:
             self.memo[i] = got
         return got
 
+    def left_over(self, e: dict) -> bool:
+        """Whether ``e``, which it reads, is its remainder: plain data of the world's that no kind of event takes."""
+        from .changes import form_of
+        if self.handlers is None or str(e.get("type") or "").startswith("ergostat.") or form_of(e) != "data":
+            return False
+        try:
+            return self.kind_of(e) is None
+        except Exception:                            # (an expression that fails on it: no kind took it)
+            return True
+
     def keys_of(self, e: dict) -> list[str]:
         """The objects event ``e`` belongs to in this projection (``each(...)`` in a key: several; none: it is not one
         of its objects, or no kind of event takes it)."""

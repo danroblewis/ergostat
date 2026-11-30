@@ -97,9 +97,10 @@ def projection(spec: Spec, id: str, name: str | None = None) -> ItemKind | None:
     return next(iter(projections_of(spec, id)), None)
 
 
-def routes(spec: Spec, e: dict) -> list[tuple]:
+def routes(spec: Spec, e: dict, left: list | None = None) -> list[tuple]:
     """Every (projection, item) event ``e`` folds into (SPEC §5a): each projection that reads it (``match:``), into the
-    item its ``key:`` names; ``(None, id)`` when none reads it and it is about an item (an id with a ``/``)."""
+    item its ``key:`` names; ``(None, id)`` when none reads it and it is about an item (an id with a ``/``). ``left``:
+    each projection that reads it and no kind of event of which takes it (its remainder) is added to it."""
     out, read = [], False
     from .runitems import MARK, RUN
     if str(e.get("item") or "").startswith(RUN + "/"):     # a run's: only what is derived from its block's events
@@ -112,8 +113,11 @@ def routes(spec: Spec, e: dict) -> list[tuple]:
     for k in (getattr(spec, "items", None) or {}).values():
         if k.reads(e):
             read = True
-            for key in k.keys_of(e):
+            keys = k.keys_of(e)
+            for key in keys:
                 out.append((k, key))
+            if not keys and left is not None and k.left_over(e):
+                left.append(k)
     if not read and "/" in str(e.get("item") or "") and not str(e.get("source") or "").startswith("projection:"):
         out.append((None, e["item"]))
     return out

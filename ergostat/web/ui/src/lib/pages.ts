@@ -205,8 +205,27 @@ export const SESSION_PANELS: PanelDef[] = [
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
 
+/** A projection's fold rules, as the model defines them: a head line (its query, its key, its id pattern), a table of
+ *  its kinds of event in the order they are tried (each one's when as written, the state it moves to, each field it
+ *  writes and how, and the events it took in the window; last its remainder, the events its query matches that no
+ *  kind takes), then the YAML, folded. */
+export const foldRules = (projection: string): PanelDef[] => [
+  full({ panel: "document", id: "rules", title: "Its fold rules",
+    note: "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+    query: { model: "all | projection $projection | where kind = projection | show query, key, id pattern | as document", projection },
+    draw: { format: "fields", layout: "row" } }),
+  full({ panel: "table", id: "kinds",
+    query: { model: "all | projection $projection | kinds | as table", projection },
+    draw: { columns: [{ name: "kind", format: "code" }, { name: "when", format: "code", none: "" }, { name: "moves to", none: "" },
+      { name: "writes", format: "code", none: "" }, { name: "events", format: "number", title: "events in the window" }],
+    empty: "It reads no kind of event." } }),
+  full({ panel: "document", id: "rules-yaml",
+    query: { model: "all | projection $projection | definition | as document", projection },
+    draw: { format: "yaml", fold: "As the model defines it" } }),
+];
+
 /** A projection's page: what it is (its name, count, description, system) beside its state now, what its objects hold
- *  (each field's distribution) beside its place in the model, its graph of states, its events over time, its time in
+ *  (each field's distribution) beside its place in the model, its graph of states, its fold rules, its events over time, its time in
  *  each state, its items in each state over time, its arrivals and finishes, then its items. */
 export const PROJECTION_PANELS: PanelDef[] = [
   half({ panel: "projection-summary", id: "summary", projection: "$projection" }),
@@ -214,6 +233,7 @@ export const PROJECTION_PANELS: PanelDef[] = [
   schema("$projection"),
   half({ panel: "projection-model", id: "model", title: "In the model", projection: "$projection" }),
   full({ panel: "projection-states", id: "states", projection: "$projection" }),
+  ...foldRules("$projection"),
   ...looks("$projection"),
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
 ];

@@ -300,7 +300,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     a, g, sel, b = st.a, st.g, st.sel, st.b
     prev = st.rows
     took = 0
-    if s.name in ("states", "fields", "moves", "items"):
+    if s.name in ("states", "fields", "moves", "items", "kinds"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
         if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
@@ -315,6 +315,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows = R.fields(a, ks[0])
         elif s.name == "moves":
             st.rows = R.moves(a, ks[0])
+        elif s.name == "kinds":
+            st.rows = R.kinds(a, ks[0])
         else:
             st.rows, took = _items(st, ks[0], steps, i)
     elif s.name == "stays":

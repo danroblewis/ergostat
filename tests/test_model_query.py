@@ -649,3 +649,113 @@ def test_a_block_says_the_daemon_ergostat_runs_for_it(tmp_path):
     p = Project(mdl.load(d))
     got = ask((p, Live(p)), "$system | where kind = block and daemon | as table", {"system": ""})
     assert [r[0] for r in got["rows"]] == ["block.ecs-feed"]
+
+
+# ---- kinds: a projection's fold rules as rows (section 12, added 2026-11-29)
+FOLDS = """\
+name: folds
+projections:
+  ticket:
+    query: type.startswith('ticket.')
+    key: number
+    fields:
+      number: integer
+      state: {values: [open, closed]}
+      priority: text
+      reopens: {type: integer, fold: add}
+      notes: {type: list, fold: append}
+    events:
+      opened:
+        when: type == 'ticket.opened' and data.number > 0
+        number: data.number
+        priority: data.priority
+        state: set('open')
+      noted:
+        when: type == 'ticket.noted'
+        number: data.number
+        notes: data.note
+      reopened:
+        when: type == 'ticket.reopened'
+        number: data.number
+        reopens: 1
+        state: "'open'"
+"""
+
+
+@pytest.fixture(scope="module")
+def folds(tmp_path_factory):
+    d = tmp_path_factory.mktemp("mq") / "folds"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text(FOLDS)
+    p = Project(mdl.load(d))
+    for i, (t, data) in enumerate((("ticket.opened", {"number": 1, "priority": "high"}),
+                                   ("ticket.opened", {"number": 2, "priority": "low"}),
+                                   ("ticket.noted", {"number": 1, "note": "seen"}),
+                                   ("ticket.reopened", {"number": 2}),
+                                   ("ticket.moved", {"number": 1}), ("ticket.moved", {"number": 2}),
+                                   ("ticket.moved", {"number": 3}))):
+        p.events.add(t, data=data, at=NOW - 900 + 60 * i)
+    p.events.add("ticket.opened", data={"number": 9}, at=NOW - 7200)      # before the window: not counted in it
+    return p, Live(p)
+
+
+def test_kinds_are_a_projections_fold_rules_with_the_events_each_took(folds):
+    got = ask(folds, "all | projection ticket | kinds | as table")
+    names = [c["name"] for c in got["columns"]]
+    assert names == ["kind", "when", "moves to", "writes", "events"]
+    assert {c["name"]: c["type"] for c in got["columns"]} == {"kind": "text", "when": "text", "moves to": "text",
+                                                              "writes": "list", "events": "number"}
+    rows = [dict(zip(names, r, strict=True)) for r in got["rows"]]
+    assert [r["kind"] for r in rows] == ["opened", "noted", "reopened", "(the remainder)"]      # tried in this order
+    opened, noted, reopened, rest = rows
+    assert opened["when"] == "type == 'ticket.opened' and data.number > 0"                       # as written
+    assert opened["moves to"] == "open" and reopened["moves to"] == "open" and noted["moves to"] is None
+    assert opened["writes"] == ["number ← data.number", "priority ← data.priority"]
+    assert noted["writes"] == ["number ← data.number", "notes ← append(data.note)"]              # its declared fold
+    assert reopened["writes"] == ["number ← data.number", "reopens ← add(1)"]
+    assert [r["events"] for r in rows] == [2, 1, 1, 3]                    # the window's, the remainder's by the index
+    assert rest["when"] is None and rest["writes"] == []
+    assert got["readings"]["events"] == "compiled" and got["readings"]["when"] == "literal"
+    [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
+    assert "projection_events" in sql["text"] and "'ticket'" not in sql["text"] and sql["params"]["projection"] == "ticket"
+
+
+def test_a_projections_head_line_is_its_query_key_and_id_pattern(folds, chirp):
+    head = "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
+    got = ask(folds, head, {"projection": "ticket"})
+    assert got["value"] == {"query": "type.startswith('ticket.')", "key": "number", "id pattern": None}
+    task = ask(chirp, head, {"projection": "task"})["value"]
+    assert task == {"query": "key.startswith('task/')", "key": "each event's own item", "id pattern": "task/*"}
+    own = ask(chirp, head, {"projection": "ergostat.finding"})["value"]
+    assert own["query"] is None and own["id pattern"] == "ergostat.finding/*"
+
+
+def test_a_built_in_projections_kinds_are_the_types_it_moves_on(chirp):
+    got = ask(chirp, "all | projection ergostat.finding | kinds | as table")
+    rows = [dict(zip([c["name"] for c in got["columns"]], r, strict=True)) for r in got["rows"]]
+    assert rows[0] == {"kind": "ergostat.finding.opened", "when": "type == 'ergostat.finding.opened'", "moves to": "open",
+                       "writes": ["each field of data"], "events": 0}
+    assert rows[-1]["kind"] == "(the remainder)"
+
+
+def test_kinds_follow_one_projection(chirp):
+    with pytest.raises(QueryError) as e:
+        ask(chirp, "chirp | keep block.starter | kinds")
+    assert "follows a projection" in e.value.reason
+
+
+def test_the_index_counts_the_remainder_of_a_projection_read_by_its_ids(tmp_path):
+    """A model whose projections all read by id (the index's quick route): the events of its ids no kind takes are its
+    remainder, counted as they are folded."""
+    d = tmp_path / "ids"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text("name: ids\nprojections:\n  job:\n    fields:\n      state: {values: [new, done]}\n"
+                                     "    events:\n      made:\n        when: type == 'job.made'\n        state: set('new')\n"
+                                     "      finished:\n        when: type == 'job.finished'\n        state: set('done')\n")
+    p = Project(mdl.load(d))
+    for t in ("job.made", "job.finished", "job.poked", "job.poked"):
+        p.events.add(t, item="job/1", data={}, at=NOW - 300)
+    got = ask((p, Live(p)), "all | projection job | kinds | as table", {})
+    assert [(r[0], r[-1]) for r in got["rows"]] == [("made", 1), ("finished", 1), ("(the remainder)", 2)]
+    head = ask((p, Live(p)), "all | projection job | where kind = projection | show query, key, id pattern | as document", {})
+    assert head["value"] == {"query": None, "key": "each event's own item", "id pattern": "job/*"}

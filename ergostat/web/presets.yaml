@@ -103,7 +103,8 @@ projection-events:
   options: {stack: stacked}
   query:
     sql: |
-      select cast(at / :step as int) * :step as time, kind, round(sum(n) * 60.0 / :step, 3) as per_minute
+      select cast(at / :step as int) * :step as time, coalesce(kind, '(the remainder)') as kind,
+        round(sum(n) * 60.0 / :step, 3) as per_minute
       from projection_events where projection = :projection and at >= :since - 60 and at < :until
       group by 1, 2 order by 1
 

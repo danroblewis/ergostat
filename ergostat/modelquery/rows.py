@@ -129,6 +129,19 @@ def _recorded(a: Asker, n: Node, last: float | None = None) -> int | None:
     return None if got is None else got[n.name]["total"]
 
 
+def _defined(a: Asker, n: Node, what: str) -> str | None:
+    """A projection's reading of events as the model defines it: its ``query`` as written (none: its id pattern
+    reads), its ``key`` (its key fields, or each event's own item), its ``id pattern`` (when its ids tell its items)."""
+    k = (a.spec.items or {}).get(n.name) if a.spec is not None else None
+    if k is None:
+        return None
+    if what == "query":
+        return k.query.text.strip() if k.query is not None and isinstance(k.query.text, str) else None
+    if what == "key":
+        return ", ".join(str(x) for x in k.key) if k.key else "each event's own item"
+    return None if k.open else k.id
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -166,6 +179,9 @@ READINGS: dict[str, dict[str, tuple]] = {
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},
     "projection": {"items now": (COMPILED, "number", _counted),
+                   "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
+                   "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
+                   "id pattern": (LITERAL, "text", lambda a, n: _defined(a, n, "id pattern")),
                    "states": (LITERAL, "number", lambda a, n: len(getattr((a.spec.items or {}).get(n.name), "states", ()) or ()))},
 }
 SERIES_OF = {"stock": "level", "flow": "rate", "auxiliary": "value", "sensor": "latest", "valve": "position",
@@ -224,7 +240,8 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
 
 NO_ROWS = {"states": ("state", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
-           "moves": ("from", "to", "count", "median time")}
+           "moves": ("from", "to", "count", "median time"),
+           "kinds": ("kind", "when", "moves to", "writes", "events")}
 
 
 def no_rows(step: str, after) -> Rows:
@@ -410,6 +427,68 @@ def fields(a: Asker, k: str) -> Rows:
     return _sql_rows(a, "fields", sql, {"projection": k},
                      [col("field", role="dim"), col("type"), col("key", "bool"), col("distinct", "number", "measure"),
                       col("empty", "number", "measure")], k)
+
+
+KINDS_SQL = ("select kind, sum(n) as events from projection_events where projection = :projection "
+             "and at > :since - 60 and at <= :until group by kind")      # (the index's per-minute counts, the window's)
+REMAINDER = "(the remainder)"
+
+
+def _said(v) -> str:
+    """A handler's value as written: its text, or a constant as YAML writes it (1, true, null)."""
+    if isinstance(v.text, str):
+        return v.text.strip()
+    return json.dumps(v.text, default=str)
+
+
+def _writes(ev) -> list[str]:
+    """Each field a kind of event writes, with how (``priority ← data.priority``, ``restarts ← add(1)``; a spread:
+    ``each field of data``), its state left to *moves to*."""
+    from ..spec.handlers import SPREAD
+    out = []
+    for f, v in ev.fields.items():
+        if f == "state":
+            continue
+        out.append(f"each field of {_said(v)}" if f == SPREAD else f"{f} ← {_said(v)}")
+    return out
+
+
+def _moves_to(ev) -> str | None:
+    from ..spec.handlers import one_literal
+    v = ev.fields.get("state")
+    if v is None:
+        return None
+    lit = one_literal(v)
+    return lit if lit is not None else _said(v)
+
+
+def kinds(a: Asker, name: str) -> Rows:
+    """A projection's kinds of event, in the order they are tried (the first whose when holds takes an event), each
+    with its when as written, the state it moves to, what it writes and how many events it took in the window (from
+    the index's per-kind counts: never the record); the types its objects folded that no kind names (ergostat's own,
+    a built-in projection's); and last its remainder, the events its query matches that no kind takes."""
+    k = (a.spec.items or {}).get(name) if a.spec is not None else None
+    got = a.sql(KINDS_SQL, {"projection": name})
+    counts = {r[0]: int(r[1] or 0) for r in got[1]} if got else None
+    n = (lambda x: None if counts is None else counts.get(x, 0))
+    rows: list[dict] = []
+    if k is not None and k.handlers is not None:
+        for ev in k.kinds:
+            rows.append({"kind": ev.name, "when": _said(ev.when), "moves to": _moves_to(ev), "writes": _writes(ev),
+                         "events": n(ev.name)})
+        spread = []
+    elif k is not None:                               # ergostat's own: each type it moves on, its data spread in
+        spread = ["each field of data"] + [f"{f} ← {r}" for f, r in (k.fold or {}).items() if r != "replace"]
+        for t, to in k.on.items():
+            rows.append({"kind": t, "when": f"type == '{t}'", "moves to": to, "writes": list(spread), "events": n(t)})
+    else:
+        spread = []
+    named = {r["kind"] for r in rows}
+    for t in sorted(x for x in (counts or {}) if x is not None and x not in named):
+        rows.append({"kind": t, "when": f"type == '{t}'", "moves to": None, "writes": list(spread), "events": n(t)})
+    rows.append({"kind": REMAINDER, "when": None, "moves to": None, "writes": [], "events": n(None)})
+    return Rows("kinds", [col("kind", role="dim", cls=LITERAL), col("when", cls=LITERAL), col("moves to", cls=LITERAL),
+                          col("writes", "list", cls=LITERAL), col("events", "number", "measure")], rows, projection=name)
 
 
 ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col("state", role="dim")),

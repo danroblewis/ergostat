@@ -482,7 +482,7 @@ step       = select | expand | shape | as ;
 select     = connecting | path | around | goal | loop | projection | budget | keep | drop | fold ;
 keep       = "keep" part { "," part } ;                   (* the named parts only *)
 budget     = "budget" name ;                              (* a budget part: ai-daily, draft-budget *)
-expand     = "states" | "stays" | "fields" | "items" | "moves" | "runs" | "sessions" | "events"
+expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
            | "definition" | "inbox" ;
 shape      = where | show | sort | first ;
 where      = "where" cond ;                               (* filters the current rows: parts, or expanded rows *)
@@ -509,6 +509,7 @@ column     = word { word } ;                              (* "spend today", "med
 | `fields` | a projection | its fields | field, type, key, distinct, empty, spread (a distribution cell) | model fields + SQL `item_fields` |
 | `items` | a projection | its objects | id (link), state, first, last, and any field it declares (or, declaring none, any it holds) a `show`, `sort` or `where` names, typed as declared | SQL `item_list`, `item_fields` |
 | `moves` | a projection | its moves | from, to, count, median time | SQL `transitions` |
+| `kinds` (added 2026-11-29, the owner's request) | a projection | its kinds of event, in the order they are tried | kind (dim), when (its match expression as written), moves to (the state it sets; none: nothing), writes (a list: each field it writes with how, `priority ← data.priority`, `restarts ← add(1)`, `each field of data`), events (taken in the window); then `(the remainder)`: the events its query matches that no kind takes | literal from the model + SQL `projection_events` (the index's per-kind counts) |
 | `runs` | blocks | their runs | id, block (lane), started (start), ended (end), outcome, cost, session | SQL over `ergostat.run` items |
 | `sessions` | blocks | their AI sessions | id (link), started, took, turns, tokens, cost | SQL over `session` items |
 | `events` | blocks (as sources), items, sessions | their events | the log shape (S10); a session's with the *transcript* profile | the events language |
@@ -557,6 +558,16 @@ Examples, one per component (the owner's list):
   query's words its text names (`$system`, `$projection`) are sent beside it; a copy of a model query's parts is
   titled by the part's name (`ec2-feed`), its `$row` still the part's id (`block.ec2-feed`, which `keep $row` and
   `goal $row` take).
+
+- `kinds` (2026-11-29, the owner on a projection's page: *"Its fold rules ... this is just the yaml. This should be
+  something better than just showing the yaml."*): a row a kind of event as the model defines it, `when` as written
+  (never a repr), `moves to` none when it sets no state, `writes` each field with its value as written (a declared
+  fold shows as the call it is, `restarts ← add(1)`). `events` is the window's count from the index's `kind_events`
+  (per projection, kind and minute, kept as it folds), never a scan of the record; the index counts a projection's
+  remainder too (ev 0, `kind` null in `projection_events`: index layout 15). A built-in projection (no `events:`) has
+  a row a type it moves on (`when` `type == '...'`, its data spread in), and a row a type its objects folded that no
+  kind names. A projection's parts also read `query`, `key` and `id pattern` (literal): its page's head line,
+  `projection $projection | where kind = projection | show query, key, id pattern | as document`.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

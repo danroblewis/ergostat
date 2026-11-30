@@ -35,7 +35,9 @@ const parsed = (v: unknown): any => {
 
 // ---- C1's cell formats
 
-export interface ColumnDef { name: string; title?: string; format?: string; unit?: string; to?: string }
+export interface ColumnDef { name: string; title?: string; format?: string; unit?: string; to?: string;
+  /** what a cell with no value says (an empty list too): "–" when not given, "" nothing */
+  none?: string }
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link", "chip",
   "rung", "code", "json"] as const;
 
@@ -77,7 +79,7 @@ export function MiniHist({ spread, label }: { spread: any; label: string }) {
 /** A cell's text, as its full words on hover when cut short (a list's values separated by a centred dot). */
 const cellText = (v: unknown, c: ColumnDef): string => {
   if (v == null) return "";
-  if (c.format === "list") { const xs = parsed(v); if (Array.isArray(xs)) return xs.map(String).join(" · "); }
+  if (c.format === "list" || c.format === "code") { const xs = parsed(v); if (Array.isArray(xs)) return xs.map(String).join(" · "); }
   return typeof v === "string" ? v : typeof v === "number" ? fmt(v) : JSON.stringify(v);
 };
 
@@ -122,7 +124,8 @@ function linkTo(to: string | undefined, v: string): string | null {
 
 /** One cell, in its column's format. */
 export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number }): ReactNode {
-  if (v == null || v === "") return c.format === "bar" ? <CellBar v={null} most={most} /> : <span className="muted">–</span>;
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return c.format === "bar" ? <CellBar v={null} most={most} />
+    : c.none != null ? c.none : <span className="muted">–</span>;
   switch (c.format) {
     case "number": return typeof v === "number" ? `${fmt(v)}${c.unit && c.unit !== "share" ? ` ${c.unit}` : ""}` : String(v);
     case "duration": return dur(Number(v));
@@ -135,7 +138,9 @@ export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number })
     case "link": { const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
     case "chip": return <span className="chip" data-chip={String(v)}>{String(v)}</span>;
     case "rung": { const r = typeof v === "number" ? v : RUNG_NAMES.indexOf(String(v) as any); return <Rung rung={r >= 0 ? r : null} />; }
-    case "code": return <code>{String(v)}</code>;
+    case "code": { const xs = parsed(v); return Array.isArray(xs)            // a list: each value in code, a dot between
+      ? <span className="cell-list">{xs.map((x, i) => <span key={i}>{i ? " · " : ""}<code>{String(x)}</code></span>)}</span>
+      : <code>{String(v)}</code>; }
     case "json": return <code className="cell-json">{typeof v === "string" ? v : JSON.stringify(v)}</code>;
     default: return typeof v === "number" ? fmt(v) : String(v);
   }
