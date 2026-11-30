@@ -213,7 +213,7 @@ def _citing(changes: dict[str, tuple[str, dict]]) -> dict[str, list[dict]]:
 
 def sync(p, spec: Spec | None = None, now: float | None = None, coherence: bool = True, extremes: bool = True) -> dict:
     """Raise what check finds that no request holds, answer what it no longer finds, and move each open one to where
-    its changes say it is. Returns ``{raised, answered, proposed, held, reopened, open}``: the moves, and the count of
+    its changes say it is. Returns ``{raised, answered, proposed, held, reopened, open, waiting}``: the moves, and the count of
     requests open now (the level the template's sensor reads)."""
     spec = spec or p.model.spec
     now = now or time.time()
@@ -324,7 +324,10 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
             event(p, k, "answered", {"answered": now, "why": "check no longer finds it" if x.get("code") not in CHECK_ONLY
                                      else "a check finding now, not a request"})
             moved["answered"] += 1
-    return {**moved, "open": sum(1 for k in found if (have.get(k) or {}).get("state") not in ("answered", "dismissed"))}
+    now_in = [(stored(p).get(k) or {}).get("state") for k in found]
+    # open: what unanswered-requests counts (open or proposed); one held for the owner, the ai tier or more record apart
+    return {**moved, "open": sum(1 for s in now_in if s in ("open", "proposed")),
+            "waiting": sum(1 for s in now_in if s == "held")}
 
 
 AI_OFF = ("it waits for the AI tier, which is off (ai: false under uses: modelling: with:): answer it by hand (ergostat "

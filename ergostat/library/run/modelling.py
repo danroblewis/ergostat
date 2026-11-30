@@ -71,8 +71,8 @@ def requests(argv: list[str]) -> int:
     from ...numbers import requests as rq
     p = project()
     got = rq.sync(p, coherence=not a.no_coherence, extremes=not a.no_extremes)
-    moved = ", ".join(f"{k} {v}" for k, v in got.items() if k != "open" and v)
-    note(f"requests: {got['open']} not answered" + (f" ({moved})" if moved else ""))
+    moved = ", ".join(f"{k} {v}" for k, v in got.items() if k not in ("open", "waiting") and v)
+    note(f"requests: {got['open']} not answered, {got['waiting']} held" + (f" ({moved})" if moved else ""))
     t = now()
     with kept("modelling", "requests") as mem:          # the arrivals an hour, as the collect template's sensor says them
         arrivals = [x for x in mem.get("arrivals", []) if x > t - a.window]
