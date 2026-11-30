@@ -72,7 +72,6 @@ _ONE_ITEM = ("item-summary", "item-why", "item-fields")
 KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
-    "items-by-projection": {"q", "finished", "per_projection"},   # GET /api/items: each projection's newest, by system
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
 })
@@ -105,7 +104,6 @@ def _whole(low: int, top: int):
 # KIND → {parameter: its check, None or what it must be}: read before the shared checks (which then check its names)
 CHECKS_ITEMS = {
     "projections": {"states": _one_of("all", "groups")},
-    "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
     **{k: {"item": _text} for k in _ONE_ITEM},
 }
 
@@ -822,6 +820,13 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                          '{name: objects, title: items, format: number}, {name: not finished, format: '
                                          'number}, {name: system, title: "", format: link, to: system}]}} (heading: 1 '
                                          'when it is the page\'s own head)'),
+    # (round 6: a table repeated by the projections, each its own columns: its fields)
+    "items-by-projection": (None, '{panel: table, query: {model: "all | projection $row | items | show id, name, state, its'
+                                  ' fields, last | as table"}, repeat: {by: {sql: "select distinct projection from '
+                                  'item_list order by projection"}}, draw: {columns: [{name: id, title: item, format: link,'
+                                  ' to: item, text: ["{name}", "{id}"]}, state, ..., {name: last, format: ago}], page: 25, '
+                                  "search: true, finished: hide}} (each projection's own table, titled by its name; its "
+                                  "search that projection's)"),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -868,7 +873,6 @@ ABOUT = {
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
-    "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
@@ -934,9 +938,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
                         "labels, and ergostat's own subsystems left out; pans and zooms like the whole one"),
     "agent": ("name", "the agent ($agent: the page's)"),
     "states": ("choice", "every state, or its groups"),
-    "q": ("text", "only items matching these words"),
-    "finished": ("choice", "finished items: hidden, only those that wait, or shown"),
-    "per_projection": ("number", "items listed for each projection"),
     "counts": ("flag", "with the number of items on each state and move"),
     "sort": ("text", "the field sorted by (-FIELD: descending)"),
     "item": ("name", "the item, by its id ($item: the page's)"),

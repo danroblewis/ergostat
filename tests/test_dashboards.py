@@ -68,7 +68,7 @@ dashboards:
       - {panel: projection-model, projection: ticket, size: m}
       - {panel: events, about: short-queue, note: its events}
       - {panel: item-fields, item: ticket/1, size: s}
-      - {panel: items-by-projection}
+      - {panel: projections, states: groups}
       - {panel: projections}
       - {panel: document, draw: {text: "Tickets are counted from their events."}}
 """
@@ -298,7 +298,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
-    assert all("answer" in kinds[k] for k in ("chart", "item-fields", "events", "items-by-projection", "projections",
+    assert all("answer" in kinds[k] for k in ("chart", "item-fields", "events", "projections",
                                               "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took

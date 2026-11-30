@@ -731,7 +731,6 @@
             "chart",
             "diagram",
             "projections",
-            "items-by-projection",
             "projection-model",
             "item-summary",
             "item-why",
@@ -918,30 +917,6 @@
                 "size",
                 "states",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "items-by-projection"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "finished",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "per_projection",
-                "q",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]

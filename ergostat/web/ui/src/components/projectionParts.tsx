@@ -100,45 +100,6 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
   );
 }
 
-/** Every projection's items (an answer of GET /api/items?per_projection=N): under each system, each projection's newest, matched to the
- *  search `needle`; `showFin`: its finished shown too. */
-export function EveryProjection({ d, needle, showFin }: { d: any; needle: string; showFin: boolean }) {
-  const projectionOf: Record<string, any> = Object.fromEntries(d.projections.map((k: any) => [k.name, k]));
-  const hits: Record<string, number> | null = needle ? d.matched || {} : null;
-  const hitsN = hits ? Object.values(hits).reduce((a, b) => a + b, 0) : 0;
-  const systems = d.systems || [{ name: "", projections: d.projections.map((k: any) => k.name) }];
-  return (
-    <div className="item-systems">
-      {needle && <p className="muted search-hits" aria-live="polite">{hitsN ? `${hitsN} match${hitsN === 1 ? "" : "es"}` : "nothing matches"}</p>}
-      {d.unprojected > 0 && <Note>{plural(d.unprojected, "item")} match no projection of the model's; shown with their fields, no state.</Note>}
-      {!d.projections.length && !d.unprojected && <Empty>No items yet. An item is what events with an id like ticket/12 are about (ergostat help spec).</Empty>}
-      {systems.map((g: any) => {
-        const names: string[] = [...g.projections, ...(g.name === "other" && d.unprojected ? [""] : [])];
-        if (hits && !names.some((n) => hits[n] > 0)) return null;
-        const parts = names.map((name) => {
-          const its = d.items.filter((i: any) => (i.projection || "") === name);
-          const k = projectionOf[name];
-          const left = hiddenStates(k).filter((s) => k?.counts?.[s]);
-          const nLeft = left.reduce((a, s) => a + k.counts[s], 0);
-          if (!its.length && !(nLeft && !showFin && !needle)) return null;
-          return (
-            <div key={name || "-"}>
-              <h3 className="projection-head">
-                {k ? <Link to={projectionHref(name)}>{k.title || name}</Link> : "No projection"}
-                {k?.title && <span className="muted small mono"> {name}</span>}
-                <span className="muted"> {d.matched?.[name] ?? its.length}</span>
-              </h3>
-              {its.length > 0 && <ItemsTable items={its} show={k?.show || []} caption={`${name || "No projection"} items`} />}
-              {!showFin && !needle && <FinishedNote n={nLeft} states={left} />}
-            </div>
-          );
-        }).filter(Boolean);
-        if (!parts.length) return null;
-        return <SystemGroup key={g.name} name={g.name} count={plural(g.projections.length, "projection")} description={g.description}>{parts}</SystemGroup>;
-      })}
-    </div>
-  );
-}
 
 /** What in the model counts a projection's items (an answer of GET /api/projections/P), the goals on those parts, the loops
  *  they are in, and the states none counts. */

@@ -6,7 +6,7 @@ import { PanelFrame } from "../../charts/PanelView";
 import {
   ItemFields, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { EveryProjection, ProjectionModel, ProjectionsOverview } from "../../projectionParts";
+import { ProjectionModel, ProjectionsOverview } from "../../projectionParts";
 import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -49,19 +49,6 @@ function ProjectionsFrame({ def, every, refreshKey, tools }: FrameProps) {
     <Framed def={def} title="Projections" tools={tools}>
       <Async state={got}>{(d) => <ProjectionsOverview d={of(d)} all={def.states !== "groups"} flat={!!s}
         mark={(n) => ancillaryMark(s, "projections", n)} />}</Async>
-    </Framed>
-  );
-}
-
-/** What the items-by-projection panel asks GET /api/items. */
-export const everyProjectionParams = (def: PanelDef) =>
-  ({ per_projection: def.per_projection ?? 25, shown: 1, q: (def.q || "").trim() || undefined, finished: def.finished });
-
-function EveryProjectionFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>("items", everyProjectionParams(def), every, refreshKey);
-  return (
-    <Framed def={def} title="Every projection's items" tools={tools}>
-      <Async state={got}>{(d) => <EveryProjection d={d} needle={(def.q || "").trim()} showFin={def.finished === "show"} />}</Async>
     </Framed>
   );
 }
@@ -130,7 +117,6 @@ const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
 
 export const ITEMS: Record<string, PanelKind> = {
   projections: { label: "Projections, by system", Frame: ProjectionsFrame },
-  "items-by-projection": { label: "Every projection's items", Frame: EveryProjectionFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
