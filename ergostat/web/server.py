@@ -938,11 +938,13 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return {"text": stage_metrics(p)}
     if head == "routes":                           # what the page's addresses name (SPEC §4f): the model's dashboards,
         from . import dashboard_api                # its projections with the globs their ids match, in order (the first
-        from ..spec.dashboards import BUILTIN       # that matches an id is its projection), and ergostat's own pages
+        from ..spec.dashboards import BUILTIN, plain   # that matches an id is its projection), and ergostat's own pages
         from ..spec.item_systems import TITLES      # (a built-in's plain title: the nav bar's ergostat menu)
         spec = getattr(m, "spec", None)
         return {"dashboards": dashboard_api.listing(p), "reserved": list(RESERVED), "builtin": list(BUILTIN),
                 "design": getattr(spec, "page_design", "") or "",       # the project's page-design: (none: current)
+                "pages": {k: plain(d) for k, d in (getattr(spec, "pages", None) or {}).items()},   # its own pages:,
+                #                                         each drawn over the design's (lib/designs designPage)
                 "projections": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
                                  "group": k.group, "system": k.system or "",
                                  **({"title": TITLES[k.name]} if k.name in TITLES else {})}

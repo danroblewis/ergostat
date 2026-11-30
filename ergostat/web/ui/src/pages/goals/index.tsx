@@ -5,8 +5,8 @@ import { EditableDashboard, useEditing } from "../../components/panels/EditableD
 import type { PanelDef } from "../../components/panels/types";
 import { windowNote } from "../../lib/format";
 import { GOAL } from "../../lib/pages";
-import { headed, pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { headed, dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 import { useStatus } from "../../state/status";
 
 /* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
@@ -41,9 +41,9 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.key]);
 
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("goals", design), [design]);
-  const ed = useEditing({ base, target: { name: "goals", system }, bind: { system } });
+  const { def, level } = usePage("goals");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "goals", system }, bind: { system }, level });
   const decorate = useMemo(() => (d: PanelDef) => (d.panel === "projection-summary" && d.projection === GOAL
     && !headed(base.panels) ? { ...d, heading: 1 } : d), [base]);
   const w = windowNote(status);

@@ -50,7 +50,7 @@ def _open(pg):
 
 
 def _save(pg):
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
 
 

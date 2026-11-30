@@ -31,8 +31,14 @@
       "$ref": "#/$defs/duration"
     },
     "page-design": {
-      "description": "The set of built-in default dashboards the page draws unless a viewer chooses another in the header (main file only): current (today's), or a design direction, v1, v2 or v3. An owner's own dashboard always wins over a default.",
-      "enum": ["current", "v1", "v2", "v3"]
+      "description": "The set of built-in default dashboards the page draws unless a viewer chooses another in the header (main file only): current (today's), or a design direction, v1 to v5. An owner's own dashboard always wins over a default.",
+      "enum": ["current", "v1", "v2", "v3", "v4", "v5"]
+    },
+    "pages": {
+      "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over the chosen design's page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
+      "type": "object",
+      "propertyNames": {"enum": ["overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "projection", "item", "session"]},
+      "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
     },
     "budget": {
       "description": "The day's AI budget (SPEC 9.9): no charged run starts unless daily, less what runs spent over the last day and what runs in flight reserved, covers max-cost. Main file only.",

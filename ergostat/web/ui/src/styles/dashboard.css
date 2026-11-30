@@ -88,6 +88,7 @@
 /* editing a dashboard where it is drawn: the bar in its heading, a panel's own buttons in its head */
 .dash-edit-bar { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
 .dash-edit-bar input { width: 12rem; }
+.dash-edit-bar .dash-drawn { flex-basis: 100%; }      /* where the page is drawn from: a quiet line of its own */
 .dash-panel-tools { display: inline-flex; gap: var(--sp-0); }
 /* arranging while editing: a handle at the start of each panel's title row, its right and bottom edges to drag, and
    the hairline where a dragged panel would go; the accent only here, only while editing (invariant 13) */

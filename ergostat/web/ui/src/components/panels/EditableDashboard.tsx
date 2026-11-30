@@ -4,7 +4,10 @@ import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
+import { asDesign, levelWords } from "../../lib/designs";
+import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
+import { useStatus } from "../../state/status";
 import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
 import { Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
@@ -40,6 +43,16 @@ export type SaveTarget =
   | { name: string; page?: string | null; nav?: string | boolean | null; new?: boolean;
       /** the system it is saved for ("" or none: the top level, the main file) */
       system?: string };
+
+/** A page drawn from a default (lib/designs pageLevels), saved at either of two levels: for this one (`target`, where
+ *  Save wrote before) or for every such page in the project (`pages:` in the main ergostat.yaml). `from`: the level it
+ *  is drawn from, in words; `own`: the project has its own (so it can go back to the design's); `projection`: the
+ *  address's, for the words. */
+export type PageLevel = { page: PageName; from: string; own: boolean; projection?: string;
+  /** the system it is drawn in, for the words (none: the save target's, else the project's name) */
+  system?: string;
+  /** this one's Save in words, when they are not the page's (a `page:` dashboard: every such page already) */
+  one?: string };
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -90,17 +103,21 @@ export type Editing = {
  *  `start`: editing from the first (a new dashboard); `onDone`: after a save or a reset, with the name it was saved
  *  under. With no `target` (or on a public, read-only name) nothing is editable. `before`: what Save writes first (a
  *  projection's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
-export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before }: {
+export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level }: {
   base: DashboardDef | null; target: SaveTarget | null; saved?: boolean; bind?: Record<string, string>; start?: boolean;
   onDone?: (name: string, reset: boolean) => void; onCancel?: () => void; before?: () => Promise<void>;
+  /** a page drawn from a default: Save offers its two levels (PageLevel) */
+  level?: PageLevel;
 }): Editing {
-  const { refresh } = useDashboards();
+  const { refresh, pages } = useDashboards();
+  const { status } = useStatus();
+  const [copied, setCopied] = useState("");
   const [draft, setDraft] = useState<PanelDef[] | null>(start ? [] : null);
   const [open, setOpen] = useState<{ def: PanelDef; adding: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
-  const editable = !!target && !isPublic();
+  const editable = (!!target || !!level) && !isPublic();
   const editing = editable && draft != null;
   const shown = editing ? draft! : withIds(flatten(base?.panels || []));
   const isNew = !!target && "name" in target && !!target.new;
@@ -117,7 +134,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     if (el && document.activeElement !== el) el.focus();
   }, [draft, focus]);
 
-  const begin = () => { setDraft(withIds(flatten(base?.panels || []).map((d) => ({ ...d })))); setError(null); };
+  const begin = () => { setDraft(withIds(flatten(base?.panels || []).map((d) => ({ ...d })))); setError(null); setCopied(""); };
   const cancel = () => { setDraft(null); setOpen(null); setError(null); setDrop(null); setFocus(null); onCancel?.(); };
   const change = (f: (ps: PanelDef[]) => PanelDef[]) => setDraft((ps) => (ps ? f(ps) : ps));
   const one = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => {
@@ -272,11 +289,11 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
   const panelCount = shown.filter((x) => !isRow(x)).length;
 
-  const send = async (reset: boolean) => {
-    if (!target) return;
+  const send = async (reset: boolean, project = false) => {
+    if (!(project ? level : target)) return;
     setBusy(true);
     setError(null);
-    const where = "name" in target
+    const where = project || !target ? { level: "project", page: level!.page, name: undefined } : "name" in target
       ? { name: isNew ? name : target.name, page: target.page ?? undefined, new: isNew || undefined,
           system: target.system || undefined,
           nav: isNew ? true : target.nav === "" ? true : target.nav ?? undefined }
@@ -308,6 +325,21 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     }
   };
 
+  const words = level ? levelWords(level.page, level.system || (target && "name" in target && target.system) || status?.name || "the project",
+    level.projection) : null;
+  const copyDesign = async () => {
+    const text = JSON.stringify(asDesign(pages), null, 2) + "\n";
+    try { await navigator.clipboard.writeText(text); } catch { /* the download has it */ }
+    try {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.download = "design.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch { /* the clipboard has it */ }
+    setCopied(`This project's ${Object.keys(pages).length} pages, copied as a design (design.json)`);
+  };
+
   const bar = !editable ? null : !editing ? (
     <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
   ) : (
@@ -317,11 +349,19 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         title="A titled row at the end: drag panels onto its heading; it folds by its title">Add row</Button>
       {isNew && <label className="muted small">Name <input aria-label="Its name" value={name} placeholder="its address, /NAME"
         onChange={(e) => setName(e.target.value.toLowerCase())} /></label>}
-      <Button className="primary" disabled={busy || !panelCount || (isNew && !NAME.test(name))} onClick={() => send(false)}
-        title="Write it to the model's YAML, where it belongs">Save</Button>
+      {target && <Button className="primary" data-save="one" disabled={busy || !panelCount || (isNew && !NAME.test(name))} onClick={() => send(false)}
+        title="Write it to the model's YAML, where it belongs">{words ? level?.one || words.one : "Save"}</Button>}
+      {words && <Button className={target ? undefined : "primary"} data-save="every" disabled={busy || !panelCount} onClick={() => send(false, true)}
+        title="Write it to this project's pages: (the main ergostat.yaml), drawn wherever this page is, over the design's">{words.every}</Button>}
       <Button disabled={busy} onClick={cancel}>Cancel</Button>
       {saved && <Button disabled={busy} onClick={() => send(true)}
         title="Take the saved dashboard out of the model's YAML: ergostat's own is drawn here again">Reset to ergostat's</Button>}
+      {level?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, true)}
+        title="Take this page out of this project's pages: the design's is drawn here again">Revert to the design's</Button>}
+      {Object.keys(pages).length > 0 && <Button onClick={copyDesign}
+        title="This project's pages: as a design's file (about, pages, items): copied, and downloaded as design.json">Copy as a design</Button>}
+      {level && <span className="muted small dash-drawn" data-testid="drawn-from">drawn from: {level.from}</span>}
+      {copied && <span className="muted small" role="status">{copied}</span>}
     </span>
   );
 

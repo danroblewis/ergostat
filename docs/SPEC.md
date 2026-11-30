@@ -2267,6 +2267,40 @@ saved). Whoever may answer through the page saves: the owner on this machine, or
 admits (section 4d: its answers are the owner's, recorded with its email). A public name with `open: read` refuses
 every write, so its page shows no Edit and no **+**. A new dashboard named as one already declared is refused.
 
+**The project's own pages (`pages:`).** A page drawn from a default (ergostat's pages, drawn from the chosen page
+design: `overview`, `diagrams`, `goals`, `agents`, `events`, `inbox`, `agent`, `goal`, `projection`, `item`,
+`session`) is saved at either of two levels, each its own button in the editing bar: **for this one**, where Save wrote
+before (the table above: *Save for this overview (qa)*, *Save for this projection's list (ticket)*, *Save for every
+ticket item*), or **for every such page in this project** (*Save for every overview in this project*, *Save for every
+projection's list*, *Save for every item of every projection*), written in the main `ergostat.yaml` under `pages:`
+(main file only: **pages-in-include**), one entry per page, in a design's shape (Bible 5.6), its panels as
+`dashboards:` writes them:
+
+```yaml
+pages:
+  overview:                      # every system's Overview, over the chosen design's
+    title: Overview
+    panels:
+      - {"panel": "note", "size": "full", "text": "Ours."}
+  item:                          # every item of every projection ($item)
+    panels:
+      - {"panel": "item-fields", "item": "$item", "size": "full"}
+```
+
+A page is drawn from the first of these levels that has it: a dashboard the model names for one system or one
+projection (or a `page:` one), then the project's `pages:`, then the chosen design's page (its own page for one
+projection's items, then its page), then `current`'s. `pages:` applies over whatever design is chosen. `check` reads
+each entry as a projection's own dashboard (no `nav:` or `page:`): its page's name (**bad-dashboard** at its line), its
+keys, its panels, its variables, and the `$WORD`s that page binds (`$system` every page; `$agent` and `$item` an agent's,
+`$goal` and `$item` a goal's, `$projection` a projection's list, `$item` an item's and a session's). Saved or taken out,
+it is a display change as any dashboard's. In edit mode the page says which level it is drawn from (*drawn from: this
+project's overview (over design v5)*, *drawn from: design v5*, *drawn from: its own dashboard, qa.overview*);
+**Revert to the design's** takes the project's page out (`POST /api/dashboards/reset` with `{level: project, page}`,
+with the `pages:` it leaves empty); **Copy as a design** gives the project's `pages:` as a design's file (`about`,
+`pages`, `items`, each panel with an `id`), copied and downloaded as `design.json`, to propose as a built-in design.
+Save at the project's level sends `{level: project, page: PAGE}` with the dashboard; `GET /api/routes` answers
+`pages` (each as `GET /api/dashboard/NAME?plain=1` answers a dashboard).
+
 **Keep.** `POST /api/propose?keep=dashboard` (the same JSON as Save) makes the same display change and leaves it
 waiting under *Changes to review*, for Accept or Dismiss; nothing is written before Accept. An agent or the Supervisor
 proposes the same kind of change through `propose` with `kind: display`.

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useApi } from "../../hooks/useApi";
 import { Button, ErrorNote, Loading, Note, Page, Select } from "../ui";
-import { EditableDashboard, useEditing, type SaveTarget } from "./EditableDashboard";
+import { EditableDashboard, useEditing, type PageLevel, type SaveTarget } from "./EditableDashboard";
 import { normalizeDashboard } from "./normalize";
 import type { DashboardDef } from "./types";
 
@@ -37,7 +37,10 @@ export function targetOf(name: string, d: DashboardDef | null, projection?: stri
   return projection && role ? { projection, role } : { name, page: d?.page ?? null, nav: d?.nav ?? null };
 }
 
-export function DeclaredDashboard({ name, bind, actions, every: everyFirst = "30s", resettable = false }: {
+export function DeclaredDashboard({ name, bind, actions, every: everyFirst = "30s", resettable = false, level }: {
+  /** drawn in place of one of ergostat's pages (a system's overview, a projection's list or show, a `page:` one): its
+   *  Save offers the project's level too, every such page (`pages:`) */
+  level?: PageLevel;
   name: string; bind?: Record<string, string>;
   /** the page's own buttons beside the refresh, given the declaration once it is here */
   actions?: (d: DashboardDef | null) => ReactNode;
@@ -49,7 +52,7 @@ export function DeclaredDashboard({ name, bind, actions, every: everyFirst = "30
   const [every, setEvery] = useState(everyFirst);
   const [refreshed, setRefreshed] = useState(0);
   const ed = useEditing({ base: d, target: d ? targetOf(name, d, projection, role) : null, saved: resettable || !!projection,
-    bind, onDone: () => refresh() });
+    bind, onDone: () => refresh(), level });
   return (
     <Page title={d?.title || bind?.item || bind?.agent || bind?.projection || name} className="dash" actions={(
       <span className="dash-actions">

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import { pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 import type { PanelDef } from "../../components/panels/types";
 
 /* The Inbox (/inbox, /SYSTEM/inbox), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in
@@ -14,9 +14,9 @@ import type { PanelDef } from "../../components/panels/types";
 const EVERY = 5000;
 
 export default function InboxPage({ system = "" }: { system?: string }) {
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("inbox", design), [design]);
-  const ed = useEditing({ base, target: { name: "inbox", system }, bind: { system } });
+  const { def, level } = usePage("inbox");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "inbox", system }, bind: { system }, level });
   const heading = (d: PanelDef): PanelDef => (d.panel === "projection-summary" && d.projection === "ergostat.inbox" ? { ...d, heading: 1 } : d);
   return (
     <div className="page inbox-page">

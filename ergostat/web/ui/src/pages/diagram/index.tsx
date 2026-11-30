@@ -4,8 +4,8 @@ import { EditableDashboard, useEditing } from "../../components/panels";
 import { GRAPH_EVERY, graphParams, viewOf } from "../../components/diagram/address";
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
-import { pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 
 /* A system's Diagrams (/diagrams for the top level: everything; /SYSTEM/diagrams: that system), a dashboard made by
    ergostat (lib/designs: the design chosen, else lib/designs/current.json): the diagram panel with its controls its own (`controls: true`,
@@ -23,9 +23,9 @@ export default function DiagramPage({ system = "" }: { system?: string }) {
   const [q] = useSearchParams();
   const params = graphParams(viewOf(q), system, q);
   const graph = usePanelApi<any>("graph", params, GRAPH_EVERY);
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("diagrams", design), [design]);
-  const ed = useEditing({ base, target: { name: "diagrams", system }, bind: { system } });
+  const { def, level } = usePage("diagrams");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "diagrams", system }, bind: { system }, level });
   return (
     <div className="page diagrams-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}

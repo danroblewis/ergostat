@@ -2,7 +2,7 @@ import { lazy, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AppLink, ErrorNote, Loading, Page } from "./components";
 import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
-import { AGENT, GOAL } from "./lib/pages";
+import { AGENT, GOAL, type PageName } from "./lib/pages";
 import { idOf, isProjection, projectionsOfId } from "./lib/routes";
 import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
 import { keptDrop, keptGet, keptSet, newProjectionKey } from "./lib/kept";
@@ -91,8 +91,11 @@ export default function Resolve() {
   if (at.redirect) return go(at.redirect);                         // a deeper address: the top-most
   const system = at.scope;
   const own = <OwnLink pathname={pathname} search={search} />;
-  const declared = (name: string, bind: Record<string, string>, resettable = true) =>
+  // drawn in place of one of ergostat's pages (`page`): its Save offers every such page in the project too (`pages:`)
+  const declared = (name: string, bind: Record<string, string>, resettable = true, page?: PageName, every = false) =>
     <Declared key={`${name}:${JSON.stringify(bind)}`} name={name} bind={{ system, ...bind }} resettable={resettable}
+      level={page ? { page, from: `its own dashboard, ${name}`, own: false, projection: bind.projection, system: system || undefined,
+        ...(every ? { one: `Save as the dashboard ${name} (every ${page} page)` } : {}) } : undefined}
       actions={resettable ? () => own : undefined} />;   // (a dashboard of the owner's own, in no page's place: no own page to link)
   const template = (page: string) => list.find((d) => d.page === page);
 
@@ -110,9 +113,9 @@ export default function Resolve() {
       const mine: DashboardListed | undefined = list.find((d) => d.name === at.name && d.declared);
       if (at.projection) {                                         // the model's dashboard named as a projection there
         return builtin ? <Projection key={at.projection} projection={at.projection} system={system} />
-          : declared(at.name, { projection: at.projection });
+          : declared(at.name, { projection: at.projection }, true, "projection");
       }
-      if (mine && !(builtin && DEFAULT_PAGES[local])) return declared(at.name, {}, !!DEFAULT_PAGES[local]);
+      if (mine && !(builtin && DEFAULT_PAGES[local])) return declared(at.name, {}, !!DEFAULT_PAGES[local], DEFAULT_PAGES[local] ? local as PageName : undefined);
       const page = DEFAULT_PAGES[local];
       return page ? page(system) : <NothingHere pathname={pathname} />;
     }
@@ -120,9 +123,9 @@ export default function Resolve() {
       const name = at.name;
       if (PAGED[name]) return go(scopeHref(system, PAGED[name][0]));   // ergostat.goal's list: Goals; ergostat.agent's: Agents
       const mine = !builtin && ownOf(list, name, "list");
-      if (mine) return declared(mine.name, { projection: name });
+      if (mine) return declared(mine.name, { projection: name }, true, "projection");
       const t = !builtin && template("projection");
-      return t ? declared(t.name, { projection: name }) : <Projection key={name} projection={name} system={system} />;
+      return t ? declared(t.name, { projection: name }, true, "projection", true) : <Projection key={name} projection={name} system={system} />;
     }
     case "item": {
       const name = at.name, id = at.id!;
@@ -132,17 +135,17 @@ export default function Resolve() {
         if (to !== pathname) return go(to);
       }
       const mine = !builtin && ownOf(list, name, "show");
-      if (mine) return declared(mine.name, { item: id, projection: name });
+      if (mine) return declared(mine.name, { item: id, projection: name }, true, "item");
       const t = !builtin && template("item");
-      return t ? declared(t.name, { item: id, projection: name }) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+      return t ? declared(t.name, { item: id, projection: name }, true, "item", true) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
     }
     case "goal": {
       const t = !builtin && template("goal");
-      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }) : <Goal key={at.name} name={at.name} system={system} />;
+      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }, true, "goal", true) : <Goal key={at.name} name={at.name} system={system} />;
     }
     case "agent": {
       const t = !builtin && template("agent");
-      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }) : <Agent key={at.name} name={at.name} system={system} />;
+      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }, true, "agent", true) : <Agent key={at.name} name={at.name} system={system} />;
     }
   }
   return <NothingHere pathname={pathname} />;

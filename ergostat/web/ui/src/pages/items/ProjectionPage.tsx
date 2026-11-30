@@ -9,8 +9,8 @@ import type { PanelDef } from "../../components/panels/types";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { apiSend } from "../../lib/api";
 import { draftKey, keptDrop, keptGet, keptSet, stepsKey } from "../../lib/kept";
-import { designPage, headed } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { headed } from "../../lib/designs";
+import { usePage } from "../../state/design";
 import { starter, useTry } from "./DefinitionEditor";
 import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
@@ -87,10 +87,10 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     set(out);
   };
   const tried = useTry(projection, text, system);
-  const { design } = useDesign();
-  const base = useMemo(() => { const p = designPage("projection", design); return { title: "", panels: p.panels, variables: p.variables }; }, [design]);
+  const { def, level } = usePage("projection", projection);
+  const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
   const ed = useEditing({
-    base, target: { projection, role: "list" }, bind: { projection, system },
+    base, target: { projection, role: "list" }, bind: { projection, system }, level,
     before: async () => {
       if (text != null && (creating || text !== was)) {
         await apiSend("projections/save", { name: projection, yaml: text, system: system || undefined, new: creating || undefined });

@@ -615,6 +615,16 @@ rules). A page of six to twelve panels rarely needs one.
   `page: agent | goal | item | projection` draws in place of that page; `nav: true` (or its link's words) puts it in
   the nav bar. A projection's own: `projections: P: dashboards: {list, show}`. The in-page editor's Save writes here.
   **The owner's own dashboard always wins** over any design's default.
+- **The project's own pages** are in the main `ergostat.yaml`, `pages:` (SPEC §4f, *The project's own pages*): one
+  entry per page name (`pages` below), the same shape as a design's `pages`, panels as the YAML writes them, without
+  `id`s. Each is drawn wherever that page is (every system's Overview, every projection's list, every item), over
+  whichever design is chosen, and under the owner's dashboards for one system or projection. Precedence when a page is
+  drawn: the owner's dashboard for this one > the project's `pages:` > the chosen design's page (its `items` page for
+  that projection, then its `pages`) > `current`'s. The in-page editor's second Save button (*Save for every overview in
+  this project*, *... every projection's list*, *... every item of every projection*) writes here; edit mode says which
+  level the page is drawn from and has **Revert to the design's**. **This is how a design is iterated by hand**: edit
+  the generic pages in your own project until they look right, then **Copy as a design** (edit mode) gives the JSON of
+  `pages:` in a design's file shape (`about`, `pages`, `items`, ids added) to propose as a built-in set.
 - **ergostat's built-in defaults** are sets, the page designs: `current` (today's, every page: `current.json`) and
   `v1` to `v5` (Story 1's directions), each configuration only and each the same kind of thing, a JSON file in
   `ergostat/web/ui/src/lib/designs/`. No page's panels are written in code. A default edited on the page is copied

@@ -547,7 +547,7 @@ def test_the_nav_bar_s_plus_makes_a_projection_tried_and_saved_on_its_page(brows
     pg.wait_for_function("() => document.querySelector('[data-testid=review-objects]')?.textContent === '3'", timeout=WAIT)
     pg.locator(".panel-kind-item-list a:has-text('gadget/1')").first.wait_for(timeout=WAIT)   # the list draws the draft
     assert "gadget" not in p.model.path.read_text()                                          # nothing written yet
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("button", name="Edit", exact=True).wait_for(timeout=WAIT)
     text = p.model.path.read_text()
     assert "  gadget:\n    # updated " in text and "query: type.startswith('gadget.')" in text and "colour: data.colour" in text

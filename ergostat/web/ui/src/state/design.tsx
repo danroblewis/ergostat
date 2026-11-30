@@ -1,6 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { isDesign, type Design } from "../lib/designs";
+import { isDesign, pageLevels, type Design } from "../lib/designs";
+import type { PageDef, PageName } from "../lib/pages";
+import type { PageLevel } from "../components/panels/EditableDashboard";
 import { useDashboards } from "./dashboards";
 
 /* The page design a viewer sees (lib/designs): the address's ?design= when it names one (a link pasted opens the
@@ -36,4 +38,15 @@ export function useDesign(): { design: Design; setDesign: (d: Design) => void } 
     setQ((p) => { const n = new URLSearchParams(p); n.set("design", d); return n; }, { replace: true });
   }, [setQ]);
   return { design, setDesign };
+}
+
+/** What a page that is a default draws (lib/designs pageLevels: the project's own `pages:`, else the design's, else
+ *  today's), the level it comes from, and what edit mode needs to save it at either level (`PageLevel`). */
+export function usePage(page: PageName, projection?: string): { def: PageDef; level: PageLevel } {
+  const { design } = useDesign();
+  const { pages } = useDashboards();
+  const mine = pages[page];
+  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined),
+    [page, design, projection, mine]);
+  return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection } };
 }

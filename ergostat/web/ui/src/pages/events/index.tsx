@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { Muted, Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels";
-import { pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 
 /* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/designs: the design chosen, else lib/designs/current.json): one
    events panel (panels/kinds/record.tsx) as tall as what it shows, with its own filter (`filter: true`,
@@ -20,9 +20,9 @@ import { useDesign } from "../../state/design";
 const EVERY = 3000;          // ms: the record is asked again this often
 
 export default function EventsPage({ system = "" }: { system?: string }) {
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("events", design), [design]);
-  const ed = useEditing({ base, target: { name: "events", system }, bind: { system } });
+  const { def, level } = usePage("events");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "events", system }, bind: { system }, level });
   return (
     <Page title={<>Events{system && <Muted>{` · behind what ${system} contains`}</Muted>}</>}>
       <div className="page-edit">{ed.bar}</div>

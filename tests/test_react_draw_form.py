@@ -95,7 +95,7 @@ def test_each_view_s_draw_options_are_a_form_and_what_is_chosen_is_drawn_and_sav
     preview.locator(".pm-grid").first.wait_for(timeout=WAIT)
     editor.get_by_role("button", name="Save panel").click()
 
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
     text = p.model.path.read_text().split("dashboards:")[1]
     assert '"levels-only": true' in text and '"layout": "row"' in text and '"counts": true' in text

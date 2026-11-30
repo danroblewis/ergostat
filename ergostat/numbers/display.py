@@ -25,13 +25,17 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 SIZES = ("s", "m", "l", "full")
 
 
+DISPLAY = ("dashboards", "pages")        # what the page shows alone: the model's dashboards, the project's own pages
+
+
 def display_only(before, after) -> bool:
-    """Whether ``dashboards:`` changed and nothing else of the compiled model did (every other field, the words too)."""
-    if ver._plain(before.dashboards) == ver._plain(after.dashboards):
+    """Whether ``dashboards:`` (or ``pages:``) changed and nothing else of the compiled model did (every other field,
+    the words too)."""
+    if all(ver._plain(getattr(before, k)) == ver._plain(getattr(after, k)) for k in DISPLAY):
         return False
     return ver.words(before) == ver.words(after) and all(
         ver._plain(getattr(before, f.name)) == ver._plain(getattr(after, f.name))
-        for f in dataclasses.fields(before) if f.name != "dashboards")
+        for f in dataclasses.fields(before) if f.name not in DISPLAY)
 
 
 def beside(texts: dict[str, str]) -> list[str]:
@@ -54,8 +58,9 @@ def beside(texts: dict[str, str]) -> list[str]:
 
 
 def _shown(data: dict) -> dict:
-    """A file's data without what is display only: ``dashboards:``, and each projection's own ``dashboards:``."""
-    out = {k: v for k, v in data.items() if k != "dashboards"}
+    """A file's data without what is display only: ``dashboards:``, ``pages:``, and each projection's own
+    ``dashboards:``."""
+    out = {k: v for k, v in data.items() if k not in DISPLAY}
     if isinstance(out.get("projections"), dict):
         out["projections"] = {n: {k: v for k, v in m.items() if k != "dashboards"} if isinstance(m, dict) else m
                               for n, m in out["projections"].items()}
@@ -138,11 +143,24 @@ def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
     return name, lines
 
 
+def _full(target: tuple) -> str:
+    """A target's name: P.ROLE (a projection's own), pages.PAGE (the project's own page), else the dashboard's."""
+    return f"{target[1]}.{target[2]}" if target[0] == "projection" else f"pages.{target[1]}" if target[0] == "page" \
+        else target[1]
+
+
 def target_of(spec, draft) -> tuple:
-    """Where a dashboard is saved: ``("projection", P, ROLE)`` for a projection's own list or show (asked for as
-    ``{projection: P, role: list|show}``, or by its name P.ROLE), else ``("dashboard", NAME)``."""
-    from ..spec.dashboards import PROJECTION_DASHBOARDS
+    """Where a dashboard is saved: ``("page", PAGE)`` for the project's own page of every system or thing (asked for as
+    ``{level: project, page: PAGE}``: ``pages:`` in the main file), ``("projection", P, ROLE)`` for a projection's own
+    list or show (asked for as ``{projection: P, role: list|show}``, or by its name P.ROLE), else
+    ``("dashboard", NAME)``."""
+    from ..spec.dashboards import PAGE_KINDS, PROJECTION_DASHBOARDS
     d = draft if isinstance(draft, dict) else {}
+    if d.get("level") is not None:
+        if d.get("level") != "project" or d.get("page") not in PAGE_KINDS:
+            raise pr.ProposalError(f"not kept: a page of the project's own is {{level: project, page: PAGE}}, PAGE one "
+                                   f"of {', '.join(PAGE_KINDS)}")
+        return ("page", d["page"])
     old = spec.dashboards.get(str(d.get("name") or ""))
     if old is not None and old.projection:
         return ("projection", old.projection, old.role)
@@ -234,6 +252,14 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
         if own is None:
             return ye.set_key(f, at, "dashboards", body)
         return ye.set_key(f, own, role, [x[2:] for x in body[1:]])
+    if target[0] == "page":                           # the project's own page: pages: in the main file
+        old = spec.pages.get(target[1])
+        if old is None or old.where is None:
+            return ye.add_entries(Path(p.model.path), "pages", [lines])
+        f, at = Path(old.where.file), old.where.line
+        ls = ye.lines_of(f)
+        end, _ = ye.children(ls, at)
+        return ye.Edit(str(f), [ye.Hunk(at, ls[at - 1:end], _children(ls, at, lines))])
     full = target[1] or lines[0].strip().rstrip(":")
     old = spec.dashboards.get(full)
     if old is None or old.where is None:
@@ -248,10 +274,11 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
 def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
     """The saved dashboard taken out of the YAML (with the ``dashboards:`` it leaves empty): ergostat's own is drawn
     in its place again."""
-    full = f"{target[1]}.{target[2]}" if target[0] == "projection" else target[1]
-    old = spec.dashboards.get(full)
+    full = _full(target)
+    old = spec.pages.get(target[1]) if target[0] == "page" else spec.dashboards.get(full)
     if old is None or old.where is None:
-        raise pr.ProposalError(f"not reset: no dashboard {full} is saved in the model")
+        raise pr.ProposalError(f"not reset: no {'page' if target[0] == 'page' else 'dashboard'} {full} is saved in "
+                               "the model")
     f, at = Path(old.where.file), old.where.line
     ls = ye.lines_of(f)
     end, _ = ye.children(ls, at)
@@ -259,7 +286,8 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
         _, pat = _projection_line(spec, target[1])
         holder = ye.key_line(ls, pat, "dashboards")
     else:
-        holder = next((i for i in range(at - 1, 0, -1) if re.match(r"^dashboards\s*:\s*(#.*)?$", ls[i - 1])), None)
+        key = "pages" if target[0] == "page" else "dashboards"
+        holder = next((i for i in range(at - 1, 0, -1) if re.match(rf"^{key}\s*:\s*(#.*)?$", ls[i - 1])), None)
     if holder is not None:
         hend, _ = ye.children(ls, holder)
         said = lambda xs: [x for x in xs if x.strip() and not x.strip().startswith("#")]   # noqa: E731
@@ -294,7 +322,7 @@ def _change(p, spec, target: tuple, edit: ye.Edit, title: str, made_by: str, sco
     seen = {finding_id(x.code, x.about) for x in was if x.level != "error"}
     new = sorted({finding_id(x.code, x.about) for x in problems if x.level != "error"} - seen)
     v = ver.version(spec)
-    full = f"{target[1]}.{target[2]}" if target[0] == "projection" else target[1]
+    full = _full(target)
     x = {"kind": kind, "made_by": made_by, "scope": scope, "scope_words": words,
          "title": title, "target": f"projection.{full}" if model else f"dashboard.{full}",
          "parts": [f"projection.{full}"] if model else [], "touched": [],
@@ -324,7 +352,7 @@ def _made(p, spec, draft) -> tuple[tuple, ye.Edit]:
         if system and local.startswith(system + "."):
             local = local[len(system) + 1:]
         draft = {**draft, "name": local} if local else draft
-    name, lines = entry(spec, draft, own=target[2] if target[0] == "projection" else None)
+    name, lines = entry(spec, draft, own=target[2] if target[0] == "projection" else target[1] if target[0] == "page" else None)
     if target[0] == "dashboard":
         full = f"{system}.{name}" if system else name
         target = ("dashboard", full)
@@ -342,7 +370,7 @@ def keep(p, draft) -> dict:
     dashboards."""
     spec = p.model.spec
     target, edit = _made(p, spec, draft)
-    full = f"{target[1]}.{target[2]}" if target[0] == "projection" else target[1]
+    full = _full(target)
     return _change(p, spec, target, edit, f"Keep the dashboard {full}", "owner", "keep",
                    "the owner's Keep, of a dashboard drawn on the page")
 
@@ -353,7 +381,7 @@ def save(p, draft, snap: dict, by: str = "owner") -> dict:
     the same step, as Accept writes any change (``proposals.accept``)."""
     spec = p.model.spec
     target, edit = _made(p, spec, draft)
-    full = f"{target[1]}.{target[2]}" if target[0] == "projection" else target[1]
+    full = _full(target)
     x = _change(p, spec, target, edit, f"Save the dashboard {full}", by, "save", "saved where it is drawn, on the page")
     return {**pr.accept(p, x["id"], snap, by=by), "dashboard": full}
 

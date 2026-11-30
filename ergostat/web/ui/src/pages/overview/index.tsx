@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { Muted, Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import { headed, pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { headed, dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 import { useStatus } from "../../state/status";
 
 /* A system's Overview (/overview for the top level, /SYSTEM/overview), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): what
@@ -14,9 +14,9 @@ const EVERY = 5000;
 
 export default function OverviewPage({ system }: { system: string }) {
   const { status } = useStatus();
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("overview", design), [design]);
-  const ed = useEditing({ base, target: { name: "overview", system }, bind: { system } });
+  const { def, level } = usePage("overview");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "overview", system }, bind: { system }, level });
   return (
     <Page title={headed(base.panels) ? null : <>{system || status?.name || "Everything"}<Muted> · Overview</Muted></>} className="overview">
       <div className="page-edit">{ed.bar}</div>

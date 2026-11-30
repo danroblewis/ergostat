@@ -75,7 +75,7 @@ def test_a_row_is_drawn_with_its_panels_and_a_panel_dragged_into_it_is_saved_the
     title = pg.get_by_role("textbox", name="Row title").last
     title.fill("Later")
     pg.locator("section.dash-row[data-row] button.dash-row-fold").first.click()   # folded while editing: saved so
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
     got = _desk(p)
     assert [x.get("title") or x.get("row") for x in got] == ["Beta", "Alpha", "Inside", "Later"]
@@ -140,7 +140,7 @@ def test_a_rows_handle_moves_it_with_its_panels(browser, desk):
     _drag(pg, grip, alpha["x"] + 10, alpha["y"] + alpha["height"] + 60)       # below everything: last
     order = pg.locator(".dash-arrange article.panel").evaluate_all("xs => xs.map(x => x.getAttribute('aria-label'))")
     assert order == ["Alpha", "Gamma", "Beta"]
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
     got = _desk(p)
     assert [x.get("title") or x.get("row") for x in got] == ["Alpha", "Gamma", "Inside"]

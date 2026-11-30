@@ -977,6 +977,21 @@ The colour theme (06cdb903b): one small button at the header's right end steps A
 set as `data-theme` on `<html>` before the first paint and remembered in this browser (state/theme.ts); the
 stylesheet's tokens and the canvas charts follow it.
 
+**The project's own pages** (2026-11-30, the owner's: "I can either save an override for that one overview page, or as
+the generic template for all overview pages"): a page drawn from a set is saved at one of two levels, each its own
+button in the editing bar, said in plain words: for this one (where Save wrote before: *Save for this overview (qa)*,
+*Save for this projection's list (ticket)*, *Save for every ticket item*) or for every such page in the project (*Save
+for every overview in this project*, *Save for every projection's list*, *Save for every item of every projection*).
+The second is written in the main `ergostat.yaml` under `pages:`, one entry per page name, in a set's own shape (its
+`pages`, the panels as `dashboards:` writes them), checked as dashboards are (SPEC §4f). The levels a page is drawn
+from, the first that has it: the owner's dashboard for this one > the project's `pages:` > the chosen set's page (its
+`items` page for that projection, then its `pages`) > `current`'s (lib/designs `pageLevels`, a chain, so a level for a
+system and its subsystems would slot in at its head). The Design select is unchanged: `pages:` applies over whichever
+set is chosen, and edit mode says so in a quiet line (*drawn from: this project's overview (over design v5)*, *drawn
+from: design v5*), with **Revert to the design's**. **Copy as a design** (edit mode) gives `pages:` as a set's JSON
+(`about`, `pages`, `items`, each panel an `id`), copied and downloaded, so a set the owner iterated by hand in their own
+project can be proposed as a built-in one (an addition decided by the owner, as any set).
+
 ---
 
 ## Appendix A. Where configurations live
@@ -1001,7 +1016,8 @@ stylesheet's tokens and the canvas charts follow it.
    numbers/display.py `save`) writes the dashboard into the YAML where it belongs (the system's file, or the
    projection's `dashboards:`), comments kept, as a display change that must pass `check` and change nothing but
    dashboards, accepted at once and so recorded as a model change (proposals). Reset (`/api/dashboards/reset`) takes
-   it out again; Keep (`/api/propose?keep=dashboard`) makes the same change pending, for Accept.
+   it out again; Keep (`/api/propose?keep=dashboard`) makes the same change pending, for Accept. Its second level,
+   for every such page in the project (`{level: project, page}`), writes the main file's `pages:` (5.6).
 5. **Nothing of a dashboard is kept anywhere else.** An edit under way is React state only, lost on reload. The
    browser keeps only: the projection workbench's draft (sessionStorage, lib/kept.ts) and each goal's status
    hysteresis (localStorage, lib/goals.ts), neither of them configuration. No JSON file holds dashboards.

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Page } from "../../components";
-import { EditableDashboard, useEditing, type SaveTarget } from "../../components/panels/EditableDashboard";
+import { EditableDashboard, useEditing, type PageLevel, type SaveTarget } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
 import type { PanelDef } from "../../components/panels/types";
 import type { Variables } from "../../state/variables";
@@ -14,13 +14,13 @@ import { headed } from "../../lib/designs";
    the thing's own are drawn. Edited in place, it is saved as the `page:` dashboard `target` names, drawn on every
    such page in place of this one. */
 
-export function ObjectPage({ id, projection, title, panels, variables, target, bind, every, className, decorate, only }: {
+export function ObjectPage({ id, projection, title, panels, variables, target, bind, every, className, decorate, only, level }: {
   id: string; projection: string; title: ReactNode; panels: PanelDef[]; variables?: Variables; target: SaveTarget; bind: Record<string, string>;
-  every?: number; className?: string; decorate?: (d: PanelDef) => PanelDef; only?: (d: PanelDef) => boolean;
+  every?: number; className?: string; decorate?: (d: PanelDef) => PanelDef; only?: (d: PanelDef) => boolean; level?: PageLevel;
 }) {
   const asked = { projection };
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, every ?? 4000);
-  const ed = useEditing({ base: { title: "", panels, variables }, target, bind: { ...bind, item: id } });
+  const ed = useEditing({ base: { title: "", panels, variables }, target, bind: { ...bind, item: id }, level });
   const none = !!item.error && !item.data;
   return (
     <Page title={headed(panels) ? null : title} className={className}>

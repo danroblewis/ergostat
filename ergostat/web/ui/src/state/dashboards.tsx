@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import type { ProjectPages } from "../lib/designs";
 import { useLocation } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { setRouteTable } from "../lib/hrefs";
@@ -20,15 +21,24 @@ export type DashboardListed = {
 };
 type Routes = { dashboards: DashboardListed[]; projections: ProjectionRoute[]; reserved: string[]; builtin: string[];
   /** the project's `page-design:` ("": none set) */
-  design?: string };
+  design?: string;
+  /** the project's own pages (`pages:`), each as GET /api/dashboard/NAME?plain=1 says a dashboard */
+  pages?: Record<string, any> };
 
 type Known = { list: DashboardListed[] | undefined; projections: ProjectionRoute[] | undefined; table: RouteTable | undefined;
   failed: boolean;
   /** the project's `page-design:` (state/design.tsx): undefined while not known, or none set */
   design?: string;
+  /** the project's own pages (`pages:`), by the page's name: each drawn over the design's (lib/designs pageLevels) */
+  pages: ProjectPages;
   /** ask again now (a dashboard was saved) */
   refresh: () => void };
-const Ctx = createContext<Known>({ list: undefined, projections: undefined, table: undefined, failed: false, refresh: () => {} });
+const Ctx = createContext<Known>({ list: undefined, projections: undefined, table: undefined, failed: false, pages: {}, refresh: () => {} });
+
+/** The project's pages as the page draws a default: its title, panels (as declared, rows holding theirs), variables. */
+const pagesOf = (raw: Record<string, any>): ProjectPages => Object.fromEntries(Object.entries(raw).map(([k, d]) =>
+  [k, { title: d?.title || "", panels: Array.isArray(d?.panels) ? d.panels : [],
+    ...(d?.variables && Object.keys(d.variables).length ? { variables: d.variables } : {}) }]));
 
 export function DashboardsProvider({ children }: { children: ReactNode }) {
   const { data, error, refresh } = useApi<Routes>("routes", {}, { every: 15000, window: false });
@@ -37,8 +47,10 @@ export function DashboardsProvider({ children }: { children: ReactNode }) {
   if (data) setProjections(data.projections || []);          // before this render's links are built
   if (rt.data) setRouteTable(rt.data);
   const again = () => { refresh(); rt.refresh(); };
+  const said = JSON.stringify(data?.pages || {});
+  const pages = useMemo(() => pagesOf(JSON.parse(said)), [said]);     // the same while what is declared is
   return <Ctx.Provider value={{ list: data?.dashboards, projections: data?.projections, table: rt.data,
-    design: data?.design || undefined, failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
+    design: data?.design || undefined, pages, failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
 }
 
 export const useDashboards = () => useContext(Ctx);

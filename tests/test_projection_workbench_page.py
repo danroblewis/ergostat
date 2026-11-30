@@ -71,7 +71,7 @@ def number(pg, testid: str) -> int:
 
 
 def yaml_has(pg, text: str) -> None:
-    pg.wait_for_function("(t) => document.querySelector('.wb-yaml .cm-content').textContent.includes(t)", arg=text, timeout=WAIT)
+    pg.wait_for_function("(t) => !!document.querySelector('.wb-yaml .cm-content')?.textContent.includes(t)", arg=text, timeout=WAIT)
 
 
 STATES = "pending, running, stopping, stopped, shutting-down, terminated"
@@ -302,7 +302,7 @@ def test_a_new_projection_is_made_in_the_workbench_saved_and_reopened_on_its_rev
 
     # Save: the YAML written with its dates; reopened, it lands on its review
     assert "instance:" not in p.model.path.read_text()
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("button", name="Edit", exact=True).wait_for(timeout=WAIT)
     text = p.model.path.read_text()
     assert "  instance:\n" in text and "# updated" in text and "state: data.detail.state" in text and "ignore: [type]" in text

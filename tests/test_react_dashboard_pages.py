@@ -162,7 +162,7 @@ def _add_note(pg, title: str, text: str):
 
 
 def _saved(pg):
-    pg.get_by_role("button", name="Save", exact=True).click()
+    pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
 
 
@@ -246,7 +246,7 @@ def test_the_nav_bar_s_plus_makes_a_new_dashboard_in_the_nav(browser, plain):
     plus.click()
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('New dashboard')", timeout=WAIT)
     _add_note(pg, "Hello", "A board of my own.")
-    save = pg.get_by_role("button", name="Save", exact=True)
+    save = pg.locator("button[data-save=one]")
     assert save.is_disabled()                                           # it needs its name first
     pg.locator("input[aria-label='Its name']").fill("my-board")
     save.click()

@@ -37,6 +37,12 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 # a projection's own dashboards (``projections: P: dashboards:``), each drawn where the projection is: ``list`` at /P,
 # ``show`` for each of its items at /P/REST → the address's words its panels may write ``$WORD`` for
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
+# the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
+# `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
+# one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
+PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "events": (), "inbox": (),
+              "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
+              "session": ("item",)}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
 PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views"}   # fit: as tall
@@ -884,6 +890,7 @@ def check(c, spec, exists) -> None:
     own check of a reference, as ``show:``'s), those under ``dashboards:`` and each projection's own; and the
     project's ``page-design:``, one of DESIGNS."""
     spec.page_design = _page_design(c)
+    spec.pages = _pages(c, spec, exists)
     for name, (m, w, system) in c.doc.dashboards.items():
         what = f"dashboard {name}"
         if not isinstance(m, dict):
@@ -953,6 +960,30 @@ def _page_design(c) -> str:
               f"{v!r} is not one)", c.doc.page_design_at, "bad-page-design")
         return ""
     return v
+
+
+def _pages(c, spec, exists) -> dict:
+    """``pages:``: the project's own default pages (main file only), each a dashboard written as a projection's own is
+    (no nav or page: it is drawn at that page's own addresses), its panels reading that page's words."""
+    v = getattr(c.doc, "pages", None)
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        c.err(f"pages: a map of ergostat's pages ({', '.join(PAGE_KINDS)}), each a dashboard", c.doc.pages_at,
+              "not-a-map")
+        return {}
+    out = {}
+    for kind, m in v.items():
+        w, what = v.at(kind) if isinstance(v, Map) else c.doc.pages_at, f"pages.{kind}"
+        if kind not in PAGE_KINDS:
+            c.err(f"{what}: not one of ergostat's pages ({', '.join(PAGE_KINDS)})", w, "bad-dashboard")
+            continue
+        if not isinstance(m, dict):
+            c.err(f"{what}: a map of its keys (title, description, window, variables, panels)", w, "not-a-map")
+            continue
+        c.keys(m, OWN_KEYS, what)
+        out[kind] = _dashboard(c, spec, exists, what, m, w, what, (*PAGE_KINDS[kind], "system"))
+    return out
 
 
 def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Dashboard:

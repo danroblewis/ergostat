@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import type { PanelDef } from "../../components/panels/types";
 import { AGENT } from "../../lib/pages";
-import { pageDashboard } from "../../lib/designs";
-import { useDesign } from "../../state/design";
+import { dashboardOf } from "../../lib/designs";
+import { usePage } from "../../state/design";
 
 /* Agents (/agents, /SYSTEM/agents), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
    ergostat.agent (each agent of the model an object, always with its rung, folded from its runs: its summary, the
@@ -16,9 +16,9 @@ import { useDesign } from "../../state/design";
 const EVERY = 3000;
 
 export default function AgentsPage({ system = "" }: { system?: string }) {
-  const { design } = useDesign();
-  const base = useMemo(() => pageDashboard("agents", design), [design]);
-  const ed = useEditing({ base, target: { name: "agents", system }, bind: { system } });
+  const { def, level } = usePage("agents");
+  const base = useMemo(() => dashboardOf(def), [def]);
+  const ed = useEditing({ base, target: { name: "agents", system }, bind: { system }, level });
   const heading = (d: PanelDef): PanelDef => (d.panel === "projection-summary" && d.projection === AGENT ? { ...d, heading: 1 } : d);
   return (
     <div className="page agents-page">

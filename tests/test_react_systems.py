@@ -193,7 +193,7 @@ def test_a_systems_overview_edited_in_place_is_saved_into_its_file(browser, tmp_
         pg.locator("[data-panel='goals']").wait_for(timeout=WAIT)
         pg.get_by_role("button", name="Edit", exact=True).first.click()
         pg.get_by_role("button", name="Remove At a glance").click()
-        pg.get_by_role("button", name="Save", exact=True).click()
+        pg.locator("button[data-save=one]").click()
         pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
         sub = (tmp_path / "intake.yaml").read_text()
         assert "dashboards:\n  overview:\n" in sub and '"system": "$system"' in sub and "glance" not in sub

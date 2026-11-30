@@ -1459,6 +1459,8 @@ class Spec:
     budget: RunBudget | None = None                                     # the day's AI budget runs reserve from (SPEC §9.9)
     away_after: float = 7200.0       # operating.away-after: no event from the owner this long reads as away (SPEC §12k)
     dashboards: dict[str, Dashboard] = field(default_factory=dict)     # the shared, named dashboards (SPEC §4f)
+    pages: dict[str, Dashboard] = field(default_factory=dict)          # pages: the project's own default pages, by
+    #                                                                    the page's name (spec/dashboards.py PAGE_KINDS)
     outlive_engine: bool = False            # runs: outlive_engine: a run kept by its keeper, never stopped with us (§9.1)
 
     def lookups(self):

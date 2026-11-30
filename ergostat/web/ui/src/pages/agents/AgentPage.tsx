@@ -1,9 +1,8 @@
 import { AppLink, ErrorNote, Loading, Page } from "../../components";
 import { noAgent } from "../../components/panels/kinds/agents";
 import { useApi } from "../../hooks/useApi";
-import { designPage } from "../../lib/designs";
 import { AGENT } from "../../lib/pages";
-import { useDesign } from "../../state/design";
+import { usePage } from "../../state/design";
 import { ObjectPage } from "../items/ObjectPage";
 
 /* An agent's own page (/agents/NAME; the old /agent/NAME leads here): its object's item page (ergostat.agent/NAME:
@@ -16,8 +15,7 @@ import { ObjectPage } from "../items/ObjectPage";
 const EVERY = 4000;
 
 export default function AgentPage({ name, system = "" }: { name: string; system?: string }) {
-  const { design } = useDesign();
-  const page = designPage("agent", design);
+  const { def: page, level } = usePage("agent");
   const ag = useApi<any>(`agents/${encodeURIComponent(name)}`, {}, { every: EVERY });
   if (ag.data === undefined) {
     if (noAgent(ag.error)) {
@@ -26,7 +24,7 @@ export default function AgentPage({ name, system = "" }: { name: string; system?
     return <Page title={name}>{ag.error ? <ErrorNote error={ag.error} /> : <Loading />}</Page>;
   }
   return (
-    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={page.panels} variables={page.variables}
+    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={page.panels} variables={page.variables} level={level}
       target={{ name: "agent", page: "agent" }} bind={{ agent: name, system }} every={EVERY} />
   );
 }
