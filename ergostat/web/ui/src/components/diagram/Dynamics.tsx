@@ -4,7 +4,8 @@ import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
 import { itemHref } from "../../lib/hrefs";
 import { measuredItemsHref, measuredWords } from "../../lib/stocks";
 import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWidth } from "./geom";
-import { loopMarks, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
+import { fmt } from "../../lib/format";
+import { levelSpark, loopMarks, SPARK, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
 import { loopSpots } from "./chain";
 import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
 
@@ -286,6 +287,45 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
         })}
       </g>
       {marks.length > 0 && <g className="sd-loop-marks">{marks.map((m) => <LoopMarkAt key={m.id} m={m} at={spots[m.id]} />)}</g>}
+      {draw?.spark === "level" && <LevelSparks lay={lay} byId={byId} />}
     </>
+  );
+}
+
+/** spark: level: under each stock its level over the window (dynamicsDraw.ts sparkPlaces: the strip laid under the
+ *  drawing), stepped in ink at the stock's width, its range at the left and its value now at the right in 11 px; a
+ *  stock with nothing read says so, muted. The strip's head, at its left, says what it is. */
+function LevelSparks({ lay, byId }: { lay: Layout; byId: Record<string, any> }) {
+  const places = lay.children.filter((c) => c.id.startsWith("spark:"));
+  if (!places.length) return null;
+  const first = places.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
+  return (
+    <g className="sd-level-sparks">
+      {first.x >= 110 && (
+        <text x={first.x - 14} y={first.y + 10} textAnchor="end" className="sd-spark-head">
+          <tspan x={first.x - 14}>each stock's level</tspan><tspan x={first.x - 14} dy={13}>over the window</tspan>
+        </text>
+      )}
+      {places.map((p) => {
+        const n = byId[p.id.slice("spark:".length)];
+        if (!n) return null;
+        const s = levelSpark(n.points, p.width, SPARK.H);
+        const unit = (n.unit || "").trim();
+        const said = s ? `${n.label}: its level from ${fmt(s.lo)} to ${fmt(s.hi)} over the window, ${fmt(s.last)}${unit ? ` ${unit}` : ""} now` : `${n.label}: no level read in the window`;
+        return (
+          <g key={p.id} className="sd-level-spark" data-spark={n.id} transform={`translate(${p.x},${p.y})`} role="img" aria-label={said}>
+            <title>{said}</title>
+            {s ? (
+              <>
+                <line className="sd-spark-base" x1={0} x2={p.width} y1={SPARK.H} y2={SPARK.H} />
+                <path className="sd-spark-line" d={s.d} />
+                <text x={0} y={SPARK.H + 12} className="sd-spark-scale">{s.lo === s.hi ? fmt(s.lo) : `${fmt(s.lo)}–${fmt(s.hi)}`}</text>
+                <text x={p.width} y={SPARK.H + 12} textAnchor="end" className="sd-spark-scale">{fmt(s.last)} now</text>
+              </>
+            ) : <text x={0} y={SPARK.H / 2 + 4} className="sd-spark-scale">no level read yet</text>}
+          </g>
+        );
+      })}
+    </g>
   );
 }

@@ -44,7 +44,7 @@ def test_page_design_is_one_of_the_sets(tmp_path):
     assert read(f)[0].page_design == "v2"
     f.write_text(f.read_text().replace("page-design: v2", "page-design: v9"))
     (bad,) = errors(f)
-    assert bad.code == "bad-page-design" and "current, v1, v2, v3" in bad.message
+    assert bad.code == "bad-page-design" and "current, v1, v2, v3, v5" in bad.message
 
 
 def test_page_design_unset_is_none_and_belongs_in_the_main_file(tmp_path):
@@ -56,7 +56,7 @@ def test_page_design_unset_is_none_and_belongs_in_the_main_file(tmp_path):
 
 def test_the_page_knows_the_same_sets():
     said = re.search(r"export const DESIGNS = \[([^\]]*)\]", (UI / "index.ts").read_text()).group(1)
-    assert tuple(re.findall(r'"([^"]+)"', said)) == DESIGNS == ("current", "v1", "v2", "v3")
+    assert tuple(re.findall(r'"([^"]+)"', said)) == DESIGNS == ("current", "v1", "v2", "v3", "v5")
 
 
 def test_the_projects_design_is_handed_to_the_page(tmp_path):
@@ -86,10 +86,11 @@ DESIGN_PAGES = {
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
     "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
+    "v5": ({"overview", "projection", "inbox", "diagrams"}, {"ergostat.unexplained"}),
 }
 
 
-@pytest.mark.parametrize("design", ["v1", "v2", "v3"])
+@pytest.mark.parametrize("design", ["v1", "v2", "v3", "v5"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}))

@@ -1,0 +1,622 @@
+{
+ "about": "Design v5, question-led (Story 1): each of the story's questions answered by the one instrument its discipline would reach for, at the smallest size that still answers it, on the fewest and quietest pages. Overview: events arriving by source (a bar a step), modelling's process map of the unexplained-events items, and the stock unexplained-events stepped with its setpoint and the changes written; an unexplained-events item's page: its loop as a block diagram with where it is now, its count, its stays and its loop's runs on one time axis, its attempts, the reviewer's findings and the session; a projection's page: what it takes, its schema, its process map, its objects; the Inbox: decisions only; Diagrams: the stock-and-flow chain with each stock's level drawn under it. Configuration only, apart from the Dynamics diagram's spark: level.",
+ "why_sql": {
+  "overview.written": "the time each model change was written, labelled by its title: the model query answers no item's moves as times to mark",
+  "items.ergostat.unexplained.response": "the item's count field over time: the model query answers no item's field as a series",
+  "items.ergostat.unexplained.findings": "the reviewer's findings of the change named by the item's change field: the model query follows no item's field to another item, and SQL's json_each is refused, so each finding is read by its place",
+  "items.ergostat.unexplained.draft": "the change's draft (its edit's diff, else the YAML of the one projection it drafted, read by its key): as for findings",
+  "projection.takes": "the events its kinds take and its remainder (projection_events): the model query has no reading of a projection's remainder"
+ },
+ "pages": {
+  "overview": {
+   "title": "Overview",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Overview' as name"
+     },
+     "draw": {
+      "format": "fields",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "arriving",
+     "title": "Events arriving",
+     "size": "full",
+     "fit": true,
+     "says": [
+      "{#rows} sources have recorded {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute.",
+      "No source records events yet."
+     ],
+     "note": "Is my data getting in? Each collector (a block whose daemon ergostat runs): its events in the window, a bar a step, a step above 8 cut (the backfill it printed as it started), and its last minute.",
+     "query": [
+      {
+       "id": "rows",
+       "model": "$system | drop where internal | where kind = block and daemon | show name, rung, recorded, a minute | sort name | as table"
+      },
+      {
+       "id": "spark",
+       "model": "$system | drop where internal | where kind = block and daemon | events | as series"
+      }
+     ],
+     "draw": {
+      "rows": "rows",
+      "join": "name",
+      "columns": [
+       {
+        "name": "name",
+        "title": "source",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung"
+       },
+       {
+        "name": "recorded",
+        "title": "events",
+        "format": "number"
+       },
+       {
+        "name": "spark",
+        "title": "a step",
+        "format": "sparkline",
+        "from": "spark",
+        "style": "bars",
+        "y": {
+         "max": 8
+        },
+        "width": 240
+       },
+       {
+        "name": "a minute",
+        "title": "last minute",
+        "format": "number"
+       }
+      ],
+      "empty": "No collector here records events yet: a block with a daemon brings them in."
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "progress",
+     "title": "Events no projection takes, and how far modelling is",
+     "size": "full",
+     "fit": true,
+     "says": {
+      "query": {
+       "model": "all | where kind = goal and name = events-explained | show state, keeps, y, acting, stuck at | as table"
+      },
+      "text": [
+       "Goal events-explained: {state} ({stuck at}). It keeps {keeps}; now {y|number}.",
+       "Goal events-explained: {state}. It keeps {keeps}; now {y|number}. Acting for it: {acting}.",
+       "Goal events-explained: {state}. It keeps {keeps}."
+      ]
+     },
+     "note": "Is ergostat doing something with it, and how far along? A box a state of ergostat.unexplained (an item: one source's events of one type that no projection takes), with the items in it now; an arrow the moves so far and the median time in the state before.",
+     "query": {
+      "model": "all | keep projection.ergostat.unexplained | as process"
+     },
+     "draw": {
+      "node": {
+       "wip": true,
+       "median": true,
+       "tokens": true
+      },
+      "tokens_most": 3,
+      "counts": true,
+      "times": "median",
+      "hide_unreached": true,
+      "empty": "No unexplained-events item yet: modelling makes one for each source's events that no projection takes while its drafting is on (ai: true)."
+     },
+     "on": {
+      "click": "link"
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "worked",
+     "title": "unexplained-events",
+     "size": "full",
+     "says": {
+      "from": "y",
+      "text": [
+       "{value|number} events no projection takes now; the goal keeps it at 0.",
+       "Not measurable yet."
+      ]
+     },
+     "note": "Did it work? The stock of events no projection takes, stepped, its setpoint 0 dashed; each model change written marked where it took its events out.",
+     "query": [
+      {
+       "id": "y",
+       "model": "all | keep stock.unexplained-events | as series"
+      },
+      {
+       "id": "written",
+       "sql": "select t.at as time, 'written: ' || coalesce((select f.value from item_fields f where f.projection = t.projection and f.id = t.id and f.field = 'title'), 'a model change') as label, t.id from transitions t where t.projection = 'ergostat.model-change' and t.to_state = 'accepted' and t.at >= :since and t.at <= :until order by t.at"
+      }
+     ],
+     "draw": {
+      "style": "step",
+      "band": {
+       "value": 0,
+       "on": "y",
+       "style": "dash"
+      },
+      "marks": {
+       "query": "written",
+       "label": "label"
+      },
+      "legend": "none",
+      "empty": "Not measurable yet: modelling's sensor has not read unexplained-events (its drafting is off, ai: false)."
+     },
+     "on": {
+      "click": "link"
+     }
+    }
+   ]
+  },
+  "projection": {
+   "title": "A projection",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'projection' as kind, :projection as name, (select replace(replace(replace(m.key, '[', ''), ']', ''), '\"', '') from model_projections m where m.projection = :projection) as key, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects",
+      "projection": "$projection"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "stat",
+     "id": "takes",
+     "title": "What it takes",
+     "size": "full",
+     "fit": true,
+     "note": "Did it understand my data? The events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
+     "query": {
+      "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since",
+      "projection": "$projection"
+     },
+     "draw": {
+      "value": "value",
+      "label": "label",
+      "format": "number",
+      "of": "{says}"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "schema",
+     "title": "Its schema",
+     "size": "full",
+     "fit": true,
+     "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many have none, how they spread, and its commonest",
+     "query": [
+      {
+       "id": "rows",
+       "model": "all | projection $projection | as schema"
+      },
+      {
+       "id": "head",
+       "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
+       "projection": "$projection"
+      }
+     ],
+     "draw": {
+      "rows": "rows",
+      "key": "key",
+      "emphasis": "key",
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "type"
+       },
+       {
+        "name": "distinct",
+        "format": "number"
+       },
+       {
+        "name": "empty",
+        "format": "number"
+       },
+       {
+        "name": "spread",
+        "format": "histogram"
+       },
+       {
+        "name": "commonest",
+        "title": "values"
+       }
+      ],
+      "flex": "commonest",
+      "empty": "Nothing is folded into its objects yet."
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "states",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "note": "a box a state, with its objects in it now and their median time there; an arrow the moves, with their count; double-ruled: finished",
+     "query": {
+      "model": "all | projection $projection | as process"
+     },
+     "draw": {
+      "node": {
+       "wip": true,
+       "median": true
+      },
+      "counts": true,
+      "empty": "No object has entered a state yet."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "objects",
+     "title": "Its objects",
+     "size": "full",
+     "fit": true,
+     "says": [
+      "{#rows} newest, newest first"
+     ],
+     "query": {
+      "model": "all | projection $projection | items | show id, state, first, last | sort -last | first 8 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "object",
+        "format": "link",
+        "to": "item"
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "first",
+        "title": "first event",
+        "format": "ago"
+       },
+       {
+        "name": "last",
+        "title": "last event",
+        "format": "ago"
+       }
+      ],
+      "empty": "No object here yet."
+     },
+     "live": true
+    }
+   ]
+  },
+  "inbox": {
+   "title": "Inbox",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Inbox' as name, printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"decisions waiting\""
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "decisions",
+     "id": "decisions",
+     "title": "Each decision",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "preset": "inbox-decisions"
+     },
+     "repeat": "row",
+     "draw": {
+      "answer": "inbox",
+      "empty": "Nothing waits for you. Under accept: all, what the judge and the model-reviewer pass is written by policy and recorded on Events; an unexplained-events item the reviewer turns away twice comes here."
+     }
+    }
+   ]
+  },
+  "diagrams": {
+   "title": "Diagrams",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows",
+      "system": "$system"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address"
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "dynamics",
+     "title": "Stocks and flows",
+     "size": "full",
+     "fit": true,
+     "says": {
+      "query": {
+       "model": "all | where kind = projection and name = ergostat.unexplained | items | where state != explained and state != ignored | show source | as table"
+      },
+      "text": [
+       "Each projection's chain, each stock's level over the window drawn under it. {#rows} sources' events are not projections yet: each chain is drawn here when it is written.",
+       "Each projection's chain, each stock's level over the window drawn under it."
+      ]
+     },
+     "note": "What does my system look like? Each projection's chain, each stock's level over the window drawn under it.",
+     "query": {
+      "model": "$system | drop where internal | as dynamics"
+     },
+     "draw": {
+      "layout": "chain",
+      "spark": "level",
+      "per": "h",
+      "loops": [
+       "all"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "items": {
+  "ergostat.unexplained": {
+   "title": "An unexplained-events item",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.unexplained | items | where id = $item | show source, type, state, round, count, first | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "ergostat.unexplained",
+      "name": "source: {source} · {type}",
+      "trail": true,
+      "empty": "Nothing is recorded about these events yet."
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "loop",
+     "title": "Its loop: events-explained",
+     "size": "full",
+     "fit": true,
+     "says": {
+      "query": {
+       "model": "all | where kind = goal and name = events-explained | show state, acting, stuck at | as table"
+      },
+      "text": [
+       "Stuck at {stuck at}.",
+       "Not stuck: {state}, {acting} acting.",
+       "Not stuck: {state}."
+      ]
+     },
+     "note": "Is it stuck? The loop that keeps every event taken by a projection; the block drawn heavier is where it is now.",
+     "query": {
+      "model": "all | goal events-explained | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "live": true,
+      "mark": true
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "response",
+     "title": "Its response",
+     "size": "full",
+     "note": "What exactly is happening? y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis",
+     "query": {
+      "id": "y",
+      "sql": "select at as time, 'y: its events no projection takes' as label, value from item_numbers where id = :item and field = 'count' order by at",
+      "item": "$item"
+     },
+     "draw": {
+      "style": "step",
+      "band": {
+       "value": 0,
+       "on": "y",
+       "style": "dash"
+      },
+      "legend": "end",
+      "empty": "Not measurable yet: its count has not been recorded."
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "stays",
+     "title": "Its states",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection ergostat.unexplained | items | where id = $item | stays | as table"
+     },
+     "draw": {
+      "label": "lane",
+      "start": "start",
+      "end": "end",
+      "still_open": "outline",
+      "now": true,
+      "label_at": "auto",
+      "range": "window",
+      "empty": "It has not moved yet."
+     },
+     "axis": "share"
+    },
+    {
+     "panel": "spans",
+     "id": "runs",
+     "title": "Its loop's runs",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | goal events-explained | where kind = block | runs | as table"
+     },
+     "draw": {
+      "lane": "block",
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "still_open": "outline",
+      "now": true,
+      "range": "window",
+      "empty": "No block of its loop has run in this window."
+     },
+     "axis": "share"
+    },
+    {
+     "panel": "table",
+     "id": "attempts",
+     "title": "Its attempts",
+     "size": "full",
+     "fit": true,
+     "says": [
+      "{#rows} drafter sessions, ${sum(cost)|number} spent",
+      "{#rows} drafter sessions"
+     ],
+     "note": "the drafter's AI sessions, newest first: a click opens its conversation",
+     "query": {
+      "model": "all | where kind = block and name = drafter | sessions | sort -started | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "session",
+        "format": "link",
+        "to": "item"
+       },
+       {
+        "name": "started",
+        "format": "time"
+       },
+       {
+        "name": "took",
+        "format": "duration"
+       },
+       {
+        "name": "turns",
+        "format": "number"
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD"
+       }
+      ],
+      "empty": "The drafter has not run a session yet."
+     },
+     "on": {
+      "click": "link"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "findings",
+     "title": "What the reviewer found",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "sql": "with r as (select f.value as v from item_fields f where f.projection = 'ergostat.model-change' and f.field = 'review' and f.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')) select json_extract(v, '$.findings[0].check') as \"check\", json_extract(v, '$.findings[0].part') as part, json_extract(v, '$.findings[0].says') as says from r where json_extract(v, '$.findings[0]') is not null union all select json_extract(v, '$.findings[1].check'), json_extract(v, '$.findings[1].part'), json_extract(v, '$.findings[1].says') from r where json_extract(v, '$.findings[1]') is not null union all select json_extract(v, '$.findings[2].check'), json_extract(v, '$.findings[2].part'), json_extract(v, '$.findings[2].says') from r where json_extract(v, '$.findings[2]') is not null union all select json_extract(v, '$.findings[3].check'), json_extract(v, '$.findings[3].part'), json_extract(v, '$.findings[3].says') from r where json_extract(v, '$.findings[3]') is not null union all select json_extract(v, '$.findings[4].check'), json_extract(v, '$.findings[4].part'), json_extract(v, '$.findings[4].says') from r where json_extract(v, '$.findings[4]') is not null union all select json_extract(v, '$.findings[5].check'), json_extract(v, '$.findings[5].part'), json_extract(v, '$.findings[5].says') from r where json_extract(v, '$.findings[5]') is not null",
+      "item": "$item"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "check"
+       },
+       {
+        "name": "part",
+        "format": "code",
+        "none": ""
+       },
+       {
+        "name": "says"
+       }
+      ],
+      "flex": "says",
+      "empty": "The reviewer has found nothing in its change, or has not reviewed it yet."
+     }
+    },
+    {
+     "panel": "transcript",
+     "id": "session",
+     "title": "The latest session",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "model": "all | where kind = block and name = drafter | sessions | sort -started | first 1 | events | as log"
+     },
+     "draw": {
+      "fold": {
+       "tools": true,
+       "thinking": true
+      },
+      "empty": "The drafter has not run a session yet."
+     },
+     "live": true
+    },
+    {
+     "panel": "document",
+     "id": "draft",
+     "title": "Its draft",
+     "size": "m",
+     "fit": true,
+     "note": "the change drafted for it, as the drafter wrote it",
+     "query": {
+      "sql": "select coalesce(json_extract(e.value, '$.diff'), json_extract(d.value, '$.\"' || substr(d.value, 3, instr(d.value, '\":') - 3) || '\"')) as draft from item_list l left join item_fields d on d.projection = l.projection and d.id = l.id and d.field = 'drafted' left join item_fields e on e.projection = l.projection and e.id = l.id and e.field = 'edit' where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change')",
+      "item": "$item"
+     },
+     "draw": {
+      "format": "yaml",
+      "empty": "No change has been drafted for it yet."
+     }
+    }
+   ]
+  }
+ }
+}

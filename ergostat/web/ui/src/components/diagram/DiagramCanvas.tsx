@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BlocksDrawing } from "./Blocks";
 import { DynamicsDrawing, type Acts } from "./Dynamics";
-import type { DynamicsDraw } from "./dynamicsDraw";
+import { withSparks, type DynamicsDraw } from "./dynamicsDraw";
 import { ProcessDrawing } from "./Process";
 import { usePanZoom } from "./usePanZoom";
 import { boundsOf, emptyText, useDiagramLayout, type ViewKey } from "./useLayout";
@@ -61,7 +61,11 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
 export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow }: DiagramCanvasProps) {
   const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
   const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
-  const { lay, key, error } = useDiagramLayout(g, view, show, snake);
+  const laid = useDiagramLayout(g, view, show, snake);
+  const { key, error } = laid;
+  const sparks = view === "dynamics" && draw?.spark === "level";
+  // (spark: level: each stock's level under the drawing, its room laid under the layout so Fit takes it in)
+  const lay = useMemo(() => (sparks && laid.lay ? withSparks(laid.lay, g) : laid.lay), [laid.lay, sparks]); // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null);
   const pz = usePanZoom(svgRef);
   const fittedFor = useRef("");

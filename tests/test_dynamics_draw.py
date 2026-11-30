@@ -30,6 +30,7 @@ def loaded(tmp_path, panel: str):
     "{loops: all, levels-only: true}",
     "{layout: snake, per-row: 4}",
     "{subscript: {flow: task-arrivals, by: source}}",
+    "{spark: level, per: min}",
 ])
 def test_each_option_loads(tmp_path, draw):
     loaded(tmp_path, f'{{panel: diagram, query: {{model: "chirp | as dynamics"}}, draw: {draw}}}')
@@ -40,7 +41,8 @@ def test_each_option_loads(tmp_path, draw):
     ("{per-row: 1}", "draw.per-row: a whole number from 2 to 12"),
     ("{pending: yes please}", "draw.pending: true or false"),
     ("{subscript: {flow: task-arrivals}}", "draw.subscript: {flow: NAME, by: source}"),
-    ("{spark: level}", "'spark' is not an option of a diagram"),
+    ("{spark: bars}", "draw.spark: one of level"),
+    ("{sparkle: level}", "'sparkle' is not an option of a diagram"),
 ])
 def test_a_wrong_option_is_said(tmp_path, draw, says):
     with pytest.raises(mdl.ModelError) as e:

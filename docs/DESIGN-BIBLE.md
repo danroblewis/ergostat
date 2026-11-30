@@ -552,7 +552,7 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   `ergostat.unexplained` item not yet explained or ignored whose source is a block drawn, saying what it is doing,
   its name a link to it; never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
   named without its chain's prefix, its full name on hover), `per` (min, h or day: every flow's rate in that one
-  unit, the number and /UNIT alone, so a diagram says one rate unit). Not built: `spark: level` (only v5 used it).
+  unit, the number and /UNIT alone, so a diagram says one rate unit). `spark: level` (design v5: each stock's level over the window drawn under the chain at its x, stepped in ink, its range and value now in 11 px; from the answer's own points).
 - **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
   row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry
   for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each

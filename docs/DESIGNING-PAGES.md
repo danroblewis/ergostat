@@ -111,7 +111,7 @@ Each component's built options, one line each (`DRAW` says what each does):
   it) or a model query ending `events | as log` (`… | items | where id = $item | events | as log`: c65dd0fd0).
 - **`diagram`**: by the view its model query answers. Blocks (`as control`): `layout` (row, system), `values` (live,
   none), `live`, `mark`, `notes: stuck`. Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops`,
-  `subscript`, `pending`, `levels-only`, `per` (min, h, day: every rate in one unit). Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
+  `subscript`, `pending`, `levels-only`, `per` (min, h, day: every rate in one unit), `spark: level` (each stock's level over the window drawn under it). Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
   `counts`, `times`, `hide_unreached`, `grid`, `value_stream`, `empty`. The panel's own `system`, `controls`,
   `compact`.
 - **`decisions`**: `answer: inbox`, `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
@@ -309,7 +309,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
       draw: {node: {wip: true, median: true}, counts: true, empty: "No object has entered a state yet."}
     ```
 
-More in the designs themselves (`ergostat/web/ui/src/lib/designs/v1.json`, `v2.json`, `v3.json`): a transcript
+More in the designs themselves (`ergostat/web/ui/src/lib/designs/v1.json`, `v2.json`, `v3.json`, `v5.json`): a transcript
 (`all | sessions | where id = $item | events | as log`), a projection's objects with their fields
 (`all | projection P | items | where state = running | show cost | sort -cost | first 20 | as table`), its definition
 (`all | projection $projection | definition | as document`, `format: yaml`).
@@ -445,7 +445,7 @@ rules). A page of six to twelve panels rarely needs one.
   the nav bar. A projection's own: `projections: P: dashboards: {list, show}`. The in-page editor's Save writes here.
   **The owner's own dashboard always wins** over any design's default.
 - **ergostat's built-in defaults** are sets, the page designs: `current` (today's: `ergostat/web/ui/src/lib/pages.ts`
-  `PAGES`) and `v1`, `v2`, `v3` (Story 1's three directions), each configuration only, in
+  `PAGES`) and `v1`, `v2`, `v3`, `v5` (Story 1's directions), each configuration only, in
   `ergostat/web/ui/src/lib/designs/`.
 
 ### How a design set is written
@@ -475,7 +475,7 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/vN.json`, wrapped by `v
   (`test_a_designs_dashboards_are_what_the_model_checks`) loads each page as a dashboard of the fixture model; its
   `DESIGN_PAGES` lists the pages and item pages each set defines (update it with the set). Each set has a browser
   test that opens each of its pages with no page errors and its main panels there:
-  `tests/test_react_page_designs_v1.py`, `tests/test_react_page_designs.py` (v2), `tests/test_react_page_designs_v3.py`.
+  `tests/test_react_page_designs_v1.py`, `tests/test_react_page_designs.py` (v2), `tests/test_react_page_designs_v3.py`, `tests/test_react_page_designs_v5.py`.
 - The JSON is part of the page's bundle: after changing it, `npm run check` and `npm run build` in `ergostat/web/ui`
   and commit the build (`ergostat/web/ui/README.md`).
 - A new set (a `v4`) also touches code: `DESIGNS` in `index.ts` and in `spec/dashboards.py`, `DESIGN_WORDS`, `SETS`,

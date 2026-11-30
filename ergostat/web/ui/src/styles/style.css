@@ -795,6 +795,10 @@ svg.sd .node .sd-spark-value { fill: var(--sd-ink); font-variant-numeric: tabula
 svg.sd .node .sd-spark-stale { fill: var(--sd-muted); font-style: italic; }
 svg.sd .node .sd-spark-scale { fill: var(--sd-muted); font-size: var(--canvas-sm); font-variant-numeric: tabular-nums; }
 svg.sd .node .sd-spark-line { fill: none; stroke: var(--sd-ink); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+/* spark: level (C9): each stock's level under the drawing, stepped in ink on a hairline; its range and value muted, 11 px */
+svg.sd .sd-level-spark .sd-spark-line { fill: none; stroke: var(--sd-ink); stroke-width: 1.2; stroke-linejoin: miter; }
+svg.sd .sd-level-spark .sd-spark-base { stroke: var(--sd-ink-2); stroke-width: 0.5; opacity: 0.5; }
+svg.sd .sd-level-spark .sd-spark-scale, svg.sd .sd-spark-head { fill: var(--sd-muted); font-size: var(--canvas-sm); font-variant-numeric: tabular-nums; }
 /* an open system: a sector, framed by its corners as in every view, its name small */
 svg.sd .sys-hull text { font-size: var(--canvas-sm); font-weight: 500; fill: var(--sd-muted); }
 svg.sd .edge .pipe-out { stroke: var(--sd-ink); stroke-width: 6; }      /* a double line: 6 ink, 2 paper */

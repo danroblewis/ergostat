@@ -6,6 +6,7 @@
      pending      a dashed frame, with words, for each projection that counts no stock or flow yet
      levels-only  the stocks and their levels alone (Level 1), each named without its chain's prefix
      per          every rate in one time unit (min, h or day), the number and /UNIT alone: the stocks say the material
+     spark        level: each stock's level over the window drawn under it, stepped, with its range and value now
      layout       chain (chain.ts: the stock-and-flow chain, wrapped at the width), or snake (the same, wrapped at
                   per-row stocks a row, each row turning back) */
 import { fmt } from "../../lib/format";
@@ -18,6 +19,7 @@ export interface DynamicsDraw {
   layout?: "chain" | "snake";
   "per-row"?: number;
   per?: "min" | "h" | "day";
+  spark?: "level";
 }
 
 const PER_HOUR = { min: 1 / 60, h: 1, day: 24 } as const;
@@ -139,4 +141,60 @@ export function drawnDynamics(g: any, draw: DynamicsDraw): any {
   if (draw.pending) out = withPending(out);
   if (draw["levels-only"]) out = levelsOnly(out);
   return out;
+}
+
+/* ---- spark: level (the Design Bible C9; design v5's proposal 1): under each stock its level over the window, stepped
+   and in ink, at the stock's own width, its range and its value now in 11 px: the behaviour over time Sterman and
+   Vensim set beside a stock, placed where the eye already is. Levels only: a flow keeps its rate on its valve. The
+   strip is laid under the whole drawing (nothing else hangs there: what hangs under a stock keeps its place), each
+   spark at its stock's x; stocks whose x overlap (a snake's rows) take a strip row each. Drawn from the answer's own
+   points (a stock's `points`, [t, v]): no query beside it. */
+
+/** A spark's room: its line's height, the 11 px line of its range and value under it, the gap above the strip, a
+ *  strip row's pitch. */
+export const SPARK = { H: 26, TEXT: 14, GAP: 10, ROW: 52 };
+
+/** A spark placed: the stock it is of, and where it is drawn. */
+export interface SparkPlace { id: string; stock: string; x: number; y: number; width: number; height: number }
+
+type Box = { id: string; x: number; y: number; width: number; height: number };
+
+/** Each stock's spark placed under the layout: the strip's rows filled in the stocks' order (top to bottom, left to
+ *  right), a spark that would overlap one already in a row going to the next. The layout's height grows by the strip. */
+export function sparkPlaces(lay: { children: Box[]; height: number }, g: any): { places: SparkPlace[]; height: number } {
+  const kinds: Record<string, string> = Object.fromEntries((g?.nodes || []).map((n: any) => [n.id, n.kind]));
+  const stocks = lay.children.filter((c) => kinds[c.id] === "stock").sort((a, b) => a.y - b.y || a.x - b.x);
+  const top = lay.height + SPARK.GAP;
+  const rows: { x0: number; x1: number }[][] = [];
+  const places: SparkPlace[] = [];
+  for (const c of stocks) {
+    let r = rows.findIndex((row) => row.every((s) => c.x + c.width + 12 <= s.x0 || c.x >= s.x1 + 12));
+    if (r < 0) { rows.push([]); r = rows.length - 1; }
+    rows[r].push({ x0: c.x, x1: c.x + c.width });
+    places.push({ id: `spark:${c.id}`, stock: c.id, x: c.x, y: top + r * SPARK.ROW, width: c.width, height: SPARK.H + SPARK.TEXT });
+  }
+  return { places, height: places.length ? top + rows.length * SPARK.ROW : lay.height };
+}
+
+/** The layout with room for the sparks: each placed as a child of its own (so Fit takes it in), the height grown. */
+export function withSparks<L extends { children: Box[]; height: number }>(lay: L, g: any): L {
+  const { places, height } = sparkPlaces(lay, g);
+  return places.length ? { ...lay, children: [...lay.children, ...places], height } : lay;
+}
+
+/** A level's stepped line in a box w × h: each reading held until the next, to the box's right edge (now). Its least
+ *  and most (the scale; a level that never moved drawn at the middle) and its last. None: no point read. */
+export function levelSpark(points: unknown, w: number, h: number): { d: string; lo: number; hi: number; last: number } | null {
+  const ps = (Array.isArray(points) ? points : [])
+    .filter((p: any) => Array.isArray(p) && p[1] != null && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+    .map((p: any) => [Number(p[0]), Number(p[1])] as [number, number]).sort((a, b) => a[0] - b[0]);
+  if (!ps.length) return null;
+  const vs = ps.map((p) => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs);
+  const t0 = ps[0][0], t1 = ps[ps.length - 1][0];
+  const X = (t: number) => (t1 > t0 ? ((t - t0) / (t1 - t0)) * w : 0);
+  const Y = (v: number) => (hi > lo ? h - 1 - ((v - lo) / (hi - lo)) * (h - 2) : h / 2);
+  let d = `M${X(ps[0][0]).toFixed(1)},${Y(ps[0][1]).toFixed(1)}`;
+  for (let i = 1; i < ps.length; i++) d += `H${X(ps[i][0]).toFixed(1)}V${Y(ps[i][1]).toFixed(1)}`;
+  return { d: `${d}H${w}`, lo, hi, last: vs[vs.length - 1] };
 }

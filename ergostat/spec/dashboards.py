@@ -26,7 +26,7 @@ RESERVED = ("api", "static")
 # the top level), replaced there by the model's dashboard of that name, and an agent's and an item's page
 # the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs: Story 1's design directions beside
 # today's, `current`); chosen per viewer in the header, the project's default its `page-design:`
-DESIGNS = ("current", "v1", "v2", "v3")
+DESIGNS = ("current", "v1", "v2", "v3", "v5")
 BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
@@ -480,9 +480,11 @@ DRAW["diagram"] = {
     "per-row": ("number", "Dynamics: the stocks in a snake's row (4)"),
     "per": ("text", "Dynamics: every flow's rate in one time unit, min, h or day (none: each in its own), the number "
                     "and /UNIT alone, so the diagram says one unit"),
+    "spark": ("text", "Dynamics: level, each stock's level over the window drawn under it (its behaviour over time, "
+                      "stepped, in ink, at the stock's width), with its range and its value now; none: not drawn"),
 }
 DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live", "none"), "notes": ("stuck",),
-                "per": ("min", "h", "day")}
+                "per": ("min", "h", "day"), "spark": ("level",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
@@ -491,7 +493,8 @@ ANSWERS = ("inbox",)                 # the action sets a component's buttons ans
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
 # DRAW_OFFERS: words offered beside those DRAW_WORDS checks at load (these are not checked: offered, never required).
 DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
-    "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "per": DIAGRAM_DRAW["per"], "times": TIMES},
+    "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "per": DIAGRAM_DRAW["per"], "times": TIMES,
+                "spark": DIAGRAM_DRAW["spark"]},
     "stat": {"format": ("number", "duration", "share", "ago")},
     "bars": {"format": ("number", "duration", "share")},
     "document": {"format": ("markdown", "yaml", "json", "code", "fields")},
@@ -507,7 +510,7 @@ DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes"),
-    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per"),
+    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per", "spark"),
     "process": tuple(DRAW_DIAGRAM)}
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
