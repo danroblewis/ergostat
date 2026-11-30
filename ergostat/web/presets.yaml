@@ -60,11 +60,11 @@ projection-schema:
     rows: rows
     columns:
       - {name: field, format: code}
-      - {name: type, format: chip}
+      - {name: type}
       - {name: declared, title: values, format: list}
       - {name: arity, title: distinct, format: number}
       - {name: nulls, title: empty, format: bar, unit: share}
-      - {name: spread, title: how they spread, format: histogram}
+      - {name: spread, title: distributions, format: histogram}
     emphasis: is_key
     empty: Nothing is folded into its objects yet.
 

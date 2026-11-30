@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button, ErrorNote, Select } from "../../ui";
 import { useApi } from "../../../hooks/useApi";
 import { allowed, FAMILY, needsOf, withDefaults, type FormOption } from "../../../lib/forms";
@@ -35,17 +36,20 @@ interface DataSource { name: string; type: string; language: string; available: 
 
 export const SIZES: [string, string][] = [["s", "Small (a third)"], ["m", "Medium (half)"], ["l", "Large (two thirds)"], ["full", "Full width"]];
 
-/** The editor's frame: a dialog over the page, its heading, then what it edits. */
+/** The editor's frame: a dialog over the page, its heading, then what it edits. Drawn on the document's body (a
+ *  portal), so no ancestor of the panel moves it (a translated box, like a dashboard's cell, holds what is fixed inside
+ *  it); laid out from the viewport's top and scrolling within itself, so its head is always in view (a column centred
+ *  in a box shorter than it starts above the box's top, out of reach: the cut-off editor of 2026-11-29). */
 export function EditorFrame({ heading, onCancel, children }: { heading: string; onCancel: () => void; children: ReactNode }) {
-  return (
-    <div className="pe-overlay" role="dialog" aria-modal="true" aria-label="Edit panel"
-      style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-start", justifyContent: "center", overflow: "auto", padding: "3vh 1rem" }}
+  return createPortal(
+    <div className="pe-overlay pe-frame" role="dialog" aria-modal="true" aria-label="Edit panel"
       onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
-      <div className="dash-editor" style={{ background: "var(--bg)", color: "var(--ink)", borderRadius: "var(--radius-menu)", border: "var(--hair) solid var(--line)", padding: "var(--sp-4)", width: "min(1000px, 100%)", display: "grid", gap: "var(--sp-3)" }}>
+      <div className="dash-editor">
         <h2 style={{ margin: 0 }}>{heading}</h2>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

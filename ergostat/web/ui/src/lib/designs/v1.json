@@ -419,7 +419,7 @@
      "panel": "table",
      "id": "schema",
      "title": "Its schema",
-     "size": "full",
+     "size": "m",
      "fit": true,
      "query": {
       "preset": "projection-schema",
@@ -470,7 +470,7 @@
      "panel": "bars",
      "id": "states",
      "title": "Its objects in each state",
-     "size": "full",
+     "size": "m",
      "fit": true,
      "note": "each state's stay: the median dark, the 90th percentile light; its objects there now beside; the stocks and flows are on Diagrams",
      "query": {

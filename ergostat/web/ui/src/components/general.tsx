@@ -39,34 +39,63 @@ export interface ColumnDef { name: string; title?: string; format?: string; unit
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link", "chip",
   "rung", "code", "json"] as const;
 
-/** A small histogram: a bar a bucket or a category, each hovered saying what it is and its count; a categorical one
- *  with its commonest values said under it. */
+/** A small histogram, a cell's own: a strip of bars at the row's text height (a sparkline's size), a bar a bucket or a
+ *  category, with no words under it; a hovered bar says what it is and its count (B10), in the chart's readout. */
 export function MiniHist({ spread, label }: { spread: any; label: string }) {
+  const [on, setOn] = useState<number | null>(null);
   const h = parsed(spread);
   if (!h || !Array.isArray(h.rows) || !h.rows.length) return <span className="muted">–</span>;
   const rows: [unknown, number][] = h.rows.map((r: any[]) => [r[0], Number(r[1]) || 0]);
   const top = Math.max(1, ...rows.map((r) => r[1]));
-  const W = 120, H = 24, w = W / rows.length;
+  const W = 80, H = 12, w = W / rows.length;
   const width = h.kind === "buckets" && h.hi != null && h.lo != null ? (h.hi - h.lo) / 10 : 0;
-  const says = (r: [unknown, number]) => (h.kind === "buckets"
-    ? `${fmt(h.lo + Number(r[0]) * width)} to ${fmt(h.lo + (Number(r[0]) + 1) * width)}: ${r[1]}`
-    : `${typeof r[0] === "string" ? r[0] : JSON.stringify(r[0])}: ${r[1]}`);
-  const shown = (v: unknown) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > 14 ? s.slice(0, 13) + "…" : s; };
+  const what = (r: [unknown, number]) => (h.kind === "buckets"
+    ? `${fmt(h.lo + Number(r[0]) * width)} to ${fmt(h.lo + (Number(r[0]) + 1) * width)}`
+    : typeof r[0] === "string" ? r[0] : JSON.stringify(r[0]));
+  const says = (r: [unknown, number]) => `${what(r)}: ${fmt(r[1])}`;
+  const more = h.kind !== "buckets" && h.distinct > rows.length ? `, ${h.distinct - rows.length} more values` : "";
   return (
-    <span className="mini-hist" data-kind={h.kind}>
-      <svg className="field-hist" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label}>
+    <span className="mini-hist" data-kind={h.kind} onMouseLeave={() => setOn(null)}>
+      <svg className="field-hist" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+        aria-label={`${label}: ${rows.map(says).join(", ")}${more}`}>
         {rows.map((r, i) => (
-          <rect key={i} x={i * w + 0.5} y={H - (H * r[1]) / top} width={Math.max(1, w - 1)} height={(H * r[1]) / top || 0.5}>
+          <rect key={i} x={i * w + 0.5} y={H - (H * r[1]) / top} width={Math.max(1, w - 1)} height={(H * r[1]) / top || 0.5}
+            className={on === i ? "is-on" : undefined} onMouseEnter={() => setOn(i)} data-says={says(r)}>
             <title>{says(r)}</title>
           </rect>
         ))}
       </svg>
-      <span className="mini-hist-words muted small">
-        {h.kind === "buckets" ? `${fmt(h.lo)} to ${fmt(h.hi)}`
-          : rows.slice(0, 3).map((r) => shown(r[0])).join(" · ") + (h.distinct > 3 ? ` · ${h.distinct - 3} more` : "")}
-      </span>
+      {on != null && rows[on] && (
+        <span className="chart-tip mini-hist-tip" role="status">
+          <span>{what(rows[on])}</span> <span className="num">{fmt(rows[on][1])}</span>
+        </span>
+      )}
     </span>
   );
+}
+
+/** A cell's text, as its full words on hover when cut short (a list's values separated by a centred dot). */
+const cellText = (v: unknown, c: ColumnDef): string => {
+  if (v == null) return "";
+  if (c.format === "list") { const xs = parsed(v); if (Array.isArray(xs)) return xs.map(String).join(" · "); }
+  return typeof v === "string" ? v : typeof v === "number" ? fmt(v) : JSON.stringify(v);
+};
+
+/** The formats whose cells are words of any length (the others are short: a number, a time, a bar, a strip). */
+const TEXTUAL = new Set(["", "text", "code", "link", "list", "json"]);
+
+/** The column that takes the rest of a table's width, cut short with an ellipsis (C1 `flex`): the one named, else the
+ *  textual column whose longest cell is the longest (none: every column is as wide as its content). */
+export function flexColumn(columns: ColumnDef[], rows: Row[], named?: string | null): string | null {
+  if (named === "none") return null;
+  if (named && columns.some((c) => c.name === named)) return named;
+  let best: string | null = null, most = 0;
+  for (const c of columns) {
+    if (!TEXTUAL.has(c.format || "")) continue;
+    const longest = Math.max(0, ...rows.map((r) => cellText(r[c.name], c).length));
+    if (longest > most) { most = longest; best = c.name; }
+  }
+  return best;
 }
 
 /** A share or a value against the column's most, as a bar with its number. */
@@ -102,7 +131,7 @@ export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number })
     case "share": return shareText(Number(v));
     case "bar": return <CellBar v={Number(v)} most={most} unit={c.unit} />;
     case "histogram": return <MiniHist spread={v} label={`${c.title || c.name}: how its values spread`} />;
-    case "list": { const xs = parsed(v); return Array.isArray(xs) ? <span className="cell-list">{xs.map((x, i) => <span key={i} className="chip">{String(x)}</span>)}</span> : String(v); }
+    case "list": { const xs = parsed(v); return Array.isArray(xs) ? <span className="cell-list">{xs.map(String).join(" · ")}</span> : String(v); }
     case "link": { const to = linkTo(c.to, String(v)); return to ? <AppLink to={to}>{String(v)}</AppLink> : String(v); }
     case "chip": return <span className="chip" data-chip={String(v)}>{String(v)}</span>;
     case "rung": { const r = typeof v === "number" ? v : RUNG_NAMES.indexOf(String(v) as any); return <Rung rung={r >= 0 ? r : null} />; }
@@ -119,21 +148,28 @@ export interface Pick { pick: (r: Row) => void; picked: (r: Row) => boolean; lab
 const pickedClass = (p: Pick | undefined, r: Row) => (p ? (p.picked(r) ? "is-pickable is-picked" : "is-pickable") : "");
 
 /** C1: rows under columns, each in its format; rows where `emphasis` is true marked; a row clicked as `pick` says;
- *  a heading clicked sorts by its column when `onSort` is given (`sort`: COLUMN, or -COLUMN descending). */
-export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort }: {
+ *  a heading clicked sorts by its column when `onSort` is given (`sort`: COLUMN, or -COLUMN descending). As wide as
+ *  its content, never wrapped: every column on one line, as wide as its widest cell, numbers to the right, and one
+ *  (`flex`, else the widest words) cut short with an ellipsis when the panel is narrow, its full words on hover; a
+ *  table still wider than its panel scrolls in its own box. */
+export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex }: {
   columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
   sort?: string | null; onSort?: (column: string) => void;
+  /** the column that is cut short (C1 `flex`; "none": none) */
+  flex?: string | null;
 }) {
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
   const most = Object.fromEntries(columns.map((c) => [c.name, Math.max(0, ...rows.map((r) => (typeof r[c.name] === "number" ? r[c.name] : 0)))]));
   const num = (c: ColumnDef) => ["number", "duration", "share"].includes(c.format || "");
   const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
+  const flexed = flexColumn(columns, rows, flex);
+  const cls = (c: ColumnDef) => [num(c) ? "num" : "", c.name === flexed ? "cell-flex" : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className="table-wrap">
-      <table className="general-table">
+      <table className="general-table" data-flex={flexed ?? undefined}>
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{columns.map((c) => (
-          <th key={c.name} scope="col" className={num(c) ? "num" : undefined} aria-sort={onSort ? sorted(c) ?? "none" : undefined}>
+          <th key={c.name} scope="col" className={cls(c)} aria-sort={onSort ? sorted(c) ?? "none" : undefined}>
             {onSort ? <button type="button" className="ghost th-sort" onClick={() => onSort(c.name)}
               title={`Sort by ${c.title ?? c.name}`}>{c.title ?? c.name}{sorted(c) === "ascending" ? " ↑" : sorted(c) === "descending" ? " ↓" : ""}</button>
               : c.title ?? c.name}
@@ -146,9 +182,10 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
               onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
               title={pick?.label}>
               {columns.map((c, j) => (
-                <td key={c.name} className={num(c) ? "num" : undefined} data-col={c.name}>
-                  <Cell v={r[c.name]} c={c} most={most[c.name]} />
-                  {j === 0 && emphasis && r[emphasis] ? <span className="chip row-mark" data-key-mark>key</span> : null}
+                <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
+                  {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} /></span>
+                    : <Cell v={r[c.name]} c={c} most={most[c.name]} />}
+                  {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
                 </td>
               ))}
             </tr>

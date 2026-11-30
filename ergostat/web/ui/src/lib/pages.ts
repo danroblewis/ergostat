@@ -10,6 +10,9 @@ import type { Variables } from "../state/variables";
    writes it `$agent`, `$item` or `$projection`: taken from the address. */
 
 export const full = (d: PanelDef): PanelDef => ({ size: "full", fit: true, ...d });
+/** Half the page's width, as tall as what it shows: most panels (a diagram, a wide time chart or a table that needs
+ *  the width is `full`), two that belong together side by side. */
+export const half = (d: PanelDef): PanelDef => ({ size: "m", fit: true, ...d });
 
 /** A system's Overview, a summary of it about a screen long: its goals first (each one's status, value against its
  *  setpoint, and a trend with the allowed region shaded); what its work costs (AI spend, CPU, memory: capacity
@@ -21,8 +24,8 @@ export const full = (d: PanelDef): PanelDef => ({ size: "full", fit: true, ...d 
 const sys = (d: PanelDef): PanelDef => ({ size: "m", system: "$system", ...d });
 export const OVERVIEW_PANELS: PanelDef[] = [
   full({ panel: "goals", id: "goals", title: "Goals", system: "$system" }),
-  full({ panel: "costs", id: "costs", title: "What it costs", system: "$system" }),
-  full({ panel: "glance", id: "glance", title: "At a glance", system: "$system" }),
+  half({ panel: "costs", id: "costs", title: "What it costs", system: "$system" }),
+  half({ panel: "glance", id: "glance", title: "At a glance", system: "$system" }),
   sys({ panel: "diagram", id: "dynamics", title: "Stocks and flows", compact: true,
     query: { model: "$system | drop where internal | drop edges information | as dynamics" } }),
   sys({ panel: "diagram", id: "blocks", title: "Control loops", compact: true, query: { model: "$system | drop where internal | as control" } }),
@@ -36,7 +39,7 @@ export const OVERVIEW_PANELS: PanelDef[] = [
 /** A projection's schema (the presets' projection-schema: its key first, then each field's type, declared values,
  *  how many distinct values, its share of nulls and a small histogram): first on every projection's list page. */
 const schema = (projection: string): PanelDef =>
-  full({ panel: "table", id: "schema", query: { preset: "projection-schema", projection } });
+  half({ panel: "table", id: "schema", query: { preset: "projection-schema", projection } });
 /** What its objects look like over time: its events by type of event, its time in each state, its items in each
  *  state, its arrivals and finishes. */
 const looks = (projection: string): PanelDef[] => [
@@ -50,7 +53,7 @@ const looks = (projection: string): PanelDef[] => [
  *  panels at the top), its graph of states, `after` (its own panels after it), what its objects hold, its events,
  *  stays, states over time and arrivals, then its objects (`items`, the list's title). */
 const listOf = (projection: string, items: string, own: PanelDef[] = [], after: PanelDef[] = []): PanelDef[] => [
-  full({ panel: "projection-summary", id: "summary", projection }),
+  half({ panel: "projection-summary", id: "summary", projection }),
   schema(projection),
   ...own,
   full({ panel: "projection-states", id: "states", projection }),
@@ -137,11 +140,12 @@ const SESSION_EVENTS = "all | sessions | where id = $session | events | as log";
 export const AGENT_VARIABLES: Variables = { session: { values: null, default: "latest" } };
 
 export const AGENT_PANELS: PanelDef[] = [
-  full({ panel: "agent-summary", id: "agent", agent: "$agent" }),
-  full({ panel: "item-summary", id: "summary", item: "$item" }),
+  half({ panel: "agent-summary", id: "agent", agent: "$agent" }),
+  half({ panel: "item-summary", id: "summary", item: "$item" }),
   timeline(),
-  ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"], ["agent-place", "its-place"],
-    ["agent-runs", "what-it-did"], ["agent-log", "its-log"]].map(([panel, id]) => full({ panel, id, agent: "$agent" })),
+  ...[["agent-what", "what-it-is"], ["agent-definition", "its-definition"]].map(([panel, id]) => half({ panel, id, agent: "$agent" })),
+  ...[["agent-place", "its-place"], ["agent-runs", "what-it-did"], ["agent-log", "its-log"]]
+    .map(([panel, id]) => full({ panel, id, agent: "$agent" })),
   { panel: "table", id: "sessions", title: "Its AI sessions", size: "m", fit: true, quiet: true,
     query: { sql: SESSIONS, agent: "$agent" }, on: { click: { set: "session", from: "id" } },
     draw: { columns: [{ name: "id", title: "session" }, "state", { name: "started", format: "ago" }, "model",
@@ -161,15 +165,15 @@ export const GOAL_PANELS: PanelDef[] = [
   full({ panel: "item-summary", id: "summary", item: "$item" }),
   full({ panel: "goal-error", id: "value", title: "Its value, where it should be shaded", goal: "$goal" }),
   full({ panel: "goal-stuck", id: "stuck", goal: "$goal", quiet: true }),
-  full({ panel: "goal-acting", id: "acting", title: "What acts on it", goal: "$goal" }),
-  full({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
+  half({ panel: "goal-acting", id: "acting", title: "What acts on it", goal: "$goal" }),
+  half({ panel: "goal-measure", id: "measure", title: "What measures it", goal: "$goal" }),
   full({ panel: "goal-runbook", id: "runbook", goal: "$goal" }),
   timeline(),
   { panel: "diagram", id: "loop", title: "Its loop alone", query: { model: "all | goal $goal | as dynamics", goal: "$goal" }, size: "l" },
   full({ panel: "goal-parts", id: "parts", goal: "$goal" }),
   full({ panel: "goal-control", id: "control", goal: "$goal" }),
-  full({ panel: "goal-crossings", id: "crossings", goal: "$goal" }),
-  full({ panel: "goal-decisions", id: "decisions", goal: "$goal" }),
+  half({ panel: "goal-crossings", id: "crossings", goal: "$goal" }),
+  half({ panel: "goal-decisions", id: "decisions", goal: "$goal" }),
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
@@ -199,16 +203,16 @@ export const SESSION_PANELS: PanelDef[] = [
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
 
-/** A projection's page: what it is (its name, count, description, system), its graph of states, what its objects
- *  hold (each field's distribution), its events over time, its items in each state over time, its arrivals and
- *  finishes, its time in each state, its state now, its place in the model, then its items. */
+/** A projection's page: what it is (its name, count, description, system) beside its state now, what its objects hold
+ *  (each field's distribution) beside its place in the model, its graph of states, its events over time, its time in
+ *  each state, its items in each state over time, its arrivals and finishes, then its items. */
 export const PROJECTION_PANELS: PanelDef[] = [
-  full({ panel: "projection-summary", id: "summary", projection: "$projection" }),
+  half({ panel: "projection-summary", id: "summary", projection: "$projection" }),
+  half({ panel: "projection-now", id: "now", title: "Now", projection: "$projection" }),
   schema("$projection"),
+  half({ panel: "projection-model", id: "model", title: "In the model", projection: "$projection" }),
   full({ panel: "projection-states", id: "states", projection: "$projection" }),
   ...looks("$projection"),
-  { panel: "projection-now", id: "now", title: "Now", size: "m", fit: true, projection: "$projection" },
-  { panel: "projection-model", id: "model", title: "In the model", size: "m", fit: true, projection: "$projection" },
   full({ panel: "item-list", id: "items", title: "Items", projection: "$projection" }),
 ];
 

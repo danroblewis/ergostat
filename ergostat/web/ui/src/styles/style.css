@@ -33,6 +33,9 @@
   --g9: #cda037;              /* oklch(0.73 0.13 85) gold */
   --g-fade: 55%;              /* a third-round repeat: this much of its hue, the rest the paper */
   --shadow-menu: 0 6px 20px rgba(20, 26, 33, 0.12), 0 0 0 1px rgba(20, 26, 33, 0.04);
+  --scrim: rgba(20, 26, 33, 0.35);    /* under a dialog: the page dimmed */
+  --cell-flex-max: 48ch;              /* a table's cut-short column, at most (C1 flex) */
+  --cell-hist-w: 5rem;                /* a histogram cell's strip */
   /* a projection's sensitivity fan: nine in ten of its runs, and half (greys of their own, not the gridlines') */
   --fan-90: #d2d7dd;          /* oklch(0.88 0.010 250) */
   --fan-50: #a9b0b8;          /* oklch(0.76 0.013 250) */
@@ -94,6 +97,7 @@
     --g9: #e5bf6c;            /* oklch(0.82 0.11 85) */
     --g-fade: 68%;            /* the repeats toward the paper: at least 3.2:1 on it (55% fell to 2.5:1) */
     --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --scrim: rgba(0, 0, 0, 0.55);
     --fan-90: #33393f;        /* oklch(0.34 0.012 250) */
     --fan-50: #4f565e;        /* oklch(0.44 0.014 250) */
     --frame: #4a5057;         /* oklch(0.43 0.012 250): 2.1:1 on the paper */
@@ -132,6 +136,7 @@
     --g9: #e5bf6c;            /* oklch(0.82 0.11 85) */
     --g-fade: 68%;            /* the repeats toward the paper: at least 3.2:1 on it (55% fell to 2.5:1) */
     --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --scrim: rgba(0, 0, 0, 0.55);
     --fan-90: #33393f;        /* oklch(0.34 0.012 250) */
     --fan-50: #4f565e;        /* oklch(0.44 0.014 250) */
     --frame: #4a5057;         /* oklch(0.43 0.012 250): 2.1:1 on the paper */
@@ -1405,22 +1410,33 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .wait-fold { border-top: var(--hair) solid var(--line); padding: var(--sp-3) 0; margin: 0; }
 .wait-held { color: var(--muted); font-size: var(--text-sm); margin: var(--sp-1) 0; }
 /* the general components (components/general.tsx) */
-.general-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-.general-table th, .general-table td { text-align: left; padding: var(--sp-0) var(--sp-2); vertical-align: top; border-bottom: 1px solid var(--line); }
+/* C1, a table: as wide as its content, never wrapped (every cell on one line, as wide as its widest; numbers to the
+   right), one column (`flex`, else the widest words) cut short with an ellipsis, its full words on hover; one still
+   wider than its panel scrolls in its own box (.table-wrap) */
+.general-table { width: auto; max-width: none; border-collapse: collapse; font-size: var(--text-sm); }
+.general-table th, .general-table td { text-align: left; padding: var(--sp-0) var(--sp-4) var(--sp-0) 0; vertical-align: middle;
+  border-bottom: 1px solid var(--line); white-space: nowrap; }
+.general-table th:last-child, .general-table td:last-child { padding-right: 0; }
 .general-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.general-table .cell-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: min(var(--cell-flex-max), 60cqw); }
 .general-table tr.row-emphasis td { font-weight: 600; }
-.general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; }
+.general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; font-size: var(--text-sm); }
 .table-key { font-size: var(--text-lg); margin: 0 0 var(--sp-1); }
 .table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }
 .table-key-field { margin-right: var(--sp-1); font-weight: 600; }
 .table-caption { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
-.cell-bar { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 6rem; }
+.cell-bar { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 6rem; vertical-align: middle; }
 .cell-bar-track { flex: 1; height: 0.6em; background: var(--fill); border-radius: var(--radius); position: relative; min-width: 3rem; }
 .cell-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: var(--radius); }
 .cell-bar-n { font-variant-numeric: tabular-nums; }
-.mini-hist { display: inline-flex; flex-direction: column; min-width: 8rem; max-width: 12rem; }
-.mini-hist .field-hist { height: 1.5rem; }
-.cell-list .chip { margin-bottom: 0; }
+/* a histogram cell: a strip of bars at the row's text height, no words under it; a hovered bar says its value and count */
+.mini-hist { position: relative; display: inline-block; vertical-align: middle; line-height: 0; }
+.mini-hist .field-hist { width: var(--cell-hist-w); height: 1em; background: none; border-radius: 0; }
+.mini-hist .field-hist rect { fill: var(--ink-2); }
+.mini-hist .field-hist rect.is-on { fill: var(--accent); }
+.mini-hist-tip { right: calc(100% + var(--sp-1)); top: 50%; transform: translateY(-50%); line-height: var(--leading); }   /* beside it: never cut by the table's box */
+.mini-hist-tip .num { margin-left: var(--sp-2); }
 .nav-count { color: var(--muted); margin-left: var(--sp-1); }
 /* the Inbox's count in the nav: a plain number beside its word, no fill (invariant 13) */
 .nav-count.nav-inbox { color: var(--ink); font-variant-numeric: tabular-nums; }

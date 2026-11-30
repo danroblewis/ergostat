@@ -182,7 +182,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
             {c.draw.caption && head && <p className="table-caption muted" data-caption>{filledIn(String(c.draw.caption), h)}</p>}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
-                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} />
+                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} />
             ))}
           </>
         );

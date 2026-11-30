@@ -93,9 +93,9 @@
       "title": "A projection",
       "panels": [
         {"panel": "projection-summary", "id": "summary", "projection": "$projection", "size": "full", "fit": true},
-        {"panel": "table", "id": "schema", "size": "full", "fit": true,
+        {"panel": "table", "id": "schema", "size": "m", "fit": true,
          "query": {"preset": "projection-schema", "projection": "$projection"}},
-        {"panel": "document", "id": "events", "title": "Its events", "size": "full", "fit": true,
+        {"panel": "document", "id": "events", "title": "Its events", "size": "m", "fit": true,
          "note": "its fold rules: the kinds of event it reads, each one's when and the fields it tells",
          "query": {"model": "all | projection $projection | definition | as document", "projection": "$projection"},
          "draw": {"format": "yaml"}},

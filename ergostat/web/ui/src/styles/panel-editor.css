@@ -1,5 +1,12 @@
 /* the panel editor (panel-editor.js): the whole window, the preview over the queries, display options beside them */
 .pe-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-size: var(--text); }
+/* the panel editor's dialog (Editor.tsx EditorFrame), on the body: the page dimmed under it, the dialog from the
+   viewport's top, the overlay scrolling when the dialog is taller than the window (never centred in a column: one
+   taller than its box would start above the top, out of reach) */
+.pe-overlay.pe-frame { display: block; overflow: auto; overscroll-behavior: contain; padding: 3vh var(--sp-4);
+  box-sizing: border-box; background: var(--scrim); }
+.pe-frame > .dash-editor { box-sizing: border-box; width: min(1000px, 100%); margin: 0 auto; display: grid; gap: var(--sp-3);
+  padding: var(--sp-4); background: var(--bg); color: var(--ink); border: var(--hair) solid var(--line); border-radius: var(--radius-menu); }
 .pe-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); background: var(--chrome); border-bottom: var(--hair) solid var(--line); }
 .pe-head h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; white-space: nowrap; }
 .pe-save-msg { flex: 1; min-width: 0; color: var(--bad); font-size: var(--text-sm); }

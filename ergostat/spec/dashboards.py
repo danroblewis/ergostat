@@ -276,6 +276,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
         "emphasis": ("text", "a column: rows where it is true are marked"),
+        "flex": ("text", "the column cut short with an ellipsis when the panel is narrow, its full words on hover (none: "
+                         "the one of the longest words; 'none': no column is cut); every column is on one line"),
         "empty": ("text", "the words when there are no rows"),
         "sortable": ("flag", "a click on a column's heading sorts by it: asked again with :sort (COLUMN, -COLUMN)"),
         "search": ("flag", "a search box over it: asked again with :q, the words typed"),
@@ -455,7 +457,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "decisions": {"answer": ANSWERS},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "table": ("key", "emphasis"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
+    "table": ("key", "emphasis", "flex"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes"),

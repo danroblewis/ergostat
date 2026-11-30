@@ -347,7 +347,11 @@ The workhorse: most kinds become a table.
 - `sort` (a column, `-col` descending; `sortable: true` lets the viewer sort, asked again of the server when paged),
   `page` (`n`, server paging: `:n`, `:offset`), `search` (a box bound to `:q`), `caption` (a template filled from a
   one-row `head` query: C.2), `empty` (the words when no rows), `emphasis` (rows where a column is true: bold, or a
-  level), `open` (a row's click: its link, or the side panel).
+  level), `open` (a row's click: its link, or the side panel), `flex` (the column cut short with an ellipsis, its full
+  text on hover; default the one of the longest words, `none` for none). A table is as wide as its content and no
+  column wraps: each cell on one line, numbers right-aligned; one wider than its panel scrolls in its own box (owner,
+  2026-11-29). A `histogram` cell is a strip of bars at the row's text height, no words under it; a hovered bar says
+  its value and count (B10).
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
