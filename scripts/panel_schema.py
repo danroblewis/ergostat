@@ -17,6 +17,8 @@ OLD = ("kind", "kinds", "per_kind")   # the names a projection was written under
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
 PARAMS = {
     "fit": FLAG, "quiet": FLAG, "counts": FLAG,
+    "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer
+                       {"type": "object"}]},                                        # (7059b8d79: {column}, a list tried in order, or {text, query, from, row})
     "agent": {"anyOf": [{"$ref": "#/$defs/name"}, {"const": "$agent"}]},     # $agent: the page's address's (page: agent)
     "columns": {"oneOf": [{"enum": list(d.GOAL_COLUMNS)}, {"type": "array", "minItems": 1, "items": {"enum": list(d.GOAL_COLUMNS)}}]},
     "item": TEXT, "q": TEXT, "sort": TEXT, "history": TEXT, "field": TEXT, "match": TEXT, "about": {"$ref": "#/$defs/name"},

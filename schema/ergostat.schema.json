@@ -918,14 +918,15 @@
         "on": {"type": "object", "propertyNames": {"enum": ["click", "hover", "drag"]}},
         "axis": {"enum": ["share"]},
         "live": {"type": "boolean"},
-        "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]}
+        "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]},
+        "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]}
       },
       "allOf": [
         {
           "if": {"properties": {"panel": {"const": "note"}}},
           "then": {
             "required": ["text"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "text", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "text", "title"]}
           }
         },
         {
@@ -943,6 +944,7 @@
                 "on",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "system",
                 "title"
@@ -969,6 +971,7 @@
                 "refs",
                 "repeat",
                 "replay",
+                "says",
                 "size",
                 "system",
                 "title"
@@ -980,7 +983,21 @@
           "if": {"properties": {"panel": {"const": "states"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "points",
+                "projection",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -988,7 +1005,21 @@
           "if": {"properties": {"panel": {"const": "cycle-time"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "points", "projection", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "points",
+                "projection",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1011,6 +1042,7 @@
                 "queries",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "title"
               ]
@@ -1035,6 +1067,7 @@
                 "query",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "system",
                 "title"
@@ -1045,68 +1078,98 @@
         {
           "if": {"properties": {"panel": {"const": "ladder"}}},
           "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "system", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agents"}}},
           "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "system", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "daemons"}}},
           "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-summary"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-what"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-definition"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-place"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-runs"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "agent-log"}}},
           "then": {
             "required": ["agent"],
-            "propertyNames": {"enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "agent", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "projections"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "states", "system", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "states",
+                "system",
+                "title"
+              ]
             }
           }
         },
@@ -1126,6 +1189,7 @@
                 "q",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "title"
               ]
@@ -1148,6 +1212,7 @@
                 "projection",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "states",
                 "title"
@@ -1159,14 +1224,18 @@
           "if": {"properties": {"panel": {"const": "projection-model"}}},
           "then": {
             "required": ["projection"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "projection-summary"}}},
           "then": {
             "required": ["projection"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
@@ -1187,6 +1256,7 @@
                 "q",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "sort",
                 "state",
@@ -1199,49 +1269,49 @@
           "if": {"properties": {"panel": {"const": "item-summary"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-why"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-relations"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-fields"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-refused"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-history"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "item-state-timeline"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
@@ -1249,7 +1319,21 @@
           "then": {
             "required": ["item"],
             "propertyNames": {
-              "enum": ["panel", "axis", "field", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "field",
+                "fit",
+                "item",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1257,14 +1341,16 @@
           "if": {"properties": {"panel": {"const": "item-events-histogram"}}},
           "then": {
             "required": ["item"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "item", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "projection-fields"}}},
           "then": {
             "required": ["projection"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "projection", "quiet", "repeat", "says", "size", "title"]
+            }
           }
         },
         {
@@ -1272,14 +1358,30 @@
           "then": {
             "required": ["item"],
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "item", "live", "note", "on", "projection", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "item",
+                "live",
+                "note",
+                "on",
+                "projection",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "glance"}}},
           "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title"]}
+            "propertyNames": {
+              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "system", "title"]
+            }
           }
         },
         {
@@ -1297,6 +1399,7 @@
                 "points",
                 "quiet",
                 "repeat",
+                "says",
                 "size",
                 "system",
                 "title"
@@ -1319,6 +1422,7 @@
                 "quiet",
                 "repeat",
                 "resources",
+                "says",
                 "size",
                 "span",
                 "system",
@@ -1350,6 +1454,7 @@
                 "remote",
                 "repeat",
                 "runs",
+                "says",
                 "sessions",
                 "size",
                 "system",
@@ -1364,21 +1469,35 @@
           "if": {"properties": {"panel": {"const": "goal-crossings"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-decisions"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "attention"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "show", "size", "system", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "show",
+                "size",
+                "system",
+                "title"
+              ]
             }
           }
         },
@@ -1386,7 +1505,21 @@
           "if": {"properties": {"panel": {"const": "legend"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title", "view", "views"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "view",
+                "views"
+              ]
             }
           }
         },
@@ -1394,7 +1527,21 @@
           "if": {"properties": {"panel": {"const": "feedback-loops"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title", "views"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "system",
+                "title",
+                "views"
+              ]
             }
           }
         },
@@ -1402,7 +1549,21 @@
           "if": {"properties": {"panel": {"const": "control-loops"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title", "views"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "system",
+                "title",
+                "views"
+              ]
             }
           }
         },
@@ -1410,63 +1571,77 @@
           "if": {"properties": {"panel": {"const": "diagram-projections"}}},
           "then": {
             "propertyNames": {
-              "enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "system", "title", "views"]
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "system",
+                "title",
+                "views"
+              ]
             }
           }
         },
         {
           "if": {"properties": {"panel": {"const": "quiet-systems"}}},
           "then": {
-            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-runbook"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-parts"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-control"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-stuck"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-error"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-acting"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
           "if": {"properties": {"panel": {"const": "goal-measure"}}},
           "then": {
             "required": ["goal"],
-            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "size", "title"]}
+            "propertyNames": {"enum": ["panel", "axis", "fit", "goal", "live", "note", "on", "quiet", "repeat", "says", "size", "title"]}
           }
         },
         {
@@ -1474,7 +1649,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1483,7 +1672,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1492,7 +1695,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1501,7 +1718,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1510,7 +1741,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1519,7 +1764,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1528,7 +1787,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1537,7 +1810,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1546,7 +1833,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         },
@@ -1555,7 +1856,21 @@
           "then": {
             "required": ["query"],
             "propertyNames": {
-              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "live",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title"
+              ]
             }
           }
         }
