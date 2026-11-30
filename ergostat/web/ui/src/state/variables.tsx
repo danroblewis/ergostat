@@ -141,10 +141,15 @@ export function wordsOf(bound: Record<string, Bound>): Record<string, string> {
   return out;
 }
 
-/** The scope a panel's own copy is drawn in: its dashboard's, with `row` bound (B9). */
-export function RowScope({ row, children }: { row: string; children: ReactNode }) {
+/** The scope a repeated copy (a panel's, or a row's and every panel in it) is drawn in: its dashboard's, with `row`
+ *  bound (B9) and each of `words` (the repeat query's row's columns, or a repeated variable's one value). */
+export function RowScope({ row, words, children }: { row: string; words?: Record<string, string>; children: ReactNode }) {
   const s = useScope();
-  const value = useMemo<Scope>(() => ({ ...s, bound: { ...s.bound, row: { values: [row], all: false } } }), [s, row]);
+  const said = JSON.stringify(words || {});
+  const value = useMemo<Scope>(() => {
+    const more = Object.fromEntries(Object.entries(words || {}).map(([k, v]) => [k, { values: [v], all: false }]));
+    return { ...s, bound: { ...s.bound, ...more, row: { values: [row], all: false } } };
+  }, [s, row, said]); // eslint-disable-line react-hooks/exhaustive-deps
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 

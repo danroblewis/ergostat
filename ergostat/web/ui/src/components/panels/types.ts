@@ -13,6 +13,9 @@ export type PanelDef = {
   tall?: boolean;
   /** as tall as what it shows, not the grid's fixed height (a page made of panels: an item's fields, a list) */
   fit?: boolean;
+  /** the row it is drawn in (that row's mark's id: normalize.ts `flatten`); none: in no row. A row's own mark is
+   *  `panel: "row"`, its title, `repeat` and `collapsed`. */
+  inRow?: string;
   [param: string]: any;
 };
 

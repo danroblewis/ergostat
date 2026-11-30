@@ -406,6 +406,27 @@ One loop per goal (B9), each copy's `$row` its goal's part id:
   repeat: {by: {model: "$system | where kind = goal | show state | sort state | as table"}}
 ```
 
+**Rows.** An entry of `panels:` may be a row: a titled group of ordinary panels that folds by its title (each
+viewer's fold remembered in their browser; `collapsed: true` folds it until they open it). Rows don't nest. A row
+repeated (`repeat: $VARIABLE` or `{by: QUERY}`) draws all its panels once per copy, each copy's panels bound as a
+repeated panel's are: `$row` the first column, the answer's other columns by their names (read in SQL as
+`:state`; a model query and a word read `$row` alone, which check can know), and for a model query's parts `name` and the part's kind; the title is a template of them. Repeat
+a row, not each of its panels, when several panels belong to one thing: repeated one by one, all the loops come first
+and then all the responses. v2's Goals, a goal a row, its loop beside its response:
+
+```yaml
+- row: "Goal: {goal}"
+  repeat: {by: {model: "$system | where kind = goal | show state | sort state | as table"}}
+  panels:
+    - {panel: diagram, title: The loop, size: m, query: {model: "all | goal $row | as control"},
+       draw: {layout: row, values: live, live: true, mark: true, notes: stuck}}
+    - {panel: time-chart, title: Its response, size: m, query: {model: "all | goal $row | show r, y, e, u | as series"},
+       draw: {mode: response}, axis: share}
+```
+
+Use rows sparingly: for a thing repeated (a goal, a source), or to fold a long section away (a projection's fold
+rules). A page of six to twelve panels rarely needs one.
+
 ## 6. Page designs
 
 ### Where a page's configuration goes

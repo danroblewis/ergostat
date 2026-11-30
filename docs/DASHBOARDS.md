@@ -47,6 +47,24 @@ waiting to be asked when the case comes.
 - **Related panels aligned**: arrivals above completions, in the same columns and the same size, so their time axes
   line up and the cursor, shared across the page, reads both at one moment.
 - **Refresh** no faster than the panels change: 1m or 5m for most work; 10s only while watching a change go out.
+- **Rows** group panels under a title that folds (each viewer's fold remembered in their browser; `collapsed: true`
+  folded until opened). Rows don't nest; at most 12, and their panels count toward the dashboard's panels. A row's
+  `repeat:` draws the whole row once per value of a variable (`$VARIABLE`) or row of a query (`{by: QUERY}`), each
+  copy's panels reading `$row` (the first column) and, in SQL, the row's other columns by name (`:name`); its title is a template of
+  them. Repeat a row when several panels are about one thing, so each thing's panels stay together:
+
+  ```yaml
+  panels:
+    - row: "Desk: {name}"                 # its title: words, or a template ({column}, {column|FORMAT})
+      repeat: {by: {sql: "select id, name from desks"}}   # or repeat: $desk, a variable with values:
+      collapsed: false
+      panels:
+        - {panel: stat, title: Waiting, query: {sql: "select count(*) as n from ticket where desk = :row"}}
+        - {panel: table, title: Oldest, query: {sql: "select id, opened from ticket where desk = :row order by opened limit 5"}}
+  ```
+
+  Edit, then **Add row**; drag a panel onto a row's heading to put it in that row, above or below everything to take
+  it out; a row's handle moves it with its panels; Save writes it as above.
 
 ## 3. Choosing the measure
 

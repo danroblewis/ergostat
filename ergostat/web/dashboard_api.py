@@ -12,6 +12,7 @@ promised is that a job waiting unasked for ``DROP`` seconds is dropped before it
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import json
 import threading
@@ -112,6 +113,12 @@ def kinds() -> dict:
     """``GET /api/panel-kinds``: every kind of panel and the parameters it takes (spec/dashboards.py KINDS), each with
     what it is (``text``, ``number``, ``flag``, ``list``, or ``choice`` with its words) and the one it cannot do
     without: what the page's panel editor offers for a panel's settings."""
+    from ..spec import dashboards as sd
+    return {**_kinds(), "row": {"about": sd.ROW_ABOUT, "row": True,     # (a row of the panels: not a kind of panel)
+                                "params": {k: {"type": t, "about": a} for k, (t, a) in sd.ROW_OPTIONS.items()}}}
+
+
+def _kinds() -> dict:
     from ..spec import dashboards as sd
     return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
@@ -291,7 +298,7 @@ def _run(live, p, panel: Panel, q: dict, snap):
         parts = panel.params.get("parts")             # stocks or flows alone: each its own chart
         refs = [f"{k}.{r['name']}" for k, plural in (("stock", "stocks"), ("flow", "flows")) if parts in (None, plural)
                 for r in (contains or _contains(p, "") or {}).get(plural, [])][:8]
-        panel = Panel(panel.panel, panel.title, panel.size, panel.note, {**panel.params, "refs": refs}, panel.where)
+        panel = dataclasses.replace(panel, params={**panel.params, "refs": refs})
     path, asked = PATHS[panel.panel], {k: v for k, v in panel.params.items()
                                        if k not in ("goals", "columns", "fit", "quiet", "show", "counts", "views", "filter", "controls", "parts",
                                                     "compact")
@@ -328,8 +335,7 @@ def answer(live, p, name: str | None, q: dict, wait: bool = False) -> dict | Non
     one = lambda k: (q.get(k) or [None])[0]       # noqa: E731
     words = words_of(p, d, one)                    # in place of a page that takes a name: the address's, as agent=NAME
     if words:
-        d = Dashboard(d.name, d.title, d.description, d.window, [bound(x, words) for x in d.panels],
-                      d.system, d.where, d.nav, d.page, d.projection, d.role, d.variables)
+        d = dataclasses.replace(d, panels=[bound(x, words) for x in d.panels])
     if one("plain") == "1":                        # its declaration alone: a page whose panels ask for themselves
         return plain(d) if d.name != "default" else {**plain(d), "declared": False}
     window = _window(q) if one("since") else (d.window or _window({}))

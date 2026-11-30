@@ -9,10 +9,14 @@ import math
 import re
 
 from ..durations import DurationError, parse_duration
-from .ir import NAME, Dashboard, Panel, Ref
+from .ir import NAME, Dashboard, Panel, Ref, Row
 from .load import Map, Problem
 
 MOST = 24                          # panels in one dashboard (docs/proposals/dashboard.md, section 6, rule 5)
+MOST_ROWS = 12                     # rows in one dashboard
+ROW_KEYS = {"row", "repeat", "collapsed", "panels"}   # a row of its panels: its title (a template of its repeat's
+#                                                  columns), drawn once, or once per row of a query or value of a
+#                                                  variable; folded until opened (collapsed); rows don't nest
 SIZES = ("s", "m", "l", "full", "s-tall", "m-tall", "l-tall", "full-tall")
 DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables"}   # system: the system it is
 #                                                  the dashboard of, over its file's defaults: (named SYSTEM.NAME)
@@ -725,6 +729,18 @@ KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (do
                                     + ")")}
 
 
+# a row of a dashboard's panels (``panels: - row: TITLE``, ROW_KEYS): its keys for the editor, as a kind's options
+ROW_ABOUT = ("A titled group of the dashboard's panels that folds and unfolds by its title, drawn once, or once per "
+             "row of a query or value of a variable, each copy's panels reading $row.")
+ROW_OPTIONS: dict[str, tuple[str, str]] = {
+    "row": ("text", "its title: words, or a template of its repeat's columns ({name}, {column|FORMAT})"),
+    "repeat": ("data", "drawn once per row of a query ({by: QUERY}: its first column each copy's $row, its columns "
+                       "the title's and its panels' words) or per value of a variable ($VARIABLE)"),
+    "collapsed": ("flag", "folded until a viewer opens it (each viewer's fold is remembered in their browser)"),
+    "panels": ("data", "its panels, each {panel: KIND, ...}; never a row (rows don't nest)"),
+}
+
+
 def option_of(kind: str, k: str) -> tuple[str, str]:
     """An option's type and what it does, for this kind (its own meaning first)."""
     return KIND_OPTIONS.get(kind, {}).get(k) or OPTIONS[k]
@@ -896,18 +912,29 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
             window = None
     panels = m.get("panels")
     if not isinstance(panels, list) or not panels:
-        c.err(f"{what}.panels: a list of panels, each {{panel: KIND, ...}}", m.at("panels") or w, "bad-dashboard")
+        c.err(f"{what}.panels: a list of panels, each {{panel: KIND, ...}}, or rows of them ({{row: TITLE, panels: "
+              "[...]}})", m.at("panels") or w, "bad-dashboard")
         panels = []
-    if len(panels) > MOST:
-        c.err(f"{what}.panels: {len(panels)} panels; at most {MOST}", m.at("panels"), "bad-dashboard")
+    count = sum(len(x["panels"]) if _is_row(x) and isinstance(x.get("panels"), list) else 1 for x in panels)
+    if count > MOST:
+        c.err(f"{what}.panels: {count} panels; at most {MOST}", m.at("panels"), "bad-dashboard")
         panels = []
     d = Dashboard(name, str(m.get("title") or ""), str(m.get("description") or ""), window, where=w)
     d.variables = _variables(c, m, what, binds)
     for i, x in enumerate(panels):
+        if _is_row(x):
+            d.panels.extend(_row(c, spec, exists, x, f"{what}.panels[{i}]", m.at("panels"), binds, d, len(d.panels))
+                            or ())
+            continue
         got = _panel(c, spec, exists, x, f"{what}.panels[{i}]", m.at("panels"), binds, d.variables)
         if got is not None:
             d.panels.append(got)
     return d
+
+
+def _is_row(x) -> bool:
+    """Whether an entry of a dashboard's panels is a row of them (``row:``, no ``panel:``)."""
+    return isinstance(x, dict) and "row" in x and "panel" not in x
 
 
 def _variables(c, m, what: str, binds: tuple) -> dict:
@@ -1033,33 +1060,88 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
         elif live:
             out["live"] = True
     if (rep := x.get("repeat")) is not None:
-        if rep == "row":
-            if kind not in COMPONENTS:
-                c.err(f"{what}.repeat: row is once per row of its own query's answer, for a component "
-                      f"({', '.join(COMPONENTS)}); a {kind} panel: repeat: {{by: QUERY}}", at("repeat"), "bad-dashboard")
-                ok = False
-        elif isinstance(rep, str) and rep.startswith("$"):
-            var = variables.get(rep[1:])
-            if var is None or var["values"] is None:
-                c.err(f"{what}.repeat: {rep} is " + ("not a variable of this dashboard" if var is None else
-                      "a variable with no values: to list (values: none); repeat by one with values:"), at("repeat"),
-                      "bad-dashboard")
-                ok = False
-        elif isinstance(rep, dict) and set(rep) == {"by"}:
-            from ..query.presets import BadPreset, expand
-            try:
-                if len(expand(rep["by"])) != 1:
-                    raise BadPreset("one query")
-            except BadPreset as e:
-                c.err(f"{what}.repeat.by: one query, {{sql: ...}}, {{promql: ...}} or {{preset: NAME}} ({e})",
-                      at("repeat"), "bad-dashboard")
-                ok = False
-        else:
-            c.err(f"{what}.repeat: row, $VARIABLE or {{by: QUERY}} (each row of that query a copy, its first column "
-                  "$row)", at("repeat"), "bad-dashboard")
-            ok = False
+        ok = _repeat(c, kind, rep, at("repeat"), what, variables) and ok
         out["repeat"] = rep
     return out if ok else None
+
+
+def _repeat(c, kind: str | None, rep, w, what: str, variables: dict) -> bool:
+    """A panel's or a row's ``repeat:`` (``kind`` None: a row's), checked: ``row`` (a component's own rows), a
+    ``$VARIABLE`` with values, or ``{by: QUERY}``, one query."""
+    if rep == "row":
+        if kind is None:
+            c.err(f"{what}.repeat: a row repeats by $VARIABLE or {{by: QUERY}} (row is a component's own rows: write "
+                  "repeat: row on the panel inside it)", w, "bad-dashboard")
+            return False
+        if kind not in COMPONENTS:
+            c.err(f"{what}.repeat: row is once per row of its own query's answer, for a component "
+                  f"({', '.join(COMPONENTS)}); a {kind} panel: repeat: {{by: QUERY}}", w, "bad-dashboard")
+            return False
+    elif isinstance(rep, str) and rep.startswith("$"):
+        var = variables.get(rep[1:])
+        if var is None or var["values"] is None:
+            c.err(f"{what}.repeat: {rep} is " + ("not a variable of this dashboard" if var is None else
+                  "a variable with no values: to list (values: none); repeat by one with values:"), w, "bad-dashboard")
+            return False
+    elif isinstance(rep, dict) and set(rep) == {"by"}:
+        from ..query.presets import BadPreset, expand
+        try:
+            if len(expand(rep["by"])) != 1:
+                raise BadPreset("one query")
+        except BadPreset as e:
+            c.err(f"{what}.repeat.by: one query, {{sql: ...}}, {{promql: ...}} or {{preset: NAME}} ({e})", w,
+                  "bad-dashboard")
+            return False
+    else:
+        c.err(f"{what}.repeat: " + ("" if kind is None else "row, ") + "$VARIABLE or {by: QUERY} (each row of that "
+              "query a copy, its first column $row)", w, "bad-dashboard")
+        return False
+    return True
+
+
+def _row(c, spec, exists, x, what: str, near, binds: tuple, d: Dashboard, before: int) -> list | None:
+    """A row of a dashboard's panels (``{row: TITLE, repeat, collapsed, panels}``): its keys, its title (text, a
+    template of its repeat's columns), its repeat, and its panels (never a row: rows don't nest), each checked as a
+    panel of the dashboard with, in a repeated row, ``$row`` (and a repeat's variable) its own. ``before``: the
+    dashboard's panels before it. The panels in it, checked (None: the row itself is wrong, said at its line)."""
+    at = x.at if isinstance(x, Map) else (lambda k: near)
+    if extra := sorted(set(x) - ROW_KEYS, key=str):
+        c.err(f"{what}: {extra[0]!r} is not a key of a row ({', '.join(sorted(ROW_KEYS))}); a panel is "
+              "{panel: KIND, ...}, in the row's panels:", at(extra[0]) or near, "bad-dashboard")
+        return None
+    title = x.get("row")
+    if (why := template_problem(title)) is not None:
+        c.err(f"{what}.row: its title, " + ("text" if why == "text" else f"a template of its repeat's columns: {why}")
+              + " (like row: \"Goal: {name}\")", at("row"), "bad-dashboard")
+        return None
+    if "collapsed" in x and not isinstance(x["collapsed"], bool):
+        c.err(f"{what}.collapsed: true or false (folded until a viewer opens it)", at("collapsed"), "bad-dashboard")
+        return None
+    rep = x.get("repeat")
+    if rep is not None and not _repeat(c, None, rep, at("repeat"), what, d.variables):
+        return None
+    inside = x.get("panels", [])
+    if not isinstance(inside, list):
+        c.err(f"{what}.panels: the row's panels, a list, each {{panel: KIND, ...}}", at("panels") or near,
+              "bad-dashboard")
+        return None
+    if len(d.rows) >= MOST_ROWS:
+        c.err(f"{what}: more than {MOST_ROWS} rows in one dashboard", at("row"), "bad-dashboard")
+        return None
+    own = () if rep is None else ("row", *((rep[1:],) if isinstance(rep, str) else ()))
+    got = []
+    for i, y in enumerate(inside):
+        w = f"{what}.panels[{i}]"
+        if _is_row(y):
+            c.err(f"{w}: a row in a row; rows don't nest (put it after this row, in the dashboard's panels)",
+                  (y.at("row") if isinstance(y, Map) else None) or at("panels"), "bad-dashboard")
+            continue
+        p = _panel(c, spec, exists, y, w, at("panels"), binds, d.variables, own)
+        if p is not None:
+            p.row = len(d.rows)
+            got.append(p)
+    d.rows.append(Row(str(title), before, rep, bool(x.get("collapsed", False)), getattr(x, "where", None) or near))
+    return got
 
 
 def _nav(c, m, what: str) -> str | None:
@@ -1075,7 +1157,8 @@ def _nav(c, m, what: str) -> str | None:
     return None
 
 
-def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: dict | None = None) -> Panel | None:
+def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: dict | None = None,
+           own: tuple = ()) -> Panel | None:
     if not isinstance(x, dict):
         c.err(f"{what}: a map, {{panel: KIND, ...}}", near, "bad-dashboard")
         return None
@@ -1108,7 +1191,8 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
         return None
     rep = params.get("repeat")
     # what a $WORD may name besides the address's: a variable of the dashboard; a repeated copy's $row
-    mine = (*variables, *(("row",) if rep is not None and rep != "row" else ()))
+    # (in a repeated row, its copy's words too: own)
+    mine = (*variables, *own, *(("row",) if rep is not None and rep != "row" else ()))
     ok = True
     for flag in ("fit", "quiet"):
         if flag not in x:
@@ -1691,11 +1775,30 @@ def plain_panel(p: Panel) -> dict:
     return {"panel": p.panel, "title": p.title, "size": p.size, "note": p.note, **p.params}
 
 
+def plain_row(r: Row, panels: list) -> dict:
+    return {"row": r.title, **({"repeat": r.repeat} if r.repeat is not None else {}),
+            **({"collapsed": True} if r.collapsed else {}), "panels": panels}
+
+
+def plain_panels(d: Dashboard) -> list:
+    """A dashboard's panels as declared: each row in its place, its panels in it."""
+    out: list = []
+    starts: dict[int, list[int]] = {}
+    for i, r in enumerate(d.rows):
+        starts.setdefault(r.at, []).append(i)
+    for at in range(len(d.panels) + 1):
+        for i in starts.get(at, ()):
+            out.append(plain_row(d.rows[i], [plain_panel(p) for p in d.panels if p.row == i]))
+        if at < len(d.panels) and d.panels[at].row is None:
+            out.append(plain_panel(d.panels[at]))
+    return out
+
+
 def plain(d: Dashboard) -> dict:
     """A dashboard as the API and the snapshot carry it: what was declared, in the declaration's own words."""
     return {"name": d.name, "title": d.title, "description": d.description, "window": d.window, "system": d.system,
             "nav": d.nav, "page": d.page, "projection": d.projection, "role": d.role, "declared": True,
-            "variables": d.variables, "panels": [plain_panel(p) for p in d.panels]}
+            "variables": d.variables, "panels": plain_panels(d)}
 
 
 def bound(p: Panel, address: dict) -> Panel:
@@ -1710,4 +1813,4 @@ def bound(p: Panel, address: dict) -> Panel:
               else entry(v) if k == "query" else one(v) for k, v in p.params.items()}
     if params == p.params:
         return p
-    return Panel(p.panel, p.title, p.size, p.note, params, p.where)
+    return Panel(p.panel, p.title, p.size, p.note, params, p.where, p.row)

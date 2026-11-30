@@ -883,6 +883,19 @@ offered to the editor by `GET /api/panel-kinds`.
   query's part titled by the part's name); at most 24 copies.
 - **`live: true`**: a live tail, asked again every few seconds, the newest added as it comes (`table`, `log`,
   `transcript`).
+- **Rows** (the owner, 2026-11-29: Grafana's rows, "notably because rows can have their own repeat properties"): an
+  entry of a dashboard's `panels:` may be a row, `{row: TITLE, repeat, collapsed, panels: [...]}`, a titled group of
+  ordinary panels (rows don't nest; at most 12; its panels count toward the dashboard's 24). Its title is a heading in
+  the textbook look (17/600, a hairline above, a small fold marker: no box, no fill); it folds and unfolds by its
+  title, each viewer's fold remembered in their browser, else `collapsed:`. `repeat:` at the row (`$VARIABLE` or
+  `{by: QUERY}`, any source) draws the whole row once per value or row of the answer, through the same binding a
+  repeated panel has: each copy binds `$row` (the first column), the answer's other columns by their names (or the
+  variable's value), and for a model query's parts `name` and the part's kind (`goal: events-explained`); its title is
+  a template of them (`row: "Goal: {goal}"`), and SQL reads them as `:NAME` (a model query and a panel's word read
+  `$row`, the one check can know). Panel-level `repeat:` stays. Edited in place (Add row, a row's
+  handle and title field, a panel dragged onto a row's heading goes into it); checked by spec/dashboards.py
+  (`ROW_KEYS`, `_row`) and declared for the editor as `row` in `GET /api/panel-kinds`. First use: v2's Goals, a row
+  per goal with its loop beside its response.
 
 The behaviours by number, as the sheets name them: **B1** follow a link (`on: {click: link}`: the page built from
 the row's kind and id, lib/hrefs.ts, never a written URL); **B2** set a variable (`{set, from}`: the chosen drawn in

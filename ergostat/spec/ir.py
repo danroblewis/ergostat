@@ -1350,6 +1350,19 @@ class Panel:
     note: str = ""
     params: dict = field(default_factory=dict)
     where: Where | None = None
+    row: int | None = None         # the row of its dashboard it is drawn in (Dashboard.rows), None: none
+
+
+@dataclass
+class Row:
+    """A row of a dashboard (``panels: - row: TITLE``): a titled group of its panels that folds by its title, drawn
+    once, or once per row of a query or value of a variable (``repeat:``), each copy's panels reading ``$row``."""
+
+    title: str                     # a template of the repeat's columns ("Goal: {name}"), else its words
+    at: int = 0                    # where it begins among the dashboard's panels (those before it: not in it)
+    repeat: object = None          # $VARIABLE or {by: QUERY}, as written
+    collapsed: bool = False        # folded until a viewer opens it
+    where: Where | None = None
 
 
 @dataclass
@@ -1369,6 +1382,7 @@ class Dashboard:
     projection: str | None = None  # a projection's own (projections.P.dashboards): named P.list or P.show
     role: str | None = None        # of a projection's own: "list" (at /P) or "show" (each of its items, /P/REST)
     variables: dict = field(default_factory=dict)   # NAME → {values, default, title}: its variables (dashboards.py)
+    rows: list[Row] = field(default_factory=list)    # its rows, in order; each panel's ``row`` an index of them
 
 
 @dataclass

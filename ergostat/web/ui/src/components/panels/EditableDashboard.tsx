@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { useSearchParams } from "react-router-dom";
 import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
-import { dropAt, heightened, nearestTall, nearestWidth, placed, stepped, widened, widthOf, WIDTH_WORDS } from "../../lib/arrange";
+import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
+  widthOf, WIDTH_WORDS } from "../../lib/arrange";
 import { useDashboards } from "../../state/dashboards";
 import { DashboardScope, useScope, type Variables } from "../../state/variables";
 import { Button, ErrorNote, Note, Select } from "../ui";
-import { DashboardView } from "./DashboardView";
+import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
-import { filled } from "./normalize";
+import { filled, flatten, isRow, nest } from "./normalize";
 import type { DashboardDef, PanelDef } from "./types";
 
 /* Every page that is a dashboard is edited where it is drawn (SPEC §4f, *Editing in place*): Edit, then move, remove,
@@ -26,7 +27,13 @@ import type { DashboardDef, PanelDef } from "./types";
    place it would go is a hairline in the accent) and its right and bottom edges can be dragged to the grid's widths
    and heights (lib/arrange.ts), each snapping to the nearest. The handle takes the keyboard too: the arrow keys move
    the panel earlier or later, shift and an arrow key make it narrower, wider, shorter or taller. Each changes the
-   draft as the panel editor's Size would, so Save writes it the same way and Cancel forgets it. */
+   draft as the panel editor's Size would, so Save writes it the same way and Cancel forgets it.
+
+   Rows (`panels: - row: TITLE`, normalize.ts): Add row puts a titled row at the end; its heading holds a handle (drag
+   it, or the arrow keys, to move the row and its panels between the other rows and the panels in none), its title's
+   field (renamed where it is) and Remove row (its panels stay, in no row); its marker folds it while editing, saved as
+   its `collapsed:`. A panel dragged onto a row's heading goes into that row; dragged beside a panel, into that panel's
+   row; above everything or below everything, into none. Save writes each row holding its panels, as written. */
 
 export type SaveTarget =
   | { projection: string; role: "list" | "show" }
@@ -36,7 +43,7 @@ export type SaveTarget =
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
-const titleOf = (d: PanelDef | undefined) => (d ? d.title || d.panel : "");
+const titleOf = (d: PanelDef | undefined) => (d ? d.title || (isRow(d) ? "row" : d.panel) : "");
 const sizeSaid = (d: PanelDef) => `${titleOf(d)}: ${WIDTH_WORDS[widthOf(d)]}${d.tall ? ", taller" : ""}`;
 
 export { filled };
@@ -44,6 +51,8 @@ export { filled };
 /** A panel as it is saved: its declaration alone (the page's id, its handlers and what it chose are the page's). */
 const plainOf = (d: PanelDef) => Object.fromEntries(Object.entries(d)
   .filter(([k, v]) => k !== "id" && k !== "selected" && typeof v !== "function" && v !== undefined)) as PanelDef;
+/** The dashboard's panels as they are saved: each row holding its own (normalize.ts `nest`). */
+const savedOf = (ps: PanelDef[]) => nest(ps, plainOf);
 
 const withIds = (ps: PanelDef[]) => {
   const seen = new Set<string>();
@@ -63,6 +72,8 @@ export type Editing = {
   bar: ReactNode;
   /** a panel's own buttons while editing (move, edit, remove), by its id */
   tools: (def: PanelDef) => ReactNode;
+  /** a row's heading while editing (its handle, its title's field, Remove row) and its fold */
+  row: RowEditing;
   /** the panel editor, when a panel is being edited or added */
   dialog: ReactNode;
   /** start editing (as the Edit control does) */
@@ -91,7 +102,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   const [name, setName] = useState("");
   const editable = !!target && !isPublic();
   const editing = editable && draft != null;
-  const shown = editing ? draft! : withIds(base?.panels || []);
+  const shown = editing ? draft! : withIds(flatten(base?.panels || []));
   const isNew = !!target && "name" in target && !!target.new;
 
   const area = useRef<HTMLDivElement>(null);
@@ -106,7 +117,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     if (el && document.activeElement !== el) el.focus();
   }, [draft, focus]);
 
-  const begin = () => { setDraft(withIds((base?.panels || []).map((d) => ({ ...d })))); setError(null); };
+  const begin = () => { setDraft(withIds(flatten(base?.panels || []).map((d) => ({ ...d })))); setError(null); };
   const cancel = () => { setDraft(null); setOpen(null); setError(null); setDrop(null); setFocus(null); onCancel?.(); };
   const change = (f: (ps: PanelDef[]) => PanelDef[]) => setDraft((ps) => (ps ? f(ps) : ps));
   const one = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => {
@@ -118,6 +129,12 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
 
   /** A panel's box on the page (its first copy, when it is repeated), found by its handle. */
   const boxOf = (id: string) => area.current?.querySelector(`[data-arrange="${CSS.escape(id)}"]`)?.closest<HTMLElement>(".panel") ?? null;
+  /** A row's heading on the page, by its mark's id. */
+  const headOf = (id: string) => area.current?.querySelector<HTMLElement>(`.dash-row[data-row="${CSS.escape(id)}"] > .dash-row-head`) ?? null;
+  const across = (y: number) => {             // a line across the whole width, at y (a row's place)
+    const at = area.current?.getBoundingClientRect();
+    return at ? { left: 0, top: y - at.top, width: at.width, height: 0, borderLeft: 0, borderTop: "var(--hair) solid var(--accent)" } as CSSProperties : null;
+  };
   /** Follows the pointer from `e` until it is let go: `move` on each step, `done` at the end (false: cancelled). */
   const follow = (e: ReactPointerEvent<HTMLElement>, move: (ev: PointerEvent) => void, done: (ok: boolean) => void) => {
     if (e.button !== 0) return;
@@ -137,25 +154,64 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     el.addEventListener("pointercancel", cancelled);
   };
   const grab = (id: string) => (e: ReactPointerEvent<HTMLElement>) => {
-    let before: string | null | undefined;
+    let to: { at: number; inRow?: string } | undefined;
     follow(e, (ev) => {
       const at = area.current?.getBoundingClientRect();
-      const rects = latest.current.filter((x) => x.id !== id)
+      if (!at) return;
+      const rest = latest.current.filter((x) => x.id !== id);
+      const heads = rest.filter(isRow).map((x) => ({ id: x.id!, r: headOf(x.id!)?.getBoundingClientRect() }))
+        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
+      const rects = rest.filter((x) => !isRow(x))
         .map((x) => ({ id: x.id!, r: boxOf(x.id!)?.getBoundingClientRect() }))
         .filter((x): x is { id: string; r: DOMRect } => !!x.r);
-      const got = at && dropAt(ev.clientX, ev.clientY, rects);
-      if (!got || !at) return;
-      before = got.before;
+      const all = [...heads, ...rects].map((x) => x.r);
+      if (!all.length) return;
+      const top = Math.min(...all.map((r) => r.top)), bottom = Math.max(...all.map((r) => r.bottom));
+      const head = heads.find((h) => ev.clientY >= h.r.top && ev.clientY <= h.r.bottom);
+      if (head) {                                      // onto a row's heading: into that row, at its end
+        const inside = rest.filter((x) => x.inRow === head.id);
+        const last = inside[inside.length - 1];
+        to = { at: rest.findIndex((x) => x.id === (last ?? rest.find((y) => y.id === head.id))!.id) + 1, inRow: head.id };
+        setDrop(across(head.r.bottom));
+        return;
+      }
+      if (ev.clientY < top) { to = { at: 0 }; setDrop(across(top)); return; }       // above everything: first, in no row
+      if (ev.clientY > bottom + 8) { to = { at: rest.length }; setDrop(across(bottom)); return; }   // below: last, in none
+      const got = dropAt(ev.clientX, ev.clientY, rects);
+      if (!got) return;
+      const near = rest.findIndex((x) => x.id === got.near);
+      to = { at: near + (got.after ? 1 : 0), inRow: rest[near]?.inRow };             // beside a panel: in its row
       const grid = area.current?.querySelector(".panel-grid");
       const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) || 0 : 0;
-      const atLeft = got.line.x === rects.find((x) => x.id === got.before)?.r.left;
-      setDrop({ left: got.line.x - at.left + (atLeft ? -gap / 2 : gap / 2), top: got.line.top - at.top, height: got.line.height });
+      setDrop({ left: got.line.x - at.left + (got.after ? gap / 2 : -gap / 2), top: got.line.top - at.top, height: got.line.height });
+    }, (ok) => {
+      setDrop(null);
+      if (!ok || to === undefined) return;
+      const list = moved(latest.current, id, to.at, to.inRow);
+      change(() => list);
+      const d = list.find((x) => x.id === id);
+      const row = d?.inRow ? list.find((x) => x.id === d.inRow) : undefined;
+      setSaid(`${titleOf(d)}: ${list.findIndex((x) => x.id === id) + 1} of ${list.length}${row ? `, in the row ${titleOf(row)}` : ""}`);
+    });
+  };
+  /** A row's handle: dragged, the row and its panels go before the row or the panel in no row under the pointer. */
+  const grabRow = (id: string) => (e: ReactPointerEvent<HTMLElement>) => {
+    let before: string | null | undefined;
+    follow(e, (ev) => {
+      const block = rowBlock(latest.current, id);
+      const targets = latest.current.filter((x) => !block.includes(x) && (isRow(x) || !x.inRow))
+        .map((x) => ({ id: x.id!, r: (isRow(x) ? headOf(x.id!) : boxOf(x.id!))?.getBoundingClientRect() }))
+        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
+      if (!targets.length) return;
+      const t = targets.find((x) => ev.clientY < x.r.top + x.r.height / 2);
+      before = t ? t.id : null;
+      setDrop(across(t ? t.r.top - 4 : Math.max(...targets.map((x) => x.r.bottom)) + 4));
     }, (ok) => {
       setDrop(null);
       if (!ok || before === undefined) return;
-      const list = placed(latest.current, id, before);
+      const list = rowPlaced(latest.current, id, before);
       change(() => list);
-      setSaid(`${titleOf(list.find((x) => x.id === id))}: ${list.findIndex((x) => x.id === id) + 1} of ${list.length}`);
+      setSaid(`${titleOf(list.find((x) => x.id === id))}: moved with its panels`);
     });
   };
   const stretch = (id: string, axis: "x" | "y") => (e: ReactPointerEvent<HTMLElement>) => {
@@ -183,20 +239,38 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       one(id, () => next);
       setSaid(d.fit && !across ? `${titleOf(d)} is as tall as what it shows` : sizeSaid(next));
     } else {
-      const list = stepped(latest.current, id, k === "ArrowLeft" || k === "ArrowUp" ? -1 : 1);
+      const list = steppedInRows(latest.current, id, k === "ArrowLeft" || k === "ArrowUp" ? -1 : 1);
       change(() => list);
-      setSaid(`${titleOf(d)}: ${list.findIndex((x) => x.id === id) + 1} of ${list.length}`);
+      const row = list.find((x) => x.id === list.find((y) => y.id === id)?.inRow);
+      setSaid(`${titleOf(d)}: ${list.findIndex((x) => x.id === id) + 1} of ${list.length}${row ? `, in the row ${titleOf(row)}` : ""}`);
     }
+  };
+  const keyedRow = (id: string) => (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    setFocus(id);
+    const list = rowStepped(latest.current, id, e.key === "ArrowUp" ? -1 : 1);
+    change(() => list);
+    setSaid(`${titleOf(list.find((x) => x.id === id))}: moved with its panels`);
   };
   const fresh = (): PanelDef => {
     let n = shown.length + 1;
     while (shown.some((x) => x.id === `p${n}`)) n++;
     return { panel: "query", id: `p${n}`, title: "", size: "m", form: "line", queries: [] };
   };
-  const put = (def: PanelDef) => {
-    change((ps) => (ps.some((x) => x.id === def.id) ? ps.map((x) => (x.id === def.id ? def : x)) : [...ps, def]));
+  const put = (def: PanelDef) => {          // (an edited panel stays in its row)
+    change((ps) => (ps.some((x) => x.id === def.id)
+      ? ps.map((x) => (x.id === def.id ? (x.inRow ? { ...def, inRow: x.inRow } : def) : x)) : [...ps, def]));
     setOpen(null);
   };
+  const addRow = () => {
+    let n = shown.filter(isRow).length + 1;
+    while (shown.some((x) => x.id === `row-${n}`)) n++;
+    change((ps) => [...ps, { panel: "row", id: `row-${n}`, title: "A row" }]);
+    setFocus(`row-${n}:title`);
+    setSaid("A row added at the end: name it, then drag panels onto it");
+  };
+  const panelCount = shown.filter((x) => !isRow(x)).length;
 
   const send = async (reset: boolean) => {
     if (!target) return;
@@ -209,13 +283,13 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       : { projection: target.projection, role: target.role };
     const body = reset ? where : {
       ...where, title: isNew ? (name.charAt(0).toUpperCase() + name.slice(1)).replace(/-/g, " ") : base?.title || undefined,
-      description: base?.description || undefined, since: base?.since ?? undefined, panels: (draft || []).map(plainOf),
+      description: base?.description || undefined, since: base?.since ?? undefined, panels: savedOf(draft || []),
       variables: base?.variables && Object.keys(base.variables).length ? base.variables : undefined,
     };
     try {
       if (!reset && before) {
         await before();
-        const same = JSON.stringify((draft || []).map(plainOf)) === JSON.stringify(withIds(base?.panels || []).map(plainOf));
+        const same = JSON.stringify(savedOf(draft || [])) === JSON.stringify(savedOf(withIds(flatten(base?.panels || []))));
         if (same) {                                   // the panels as they were: only what `before` wrote
           setDraft(null);
           refresh();
@@ -238,10 +312,12 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
   ) : (
     <span className="dash-edit-bar" role="toolbar" aria-label="Editing this dashboard">
-      <Button onClick={() => setOpen({ def: fresh(), adding: true })} disabled={shown.length >= 24}>Add panel</Button>
+      <Button onClick={() => setOpen({ def: fresh(), adding: true })} disabled={panelCount >= 24}>Add panel</Button>
+      <Button onClick={addRow} disabled={shown.filter(isRow).length >= 12}
+        title="A titled row at the end: drag panels onto its heading; it folds by its title">Add row</Button>
       {isNew && <label className="muted small">Name <input aria-label="Its name" value={name} placeholder="its address, /NAME"
         onChange={(e) => setName(e.target.value.toLowerCase())} /></label>}
-      <Button className="primary" disabled={busy || !shown.length || (isNew && !NAME.test(name))} onClick={() => send(false)}
+      <Button className="primary" disabled={busy || !panelCount || (isNew && !NAME.test(name))} onClick={() => send(false)}
         title="Write it to the model's YAML, where it belongs">Save</Button>
       <Button disabled={busy} onClick={cancel}>Cancel</Button>
       {saved && <Button disabled={busy} onClick={() => send(true)}
@@ -269,8 +345,30 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     );
   };
 
+  const row: RowEditing = {
+    fold: (id) => change((ps) => ps.map((x) => (x.id === id ? (x.collapsed ? (({ collapsed: _, ...r }) => r)(x) : { ...x, collapsed: true }) : x))),
+    head: (mark) => {
+      const id = mark.id!, t = titleOf(mark);
+      return (
+        <>
+          <button type="button" className="dash-grab" data-arrange={id} aria-label={`Arrange row ${t}`}
+            aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to move the row and its panels. Arrow keys: earlier or later"
+            onPointerDown={grabRow(id)} onKeyDown={keyedRow(id)}>⠿</button>
+          <input className="dash-row-input" aria-label="Row title" data-arrange={`${id}:title`} value={mark.title || ""}
+            title="Its title: words, or a template of its repeat's columns, like Goal: {name}"
+            onChange={(e) => { const v = e.target.value; change((ps) => ps.map((x) => (x.id === id ? { ...x, title: v } : x))); }} />
+          <span className="dash-panel-tools">
+            <Button variant="ghost" onClick={() => change((ps) => rowRemoved(ps, id))} aria-label={`Remove row ${t}`}
+              title="Take the row out; its panels stay, in no row">Remove row</Button>
+          </span>
+        </>
+      );
+    },
+  };
+
   return {
     editing,
+    row,
     // while editing, a quiet panel is drawn too, so it can be moved, changed or removed
     panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bind)),
     bar: <>{bar}{error && <ErrorNote error={error} />}</>,
@@ -330,7 +428,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <VariablesRow />
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
-        <DashboardView panels={panels} every={every} refreshKey={refreshKey}
+        <DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
           tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} />
         {ed.arranging}
       </div>

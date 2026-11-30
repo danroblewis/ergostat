@@ -48,15 +48,17 @@
         {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Goals' as name"},
          "draw": {"format": "fields", "crumbs": "address"}},
         {"panel": "projection-summary", "id": "summary", "projection": "ergostat.goal", "size": "full", "fit": true},
-        {"panel": "diagram", "id": "loop", "title": "The loop", "size": "full",
-         "query": {"model": "all | goal $row | as control"},
-         "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"},
-         "repeat": {"by": {"model": "$system | where kind = goal | show state | sort state | as table"}}},
-        {"panel": "time-chart", "id": "response", "title": "Its response", "size": "full",
-         "query": {"model": "all | goal $row | show r, y, e, u | as series"},
-         "draw": {"mode": "response", "u": {"style": "impulses"}},
+        {"row": "Goal: {goal}", "id": "goal",
          "repeat": {"by": {"model": "$system | where kind = goal | show state | sort state | as table"}},
-         "axis": "share", "on": {"drag": "window"}},
+         "panels": [
+          {"panel": "diagram", "id": "loop", "title": "The loop", "size": "m",
+           "query": {"model": "all | goal $row | as control"},
+           "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"}},
+          {"panel": "time-chart", "id": "response", "title": "Its response", "size": "m",
+           "query": {"model": "all | goal $row | show r, y, e, u | as series"},
+           "draw": {"mode": "response", "u": {"style": "impulses"}},
+           "axis": "share", "on": {"drag": "window"}}
+         ]},
         {"panel": "note", "id": "how", "title": "How to read a loop", "size": "full", "fit": true,
          "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."}
       ]

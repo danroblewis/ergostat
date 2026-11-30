@@ -1,4 +1,4 @@
-import { filled } from "../../components/panels/normalize";
+import { filled, flatten } from "../../components/panels/normalize";
 import type { DashboardDef, PanelDef } from "../../components/panels/types";
 import { PAGES, type PageDef, type PageName } from "../pages";
 import { V1 } from "./v1";
@@ -44,5 +44,5 @@ export const headed = (panels: PanelDef[] | undefined): boolean =>
  *  the page fills them: components/panels/normalize.ts `filled`). */
 export function pageDashboard(page: PageName, design: Design = "current", bind: Record<string, string> = {}, projection?: string): DashboardDef {
   const p = designPage(page, design, projection);
-  return { title: p.title, variables: p.variables, panels: p.panels.map((x) => filled(x as PanelDef, bind)) };
+  return { title: p.title, variables: p.variables, panels: flatten(p.panels).map((x) => filled(x, bind)) };
 }

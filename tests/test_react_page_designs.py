@@ -106,13 +106,45 @@ def test_v2_overview(browser, site):
     pg.close()
 
 
-def test_v2_goals_is_one_loop_a_goal(browser, site):
+def test_v2_goals_is_one_row_a_goal_its_loop_beside_its_response(browser, site):
     pg = opened(browser, site + "/goals?design=v2")
     for g in ("events-explained", "model-fits", "requests-handled"):
-        panel(pg, f"The loop: {g}").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)   # titled by its name
-        present(pg, f"Its response: {g}")
-    assert pg.locator('article.panel[aria-label*="goal."]').count() == 0          # (never the part's id)
+        row = pg.locator(f"section.dash-row[aria-label='Goal: {g}']")             # a row a goal, titled by its name
+        row.locator("h2.dash-row-title").wait_for(timeout=WAIT)
+        # each copy's panels answer for their own goal: its loop is that goal's, beside its response
+        row.locator("article.panel[aria-label='The loop']").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)
+        resp = row.locator("article.panel[aria-label='Its response']")
+        resp.wait_for(timeout=WAIT)
+        loop = row.locator("article.panel[aria-label='The loop']").bounding_box()
+        box = resp.bounding_box()
+        assert abs(loop["y"] - box["y"]) < 4 and box["x"] > loop["x"] + loop["width"] / 2      # beside it, not below
+    titles = pg.locator("section.dash-row h2.dash-row-title").all_inner_texts()
+    assert len(titles) == 4 and all(t.startswith("Goal: ") and "goal." not in t for t in titles)   # (never the part's id)
+    # the panels in order: each goal's loop then its response, not every loop first
+    labels = pg.locator("section.dash-row article.panel").evaluate_all("xs => xs.map(x => x.getAttribute('aria-label'))")
+    assert labels == ["The loop", "Its response"] * 4
     present(pg, "How to read a loop")
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_row_folds_by_its_title_and_the_fold_is_remembered(browser, site):
+    pg = opened(browser, site + "/goals?design=v2")
+    row = pg.locator("section.dash-row[aria-label='Goal: model-fits']")
+    fold = row.locator("button.dash-row-fold")
+    row.locator("article.panel[aria-label='The loop']").wait_for(timeout=WAIT)
+    assert fold.get_attribute("aria-expanded") == "true"
+    fold.click()
+    assert fold.get_attribute("aria-expanded") == "false" and row.locator("article.panel").count() == 0
+    assert "2 panels" in row.inner_text()
+    other = pg.locator("section.dash-row[aria-label='Goal: events-explained'] article.panel")
+    assert other.count() == 2                                                  # (each copy folds on its own)
+    pg.reload()
+    row.locator("button.dash-row-fold").wait_for(timeout=WAIT)
+    pg.locator("section.dash-row[aria-label='Goal: events-explained'] article.panel").first.wait_for(timeout=WAIT)
+    assert row.locator("button.dash-row-fold").get_attribute("aria-expanded") == "false"   # remembered in this browser
+    row.locator("button.dash-row-fold").click()
+    row.locator("article.panel[aria-label='The loop']").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 

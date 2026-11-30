@@ -40,16 +40,19 @@
 .dash-grid.editing:not(.dragging) .dash-cell:is(:hover, :focus-within) .dash-tools { opacity: 1; pointer-events: auto; }
 .dash-tools button { min-height: 0; padding: 0 var(--sp-1); font-size: var(--text-sm); color: var(--ink-2); }
 .dash-gap { flex: 1; }
-/* a row: a titled line across the grid; a repeated panel's copies are its source's to move and change */
-.dash-row { justify-content: center; border-bottom: var(--hair) solid var(--line-strong); border-radius: 0; }
-.dash-grid.editing .dash-row { background: var(--chrome); }
-.dash-row-bar { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.dash-row-bar button { min-height: 0; padding: 0 var(--sp-1); color: var(--ink-2); }
-.dash-row-toggle { font-weight: 600; color: var(--ink) !important; }
-.dash-row-input { min-width: 0; flex: 0 1 20em; font-weight: 600; }
-.dash-cell.is-copy .dash-tools, .dash-cell.is-copy .dash-edge { display: none; }
-.dash-cell.is-copy .panel-head { cursor: default; }
-.dash-grid.editing .dash-row-bar { cursor: grab; user-select: none; -webkit-user-select: none; }
+/* a row of panels (DashboardView.tsx): its title a heading in the textbook look (17/600, a hairline above, a small fold
+   marker; no box, no fill: invariant 13) over its panels' grid; folded, its title alone and how many panels it holds */
+.dash-sections { display: flex; flex-direction: column; gap: var(--sp-5); }
+.dash-row { border-top: var(--hair) solid var(--line-strong); }
+.dash-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0;
+                 padding: var(--sp-3) 0 var(--sp-2); }
+.dash-row-fold { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; min-height: 0; padding: 0;
+                 border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.dash-row-fold:focus-visible { outline: var(--sp-0) solid var(--accent); outline-offset: var(--hair); }
+.dash-row-mark { flex: none; width: 1em; color: var(--muted); font-size: var(--text-sm); }
+.page .dash-row-title { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); overflow-wrap: anywhere; }
+.dash-row-input { min-width: 0; flex: 0 1 24em; font-size: var(--text-lg); font-weight: 600; }
+.dash-row-empty { margin: 0 0 var(--sp-2); }
 /* the edges lie in the gutter between panels, so nothing is ever over a plot */
 .dash-edge { position: absolute; z-index: 2; touch-action: none; }
 .dash-edge-r { top: 0; bottom: var(--dash-gap); right: calc(var(--dash-gap) * -1); width: var(--dash-gap); cursor: ew-resize; }

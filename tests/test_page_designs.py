@@ -67,9 +67,12 @@ def test_the_projects_design_is_handed_to_the_page(tmp_path):
 
 def _as_dashboards(pages: dict, items: dict) -> dict:
     """A design's pages as the model's dashboards: a page of the system by its name, a page of one thing in its place."""
+    def entry(d: dict) -> dict:                       # (a row's panels too: the page's handle is never written)
+        return {k: [entry(x) for x in v] if k == "panels" else v for k, v in d.items() if k != "id"}
+
     def plain(d_: dict, **more) -> dict:
         return {"title": d_["title"], **more, **({"variables": d_["variables"]} if d_.get("variables") else {}),
-                "panels": [{k: v for k, v in d.items() if k != "id"} for d in d_["panels"]]}
+                "panels": [entry(d) for d in d_["panels"]]}
     out = {}
     for name, page in pages.items():
         out[f"design-{name}" if name in IN_PLACE else name] = plain(page, **({"page": IN_PLACE[name]} if name in IN_PLACE else {}))

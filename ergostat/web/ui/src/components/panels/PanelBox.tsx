@@ -19,52 +19,81 @@ type Props = { def: PanelDef; every?: number | null; refreshKey?: unknown; tools
 
 export function PanelBox(props: Props) {
   const r = props.def.repeat;
-  if (typeof r === "string" && r.startsWith("$")) return <ByVariable {...props} name={r.slice(1)} />;
-  if (r && typeof r === "object" && r.by != null) return <ByQuery {...props} />;
+  if (isRepeat(r)) return <Repeated {...props} />;
   return <One {...props} />;
 }
 
-/** One copy a value (its `$row`), titled by its words: `titles[value]` when given, else the value. */
-function Copies({ values, props, titles = {} }: { values: string[]; props: Props; titles?: Record<string, string> }) {
+/** Whether a `repeat:` is one the page draws copies of (`$VARIABLE`, `{by: QUERY}`; `row` is a component's own). */
+export const isRepeat = (r: unknown): boolean =>
+  (typeof r === "string" && r.startsWith("$")) || (!!r && typeof r === "object" && (r as { by?: unknown }).by != null);
+
+/** One copy of what is repeated: its `$row`, the words its scope binds (its row's columns, or the variable's value),
+ *  and its title's words (a model query's part: its name). */
+export interface Copy { row: string; words: Record<string, string>; title: string }
+
+/** What a model query's part is called (`block.ec2-feed`: ec2-feed), a copy's title; its id stays its `$row`. */
+const partName = (id: string) => (/^[a-z]+\.[^.]/.test(id) ? id.slice(id.indexOf(".") + 1) : id);
+const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** The copies a `repeat:` makes (B9), a panel's or a row's (the same binding): one per value of `$VARIABLE` (each
+ *  copy binding `$row` and the variable to it), or per row of `{by: QUERY}`'s answer (its first column `$row`, each
+ *  other column whose name is a word bound by its name, unless the dashboard has that word already). A model query's
+ *  parts lead with their id (`kind.name`): a copy also binds `name` (the part's name, its title) and its kind's word
+ *  (`goal: events-explained`). At most 24. */
+export function useCopies(rep: unknown, opts: { every?: number | null; refreshKey?: unknown } = {}): Copy[] {
+  const presets = usePresets();
+  const { bound } = useScope();
+  const name = typeof rep === "string" && rep.startsWith("$") ? rep.slice(1) : null;
+  const by = !name && rep && typeof rep === "object" ? (rep as { by?: unknown }).by : undefined;
+  const panels = useMemo<Panel[]>(() => {
+    const exp = by != null && presets ? expand(by, presets) : null;
+    if (!exp || exp.error || exp.queries.length !== 1) return [];
+    const q = exp.queries[0];
+    return [{ id: "by", title: "", form: "component", queries: [{ ...q, vars: varsFor(q.text, q.source, bound) }] }];
+  }, [presets, JSON.stringify(by), bound]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { byPanel } = usePanelResults(panels, { every: opts.every, refreshKey: opts.refreshKey });
+  const got = byPanel.get("by")?.[0];
+  return useMemo(() => {
+    if (name) return (bound[name]?.values || []).slice(0, MOST).map((v) => ({ row: v, words: { [name]: v }, title: v }));
+    const { columns, rows } = rowsOf(got);
+    // (a model query's parts lead with their id, kind.name: each copy is titled by the part's name, as the model names it)
+    const parts = panels[0]?.queries?.[0]?.source === "model" && (got as { of?: string } | undefined)?.of === "parts";
+    const seen = new Set<string>();
+    const out: Copy[] = [];
+    for (const r of rows) {
+      const row = String(r[columns[0]] ?? "");
+      if (!row || seen.has(row)) continue;
+      seen.add(row);
+      const words: Record<string, string> = {};
+      for (const c of columns.slice(1)) {
+        if (WORD.test(c) && !(c in bound) && r[c] != null && typeof r[c] !== "object") words[c] = String(r[c]);
+      }
+      if (parts && /^[a-z]+\.[^.]/.test(row)) {
+        const kind = row.slice(0, row.indexOf("."));
+        if (!("name" in words) && !("name" in bound)) words.name = partName(row);
+        if (!(kind in words) && !(kind in bound)) words[kind] = partName(row);
+      }
+      out.push({ row, words, title: parts ? partName(row) : row });
+      if (out.length >= MOST) break;
+    }
+    return out;
+  }, [name, bound, got, panels]);
+}
+
+/** A panel drawn once per copy, each in its copy's scope, titled `TITLE: its words`. */
+function Repeated(props: Props) {
   const { def } = props;
-  if (!values.length) return null;
+  const copies = useCopies(def.repeat, props);
   return (
     <>
-      {values.slice(0, MOST).map((v) => (
-        <RowScope key={v} row={v}>
-          <One {...props} def={{ ...def, id: `${def.id || "panel"}:${v}`,
-            title: `${def.title || ""}${def.title ? ": " : ""}${titles[v] ?? v}` }} />
+      {copies.map((c) => (
+        <RowScope key={c.row} row={c.row} words={c.words}>
+          <One {...props} def={{ ...def, id: `${def.id || "panel"}:${c.row}`,
+            title: `${def.title || ""}${def.title ? ": " : ""}${c.title}` }} />
         </RowScope>
       ))}
     </>
   );
-}
-
-/** What a model query's part is called (`block.ec2-feed`: ec2-feed), a copy's title; its id stays its `$row`. */
-const partName = (id: string) => (/^[a-z]+\.[^.]/.test(id) ? id.slice(id.indexOf(".") + 1) : id);
-
-function ByVariable({ name, ...props }: Props & { name: string }) {
-  const b = useScope().bound[name];
-  return <Copies values={b?.values || []} props={props} />;
-}
-
-function ByQuery(props: Props) {
-  const presets = usePresets();
-  const { bound } = useScope();
-  const panels = useMemo<Panel[]>(() => {
-    const exp = presets ? expand(props.def.repeat.by, presets) : null;
-    if (!exp || exp.error || exp.queries.length !== 1) return [];
-    const q = exp.queries[0];
-    return [{ id: "by", title: "", form: "component", queries: [{ ...q, vars: varsFor(q.text, q.source, bound) }] }];
-  }, [presets, JSON.stringify(props.def.repeat), bound]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { byPanel } = usePanelResults(panels, { every: props.every, refreshKey: props.refreshKey });
-  const got = byPanel.get("by")?.[0];
-  const { columns, rows } = rowsOf(got);
-  const values = [...new Set(rows.map((r) => String(r[columns[0]] ?? "")).filter(Boolean))];
-  // (a model query's parts lead with their id, kind.name: each copy is titled by the part's name, as the model names it)
-  const parts = panels[0]?.queries?.[0]?.source === "model" && (got as { of?: string } | undefined)?.of === "parts";
-  const titles = parts ? Object.fromEntries(values.map((v) => [v, partName(v)])) : undefined;
-  return <Copies values={values} props={props} titles={titles} />;
 }
 
 /** A query's own text (SQL, PromQL, the event query) is never filled: a variable there is bound by the server. */

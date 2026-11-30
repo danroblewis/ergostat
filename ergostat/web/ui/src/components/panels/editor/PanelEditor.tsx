@@ -236,7 +236,7 @@ function ComponentDrawForm({ d, bind, ...rest }: { d: PanelDef; options: Record<
 
 /** Its declaration as YAML, as the model will hold it: the advanced view, edited in place. */
 function YamlView({ d, onChange }: { d: PanelDef; onChange: (d: PanelDef) => void }) {
-  const plain = Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== "id" && v !== undefined));
+  const plain = Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== "id" && k !== "inRow" && v !== undefined));
   const [text, setText] = useState(() => stringify(plain));
   const [bad, setBad] = useState<string | null>(null);
   return (

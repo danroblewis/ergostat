@@ -31,7 +31,9 @@ def test_every_option_has_a_type_and_a_purpose():
 
 def test_the_editor_schema_draws_a_form_for_every_kind():
     got = dashboard_api.kinds()
-    assert set(got) == set(sd.KINDS)
+    assert set(got) == set(sd.KINDS) | {"row"}
+    row = got.pop("row")                                  # a row of the panels, declared beside the kinds
+    assert row["row"] is True and set(row["params"]) == sd.ROW_KEYS and row["about"] == sd.ROW_ABOUT
     for kind, x in got.items():
         assert x["about"] == sd.ABOUT[kind]
         fields = {**x["shared"], **x["params"]}
