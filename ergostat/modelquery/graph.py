@@ -130,7 +130,8 @@ def build(model) -> ModelGraph:
         if f"block.{n}" not in g.nodes:
             g.add("block", n, b.system, rung=None, type=b.type, model=_model_of(b))
     for n, x in goals.items():
-        g.add("goal", n, x.system, of=str(x.of), hold=f"{x.hold.op} {x.hold.value:g}", unit="")
+        g.add("goal", n, x.system, of=str(x.of), hold=f"{x.hold.op} {x.hold.value:g}", unit="",
+              tolerance=float(x.tolerance or 0.0))
     from ..spec.item_systems import kind_systems
     where = kind_systems(sp) if sp is not None else {}
     for n in kinds:

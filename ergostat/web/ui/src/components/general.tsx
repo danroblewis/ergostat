@@ -1,8 +1,10 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { ago, dur, fmt, shareText, stamp } from "../lib/format";
+import { useWidth } from "../hooks/useWidth";
+import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import type { Result } from "../lib/query";
+import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { Code, Markdown } from "./Markdown";
 import { AppLink, Fold, Rung } from "./ui";
 
@@ -220,13 +222,27 @@ export function BarsView({ rows, category, value, range, format, columns, hover,
   );
 }
 
-const COLOURS = ["var(--c1, #3b6fd4)", "var(--c2, #d4823b)", "var(--c3, #3ba86b)", "var(--c4, #a03bd4)", "var(--c5, #d43b5c)",
-  "var(--c6, #2a9db0)", "var(--c7, #8a8a2a)", "var(--c8, #b04a8a)"];
+/** A dashboard's shared time axis (B5, `axis: share`): the same left gutter and right margin on a Time chart and the
+ *  Spans under it, so their times line up. */
+export const AXIS = { left: 88, right: 96 };
 
-/** C5: spans of time, a row each (its end null: still open, drawn to now), in lanes or one band, coloured by a column,
- *  each hovered saying what it is, from when and for how long; the time spent by colour under them. */
-export function SpansView({ rows, start, end, label, lane, colour, hover, now, pick, onBrush, hovered, onHover }: {
-  rows: Row[]; start: string; end: string; label?: string; lane?: string; colour?: string; hover?: string; now: number;
+/** The words a span says in its place: about this many pixels a letter at the drawings' size. */
+const LETTER = 6.2;
+
+/** C5: spans of time, a row each (its end null: still open, drawn to now, outlined or dashed), in lanes (`lanes` kept
+ *  in their order even when empty; a lane's name a link with `laneLink`) or one band; a span whose start is its end a
+ *  tick; the spans `emphasis` marks in full ink, the others lighter (tone, never hue: invariant 13); its words inside,
+ *  after it, either as they fit, or on hover only (`labelAt`); a dashed rule at now (`showNow`); over the window
+ *  (`range`) or its own; each hovered saying what it is, from when and for how long; the time spent in each under a
+ *  single band. */
+export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
+  now, range, shared, pick, onBrush, hovered, onHover }: {
+  rows: Row[]; start: string; end: string; label?: string; lane?: string; laneLink?: boolean; lanes?: string[];
+  stillOpen?: string; showNow?: boolean; labelAt?: string; emphasis?: string; hover?: string; now: number;
+  /** the times drawn (the window), else the spans' own */
+  range?: [number, number];
+  /** on the dashboard's shared axis: its gutter and margin (AXIS) */
+  shared?: boolean;
   /** a click on a span (else it says what it is beneath) */
   pick?: Pick;
   /** a drag across the band: the times it went from and to (B4) */
@@ -237,20 +253,24 @@ export function SpansView({ rows, start, end, label, lane, colour, hover, now, p
 }) {
   const [on, setOn] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number; box: DOMRect } | null>(null);
-  const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now }));
-  if (!spans.length) return null;
-  const t0 = Math.min(...spans.map((s) => s.from)), t1 = Math.max(t0 + 1, ...spans.map((s) => s.to)), whole = t1 - t0;
-  const timeAt = (x: number, box: DOMRect) => t0 + whole * Math.max(0, Math.min(1, (x - box.left) / (box.width || 1)));
-  const pct = (t: number) => `${(100 * (t - t0)) / whole}%`;
+  const [box, width] = useWidth<HTMLDivElement>();
+  const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now, open: r[end] == null }));
+  const named = lane ? [...new Set([...(lanes || []), ...spans.map((s) => String(s.r[lane] ?? ""))])] : [""];
+  if (!spans.length && !(lane && lanes?.length)) return null;
+  const t0 = range ? range[0] : Math.min(...spans.map((s) => s.from)), t1 = range ? range[1] : Math.max(t0 + 1, ...spans.map((s) => s.to));
+  const whole = Math.max(1, t1 - t0);
+  const bandW = Math.max(40, width - (shared ? AXIS.left + AXIS.right : lane ? AXIS.left : 0));
+  const timeAt = (x: number, b: DOMRect) => t0 + whole * Math.max(0, Math.min(1, (x - b.left) / (b.width || 1)));
+  const pct = (t: number) => `${(100 * (Math.max(t0, Math.min(t1, t)) - t0)) / whole}%`;
   const band = (onBrush || onHover) ? {
     onMouseDown: onBrush ? (e: MouseEvent<HTMLDivElement>) => {
-      const box = e.currentTarget.getBoundingClientRect();
-      setDrag({ a: e.clientX, b: e.clientX, box });
+      const b = e.currentTarget.getBoundingClientRect();
+      setDrag({ a: e.clientX, b: e.clientX, box: b });
     } : undefined,
     onMouseMove: (e: MouseEvent<HTMLDivElement>) => {
-      const box = e.currentTarget.getBoundingClientRect();
+      const b = e.currentTarget.getBoundingClientRect();
       if (drag) setDrag({ ...drag, b: e.clientX });
-      onHover?.(timeAt(e.clientX, box));
+      onHover?.(timeAt(e.clientX, b));
     },
     onMouseUp: () => {
       if (drag && Math.abs(drag.b - drag.a) > 4 && onBrush) {
@@ -261,25 +281,57 @@ export function SpansView({ rows, start, end, label, lane, colour, hover, now, p
     },
     onMouseLeave: () => { setDrag(null); onHover?.(null); },
   } : {};
-  const by = colour || label || "";
-  const keys = [...new Set(spans.map((s) => String(s.r[by] ?? "")))];
-  const col = (s: (typeof spans)[number]) => COLOURS[keys.indexOf(String(s.r[by] ?? "")) % COLOURS.length];
-  const lanes = lane ? [...new Set(spans.map((s) => String(s.r[lane] ?? "")))] : [""];
-  const says = (s: (typeof spans)[number]) => `${label ? s.r[label] : ""}: from ${stamp(s.from)} for ${dur(s.to - s.from)}`
-    + `${s.r[end] == null ? " so far" : ""}${hover ? `, ${filledIn(hover, s.r, (_k, v) => String(v ?? ""))}` : ""}`;
-  const spent = Object.fromEntries(keys.map((k) => [k, spans.filter((s) => String(s.r[by] ?? "") === k).reduce((a, s) => a + s.to - s.from, 0)]));
+  const words = (s: (typeof spans)[number]) => (label ? String(s.r[label] ?? "") : "");
+  const says = (s: (typeof spans)[number]) => `${lane ? `${s.r[lane]}: ` : ""}${words(s)}${words(s) ? ", " : ""}`
+    + (s.to === s.from ? `at ${stamp(s.from)}` : `from ${stamp(s.from)} for ${dur(s.to - s.from)}${s.open ? " so far" : ""}`)
+    + `${hover ? `, ${filledIn(hover, s.r, (_k, v) => String(v ?? ""))}` : ""}`;
+  const where = (s: (typeof spans)[number]) => {         // inside, after, or on hover only (label_at)
+    const px = (bandW * (Math.min(t1, s.to) - Math.max(t0, s.from))) / whole;
+    const fits = words(s).length * LETTER + 8 <= px;
+    const at = labelAt || "inside";
+    const after = at === "after" || (at === "auto" && !fits);
+    if (after) {                                          // after it, unless the next span in its lane is in the way
+      const room = ((words(s).length * LETTER + 8) * whole) / bandW;
+      const next = spans.some((o) => o !== s && (!lane || o.r[lane] === s.r[lane]) && o.from >= s.to && o.from < s.to + room);
+      return next ? "hover" : "after";
+    }
+    return at === "inside" || fits ? "inside" : "hover";
+  };
+  const lit = emphasis ? (s: (typeof spans)[number]) => !!s.r[emphasis] && s.r[emphasis] !== "0" && s.r[emphasis] !== "false" : null;
+  const labels = [...new Set(spans.map(words))].filter(Boolean);
+  const spent = Object.fromEntries(labels.map((k) => [k, spans.filter((s) => words(s) === k).reduce((a, s) => a + s.to - s.from, 0)]));
+  const stamps = [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
+  const nowIn = showNow && now >= t0 && now <= t1 + 1;
   return (
-    <div className="item-timeline general-spans">
-      {lanes.map((l) => (
-        <div key={l} className="spans-lane">
-          {lane && <div className="spans-lane-name small">{l}</div>}
-          <div className="item-timeline-band" role="img" aria-label={`Spans over time: ${spans.map((s) => s.r[label || by]).join(", ")}`}
+    <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}`} style={shared ? { paddingRight: AXIS.right } : undefined}>
+      {named.map((l) => (
+        <div key={l} className="spans-lane" data-lane={l}>
+          {(lane || shared) && (
+            <div className="spans-lane-name small" style={{ flexBasis: AXIS.left, width: AXIS.left }} title={l}>
+              {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink> : l}
+            </div>
+          )}
+          <div className="item-timeline-band" role="img" aria-label={`${l ? `${l}: ` : ""}${spans.filter((s) => !lane || String(s.r[lane] ?? "") === l).map(words).join(", ") || "nothing"}`}
             data-brush={onBrush ? "" : undefined} {...band}>
-            {spans.map((s, i) => (lane && String(s.r[lane] ?? "") !== l ? null : (
-              <span key={i} className={`item-timeline-span${on === i ? " on" : ""} ${pickedClass(pick, s.r)}`} data-state={String(s.r[by] ?? "")} title={says(s)}
-                onClick={() => (pick ? pick.pick(s.r) : setOn(on === i ? null : i))}
-                style={{ left: `${(100 * (s.from - t0)) / whole}%`, width: `${Math.max(0.3, (100 * (s.to - s.from)) / whole)}%`, background: col(s) }} />
+            {spans.map((s, i) => {
+              if (lane && String(s.r[lane] ?? "") !== l) return null;
+              if (s.to < t0 || s.from > t1) return null;
+              const tick = s.to === s.from;
+              const w = where(s);
+              const cls = ["item-timeline-span", tick ? "span-tick" : "", s.open ? `span-open span-open-${stillOpen || "outline"}` : "",
+                lit ? (lit(s) ? "span-lit" : "span-quiet") : "", on === i ? "on" : "", pickedClass(pick, s.r)].filter(Boolean).join(" ");
+              return (
+                <span key={i} className={cls} data-state={words(s)} data-open={s.open ? "" : undefined} data-tick={tick ? "" : undefined}
+                  title={says(s)} onClick={() => (pick ? pick.pick(s.r) : setOn(on === i ? null : i))}
+                  style={tick ? { left: pct(s.from) } : { left: pct(s.from), width: `max(2px, calc(${pct(s.to)} - ${pct(s.from)}))` }}>
+                  {!tick && w === "inside" && words(s) ? <span className="span-words">{words(s)}</span> : null}
+                </span>
+              );
+            })}
+            {spans.map((s, i) => ((lane && String(s.r[lane] ?? "") !== l) || where(s) !== "after" || !words(s) || s.from > t1 ? null : (
+              <span key={`w${i}`} className="span-after small" data-after style={{ left: pct(s.to) }}>{words(s)}</span>
             )))}
+            {nowIn && <span className="spans-now" data-now style={{ left: pct(now) }} />}
             {hovered != null && hovered >= t0 && hovered <= t1 && <span className="spans-crosshair" data-crosshair style={{ left: pct(hovered) }} />}
             {drag && Math.abs(drag.b - drag.a) > 4 && (
               <span className="spans-brush" data-brushing style={{ left: pct(timeAt(Math.min(drag.a, drag.b), drag.box)),
@@ -288,20 +340,24 @@ export function SpansView({ rows, start, end, label, lane, colour, hover, now, p
           </div>
         </div>
       ))}
-      <div className="item-timeline-axis muted small"><span>{stamp(t0)}</span><span>{stamp(t1)}</span></div>
-      {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said"><span className="item-swatch" style={{ background: col(spans[on]) }} />{says(spans[on])}</p>}
-      <table className="item-timeline-spent" aria-label="Time in each">
-        <tbody>
-          {keys.map((k, i) => (
-            <tr key={k} data-state={k}>
-              <th scope="row"><span className="item-swatch" style={{ background: COLOURS[i % COLOURS.length] }} />{k}</th>
-              <td className="num">{dur(spent[k])}</td>
-              <td className="num muted">{Math.round((100 * spent[k]) / whole)}%</td>
-              <td className="num muted">{spans.filter((s) => String(s.r[by] ?? "") === k).length}×</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="item-timeline-axis muted small" style={lane || shared ? { marginLeft: AXIS.left } : undefined}>
+        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${clock(now)}` : range ? clock(t) : stamp(t)}</span>)}
+      </div>
+      {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
+      {!lane && labels.length > 0 && (
+        <table className="item-timeline-spent" aria-label="Time in each">
+          <tbody>
+            {labels.map((k) => (
+              <tr key={k} data-state={k}>
+                <th scope="row">{k}</th>
+                <td className="num">{dur(spent[k])}</td>
+                <td className="num muted">{Math.round((100 * spent[k]) / whole)}%</td>
+                <td className="num muted">{spans.filter((s) => words(s) === k).length}×</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -317,4 +373,306 @@ export function DocumentView({ text, row, format, fold }: { text?: unknown; row?
   else if (format === "markdown") body = <Markdown source={String(text ?? "")} />;
   else body = <Code code={format === "json" && typeof text !== "string" ? JSON.stringify(text, null, 2) : String(text ?? "")} lang={format === "code" ? undefined : format} />;
   return fold ? <Fold summary={fold} className="general-doc">{body}</Fold> : <div className="general-doc">{body}</div>;
+}
+
+// ---- C3: the Time chart
+
+/** A mark on the time axis (a query's row: time, label, id): a change written, a crossing. */
+export interface Mark { time: number; label?: string; row: Row }
+/** A band: a setpoint (one value, a muted dash) or a region (lo to hi, shaded), in the pane of `pane`'s query. */
+export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string }
+
+const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", count: "counts" };
+const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys
+const short = (v: number): string => (Math.abs(v) >= 1000 ? `${fmt(+(v / 1000).toPrecision(2))}k` : fmt(+v.toPrecision(3)));
+
+/** One pane's scale: from its least (0 when nothing is below) to its most, or cut at `top` (y.clip). */
+function scaleOf(values: number[], y: { min?: number; max?: number } | undefined, extra: number[], top: number | null) {
+  const all = [...values, ...extra];
+  let lo = y?.min ?? Math.min(0, ...all);
+  let hi = y?.max ?? top ?? Math.max(lo + 1, ...all);
+  if (hi <= lo) hi = lo + 1;
+  if (y?.max == null && top == null) hi = lo + (hi - lo) * 1.06;
+  return { lo, hi };
+}
+
+interface ChartProps {
+  series: TSeries[];
+  /** the times drawn: the page's window */
+  window: [number, number];
+  mode?: string; split?: string; style?: string;
+  /** a query's own style and dash, by its id */
+  styles?: Record<string, { style?: string; dash?: string }>;
+  legend?: string; y?: { min?: number; max?: number; clip?: unknown };
+  band?: Band | null; marks?: Mark[]; delta?: boolean;
+  limits?: string; exclude?: { first?: number; at?: number[]; say?: string };
+  /** when the controller ran (response mode's effort bar) */
+  effort?: Span[];
+  label: string; now: number;
+  shared?: boolean; hovered?: number | null; onHover?: (t: number | null) => void;
+  onBrush?: (from: number, to: number) => void;
+  /** a mark clicked (B1: on: {click: link}) */
+  onMark?: (m: Mark) => void;
+  /** a series' name clicked (B2: on: {click: {set, from}}) */
+  pick?: Pick;
+}
+
+interface PaneDraw { key: string; head: string; height: number; series: TSeries[]; kind: string; unit: string; role?: string }
+
+/** C3: behaviour over time. In a chart, each kind (levels, rates, counts) its own pane, or each unit with `split:
+ *  unit`, headed with its unit: levels stepped, rates a line, counts bars, every line ink and several told apart by
+ *  dash; a setpoint a muted dash, a band shaded; marks a muted dash with their words; `limits: xmr` the centre line
+ *  and natural process limits with a point outside drawn open and named, `exclude` left out of them and named; a
+ *  value off the scale (`y.clip`) cut with a break and named. In `mode: response`, a goal's panes on one axis: y and r
+ *  (the band where it is met shaded grey, r dashed), e = r − y, and u as impulses over the grey effort bar of when
+ *  its controller ran (a dot a change made, a hollow dot a run that made none), each with its symbol, value now and
+ *  scale. A hover says the time and each value (B10) and is shown on every panel sharing the axis (B5); a drag sets
+ *  the window (B4). */
+export function TimeChartView(p: ChartProps) {
+  const [box, width] = useWidth<HTMLDivElement>(720);
+  const [local, setLocal] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
+  const [t0, t1] = p.window;
+  const span = Math.max(1, t1 - t0);
+  const response = p.mode === "response";
+  const endLegend = p.legend === "end";
+  const G = AXIS.left, R = p.shared ? AXIS.right : endLegend ? 128 : 12;
+  const plotW = Math.max(40, width - G - R);
+  const X = (t: number) => G + (plotW * (Math.max(t0, Math.min(t1, t)) - t0)) / span;
+  const timeOf = (x: number) => t0 + (span * Math.max(0, Math.min(plotW, x - G))) / plotW;
+  const hovered = p.hovered !== undefined && p.onHover ? p.hovered : local;
+
+  // ---- the panes
+  const role = (r: string) => p.series.find((s) => s.role === r);
+  const y = role("y"), r = role("r"), u = role("u");
+  const e = role("e") ?? (y ? { ...y, role: "e", name: "e", values: errorOf(y, r) } : undefined);
+  const drawn: PaneDraw[] = response
+    ? [
+      ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
+      ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
+      ...(u ? [{ key: "u", head: "u", height: 52, series: [u], kind: "count", unit: "", role: "u" }] : []),
+    ]
+    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: [p.split === "unit" || !pn.unit ? null : KIND_WORD[pn.kind], pn.unit || KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
+      height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
+  const bandPane = p.band ? (drawn.find((d) => d.series.some((s) => s.query === p.band!.pane)) || drawn.find((d) => d.kind === "level") || drawn[0])?.key : null;
+  const effort = p.effort || u?.effort || [];
+  const said: { key: string; text: string }[] = [];
+  const dashUsed = new Map<TSeries, string>();           // what is named under the chart (off the scale, outside)
+
+  const panesDrawn = drawn.map((d, di) => {
+    const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);
+    const own = d.series;
+    const vals = numbers(own.flatMap((s) => s.values));
+    const first = own[0];
+    // XmR limits of its first series, its excluded points left out
+    const ex = first && p.limits === "xmr" ? excludedOf(first.times, first.values, p.exclude) : new Set<number>();
+    const lim = first && p.limits === "xmr" && !response ? xmr(first.values, ex) : null;
+    const kept = lim ? numbers(first.values.filter((_v, i) => !ex.has(i))) : vals;
+    const cut = lim ? null : clipTop(vals, p.y?.clip);
+    const bandOn = d.key === bandPane && p.band ? p.band : null;
+    const rBand = d.role === "yr" ? r?.band : undefined;
+    const extra = [...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
+      ...(bandOn?.lo != null && bandOn?.hi != null ? [bandOn.lo, bandOn.hi] : [])];
+    const sc = scaleOf(lim ? kept : vals.filter((v) => cut == null || v <= cut), p.y, extra, lim ? Math.max(lim.hi, ...kept) * 1.08 : cut);
+    const Y = (v: number) => base - ((base - top) * (Math.max(sc.lo, Math.min(sc.hi, v)) - sc.lo)) / (sc.hi - sc.lo || 1);
+    const off = (v: number | null) => v != null && v > sc.hi * 1.0001;
+    const tickVals = (lim ? [lim.lo, lim.mean, lim.hi] : d.role ? [] : ticks(sc.lo, sc.hi, 3))
+      .filter((v, i, all) => all.slice(0, i).every((w) => Math.abs(Y(w) - Y(v)) >= 12));   // (never one word over another)
+    const parts: ReactNode[] = [];
+    // the band where it should be: a region shaded grey, a setpoint a muted dash
+    const region = rBand ? { lo: rBand.lo, hi: rBand.hi } : bandOn && bandOn.lo != null && bandOn.hi != null ? { lo: bandOn.lo, hi: bandOn.hi } : null;
+    if (region) {
+      const a = Y(region.hi ?? sc.hi), b = Y(region.lo ?? sc.lo);
+      parts.push(<rect key="band" className="tc-band" data-band x={G} y={Math.min(a, b)} width={plotW} height={Math.max(1, Math.abs(b - a))} />);
+    }
+    const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
+    if (setpoint != null) {
+      parts.push(<line key="sp" className="tc-setpoint" data-setpoint x1={G} x2={G + plotW} y1={Y(setpoint)} y2={Y(setpoint)} />);
+      if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">setpoint {fmt(setpoint)}</text>);
+    }
+    if (lim) {
+      parts.push(<line key="cl" className="tc-centre" data-centre x1={G} x2={G + plotW} y1={Y(lim.mean)} y2={Y(lim.mean)} />);
+      for (const [k, v] of [["hi", lim.hi], ["lo", lim.lo]] as const)
+        parts.push(<line key={`l${k}`} className="tc-limit" data-limit={k} x1={G} x2={G + plotW} y1={Y(v)} y2={Y(v)} />);
+    }
+    // the scale, in the gutter: its ticks (a chart), or the pane's symbol, value now and scale (a response)
+    if (d.role) {
+      const s0 = d.role === "yr" ? y || r : own[0];
+      const now = s0 ? numbers(s0.values).slice(-1)[0] : undefined;
+      const made = d.role === "u" ? numbers(u!.values).reduce((a, v) => a + v, 0) : null;
+      parts.push(
+        <g key="lab" className="tc-lab" data-symbol={d.head}>
+          <text className="tc-symbol" x={0} y={H / 2 - 10}>{d.head}</text>
+          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" ? `${fmt(made ?? 0)} made` : now == null ? "–" : fmt(now)}</text>
+          <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
+            : `${short(sc.lo)} to ${short(sc.hi)}${d.unit ? ` ${d.unit}` : ""}`}</text>
+        </g>,
+      );
+    } else for (const v of tickVals) parts.push(
+      <g key={`t${v}`}>
+        <line className="tc-grid" x1={G} x2={G + plotW} y1={Y(v)} y2={Y(v)} />
+        <text className="tc-tick" x={G - 6} y={Y(v) + 4} textAnchor="end">{fmt(+v.toPrecision(3))}</text>
+      </g>,
+    );
+    parts.push(<line key="base" className="tc-axis" x1={G} x2={G + plotW} y1={base + 0.5} y2={base + 0.5} />);
+    if (d.role === "e") parts.push(<line key="zero" className="tc-zero" x1={G} x2={G + plotW} y1={Y(0)} y2={Y(0)} />);
+    // u: the effort bar under the impulses, a dot a change made, a hollow dot a run that made none
+    if (d.role === "u" && u) {
+      for (const [i, run] of effort.entries()) {
+        const a = X(run.start), b = X(run.end ?? p.now);
+        if (b < G || a > G + plotW) continue;
+        parts.push(<rect key={`ef${i}`} className="tc-effort" data-effort x={a} y={base + 3} width={Math.max(2, b - a)} height={7} />);
+      }
+      const hits = u.times.map((t, i) => [t, u.values[i]] as const).filter(([, v]) => v != null && v > 0);
+      const most = Math.max(1, ...hits.map(([, v]) => v as number));
+      for (const [t, v] of hits) {
+        const x = X(t), h = (base - top) * (0.6 + (0.4 * (v as number)) / most);
+        parts.push(<g key={`u${t}`} data-impulse><line className="tc-impulse" x1={x} x2={x} y1={base} y2={base - h} /><circle className="tc-dot" cx={x} cy={base - h} r={2.5} /></g>);
+      }
+      const step = u.times.length > 1 ? u.times[1] - u.times[0] : 60;
+      for (const [i, run] of effort.entries()) {
+        const end = run.end ?? p.now;
+        if (run.end == null) continue;                        // (one still running has made nothing yet: not hollow)
+        if (hits.some(([t]) => t >= run.start - step && t <= end + step)) continue;
+        parts.push(<circle key={`h${i}`} className="tc-hollow" data-hollow cx={X(end)} cy={base - 12} r={2.5} />);
+      }
+    } else own.forEach((s, si) => {
+      const conf = p.styles?.[s.query] || {};
+      const st = d.role === "yr" && s.role === "r" ? "setpoint" : conf.style || p.style || (s.kind === "level" ? "step" : s.kind === "count" ? "bars" : "line");
+      if (st === "setpoint") return;
+      const dash = conf.dash === "auto" || (!conf.dash && own.length > 1 && st !== "bars" && st !== "stacked") ? dashOf(si) : conf.dash || "";
+      dashUsed.set(s, dash);
+      const pts = s.times.map((t, i) => [t, s.values[i]] as const).filter(([t]) => t >= t0 - 1 && t <= t1 + 1);
+      const shown = pts.filter(([, v], i) => v != null && !off(v) && !(lim && ex.has(s.times.indexOf(pts[i][0]))));
+      const stepW = s.times.length > 1 ? (plotW * (s.times[1] - s.times[0])) / span : 8;
+      // a value off the scale: cut at the top with a break, named under the chart
+      for (const [t, v] of pts) if (v != null && (off(v) || (lim && ex.has(s.times.indexOf(t))))) {
+        const x = X(t), w = Math.max(6, Math.min(14, stepW * 0.8));
+        if (off(v)) {
+          parts.push(<g key={`off${si}${t}`} data-off-scale><rect className="tc-off" x={x - w / 2} y={top - 6} width={w} height={base - top + 6} />
+            <path className="tc-break" d={`M ${x - w / 2} ${top} l ${w} -4 M ${x - w / 2} ${top + 4} l ${w} -4`} /></g>);
+          said.push({ key: `off${si}${t}`, text: `${clock(t)}, off the scale: ${fmt(v)}${lim && ex.has(s.times.indexOf(t)) && p.exclude?.say ? ` (${p.exclude.say})` : ""}` });
+        } else {
+          parts.push(<circle key={`ex${si}${t}`} className="tc-hollow" data-excluded cx={x} cy={Y(v)} r={2.4} />);
+          said.push({ key: `ex${si}${t}`, text: `${clock(t)}: ${fmt(v)}, left out of the limits${p.exclude?.say ? ` (${p.exclude.say})` : ""}` });
+        }
+      }
+      if (st === "bars") {
+        for (const [t, v] of shown) parts.push(<rect key={`b${si}${t}`} className="tc-bar" x={X(t) - Math.max(1, stepW * 0.4)} y={Y(v as number)}
+          width={Math.max(2, stepW * 0.8)} height={Math.max(0, Y(Math.max(sc.lo, 0)) - Y(v as number))} />);
+      } else if (st === "points") {
+        if (lim) parts.push(<polyline key={`pl${si}`} className="tc-line" points={shown.map(([t, v]) => `${X(t)},${Y(v as number)}`).join(" ")} />);
+        for (const [t, v] of shown) {
+          const i = s.times.indexOf(t), out = lim && si === 0 && lim.outside.includes(i);
+          parts.push(<circle key={`p${si}${t}`} className={out ? "tc-hollow" : "tc-dot"} data-outside={out ? "" : undefined} cx={X(t)} cy={Y(v as number)} r={2.4} />);
+          if (out) {
+            parts.push(<text key={`pt${si}${t}`} className="tc-words" x={X(t) + 5} y={Y(v as number) - 4}>{fmt(v)}, {clock(t)}</text>);
+            said.push({ key: `o${si}${t}`, text: `${clock(t)}: ${fmt(v)}, ${(v as number) > lim!.hi ? "above its upper" : "below its lower"} limit` });
+          }
+        }
+      } else {
+        const runs: [number, number][][] = [];               // a gap (null, cut) breaks the line
+        let cur: [number, number][] = [];
+        for (const [t, v] of pts) {
+          if (v == null || off(v)) { if (cur.length) runs.push(cur); cur = []; continue; }
+          cur.push([X(t), Y(v)]);
+        }
+        if (cur.length) runs.push(cur);
+        const stepped = st === "step" || (st !== "line" && s.kind === "level" && st !== "area");
+        const path = (run: [number, number][]) => run.map(([x, yy], i) => (i ? (stepped ? `H ${x} V ${yy}` : `L ${x} ${yy}`) : `M ${x} ${yy}`)).join(" ")
+          + (stepped && run.length ? ` H ${Math.min(G + plotW, run[run.length - 1][0] + stepW)}` : "");
+        for (const [ri, run] of runs.entries()) {
+          if ((st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
+            style={{ fill: TONES[si % TONES.length] }} d={`${path(run)} V ${Y(Math.max(sc.lo, 0))} H ${run[0][0]} Z`} />);
+          parts.push(run.length === 1 ? <circle key={`l${si}${ri}`} className="tc-dot" data-series={s.name} cx={run[0][0]} cy={run[0][1]} r={1.75} />
+            : <path key={`l${si}${ri}`} className="tc-line" data-series={s.name} strokeDasharray={dash || undefined} d={path(run)} />);
+        }
+      }
+      // legend: end: its name and value now at the line's end
+      if (endLegend && !d.role) {
+        const last = numbers(s.values).slice(-1)[0];
+        if (last != null) {
+          const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };
+          parts.push(<text key={`le${si}`} className={`tc-end${p.pick?.picked(row) ? " is-picked" : ""}`} data-legend-end={s.name} x={G + plotW + 6}
+            y={Math.max(top + 8, Math.min(base, Y(Math.min(last, sc.hi)) + 4 + si * 0))} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
+            {s.name.length > 16 ? `${s.name.slice(0, 15)}…` : s.name} {fmt(last)}</text>);
+        }
+      }
+    });
+    // marks: a muted dash at each, its words (and the change across it) in the first pane
+    const rows: number[] = [];                              // each row of mark words: where its last one ends
+    for (const [mi, m] of (p.marks || []).entries()) {
+      if (m.time < t0 || m.time > t1) continue;
+      const x = X(m.time);
+      parts.push(<line key={`m${mi}`} className="tc-mark" data-mark x1={x} x2={x} y1={0} y2={H} onClick={p.onMark ? () => p.onMark!(m) : undefined} />);
+      if (di === 0) {
+        const s = response ? y : own[0];
+        const dv = p.delta && s ? deltaAt(s, m.time) : null;
+        const words = [m.label, dv != null ? `${dv > 0 ? "+" : ""}${fmt(dv)}` : null].filter(Boolean).join(", ");
+        let row = rows.findIndex((end) => end < x);
+        if (row < 0) row = rows.length;
+        rows[row] = x + 4 + words.length * 6.2;
+        if (words && row < 3) parts.push(<text key={`mt${mi}`} className={`tc-words${p.onMark ? " is-pickable" : ""}`} data-mark-label x={x + 4} y={top + 4 + 12 * row}
+          onClick={p.onMark ? () => p.onMark!(m) : undefined}>{words}</text>);
+      }
+    }
+    if (hovered != null && hovered >= t0 && hovered <= t1) parts.push(<line key="hover" className="tc-crosshair" data-crosshair x1={X(hovered)} x2={X(hovered)} y1={0} y2={H} />);
+    if (drag && Math.abs(drag.b - drag.a) > 4) parts.push(<rect key="brush" className="tc-brushing" data-brushing x={Math.min(drag.a, drag.b)} y={0} width={Math.abs(drag.b - drag.a)} height={H} />);
+    return (
+      <div key={d.key} className="tc-pane" data-pane={d.key} data-kind={d.kind}>
+        {!d.role && <p className="tc-head small muted">{d.head}</p>}
+        {lim && <p className="tc-head small" data-limits>mean {fmt(lim.mean)}{d.unit ? ` ${d.unit}` : ""} · limits {fmt(lim.lo)} to {fmt(lim.hi)}</p>}
+        <svg role="img" aria-label={`${p.label}: ${d.head}`} width={width} height={H} viewBox={`0 0 ${width} ${H}`}>{parts}</svg>
+      </div>
+    );
+  });
+
+  // the time axis, under the last pane
+  const xt = [0, 1, 2, 3, 4].map((k) => t0 + (span * k) / 4);
+  const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
+    ? [y && ["y", valueAt(y, hovered)], e && ["e", valueAt(e, hovered)],
+      u && ["u", effort.some((x) => x.start <= hovered && (x.end ?? p.now) >= hovered) ? "running" : "idle"]]
+    : p.series.slice(0, 4).map((s) => [s.name, valueAt(s, hovered)]))
+    .filter(Boolean).map((x) => { const [k, v] = x as [string, unknown]; return `${k} ${typeof v === "number" ? fmt(v) : v ?? "–"}`; })].join(" · ") : null;
+  const mouse = {
+    onMouseMove: (ev: MouseEvent<HTMLDivElement>) => {
+      const x = ev.clientX - ev.currentTarget.getBoundingClientRect().left;
+      if (drag) setDrag({ ...drag, b: x });
+      const t = x >= G && x <= G + plotW ? timeOf(x) : null;
+      setLocal(t);
+      p.onHover?.(t);
+    },
+    onMouseLeave: () => { setLocal(null); setDrag(null); p.onHover?.(null); },
+    onMouseDown: p.onBrush ? (ev: MouseEvent<HTMLDivElement>) => {
+      const x = ev.clientX - ev.currentTarget.getBoundingClientRect().left;
+      if (x >= G) setDrag({ a: x, b: x });
+    } : undefined,
+    onMouseUp: () => {
+      if (drag && Math.abs(drag.b - drag.a) > 4 && p.onBrush) p.onBrush(timeOf(Math.min(drag.a, drag.b)), timeOf(Math.max(drag.a, drag.b)));
+      setDrag(null);
+    },
+  };
+  return (
+    <div ref={box} className={`time-chart${response ? " tc-response" : ""}`} data-mode={response ? "response" : "chart"}>
+      <div className="tc-panes" data-brush={p.onBrush ? "" : undefined} {...mouse}>
+        {panesDrawn}
+        <div className="tc-xaxis small muted" style={{ marginLeft: G, marginRight: R }}>{xt.map((t, i) => <span key={i}>{clock(t)}</span>)}</div>
+        {detail && <p className="tc-detail small" data-detail style={{ left: Math.min(width - 220, Math.max(G, X(hovered!) + 8)) }}>{detail}</p>}
+      </div>
+      {p.legend !== "end" && p.legend !== "none" && !response && p.series.length > 1 && (
+        <ul className="tc-legend small">
+          {p.series.map((s, i) => {
+            const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };
+            return (
+              <li key={i} className={p.pick ? pickedClass(p.pick, row) : undefined} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
+                <svg width="22" height="8" aria-hidden="true"><line className="tc-line" x1="0" x2="22" y1="4" y2="4" strokeDasharray={dashUsed.get(s) || undefined} /></svg>
+                {" "}{s.name} <span className="muted">{numbers(s.values).length ? fmt(numbers(s.values).slice(-1)[0]) : "–"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {said.length > 0 && <ul className="tc-said small">{said.map((x) => <li key={x.key} data-said>{x.text}</li>)}</ul>}
+    </div>
+  );
 }

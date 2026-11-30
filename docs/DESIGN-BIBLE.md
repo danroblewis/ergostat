@@ -366,6 +366,12 @@ The workhorse: most kinds become a table.
   kind does now) or by `unit`; `legend` (with `last`, `max`); `y` (min, max, log); `band` (a region shaded from two
   values or a one-row query: a goal's setpoint and tolerance); `fan` (lo/hi roles); `marks` (times marked from a
   table: crossings); `coarsen` (buckets summed so at most N are drawn: projection-arrivals' rule).
+- Built (2026-11-29, the component sheets' options v1 to v3 use; panel `time-chart`): `style`, `split`, `series` (a
+  query's style and dash: lines in ink told apart by dash), `legend: end`, `y.clip` (cut with a break, named), `band`
+  (a setpoint a muted dash, two values shaded), `marks` with `label` and `delta`, `mode: response` (panes y and r with
+  the met band, e, u as impulses over its `effort` bar: the model query `goal g | show r, y, e, u | as series` answers
+  each its role, r's band and u's runs), `limits: xmr` with `exclude`, `empty` (`{say, head}`); a query entry's
+  `kind`, `role`, `unit` and `name` say how it is drawn.
 - **Built from:** charts/Plot.tsx and Chart.tsx (uPlot), FlowChart.tsx (stacked states). Seen on `/overview` (its
   stocks, its flows).
 
@@ -379,8 +385,11 @@ The workhorse: most kinds become a table.
 
 ### C5. Spans (timeline, Gantt, band) — takes S2 (profile *spans*)
 
-- `lane` (a column; one lane: a band), `start`, `end` (null: open, drawn to now), `label`, `colour` (by a column:
-  state), `range` (the window, or the spans' own), `open` (a span's click).
+- `lane` (a column, or `{column, link}`; one lane: a band), `start`, `end` (null: open, drawn to now), `label`,
+  `emphasis` (a true column's spans in full ink, the rest lighter: it replaces `colour`, since a hue for data is not
+  allowed: DESIGN.md §8.1), `range` (the window, or the spans' own), `open` (a span's click), and (2026-11-29, the
+  component sheets) `lanes` (kept when empty), `still_open` (outline or dashed), `now`, `label_at` (inside, after,
+  auto, hover); a span whose start is its end is a tick.
 - **Built from:** charts/ItemCharts.tsx StateTimeline. Seen on an item's page (Its states over time). Also draws the
   Timeline the old page had (not ported: README).
 

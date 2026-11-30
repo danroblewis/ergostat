@@ -12,7 +12,9 @@ from .parse import PARAMS
 
 PATH = Path(__file__).resolve().parent.parent / "web" / "presets.yaml"
 SOURCES = ("sql", "promql", "model")   # a query entry's text, by the source it is asked of (model: modelquery/)
-ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", *PARAMS}
+DRAWN = {"kind", "role", "unit", "name"}   # how a query's answer is drawn (the Time chart: a series' kind, level, rate or
+#                                            count; its response role, r, y, e or u; its unit; its name), never sent
+ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", *PARAMS, *DRAWN}
 
 
 class BadPreset(ValueError):

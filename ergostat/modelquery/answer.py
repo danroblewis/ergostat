@@ -10,6 +10,7 @@ a query that names what an address named draws what it drew."""
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 from . import rows as R
 from .ask import Asker, label, selector, text
@@ -508,6 +509,9 @@ def as_series(st: State, at) -> dict:
     for i in sorted(st.sel.parts):
         n = g.nodes[i]
         cols = [R.ALIASES.get(c, c) for c in shown] if shown else [R.SERIES_OF.get(n.kind)] if n.kind in R.SERIES_OF else []
+        if n.kind == "goal" and any(c in RESPONSE for c in cols):
+            out += _response(a, g, n, [c for c in cols if c in RESPONSE], gr)
+            continue
         for c in cols:
             if c not in R.READINGS.get(n.kind, {}) and not (n.kind == "goal" and c == "u"):
                 continue
@@ -519,6 +523,68 @@ def as_series(st: State, at) -> dict:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
                          "valves, goals' r, y and u, blocks' spend, budgets)", at)
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+RESPONSE = ("r", "y", "e", "u")           # a goal's time response: setpoint, measurement, error, the controller's output
+
+
+def _response(a: Asker, g: ModelGraph, n, cols: list[str], gr) -> list[dict]:
+    """A goal's time response, each reading asked a series of its own role (``r``, ``y``, ``e``, ``u``: the Time
+    chart's response mode, the component sheets' C3). ``r`` carries the band where the goal is met (``lo``/``hi``,
+    null unbounded: its setpoint and tolerance, as Goal.status reads them); ``e`` is r − y as the goal's setpoint
+    reads it (one-sided: 0 on a limit's met side, Setpoint.error); ``u`` is the changes its controller made in each
+    bucket (valve openings) with ``effort``, the runs of the blocks that act for it (when the controller ran)."""
+    from ..spec.ir import Setpoint
+    m = a.model
+    sp = Setpoint.parse(n.props.get("hold") or "")
+    tol = float(n.props.get("tolerance") or 0.0)
+    holds = m.controllers[n.name].holds if n.name in m.controllers else None
+    unit = ((g.nodes.get(f"stock.{holds}") or g.nodes.get(f"auxiliary.{holds}")
+             or SimpleNamespace(props={})).props.get("unit") or "") if holds else ""
+    empty = [None] * gr.n
+    r, _ = _one_series(a, g, n, "r", gr)
+    y, _ = _one_series(a, g, n, "y", gr) if {"y", "e"} & set(cols) else (None, "level")
+    out = []
+    for c in cols:
+        row: dict = {"name": f"{n.id} {c}", "part": n.id, "reading": c, "role": c,
+                     "kind": "count" if c == "u" else "level", "unit": "" if c == "u" else unit}
+        if c == "r":
+            row["values"] = r if r is not None else empty
+            if sp is not None:
+                v = sp.value
+                lo, hi = {"<=": (None, v + tol), "<": (None, v + tol), ">=": (v - tol, None),
+                          ">": (v - tol, None)}.get(sp.op, (v - tol, v + tol))
+                row["band"] = {"lo": lo, "hi": hi, "hold": n.props.get("hold")}
+        elif c == "y":
+            row["values"] = y if y is not None else empty
+        elif c == "e":
+            rs = r or empty
+            row["values"] = [None if yv is None or sp is None else sp.error(float(yv), rs[k] if k < len(rs) else None)
+                             for k, yv in enumerate(y or empty)]
+        else:
+            got, _ = _one_series(a, g, n, "u", gr)
+            row["values"] = got if got is not None else empty
+            row["effort"] = _effort(a, g, n)
+        if all(v is None for v in row["values"]) and c != "u":
+            row["note"] = "no series"
+        out.append(row)
+    return out
+
+
+def _effort(a: Asker, g: ModelGraph, n) -> list[dict]:
+    """When the goal's controller ran: the runs (``ergostat.run`` items, by their id range) in the window of the
+    blocks that fill its controller or its valves, each ``start``, ``end`` (null: still running), ``block``,
+    ``outcome`` and ``id``."""
+    m = a.model
+    roles = [f"controller.{n.name}", *(f"valve.{v}" for v in (m.controllers[n.name].drives if n.name in m.controllers
+                                                                 else ()))]
+    blocks = sorted({g.nodes[s].name for x in roles for s, _e in g.neighbours(x, ("fills",), "in")})
+    if not blocks:
+        return []
+    got = R.runs(a, blocks)
+    return [{"start": r["started"], "end": r["ended"], "block": r["block"], "outcome": r.get("outcome"), "id": r["id"]}
+            for r in got.rows if r.get("started") is not None and (r["ended"] is None or r["ended"] >= a.since)
+            and r["started"] <= a.until]
 
 
 def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, str]:

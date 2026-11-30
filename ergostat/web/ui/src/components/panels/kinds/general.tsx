@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../../../lib/hrefs";
-import { drawOf, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
+import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
+import { seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
 import { named, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
@@ -13,7 +14,8 @@ import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
-import { BarsView, DocumentView, filledIn, rowsOf, SpansView, StatTiles, TableView, type ColumnDef, type Pick, type Row } from "../../general";
+import { BarsView, DocumentView, filledIn, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+  type Pick, type Row } from "../../general";
 import { Button, Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
@@ -216,17 +218,109 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   const { rows } = rowsOf(rowsResult(c));
   const pick = usePick(def, rows);
   const { setRange } = useTime();
+  const window = useWindow();
   const shared = def.axis === "share";
   const hover = useHovered();
   const me = `spans:${def.id}`;
+  const d = c.draw;
+  const lane = d.lane && typeof d.lane === "object" ? d.lane : d.lane != null ? { column: String(d.lane) } : null;
+  const lanes: string[] | undefined = Array.isArray(d.lanes) ? d.lanes.map(String) : typeof d.lanes === "string" ? d.lanes.split(",").map((x: string) => x.trim()) : undefined;
   if (def.quiet && c.results && !rows.length) return null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => (rows.length ? perRow(def, rows, (rs) => <SpansView rows={rs} start={c.draw.start || "start"} end={c.draw.end || "end"} label={c.draw.label}
-        lane={c.draw.lane} colour={c.draw.colour} hover={c.draw.hover} now={nowS()} pick={pick}
+      {() => (rows.length || (lane && lanes?.length) ? perRow(def, rows, (rs) => <SpansView rows={rs} start={d.start || "start"} end={d.end || "end"} label={d.label ?? (rows[0] && "label" in rows[0] ? "label" : undefined)}
+        lane={lane?.column} laneLink={!!lane?.link} lanes={lanes} stillOpen={d.still_open} showNow={!!d.now} labelAt={d.label_at}
+        emphasis={d.emphasis} hover={d.hover} now={nowS()} pick={pick}
+        range={d.range === "window" || (shared && d.range !== "spans") ? window : undefined} shared={shared}
         onBrush={def.on?.drag === "window" ? setRange : undefined}
         hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined} />)
-        : <p className="muted">{c.draw.empty || "Nothing to show."}</p>)}
+        : <p className="muted">{d.empty || "Nothing to show."}</p>)}
+    </Framed>
+  );
+}
+
+/** The page's window as times: from `seconds` before the moment shown (or now) to it. */
+function useWindow(): [number, number] {
+  const { seconds, at } = useTime();
+  const until = at ?? Math.floor(nowS());
+  return [until - seconds, until];
+}
+
+/** A table answer's first row (a band's, an empty's head), or a series answer's last value as `value`. */
+function firstRow(r: Result | undefined): Row | null {
+  if (!r || r.error) return null;
+  if (Array.isArray(r.series)) {
+    const s: any = r.series[0];
+    const vs = (s?.values || []).filter((v: unknown) => v != null);
+    return s ? { value: vs.length ? Number(vs[vs.length - 1]) : null, ...(s.band ? { lo: s.band.lo, hi: s.band.hi } : {}) } : null;
+  }
+  return rowsOf(r).rows[0] || null;
+}
+
+const num = (v: unknown): number | null => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** C3: the Time chart over its queries' series (each entry's `kind`, `role`, `unit` and `name` how it is drawn), the
+ *  queries its `band`, `marks`, `u.effort`, `exclude` and `empty` name read as their rows, not drawn as lines. */
+function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps) {
+  const def = declared.fit == null ? { ...declared, fit: true } : declared;      // as tall as its panes, unless told
+  const c = useComponent(def, every, refreshKey);
+  const window = useWindow();
+  const { setRange } = useTime();
+  const hover = useHovered();
+  const shared = def.axis === "share";
+  const me = `time-chart:${def.id}`;
+  const navigate = useNavigate();
+  const { bound } = useScope();
+  const d = c.draw;
+  const drawnBy: Drawn[] = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), kind: e.kind, role: e.role, unit: e.unit, name: e.name }));
+  const asQuery = (v: unknown) => (v != null && typeof v === "object" ? (v as any).query : undefined);
+  const empty = d.empty && typeof d.empty === "object" ? d.empty : d.empty != null ? { say: String(d.empty) } : null;
+  const used = new Set([asQuery(d.band), asQuery(d.marks), d.u?.effort, asQuery(d.exclude), empty?.head].filter(Boolean).map(String));
+  const series = seriesOf(c.results || [], drawnBy, used, window);
+  const picks = usePick(def, []);
+  if (def.quiet && c.results && !series.some((s) => s.values.some((v) => v != null))) return null;
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => {
+        if (!series.some((s) => s.values.some((v) => v != null))) {          // not measurable yet: said, never failing
+          const head = empty?.head ? firstRow(c.by.get(String(empty.head))) || {} : {};
+          const row = bound.row?.values?.[0];
+          const words = empty?.say ? filledIn(empty.say, { ...(row != null ? { row } : {}), ...head }, (_k, v) => String(v ?? "")) : "";
+          return (
+            <div className="tc-empty" data-empty>
+              <p className="muted">not measurable yet</p>
+              {words ? <p className="small">{words}</p> : <p className="small muted">Nothing recorded in this window.</p>}
+            </div>
+          );
+        }
+        let band: Band | null = null;
+        if (d.band && typeof d.band === "object") {
+          const b = d.band;
+          const row = b.query != null ? firstRow(c.by.get(String(b.query))) : null;
+          const two = Array.isArray(b.values) && b.values.length === 2 ? b.values.map(num) : null;
+          band = { value: num(b.value) ?? (row ? num(row.value ?? row.setpoint ?? Object.values(row).find((v) => num(v) != null)) : null),
+            lo: two ? two[0] : row ? num(row.lo) : null, hi: two ? two[1] : row ? num(row.hi) : null, pane: b.on != null ? String(b.on) : b.query != null ? undefined : undefined };
+          if (two) band.value = null;
+        }
+        const markRows = d.marks?.query != null ? rowsOf(c.by.get(String(d.marks.query))).rows : [];
+        const marks: Mark[] = markRows.filter((r) => num(r.time) != null).map((r) => ({ time: Number(r.time), label: r[d.marks.label || "label"] != null ? String(r[d.marks.label || "label"]) : undefined, row: r }));
+        const effort: Span[] | undefined = d.u?.effort != null ? rowsOf(c.by.get(String(d.u.effort))).rows
+          .map((r) => ({ start: Number(r.start ?? r.started), end: num(r.end ?? r.ended) })).filter((s) => Number.isFinite(s.start)) : undefined;
+        const ex = d.exclude && typeof d.exclude === "object" ? {
+          first: num(d.exclude.first) ?? undefined, say: d.exclude.say,
+          at: d.exclude.query != null ? rowsOf(c.by.get(String(d.exclude.query))).rows.map((r) => num(r.time)).filter((t): t is number => t != null) : undefined,
+        } : undefined;
+        const click = def.on?.click;
+        return (
+          <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} styles={d.series}
+            legend={d.legend} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
+            effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
+            hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
+            onBrush={def.on?.drag === "window" ? setRange : undefined}
+            onMark={click === "link" ? (m) => { const id = m.row.id; if (id) navigate(itemHref(String(id))); } : undefined}
+            pick={click && typeof click === "object" ? picks : undefined} />
+        );
+      }}
     </Framed>
   );
 }
@@ -332,6 +426,7 @@ export const GENERAL: Record<string, PanelKind> = {
   table: { label: "Table (the Design Bible's C1)", needs: "query", Frame: TableFrame },
   stat: { label: "Stat tiles (C2)", needs: "query", Frame: StatFrame },
   bars: { label: "Bars (C4)", needs: "query", Frame: BarsFrame },
+  "time-chart": { label: "Time chart (C3)", needs: "query", Frame: TimeChartFrame },
   spans: { label: "Spans over time (C5)", needs: "query", Frame: SpansFrame },
   log: { label: "Log of the record's events (C7)", needs: "query", Frame: LogFrame },
   document: { label: "Document (C8)", needs: "query", Frame: DocumentFrame },

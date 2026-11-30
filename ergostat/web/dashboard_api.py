@@ -118,7 +118,8 @@ def kinds() -> dict:
     from ..spec import dashboards as sd
     return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
-                   **({"draw": {k: {"type": t, "about": a} for k, (t, a) in sd.DRAW[kind].items()}} if kind in sd.DRAW else {}),
+                   **({"draw": {k: {"type": t, "about": a, **({"words": list(sd.DRAW_WORDS[kind][k])} if k in sd.DRAW_WORDS.get(kind, {}) else {})}
+                               for k, (t, a) in sd.DRAW[kind].items()}} if kind in sd.DRAW else {}),
                    "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet", *behaviours(kind))}}
             for kind, params in sd.KINDS.items()}
 

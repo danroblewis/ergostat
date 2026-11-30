@@ -780,6 +780,7 @@
             "table",
             "stat",
             "bars",
+            "time-chart",
             "spans",
             "document",
             "log",
@@ -1623,6 +1624,15 @@
         },
         {
           "if": {"properties": {"panel": {"const": "bars"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "time-chart"}}},
           "then": {
             "required": ["query"],
             "propertyNames": {

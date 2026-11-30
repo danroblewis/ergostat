@@ -291,6 +291,32 @@ def test_series_distribution_graph_and_document(chirp):
         ask(chirp, "chirp | projection task | moves | as series")
 
 
+def test_a_goals_response_answers_r_y_e_u_each_its_role_with_the_band_and_the_runs(tmp_path):
+    """The Time chart's response mode (the component sheets' C3, v2's Proposal 2): ``goal g | show r, y, e, u | as
+    series`` answers a series a role, r with the band where the goal is met (its setpoint and tolerance), e as the
+    setpoint reads it (one-sided for a limit), u the changes made with the runs of the blocks that act for it."""
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    started = p.events.add("agent.started", item="starter", source="ergostat", at=NOW - 900)
+    p.events.add("agent.ran", item="starter", source="ergostat", causedby=started["id"], at=NOW - 840)
+    p.events.add("agent.started", item="starter", source="ergostat", at=NOW - 120)       # still running
+    p.events.add("valve.opened", item="starter", source="ergostat", data={"amount": 2}, at=NOW - 860)
+    got = ask((p, Live(p)), "chirp | goal pending-short | show r, y, e, u | as series")
+    by = {x["role"]: x for x in got["series"]}
+    assert set(by) == {"r", "y", "e", "u"} and [by[k]["kind"] for k in "ryeu"] == ["level"] * 3 + ["count"]
+    assert by["r"]["values"][0] == 10.0 and by["r"]["band"] == {"lo": None, "hi": 12.0, "hold": "<= 10"}
+    assert by["r"]["unit"] == "tasks" and by["u"]["unit"] == ""
+    assert len(by["e"]["values"]) == len(by["r"]["values"])
+    assert all(v is None or v <= 0 for v in by["e"]["values"])                 # a limit's met side is 0, never more
+    assert sum(v or 0 for v in by["u"]["values"]) == 2.0
+    effort = sorted(by["u"]["effort"], key=lambda x: x["start"])
+    assert [(x["block"], x["end"] is None) for x in effort] == [("starter", False), ("starter", True)]
+    assert effort[0]["start"] == pytest.approx(NOW - 900) and effort[0]["end"] == pytest.approx(NOW - 840)
+    only = ask((p, Live(p)), "chirp | goal pending-short | show r, y, u | as series")
+    assert [x["role"] for x in only["series"]] == ["r", "y", "u"]               # what is shown, in its order
+
+
 # ---- the drawings: what the addresses drew, drawn the same
 def graph_of_address(pl, **q):
     p, live = pl

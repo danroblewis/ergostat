@@ -124,7 +124,7 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .panel-stat.is-picked .panel-stat-num, .panel-stat.is-picked .panel-stat-name { color: var(--accent); }
 .item-timeline-span.is-picked { box-shadow: inset 0 0 0 2px var(--accent); }
 .item-timeline-band[data-brush] { cursor: crosshair; user-select: none; }
-.spans-crosshair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); pointer-events: none; }
+.spans-crosshair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
 .spans-brush { position: absolute; top: 0; bottom: 0; background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent);
                opacity: 0.8; pointer-events: none; }
 .table-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-1); }
@@ -170,3 +170,65 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-new { position: sticky; bottom: var(--sp-2); align-self: center; padding: var(--sp-1) var(--sp-2);
   background: var(--bg); border: var(--hair) solid var(--line-strong); border-radius: var(--radius); }
 @media (max-width: 640px) { .transcript-turn { grid-template-columns: minmax(0, 1fr); } .transcript-margin { text-align: left; } }
+
+/* C5 Spans (components/general.tsx SpansView): a lane a row, its name in the shared gutter; spans in greys with their
+   words in ink, the emphasised in full ink and the rest lighter (tone, never hue); an open span white with an ink
+   outline or dashed; a write a tick; now a dashed rule. */
+.general-spans .spans-lane { display: flex; align-items: stretch; gap: 0; margin-bottom: var(--sp-1); }
+.general-spans .spans-lane-name { flex: 0 0 auto; box-sizing: border-box; padding-right: var(--sp-2); overflow: hidden;
+                                  text-overflow: ellipsis; white-space: nowrap; line-height: var(--lane-h); color: var(--ink); }
+.general-spans .item-timeline-band { flex: 1 1 auto; min-width: 0; height: var(--lane-h); background: none; border-radius: 0; overflow: hidden; }
+.general-spans .item-timeline-span { top: var(--sp-0); bottom: var(--sp-0); box-sizing: border-box; background: var(--fan-90); color: var(--ink);
+                                     border-right: var(--hair) solid var(--bg); overflow: hidden; white-space: nowrap; }
+.general-spans .item-timeline-span:hover, .general-spans .item-timeline-span.on { box-shadow: none; outline: var(--hair) solid var(--ink); }
+.general-spans .span-words { display: block; padding: 0 var(--sp-1); font-size: var(--canvas-sm); line-height: calc(var(--lane-h) - 2 * var(--sp-0));
+                             overflow: hidden; text-overflow: ellipsis; }
+.general-spans .span-lit { background: var(--fan-50); font-weight: 600; }
+.general-spans .span-quiet { background: var(--fill); color: var(--ink-2); }
+.general-spans .span-open-outline { background: var(--bg); border: var(--hair) solid var(--ink); }
+.general-spans .span-open-dashed { background: var(--bg); border: var(--hair) dashed var(--ink); }
+.general-spans .span-tick { width: var(--sp-0); margin-left: calc(-1 * var(--hair)); background: var(--ink); border: 0; }
+.general-spans .span-after { position: absolute; top: 0; line-height: var(--lane-h); padding-left: var(--sp-1); color: var(--ink-2);
+                             white-space: nowrap; pointer-events: none; font-size: var(--canvas-sm); }
+.general-spans .spans-now { position: absolute; top: 0; bottom: 0; border-left: var(--hair) dashed var(--ink-2); pointer-events: none; }
+.general-spans .item-timeline-span.is-picked { box-shadow: none; outline: var(--sp-0) solid var(--accent); outline-offset: calc(-1 * var(--sp-0)); }
+
+/* C3 Time chart (components/general.tsx TimeChartView): panes on one time axis, lines in ink told apart by dash, a
+   setpoint a muted dash, a band and the effort in greys, marks a muted dash; the hovered time and a drag in the
+   accent (interaction, never data). */
+.time-chart { position: relative; min-width: 0; }
+.tc-panes { position: relative; }
+.tc-panes[data-brush] { cursor: crosshair; user-select: none; }
+.tc-pane + .tc-pane { margin-top: var(--sp-1); }
+.tc-pane svg { display: block; overflow: visible; }
+.tc-head { margin: 0 0 var(--sp-0) var(--axis-gutter); }
+.tc-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.tc-area { stroke: none; }
+.tc-bar { fill: var(--fan-50); }
+.tc-dot { fill: var(--ink); }
+.tc-hollow { fill: var(--bg); stroke: var(--ink); stroke-width: 1.25; }
+.tc-impulse { stroke: var(--ink); stroke-width: 2; }
+.tc-effort { fill: var(--fan-50); }
+.tc-band { fill: var(--fill); }
+.tc-setpoint { stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.tc-centre { stroke: var(--muted); stroke-width: 1; }
+.tc-limit { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.tc-grid { stroke: var(--fill); }
+.tc-axis { stroke: var(--line-strong); }
+.tc-zero { stroke: var(--muted); }
+.tc-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.tc-off { fill: var(--line); }
+.tc-break { stroke: var(--bg); stroke-width: 2; fill: none; }
+.tc-crosshair { stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.tc-brushing { fill: var(--accent-wash); stroke: var(--accent); opacity: 0.8; pointer-events: none; }
+.tc-tick, .tc-words { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--muted); }
+.tc-symbol { font-family: var(--font); font-size: var(--canvas-lg); font-style: italic; fill: var(--ink); }
+.tc-now { font-family: var(--font); font-size: var(--canvas); fill: var(--ink); }
+.tc-end { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--ink); }
+.tc-end.is-picked, .tc-legend li.is-picked { fill: var(--accent); color: var(--accent); }
+.tc-xaxis { display: flex; justify-content: space-between; padding-top: var(--sp-1); font-variant-numeric: tabular-nums; }
+.tc-detail { position: absolute; top: 0; margin: 0; padding: 0 var(--sp-1); background: var(--bg); color: var(--ink);
+             pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tc-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); list-style: none; margin: var(--sp-1) 0 0 var(--axis-gutter); padding: 0; }
+.tc-said { list-style: none; margin: var(--sp-1) 0 0 var(--axis-gutter); padding: 0; color: var(--ink-2); }
+.tc-empty p { margin: 0 0 var(--sp-1); }

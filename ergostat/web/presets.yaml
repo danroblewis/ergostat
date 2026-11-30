@@ -159,7 +159,7 @@ item-state-timeline:
     sql: |
       select to_state as label, type as by, at as start, lead(at) over (order by at) as "end"
       from transitions where id = :item order by at
-  draw: {label: label, start: start, end: end, colour: label, hover: "moved here by {by}"}
+  draw: {label: label, start: start, end: end, range: spans, label_at: auto, hover: "moved here by {by}"}
 
 inbox-decisions:
   about: What waits on the owner, a decision each, drawn once per entry with what it would change, the evidence, who

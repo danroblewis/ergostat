@@ -290,10 +290,47 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "columns": ("list", "the columns said beside each bar"), "hover": ("text", "what a bar says when hovered: {column}"),
         "empty": ("text", "the words when there are no rows"),
     },
+    "time-chart": {
+        "style": ("choice", "how each series is drawn: line, step, area, stacked, bars or points (none: levels step, "
+                            "rates a line, counts bars)"),
+        "split": ("choice", "role: each kind (level, rate, count) its own pane; unit: each unit its own pane too; each "
+                            "pane headed with its unit (levels and rates are never one chart)"),
+        "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
+                           "never a hue)"),
+        "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
+                             "its last; none"),
+        "y": ("data", "the scale: {min, max, clip} (clip: p95 or a number; a value above it cut, with a break, and "
+                      "named under the chart)"),
+        "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
+                         "row's value, or lo and hi), value: N, values: [LO, HI], on: ID (the pane of that query)}"),
+        "marks": ("data", "times marked with a muted dash from a query's rows (time, label, id): {query: ID, label: "
+                          "COLUMN, delta: true (the series' change across it)}; a click follows its id with on: "
+                          "{click: link}"),
+        "mode": ("choice", "chart, or response: panes of y and r (the setpoint dashed, the band where it is met "
+                           "shaded), e = r - y and u (the controller's output), on one time axis, each with its "
+                           "symbol, value now and scale"),
+        "u": ("data", "in response mode, the controller's output: {style: impulses (a dot a change made, a hollow dot "
+                      "a run that made none), effort: ID (a query of its runs: start, end; none: the u series' own)}"),
+        "limits": ("choice", "xmr: the centre line (the mean) and the natural process limits (mean ± 2.66 × the mean "
+                             "moving range), a point outside drawn open and named"),
+        "exclude": ("data", "a named special cause left out of the limits and drawn off the scale: {first: N} or "
+                            "{query: ID} (its rows' times), and say: the words it is named with"),
+        "empty": ("data", "the words while a series has no points yet (never drawn as failing): text, or {say, head: "
+                          "ID} filled from that query's one row ({column}, {row})"),
+    },
     "spans": {
-        "lane": ("text", "the column each lane is named by (none: one band)"), "label": ("text", "the column a span says"),
+        "lane": ("data", "the column each lane is named by (none: one band), or {column, link: true} (a lane's name a "
+                         "link to its item's page)"),
+        "label": ("text", "the column a span says"),
         "start": ("text", "the column of its start (a time)"), "end": ("text", "the column of its end (null: still open)"),
-        "colour": ("text", "the column its colour is by"), "hover": ("text", "what a span says besides its time: {column}"),
+        "lanes": ("list", "the lanes and their order, each drawn even when it has no span"),
+        "still_open": ("choice", "an open span drawn to now: outline (white, an ink outline) or dashed"),
+        "now": ("flag", "a dashed rule at now, labelled"),
+        "label_at": ("choice", "where a span's words go: inside, after, auto (inside, else after) or hover (only "
+                               "when they do not fit)"),
+        "emphasis": ("text", "a column: the spans where it is true in full ink, the others lighter (tone, never hue)"),
+        "range": ("choice", "window (the page's: what axis: share takes) or spans (their own)"),
+        "hover": ("text", "what a span says besides its time: {column}"),
         "empty": ("text", "the words when there are no rows"),
     },
     "document": {
@@ -322,6 +359,14 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "answer": ("text", "the action set its buttons answer through: inbox"),
         "empty": ("text", "the words when nothing waits"),
     },
+}
+# a component's option that is one of some words (the editor offers them: GET /api/panel-kinds): COMPONENT → option →
+# its words, checked at load
+DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
+    "time-chart": {"style": ("line", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit"),
+                   "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
+    "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
+              "range": ("window", "spans")},
 }
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
@@ -469,8 +514,11 @@ ABOUT = {
     "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",
     "bars": "A bar a row of a query's answer, its length a measure, or a range (the median solid, the 90th "
             "percentile lighter), with the numbers said beside it.",
-    "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open), in lanes "
-             "or one band, coloured by a column.",
+    "time-chart": "Behaviour over time, a query's series: each kind (levels, rates, counts) its own pane in ink, a "
+                  "setpoint dashed, times marked; a goal's time response (r, y, e, u on one axis); or a control "
+                  "chart with its natural process limits: the Design Bible's C3.",
+    "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open, outlined), "
+             "in lanes or one band, a write a tick, the spans a column marks in full ink.",
     "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON or code, or a row as "
                 "its fields.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
@@ -582,11 +630,11 @@ WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS, "axis": WORDS_AXIS}
 # a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
 # page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
 ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
-CLICKED = {"table", "stat", "bars", "spans", "diagram"}   # the components a click on a row, a tile, a bar, a span or a
-#                                                         process map's state is for
-DRAGGED = {"query", "spans"}                              # a time axis a drag can brush
+CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart"}   # the components a click on a row, a tile, a
+#                                                         bar, a span, a process map's state or a series' name is for
+DRAGGED = {"query", "spans", "time-chart"}                # a time axis a drag can brush
 HOVERED = {*COMPONENTS, "query", "diagram"}
-SHARED_AXIS = {"query", "spans"}                          # a time axis a crosshair is shown on
+SHARED_AXIS = {"query", "spans", "time-chart"}            # a time axis a crosshair is shown on
 LIVE = {"table", "log", "transcript"}                     # a live tail: a log, a table, a transcript
 MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
 # ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, or
@@ -1179,6 +1227,55 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             _dynamics_draw(c, v, what, w)
     if v.get("answer") is not None and v["answer"] not in ANSWERS:
         c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
+        return False
+    for k, words in DRAW_WORDS.get(kind, {}).items():
+        if k in v and v[k] not in words:
+            c.err(f"{what}.draw.{k}: one of {', '.join(words)}, not {v[k]!r}", w, "bad-dashboard")
+            return False
+    for k in DRAW_MAPS.get(kind, ()):
+        if k in v and not isinstance(v[k], dict):
+            c.err(f"{what}.draw.{k}: a map ({DRAW[kind][k][1]})", w, "bad-dashboard")
+            return False
+    if kind == "time-chart":
+        return _time_chart(c, v, what, w)
+    return True
+
+
+DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude")}   # a component's options that are a map
+
+
+def _time_chart(c, v: dict, what: str, w) -> bool:
+    """A Time chart's own words: what its band, marks, u and exclude take, and limits drawn of a chart, not a response."""
+    takes = {"band": {"query", "value", "values", "on", "style"}, "marks": {"query", "label", "delta"},
+             "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip"}}
+    for k, keys in takes.items():
+        if isinstance(v.get(k), dict) and (extra := sorted(set(v[k]) - keys)):
+            c.err(f"{what}.draw.{k}: {extra[0]!r} is not one of its words ({', '.join(sorted(keys))})", w, "bad-dashboard")
+            return False
+    if isinstance(v.get("band"), dict) and v["band"].get("style") not in (None, "dash", "shade"):
+        c.err(f"{what}.draw.band.style: dash (a setpoint: a muted dash) or shade (a region)", w, "bad-dashboard")
+        return False
+    if isinstance(v.get("u"), dict) and v["u"].get("style") not in (None, "impulses"):
+        c.err(f"{what}.draw.u.style: impulses (a dot a change made, a hollow dot a run that made none)", w, "bad-dashboard")
+        return False
+    if isinstance(v.get("marks"), dict) and v["marks"].get("query") is None:
+        c.err(f"{what}.draw.marks: {{query: ID}}, the query whose rows (time, label, id) it marks", w, "bad-dashboard")
+        return False
+    ex = v.get("exclude")
+    if isinstance(ex, dict) and ("first" in ex) == ("query" in ex):
+        c.err(f"{what}.draw.exclude: {{first: N}} or {{query: ID}}, with say: the words it is named with", w,
+              "bad-dashboard")
+        return False
+    if isinstance(ex, dict) and "first" in ex and (isinstance(ex["first"], bool) or not isinstance(ex["first"], int)
+                                                   or ex["first"] < 1):
+        c.err(f"{what}.draw.exclude.first: a whole number of the first points, 1 or more", w, "bad-dashboard")
+        return False
+    if v.get("mode") == "response" and v.get("limits") not in (None, "none"):
+        c.err(f"{what}.draw.limits: of a chart; a response's panes are y and r, e and u", w, "bad-dashboard")
+        return False
+    if (clip := (v.get("y") or {}).get("clip") if isinstance(v.get("y"), dict) else None) is not None and \
+            clip != "p95" and (isinstance(clip, bool) or not isinstance(clip, int | float)):
+        c.err(f"{what}.draw.y.clip: p95, or the number above which a value is cut", w, "bad-dashboard")
         return False
     return True
 
