@@ -36,7 +36,7 @@ pages:
     items:
       short-queue:                 # this goal alone
         panels:
-          - {panel: goal-error, goal: $goal, size: full}
+          - {panel: table, query: {model: "all | goal $goal | funnel | as table"}, size: full}
 """
 
 
@@ -54,14 +54,14 @@ def test_an_items_own_page_is_read_under_its_projection_by_its_key(tmp_path):
     assert set(spec.item_pages) == {"ticket", "ergostat.goal"}
     three = spec.item_pages["ticket"]["3"]
     assert three.title == "Three" and three.panels[0].params["text"] == "Only three." and three.role == "item"
-    assert spec.item_pages["ergostat.goal"]["short-queue"].panels[0].params["goal"] == "$goal"
+    assert spec.item_pages["ergostat.goal"]["short-queue"].panels[0].params["query"]["model"] == "all | goal $goal | funnel | as table"
     assert "ergostat.goal" not in spec.pages and not any(".items." in n for n in spec.dashboards)
     assert not [p for p in problems if p.code == "item-page-gone"]
 
 
 def test_check_reads_it_as_show_and_an_item_gone_is_a_warning(tmp_path):
     bad = OWN.replace("{panel: note, text: \"Only three.\", size: full}", "{panel: note, text: x, nav: true}") \
-        .replace("goal: $goal", "goal: $agent")
+        .replace("goal $goal", "goal $agent")
     _, problems = read(write(tmp_path, bad) / "ergostat.yaml")
     said = [str(p) for p in errors(problems)]
     assert any("dashboards.items.3" in s and "nav" in s for s in said), said
@@ -145,7 +145,7 @@ def test_save_for_one_goal_writes_pages_in_the_main_file_and_revert_takes_it_out
     text = "# mine\n" + MODEL + "pages:\n  overview:   # every overview\n    panels:\n      - {panel: note, text: x}\n"
     p = project(tmp_path, text)
     display.save(p, {"level": "item", "projection": "ergostat.goal", "item": "short-queue",
-                     "panels": [{"panel": "goal-error", "goal": "$goal"}]}, snap())
+                     "panels": [{"panel": "table", "query": {"model": "all | goal $goal | funnel | as table"}}]}, snap())
     after = p.model.path.read_text()
     assert after.startswith(text.rstrip("\n")) and "\n  ergostat.goal:\n    items:\n      short-queue:\n" in after
     q = Project(mdl.load(tmp_path))
@@ -180,4 +180,4 @@ def test_the_routes_hand_the_page_each_items_own(tmp_path):
     p = Project(mdl.load(write(tmp_path, OWN)))
     got = _answer(Live(p), "routes", {}, p)["items"]
     assert set(got) == {"ticket", "ergostat.goal"} and got["ticket"]["3"]["title"] == "Three"
-    assert got["ergostat.goal"]["short-queue"]["panels"][0]["goal"] == "$goal"
+    assert got["ergostat.goal"]["short-queue"]["panels"][0]["query"]["model"] == "all | goal $goal | funnel | as table"
