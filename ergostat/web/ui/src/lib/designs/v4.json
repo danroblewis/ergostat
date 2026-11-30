@@ -907,9 +907,9 @@
      "title": "Written for you by policy",
      "size": "full",
      "fit": true,
-     "note": "not waiting: the changes accepted without you, each recorded as by policy, never as yours",
+     "note": "not waiting: the changes the judge wrote by your accept: policy, recorded as by policy, never as yours",
      "query": {
-      "model": "all | projection ergostat.model-change | items | where state = accepted | show title, kind, made_by, last | sort -last | first 50 | as table"
+      "model": "all | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table"
      },
      "draw": {
       "columns": [

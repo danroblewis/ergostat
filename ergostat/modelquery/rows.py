@@ -128,12 +128,22 @@ def _spend(blocks) -> str:
     return f"sum(sum_over_time({sel}[1d])) or vector(0)"          # (no run today: 0 spent, not unknown)
 
 
+def finished_of(a: Asker, k: str) -> set[str]:
+    """A projection's finished states: those it declares, else the states its items reach and never leave, as the
+    index tells it now (``finished.finish_of``: the ``model_states`` view's ``finished``), so an Overview's "open" and a
+    projection's "unfinished" count alike."""
+    got = a.sql("select state from model_states where projection = :projection and finished = 1", {"projection": k})
+    if got is not None:
+        return {r[0] for r in got[1]}
+    return set(getattr((getattr(a.spec, "items", None) or {}).get(k), "finished", None) or ())
+
+
 def _counted(a: Asker, n: Node) -> int | None:
     got = a.sql("select state, count(*) as n from item_list where projection = :projection group by state",
                 {"projection": n.name})
     if got is None:
         return None
-    done = set(getattr((a.spec.items or {}).get(n.name), "finished", None) or ())
+    done = finished_of(a, n.name)
     return sum(c for s, c in got[1] if s not in done)
 
 
@@ -146,7 +156,7 @@ def _by_state(a: Asker, n: Node) -> list[dict] | None:
         return None
     k = (a.spec.items or {}).get(n.name)
     order = list(getattr(k, "states", None) or ())
-    done = set(getattr(k, "finished", None) or ())
+    done = finished_of(a, n.name)
     now = {s: c for s, c in got[1] if c}
     return [{"state": s, "n": now[s], "finished": s in done}
             for s in sorted(now, key=lambda s: (order.index(s) if s in order else len(order), s))]
@@ -714,7 +724,7 @@ def item_steps(a: Asker, k: str, ids: list[str]) -> Rows:
     for i in ids:
         mine = [s for s in got if s.get("id") == i]
         now = next((s["lane"] for s in reversed(mine) if s.get("end") is None), None)
-        ended = now in (getattr(kind, "finished", None) or ())          # (in a finished state: that step is done)
+        ended = now in finished_of(a, k)          # (in a finished state: that step is done)
         out = []
         for n, st in enumerate(declared, 1):
             inside = [s for s in mine if s["lane"] in st.states]
@@ -866,7 +876,7 @@ def states(a: Asker, ks: list[str]) -> Rows:
                 col("arrivals", "number", "measure", unit="per hour"), col("wip", "number", "measure", unit="items"),
                 col("stay", "duration", "measure", unit="s")]
         got = _sql_rows(a, "states", STATES_SQL, {"projection": k}, cols, k)
-        done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+        done = finished_of(a, k)
         for r in got.rows:
             r["finished"] = r["state"] in done
             if len(ks) > 1:
@@ -1028,7 +1038,7 @@ def process_states(a: Asker, k: str) -> list[dict]:
            '(select count(*) from item_spans sp where sp.projection = :projection and sp.state = st.state) as entered '
            'from model_states st where st.projection = :projection order by st.ord')
     got = a.sql(sql, {"projection": k})
-    done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+    done = finished_of(a, k)
     out = []
     for r in (got[1] if got else []):
         s, now, ids, med, p90, oldest, entered = r
@@ -1058,7 +1068,7 @@ def process_states(a: Asker, k: str) -> list[dict]:
 def ladder_ids(a: Asker, k: str) -> list[str]:
     """The items a projection's lead-time ladder is drawn for when none is asked: the one that finished last, and the
     one open longest (its first event the oldest)."""
-    done = sorted(set(getattr((a.spec.items or {}).get(k), "finished", None) or ()))
+    done = sorted(finished_of(a, k))
     params: dict = {"projection": k, **{f"f{i}": s for i, s in enumerate(done)}}
     inside = ", ".join(f":f{i}" for i in range(len(done)))
     ended = f"l.state in ({inside})" if done else "0"
@@ -1636,7 +1646,7 @@ def schema(a: Asker, k: str) -> dict:
     proj = next((r for r in m["model_projections"] if r[0] == k), None)
     if proj is None:
         raise QueryError(f"{k} is not a projection of the model")
-    done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+    done = finished_of(a, k)
     states = [{"name": s, "ord": o, "finished": s in done} for p, s, o, _f in m["model_states"] if p == k]
     fields: dict[str, dict] = {}
     for p, f, ty, values, fold, unit, desc, is_key, computed, from_ in m["model_fields"]:

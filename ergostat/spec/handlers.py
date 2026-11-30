@@ -722,6 +722,7 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
     fields = dict(it.fields)
     changed: dict[str, str] = {}
     to = None
+    late = None                                      # (state, its time): an older state than the object's, delivered late
     try:
         for f, v in sorted(ek.fields.items(), key=lambda fv: fv[0] != SPREAD):    # a spread first: the rest after
             if f == SPREAD:
@@ -763,6 +764,11 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
             first = v.call == "first"
             older = t_own is not None and f in times and t_own < times[f]
             if latest and older:                     # an older value than the field's: newest by event time wins
+                if f == "state" and v.call not in AGGREGATES and kind.states:     # an older state: a stay it passed
+                    env["current"] = it.state                                     # through, placed by its time
+                    was, _ = value_of(kind, f, v, fields, acc, env, None)
+                    if isinstance(was, str) and was in kind.states:
+                        late = (was, t_own)
                 continue
             env["current"] = (to or it.state) if f == "state" else (None if first and older else fields.get(f))
             if f in keyed:
@@ -815,6 +821,9 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
                 it.fields.pop(f, None)
     it.acc.clear()
     it.acc.update(acc)
+    if late is not None and to is None and isinstance(getattr(it, "late", None), list):
+        it.late.append({"time": late[1], "to": late[0], "event": e.get("id"), "type": e.get("type"),
+                        "source": e.get("source")})
     return done, None, to, ek.name
 
 

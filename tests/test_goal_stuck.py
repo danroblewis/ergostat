@@ -131,3 +131,20 @@ def test_modellings_drafts_waiting_for_the_owner_say_so(tmp_path, monkeypatch):
     e = entry(p, "events-explained")
     assert e["stuck"] == "1 change the drafter made over the last day: 1 waits for you", e
     assert e["stuck_link"] == "/inbox"
+
+
+def test_a_reviewer_the_changes_say_reviewed_is_never_said_never_run(tmp_path, monkeypatch):
+    """A change waits for the reviewer, and the changes say the reviewer sent another back: it has run, whatever the
+    record's runs say (a usersim tester read "the model-reviewer has never run" beside the change it sent back)."""
+    from ergostat.numbers import proposals as pr
+    p, pid = drafted(tmp_path, monkeypatch)
+    before = entry(p, "events-explained")["stuck"]
+    assert before == "the model-reviewer has never run (every 2m)", before     # (no word of it anywhere: so it is)
+    pr.event(p, "c0ffee", "made", {"title": "projection x drafted", "kind": "structure", "made_by": "drafter"},
+             source="drafter")
+    pr.event(p, "c0ffee", "sent-back", {"review": {"verdict": "revise", "by": "model-reviewer", "summary": "one finding",
+                                                   "findings": [{"check": "time", "says": "fold by the event's time"}]}},
+             source="model-reviewer")
+    lp = state.snapshot(p)["loops"]["events-explained"]
+    says = [s["says"] for s in lp["stuck"]["steps"]]
+    assert not any("never run" in s for s in says), says

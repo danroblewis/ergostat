@@ -43,6 +43,7 @@ const TYPE_OF: Record<string, string> = { change: "change", action: "action", ad
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SAID: Record<string, string> = { approve: "Approved", accept: "Accepted", deny: "Denied", done: "Done" };
+const ACTING: Record<string, string> = { approve: "Approving", accept: "Accepting", deny: "Denying", done: "Recording" };
 
 /** A finding's words, whole up to SAYS, the rest a click away (cut at a word, never inside one). */
 function Says({ text }: { text: string }) {
@@ -119,6 +120,7 @@ function Evidence({ e }: { e: Entry }) {
 export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: string) => void }) {
   const { refresh } = useStatus();
   const [said, setSaid] = useState<string | null>(null);
+  const [sending, setSending] = useState<string | null>(null);     // asked, its answer not back yet
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   const [n, setN] = useState("");
@@ -128,13 +130,16 @@ export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: st
   const label = (verb: string) => buttons.find((b) => b.verb === verb)?.label || cap(verb);
   const give = (verb: string, params: Record<string, string> = {}) => {
     const expect = verb === "approve" && e.change?.hash ? { expect: e.change.hash } : {};
+    setSending(`${ACTING[verb] || label(verb)} by you at ${clock(nowS())}${e.kind === "change" && verb === "approve"
+      ? ": the change is being written and the model read again" : ""}…`);     // at once: the answer follows
     apiPost(`inbox/${encodeURIComponent(e.id)}/${verb}`, { ...params, ...expect })
       .then((r: any) => {
         setSaid(`${SAID[verb] || label(verb)} by you at ${clock(nowS())}${params.note ? `, saying: ${params.note}` : ""}${r?.said ? ` (${r.said})` : ""}`);
         refresh();
         onAnswered?.(e.id);
       })
-      .catch((x) => setSaid(`Not answered: ${x.message}`));
+      .catch((x) => setSaid(`Not answered: ${x.message}`))
+      .finally(() => setSending(null));
   };
   const type = e.type || TYPE_OF[e.kind] || e.kind;
   const numberLabel = `${cap(e.unit || "amount")} done${e.flow ? `, along ${e.flow}` : ""} (number)`;
@@ -162,7 +167,9 @@ export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: st
         </div>
       )}
       {e.suggest && <div className="wait-why muted">{e.suggest}</div>}
-      {said ? <div className="wait-said" data-answered>{said}</div> : (
+      {said ? <div className="wait-said" data-answered>{said}</div> : sending ? (
+        <div className="wait-said" data-answering>{sending}</div>
+      ) : (
         <div className="wait-actions">
           {e.verbs.includes("done") && (
             <label className="wait-box">

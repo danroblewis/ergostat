@@ -23,7 +23,7 @@ from ..leases import PREFIX as LEASE_PREFIX
 from ..leases import fold as lease_fold
 from ..operating import KIND as OPERATING
 from .changes import fold_event, form_of
-from .handlers import apply_event
+from .handlers import apply_event, own_time
 from .ir import DEAD, ItemKind, Sensor, Spec
 
 REOPENED = "ergostat.item.reopened"   # any item moved back, by ergostat, to a state its data names (SPEC §12h)
@@ -51,6 +51,8 @@ class Item:
     refused: list[dict] = field(default_factory=list)  # {time, event, type, form, why}: changesets that did not apply
     rolled: int = 0                  # a transcript's lines rolled into its snapshot, when they are not folded
     acc: dict = field(default_factory=dict)   # field -> its aggregate's running state (changes.aggregate): never shown
+    late: list[dict] = field(default_factory=list)   # states delivered late (older than its state): placed by passed()
+    redone: bool = False             # a late state placed among its moves: its moves before this fold changed
 
     def as_dict(self, moves: bool = False, history: bool = False) -> dict:
         d = {"id": self.id, "projection": self.kind, "state": self.state, "fields": self.fields, "first": self.first,
@@ -195,6 +197,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
     ``transcript``: whether these events include its transcript's lines (a snapshot holds both folds)."""
     it = it or Item(id, kind.name if kind else None)
     rules = kind.fold if kind else {}
+    timed = getattr(kind, "own_time", None) is not None     # its events' own time (``time:``): moves and stays by it
     bounds = kind.bounds if kind else None
     for e in events:
         if e["type"] == SNAPSHOT:
@@ -209,11 +212,13 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                 and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)):
             continue                                         # a reading that moves only from those states: passed over whole
         seen = it.n                                          # its events before this one: the count a reader saw
+        at = own_time(kind, e) if timed and form_of(e) == "data" else e["time"]    # when it happened: its moves' time
+        at = at if isinstance(at, (int, float)) else e["time"]
         if not it.n:
             it.first = e["time"]
             if kind and kind.states:                 # it arrives: a move into its first state, counted like any other
-                it.state, it.entered = kind.states[0], e["time"]
-                it.moves.append({"time": e["time"], "from": None, "to": it.state, "event": e["id"], "type": e["type"],
+                it.state, it.entered = kind.states[0], at
+                it.moves.append({"time": at, "from": None, "to": it.state, "event": e["id"], "type": e["type"],
                                "source": e.get("source")})
         it.n += 1
         it.last = max(it.last, e["time"])
@@ -306,13 +311,54 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                                "why": f"after {it.state}: ignored"})
             to = kind.final[it.state].get(to)
         if to and to != it.state:
-            it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"],
+            it.moves.append({"time": at, "from": it.state, "to": to, "event": e["id"], "type": e["type"],
                                "source": e.get("source")})
-            it.state, it.entered = to, e["time"]
+            it.state, it.entered = to, at
+        if it.late:                                          # a state delivered late: placed among its moves by its time
+            late, it.late = it.late, []
+            if kind is not None and taken not in kind.moves_from and passed(it.moves, late):
+                it.redone = True
+                if it.moves and it.moves[-1]["to"] == it.state:
+                    it.entered = it.moves[-1]["time"]
         if lease is not None:
             lease_fold.renew(it, e)
             lease_fold.news(it, e)
     return it
+
+
+def passed(moves: list[dict], late: list[dict]) -> bool:
+    """States an object passed through, delivered after a later one (a projection that names its events' own time,
+    ``time:``): each placed among its ``moves`` (oldest first, changed in place) at its time, so its stays and moves
+    are as they happened, not as they arrived. A state it was already in then, or that it entered next, is that stay
+    begun earlier; one older than its arrival is when it arrived; one after its latest move (between entering its
+    state and a later word of it) is passed over. Whether any move changed."""
+    changed = False
+    for x in late:
+        t = x["time"]
+        i = len(moves)
+        while i and moves[i - 1]["time"] > t:
+            i -= 1
+        if i == len(moves):
+            continue
+        arrival = i == 0 and moves[0]["from"] is None
+        j = 1 if arrival else i                              # where it goes: after its arrival, which it moves earlier
+        if j >= len(moves) and not (arrival and moves[0]["to"] == x["to"]):
+            continue
+        if arrival:
+            moves[0] = {**moves[0], "time": t}
+            changed = True
+        prev = moves[j - 1] if j else None
+        if prev is not None and prev["to"] == x["to"]:
+            continue
+        nxt = moves[j]
+        if nxt["to"] == x["to"]:
+            moves[j] = {**nxt, "time": t}
+        else:
+            moves.insert(j, {"time": t, "from": prev["to"] if prev else None, "to": x["to"], "event": x["event"],
+                             "type": x["type"], "source": x.get("source")})
+            moves[j + 1] = {**nxt, "from": x["to"]}
+        changed = True
+    return changed
 
 
 def asks_transcript(kinds, fields=()) -> bool:

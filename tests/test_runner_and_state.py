@@ -683,3 +683,32 @@ def test_parse_leaves_json_lines_to_json_and_a_failed_run_takes_nothing(repo):
     assert any("parse takes one number" in x for _, x in model.check(m))        # it fills a sensor and a valve
     p = Project(m)
     assert runner.run_agent(p, m.agents["watch"])["decisions"] == 1
+
+
+def test_a_goal_that_cannot_close_crosses_its_setpoint_too(tmp_path):
+    """A goal nothing acts for (no valve: it cannot close) is still met or missed by its readings: the edge detector
+    records its crossings, so its object (ergostat.goal) is never left unmeasured beside a reading that meets it."""
+    import textwrap
+
+    from ergostat import model
+    from ergostat.spec import items as its
+    from ergostat.store import Project
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""\
+        name: watched
+        stocks:
+          queue:
+            unit: items
+            sensor: {run: echo 2, every: 1m}
+        goals:
+          queue-short:
+            stock: queue
+            hold: "<= 3"
+        """))
+    p = Project(model.load(tmp_path))
+    assert not p.model.loops()[0].closes
+    p.measurements.add("sensor/queue.main", 2)
+    assert [e["type"] for e in runner.edges(p)] == ["loop.holding"]
+    p.measurements.add("sensor/queue.main", 5)
+    assert [e["type"] for e in runner.edges(p)] == ["loop.off"]
+    it = its.one(p.events, p.model.spec, "ergostat.goal/queue-short", "ergostat.goal")
+    assert it is not None and it.state == "correcting"

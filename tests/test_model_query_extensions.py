@@ -210,7 +210,8 @@ def test_a_process_names_the_projection_its_steps_are_of(tmp_path):
 def test_a_projection_s_readings(chirp):
     [r] = table(ask(chirp, "all | projection task | where kind = projection | show objects, open, events taken, "
                            "kinds of event, fields, arrivals | as table"))
-    assert r["objects"] == 3 and r["open"] == 3 - 0 and r["kinds of event"] == 3 and r["fields"] == 2
+    assert r["objects"] == 3 and r["open"] == 3 - 1 and r["kinds of event"] == 3 and r["fields"] == 2   # (stopped:
+    #   finished, as nothing leaves it: the projection's cards count unfinished alike, finished.finish_of)
     assert r["events taken"] == 6 and r["arrivals"] == pytest.approx(3.0)       # 3 arrived in the hour
     got = ask(chirp, "all | projection task | where kind = projection | show arrivals | as table")
     assert got["readings"]["arrivals"] == "compiled"
@@ -286,4 +287,6 @@ def test_story1_the_explained_item_s_steps_are_done(seeded):
 def test_story1_a_run_s_session_and_cost_through_its_session(seeded):
     rows = table(story(seeded, "all | where kind = block and name = drafter | runs | as table"))
     assert [r["session"] for r in rows] == ["session/drafter-e02b", "session/drafter-d7c1"]
-    assert rows[0]["outcome"] == "running" and rows[1]["cost"] == pytest.approx(0.38)
+    [ran] = seeded[0].events.query(n=1, item="session/drafter-d7c1", type="session.ran")
+    assert ran["data"]["cost_usd"] > 0 and rows[0]["outcome"] == "running"
+    assert rows[1]["cost"] == pytest.approx(ran["data"]["cost_usd"])         # one cost: its session's, its run's

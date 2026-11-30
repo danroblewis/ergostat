@@ -100,9 +100,9 @@ goals:
     description: "tasks waiting in provisioning, where they arrive, at most 3"
   tasks-running-on-time:
     auxiliary: oldest-task-running
-    hold: "<= 21m"
+    hold: "<= 45m"
     system: tasks
-    description: "no task stays in running longer than 21 minutes"
+    description: "no task stays in running longer than 45 minutes"
 
 
 stocks:
@@ -213,45 +213,47 @@ flows:
     sensor: {projection: task, entering: stopped, from: deprovisioning}
 
 parameters:
+  # as the fixer estimates them from the record's stays, by the events' own time (the projection's time:): at
+  # --speed 60 a task passes each state but running in about a second, and runs for minutes
   tasks-provisioning-time:
-    value: 0.1008s
+    value: 1.008s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in provisioning before it moves on, from 1480 stays in the record (median 0s)"
+    description: "the mean time a task stays in provisioning before it moves on, from 955 stays in the record (median 1.001s)"
   tasks-pending-time:
-    value: 0.1692s
+    value: 1.001s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in pending before it moves on, from 906 stays in the record (median 0.0108s)"
+    description: "the mean time a task stays in pending before it moves on, from 955 stays in the record (median 1.001s)"
   tasks-activating-time:
-    value: 0.1512s
+    value: 1.001s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in activating before it moves on, from 1012 stays in the record (median 0.0108s)"
+    description: "the mean time a task stays in activating before it moves on, from 909 stays in the record (median 1.001s)"
   tasks-running-time:
-    value: 2.345m
+    value: 7.297m
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in running before it moves on, from 1438 stays in the record (median 0.0468s)"
+    description: "the mean time a task stays in running before it moves on, from 890 stays in the record (median 4.992m)"
   tasks-deactivating-time:
-    value: 0.1224s
+    value: 1.001s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in deactivating before it moves on, from 2468 stays in the record (median 0.0108s)"
+    description: "the mean time a task stays in deactivating before it moves on, from 890 stays in the record (median 1.001s)"
   tasks-stopping-time:
-    value: 0.1404s
+    value: 1.001s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in stopping before it moves on, from 2574 stays in the record (median 0.0108s)"
+    description: "the mean time a task stays in stopping before it moves on, from 890 stays in the record (median 1.001s)"
   tasks-deprovisioning-time:
-    value: 0.108s
+    value: 1.001s
     unit: h
     estimate: true
     system: tasks
-    description: "the mean time a task stays in deprovisioning before it moves on, from 3465 stays in the record (median 0.0216s)"
+    description: "the mean time a task stays in deprovisioning before it moves on, from 936 stays in the record (median 1.001s)"

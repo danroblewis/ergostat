@@ -214,8 +214,9 @@ def changes_step(spec, made: list[dict], by: list[str]) -> dict | None:
             "written": counts.get("written", 0), "moving": moving, "at": first}
 
 
-def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int | None) -> dict:
-    """One block's step: never ran, not for long, its last run failed, capped, produced nothing; else it ran."""
+def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int | None, reviewed: int = 0) -> dict:
+    """One block's step: never ran, not for long, its last run failed, capped, produced nothing; else it ran.
+    ``reviewed``: the changes the changes table says it reviewed (a reviewer that acted has run, whatever its runs)."""
     from .state import _missed
     a = snap["agents"].get(name) or {}
     ag = m.agents.get(name)
@@ -227,6 +228,9 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     last = a.get("last")
     if a.get("running_since"):
         return {**out, "stuck": False, "says": f"the {name} is running (for {human(now - a['running_since'])})"}
+    if last is None and reviewed:                   # it acted (the changes say so), its runs not on the record
+        return {**out, "stuck": False, "says": f"the {name} reviewed {reviewed} change{'s' if reviewed != 1 else ''}, "
+                                               f"with no run of it on the record{on}"}
     if last is None:
         return {**out, "stuck": True, "says": f"the {name} has never run{on}"}
     data = last.get("data") or {}
@@ -288,7 +292,8 @@ def of(p, snap: dict, name: str, now: float | None = None, made: dict | None = N
         if ch is not None:
             steps.append(ch)
             if ch.get("at") == "reviewer" and "model-reviewer" in getattr(spec, "blocks", {}):
-                rv = block_step(p, snap, m, spec, "model-reviewer", now, None)
+                reviewed = sum(1 for x in made.values() if (x.get("review") or {}).get("by") == "model-reviewer")
+                rv = block_step(p, snap, m, spec, "model-reviewer", now, None, reviewed)
                 if rv["stuck"] and "produced nothing" not in rv["says"]:
                     steps.append(rv)
     acted = (ch or {}).get("written") or sum(int(((snap["agents"].get(n) or {}).get("last") or {}).get("data", {}).get("openings")

@@ -11,7 +11,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -68,7 +68,7 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here: a system it contains may hold its own (its Overview)."
+      "empty": "No goal is held here, nor in a system it contains."
      }
     },
     {
@@ -449,7 +449,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -529,7 +529,7 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here: a system it contains may hold its own (its Overview)."
+      "empty": "No goal is held here, nor in a system it contains."
      }
     },
     {

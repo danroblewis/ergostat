@@ -82,6 +82,23 @@ def test_a_superseded_change_is_superseded(tmp_path):
     assert d.state == "superseded" and not d.fields.get("by")
 
 
+def test_an_accept_read_while_it_is_written_is_the_owner_s_never_superseded(tmp_path):
+    """The page's Accept writes the model before its change's accepted event: a listing in between (another request
+    of the page, the model read again) no longer lists the change, and its record has not ended it yet. It stays
+    waiting till its record says how it ended, then it is the owner's approval (a usersim tester's Accept was recorded
+    superseded)."""
+    p, snap = project(tmp_path)
+    got = seed(p, snap)
+    es = entries.entries(p)
+    eid = f"change/{got['change']['id']}"
+    history.sync(p, p.model.spec, [e for e in es if e["id"] != eid])     # gone from the list, its change still passed
+    assert decisions(p)[eid].state == "waiting"
+    pr.accept(p, got["change"]["id"], snap, by="owner")
+    entries.entries(p)
+    d = decisions(p)[eid]
+    assert (d.state, d.fields["by"]) == ("approved", "owner")
+
+
 def test_the_events_query_lists_them(tmp_path):
     p, snap = project(tmp_path)
     seed(p, snap)

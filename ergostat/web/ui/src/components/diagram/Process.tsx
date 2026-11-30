@@ -48,7 +48,7 @@ export function ProcessDrawing({ g, lay, acts, show }: { g: any; lay: Layout; ac
             <g key={f.name} className="pm-frame hull" data-projection={f.name}>
               <rect x={f.x} y={f.y} width={f.width} height={f.height} rx={6} fill="none" stroke="var(--frame, #bbb)" />
               <text x={f.x + 14} y={f.y + 18} className="pm-title">
-                {f.name}<tspan className="t-sub" dx={8}>{`${k.items ?? ""} item${k.items === 1 ? "" : "s"}${k.by ? ` · ${k.by}` : ""}`}</tspan>
+                {f.name}<tspan className="t-sub" dx={8}>{`${k.items ?? ""} item${k.items === 1 ? "" : "s"} in the window${k.by ? ` · ${k.by}` : ""}`}</tspan>
               </text>
             </g>
           );
@@ -272,7 +272,8 @@ export function ValueStreamDrawing({ g, draw, acts = {} }: { g: any; draw: Proce
             <rect x={o.x} y={o.y} width={o.w} height={o.h} fill="var(--bg)" stroke="var(--ink)" strokeDasharray={dash} />
             <text x={o.x + 8} y={o.y + 17} className="pm-grid-name">You</text>
             <text x={o.x + 8} y={o.y + 32} className="pm-grid-sub">owner · person</text>
-            <text x={o.x + 8} y={o.y + 46} className="pm-grid-sub">{`${o.now} to decide`}</text>
+            <title>{`${o.now} of this process's items wait for you in its step; the Inbox lists every decision waiting`}</title>
+            <text x={o.x + 8} y={o.y + 46} className="pm-grid-sub">{`${o.now} to decide here`}</text>
             {a && arrow(`M${cx(o.after)},${a.y + a.h} L${cx(o.after)},${o.y + o.h / 2} L${o.x - 2},${o.y + o.h / 2}`, dash)}
             {b && arrow(`M${o.x + o.w},${o.y + o.h / 2} L${cx(o.before)},${o.y + o.h / 2} L${cx(o.before)},${b.y + b.h + 2}`, dash)}
           </g>

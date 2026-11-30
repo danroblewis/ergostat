@@ -278,8 +278,8 @@ def edges(project, causedby: str | None = None, sensor: str | None = None) -> li
 
 def _edges(project, causedby, sensor) -> list[dict]:
     out = []
-    for lp in project.model.loops():
-        if not lp.closes or (sensor is not None and sensor not in lp.sensors):
+    for lp in project.model.loops():             # a goal that cannot close crosses too: met or missed is what it reads
+        if sensor is not None and sensor not in lp.sensors:
             continue
         value = st.stock_value(project, lp.stock)["value"]
         if value is None:

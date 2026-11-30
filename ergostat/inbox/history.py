@@ -15,6 +15,7 @@ import time
 from ..spec.ir import INBOX
 
 ASKED = ("class", "kind", "summary", "why", "link")
+OPEN = ("open",)            # how(): a change its record has not ended (still made, checked, testing, passed...)
 # what its card is drawn from while it waits (the Inbox's list, SPEC §12o): how it is answered and what it says
 CARD = ("verbs", "warn", "run", "suggest", "flow", "unit", "block", "system", "title", "waits", "details", "links",
         "buttons", "fold", "type", "subject", "verb", "change", "evidence", "from")   # (entries.py ``structured``)
@@ -108,6 +109,9 @@ def how(p, spec, eid: str) -> tuple | None:
             return None
         x, what = x[0], x[0]["type"].rsplit(".", 1)[1]
         d = x.get("data") or {}
+        if kind == "change" and what in ("made", "checked", "testing", "reviewing", "reviewed", "passed", "revised"):
+            return OPEN                                    # not ended: an answer on its way (the model it writes read
+            #                                                again before its accepted is), never superseded for that
         if kind == "change" and what in ("accepted", "dismissed"):
             policy = (d.get("applied") or {}).get("policy")        # written by the judge's policy: said so, not the owner
             return ("approved" if what == "accepted" else "denied"), x["source"], d.get("dismissed_because") or policy, \
@@ -139,6 +143,8 @@ def sync(p, spec, got: list[dict]) -> int:
             said = how(p, spec, eid)
         except Exception:
             said = None
+        if said is OPEN:                                    # its kind's record has not ended it yet: ended when it does
+            continue
         verdict, by, note, amount, at = said or ("superseded", None, None, None, None)
         n += ended(p, eid, int(f.get("round") or 1), verdict, by, note, amount, at)["seq"] is not None
     return n

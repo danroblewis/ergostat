@@ -7,7 +7,7 @@ block run. ``build(dest)`` copies the project into dest and writes its record:
 - three model changes (one accepted, one sent back, one under review), and a fourth, the fixer's goal suggested on the
   chain of task (tasks-pending-held, kind control), passed by the judge: the one decision waiting in the Inbox;
 - two drafter sessions with their transcripts (one finished, one running);
-- fifteen minutes of stock readings, stepped every 30 s (60 s for the flows).
+- fifteen minutes of readings, every 30 s (60 s for the flows): what each sensor reads of the record then.
 
 The run started 15 minutes before ``now``; every record time lies between then and now.
 """
@@ -23,6 +23,8 @@ from pathlib import Path
 
 from ergostat import model as mdl
 from ergostat import transcripts as tr
+from ergostat.costs import ai, prices
+from ergostat.costs import record as costs_record
 from ergostat.inbox.entries import entries
 from ergostat.numbers import chaindraft as cd
 from ergostat.numbers import improve
@@ -30,7 +32,8 @@ from ergostat.numbers import proposals as pr
 from ergostat.numbers import unexplained as ux
 from ergostat.numbers import version as ver
 from ergostat.numbers import yamledit as ye
-from ergostat.store import Project
+from ergostat.spec.itemindex import index_for
+from ergostat.store import Project, state_dir
 
 HERE = Path(__file__).resolve().parent
 RUN = 15 * 60                     # the run's age at the moment shown
@@ -64,47 +67,84 @@ def _simulate(dest: Path, now: float) -> list[dict]:
             if source == "ebs-feed":
                 cmd += ["--ec2", str(Path(tmp) / "ec2.json")]
             subprocess.run(cmd, check=True, cwd=tmp, capture_output=True)
-            for n, raw in enumerate(out.read_text().splitlines()):
+            lines = out.read_text().splitlines()
+            last = t0
+            for n, raw in enumerate(lines):           # in EventBridge's order of delivery, as the daemon prints them
                 w = json.loads(raw)
-                at = min(now, max(t0 + (n % 400) / 100, _when(w["data"]["time"])))   # the backfill: its first 4 s
-                events.append({"at": at, "type": w["event"], "source": source, "data": w["data"]})
+                last = min(now, max(last, t0 + 4 * n / len(lines), _when(w["data"]["time"])))   # the backfill: 4 s
+                events.append({"at": last, "type": w["event"], "source": source, "data": w["data"]})
     events.sort(key=lambda e: e["at"])
     return events
 
 
-def _readings(p: Project, now: float) -> None:
+def _readings(p: Project, now: float, events: list[dict]) -> None:
+    """Fifteen minutes of readings, every 30 s (60 s for the flows), each what its sensor reads of the record at that
+    moment: every sensor counting items (the chain of task's stocks, flows and oldest-task-running; modelling's
+    changes) by ergostat's own measure, and the unexplained events (a program's reading: ``modelling events``) as the
+    record's events no projection takes, ecs-feed's among them until task was written (at 8 min)."""
+    from ergostat.spec.items import measure
+    spec = p.model.spec
     t0 = now - RUN
 
-    def stepped(name, f, every=30):
+    def steps(every):
         t = t0
         while t <= now:
-            p.measurements.add(f"sensor/{name}.main", float(f((t - t0) / 60)), t)
+            yield t
             t += every
 
-    stepped("unexplained-events", lambda m: 0 if m < 0.5 else (17500 if m < 7.5 else 9244 + int(m * 3)))
-    stepped("pending-changes", lambda m: 1 if 2 <= m < 4 or 5 <= m < 6 or 9 <= m < 10 else 0)
-    stepped("changes-testing", lambda m: 1 if 4 <= m < 5 or 6 <= m < 7 or 10 <= m < 11 else 0)
-    stepped("passed-changes", lambda m: (1 if 5 <= m < 8 else 0) + (1 if 7 <= m < 7.5 else 0) + (1 if m >= 11 else 0))
-    stepped("accepted-changes", lambda m: 1 if m >= 8 else 0)
-    stepped("unanswered-requests", lambda m: 0)
-    stepped("changes-made-by-drafter", lambda m: 1 if int(m) in (2, 5, 9) else 0, every=60)
-    stepped("events-taken", lambda m: 8191 if 7.5 <= m < 8.5 else 0, every=60)
-    # the fixer's chain of task (ergostat.yaml's system tasks): its stocks about the simulated cluster's levels (within
-    # tasks-provisioning-held's 3), and every flow it drafted: the main path's moves a few an hour, the rest about one
-    for state, f in (("provisioning", lambda m: int((m * 3) % 3)), ("pending", lambda m: int((m * 5) % 3)),
-                     ("activating", lambda m: int((m * 7) % 2)), ("running", lambda m: 15 + int(3 * ((m * 7) % 3) / 3)),
-                     ("deactivating", lambda m: int((m * 4) % 2)), ("stopping", lambda m: int((m * 6) % 2)),
-                     ("deprovisioning", lambda m: int((m * 2) % 2)), ("stopped", lambda m: 936 + int(m * 2.5))):
-        stepped(f"tasks-{state}", f)
-    stepped("oldest-task-running", lambda m: 0.12 + 0.004 * (m % 6))      # hours: within tasks-running-on-time's 21 min
-    main = {"tasks-arrived", "tasks-provisioning-to-pending", "tasks-pending-to-activating", "tasks-activating-to-running",
-            "tasks-running-to-deactivating", "tasks-deactivating-to-stopping", "tasks-stopping-to-deprovisioning",
-            "tasks-deprovisioning-to-stopped"}
-    chain = sorted(n for n, x in p.model.spec.flows.items() if n.startswith("tasks-"))
-    for i, name in enumerate(chain):
-        stepped(name, (lambda m, i=i: 2 + (int(m * (2 + i % 4)) % 2)) if name in main else
-                (lambda m, i=i: int(m * (1 + i % 3)) % 2), every=60)
+    task = [i.moves for i in index_for(p.events, spec, False).items("task", moves=True)]
+
+    def level(q: dict, t: float) -> float:
+        """A count of task's items in a state at t (or the hours the oldest has been in it), from their moves: what
+        its sensor read then (the same as ergostat's measure as of t, without folding the record again each time)."""
+        st = q.get("state")
+        want = set(st if isinstance(st, list) else [st] if st else [])
+        since = []
+        for ms in task:
+            m = next((m for m in reversed(ms) if m["time"] <= t), None)
+            if m is not None and (not want or m["to"] in want):
+                since.append(m["time"])
+        if q.get("measure") == "oldest":
+            return (t - min(since)) / 3600 if since else 0.0
+        return float(len(since))
+
+    for group, every in ((spec.stocks, 30), (spec.auxiliaries, 30), (spec.flows, 60)):
+        for x in group.values():
+            for s in x.sensors.values():
+                q = s.items
+                if q is None:
+                    continue
+                by_moves = q.get("kind") == "task" and not (q.get("entering") or q.get("leaving") or q.get("where"))
+                for t in steps(every):
+                    v = level(q, t) if by_moves else measure(p.events, spec, s, now=t)[0]
+                    if v is not None:
+                        p.measurements.add(s.series, float(v), t)
+    taken = {"ecs-feed": t0 + 8 * 60}               # when a projection written took a source's events
+    left = sorted((e["at"], taken.get(e["source"])) for e in events if ux.why(spec, e) is None)
+    never = sorted(e["at"] for e in events if ux.why(spec, e) is not None)
+    for t in steps(30):
+        n = sum(1 for at in never if at <= t) + sum(1 for at, by in left if at <= t and by is not None and t < by)
+        p.measurements.add("sensor/unexplained-events.main", float(n), t)
     p.measurements.flush()
+
+
+def _crossings(p: Project, now: float) -> None:
+    """Each goal's crossings of its setpoint over the readings, as the engine's edge detector records them after each
+    reading (runner.edges): ``loop.off`` or ``loop.holding`` at the reading that crossed, so a goal's object
+    (``ergostat.goal``) is met or correcting as its readings say, never unmeasured beside a reading."""
+    spec = p.model.spec
+    for lp in p.model.loops():
+        part = spec.stocks.get(lp.stock) or spec.auxiliaries.get(lp.stock)
+        sensor = next(iter(part.sensors.values()), None) if part is not None else None
+        if sensor is None:
+            continue
+        before = None
+        for t, v in p.measurements.range(sensor.series, now - RUN - 1, now):
+            st = lp.controller.status(v, was_off=before == "off")
+            if st != before:
+                p.events.add(f"loop.{st}", item=lp.name, source="ergostat", at=t,
+                             data={"value": v, "setpoint": lp.controller.setpoint, "error": lp.controller.error(v)})
+                before = st
 
 
 def build(dest: Path, now: float | None = None) -> Project:
@@ -119,12 +159,18 @@ def build(dest: Path, now: float | None = None) -> Project:
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
+    kept = state_dir("chirp", dest, make=False)    # (a record built here before: the same --dir twice is one record)
+    if kept.exists():
+        shutil.rmtree(kept)
     for f in HERE.glob("*_stream.py"):
         shutil.copy(f, dest)
     shutil.copy(HERE / "sim_common.py", dest)
     shutil.copy(HERE / "ergostat.yaml", dest)
     events = _simulate(dest, now)
     p = Project(mdl.load(dest))
+    drop = getattr(p.measurements, "drop", None)    # (and its readings: a VictoriaMetrics keeps them by its place)
+    if drop is not None:
+        drop()
     p.events.add_many(events)
 
     for _ in range(3):
@@ -138,7 +184,8 @@ def build(dest: Path, now: float | None = None) -> Project:
         p.events.add = add
     # ecs-feed's events, explained by task at 8 min: its item's whole journey, the value stream's step-by-step ladder
     ecs = UX + "ecs0000001"
-    for state, m, data in (("unexplained", 0.5, {"source": "ecs-feed", "type": "aws.eventbridge", "count": 8327}),
+    took = sum(1 for e in events if e["source"] == "ecs-feed" and ux.why(p.model.spec, e) is None)   # task's events
+    for state, m, data in (("unexplained", 0.5, {"source": "ecs-feed", "type": "aws.eventbridge", "count": took}),
                            ("judging", 6, {"round": 1, "change": "ergostat.model-change/3a11c0"}), ("reviewing", 7, {"round": 1}),
                            ("explained", 8, {"count": 0, "latest": "written by policy (accept: all)"})):
         p.events.add(f"ergostat.unexplained.{state}", item=ecs, source="ergostat", at=at(m), data=data)
@@ -169,9 +216,14 @@ def build(dest: Path, now: float | None = None) -> Project:
         for s, m in steps:
             data = {}
             if s == "passed":
-                data = {"verdict": {"verdict": "passed", "why": "all of its events taken", "by": "judge"}}
+                data = {"verdict": {"verdict": "passed", "why": "all of its events taken", "by": "judge"},
+                        **({"explained": took} if proj == "task" else {})}    # (what events-taken sums, accepted)
+            if s == "accepted":            # written by the judge's policy (accept: all), as judge.policy says it
+                data = {"status": "accepted", "decided": at(m), "by": "judge",
+                        "applied": {"policy": "by policy (accept: all), written by judge",
+                                    "why": "the judge passed it: all of its events taken"}}
             if s == "sent-back":
-                data = {"review": {"verdict": "revise", "summary": "two findings", "by": "model-reviewer",
+                data = {"review": {"verdict": "revise", "summary": "one finding", "by": "model-reviewer",
                                    "findings": [{"check": "time", "says": "fold by the event's time"}]}}
             p.events.add(f"ergostat.model-change.{s}", item=c,
                          source="judge" if s != "sent-back" else "model-reviewer", at=at(m), data=data)
@@ -187,41 +239,75 @@ def build(dest: Path, now: float | None = None) -> Project:
         lines = [line("user", "### Requests (1)\n1. `source: ec2-feed`, 4,136 events", f"{sid}-u1", t + 1),
                  line("assistant", [{"type": "tool_use", "id": f"toolu_{sid}", "name": "Bash",
                                      "input": {"command": "ergostat events shape --source ec2-feed"}}],
-                      f"{sid}-a1", t + 2, f"{sid}-u1", {"input_tokens": 200, "output_tokens": 180}, f"{sid}-m1"),
+                      f"{sid}-a1", t + 2, f"{sid}-u1", FIRST_TURN, f"{sid}-m1"),
                  line("user", [{"type": "tool_result", "tool_use_id": f"toolu_{sid}",
                                 "content": "detail-type text 2 values"}], f"{sid}-r1", t + 3, f"{sid}-a1"),
                  line("assistant", [{"type": "text", "text": "instance is **ready**."}], f"{sid}-a2", t + 4,
-                      f"{sid}-r1", {"input_tokens": 10, "output_tokens": 60}, f"{sid}-m2")]
+                      f"{sid}-r1", SECOND_TURN, f"{sid}-m2")]
         run = p.events.add("agent.started", item="drafter", source="ergostat", at=t, data={"trigger": "schedule"})["id"]
         s = "session/" + sid
         p.events.add("session.started", item=s, source="drafter", causedby=run, at=t,
-                     data={"role": "drafter", "model": "haiku"})
+                     data={"role": "drafter", "model": MODEL})
         seen = set()
         p.events.add_many([{**tr.line_event(s, json.dumps(x), n, "f.jsonl", seen, t + n), "source": "drafter"}
                            for n, x in enumerate(lines, 1)])
-        if end:
-            p.events.add("session.ran", item=s, source="drafter", at=at(end), data={"cost_usd": 0.38, "turns": 22})
-            p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data={"exit": 0})
+        if end:                    # its end as ergostat session and the engine record it: one cost, its turns'
+            ran = _session_ran(lines, at(end) - t)
+            p.events.add("session.ran", item=s, source="drafter", at=at(end), data=ran)
+            used = ai.Usage(MODEL)
+            used.items.append(s)
+            used.add_session(ran)
+            done = {"exit": 0, "seconds": round(at(end) - t, 3), "why": "schedule", "model": MODEL, "taken_up": True,
+                    "ai": used.record()}
+            p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data=done)
+            costs_record.write_series(p, "drafter", done, at(end))
 
-    _readings(p, now)
+    _readings(p, now, events)
+    _crossings(p, now)
     _decision(p, at(13))
     entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
 
 
+MODEL = "claude-haiku-4-5"
+FIRST_TURN = {"input_tokens": 4, "cache_creation_input_tokens": 21400, "output_tokens": 180}
+SECOND_TURN = {"input_tokens": 8, "cache_read_input_tokens": 21600, "output_tokens": 60}
+
+
+def _session_ran(lines: list[dict], seconds: float) -> dict:
+    """A drafter session's ``session.ran``, as ``ergostat session`` writes it from Claude Code's result: its turns and
+    tokens those of its transcript, its cost those tokens' at the model's price (so the session, its run, the day's
+    spend and the transcript's turns all say one amount)."""
+    turns = [x["message"]["usage"] for x in lines if x["type"] == "assistant"]
+    usage = {k: sum(int(u.get(k) or 0) for u in turns) for k in
+             ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+    cost = prices.estimate(MODEL, ai.tokens_of(usage))
+    used = ai.Usage(MODEL)
+    used.add_result({"type": "result", "usage": usage, "num_turns": len(turns), "total_cost_usd": round(cost, 6)})
+    rec = used.record()
+    return {"cost_usd": rec["cost_usd"], "turns": len(turns), "model": MODEL, "ai": rec, "seconds": round(seconds, 1),
+            "error": False, "said": "instance is **ready**.", "owner_messages": [], "resumed": 0}
+
+
 def _decision(p: Project, t: float) -> None:
     """One decision waiting for the owner: a goal on the chain the fixer suggested (a change of kind control, which no
     policy writes), checked, tested and passed by the judge, so the Inbox asks to accept or dismiss it."""
+    rec = cd.record_of(p, p.model.spec, "task")     # its setpoint as chaindraft.goals suggests one, from the record
+    lv = rec["levels"]["pending"]
+    p90, most, now_in = cd._weighted(lv, 0.9) or 0, max((v for _, v in lv), default=0), rec["now"].get("pending", 0)
+    usual = p90 >= 1                                # else it is empty most of the time: at most what it ever held
+    hold = ye.number(p90 if usual else most)
+    held = "90% of the time" if usual else "at its most (it is empty most of the time)"
     goal = ["  tasks-pending-held:", "    stock: tasks-pending",
-            "    hold: \"<= 2\"   # suggested from the record: the owner's to set", "    tolerance: 0", "    system: tasks",
-            "    description: tasks waiting in pending, at most as many as the record held 90% of the time"]
+            f"    hold: \"<= {hold}\"   # suggested from the record: the owner's to set", "    tolerance: 0",
+            "    system: tasks", f"    description: tasks waiting in pending, at most as many as the record held {held}"]
     merged = ye.merge(cd._section_edits(p.model.path, {"goals": [goal]}))
     edit = merged.as_dict()
-    raw = {"kind": "control", "title": "Goal tasks-pending-held: stock.tasks-pending <= 2 (suggested from the record)",
+    raw = {"kind": "control", "title": f"Goal tasks-pending-held: stock.tasks-pending <= {hold} (suggested from the record)",
            "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
-           "reasons": [{"says": "a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
-                                "record held 90% of the time; the setpoint is the owner's to set, suggested from the "
-                                "record (p90 2, max 17, now 0)",
+           "reasons": [{"says": f"a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
+                                f"record held {held}; the setpoint is the owner's to set, suggested from the "
+                                f"record (p90 {ye.number(p90)}, max {ye.number(most)}, now {ye.number(now_in)})",
                         "evidence": "fit:stock.tasks-pending.r2"}]}
     # (recorded as improve.submit records a change it checked, without its check: the check replays and refits the
     #  model, a minute and more on this record, and says what is written here)

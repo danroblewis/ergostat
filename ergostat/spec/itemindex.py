@@ -85,14 +85,15 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 15                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 16                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
 #                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
 #                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
 #                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source;
-#                             15: kind_events counts each projection's remainder, ev REMAINDER)
+#                             15: kind_events counts each projection's remainder, ev REMAINDER; 16: a projection naming
+#                             its events' own time, time:, times its moves by it, a state delivered late placed)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -733,6 +734,12 @@ class Index:
             else:
                 it, rid, arrived, newest, raw, raw_first = None, None, None, None, 0, None
             touched, dis = (dict(getattr(it, "touched", {})), getattr(it, "dis", None)) if it is not None else ({}, None)
+            had = 0                                          # its moves on disk, read back: a late state may go among them
+            if it is not None and rid is not None and k is not None and k.states and getattr(k, "own_time", None) is not None:
+                it.moves = self.moves_of([rid]).get(rid, []) + it.moves
+                had = len(it.moves)
+            if it is not None:
+                it.redone = False
             folder = fold
             if k is not None and k.emit and not self.transcript:   # what it publishes (SPEC §5a): live events only
                 folder = emit.folding(k, k.emit_version, published, lambda e, m=self.emit_from: (e.get("seq") or 0) > m)
@@ -751,7 +758,10 @@ class Index:
                 for f in touches(e):
                     touched[f] = max(touched.get(f, e["time"]), e["time"])
             it.touched, it.dis = touched, dis                                        # type: ignore[attr-defined]
-            if (restored or arrived is None) and it.moves:
+            redo = it.redone and rid is not None and not restored    # moves before this fold changed: all written again
+            if not redo and not restored and had:
+                it.moves = it.moves[had:]                    # (what was read back is on disk as it was)
+            if (restored or redo or arrived is None) and it.moves:
                 arrived = it.moves[0]["time"]
             values = (self.nid(it.kind), self.nid(it.state), it.first, it.last, newest, it.entered, it.n,
                       self.nid(it.latest), arrived, raw, raw_first,
@@ -766,7 +776,7 @@ class Index:
             else:
                 self.db.execute(f"update {t} set kind=?, state=?, first=?, last=?, newest=?, entered=?, n=?, latest=?, "
                                 "arrived=?, raw=?, raw_first=?, body=?, text=? where rid=?", (*values, rid))
-            if restored:
+            if restored or redo:
                 self._unstep([rid])
                 self.db.execute("delete from moves where rid = ?", (rid,))
             self._keep_numbers(rid, it, numbered, renumbered)

@@ -3,10 +3,12 @@ seeded at the moment the mockups show, the page served alone (no block runs, no 
 
     uv run python scripts/story1_serve.py [--port 8931] [--dir PATH]
 
-It prints the page's address and stays up until stopped."""
+It serves on --port exactly (it stops, saying so, when that port is taken: never on another one), prints the page's
+address and stays up until stopped."""
 
 import argparse
 import importlib.util
+import socket
 import sys
 import tempfile
 import time
@@ -24,11 +26,19 @@ ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("--port", type=int, default=8931)
 ap.add_argument("--dir", type=Path, help="where to build the project (emptied first; default a new temporary one)")
 a = ap.parse_args()
+with socket.socket() as s:                    # the port asked for, or none: another one would be someone else's page
+    try:
+        s.bind(("127.0.0.1", a.port))
+    except OSError:
+        sys.exit(f"story1: port {a.port} is in use (another server there?): give a free one with --port")
 d = a.dir or Path(tempfile.mkdtemp(prefix="story1-")) / "chirp"
 t = time.time()
 p = story1.build(d, t)
 print(f"story1: {p.events.count() if hasattr(p.events, 'count') else ''} events in {d} ({time.time() - t:.1f} s)", flush=True)
 server, url = web.serve(p, a.port)
+if server.server_address[1] != a.port:        # (taken between the check and the bind)
+    server.server_close()
+    sys.exit(f"story1: port {a.port} was taken meanwhile: give a free one with --port")
 print(url, flush=True)
 try:
     while True:

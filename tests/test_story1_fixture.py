@@ -144,3 +144,45 @@ def test_the_fixers_chain_its_two_goals_met_and_one_decision_waiting(seeded):
     _, _, waiting = its.in_states(p.events, spec, INBOX, ["waiting"], items=True)
     [d] = waiting
     assert d.fields["title"].startswith("Goal tasks-pending-held") and d.fields["verbs"] == ["approve", "deny"]
+
+
+def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
+    """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
+    its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events
+    the tally's, so no two panels say two numbers for one quantity."""
+    from ergostat.numbers import unexplained as ux
+    from ergostat.spec import items as its
+    p, now = seeded
+    spec = p.model.spec
+    last = lambda name: p.measurements.range(f"sensor/{name}.main", now - 900, now)[-1][1]     # noqa: E731
+    for s in ("running", "stopped"):
+        assert last(f"tasks-{s}") == its.in_states(p.events, spec, "task", [s], until=now)[0]
+    flow = spec.flows["tasks-deprovisioning-to-stopped"].sensors["main"]
+    assert last("tasks-deprovisioning-to-stopped") == pytest.approx(its.measure(p.events, spec, flow, now=now)[0], abs=8)
+    assert 60 < last("tasks-deprovisioning-to-stopped") < 400              # tasks an hour, at --speed 60: not 2, not 3,000
+    assert last("unexplained-events") == ux.total(ux.groups(p))
+    stays = its.in_states(p.events, spec, "task", ["running"], until=now, items=True)[2]
+    assert last("oldest-task-running") == pytest.approx(max(now - i.entered for i in stays) / 3600, abs=0.01)
+
+
+def test_one_cost_for_the_drafter_s_session_its_run_and_the_day(seeded):
+    """The finished session's cost is its transcript's turns' (their tokens at the model's price), its run's end says
+    the same, and the run's cost series (what the Overview and the day's spend read) holds it."""
+    p, now = seeded
+    [ran] = p.events.query(n=1, item="session/drafter-d7c1", type="session.ran")
+    [end] = p.events.query(n=1, item="drafter", type="agent.ran")
+    assert ran["data"]["cost_usd"] > 0 and ran["data"]["turns"] == 2
+    assert end["data"]["ai"]["cost_usd"] == pytest.approx(ran["data"]["cost_usd"])
+    assert [v for _, v in p.measurements.range("run/drafter/cost_usd", now - 900, now)] == [end["data"]["ai"]["cost_usd"]]
+
+
+def test_the_goals_objects_say_what_their_readings_say(seeded):
+    """Each goal's object (ergostat.goal) crossed as its readings did, so the Goals page's states and the snapshot's
+    words agree: none of the measured goals is left unmeasured."""
+    from ergostat.spec import items as its
+    from ergostat.web.server import Live
+    p, now = seeded
+    loops = Live(p).snapshot(p, 900, None)["loops"]
+    for name in ("tasks-provisioning-held", "tasks-running-on-time", "requests-handled", "events-explained"):
+        it = its.one(p.events, p.model.spec, f"ergostat.goal/{name}", "ergostat.goal")
+        assert it is not None and it.state == loops[name]["word"], (name, it and it.state, loops[name]["word"])
