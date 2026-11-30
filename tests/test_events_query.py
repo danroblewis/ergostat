@@ -80,7 +80,8 @@ def events(p, **q):
 
 def test_plain_words_are_a_full_text_search_and_an_expression_filters(tmp_path):
     assert eq.as_query("aws") == "has('aws')"
-    assert eq.as_query("aws running") == "has('aws') and has('running')"
+    assert eq.as_query("aws running") == "has('aws running')"                  # plain words: one phrase (the owner's)
+    assert eq.as_query('aws  "running"') == "has('aws') and has('running')"     # phrases beside them: each of its own
     assert eq.as_query("source == 'x'") == "source == 'x'"
     assert eq.as_query("unexplained()") == "unexplained()"
     p = project(tmp_path)
@@ -88,7 +89,8 @@ def test_plain_words_are_a_full_text_search_and_an_expression_filters(tmp_path):
     got = events(p, query="aws")
     assert [e["type"] for e in got["events"]] == ["aws.eventbridge"] * 4 and got["total"] == 4
     assert not got["scanned"]                                            # from the trigram index
-    got = events(p, query="aws running")
+    assert events(p, query="aws running")["total"] == 0                     # not the words together anywhere
+    got = events(p, query='aws "running"')
     assert {e["data"]["detail"]["state"] for e in got["events"]} == {"running"} and got["total"] == 2
     got = events(p, query="source == 'ec2-feed' and data.detail.state == 'running'")
     assert [e["data"]["detail"]["instance"] for e in got["events"]] == ["i-1", "i-3"]   # oldest first, as the record
@@ -105,13 +107,15 @@ def test_a_quoted_phrase_is_the_phrase_and_a_hyphened_name_is_an_error_not_a_sub
     data.detail minus type: an error saying to write data['detail-type']."""
     assert eq.as_query('"RDS DB Instance Event"') == "has('RDS DB Instance Event')"
     assert eq.as_query('aws "disk full"') == "has('aws') and has('disk full')"
+    assert eq.as_query('a b "c" d') == "has('a b') and has('c') and has('d')"
     assert eq.as_query('data.x == "a b"') == 'data.x == "a b"'
     p = project(tmp_path)
     emit(p)
     p.events.add("aws.eventbridge", source="rds-feed", data={"detail-type": "RDS DB Instance Event"})
     p.events.add("aws.eventbridge", source="rds-feed", data={"detail-type": "AWS API Call via CloudTrail",
                                                              "detail": {"eventSource": "rds DB", "x": "Instance Event"}})
-    assert events(p, query="RDS DB Instance Event")["total"] == 2
+    assert events(p, query="RDS DB Instance Event")["total"] == 1          # the words as one phrase
+    assert events(p, query='"RDS DB" "Instance Event"')["total"] == 2      # two phrases, each anywhere
     assert events(p, query='"RDS DB Instance Event"')["total"] == 1
     import pytest
     with pytest.raises(eq.QueryError, match=r"data\['detail-type'\]"):

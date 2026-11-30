@@ -649,13 +649,26 @@ _TERM = re.compile(r'"([^"]*)"|(\S+)')
 
 
 def as_query(text: str) -> str:
-    """The Events dashboard's box: plain words with no operators a full-text search (``aws`` → ``has('aws')``, several
-    words all of them, anywhere in the event), a phrase in double quotes the phrase (``"RDS DB Instance Event"`` →
-    ``has('RDS DB Instance Event')``), anything else the expression it is."""
+    """The Events dashboard's box: plain words with no operators a full-text search for them as one phrase (``RDS DB
+    Instance Event`` → ``has('RDS DB Instance Event')``: the words together, in order); phrases in double quotes beside
+    them each a phrase of its own, all of them in the event (``aws "disk full"`` → ``has('aws') and has('disk full')``);
+    anything else the expression it is."""
     terms = [(m.group(1), m.group(2)) for m in _TERM.finditer(text or "")]
     if terms and all(w is None or (_WORD.match(w) and w.lower() not in _KEYWORDS and not w.startswith("$"))
                      for p, w in terms) and all(p is None or p.strip() for p, w in terms):
-        return " and ".join(f"has({(p.strip() if p is not None else w)!r})" for p, w in terms)
+        phrases: list[str] = []
+        run: list[str] = []                  # the plain words in a row: one phrase
+        for p, w in terms:
+            if w is not None:
+                run.append(w)
+                continue
+            if run:
+                phrases.append(" ".join(run))
+                run = []
+            phrases.append(" ".join(p.split()))
+        if run:
+            phrases.append(" ".join(run))
+        return " and ".join(f"has({x!r})" for x in phrases)
     return (text or "").strip()
 
 
