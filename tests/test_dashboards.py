@@ -70,7 +70,7 @@ dashboards:
       - {panel: cycle-time, projection: ticket, size: s}
       - {panel: items-by-projection}
       - {panel: projections}
-      - {panel: note, text: "Tickets are counted from their events."}
+      - {panel: document, draw: {text: "Tickets are counted from their events."}}
 """
 
 
@@ -225,7 +225,7 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
     assert got["window"] == 7200.0 and got["declared"] and len(got["panels"]) == 8
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     for x in got["panels"]:
-        if x["panel"]["panel"] == "note":
+        if x["panel"]["panel"] == "document":
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
@@ -242,7 +242,7 @@ OTHER = MODEL + """\
     panels:
       - {panel: projections}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
-      - {panel: note, text: other words}
+      - {panel: document, draw: {text: other words}}
       - {panel: projection-model, projection: ticket}
 """
 
@@ -257,11 +257,11 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "note", "projection-model"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "document", "projection-model"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
-            if x["panel"]["panel"] != "note":
+            if x["panel"]["panel"] != "document":
                 assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     assert other["panels"][2]["answer"] == {"text": "other words"}
     assert other["panels"][0]["answer"] != ops["panels"][0]["answer"]
@@ -299,7 +299,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     assert kinds["cycle-time"]["pending"] and kinds["cycle-time"]["moment"] == got["moment"] \
         and "answer" not in kinds["cycle-time"]
     assert all("answer" in kinds[k] for k in ("chart", "projection-model", "events", "items-by-projection", "projections",
-                                              "note")), \
+                                              "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others
@@ -319,7 +319,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["chart, refs: stock.queue", "projections", "note, text: n"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["chart, refs: stock.queue", "projections", "document, draw: {text: n}"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):
@@ -336,7 +336,7 @@ def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_pat
     assert len(got["panels"]) == MOST
     assert not [x for x in got["panels"] if x.get("busy") or x.get("pending") or "error" in x], got["panels"]
     for x in got["panels"]:
-        if x["panel"]["panel"] != "note":
+        if x["panel"]["panel"] != "document":
             assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
 
 
@@ -363,7 +363,7 @@ def test_a_moment_named_after_the_model_changed_is_answered_as_a_new_one(live):
 
 def test_a_table_column_in_the_chip_format_is_a_model_error_saying_to_write_text(tmp_path):
     """No chips (invariant 13): a state is a word in a column; the old chip format says what to write instead."""
-    row = "      - {panel: note, text: \"Tickets are counted from their events.\"}"
+    row = "      - {panel: document, draw: {text: \"Tickets are counted from their events.\"}}"
     table = ("      - {panel: table, query: {sql: \"select id, state from item_list\"}, "
              "draw: {columns: [{name: id, format: text}, {name: state, format: chip}]}}")
     got = errors(tmp_path, MODEL.replace(row, row + "\n" + table))

@@ -270,8 +270,8 @@ def stamp(answer) -> str:
 
 def _run(live, p, panel: Panel, q: dict, snap):
     from .server import _answer
-    if panel.panel == "note":
-        return {"text": panel.params.get("text", "")}
+    if panel.panel == "document" and "query" not in panel.params:     # a note: its own words (draw: {text}), no query
+        return {"text": (panel.params.get("draw") or {}).get("text", "")}
     if panel.panel == "diagram":                   # its model query (modelquery/), asked as the page asks it
         x = panel.params["query"]
         words = {k: v for k, v in x.items() if k not in ("model", "id", "params")}

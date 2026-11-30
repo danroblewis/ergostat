@@ -23,7 +23,7 @@ pages:
   overview:                        # every system's Overview
     title: Ours
     panels:
-      - {panel: note, text: "Ours.", size: full}
+      - {panel: document, size: full, draw: {text: "Ours."}}
   item:
     panels:
       - {panel: item-fields, item: $item, size: full}
@@ -42,7 +42,7 @@ def test_pages_are_read_and_checked_as_dashboards(tmp_path):
     spec, problems = read(write(tmp_path, MODEL + PAGES) / "ergostat.yaml")
     assert errors(problems) == []
     assert set(spec.pages) == {"overview", "item"}
-    assert spec.pages["overview"].title == "Ours" and [x.panel for x in spec.pages["overview"].panels] == ["note"]
+    assert spec.pages["overview"].title == "Ours" and [x.panel for x in spec.pages["overview"].panels] == ["document"]
     assert spec.pages["item"].panels[0].params["item"] == "$item"
     assert "pages.overview" not in spec.dashboards            # never a dashboard of its own address
 
@@ -51,7 +51,7 @@ def test_check_names_a_bad_page_its_keys_and_its_words_at_their_lines(tmp_path):
     bad = MODEL + """\
 pages:
   front:
-    panels: [{panel: note, text: x}]
+    panels: [{panel: document, draw: {text: x}}]
   overview:
     nav: true
     panels: [{panel: item-fields, item: $item}]
@@ -92,23 +92,23 @@ def test_save_at_the_projects_level_writes_pages_keeping_the_file_and_revert_tak
     text = "# my model, as I wrote it\n" + MODEL.replace("systems:\n", "systems:   # the desks\n")
     p = project(tmp_path, text)
     draft = {"level": "project", "page": "overview", "title": "Overview", "system": "desk",
-             "panels": [{"panel": "note", "text": "Everywhere.", "size": "full", "id": "p1"}]}
+             "panels": [{"panel": "document", "size": "full", "id": "p1", "draw": {"text": "Everywhere."}}]}
     x = display.save(p, draft, snap())
     assert x["status"] == "accepted" and x["dashboard"] == "pages.overview"
     after = p.model.path.read_text()
     assert after.startswith(text)                             # the owner's file kept as written, comments and all
     assert after[len(text):] == ('\npages:\n  overview:\n    title: "Overview"\n    panels:\n'
-                                 '      - {"panel": "note", "size": "full", "text": "Everywhere."}\n')
+                                 '      - {"draw": {"text": "Everywhere."}, "panel": "document", "size": "full"}\n')
     p2 = Project(mdl.load(tmp_path))
     assert set(p2.model.spec.pages) == {"overview"} and "overview" not in p2.model.spec.dashboards
     assert "desk.overview" not in p2.model.spec.dashboards   # the system it was saved from: not one of its own
     # saved again, in its place; another page beside it
-    display.save(p2, {**draft, "panels": [{"panel": "note", "text": "Again.", "size": "s"}]}, snap())
+    display.save(p2, {**draft, "panels": [{"panel": "document", "size": "s", "draw": {"text": "Again."}}]}, snap())
     p3 = Project(mdl.load(tmp_path))
     display.save(p3, {"level": "project", "page": "item", "panels": [{"panel": "item-fields", "item": "$item"}]}, snap())
     p4 = Project(mdl.load(tmp_path))
     assert set(p4.model.spec.pages) == {"overview", "item"}
-    assert p4.model.spec.pages["overview"].panels[0].params["text"] == "Again."
+    assert p4.model.spec.pages["overview"].panels[0].params["draw"]["text"] == "Again."
     assert p4.model.path.read_text().count("pages:") == 1
     display.reset(p4, {"level": "project", "page": "overview"}, snap())
     p5 = Project(mdl.load(tmp_path))
@@ -120,8 +120,8 @@ def test_save_at_the_projects_level_writes_pages_keeping_the_file_and_revert_tak
 def test_save_at_the_projects_level_refuses_what_check_refuses(tmp_path):
     p = project(tmp_path)
     before = p.model.path.read_text()
-    for draft in ({"level": "project", "page": "front", "panels": [{"panel": "note", "text": "x"}]},
-                  {"level": "system", "page": "overview", "panels": [{"panel": "note", "text": "x"}]},
+    for draft in ({"level": "project", "page": "front", "panels": [{"panel": "document", "draw": {"text": "x"}}]},
+                  {"level": "system", "page": "overview", "panels": [{"panel": "document", "draw": {"text": "x"}}]},
                   {"level": "project", "page": "overview", "panels": [{"panel": "item-fields", "item": "$item"}]}):
         try:
             display.save(p, draft, snap())
@@ -140,7 +140,7 @@ def test_the_routes_hand_the_page_the_projects_pages(tmp_path):
     p = Project(mdl.load(write(tmp_path, MODEL + PAGES)))
     got = _answer(Live(p), "routes", {}, p)["pages"]
     assert set(got) == {"overview", "item"}
-    assert got["overview"]["title"] == "Ours" and got["overview"]["panels"][0]["text"] == "Ours."
+    assert got["overview"]["title"] == "Ours" and got["overview"]["panels"][0]["draw"]["text"] == "Ours."
     (tmp_path / "none").mkdir()
     q = Project(mdl.load(write(tmp_path / "none", MODEL)))
     assert _answer(Live(q), "routes", {}, q)["pages"] == {}

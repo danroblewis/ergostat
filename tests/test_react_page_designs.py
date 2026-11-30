@@ -26,7 +26,7 @@ dashboards:
   diagrams:
     title: My diagrams
     panels:
-      - {panel: note, title: The owner's own, text: "drawn in place of every design's"}
+      - {panel: document, title: The owner's own, draw: {text: "drawn in place of every design's"}}
 """
 
 

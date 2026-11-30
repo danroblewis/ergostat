@@ -25,9 +25,9 @@ dashboards:
   pics:
     title: Pictures
     panels:
-      - panel: note
+      - panel: document
         title: A note
-        text: Here.
+        draw: {text: Here.}
 """
 STATES = "chirp | projection task | states | as table"
 

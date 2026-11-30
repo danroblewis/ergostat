@@ -17,7 +17,7 @@ GOOD = """\
     variables:
       owner: {values: {sql: "select distinct owner from ticket"}, default: all}
     panels:
-      - {panel: note, text: above every row}
+      - {panel: document, draw: {text: above every row}}
       - row: "Goal: {name}"
         repeat: {by: {sql: "select id, id as name from ticket"}}
         panels:
@@ -29,7 +29,7 @@ GOOD = """\
         panels:
           - {panel: table, query: {sql: "select :owner as owner, :row as also"}}
       - row: Empty, for now
-      - {panel: note, text: after the rows}
+      - {panel: document, draw: {text: after the rows}}
 """
 
 
@@ -37,12 +37,12 @@ def test_rows_check_and_read_back_as_declared(tmp_path):
     assert board(tmp_path, GOOD) == []
     spec, _ = read(tmp_path / "ergostat.yaml")
     d = spec.dashboards["board"]
-    assert [p.panel for p in d.panels] == ["note", "table", "stat", "table", "note"]   # every panel, in order
+    assert [p.panel for p in d.panels] == ["document", "table", "stat", "table", "document"]   # every panel, in order
     assert [p.row for p in d.panels] == [None, 0, 0, 1, None]
     assert [(r.title, r.at, r.collapsed) for r in d.rows] == [("Goal: {name}", 1, False), ("By owner", 3, True),
                                                               ("Empty, for now", 4, False)]
     got = plain(d)["panels"]
-    assert [x.get("panel") or x["row"] for x in got] == ["note", "Goal: {name}", "By owner", "Empty, for now", "note"]
+    assert [x.get("panel") or x["row"] for x in got] == ["document", "Goal: {name}", "By owner", "Empty, for now", "document"]
     assert got[1]["repeat"] == {"by": {"sql": "select id, id as name from ticket"}} and "collapsed" not in got[1]
     assert [p["title"] for p in got[1]["panels"]] == ["Its tickets", "How many"]
     assert got[2]["repeat"] == "$owner" and got[2]["collapsed"] is True and got[3]["panels"] == []
@@ -57,13 +57,13 @@ def test_rows_check_and_read_back_as_declared(tmp_path):
     ("    panels:\n      - {row: x, repeat: $nope, panels: []}\n", "not a variable of this dashboard"),
     ("    panels:\n      - {row: x, repeat: {by: 1}, panels: []}\n", "repeat.by: one query"),
     ("    panels:\n      - {row: x, repeat: [a], panels: []}\n", "$VARIABLE or {by: QUERY}"),
-    ("    panels:\n      - {row: x, panels: {panel: note}}\n", "the row's panels, a list"),
+    ("    panels:\n      - {row: x, panels: {panel: document}}\n", "the row's panels, a list"),
     ("    panels:\n      - {row: x, panels: [{row: y, panels: []}]}\n", "rows don't nest"),
     ("    panels:\n      - {row: x, panels: [{panel: nope}]}\n", "board.panels[0].panels[0].panel: 'nope' is not a kind"),
     # $row is a repeated row's own: unbound in a row drawn once, or outside every row
     ("    panels:\n      - {row: x, panels: [{panel: table, query: {preset: item-state-timeline, item: $row}}]}\n",
      "'$row' is taken from no address"),
-    ("    panels:\n      - {row: x, panels: [" + ", ".join("{panel: note, text: a}" for _ in range(25)) + "]}\n",
+    ("    panels:\n      - {row: x, panels: [" + ", ".join("{panel: document, draw: {text: a}}" for _ in range(25)) + "]}\n",
      "25 panels; at most 24"),
     ("    panels:\n" + "".join(f"      - {{row: r{i}}}\n" for i in range(13)), "more than 12 rows"),
 ])
@@ -101,13 +101,13 @@ def test_save_writes_a_row_as_written(tmp_path):
     from ergostat.numbers.display import entry
     spec, _ = read(_model(tmp_path))
     draft = {"name": "rows", "title": "Rows", "panels": [
-        {"panel": "note", "text": "first", "size": "m"},
+        {"panel": "document", "size": "m", "draw": {"text": "first"}},
         {"row": "Goal: {name}", "repeat": {"by": {"model": "$system | where kind = goal | as table"}}, "collapsed": False,
-         "panels": [{"panel": "note", "text": "inside", "size": "full", "tall": True}]}]}
+         "panels": [{"panel": "document", "size": "full", "tall": True, "draw": {"text": "inside"}}]}]}
     name, lines = entry(spec, draft)
     got = yaml.safe_load("\n".join(lines))[name]["panels"]
     assert got[1] == {"row": "Goal: {name}", "repeat": {"by": {"model": "$system | where kind = goal | as table"}},
-                      "panels": [{"panel": "note", "text": "inside", "size": "full-tall"}]}
+                      "panels": [{"panel": "document", "size": "full-tall", "draw": {"text": "inside"}}]}
 
 
 def _model(tmp_path):

@@ -32,7 +32,7 @@ dashboards:
     title: Watch
     nav: On watch
     panels:
-      - {panel: note, text: "What is on watch", size: full}
+      - {panel: document, size: full, draw: {text: "What is on watch"}}
   goals:
     title: My goals
     panels:
@@ -89,7 +89,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ds = spec.dashboards
     assert [(ds[n].nav, ds[n].page) for n in ("crew", "watch", "goals", "one-agent", "ticket")] == [
         ("", None), ("On watch", None), (None, None), (None, "agent"), (None, None)]
-    assert ds["watch"].panels[0].params == {"text": "What is on watch"}
+    assert ds["watch"].panels[0].params == {"draw": {"text": "What is on watch"}}
     assert ds["goals"].panels[0].params == {"quiet": True}
     assert ds["one-agent"].panels[0].params == {"agent": "$agent"}
     assert ds["ticket"].panels[0].params == {"projection": "$projection"}   # named as a projection: its page, $projection it

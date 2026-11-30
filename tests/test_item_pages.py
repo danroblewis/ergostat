@@ -29,7 +29,7 @@ OWN = MODEL.replace("""      other:
         "3":
           title: Three
           panels:
-            - {panel: note, text: "Only three.", size: full}
+            - {panel: document, size: full, draw: {text: "Only three."}}
 """) + """\
 pages:
   ergostat.goal:
@@ -53,14 +53,14 @@ def test_an_items_own_page_is_read_under_its_projection_by_its_key(tmp_path):
     assert errors(problems) == []
     assert set(spec.item_pages) == {"ticket", "ergostat.goal"}
     three = spec.item_pages["ticket"]["3"]
-    assert three.title == "Three" and three.panels[0].params["text"] == "Only three." and three.role == "item"
+    assert three.title == "Three" and three.panels[0].params["draw"]["text"] == "Only three." and three.role == "item"
     assert spec.item_pages["ergostat.goal"]["short-queue"].panels[0].params["query"]["model"] == "all | goal $goal | funnel | as table"
     assert "ergostat.goal" not in spec.pages and not any(".items." in n for n in spec.dashboards)
     assert not [p for p in problems if p.code == "item-page-gone"]
 
 
 def test_check_reads_it_as_show_and_an_item_gone_is_a_warning(tmp_path):
-    bad = OWN.replace("{panel: note, text: \"Only three.\", size: full}", "{panel: note, text: x, nav: true}") \
+    bad = OWN.replace("{panel: document, size: full, draw: {text: \"Only three.\"}}", "{panel: document, nav: true, draw: {text: x}}") \
         .replace("goal $goal", "goal $agent")
     _, problems = read(write(tmp_path, bad) / "ergostat.yaml")
     said = [str(p) for p in errors(problems)]
@@ -89,22 +89,22 @@ def test_save_for_one_item_writes_under_its_projection_keeping_the_file_and_reve
     text = "# my model, as I wrote it\n" + MODEL.replace("  ticket:\n", "  ticket:     # the desk's tickets\n")
     p = project(tmp_path, text)
     draft = {"level": "item", "projection": "ticket", "item": "1", "title": "One",
-             "panels": [{"panel": "note", "text": "Just one.", "size": "full", "id": "p1"}]}
+             "panels": [{"panel": "document", "size": "full", "id": "p1", "draw": {"text": "Just one."}}]}
     x = display.save(p, draft, snap())
     assert x["status"] == "accepted" and x["dashboard"] == "ticket.items.1"
     after = p.model.path.read_text()
     assert "# my model, as I wrote it" in after and "  ticket:     # the desk's tickets\n" in after
     assert ('    dashboards:\n      items:\n        "1":\n          title: "One"\n          panels:\n'
-            '            - {"panel": "note", "size": "full", "text": "Just one."}\n') in after
+            '            - {"draw": {"text": "Just one."}, "panel": "document", "size": "full"}\n') in after
     p2 = Project(mdl.load(tmp_path))
     assert set(p2.model.spec.item_pages["ticket"]) == {"1"}
     # another item beside it, then the first saved again in its place
-    display.save(p2, {**draft, "item": "ticket-two", "panels": [{"panel": "note", "text": "Two."}]}, snap())
+    display.save(p2, {**draft, "item": "ticket-two", "panels": [{"panel": "document", "draw": {"text": "Two."}}]}, snap())
     p3 = Project(mdl.load(tmp_path))
-    display.save(p3, {**draft, "panels": [{"panel": "note", "text": "Again."}]}, snap())
+    display.save(p3, {**draft, "panels": [{"panel": "document", "draw": {"text": "Again."}}]}, snap())
     p4 = Project(mdl.load(tmp_path))
     assert set(p4.model.spec.item_pages["ticket"]) == {"1", "ticket-two"}
-    assert p4.model.spec.item_pages["ticket"]["1"].panels[0].params["text"] == "Again."
+    assert p4.model.spec.item_pages["ticket"]["1"].panels[0].params["draw"]["text"] == "Again."
     assert "\n        ticket-two:\n" in p4.model.path.read_text()        # a key YAML reads as written: unquoted
     display.reset(p4, {"level": "item", "projection": "ticket", "item": "1"}, snap())
     p5 = Project(mdl.load(tmp_path))
@@ -132,7 +132,7 @@ def test_save_for_one_item_beside_the_projections_show(tmp_path):
           - {panel: item-fields, item: $item}
 """)
     p = project(tmp_path, text)
-    display.save(p, {"level": "item", "projection": "ticket", "item": "2", "panels": [{"panel": "note", "text": "2"}]}, snap())
+    display.save(p, {"level": "item", "projection": "ticket", "item": "2", "panels": [{"panel": "document", "draw": {"text": "2"}}]}, snap())
     after = p.model.path.read_text()
     assert "      show:                        # every ticket\n" in after and "\n      items:\n        \"2\":\n" in after
     q = Project(mdl.load(tmp_path))
@@ -142,7 +142,7 @@ def test_save_for_one_item_beside_the_projections_show(tmp_path):
 
 
 def test_save_for_one_goal_writes_pages_in_the_main_file_and_revert_takes_it_out(tmp_path):
-    text = "# mine\n" + MODEL + "pages:\n  overview:   # every overview\n    panels:\n      - {panel: note, text: x}\n"
+    text = "# mine\n" + MODEL + "pages:\n  overview:   # every overview\n    panels:\n      - {panel: document, draw: {text: x}}\n"
     p = project(tmp_path, text)
     display.save(p, {"level": "item", "projection": "ergostat.goal", "item": "short-queue",
                      "panels": [{"panel": "table", "query": {"model": "all | goal $goal | funnel | as table"}}]}, snap())
@@ -155,7 +155,7 @@ def test_save_for_one_goal_writes_pages_in_the_main_file_and_revert_takes_it_out
     (tmp_path / "ergostat.yaml").write_text(MODEL)
     r = Project(mdl.load(tmp_path))                           # no pages: at all: made, then taken out whole
     display.save(r, {"level": "item", "projection": "ergostat.goal", "item": "short-queue",
-                     "panels": [{"panel": "note", "text": "x"}]}, snap())
+                     "panels": [{"panel": "document", "draw": {"text": "x"}}]}, snap())
     display.reset(Project(mdl.load(tmp_path)), {"level": "item", "projection": "ergostat.goal", "item": "short-queue"},
                   snap())
     assert r.model.path.read_text().rstrip() == MODEL.rstrip()
@@ -166,9 +166,9 @@ def test_save_for_one_item_refuses_what_is_not_an_item(tmp_path):
     before = p.model.path.read_text()
     for draft in ({"level": "item", "projection": "nothing", "item": "1"},
                   {"level": "item", "projection": "ticket", "item": ""},
-                  {"level": "item", "projection": "ticket", "item": "1", "panels": [{"panel": "note", "text": "$agent"}]}):
+                  {"level": "item", "projection": "ticket", "item": "1", "panels": [{"panel": "projection-model", "projection": "$agent"}]}):
         try:
-            display.save(p, {"panels": [{"panel": "note", "text": "x"}], **draft}, snap())
+            display.save(p, {"panels": [{"panel": "document", "draw": {"text": "x"}}], **draft}, snap())
         except pr.ProposalError:
             pass
         else:

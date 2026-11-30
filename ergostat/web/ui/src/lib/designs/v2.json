@@ -308,12 +308,14 @@
      ]
     },
     {
-     "panel": "note",
+     "panel": "document",
      "id": "how",
      "title": "How to read a loop",
      "size": "full",
      "fit": true,
-     "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."
+     "draw": {
+      "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."
+     }
     }
    ]
   },

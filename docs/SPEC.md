@@ -2086,7 +2086,6 @@ from these same panels, so a section seen on one page can be put on any dashboar
 
 | `panel` | Answered by | Its parameters |
 |---|---|---|
-| `note` | nothing: its text | `text` (needed) |
 | `chart` | `GET /api/series`: levels and rates never on one plot: the stocks (and auxiliaries) drawn as steps, each reading held until the next (never sparse points), the flows as lines of their rate, each its own plot headed with what it plots and its unit when both are asked | `refs` (stocks, flows, auxiliaries), or `system` (its stocks and flows, at most 8): one is needed; `parts` (`stocks` or `flows`: a system's of that kind alone), `points`, `replay`, `fan` |
 | `cycle-time` | `GET /api/items-flow` | `projection` (needed), `points` |
 | `query` | `GET /api/query`: a chart of queries, as the panel editor writes it | `queries` (needed: 1 to 64, checked by the query engine's parser in the shape the page's `send` gives them: their own `id`, `label` and `hidden` left out, an `input` or `output` naming another query by id replaced by that query as written (one level), an `x.query` by id sent as a query of its own, a reference that leads nowhere or back along its path refused, queries asked alike sent once; every query is checked, a hidden one too, and no form's own adjustment is applied; a query's `projection` must be the model's), `form`, `display`, `layout` |
@@ -2120,7 +2119,8 @@ graph`); `daemons`, `quiet-systems` and `goal-stuck` (tables of the model query'
 `live`), `goals` (a `table` of the goals' readings, `behaviour` among them) and `attention` (a `table` of `$system |
 attention`); and since round 6 `states` and `projection-now` (a `time-chart`, `style: stacked`, of `all | projection P |
 states | show stage, items | as series`, its `says:` the projection's readings `finished` and `median took`, and
-`[process map]({process map})`). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
+`[process map]({process map})`), and `note` (a `document` of its own words: `draw: {text: ...}`, which asks no
+query). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
 one of those views, every one while editing. A dashboard that still names one is **bad-dashboard** at its line, saying the panel to
 write instead, with the panel's own projection or goal in it (`'projection-stays' is not a kind of panel any more:
 write {panel: bars, query: {preset: projection-stays, projection: ticket}}`); nothing reads the old name as anything
@@ -2278,7 +2278,7 @@ pages:
   overview:                      # every system's Overview, over the chosen design's
     title: Overview
     panels:
-      - {"panel": "note", "size": "full", "text": "Ours."}
+      - {"draw": {"text": "Ours."}, "panel": "document", "size": "full"}
   item:                          # every item of every projection ($item)
     panels:
       - {"panel": "item-fields", "item": "$item", "size": "full"}

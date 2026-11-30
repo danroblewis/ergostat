@@ -62,7 +62,7 @@ def errors(problems) -> list[str]:
 
 LIST = {"projection": "ticket", "role": "list", "panels": [
     {"panel": "projection-summary", "projection": "$projection", "size": "full", "fit": True, "id": "now"},
-    {"panel": "note", "text": "Mine.", "size": "s", "id": "p2"}]}
+    {"panel": "document", "size": "s", "id": "p2", "draw": {"text": "Mine."}}]}
 
 
 def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_path):
@@ -74,7 +74,7 @@ def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_pat
     assert "    dashboards:\n      list:\n        panels:\n" in block and '"text": "Mine."' in block
     p2 = Project(mdl.load(tmp_path))
     d = p2.model.spec.dashboards["ticket.list"]
-    assert [x.panel for x in d.panels] == ["projection-summary", "note"] and d.panels[0].size == "full"
+    assert [x.panel for x in d.panels] == ["projection-summary", "document"] and d.panels[0].size == "full"
     accepted = p2.events.query(n=None, type=f"{MODEL_CHANGE}.accepted")
     assert [e["source"] for e in accepted] == ["owner"]
     again = display.save(p2, {**LIST, "panels": LIST["panels"][:1]}, snap())       # saved again: in its place
@@ -116,7 +116,7 @@ def test_save_puts_a_page_s_dashboard_in_the_main_file_by_its_name_and_a_new_one
     p2 = Project(mdl.load(tmp_path))
     assert p2.model.spec.dashboards["goals"].title == "Goals"
     new = {"name": "desk-board", "title": "Desk board", "nav": True, "new": True,
-           "panels": [{"panel": "note", "text": "hi"}]}
+           "panels": [{"panel": "document", "draw": {"text": "hi"}}]}
     display.save(p2, new, snap())
     p3 = Project(mdl.load(tmp_path))
     assert p3.model.spec.dashboards["desk-board"].nav == ""                       # nav: true, its title in the nav
@@ -139,9 +139,9 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     dashboard is copied into the owner's YAML so (D5)."""
     p = project(tmp_path)
     agents = {"name": "agents", "title": "Agents", "panels": [
-        {"panel": "note", "text": "Second, now first.", "size": "l", "tall": True, "id": "p2"},
+        {"panel": "document", "size": "l", "tall": True, "id": "p2", "draw": {"text": "Second, now first."}},
         {"panel": "events", "size": "full", "fit": True, "id": "p1"},
-        {"panel": "note", "text": "Small.", "size": "s", "id": "p3"}]}
+        {"panel": "document", "size": "s", "id": "p3", "draw": {"text": "Small."}}]}
     display.save(p, agents, snap())
     after = p.model.path.read_text().split("  agents:\n")[1].splitlines()
     block = "\n".join(after[:next((i for i, x in enumerate(after) if not x.startswith("    ")), len(after))])
@@ -151,7 +151,7 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     assert '"events"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
     assert '"size": "s"' in lines[2] and '"id"' not in block
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["agents"]
-    assert [x.panel for x in d.panels] == ["note", "events", "note"]
+    assert [x.panel for x in d.panels] == ["document", "events", "document"]
     assert [x.size for x in d.panels] == ["l-tall", "full", "s"]
 
 
@@ -169,10 +169,10 @@ def test_save_keeps_a_system_file_s_dashboard_under_its_own_name(tmp_path):
     p = Project(mdl.load(tmp_path))
     d = p.model.spec.dashboards["desk.board"]
     display.save(p, {"name": "desk.board", "title": "Board", "since": d.window,
-                     "panels": [{"panel": "note", "text": "now a note"}]}, snap())
+                     "panels": [{"panel": "document", "draw": {"text": "now a note"}}]}, snap())
     sub = (tmp_path / "desk.yaml").read_text()
     assert "  board:\n" in sub and "desk.board" not in sub and "window: \"1d\"" in sub
-    assert Project(mdl.load(tmp_path)).model.spec.dashboards["desk.board"].panels[0].panel == "note"
+    assert Project(mdl.load(tmp_path)).model.spec.dashboards["desk.board"].panels[0].panel == "document"
 
 
 def test_save_refuses_what_check_would_refuse_and_writes_nothing(tmp_path):

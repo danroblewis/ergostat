@@ -728,7 +728,6 @@
       "properties": {
         "panel": {
           "enum": [
-            "note",
             "chart",
             "cycle-time",
             "query",
@@ -858,29 +857,6 @@
         "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]}
       },
       "allOf": [
-        {
-          "if": {"properties": {"panel": {"const": "note"}}},
-          "then": {
-            "required": ["text"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "text",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
         {
           "if": {"properties": {"panel": {"const": "chart"}}},
           "then": {
@@ -1655,7 +1631,7 @@
         {
           "if": {"properties": {"panel": {"const": "document"}}},
           "then": {
-            "required": ["query"],
+            "anyOf": [{"required": ["query"]}, {"required": ["draw"], "properties": {"draw": {"required": ["text"]}}}],
             "propertyNames": {
               "enum": [
                 "panel",

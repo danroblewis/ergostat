@@ -21,11 +21,11 @@ dashboards:
     title: The desk
     nav: Desk
     panels:
-      - {panel: note, title: Alpha, text: The first., size: m}
+      - {panel: document, title: Alpha, size: m, draw: {text: The first.}}
       - row: Inside
         panels:
-          - {panel: note, title: Beta, text: The second., size: m}
-      - {panel: note, title: Gamma, text: The third., size: s}
+          - {panel: document, title: Beta, size: m, draw: {text: The second.}}
+      - {panel: document, title: Gamma, size: s, draw: {text: The third.}}
 """
 
 
@@ -80,7 +80,7 @@ def test_a_row_is_drawn_with_its_panels_and_a_panel_dragged_into_it_is_saved_the
     got = _desk(p)
     assert [x.get("title") or x.get("row") for x in got] == ["Beta", "Alpha", "Inside", "Later"]
     assert got[2] == {"row": "Inside", "collapsed": True,
-                      "panels": [{"panel": "note", "title": "Gamma", "text": "The third.", "size": "s"}]}
+                      "panels": [{"panel": "document", "title": "Gamma", "size": "s", "draw": {"text": "The third."}}]}
     assert got[3] == {"row": "Later", "panels": []}
     pg.reload()
     fold = pg.locator("section.dash-row[aria-label='Inside'] button.dash-row-fold")

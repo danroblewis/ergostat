@@ -119,7 +119,7 @@ def _raw(p, old: str, new: str, kind: str = "display") -> dict:
 def test_a_change_touching_anything_but_dashboards_is_refused_as_display(tmp_path):
     p = project(tmp_path)
     one = "      - {panel: cycle-time, projection: ticket, size: s}"
-    more = one + "\n      - {panel: note, text: kept}"
+    more = one + "\n      - {panel: document, draw: {text: kept}}"
     with pytest.raises(im.ProposeError, match="not a display change: it changes ergostat.yaml: goals"):
         rest = MODEL.split('    hold: "< 5"\n')[1].rstrip("\n")
         im.validate(p, p.model.spec, "tester", _raw(p, '    hold: "< 5"\n' + rest, '    hold: "< 6"\n' + rest.replace(one, more)))

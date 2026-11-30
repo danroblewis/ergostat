@@ -64,16 +64,16 @@ def test_variables_and_behaviours_check_and_reach_the_page(tmp_path):
 
 
 @pytest.mark.parametrize("body, says", [
-    ("    variables: [a]\n    panels: [{panel: note, text: x}]\n", "variables: a map"),
-    ("    variables: {Bad-Name: {}}\n    panels: [{panel: note, text: x}]\n", "lowercase letters"),
-    ("    variables: {window: {}}\n    panels: [{panel: note, text: x}]\n", "the page's own"),
-    ("    variables: {row: {}}\n    panels: [{panel: note, text: x}]\n", "the page's own"),
-    ("    variables: {a: {colour: red}}\n    panels: [{panel: note, text: x}]\n", "not a key of a variable"),
-    ("    variables: {a: {values: {sql: 1}}}\n    panels: [{panel: note, text: x}]\n", "values: none"),
-    ("    variables: {a: {values: {promql: 'sum(up)'}}}\n    panels: [{panel: note, text: x}]\n", "label_values"),
-    ("    variables: {a: {values: none, default: all}}\n    panels: [{panel: note, text: x}]\n", "default: all"),
-    ("    variables: {a: {default: [x]}}\n    panels: [{panel: note, text: x}]\n", "all, latest, none"),
-    ("    variables: {" + ", ".join(f"v{i}: {{}}" for i in range(9)) + "}\n    panels: [{panel: note, text: x}]\n",
+    ("    variables: [a]\n    panels: [{panel: document, draw: {text: x}}]\n", "variables: a map"),
+    ("    variables: {Bad-Name: {}}\n    panels: [{panel: document, draw: {text: x}}]\n", "lowercase letters"),
+    ("    variables: {window: {}}\n    panels: [{panel: document, draw: {text: x}}]\n", "the page's own"),
+    ("    variables: {row: {}}\n    panels: [{panel: document, draw: {text: x}}]\n", "the page's own"),
+    ("    variables: {a: {colour: red}}\n    panels: [{panel: document, draw: {text: x}}]\n", "not a key of a variable"),
+    ("    variables: {a: {values: {sql: 1}}}\n    panels: [{panel: document, draw: {text: x}}]\n", "values: none"),
+    ("    variables: {a: {values: {promql: 'sum(up)'}}}\n    panels: [{panel: document, draw: {text: x}}]\n", "label_values"),
+    ("    variables: {a: {values: none, default: all}}\n    panels: [{panel: document, draw: {text: x}}]\n", "default: all"),
+    ("    variables: {a: {default: [x]}}\n    panels: [{panel: document, draw: {text: x}}]\n", "all, latest, none"),
+    ("    variables: {" + ", ".join(f"v{i}: {{}}" for i in range(9)) + "}\n    panels: [{panel: document, draw: {text: x}}]\n",
      "at most 8"),
     ("    panels: [{panel: table, query: {sql: select 1}, on: {click: {set: nope, from: id}}}]\n",
      "not a variable of this dashboard"),
@@ -82,12 +82,12 @@ def test_variables_and_behaviours_check_and_reach_the_page(tmp_path):
     ("    panels: [{panel: table, query: {sql: select 1}, on: {click: window}}]\n", "on.click: one of"),
     ("    panels: [{panel: table, query: {sql: select 1}, on: {press: link}}]\n", "not a use"),
     ("    panels: [{panel: table, query: {sql: select 1}, on: {drag: window}}]\n", "nothing to drag"),
-    ("    panels: [{panel: note, text: x, on: {click: link}}]\n", "nothing to click"),
+    ("    panels: [{panel: document, draw: {text: x}, on: {click: link}}]\n", "nothing to click"),
     ("    panels: [{panel: table, query: {sql: select 1}, on: link}]\n", "on: a map"),
     ("    panels: [{panel: table, query: {sql: select 1}, axis: share}]\n", "axis: share, on a panel over time"),
     ("    panels: [{panel: spans, query: {sql: select 1}, axis: own}]\n", "axis: share"),
     ("    panels: [{panel: stat, query: {sql: select 1}, live: true}]\n", "live: true or false, on a log or a table"),
-    ("    panels: [{panel: note, text: x, repeat: row}]\n", "repeat: row is once per row"),
+    ("    panels: [{panel: cycle-time, projection: ticket, repeat: row}]\n", "repeat: row is once per row"),
     ("    panels: [{panel: table, query: {sql: select 1}, repeat: $nope}]\n", "not a variable"),
     ("    variables: {s: {}}\n    panels: [{panel: table, query: {sql: select 1}, repeat: $s}]\n", "no values"),
     ("    panels: [{panel: table, query: {sql: select 1}, repeat: {by: {preset: nope}}}]\n", "repeat.by"),
@@ -130,7 +130,7 @@ def test_the_editor_is_offered_each_behaviour_a_kind_takes():
     got = dashboard_api.kinds()
     assert {"on", "repeat", "live"} <= set(got["table"]["shared"]) and "live" in got["log"]["shared"]
     assert "axis" in got["query"]["shared"] and got["query"]["shared"]["axis"]["words"] == ["share"]
-    assert "on" not in got["note"]["shared"] and "live" not in got["stat"]["shared"]
+    assert "on" not in got["cycle-time"]["shared"] and "live" not in got["stat"]["shared"]
     assert {"sortable", "search", "page"} <= set(got["table"]["draw"])
     assert "repeat" not in got["decisions"]["draw"]                    # (a panel's own, not its component's)
 

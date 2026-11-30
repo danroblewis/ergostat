@@ -23,7 +23,7 @@ def test_a_draft_with_a_diagram_a_note_and_a_table_is_kept_as_written_and_checks
     p = project(tmp_path)
     draft = {"title": "Ops", "panels": [
         {"id": "p1", "panel": "diagram", "title": "The system", "size": "full", "query": {"model": "all | as control"}},
-        {"id": "p2", "panel": "note", "title": "Read me", "text": "What this board is for", "size": "s"},
+        {"id": "p2", "panel": "document", "title": "Read me", "draw": {"text": "What this board is for"}, "size": "s"},
         {"id": "p3", "panel": "table", "title": "Goals", "size": "m", "tall": True,
          "query": {"model": "all | where kind = goal | show state | as table"}},
         DRAFT["panels"][0]]}
@@ -31,8 +31,8 @@ def test_a_draft_with_a_diagram_a_note_and_a_table_is_kept_as_written_and_checks
     pr.accept(p, x["id"], snap(), by="owner")
     assert main(["-C", str(tmp_path), "check"]) == 0
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["ops"]
-    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("note", "s"), ("table", "m-tall"), ("query", "m-tall")]
-    assert d.panels[0].params == {"query": {"model": "all | as control"}} and d.panels[1].params == {"text": "What this board is for"}
+    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("document", "s"), ("table", "m-tall"), ("query", "m-tall")]
+    assert d.panels[0].params == {"query": {"model": "all | as control"}} and d.panels[1].params == {"draw": {"text": "What this board is for"}}
     assert "id" not in d.panels[0].params                          # the page's handle is never written
 
 
@@ -68,7 +68,8 @@ def test_the_schema_knows_every_kind_of_panel_and_each_kind_s_keys():
     assert set(by) == set(d.KINDS)
     for kind, keys in d.KINDS.items():
         assert set(by[kind]["propertyNames"]["enum"]) == d.PANEL_KEYS | keys, kind
-        assert by[kind].get("required", [None])[0] == d.NEEDS.get(kind), kind
+        needs = by[kind]["anyOf"][0] if kind == "document" else by[kind]     # (a document: its query, or draw: text)
+        assert needs.get("required", [None])[0] == d.NEEDS.get(kind), kind
 
 
 def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():

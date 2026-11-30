@@ -46,3 +46,12 @@ def test_the_page_word_is_said_as_the_page_writes_it():
         'query: {model: "all | projection $projection | states | where not finished | show items | as series", '
         'projection: $projection}, draw: {style: stacked}}')
     assert "{preset: projection-stays, projection: task}" in d.instead("projection-stays", {"projection": "task"})
+
+
+def test_a_document_of_its_own_words_asks_no_query_and_one_with_both_is_an_error(tmp_path):
+    """C8's draw: {text} (round 6: what a note was): its words, no query; a text beside a query is refused."""
+    assert errors(tmp_path, HEAD + '      - {panel: document, draw: {text: "Read **me**", format: markdown}}\n') == []
+    got = errors(tmp_path, HEAD + '      - {panel: document, query: {model: "all | as table"}, draw: {text: x}}\n')
+    assert [p.code for p in got] == ["bad-dashboard"] and "with no query" in str(got[0])
+    got = errors(tmp_path, HEAD + "      - {panel: document, draw: {text: [x]}}\n")
+    assert [p.code for p in got] == ["bad-dashboard"]

@@ -137,9 +137,9 @@ def test_save_writes_a_system_without_a_file_of_its_own_into_the_main_file_with_
     assert '  goals:\n    system: "desk"\n' in text
     p2 = Project(mdl.load(tmp_path))
     assert p2.model.spec.dashboards["desk.goals"].system == "desk"
-    display.save(p2, {**draft, "name": "desk.goals", "panels": [{"panel": "note", "text": "x"}]}, snap())
+    display.save(p2, {**draft, "name": "desk.goals", "panels": [{"panel": "document", "draw": {"text": "x"}}]}, snap())
     p3 = Project(mdl.load(tmp_path))                                   # saved again: in place, still desk's
-    assert p3.model.spec.dashboards["desk.goals"].panels[0].panel == "note"
+    assert p3.model.spec.dashboards["desk.goals"].panels[0].panel == "document"
     display.reset(p3, {"name": "goals", "system": "desk"}, snap())
     assert p3.model.path.read_text() == MODEL
 

@@ -55,7 +55,6 @@ PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "r
 #                                                  only beside these of the address's diagrams (the Diagrams page's lists)
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
-    "note": {"text"},
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
     "cycle-time": {"projection", "points"},               # GET /api/items-flow
@@ -532,7 +531,7 @@ LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
 NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system)
-         "note": "text", **{k: "query" for k in COMPONENTS}}
+         **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
@@ -658,6 +657,9 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                 'true, finished: hide, address: true}} (its state chosen: where state = $state after '
                                 'items, with variables: {state: {values: none}} on its dashboard, set by its graph; '
                                 'finished: show is no finished option)'),
+    # (round 6: C8's draw: {text}, a document's own words, no query)
+    "note": (None, '{panel: document, draw: {text: "..."}} (its Markdown its draw: text; a document with text asks no '
+                   'query)'),
     # (round 6: a state's stage, a projection's finished in the window and the median they took, a real stack)
     "states": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states | show stage, items | '
                              'as series"{B}}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
@@ -703,7 +705,6 @@ def instead(kind: str, x: dict) -> str:
 # ---- what each kind is, for the page's panel editor (GET /api/panel-kinds): one sentence on what it shows and how,
 # and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
 ABOUT = {
-    "note": "A note in Markdown, written in the panel itself.",
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
     "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
@@ -769,7 +770,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "size": ("choice", "its width: a third, half, two thirds or the whole row"),
     "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
     "quiet": ("flag", "not drawn while it has nothing to say"),
-    "text": ("text", "the note's Markdown"),
     "system": ("name", "the system it is about, and its subsystems ($system: the page's)"),
     "refs": ("list", "the stocks and flows charted, as stock.NAME or flow.NAME"),
     "points": ("number", "how many buckets the window is cut into"),

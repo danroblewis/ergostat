@@ -1086,7 +1086,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 
 | # | kind | today (endpoint) | shape → component | query (preset) |
 |---|---|---|---|---|
-| 1 | note | none | S11 → C8 | literal `text:` (markdown) |
+| 1 | note | none | S11 → C8 | literal `text:` (markdown) | **Deleted** (round 6): C8 with `draw: {text: ...}` (its own words, no query) |
 | 2 | goals | /api/loops?perf=1 | S2 → C1 (chip, sparkline, link) | SQL: `ergostat.goal` items (`item_list` state) ⋈ `model_goals` (of, op, setpoint, unit) ⋈ `item_fields` (value, off_by); *Snap* `goal_now` (live word, time off, back in, performance); spark column: PromQL `{__name__=~"$system_stocks"}` joined on `of`. Round 3: the model query reads `state`, `why`, `keeps`, `value`, `how far`, `time off`, `back in`, `times off`, `acted` of each goal part (kept: its performance, the shaded sparkline, the detail beside the page) | **Deleted** (round 4): C1 with `all \| where kind = goal and scope = $system \| show ..., y over window, allowed lo, allowed hi, behaviour, acted, urgency \| sort urgency, name` (its behaviour a reading of the background's loop analysis)
 | 3 | chart | /api/series | S1 → C3 (split: role) | PromQL `{__name__=~"$refs"}`, or with `system`: `{__name__=~"$system_stocks"}` and `...$system_flows` (generator `series`) |
 | 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| projection P \| items \| where state = S \| as table` |

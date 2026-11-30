@@ -50,7 +50,10 @@ def panel(old: dict) -> dict:
     rules = []
     for kind, keys in d.KINDS.items():
         then: dict = {"propertyNames": {"enum": sorted(d.PANEL_KEYS | keys, key=lambda k: (k != "panel", k))}}
-        if d.NEEDS.get(kind):
+        if d.NEEDS.get(kind) and kind == "document":    # (its query, or its own words: draw: {text}, a note)
+            then = {"anyOf": [{"required": ["query"]}, {"required": ["draw"], "properties": {"draw": {
+                "required": ["text"]}}}], **then}
+        elif d.NEEDS.get(kind):
             then = {"required": [d.NEEDS[kind]], **then}
         rules.append({"if": {"properties": {"panel": {"const": kind}}}, "then": then})
     return {**old, "properties": props, "allOf": rules}

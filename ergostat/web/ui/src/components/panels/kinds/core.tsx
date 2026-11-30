@@ -7,7 +7,6 @@ import { lineInk } from "../../charts/inks";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
 import { QueryPanel } from "../../charts/QueryPanel";
-import { Markdown } from "../../Markdown";
 import { Loading } from "../../ui";
 import { useScope, varsFor } from "../../../state/variables";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -51,10 +50,6 @@ function QueryFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?
   }, [def, presets, bound]); // eslint-disable-line react-hooks/exhaustive-deps
   if (named && !presets) return <PanelFrame panel={asQueryPanel(def)} tools={tools}><Loading /></PanelFrame>;
   return <QueryPanel panel={panel} every={every} refreshKey={refreshKey} tools={tools} />;
-}
-
-function NoteBody({ def }: PanelBodyProps) {
-  return <div className="panel-text"><Markdown source={String(def.text || "")} /></div>;
 }
 
 /** A level held between readings: each gap after a reading filled with that reading (a stock is what it was last read
@@ -134,7 +129,6 @@ export const CORE: Record<string, PanelKind> = {
     <Suspense fallback={<PanelFrame panel={asQueryPanel(def)} tools={tools} className="panel-form-diagram"><Loading /></PanelFrame>}>
       <DiagramPanel def={def} tools={tools} />
     </Suspense>) },
-  note: { label: "Note", needs: "text", Body: NoteBody },
   chart: { label: "Chart of stocks (levels, as steps) and flows (rates), each its own plot", Body: ChartBody },
   "cycle-time": { label: "A projection's cycle time", needs: "projection", Body: CycleTimeBody },
 };

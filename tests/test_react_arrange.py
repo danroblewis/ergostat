@@ -20,9 +20,9 @@ dashboards:
     title: The desk
     nav: Desk
     panels:
-      - {panel: note, title: Alpha, text: The first., size: m}
-      - {panel: note, title: Beta, text: The second., size: m}
-      - {panel: note, title: Gamma, text: The third., size: s}
+      - {panel: document, title: Alpha, size: m, draw: {text: The first.}}
+      - {panel: document, title: Beta, size: m, draw: {text: The second.}}
+      - {panel: document, title: Gamma, size: s, draw: {text: The third.}}
 """
 
 
