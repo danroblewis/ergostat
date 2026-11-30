@@ -783,6 +783,7 @@
             "spans",
             "document",
             "log",
+            "transcript",
             "decisions"
           ]
         },
@@ -1110,6 +1111,7 @@
                 "axis",
                 "compact",
                 "controls",
+                "draw",
                 "fit",
                 "live",
                 "note",
@@ -1648,6 +1650,15 @@
         },
         {
           "if": {"properties": {"panel": {"const": "log"}}},
+          "then": {
+            "required": ["query"],
+            "propertyNames": {
+              "enum": ["panel", "axis", "draw", "fit", "live", "note", "on", "query", "quiet", "repeat", "size", "title"]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"panel": {"const": "transcript"}}},
           "then": {
             "required": ["query"],
             "propertyNames": {

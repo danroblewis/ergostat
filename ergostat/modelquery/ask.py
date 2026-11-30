@@ -91,16 +91,18 @@ class Asker:
                 return float(sum(vals))
         return None
 
-    def events(self, text: str, n: int) -> dict | None:
-        """The newest ``n`` events the events-language query ``text`` holds for in the window, through the record's
-        index (eventquery.listed); None when it cannot be asked."""
+    def events(self, text: str, n: int, whole: bool = False) -> dict | None:
+        """The newest ``n`` events the events-language query ``text`` holds for in the window (``whole``: whenever they
+        were recorded, a session read whole), through the record's index (eventquery.listed); None when it cannot be
+        asked."""
         self._kept("events", text)
         from ..eventquery import QueryError, listed
         if self.seconds() <= 0:
             self.note("events: busy: this request ran out of time; try again")
             return None
         try:
-            return listed(self.p.events, text, spec=self.spec, n=n, since=self.since, until=self.until)
+            return listed(self.p.events, text, spec=self.spec, n=n, since=None if whole else self.since,
+                          until=None if whole else self.until)
         except QueryError as e:
             self.note(f"events: {e}")
             return None

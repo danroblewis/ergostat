@@ -306,6 +306,18 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "compact": ("flag", "without its item and source columns"),
         "empty": ("text", "the words when no event is found"),
     },
+    "transcript": {
+        "fold": ("data", "what is folded: {tools: line | open | hidden (each call one line that opens to its input), "
+                         "thinking: folded | shown | hidden (folded: one line with its tokens)}"),
+        "cut": ("number", "a result's lines shown before \"Show all N lines\" (none: 6)"),
+        "margin": ("list", "each turn's right margin: turn, tokens_in, tokens_out, cost, time (none: all but time)"),
+        "controls": ("list", "its toolbar: expand (Expand all), thinking (Show its thinking), raw (Raw JSON), follow "
+                             "(the live tail's Follow)"),
+        "links": ("text", "ids: ids of known kinds in the text are links to their pages; none: plain"),
+        "who": ("data", "the words for each role ({user: you, assistant: AI}; none: user, assistant)"),
+        "order": ("text", "oldest (the conversation as it was had) or newest first"),
+        "empty": ("text", "the words when the session has said nothing"),
+    },
     "decisions": {
         "answer": ("text", "the action set its buttons answer through: inbox"),
         "empty": ("text", "the words when nothing waits"),
@@ -426,6 +438,8 @@ ABOUT = {
                 "its fields.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
            "narrowing it), runs of alike events folded.",
+    "transcript": "An AI session as the conversation it was: what was said as Markdown, each tool call a line that "
+                  "opens to its input, a long result cut, thinking folded, each turn's tokens and cost beside it.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
                  "evidence, who asks, how long it waited and buttons that say exactly what they do.",
 }
@@ -533,7 +547,7 @@ CLICKED = {"table", "stat", "bars", "spans"}             # the components a clic
 DRAGGED = {"query", "spans"}                              # a time axis a drag can brush
 HOVERED = {*COMPONENTS, "query"}
 SHARED_AXIS = {"query", "spans"}                          # a time axis a crosshair is shown on
-LIVE = {"table", "log"}                                   # a live tail: a log, a table
+LIVE = {"table", "log", "transcript"}                     # a live tail: a log, a table, a transcript
 MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
 # ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, or
 # none: set only by a panel's click) and kept in the address (var-NAME=VALUE). A query reads one as SQL's bound

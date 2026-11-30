@@ -2,7 +2,7 @@ import { Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
-import { ITEM_PANELS as PANELS } from "../../lib/pages";
+import { ITEM_PANELS as PANELS, SESSION_PANELS } from "../../lib/pages";
 
 /* /item/ID, a dashboard made in advance (lib/pages.ts ITEM_PANELS): its panels are why it is not done (a line, while
    something known holds it), what it is (its projection, state, age, what it belongs to, and the notes on it: not in
@@ -11,15 +11,17 @@ import { ITEM_PANELS as PANELS } from "../../lib/pages";
    changed, a page at a time). The page asks the item's answer once (its fields' changes not among it: the panels that
    draw them ask only what they draw) and hands it to every panel; a part with nothing to say is not drawn. Under a
    projection's address, edited in place, it is saved as the projection's show dashboard (`dashboards: show:`), drawn
-   for each of its items in place of this one. */
+   for each of its items in place of this one. An AI session's (session/...) is its Transcript (lib/pages.ts
+   SESSION_PANELS). */
 
 const BASE = { title: "", panels: PANELS };
+const SESSION_BASE = { title: "", panels: SESSION_PANELS };
 
 
 export default function ItemPage({ id, projection }: { id: string; projection?: string }) {
   const asked = projection ? { projection } : {};
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
-  const ed = useEditing({ base: BASE, target: projection ? { projection, role: "show" } : null,
+  const ed = useEditing({ base: id.startsWith("session/") ? SESSION_BASE : BASE, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, ...(projection ? { projection } : {}) } });
   return (
     <Page title={item.data?.name || id}>

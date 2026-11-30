@@ -14,7 +14,8 @@ by its ``parentUuid``'s event. The types:
 - ``claude.other``: any other line (``other``: its type, and its head).
 
 An assistant message's first line also carries its tokens (``tokens_in``, ``tokens_out``; a
-message split over several lines repeats its usage, counted once). A text over ``LIMIT`` bytes
+message split over several lines repeats its usage, counted once), and ``usage``: of them those read from and written
+to the cache, and its model, so a turn's cost can be priced (the Transcript, modelquery/answer.py). A text over ``LIMIT`` bytes
 keeps its head in the event, with ``full``: the file and line where all of it is. The file stays
 the full record of what was said and the conversation the page shows. A kind folds these with its
 rules (``fold: {messages: append, tokens_out: sum, ...}``); without them each is replaced."""
@@ -131,6 +132,9 @@ def line_event(item: str, raw: str, n: int, file: str, seen: set, before: float)
         data["tokens_in"] = sum(int(usage.get(k) or 0) for k in
                                 ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
         data["tokens_out"] = int(usage.get("output_tokens") or 0)
+        data["usage"] = {"cache_read": int(usage.get("cache_read_input_tokens") or 0),       # what it is priced by
+                         "cache_write": int(usage.get("cache_creation_input_tokens") or 0),
+                         **({"model": msg["model"]} if isinstance(msg.get("model"), str) else {})}
     if "tool_calls" in data:
         t = "claude.tool-use"
     elif "tool_results" in data:

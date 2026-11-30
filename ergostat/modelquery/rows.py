@@ -309,17 +309,20 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     return got
 
 
-def sessions(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
+def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -> Rows:
+    """The sessions the blocks' runs started; ``blocks`` None (the whole model selected): every session, a person's
+    own as well as a run's."""
     from ..spec.ir import SESSION
-    inside, params = _ranges(blocks, "k.id")
+    inside, params = _ranges(blocks, "k.id") if blocks is not None else ("", {})
     own = ""
     if ids is not None:
         params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
         own = " and s.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
+    theirs = "" if blocks is None else (" and s.id in (select k.target from item_links k where k.projection = "
+                                        f":projection and k.relation = 'sessions' and {inside})")
     sql = (f"select s.id as id, s.first as started, s.last - s.first as took, {_field('s', 'turns', ':sessions')} as turns, "
            f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost "
-           f"from item_list s where s.projection = :sessions{own} and s.id in (select k.target from item_links k "
-           f"where k.projection = :projection and k.relation = 'sessions' and {inside}) order by s.first desc limit 200")
+           f"from item_list s where s.projection = :sessions{own}{theirs} order by s.first desc limit 200")
     return _sql_rows(a, "sessions", sql, {"projection": RUN, "sessions": SESSION, **params},
                      [col("id", role="link"), col("started", "time"), col("took", "duration", unit="s"),
                       col("turns", "number"), col("tokens", "number"), col("cost", "number", unit="usd")], SESSION)
@@ -346,8 +349,9 @@ def event_terms(cond) -> str | None:
     return None
 
 
-def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int) -> Rows:
-    """``about``: (kind, name) of blocks (as sources), items and sessions (by their key)."""
+def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, whole: bool = False) -> Rows:
+    """``about``: (kind, name) of blocks (as sources), items and sessions (by their key); ``whole``: whenever they were
+    recorded (a session's, read whole), not only the window's."""
     ors = []
     for kind, name in about:
         if kind == "block":
@@ -357,7 +361,7 @@ def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int) -> 
     if not ors:
         raise QueryError("events follows blocks, items or sessions: select them first")
     q = " and ".join([f"({' or '.join(ors)})", *terms])
-    got = a.events(q, n) or {"events": [], "total": 0}
+    got = a.events(q, n, whole) or {"events": [], "total": 0}
     evs = [{k: e.get(k) for k in ("seq", "id", "time", "type", "item", "source", "causedby", "data")} for e in got["events"]]
     rows = [{**e, "unexplained": None} for e in evs]
     return Rows("events", [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json")],

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../../../lib/hrefs";
@@ -11,6 +11,7 @@ import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
 import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
+import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
 import { BarsView, DocumentView, filledIn, rowsOf, SpansView, StatTiles, TableView, type ColumnDef, type Pick, type Row } from "../../general";
 import { Button, Loading } from "../../ui";
@@ -275,6 +276,37 @@ function LogFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+/** C18: an AI session's conversation (the Design Bible D8), its query's log in the *transcript* profile (a model query:
+ *  `all | sessions | where id = $session | events | as log`). While a dashboard variable its query names has no value
+ *  it asks nothing and says so; `live: true` asks again every few seconds while the session runs (B11). */
+function TranscriptFrame(p: FrameProps) {
+  const { bound } = useScope();
+  const q = p.def.query && typeof p.def.query === "object" && !Array.isArray(p.def.query) ? p.def.query : {};
+  const waiting = named(q.model ?? q.sql, Object.keys(bound), q.sql ? "sql" : "model").filter((n) => !bound[n]?.values.length);
+  if (!waiting.length) return <TranscriptAsked {...p} />;
+  if (p.def.quiet) return null;
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(p.def), title: p.def.title ?? "", note: p.def.note }} tools={p.tools} className="panel-kind-transcript">
+      <p className="muted">{(p.def.draw as any)?.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
+    </PanelFrame>
+  );
+}
+
+function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
+  const [running, setRunning] = useState(false);
+  const c = useComponent({ ...def, live: !!def.live && running }, every, refreshKey);
+  const got = rowsResult(c) as unknown as TranscriptAnswer | undefined;
+  const now = !!got?.session?.running;
+  useEffect(() => { setRunning(now); }, [now]);
+  if (def.quiet && got && !got.events?.length) return null;
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => ((got as any)?.shape === "log" ? <Transcript answer={got!} options={c.draw} live={!!def.live} />
+        : <p className="note lvl-error">A transcript draws a session's events: its query is a model query ending in | events | as log.</p>)}
+    </Framed>
+  );
+}
+
 /** A decision a row of its query: the row's `fields` (an ergostat.inbox item's, as JSON) its entry. */
 function entriesOf(rows: Row[]): Entry[] {
   const now = nowS();
@@ -304,4 +336,5 @@ export const GENERAL: Record<string, PanelKind> = {
   log: { label: "Log of the record's events (C7)", needs: "query", Frame: LogFrame },
   document: { label: "Document (C8)", needs: "query", Frame: DocumentFrame },
   decisions: { label: "Decisions (C12)", needs: "query", Frame: DecisionsFrame },
+  transcript: { label: "Transcript of an AI session (C18)", needs: "query", Frame: TranscriptFrame },
 };

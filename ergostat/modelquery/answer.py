@@ -19,6 +19,7 @@ from .select import (Binding, Selection, around, connecting, feedback_loop, goal
                      start_parts, stubs, test)
 
 ANSWERED = ("series", "table", "distribution", "graph", "dynamics", "control", "process", "log", "document")
+SESSION_EVENTS = 1000              # a session's events read at most (its newest), for its transcript
 VIEWS = {"dynamics": "dynamics", "control": "blocks", "process": "process"}
 FLAT = ("stock", "auxiliary", "flow", "sensor", "controller", "valve")
 SPEC_PARTS = ("stock", "auxiliary", "flow", "block")
@@ -209,7 +210,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks, not rows of {prev.kind}", s.at)
-        bs = R._blocks(g, sel.parts, s.name, s.at)
+        whole = s.name == "sessions" and sel.parts == set(g.nodes)      # all | sessions: every session
+        bs = None if whole else R._blocks(g, sel.parts, s.name, s.at)
         ids = _pushed_id(steps, i, b)
         st.rows = (R.runs if s.name == "runs" else R.sessions)(a, bs, ids)
         took = int(ids is not None)
@@ -225,7 +227,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
                 return 0
         else:
             raise QueryError(f"events follows blocks, items or sessions, not rows of {prev.kind}", s.at)
-        terms, n = [], 200
+        sessions = prev is not None and prev.kind == "sessions"      # a session's conversation: read whole
+        terms, n = [], SESSION_EVENTS if sessions else 200
         j = i + 1
         while j < len(steps) and steps[j].name == "where" and (t := R.event_terms(steps[j].args["where"])) is not None:
             terms.append(t)
@@ -237,7 +240,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             sorts = [c for x in steps[j:j + k] for c in x.args["columns"]]
             if all(c[0] == "time" for c in sorts):
                 n = max(1, steps[j + k].args["n"])
-        st.rows = R.events(a, about or [], terms, n)
+        st.rows = R.events(a, about or [], terms, n, whole=sessions)
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
@@ -399,9 +402,58 @@ def as_document(st: State, at) -> dict:
 def as_log(st: State, at) -> dict:
     if st.rows is None or st.rows.log is None:
         raise QueryError("as log draws the record's events: expand to them first (| events)", at)
-    return {"shape": "log", "events": st.rows.log, "total": (st.rows.doc or {}).get("total"),
-            "how": (st.rows.doc or {}).get("how"), "profile": "transcript" if any(
-                str(e.get("item") or "").startswith("session/") for e in st.rows.log) else None}
+    out = {"shape": "log", "events": st.rows.log, "total": (st.rows.doc or {}).get("total"),
+           "how": (st.rows.doc or {}).get("how"), "profile": None}
+    if any(str(e.get("item") or "").startswith("session/") or str(e.get("type") or "").startswith("claude.")
+           for e in st.rows.log):
+        out.update(transcript(st.rows.log))
+    return out
+
+
+def transcript(evs: list[dict]) -> dict:
+    """The *transcript* profile of a log (the Design Bible C18): a session's events oldest first, each ``claude.*`` one
+    given its ``turn``, and each turn's tokens in and out (of them read from the cache), its model and its cost at that
+    model's price (costs/prices.py: ``estimated``; none when the model is not priced). A turn starts at what the user
+    said (a tool's result is not that) or at the next model call that carries its tokens; the events between are its
+    thinking, text, calls and their results. ``session``: its model, and whether it still runs (no ``session.ran`` or
+    ``session.failed`` among its events)."""
+    from ..costs.prices import estimate
+    evs = sorted(evs, key=lambda e: e.get("seq") or 0)
+    model = state = None
+    for e in evs:
+        d = e.get("data") if isinstance(e.get("data"), dict) else {}
+        if e.get("type") == "session.started":
+            model, state = d.get("model") or model, "running"
+        elif e.get("type") in ("session.ran", "session.failed", "session.lost"):
+            state = str(e["type"]).split(".", 1)[1]
+            model = d.get("model") or model
+    turns: list[dict] = []
+    cur: dict | None = None
+    for e in evs:
+        t = str(e.get("type") or "")
+        if not t.startswith("claude.") or t == "claude.other":
+            continue
+        d = e.get("data") if isinstance(e.get("data"), dict) else {}
+        said = t == "claude.message" and any(m.get("role") == "user" and not m.get("meta")
+                                             for m in d.get("messages") or () if isinstance(m, dict))
+        tokens = isinstance(d.get("tokens_in"), (int, float))
+        if cur is None or said or (tokens and cur["tokens_in"] is not None):
+            cur = {"turn": len(turns) + 1, "seq": e.get("seq"), "time": e.get("time"), "tokens_in": None,
+                   "tokens_out": None, "cache_read": None, "model": model, "cost": None}
+            turns.append(cur)
+        e["turn"] = cur["turn"]
+        if tokens:
+            u = d.get("usage") if isinstance(d.get("usage"), dict) else {}
+            cur["tokens_in"], cur["tokens_out"] = int(d["tokens_in"]), int(d.get("tokens_out") or 0)
+            read, wrote = int(u.get("cache_read") or 0), int(u.get("cache_write") or 0)
+            cur["model"] = u.get("model") or model
+            cur["cache_read"] = read if "cache_read" in u else None
+            cur["cost"] = estimate(cur["model"], {"input": max(0, cur["tokens_in"] - read - wrote), "cache_read": read,
+                                                  "cache_write": wrote, "output": cur["tokens_out"]})
+            if cur["cost"] is not None:
+                cur["cost"] = round(cur["cost"], 6)
+    return {"profile": "transcript", "order": "oldest", "events": evs, "turns": turns,
+            "session": {"model": model, "state": state, "running": state == "running"}}
 
 
 def as_distribution(st: State, at) -> dict:

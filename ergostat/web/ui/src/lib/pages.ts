@@ -130,6 +130,9 @@ where l.projection = 'session' and l.id in (select id from item_fields where pro
   and field in ('block', 'role') and value = :agent)
 group by l.id order by l.first desc limit 50`;
 
+/** A session's events, as its Transcript draws them (C18: the log shape's transcript profile), $session the one. */
+const SESSION_EVENTS = "all | sessions | where id = $session | events | as log";
+
 /** An agent's page's variables: the session its sessions' table chose (none chosen: its newest). */
 export const AGENT_VARIABLES: Variables = { session: { values: null, default: "latest" } };
 
@@ -143,8 +146,8 @@ export const AGENT_PANELS: PanelDef[] = [
     query: { sql: SESSIONS, agent: "$agent" }, on: { click: { set: "session", from: "id" } },
     draw: { columns: [{ name: "id", title: "session" }, "state", { name: "started", format: "ago" }, "model",
       { name: "turns", format: "number" }, { name: "cost", format: "number", unit: "USD" }] } },
-  { panel: "log", id: "session-events", title: "The session's events", size: "m", fit: true, quiet: true,
-    query: { events: "key == $session", n: 200 }, draw: { compact: true } },
+  { panel: "transcript", id: "session-transcript", title: "The session", size: "m", fit: true, quiet: true, live: true,
+    query: { model: SESSION_EVENTS }, draw: { controls: ["expand", "thinking", "raw", "follow"] } },
   full({ panel: "item-fields", id: "fields", item: "$item" }),
   full({ panel: "item-history", id: "history", item: "$item" }),
 ];
@@ -184,6 +187,17 @@ export const ITEM_PANELS: PanelDef[] = [
   { panel: "item-history", id: "history" },
 ].map((d) => full({ ...d, item: "$item" })).concat(
   [full({ panel: "events", id: "conversation", title: "Its AI sessions' conversation", sessions: "$item", quiet: true })]);
+
+/** An AI session's page (an item `session/...`: sessionlog.py): what it is, then its Transcript as its main panel
+ *  (C18: what was said, each call and its result, each turn's tokens and cost; a live tail while it runs), its fields
+ *  and its history. */
+export const SESSION_PANELS: PanelDef[] = [
+  full({ panel: "item-summary", id: "summary", item: "$item" }),
+  full({ panel: "transcript", id: "transcript", title: "Transcript", live: true,
+    query: { model: SESSION_EVENTS, session: "$item" }, draw: { controls: ["expand", "thinking", "raw", "follow"] } }),
+  full({ panel: "item-fields", id: "fields", item: "$item" }),
+  full({ panel: "item-history", id: "history", item: "$item" }),
+];
 
 /** A projection's page: what it is (its name, count, description, system), its graph of states, what its objects
  *  hold (each field's distribution), its events over time, its items in each state over time, its arrivals and
