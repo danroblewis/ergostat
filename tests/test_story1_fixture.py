@@ -35,3 +35,15 @@ def test_the_record_began_fifteen_minutes_ago(seeded):
     p, now = seeded
     first = min(e["time"] for e in p.events.query(n=None))
     assert now - 16 * 60 <= first <= now - 14 * 60
+
+
+def test_unexplained_arrived_is_read_by_source_from_the_tally(seeded):
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    got = answer(Live(p), p, "all | around stock.unexplained-events within 0 along flow | as dynamics", {}, now - 900, now,
+                 60, time.monotonic() + 30)
+    [n] = [n for n in got["nodes"] if n.get("id") == "flow:unexplained-arrived"]
+    by = {x["value"]: x["rate"] for x in n["by"]["source"]}
+    assert set(by) == {"ec2-feed", "ebs-feed", "rds-feed"} and all(r > 0 for r in by.values())   # (ecs-feed's: explained)
+    assert list(by) == sorted(by, key=lambda s: -by[s])                                          # the most first

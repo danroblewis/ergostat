@@ -175,7 +175,7 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     _saved(pg)
     text = p.model.path.read_text()
     block = text.split("  ticket:\n")[1]
-    assert "    dashboards:\n      list:\n        panels:\n" in block and "Each ticket is a request." in block
+    assert "    dashboards:\n      list:\n" in block and "\n        panels:\n" in block and "Each ticket is a request." in block
     assert '"projection": "$projection"' in block                       # ergostat's panels, as written for any projection
     pg.reload()
     pg.wait_for_function("() => document.querySelector('#main').innerText.includes('Each ticket is a request.')", timeout=WAIT)

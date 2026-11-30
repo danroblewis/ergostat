@@ -55,7 +55,7 @@ const looks = (projection: string): PanelDef[] => [
  *  made with how many times, the arrivals, a state not reached faded, an end boxed double. `choose`: a state clicked
  *  sets the page's variable `state` (the list reads it: ProjectionPage); else a state leads to its list in that state. */
 const states = (projection: string, choose = false): PanelDef => full({
-  panel: "graph", id: "states", title: "Its states", query: { model: "all | projection $projection | moves | as graph", projection },
+  panel: "graph", id: "states", title: "Its states", query: { model: `all | projection ${projection} | moves | as graph` },
   ...(choose ? { draw: { select: { set: "state" } } } : {}) });
 /** The projection page's variable: the state its graph chose, read by its list (none: every state). */
 export const PROJECTION_VARIABLES: Variables = { state: { values: null, default: "none" } };

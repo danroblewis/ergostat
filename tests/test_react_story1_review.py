@@ -62,6 +62,27 @@ def test_v1_overview_diagram_sized_window_whole_tables_and_head(browser, site):
     pg.close()
 
 
+def test_v1_overview_each_source_s_pipe_and_every_level_pane_headed_by_its_unit(browser, site):
+    pg = opened(browser, site + "/overview?design=v1")
+    d = panel(pg, "Your events, and what modelling does with them")
+    d.locator(".viewport .node").first.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => document.querySelector('article.panel[aria-label=\"Your events, and what modelling does "
+                         "with them\"] .viewport')?.textContent.includes('source: ec2-feed')", timeout=WAIT)
+    text = d.locator(".viewport").text_content()
+    assert "source: ebs-feed" in text and "source: rds-feed" in text           # the tally's sources, each a pipe
+    assert "no source read yet" not in text
+    lv = panel(pg, "Levels")
+    lv.locator(".tc-pane").first.wait_for(timeout=WAIT)
+    heads = lv.locator(".tc-pane .tc-head").all_inner_texts()
+    assert heads and "1" not in heads and all(h.strip() for h in heads), heads      # never a bare number, never none
+    assert "dimensionless" in heads, heads                                          # model-error's unit, 1
+    for pn in lv.locator(".tc-pane").all():                                        # an empty pane says so
+        if not pn.locator("path, rect.tc-bar").count():
+            assert pn.locator("[data-no-reading]").count() == 1
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_small_drawing_gets_a_panel_its_size(browser, site):
     pg = opened(browser, site + "/agents/drafter?design=v1")
     d = panel(pg, "Its place in the stocks and flows")

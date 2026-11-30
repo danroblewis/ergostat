@@ -6,7 +6,7 @@ import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
-import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
+import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { Code, Markdown } from "./Markdown";
 import { StateGraph } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
@@ -824,7 +824,8 @@ export function TimeChartView(p: ChartProps) {
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
       ...(u ? [{ key: "u", head: "u", height: 52, series: [u], kind: "count", unit: "", role: "u" }] : []),
     ]
-    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: [p.split === "unit" || !pn.unit ? null : KIND_WORD[pn.kind], pn.unit || KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
+    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "unit" ? unitWord(pn.unit)
+        : [pn.unit ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
   const bandPane = p.band ? (drawn.find((d) => d.series.some((s) => s.query === p.band!.pane)) || drawn.find((d) => d.kind === "level") || drawn[0])?.key : null;
   const effort = p.effort || u?.effort || [];
@@ -880,7 +881,11 @@ export function TimeChartView(p: ChartProps) {
             : `${short(sc.lo)} to ${short(sc.hi)}${d.unit ? ` ${d.unit}` : ""}`}</text>
         </g>,
       );
-    } else for (const v of tickVals) parts.push(
+    } else if (!vals.length) parts.push(          // (no reading: said in the pane, never an empty scale)
+      <text key="none" className="tc-words" data-no-reading x={G + plotW / 2} y={(top + base) / 2 + 4} textAnchor="middle">
+        no reading in this window</text>,
+    );
+    else for (const v of tickVals) parts.push(
       <g key={`t${v}`}>
         <line className="tc-grid" x1={G} x2={G + plotW} y1={Y(v)} y2={Y(v)} />
         <text className="tc-tick" x={G - 6} y={Y(v) + 4} textAnchor="end">{fmt(+v.toPrecision(3))}</text>

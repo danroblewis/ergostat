@@ -414,8 +414,7 @@
      "query": [
       {
        "id": "rows",
-       "model": "all | projection $projection | as schema",
-       "projection": "$projection"
+       "model": "all | projection $projection | as schema"
       },
       {
        "id": "head",

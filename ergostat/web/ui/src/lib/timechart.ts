@@ -70,6 +70,16 @@ export function panes(series: TSeries[], split?: string): Pane[] {
   return [...out.values()];
 }
 
+/** A pane's unit as its head says it: the unit's own word; `1` (or another bare number: a ratio, a score, a scaled
+ *  error) "dimensionless"; none "unit ?", as the Dynamics view marks a stock with no unit (a check finding: no-unit).
+ *  With `split: unit` each is its own pane: the stocks without a unit together, never with a unit's. */
+export function unitWord(unit: string): string {
+  const u = (unit || "").trim();
+  if (!u) return "unit ?";
+  if (/^[0-9]+(\.[0-9]+)?$/.test(u)) return u === "1" ? "dimensionless" : `dimensionless, ×${u}`;
+  return u;
+}
+
 /** The values a pane draws, its nulls left out. */
 export const numbers = (vs: (number | null)[]): number[] => vs.filter((v): v is number => v != null && Number.isFinite(v));
 

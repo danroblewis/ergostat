@@ -244,6 +244,14 @@ class Index:
         """The events the unexplained events' tally (numbers/unexplained.py) found no projection takes."""
         return {r[0] for r in self.db.execute("select seq from unexplained")}
 
+    def unexplained_by_source(self, since: float, until: float) -> dict:
+        """The unexplained events of [since, until] by their source (None: none said), as the tally found them: the
+        window's events by their time index, each held against the tally by its seq; never the whole record."""
+        with _LOCK:
+            return {r[0]: r[1] for r in self.db.execute(
+                "select source, count(*) from ev where time >= ? and time <= ? "
+                "and exists (select 1 from unexplained u where u.seq = ev.seq) group by source", (since, until))}
+
     def unexplained_indexed(self) -> int | None:
         """How far the tally has indexed the record (its cursor), or None when it never has."""
         r = self.db.execute("select value from unexplained_state where key = 'seq'").fetchone()

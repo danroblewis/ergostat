@@ -1204,24 +1204,48 @@ def by_source(a: Asker, spec, flow: str) -> list[dict] | None:
     by the ``source`` of the event that made it (a collector's block, a block's run), the most first; from the item
     index's moves for the window (``ItemIndex.moved_by_source``: one count, never the record). None for a flow counted
     otherwise (a command, a query, its stock's changes) or by its items' fields (``where:``): it has no reading by
-    source, and its subscript says so."""
+    source, and its subscript says so. The rises of a stock of the unexplained events (``unexplained-arrived``: its
+    stock's ``items:`` the ergostat.unexplained groups) are those events arriving: by the source each event says, from
+    the unexplained events' tally (eventquery.Index.unexplained_by_source: the window's events by their time index,
+    never the record)."""
     f = spec.flows.get(flow) if spec is not None else None
     q = next((x.items for x in (f.sensors.values() if f else ()) if x.items), None)
-    if not q or q.get("where") or q.get("kind") not in spec.items:
+    if q is None and _unexplained_rises(spec, f):
+        a.computed_reading(f"flow.{flow}", "rate by source")
+        if a.dry:
+            return None
+        try:
+            from ..eventquery import index_for
+            got = index_for(a.p.events).unexplained_by_source(a.since, a.until)
+        except Exception as e:                   # (the index busy or damaged: said, never a wrong number)
+            a.note(f"by source: could not be read ({type(e).__name__})")
+            return None
+    elif not q or q.get("where") or q.get("kind") not in spec.items:
         return None
-    a.computed_reading(f"flow.{flow}", "rate by source")
-    if a.dry:
-        return None
-    from ..spec import items as its
-    key, state, came = its.move_of(q)
-    try:
-        got = its.moved_by_source(a.p.events, spec, q["kind"], key, state, a.since, a.until, came=its._arg(came))
-    except Exception as e:                       # (the index busy or damaged: said, never a wrong number)
-        a.note(f"by source: could not be read ({type(e).__name__})")
-        return None
+    else:
+        a.computed_reading(f"flow.{flow}", "rate by source")
+        if a.dry:
+            return None
+        from ..spec import items as its
+        key, state, came = its.move_of(q)
+        try:
+            got = its.moved_by_source(a.p.events, spec, q["kind"], key, state, a.since, a.until, came=its._arg(came))
+        except Exception as e:                   # (the index busy or damaged: said, never a wrong number)
+            a.note(f"by source: could not be read ({type(e).__name__})")
+            return None
     hours = max(a.until - a.since, 60.0) / 3600.0
     return sorted(({"value": s if s else NO_SOURCE, "rate": round(m / hours, 6)} for s, m in got.items() if m),
                   key=lambda x: (-x["rate"], x["value"]))
+
+
+def _unexplained_rises(spec, f) -> bool:
+    """Whether a flow is the rises of a stock that holds the unexplained events (its ``items:`` ergostat.unexplained)."""
+    from ..spec.ir import UNEXPLAINED
+    if f is None or not f.target or f.target not in spec.stocks:
+        return False
+    held = (spec.stocks[f.target].items or {}).get("kind")
+    return held == UNEXPLAINED and any((x.changes or {}).get("what", "rises") == "rises" for x in f.sensors.values()
+                                       if x.changes is not None)
 
 
 def _corresponded(got: dict, model) -> dict:
