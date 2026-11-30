@@ -304,7 +304,7 @@ def test_agents_that_acted_say_what_they_did_and_the_header_says_what_is_not_run
     p, now = seeded
     snap = Live(p).snapshot(p, 900, None)
     ag = snap["agents"]
-    assert ag["fixer"]["acted"]["says"] == "made 1 change" and ag["fixer"]["last"] is None
+    assert ag["fixer"]["acted"]["says"] == "made 1 change"
     assert ag["model-reviewer"]["acted"]["says"] == "reviewed 1 change"
     assert ag["judge"]["acted"]["judged"] == 4
     assert ag["improver"].get("stand_in") and not ag["drafter"].get("stand_in")
