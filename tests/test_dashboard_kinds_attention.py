@@ -1,5 +1,5 @@
-"""The attention group's kinds of panel (SPEC §4f): the process map's projections, and one goal's
-control loop (since round 4, what asks for the owner and the loops a view draws are tables of the model query, and how
+"""The attention group's kinds of panel (SPEC §4f): the process map's projections
+(since round 4, what asks for the owner and the loops a view draws are tables of the model query, and how
 to read a view is the diagram's legend option). Each checks in YAML, a bad parameter is
 refused at its line, and the dashboard's one answer gives each what its own endpoint says."""
 
@@ -9,54 +9,7 @@ import time
 
 import pytest
 
-from tests.test_dashboards import MODEL, errors, project
-
-PANELS = """\
-  watch:
-    title: What asks for me
-    panels:
-      - {panel: goal-control, goal: short-queue, size: full, fit: true}
-"""
-TEXT = MODEL + PANELS
-
-
-def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
-    from ergostat.spec import read
-    from tests.test_dashboards import write
-    spec, problems = read(write(tmp_path, TEXT) / "ergostat.yaml")
-    assert not [p for p in problems if p.level == "error"], problems
-    d = spec.dashboards["watch"]
-    assert [(p.panel, p.params) for p in d.panels] == [
-        ("goal-control", {"goal": "short-queue", "fit": True})]
-
-
-@pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control}", "bad-dashboard", ""),
-    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control, goal: [short-queue]}", "bad-dashboard", ""),
-    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control, goal: nope}", "unknown-ref",
-     "goal.nope"),
-])
-def test_a_bad_parameter_is_refused_at_its_line(tmp_path, old, new, code, about):
-    text = TEXT.replace(old, new)
-    assert text != TEXT
-    got = errors(tmp_path, text)
-    line = next(i for i, x in enumerate(text.splitlines(), 1) if new.strip() in x)
-    assert [(p.code, p.about, p.where.line if p.where else None) for p in got] == [(code, about, line)], got
-
-
-def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monkeypatch):
-    from ergostat.web import server
-    from ergostat.web.server import api
-    monkeypatch.setattr(server, "_estimates", lambda *a, **k: None)
-    live = server.Live(project(tmp_path, TEXT))
-    at = time.time() - 5
-    got = api(live, "dashboard/watch", {"at": [str(at)]})
-    assert [x["panel"]["panel"] for x in got["panels"]] == ["goal-control"]
-    assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
-    by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
-    q = {"since": [str(got["window"])], "at": [str(at)]}
-    assert by["goal-control"] == api(live, "loop-control", {**q, "goal": ["short-queue"]})
-
+from tests.test_dashboards import MODEL, errors, project  # noqa: F401
 
 DIAGRAMS = """\
   diagrams:

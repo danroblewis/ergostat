@@ -141,6 +141,40 @@ def derived(evs) -> list[dict]:
     return [x for e in evs if (x := derive(e)) is not None]
 
 
+LEASE_ENDED = "ergostat.lease.ended"     # (leases.ENDED: a run's lease ended, ack or nack, caused by its start)
+LEASE = "ergostat.run.lease"             # that end read as the run's own: its fields lease_end and given_back
+
+
+def lease_end(e: dict, block: str) -> dict | None:
+    """A lease's end (``ergostat.lease.ended``, caused by the run that held it) read as that run's own: ``lease_end``
+    ack or nack, and ``given_back`` why a nack gave its item back. ``block``: the run's block (its start's item)."""
+    if e.get("type") != LEASE_ENDED or not block or "/" in block:
+        return None
+    d = e.get("data") if isinstance(e.get("data"), dict) else {}
+    run = d.get("run") or e.get("causedby")
+    if not isinstance(run, str) or not run or d.get("how") not in ("ack", "nack"):
+        return None
+    return {"id": e.get("id"), "seq": e.get("seq"), "time": e.get("time"), "type": LEASE, "item": id_of(block, run),
+            "source": e.get("source"), "causedby": run,
+            "data": {"lease_end": d["how"], **({"given_back": str(d.get("why") or "given back")[:500]}
+                                               if d["how"] == "nack" else {})}, MARK: True}
+
+
+def lease_ends(events, evs) -> list[dict]:
+    """The lease ends among ``evs`` read as their runs' own: each run's block from its start (one lookup by id a lease's
+    end, as it is folded; a lease no run of a block held is passed over)."""
+    out = []
+    for e in evs:
+        if e.get("type") != LEASE_ENDED:
+            continue
+        d = e.get("data") if isinstance(e.get("data"), dict) else {}
+        run = d.get("run") or e.get("causedby")
+        start = events.get(run) if isinstance(run, str) and run else None
+        if start and start.get("type") == "agent.started" and (x := lease_end(e, str(start.get("item") or ""))):
+            out.append(x)
+    return out
+
+
 def events_of(events, id: str, until: float | None = None) -> list[dict]:
     """One run's own events, oldest first: its start by its id, its end by what it caused (two lookups)."""
     got = run_of(id)
@@ -154,6 +188,8 @@ def events_of(events, id: str, until: float | None = None) -> list[dict]:
     if until is not None:
         evs = [e for e in evs if e["time"] <= until]
     out = [x for x in derived(evs) if x["item"] == id]
+    out += [x for e in events.caused_by(run) if (x := lease_end(e, block)) is not None and x["item"] == id
+            and (until is None or e["time"] <= until)]           # (its lease's end, when it held one)
     return sorted(out, key=lambda e: (e.get("seq") or 0))
 
 

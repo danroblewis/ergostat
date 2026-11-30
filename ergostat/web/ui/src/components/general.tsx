@@ -162,6 +162,8 @@ export function Indicator({ c, row }: { c: ColumnDef; row: Row }) {
  *  configuration writes. */
 const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>> = {
   inbox: (id, verb) => apiPost(`inbox/${encodeURIComponent(id)}/${encodeURIComponent(verb)}`, {}),
+  // a loop's proposals (a goal's `proposals`): accepted (a step test approved) or dismissed, as its control box did
+  control: (id, verb) => apiPost(`control/${encodeURIComponent(id)}/${verb === "approve" ? "accept" : encodeURIComponent(verb)}`),
 };
 const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed" };
 
@@ -841,6 +843,7 @@ export const fieldSaid = (types: Record<string, string | undefined>, k: string, 
   typeof v === "number" && types[k] === "time" ? stamp(v) : typeof v === "number" && types[k] === "duration" ? dur(v)
     : typeof v === "number" && types[k] === "share" ? shareText(v)
     : typeof v === "number" && types[k] === "number" ? `${fmt(v)}${units[k] ? ` ${units[k]}` : ""}`
+    : Array.isArray(v) && v.every((x) => x == null || typeof x !== "object") ? (v.length ? v.join(", ") : "none")   // a list: its values
     : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a

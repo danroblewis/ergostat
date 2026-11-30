@@ -122,7 +122,7 @@ def test_save_puts_a_page_s_dashboard_in_the_main_file_by_its_name_and_a_new_one
     assert p3.model.spec.dashboards["desk-board"].nav == ""                       # nav: true, its title in the nav
     with pytest.raises(pr.ProposalError, match="in the model already"):
         display.save(p3, new, snap())
-    agent = {"name": "agent", "page": "agent", "panels": [{"panel": "agent-what", "agent": "$agent"}]}
+    agent = {"name": "agent", "page": "agent", "panels": [{"panel": "document", "query": {"model": "all | where kind = block and name = $agent | show what | as document"}}]}
     display.save(p3, agent, snap())
     p4 = Project(mdl.load(tmp_path))
     assert p4.model.spec.dashboards["agent"].page == "agent"

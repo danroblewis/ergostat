@@ -731,11 +731,6 @@
             "chart",
             "cycle-time",
             "diagram",
-            "agent-summary",
-            "agent-what",
-            "agent-definition",
-            "agent-place",
-            "agent-runs",
             "projections",
             "items-by-projection",
             "projection-model",
@@ -745,11 +740,9 @@
             "item-fields",
             "item-field-chart",
             "item-events-histogram",
-            "runs",
             "costs",
             "events",
             "diagram-projections",
-            "goal-control",
             "table",
             "stat",
             "bars",
@@ -929,121 +922,6 @@
                 "says",
                 "size",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agent-summary"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agent-what"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agent-definition"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agent-place"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "agent-runs"}}},
-          "then": {
-            "required": ["agent"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "agent",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]
@@ -1260,30 +1138,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "runs"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "n",
-                "note",
-                "on",
-                "points",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "costs"}}},
           "then": {
             "propertyNames": {
@@ -1359,29 +1213,6 @@
                 "says",
                 "size",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-control"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]

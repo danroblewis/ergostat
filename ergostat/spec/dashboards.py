@@ -64,16 +64,8 @@ KINDS = {
     #                                                       the query's $system; controls: its view's tabs and the
     #                                                       system drawn its own, kept in the page's address
 }
-# ---- the agents group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/agents.tsx): KIND → its parameters
-KINDS.update({
-    "agent-summary": {"agent"},                           # GET /api/agents/AGENT: its kind by rung, where it serves
-    "agent-what": {"agent"},                              # GET /api/agents/AGENT (and its files): what it is, by rung
-    "agent-definition": {"agent"},                        # GET /api/agents/AGENT: its block as written
-    "agent-place": {"agent"},                             # GET /api/agents/AGENT: its place in the model
-    "agent-runs": {"agent"},                              # GET /api/agents/AGENT: its runs' tally, cost, recent runs
-})
-NEEDS_AGENTS: dict[str, str] = {k: "agent" for k in ("agent-summary", "agent-what", "agent-definition", "agent-place",
-                                                     "agent-runs")}      # KIND → the parameter it cannot do without
+# ---- the agents group: none since round 6 (an agent's page is panels of its block's readings)
+NEEDS_AGENTS: dict[str, str] = {}      # (round 6: an agent's page is panels of its block's readings; none needs agent:)
 
 # ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
 _ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
@@ -130,8 +122,6 @@ CHECKS_ITEMS = {
 
 # ---- a system's runs and costs (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
 KINDS.update({
-    "runs": {"system", "points", "n"},                    # GET /api/runs: runs started per bucket by outcome, each
-    #                                                       block's durations (a histogram), p50, p90 and cost
     "costs": {"system", "points", "span", "resources"},   # GET /api/costs: AI spend ($/h, the day's against its cap),
     #                                                       CPU (cores) and peak memory, each with its top consumers;
     #                                                       span: its own window (24h); resources: those drawn
@@ -149,7 +139,7 @@ def _span(v):
 
 
 CHECKS_OVERVIEW = {"chart": {"parts": _one_of("stocks", "flows")}, "diagram": {"compact": _flag},
-                   "runs": {"n": _whole(1, 50)}, "costs": {"span": _span}}
+                   "costs": {"span": _span}}
 
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
 KINDS.update({
@@ -210,9 +200,8 @@ KINDS.update({
     "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
     #                                                       since when, and the states items are in now (views: drawn
     #                                                       beside the diagram the address names, and reading it)
-    "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
 })
-NEEDS_ATTENTION: dict[str, str] = {"goal-control": "goal"}
+NEEDS_ATTENTION: dict[str, str] = {}
 CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process")}   # a parameter → the words it may be
 LISTS_ATTENTION = {"views"}
 
@@ -242,7 +231,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "group_head": ("text", "with group: a heading's words, filled from its first row: {column}s (none: COLUMN: "
                                "VALUE)"),
         "join": ("text", "the column a cell's from: query is matched on (a series named by its value)"),
-        "answer": ("text", "the action set an actions cell's buttons answer through: inbox"),
+        "answer": ("text", "the action set an actions cell's buttons answer through: inbox, control (a loop's proposals)"),
         "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
@@ -577,7 +566,7 @@ DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live"
                 "per": ("min", "h", "day"), "spark": ("level",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
-ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
+ANSWERS = ("inbox", "control")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # What the panel editor's "How it is drawn" form offers for each draw: option beyond its type (the Bible 5.4 step 4;
 # GET /api/panel-kinds): the words one may be (a select; a list's: a box each), the options that name a column of the
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
@@ -686,6 +675,33 @@ DELETED: dict[str, tuple[str | None, str]] = {
                      'exception, roles, runs in window, last run, runs when, cost in window, tokens in window, cpu in '
                      'window, peak memory | sort rung n, name | as table"}, draw: {group: [rung], group_head: "{rung} · '
                      'rung {rung n}, {rung hint}", totals: [runs in window, cost in window]}}'),
+    # (round 6: an agent's block's readings, a run's lease end and asked actions, a loop's proposals)
+    "agent-summary": ("agent", '{panel: document, query: {model: "all | where kind = block and name = {P} | show rung, '
+                               'machine, system, serves, engaged, mode, defined at, about | as document"{B}}, draw: '
+                               '{format: fields}}'),
+    "agent-what": ("agent", '{panel: document, query: {model: "all | where kind = block and name = {P} | show what, '
+                            'what heading | as document"{B}}, says: "{what heading}", draw: {format: markdown, column: '
+                            'what}}'),
+    "agent-definition": ("agent", '{panel: document, query: {model: "all | where kind = block and name = {P} | show '
+                                  'definition, defined at | as document"{B}}, says: "{defined at}", draw: {format: '
+                                  'yaml, column: definition}}'),
+    "agent-place": ("agent", '{panel: table, query: {model: "all | where kind = block and name = {P} | show serves, '
+                             'roles, rung over versions, commanded by, commands, working now, on blocks | as '
+                             'table"{B}}}'),
+    "agent-runs": ("agent", '{panel: table, query: {model: "all | where kind = block and name = {P} | runs | as '
+                            'table"{B}}, draw: {page: 10}} (and its tally: {panel: document, query: {model: "all | '
+                            'where kind = block and name = {P} | show runs in window, failed in window, took p50, took '
+                            'p90, cost in window | as document"{B}}, draw: {format: fields, layout: row}})'),
+    "runs": (None, '{panel: table, query: {model: "all | where kind = block and scope = $system and ran | show name, '
+                   'runs in window, failed in window, durations, took p50, took p90, cost in window | as table"}, '
+                   'draw: {columns: [name, runs in window, failed in window, {name: durations, format: histogram}, '
+                   'took p50, took p90, cost in window]}} (and the runs started by outcome: a time-chart of SQL over '
+                   'item_list, time, label, value)'),
+    "goal-control": ("goal", '{panel: table, query: {model: "all | goal {P} | proposals | as table"{B}}, draw: '
+                             '{answer: control, columns: [kind, title, reason, {name: diff, format: code, lines: true}, '
+                             '{name: actions, format: actions}]}} (and its loop: {panel: document, query: {model: "all '
+                             '| goal {P} | where kind = goal | show control says, law, process, fit | as document"{B}}, '
+                             'draw: {format: fields}})'),
     "goal-decisions": ("goal", '{panel: table, query: {model: "all | goal {P} | decisions | sort -count | as '
                                'table"{B}}, draw: {columns: [{name: count, format: number}, {name: link, title: '
                                'decision, format: link, to: path, text: "{decision}"}]}}'),
@@ -815,11 +831,6 @@ ABOUT = {
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
-    "agent-summary": "One agent's kind by its rung, and where it serves.",
-    "agent-what": "What one agent is: its prompt, its program or its rule, by its rung.",
-    "agent-definition": "One agent's block as written in the model.",
-    "agent-place": "One agent's place in the model: the roles it fills and the goals they serve.",
-    "agent-runs": "One agent's runs: their tally by outcome, what they cost, and the latest few.",
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
     "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
@@ -829,12 +840,10 @@ ABOUT = {
     "item-fields": "One item's fields, as its events folded them.",
     "item-field-chart": "One item's numeric fields over time, a line each.",
     "item-events-histogram": "One item's events over time, counted per bucket by kind.",
-    "runs": "Runs started per bucket by how they ended (stacked bars), and a row a block: its durations and cost.",
     "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
              "peak memory in MB, each over the window with its top consumers.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
-    "goal-control": "One goal's control loop as a block diagram, and the changes proposed for it.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
              "link, a rung...).",
     "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",

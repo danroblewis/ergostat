@@ -712,6 +712,16 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   failed, it never ran, or `behind: N of ~M` over the window's record), `not run` and `not run why`, `last run` and
   `runs when` (words), `runs in window` (the snapshot's), and `cost in window`, `cost known`, `tokens in window`, `cpu
   in window` and `peak memory` (costs.per_block over the window, once a query for every block), computed.
+  Later in round 6: a block's `machine`, `serves`, `engaged`, `mode`, `defined at`, `definition` (its block as
+  written), `about`, `commanded by`, `commands`, `working now`, `rung over versions`, `on blocks` (its Blocks
+  address), `what` (what it is by its rung, Markdown) and `what heading`, read as its agent page read them
+  (web/agent_spec.spec and the place, once a query a block); `ran`, `failed in window`, `durations` (S4's buckets),
+  `took p50` and `took p90` (its runs' seconds in the window, from the index); `runs` carries a run's `lease`
+  and `given back` (its lease's end, folded into the run as the index folds: layout 18), `item`, `cpu`,
+  `memory`, `said`, `cost known`, `note` and `asked` (the actions it asked for, the index's action records);
+  the expand step `proposals` after a goal (its loop's proposals: `id`, `kind`, `title`, `reason`, `diff`,
+  `actions`) and a goal's `control says`, `process`, `fit` and `not proposed` (web/control_api.get, cached as
+  /api/loop-control is).
 - **Round 6 of phase 6 (2026-11-30):** an item's columns `latest` (its latest event's type: the `item_list` view's,
   as the index keeps it; compiled) and `name` (its projection's `name:` over its fields, computed for the rows read
   alone from `item_fields`; none when it writes none), each the projection's own field instead when it declares or

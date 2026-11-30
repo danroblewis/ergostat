@@ -230,11 +230,73 @@
      "size": "m"
     },
     {
-     "panel": "runs",
+     "panel": "time-chart",
      "id": "runs",
+     "title": "Runs started, by how they ended",
      "size": "full",
      "fit": true,
-     "system": "$system"
+     "note": "each block's newest runs, as the index keeps them",
+     "query": {
+      "kind": "count",
+      "sql": "select cast(l.first / :step as integer) * :step as time, coalesce((select f.value from item_fields f where f.projection = l.projection and f.id = l.id and f.field = 'outcome'), l.state) as label, count(*) as value from item_list l where l.projection = 'ergostat.run' and exists (select 1 from model_contains c where c.kind = 'block' and c.system = :system and l.id like 'ergostat.run/' || c.name || '/%') and l.first > :since and l.first <= :until group by 1, 2 order by 1"
+     },
+     "draw": {
+      "style": "bars",
+      "empty": "No block has run in the window."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "runs-blocks",
+     "title": "Each block's runs",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | where kind = block and scope = $system and ran | show name, runs in window, failed in window, durations, took p50, took p90, cost in window | sort -runs in window | first 8 | as table"
+     },
+     "draw": {
+      "empty": "No block has run in the window.",
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "runs in window",
+        "title": "runs",
+        "format": "number"
+       },
+       {
+        "name": "failed in window",
+        "title": "failed",
+        "format": "number",
+        "none": "none"
+       },
+       {
+        "name": "durations",
+        "title": "duration",
+        "format": "histogram"
+       },
+       {
+        "name": "took p50",
+        "title": "p50",
+        "format": "duration"
+       },
+       {
+        "name": "took p90",
+        "title": "p90",
+        "format": "duration"
+       },
+       {
+        "name": "cost in window",
+        "title": "cost",
+        "format": "bar",
+        "none": ""
+       }
+      ]
+     }
     },
     {
      "panel": "projections",
@@ -1136,11 +1198,17 @@
    "title": "An agent",
    "panels": [
     {
-     "panel": "agent-summary",
+     "panel": "document",
      "id": "agent",
+     "title": "The agent",
      "size": "m",
      "fit": true,
-     "agent": "$agent"
+     "query": {
+      "model": "all | where kind = block and name = $agent | show rung, machine, system, serves, engaged, mode, defined at, about | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
     },
     {
      "panel": "item-summary",
@@ -1160,32 +1228,187 @@
      }
     },
     {
-     "panel": "agent-what",
+     "panel": "document",
      "id": "what-it-is",
+     "title": "What it is",
      "size": "m",
      "fit": true,
-     "agent": "$agent"
+     "query": {
+      "model": "all | where kind = block and name = $agent | show what, what heading | as document"
+     },
+     "says": "{what heading}",
+     "draw": {
+      "format": "markdown",
+      "column": "what",
+      "lines": 60,
+      "empty": "Nothing written of what it is."
+     }
     },
     {
-     "panel": "agent-definition",
+     "panel": "document",
      "id": "its-definition",
+     "title": "Its definition",
      "size": "m",
      "fit": true,
-     "agent": "$agent"
+     "query": {
+      "model": "all | where kind = block and name = $agent | show definition, defined at | as document"
+     },
+     "says": "{defined at}",
+     "draw": {
+      "format": "yaml",
+      "column": "definition",
+      "empty": "Its block is not written in the model's YAML."
+     }
     },
     {
-     "panel": "agent-place",
+     "panel": "table",
      "id": "its-place",
+     "title": "Its place",
      "size": "full",
      "fit": true,
-     "agent": "$agent"
+     "query": {
+      "model": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "serves",
+        "format": "list",
+        "lines": true,
+        "none": "no goal"
+       },
+       {
+        "name": "roles",
+        "title": "fills",
+        "format": "list",
+        "lines": true,
+        "none": "nothing"
+       },
+       {
+        "name": "rung over versions",
+        "title": "its rung over versions",
+        "none": ""
+       },
+       {
+        "name": "commanded by",
+        "format": "list",
+        "lines": true,
+        "none": ""
+       },
+       {
+        "name": "commands",
+        "format": "list",
+        "lines": true,
+        "none": ""
+       },
+       {
+        "name": "working now",
+        "none": ""
+       },
+       {
+        "name": "on blocks",
+        "title": "",
+        "format": "link",
+        "to": "path",
+        "text": "Show on Blocks"
+       }
+      ],
+      "flex": "none"
+     }
     },
     {
-     "panel": "agent-runs",
+     "panel": "document",
      "id": "what-it-did",
+     "title": "What it did",
      "size": "full",
      "fit": true,
-     "agent": "$agent"
+     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held.",
+     "query": {
+      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "its-runs",
+     "title": "Its runs",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | runs | as table"
+     },
+     "draw": {
+      "page": 10,
+      "empty": "No run of it is kept in the record.",
+      "flex": "said",
+      "columns": [
+       {
+        "name": "id",
+        "title": "when",
+        "format": "link",
+        "to": "item",
+        "text": "{started|ago}"
+       },
+       {
+        "name": "item",
+        "format": "link",
+        "to": "item",
+        "none": "none"
+       },
+       {
+        "name": "outcome",
+        "text": [
+         "refused: {given back}",
+         "{outcome}: {error}",
+         "{outcome}: {note}",
+         "{outcome}"
+        ]
+       },
+       {
+        "name": "took",
+        "format": "duration"
+       },
+       {
+        "name": "produced",
+        "title": "moved",
+        "none": "–"
+       },
+       {
+        "name": "asked",
+        "title": "outward actions asked",
+        "format": "list",
+        "none": "none"
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD",
+        "text": [
+         "{cost|number} USD {cost known}",
+         "{cost|number} USD"
+        ]
+       },
+       {
+        "name": "cpu",
+        "title": "CPU",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "memory",
+        "format": "number",
+        "unit": "MB",
+        "none": ""
+       },
+       {
+        "name": "said",
+        "none": "nothing"
+       }
+      ]
+     }
     },
     {
      "panel": "document",
@@ -1577,11 +1800,51 @@
      }
     },
     {
-     "panel": "goal-control",
+     "panel": "document",
      "id": "control",
+     "title": "Its control loop, from u to y",
      "size": "full",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | where kind = goal | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "proposals",
+     "title": "Proposed for its loop",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "Accept applies the edit shown (checked, else put back); a step test approved runs while ergostat runs; a dismissed one is not offered again until the loop changes in the model.",
+     "query": {
+      "model": "all | goal $goal | proposals | as table"
+     },
+     "draw": {
+      "answer": "control",
+      "flex": "reason",
+      "columns": [
+       {
+        "name": "kind",
+        "title": ""
+       },
+       "title",
+       "reason",
+       {
+        "name": "diff",
+        "format": "code",
+        "lines": true,
+        "none": ""
+       },
+       {
+        "name": "actions",
+        "format": "actions"
+       }
+      ]
+     }
     },
     {
      "panel": "table",

@@ -24,13 +24,13 @@ dashboards:
     panels:
       - {panel: stat, title: Ladder, query: [{id: program, name: program, model: "all | where kind = block and rung = program | as table"}], draw: {count: true}, size: full, fit: true}
       - {panel: table, title: Every agent, query: {model: "all | where kind = block | show name, rung, runs in window, last run | as table"}, draw: {group: [rung], columns: [{name: name, format: link, to: agent}, runs in window, last run]}, size: full, fit: true}
-      - {panel: agent-what, agent: worker, size: m}
-      - {panel: agent-definition, agent: worker, size: m}
-      - {panel: agent-place, agent: worker, size: m}
-      - {panel: agent-runs, agent: worker, size: full, fit: true}
+      - {panel: document, title: What it is, query: {model: "all | where kind = block and name = worker | show what, what heading | as document"}, says: "{what heading}", draw: {format: markdown, column: what}, size: m}
+      - {panel: document, title: Its definition, query: {model: "all | where kind = block and name = worker | show definition, defined at | as document"}, says: "{defined at}", draw: {format: yaml, column: definition}, size: m}
+      - {panel: table, title: Its place, query: {model: "all | where kind = block and name = worker | show serves, roles, on blocks | as table"}, draw: {columns: [{name: serves, format: list}, {name: roles, format: list}, {name: on blocks, title: "", format: link, to: path, text: Show on Blocks}]}, size: m}
+      - {panel: table, title: Its runs, query: {model: "all | where kind = block and name = worker | runs | as table"}, draw: {columns: [{name: id, title: when, format: link, to: item, text: "{started|ago}"}, {name: outcome, text: ["{outcome}: {note}", "{outcome}"]}]}, size: full, fit: true}
       - {panel: document, title: End of its log, query: {model: "all | where kind = block and name = worker | where log | show log | as document"}, draw: {format: log-tail, column: log, lines: 15}, quiet: true, size: m}
 """
-KINDS = ("stat", "table", "agent-what", "agent-definition", "agent-place", "agent-runs", "document")
+KINDS = ("stat", "table", "document")
 
 
 @pytest.fixture(scope="module")
@@ -55,13 +55,17 @@ def test_each_agents_kind_draws_on_a_declared_dashboard(browser, crew):  # noqa:
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('The crew')", timeout=WAIT)
     for kind in KINDS:
-        pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
+        pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-stat", has_text="program").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-table", has_text="Every agent").locator("a", has_text="worker").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-agent-definition pre, .panel-kind-agent-definition code").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-agent-what .panel-title").inner_text() == "Its program"     # its title, by its rung
-    pg.locator(".panel-kind-agent-place a", has_text="Show on Blocks").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-agent-runs .runs-table tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
+    definition = pg.locator(".panel-kind-document", has_text="Its definition")       # its block as written, and where
+    definition.locator("pre, code").first.wait_for(timeout=WAIT)
+    assert "ergostat.yaml:" in definition.inner_text()
+    what = pg.locator(".panel-kind-document", has_text="What it is")                  # what it is, said by its rung
+    what.locator(".panel-says").wait_for(timeout=WAIT)
+    assert what.locator(".panel-says").inner_text() == "Its program" and "Runs" in what.inner_text()
+    pg.locator(".panel-kind-table", has_text="Its place").locator("a", has_text="Show on Blocks").wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table", has_text="Its runs").locator("tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
     assert settled(pg, 2000) == []
     pg.close()
 
@@ -84,11 +88,13 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     pg = opened(browser, crew + "/agent/worker")                  # the old address: at /agents/worker
     pg.wait_for_url("**/agents/worker", timeout=WAIT)
     assert heading(pg) == "worker"
-    for kind in ("agent-summary", "item-summary", "agent-what", "agent-definition", "agent-place", "agent-runs",
-                 "item-fields", "log"):                  # a dashboard: no section placed by hand
+    for kind in ("document", "item-summary", "table", "item-fields", "log"):    # a dashboard: no section by hand
         pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-agent-runs .runs-table tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
-    assert "Kind" in pg.locator(".panel-kind-agent-summary").inner_text()   # its rung, always (invariant 4)
+    runs = pg.locator("[data-panel=its-runs]")
+    runs.locator("tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
+    head = pg.locator("[data-panel=agent]")
+    head.locator(".general-fields").wait_for(timeout=WAIT)
+    assert "rung" in head.inner_text() and "program" in head.inner_text()     # its rung, always (invariant 4)
     assert "ergostat.agent/worker" in pg.locator(".panel-kind-item-summary").inner_text() or \
         "idle" in pg.locator(".panel-kind-item-summary").inner_text()
     # the end of its log: a document of its block's reading log, its last 15 lines, the rest a click away, no path
@@ -99,7 +105,7 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     pg.wait_for_function("() => document.querySelector('.panel-kind-document pre.log-tail').innerText.split('\\n').length === 40",
                          timeout=WAIT)
     assert settled(pg) == []
-    run = pg.locator(".panel-kind-agent-runs .runs-table tbody tr a[title^='run ']").first   # each run: its object (§9.1)
+    run = runs.locator("tbody tr a").first                       # each run: its object (§9.1)
     assert "ergostat.run" in (run.get_attribute("href") or "")
     run.click()
     pg.wait_for_url("**/ergostat.run/**", timeout=WAIT)

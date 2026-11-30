@@ -1,5 +1,6 @@
 import { AppLink, ErrorNote, Loading, Page } from "../../components";
-import { noAgent } from "../../components/panels/kinds/agents";
+import { ApiError } from "../../lib/api";
+import "../../components/agents/agents.css";
 import { useApi } from "../../hooks/useApi";
 import { AGENT } from "../../lib/pages";
 import { usePage } from "../../state/design";
@@ -13,6 +14,9 @@ import { ObjectPage } from "../items/ObjectPage";
    dashboard, drawn on every agent's page in place of this one. */
 
 const EVERY = 4000;
+
+/** Whether an answer says the agent is not the model's (its endpoint's 404). */
+const noAgent = (e: Error | null | undefined) => !!e && (e instanceof ApiError && e.status === 404 || /not in this snapshot/.test(e.message));
 
 export default function AgentPage({ name, system = "" }: { name: string; system?: string }) {
   const { def: page, level } = usePage("agent", AGENT, name);       // this agent's own first

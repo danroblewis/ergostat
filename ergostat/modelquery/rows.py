@@ -504,6 +504,238 @@ def _prompt(a: Asker, n: Node) -> str | None:
     return agent_spec.plain(a.p, run) if isinstance(run, str) and run.strip() else None
 
 
+def _kept(a: Asker, what: str, name: str, how):
+    """``how()`` once a query for a part (its block's spec, its place): kept on the asker."""
+    got = a.__dict__.setdefault("_kept_parts", {})
+    if (what, name) not in got:
+        try:
+            got[(what, name)] = how()
+        except Exception as e:                        # (never the answer's undoing)
+            a.note(f"{what}: {name} could not be read ({type(e).__name__}: {e})")
+            got[(what, name)] = None
+    return got[(what, name)]
+
+
+def _spec_of(a: Asker, n: Node) -> dict:
+    """What a block is as its agent page reads it (web/agent_spec.spec: its block as written, where, its machine, its
+    law, its means and its rung's spans over the model's versions), the paths taken out; once a query."""
+    from ..web import agent_spec
+    return _kept(a, "spec", n.name, lambda: agent_spec.spec(a.p, a.snap, n.name)) or {}
+
+
+def _place_of(a: Asker, n: Node) -> dict:
+    """A block's place (web/server._agent_place: its system and mode, whom it commands and who commands it, the items
+    its runs hold a lease on now: the item index's), once a query."""
+    b = (a.spec.blocks or {}).get(n.name) if a.spec is not None else None
+    if b is None:
+        return {}
+    from ..web.server import _agent_place
+    return _kept(a, "place", n.name, lambda: _agent_place(a.p, a.spec, b, a.until)) or {}
+
+
+SPEC_REF = re.compile(r"[ \t]*(?:(?:see|ergostat's)[ \t]+)?SPEC §\d+[a-z]*(?:\.\d+[a-z]*)*"
+                      r"(?:[ \t]*(?:,|and)[ \t]*§\d+[a-z]*(?:\.\d+[a-z]*)*)*")
+
+
+def no_spec(t) -> str:
+    """A text with its references to ergostat's own SPEC taken out (as an agent's page reads it: AgentSections noSpec)."""
+    s = SPEC_REF.sub("\0", str(t or ""))
+    s = re.sub(r"[ \t]*\([ \t]*\0[ \t]*\)", "", s)
+    s = re.sub(r"\([ \t]*\0[ \t]*[,:;]?[ \t]*", "(", s)
+    s = re.sub(r"[ \t]*[,:;]?[ \t]*\0[ \t]*\)", ")", s)
+    return s.replace("\0", "")
+
+
+def _machine(a: Asker, n: Node) -> str | None:
+    m = _spec_of(a, n).get("machine") or {}
+    return (f"{m['name']}, {m['model']}" if m.get("model") else str(m["name"])) if m.get("name") else None
+
+
+def _serves(a: Asker, n: Node) -> list[str]:
+    """The goals it serves: its block's goal, each role's goal (a controller its own), what it decides for."""
+    loops = a.snap.get("loops") or {}
+    sp, pl = _spec_of(a, n), _place_of(a, n)
+    gs = [pl.get("goal"), *((r.get("goal") or (r.get("name") if r.get("kind") == "controller" else None))
+                            for r in _agent(a, n).get("roles") or []),
+          *((sp.get("decisions") or {}).get("controllers") or [])]
+    return [g for g in dict.fromkeys(gs) if g and g in loops]
+
+
+def _engaged(a: Asker, n: Node) -> str:
+    """How it is set going, as its page says it (agentParts.engagedText)."""
+    x = _agent(a, n)
+    d = _collects(a, n)
+    if d is not None:
+        return f"continuously: its daemon {d['name']} prints its events"
+    return x.get("schedule") or ("started per item by its lease, not on a schedule" if x.get("leased")
+                                 else "on demand, not on a schedule" if x.get("runs_itself") else "not run by ergostat")
+
+
+def _defined_at(a: Asker, n: Node) -> str | None:
+    """Where its block is written (FILE:LINE, the model folder's relative path), or that ergostat put it in."""
+    sp = _spec_of(a, n)
+    if sp.get("implied"):
+        by = sp.get("implied_by")
+        return f"not written: ergostat put it in front of {by}" if by else "not written: ergostat put it in"
+    w = sp.get("where") or {}
+    return f"{w['file']}:{w['line']}" if w.get("file") else None
+
+
+def _rung_over_versions(a: Asker, n: Node) -> str | None:
+    """Its rung over the model's versions (its means' spans, agent_means: v1 to v3 ai, v4 program), when it changed;
+    none while it has had one rung (or the versions are not kept)."""
+    s = (_spec_of(a, n).get("means") or {}).get("spans") or []
+    if len(s) < 2:
+        return None
+
+    def name(x):
+        return "the model now" if x.get("first") is None else f"v{x['first']}" if x.get("first") == x.get("last") \
+            else f"v{x['first']} to v{x['last']}"
+    return ", ".join(f"{x.get('rung') or 'not in the model'}: {name(x)}" for x in s)
+
+
+def _working(a: Asker, n: Node) -> str | None:
+    w = _place_of(a, n).get("working")
+    if not w:
+        return None
+    return "not known" if w.get("n") is None else f"working {w['n']} {w['projection']}{'' if w['n'] == 1 else 's'}"
+
+
+def _on_blocks(a: Asker, n: Node) -> str:
+    from urllib.parse import urlencode
+
+    from ..spec import routes
+    return routes.link(a.spec, "/diagram?" + urlencode({"view": "blocks", "around": f"block/{n.name}"}))
+
+
+def _took(a: Asker, n: Node) -> list[float]:
+    """How long each of its runs begun in the window took (its runs' ``seconds``, as the item index keeps them: each
+    block's newest ``KEPT``), once a query."""
+    def read():
+        got = a.sql("select cast(f.value as real) from item_list l join item_fields f on f.projection = l.projection "
+                    "and f.id = l.id and f.field = 'seconds' where l.projection = :projection and l.id >= :lo and "
+                    "l.id < :hi and l.first > :since and l.first <= :until", {"projection": RUN, **_range(n.name)})
+        return sorted(float(r[0]) for r in (got[1] if got else []) if r[0] is not None)
+    return _kept(a, "took", n.name, read) or []
+
+
+def _quantile(xs: list[float], q: float) -> float | None:
+    return xs[min(len(xs) - 1, int(q * len(xs)))] if xs else None
+
+
+def _durations(a: Asker, n: Node) -> dict | None:
+    """Its runs' durations in the window as a spread (S4's buckets: ten from the least to the most, each [lo, hi,
+    count]), for a table's histogram cell."""
+    xs = _took(a, n)
+    if not xs:
+        return None
+    lo, hi = xs[0], xs[-1]
+    w = (hi - lo) / 10 or 1.0
+    counts = [0] * 10
+    for x in xs:
+        counts[min(9, int((x - lo) / w))] += 1
+    return {"kind": "buckets", "lo": lo, "hi": lo + 10 * w,
+            "rows": [[round(lo + i * w, 3), round(lo + (i + 1) * w, 3), c] for i, c in enumerate(counts)]}
+
+
+def _value_text(v) -> str:
+    return json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+
+
+def _what(a: Asker, n: Node) -> str | None:
+    """What it is, by its rung, as Markdown (an agent's page's "what it is"): a person's ask and whether they are asked
+    now; an AI agent's prompt, its keys (model, tools, actions, read, workspace, emits, takes, lease) and its wrapper; a
+    narrow AI's prompt and specification; a decision's prompt or program and what it said in the window; a program's
+    command, its daemon, ergostat's own module and its files; a rule's law with its rows. Its files read as its page
+    reads them (inside the project only), the paths and SPEC's references taken out."""
+    from ..web import agent_spec
+    sp = _spec_of(a, n)
+    if not sp:
+        return None
+    r = _rung_n(a, n)
+    P = {**({"model": (sp.get("machine") or {}).get("model")} if (sp.get("machine") or {}).get("model") else {}),
+         **(sp.get("params") or {})}
+    files = (agent_spec.files(a.p, n.name) or {}).get("files") or []
+    out: list[str] = []
+    fence = "```"
+
+    def prompt() -> bool:
+        f = next((x for x in files if x.get("role") == "prompt"), None)
+        if f is not None:
+            out.append(f"*{f['name']}*")
+            out.append(no_spec(agent_spec.plain(a.p, f["text"])) if f.get("text") is not None else
+                       f"_{f.get('why') or 'not read'}_")
+            return True
+        t = sp.get("prompt_text") or (P.get("prompt") if isinstance(P.get("prompt"), str) else None)
+        if t:
+            out.append(no_spec(t))
+        return bool(t)
+
+    def program() -> None:
+        if P.get("run"):
+            out.append(f"Runs `{P['run']}`")
+        if P.get("daemon"):
+            out.append(f"Handed to the daemon {P['daemon']}.")
+        own = sp.get("own")
+        if own:
+            out.append(f"**ergostat's own: {own.get('module')}**" + (f"\n\n{no_spec(own['doc'])}" if own.get("doc") else ""))
+        for f in [x for x in files if x.get("role") == "program"]:
+            out.append(f"*{f['name']}*")
+            out.append(f"{fence}\n{agent_spec.plain(a.p, f['text'])}\n{fence}" if f.get("text") is not None
+                       else f"_{f.get('why') or 'not read'}_")
+
+    if r == 0:
+        ask = P.get("ask") or P.get("prompt")
+        out.append(no_spec(ask) if ask else "_No ask written._")
+        since = _agent(a, n).get("running_since")
+        out.append(f"Asked now: since {_ago(a, since)}, not answered yet." if since else "Nothing is asked of them now.")
+    elif r == 1:
+        if not prompt():
+            out.append("_No prompt written._")
+        keys = [(k, P.get(k)) for k in ("model", "tools", "actions", "read", "workspace", "emits", "takes", "lease")]
+        out.append("\n".join(f"- **{k}**: {_value_text(v)}" for k, v in keys if v not in (None, "", [], {})))
+        wrap = [x for x in files if x.get("role") == "wrapper"]
+        if wrap or P.get("run"):
+            out.append("**Its wrapper**" + (f": runs `{P['run']}`" if P.get("run") else ""))
+            for f in wrap:
+                out.append(f"*{f['name']}*\n\n{fence}\n{agent_spec.plain(a.p, f['text'])}\n{fence}"
+                           if f.get("text") is not None else f"*{f['name']}*: _{f.get('why') or 'not read'}_")
+    elif r == 2:
+        if not prompt() and not (sp.get("means") or {}).get("spec"):
+            out.append("_No prompt written._")
+        for shown, kv in (sp.get("means") or {}).get("spec") or []:
+            out.append(f"**{shown}**\n\n" + "\n".join(f"- **{k}**: {_value_text(v) if isinstance(v, (dict, list)) else no_spec(v)}"
+                                                      for k, v in kv))
+    elif r == 3:
+        if not prompt():
+            program()
+        spans = (sp.get("means") or {}).get("spans") or []
+        c = (spans[-1] if spans else {}).get("counts") or {}
+        said = c.get("said") or []
+        out.append("**What it said in the window**\n\n" + ("\n".join(f"1. {w.replace('#', 'N')} ({k})" for w, k in said)
+                                                          if said else "_no decisions in the window_"))
+    elif r == 4:
+        program()
+        if not P.get("run") and not P.get("daemon") and sp.get("rung_why"):
+            out.append(f"_{sp['rung_why']}_")
+    else:
+        law = sp.get("law") or {}
+        if law.get("error"):
+            out.append(f"_Its law could not be worked out: {law['error']}_")
+        else:
+            if law.get("says"):
+                out.append(str(law["says"]).replace("<=", "≤").replace(">=", "≥"))
+            rows = [(k, v) for k, v in law.get("rows") or [] if v not in (None, "")]
+            if rows:
+                out.append("\n".join(f"- **{k}**: {_value_text(v)}" for k, v in rows))
+            for k in ("table", "points", "schedule"):
+                if isinstance(P.get(k), (dict, list)):
+                    out.append(f"**{k}**\n\n{fence}json\n{json.dumps(P[k], indent=2)}\n{fence}")
+        if sp.get("implied_by"):
+            out.append(f"implied by {sp['implied_by']}'s goal")
+    return "\n\n".join(x for x in out if x) or None
+
+
 def _log(a: Asker, n: Node) -> str | None:
     """The end of a block's log (its last ``LOG_LINES`` lines, read from the file's end as its agent page reads them),
     with the absolute paths taken out (agent_spec.plain); None while it has none."""
@@ -802,6 +1034,10 @@ READINGS: dict[str, dict[str, tuple]] = {
              "measured from": (LITERAL, "text", lambda a, n: _measured_words(_measured(a, n))),
              "measured by": (LITERAL, "text", _measured_by),
              "remedy": (COMPUTED, "text", _remedy),
+             "control says": (COMPUTED, "text", lambda a, n: _control_says(a, n)),
+             "process": (COMPUTED, "text", lambda a, n: _process_text(a, n)),
+             "fit": (COMPUTED, "text", lambda a, n: _fit_text(a, n)),
+             "not proposed": (COMPUTED, "text", lambda a, n: _not_proposed(a, n)),
              "description": (LITERAL, "text", lambda a, n: getattr(a.model.controllers.get(n.name), "description", None)
                              or None)},
     "block": {"rung": (LITERAL, "text", lambda a, n: n.props.get("rung")),
@@ -819,6 +1055,29 @@ READINGS: dict[str, dict[str, tuple]] = {
                   _running_since(a, n))),
               "state": (COMPUTED, "text", _agent_state),
               "rung n": (LITERAL, "number", _rung_n),
+              "ran": (COMPUTED, "bool", lambda a, n: bool(_agent(a, n).get("runs")) and not _collects(a, n)),
+              "failed in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("failed")),
+              "durations": (COMPILED, "json", _durations),
+              "took p50": (COMPILED, "duration", lambda a, n: _quantile(_took(a, n), 0.5)),
+              "took p90": (COMPILED, "duration", lambda a, n: _quantile(_took(a, n), 0.9)),
+              "machine": (LITERAL, "text", _machine),
+              "serves": (COMPUTED, "list", _serves),
+              "engaged": (COMPUTED, "text", _engaged),
+              "mode": (LITERAL, "text", lambda a, n: _place_of(a, n).get("mode")),
+              "defined at": (LITERAL, "text", _defined_at),
+              "definition": (LITERAL, "text", lambda a, n: (lambda s: no_spec(s) if s else None)(
+                  _spec_of(a, n).get("source"))),
+              "about": (LITERAL, "text", lambda a, n: (lambda d: no_spec(d) if d else None)(
+                  getattr(a.model.agents.get(n.name), "description", None))),
+              "commanded by": (LITERAL, "list", lambda a, n: list(_place_of(a, n).get("commanded_by") or [])),
+              "commands": (LITERAL, "list", lambda a, n: list(_place_of(a, n).get("commands") or [])),
+              "working now": (COMPUTED, "text", _working),
+              "rung over versions": (COMPUTED, "text", _rung_over_versions),
+              "on blocks": (LITERAL, "text", _on_blocks),
+              "what": (LITERAL, "text", _what),
+              "what heading": (LITERAL, "text", lambda a, n: ("What they are asked", "Its prompt", "Its specification",
+                                                              "How it decides", "Its program", "Its law",
+                                                              "Its law")[_rung_n(a, n)]),
               "rung hint": (LITERAL, "text", lambda a, n: RUNG_HINTS[_rung_n(a, n)]),
               "roles": (COMPUTED, "list", _roles),
               "hints": (COMPUTED, "list", _hints),
@@ -830,7 +1089,8 @@ READINGS: dict[str, dict[str, tuple]] = {
               "runs when": (COMPUTED, "text", _runs_when),
               "runs in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("runs")),
               "cost in window": (COMPUTED, "number", _cost),
-              "cost known": (COMPUTED, "text", lambda a, n: _use(a, n).get("cost")),
+              "cost known": (COMPUTED, "text", lambda a, n: "est." if _use(a, n).get("cost") not in (None, "", "reported")
+                             else None),
               "tokens in window": (COMPUTED, "number", lambda a, n: _use(a, n).get("tokens") if _use(a, n).get("ai_runs")
                                    else None),
               "cpu in window": (COMPUTED, "duration", lambda a, n: _use(a, n).get("cpu")),
@@ -953,6 +1213,7 @@ NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
            "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"),
+           "proposals": ("id", "kind", "title", "reason", "diff", "actions"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -1391,6 +1652,89 @@ def crossings(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("crossings", cols, rows)
+
+
+def _control(a: Asker, name: str) -> dict | None:
+    """A goal's loop as a control engineer reads it (web/control_api.get: its process identified, its controller, its
+    performance, the proposals; cached as /api/loop-control is, never worked out twice a moment), once a query."""
+    from ..web.control_api import get
+    return _kept(a, "control", name, lambda: get(a.live, a.p, a.snap, name))
+
+
+def _control_of(a: Asker, n: Node) -> dict:
+    return _control(a, n.name) or {}
+
+
+def _process_text(a: Asker, n: Node) -> str | None:
+    """Its process as identified (K, τ or an integrator, θ, each ± its standard error), or as the model declares it;
+    "not identified: needs a step of u" while neither."""
+    from ..state import fmt
+    d = _control_of(a, n)
+    if not d or d.get("why"):
+        return None
+    r = d.get("identified") or {}
+    p = r if r.get("found") else d.get("process")
+    if not p:
+        return "not identified: needs a step of u"
+    se = (r.get("se") or {}) if r.get("found") else {}
+    pm = lambda k: f"{fmt(p.get(k))} ± {fmt(se[k])}" if se.get(k) is not None else fmt(p.get(k))   # noqa: E731
+    lag = "an integrator" if p.get("form") == "integrating" else f"τ {pm('tau')} s"
+    body = f"K {pm('K')}, {lag}, θ {pm('theta')} s"
+    dec = d.get("declared")
+    return body + ((f" (in the model, identified {dec['identified']})" if dec.get("identified") else " (in the model, declared)")
+                   if dec else "")
+
+
+def _fit_text(a: Asker, n: Node) -> str | None:
+    d = _control_of(a, n)
+    r = d.get("identified") or {}
+    if not d or d.get("why"):
+        return None
+    pc = lambda x: "–" if x is None else f"{round(x)}%"          # noqa: E731
+    return f"estimation {pc(r.get('fit_est'))}, validation {pc(r.get('fit_val'))} (NRMSE fit, 100% is perfect)"
+
+
+def _control_says(a: Asker, n: Node) -> str | None:
+    """What its control loop says first: why it is not one process (its why), else what is known of it, and its u and
+    y (what its valve moves, or the setting its controller steps; what it measures)."""
+    d = _control_of(a, n)
+    if not d:
+        return None
+    if d.get("why"):
+        return f"The control loop of goal {n.name}: {d['why']}."
+    u = ".".join(str(d.get("u") or "").split(".")[1:]) or "?"
+    y = ".".join(str(d.get("y") or "").split(".")[1:]) or "?"
+    how = "what its valve moves, a rate" if d.get("how") == "valve" else "the setting its controller steps"
+    return f"u: {u} ({how}); y: {y}." + (f" {d['known']}." if d.get("known") else "")
+
+
+def _not_proposed(a: Asker, n: Node) -> str | None:
+    r = _control_of(a, n).get("identified") or {}
+    return f"Not proposed: {'; '.join(r.get('why') or [])}." if r.get("found") and not r.get("proposable") else None
+
+
+PROPOSAL_WORDS = {"process": "Proposed process", "tuning": "Proposed tuning", "step-test": "Proposed step test"}
+
+
+def proposals(a: Asker, goals: list[str]) -> Rows:
+    """Each goal's loop's proposals now (control/proposals.offered, as /api/loop-control offers them): ``id``, ``kind``
+    in words, ``title``, ``reason``, ``diff`` (the edit an Accept applies, a line each) and ``actions`` (accept or, for
+    a step test, approve; dismiss), answered through the action set ``control`` (POST /api/control/ID/VERB)."""
+    rows = []
+    for name in goals:
+        d = _control(a, name) or {}
+        a.computed_reading(f"goal.{name}", "proposals")
+        for x in d.get("proposals") or []:
+            test = x.get("kind") == "step-test"
+            rows.append({"goal": name, "id": x.get("id"), "kind": PROPOSAL_WORDS.get(x.get("kind"), "Proposed"),
+                         "title": x.get("title"), "reason": x.get("reason"),
+                         "diff": [ln for ln in str((x.get("edit") or {}).get("diff") or "").splitlines()] or None,
+                         "actions": "approve, dismiss" if test else "accept, dismiss"})
+    cols = [col("id", cls=COMPUTED), col("kind", role="dim", cls=COMPUTED), col("title", cls=COMPUTED),
+            col("reason", cls=COMPUTED), col("diff", "list", cls=COMPUTED), col("actions", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("proposals", cols, rows)
 
 
 def _feedback(spec, model) -> list[dict]:
@@ -2044,11 +2388,15 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
                "and s.first >= l.first - 5 and (l.state = 'running' or s.first <= l.last) order by s.first limit 1)")
     sql = (f"select x.id, x.started, x.ended, x.outcome, coalesce(x.cost, (select f.value from item_fields f where "
            f"f.projection = :sessions and f.id = x.session and f.field = 'cost_usd')) as cost, x.session, x.rung, "
-           f"x.took, x.produced, x.error, x.tokens from ("
+           f"x.took, x.produced, x.error, x.tokens, x.item, x.lease, x.given_back, x.cpu, x.memory, x.said, x.priced, "
+           f"x.note "
+           f"from ("
            f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
            f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, {_field('l', 'rung')} as rung, "
            f"{_field('l', 'seconds')} as took, {_field('l', 'moved')} as produced, {_field('l', 'error')} as error, "
-           f"{_field('l', 'tokens')} as tokens, "
+           f"{_field('l', 'tokens')} as tokens, {_field('l', 'item')} as item, {_field('l', 'lease_end')} as lease, "
+           f"{_field('l', 'given_back')} as given_back, {_field('l', 'cpu')} as cpu, {_field('l', 'memory')} as memory, "
+           f"{_field('l', 'said')} as said, {_field('l', 'cost')} as priced, {_field('l', 'note')} as note, "
            f"coalesce((select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
            f"and k.relation = 'sessions'), {started}) as session from item_list l where l.projection = :projection "
            f"and {inside} order by l.first desc limit {MOST_ROWS}) x order by x.started desc")
@@ -2057,20 +2405,52 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
                     [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
                      col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session"),
                      col("rung", role="dim"), col("took", "duration", unit="s"), col("produced"), col("error"),
-                     col("tokens", "number")], RUN)
+                     col("tokens", "number"), col("item", role="link"), col("lease", role="dim"),
+                     col("given back"), col("cpu", "duration", unit="s"), col("memory", "number", unit="MB"),
+                     col("said"), col("cost known"), col("note")], RUN)
     from ..spec.runitems import run_of
     for r in got.rows:
         r["block"] = (run_of(r["id"]) or ("", ""))[0]
         if not r.get("rung"):                        # (the rung its start wrote; else its agent's in the model now)
             r["rung"] = getattr(a.model.agents.get(r["block"]), "kind", None)
-        for k in ("cost", "took", "tokens"):
+        for k in ("cost", "took", "tokens", "cpu", "memory"):
             if isinstance(r.get(k), str):
                 try:
                     r[k] = float(r[k])
                 except ValueError:
                     r[k] = None
+        priced = r.get("cost known")                   # (est.: from tokens, by a price table; none when reported)
+        r["cost known"] = "est." if priced and priced != "reported" else None
+        r["memory"] = _mb(r.get("memory"))
+        said = [x for x in str(r.get("said") or "").splitlines() if x.strip()]
+        r["said"] = said[-1][:200] if said else None          # (its last line: the rest on the run's page)
+    asked = _asked(a, [x["id"] for x in got.rows])
+    for r in got.rows:
+        r["asked"] = asked.get(r["id"], [])
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
+    got.columns.append(col("asked", "list", cls=COMPUTED))
     return got
+
+
+def _asked(a: Asker, ids: list[str]) -> dict[str, list[str]]:
+    """The outward actions each run asked for (the gated actions its block asked while it ran: the item index's action
+    records, by the run's start), each as ``action (state)``."""
+    if not ids:
+        return {}
+    from ..actions import record as acts
+    from ..spec.runitems import run_of
+    by = {r: i for i in ids if (r := (run_of(i) or ("", ""))[1])}
+    out: dict[str, list[str]] = {}
+    try:
+        stored = acts.stored(a.p, until=a.until if a.past else None)
+    except Exception as e:                           # (never the answer's undoing)
+        a.note(f"asked: the actions could not be read ({type(e).__name__})")
+        return {}
+    a.computed_reading("runs", "asked")
+    for x in sorted(stored.values(), key=lambda x: x.get("time") or 0):
+        if x.get("run") in by:
+            out.setdefault(by[x["run"]], []).append(f"{x.get('action') or x.get('id')} ({x.get('state')})")
+    return out
 
 
 def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -> Rows:

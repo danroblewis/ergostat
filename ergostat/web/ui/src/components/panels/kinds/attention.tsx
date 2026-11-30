@@ -5,7 +5,6 @@ import { AppLink } from "../../ui";
 import { ago } from "../../../lib/format";
 import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
-import { GoalControl } from "../../GoalParts";
 import { Async } from "../../ui";
 import { useStatus } from "../../../state/status";
 import type { PanelBodyProps, PanelKind } from "../types";
@@ -56,13 +55,7 @@ function DiagramProjectionsBody(p: PanelBodyProps) {
 }
 const NO_SYSTEMS = { toggleSystem: () => {}, drill: () => {} };
 
-function GoalControlBody({ def, every, refreshKey }: PanelBodyProps) {
-  const ctl = usePanelApi<any>(def.goal ? "loop-control" : null, paramsOf(def, "goal"), every, refreshKey);
-  const { status } = useStatus();
-  return <div className="panel-table"><GoalControl ctl={ctl} off={status?.loops?.[def.goal]?.off_share} /></div>;
-}
 
 export const ATTENTION: Record<string, PanelKind> = {
   "diagram-projections": { label: "The process map's projections", Body: DiagramProjectionsBody },
-  "goal-control": { label: "A goal's control loop", needs: "goal", Body: GoalControlBody },
 };

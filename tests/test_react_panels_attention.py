@@ -32,9 +32,9 @@ dashboards:
          draw: {columns: [{name: name, format: link, to: goal}, state, keeps, r, value]}, size: s}
       - {panel: document, title: Runbook, query: {model: "all | goal inbox-short | where kind = goal | show state, keeps, why, remedy | as document"}, draw: {format: fields}, size: m}
       - {panel: table, title: Parts, query: {model: "all | goal inbox-short | parts | as table"}, size: m}
-      - {panel: goal-control, title: Its control, goal: inbox-short, size: full, fit: true}
+      - {panel: table, title: Proposed, query: {model: "all | goal inbox-short | proposals | as table"}, draw: {answer: control, columns: [kind, title, {name: actions, format: actions}], empty: "Nothing proposed."}, size: full, fit: true}
 """
-KINDS = ("table", "document", "goal-control")
+KINDS = ("table", "document")
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     pg.locator(".panel-kind-table", has_text="Feedback").locator("tbody tr, .muted").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-document", has_text="Runbook").locator(".general-fields").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-table", has_text="Parts").locator("tbody tr", has_text="controller").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-goal-control .control-box, .panel-kind-goal-control p.muted").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table", has_text="Proposed").locator("tbody tr, p.muted").first.wait_for(timeout=WAIT)
     control.locator("a", has_text="inbox-short").first.click()                        # a goal's link: its page
     pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)
     assert settled(pg, 2500) == []

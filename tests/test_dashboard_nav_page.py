@@ -42,8 +42,8 @@ dashboards:
     title: One agent
     page: agent
     panels:
-      - {panel: agent-what, agent: $agent}
-      - {panel: agent-runs, agent: $agent}
+      - {panel: document, query: {model: "all | where kind = block and name = $agent | show rung | as document"}}
+      - {panel: table, query: {model: "all | where kind = block and name = $agent | runs | as table"}}
   ticket:
     title: Tickets, my way
     panels:
@@ -91,7 +91,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
         ("", None), ("On watch", None), (None, None), (None, "agent"), (None, None)]
     assert ds["watch"].panels[0].params == {"draw": {"text": "What is on watch"}}
     assert ds["goals"].panels[0].params == {"quiet": True}
-    assert ds["one-agent"].panels[0].params == {"agent": "$agent"}
+    assert ds["one-agent"].panels[0].params["query"]["model"].endswith("name = $agent | show rung | as document")
     assert ds["ticket"].panels[0].params == {"projection": "$projection"}   # named as a projection: its page, $projection it
     p = Project(mdl.load(d))
     listed = {x["name"]: (x["nav"], x["page"]) for x in dashboard_api.listing(p)}
@@ -134,12 +134,12 @@ def test_a_dashboard_in_a_pages_place_is_answered_bound_to_the_address(tmp_path,
     p.events.add("agent.ran", item="worker", data={"seconds": 1, "note": "5 handled"}, at=now - 60)
     live = server.Live(p)
     plain = server.api(live, "dashboard/one-agent", {"plain": ["1"], "agent": ["worker"]})
-    assert (plain["page"], [x["agent"] for x in plain["panels"]]) == ("agent", ["worker", "worker"])
-    assert server.api(live, "dashboard/one-agent", {"plain": ["1"]})["panels"][0]["agent"] == "$agent"
+    assert plain["page"] == "agent" and len(plain["panels"]) == 2
     at = str(now - 5)
-    got = server.api(live, "dashboard/one-agent", {"agent": ["worker"], "at": [at]})
-    worker = server.api(live, "agents/worker", {"since": [str(got["window"])], "at": [at]})
-    assert [x["answer"] for x in got["panels"]] == [worker, worker]
+    from ergostat.modelquery.answer import answer         # its queries read the page's word: the agent its address names
+    got = answer(live, p, plain["panels"][0]["query"]["model"], {"agent": "worker"}, now - 3600, now, 60,
+                 time.monotonic() + 10, False)
+    assert got["rows"] == [["program"]]
     note = server.api(live, "dashboard/watch", {"at": [at]})["panels"][0]
     assert note["answer"] == {"text": "What is on watch"}
 
@@ -154,7 +154,7 @@ def test_keep_writes_nav_and_page_and_keeps_them_in_place(tmp_path):
     spec = Project(mdl.load(d)).model.spec
     assert (spec.dashboards["crew-board"].nav, spec.dashboards["crew-board"].page) == ("Crew", None)
     again = display.keep(Project(mdl.load(d)), {"title": "Crew Board", "name": "crew-board", "page": "agent",
-                                                "panels": [{"panel": "agent-runs", "agent": "$agent"}]})
+                                                "panels": [{"panel": "table", "query": {"model": "all | where kind = block and name = $agent | runs | as table"}}]})
     pr.accept(Project(mdl.load(d)), again["id"], {"at": time.time(), "window": 3600.0}, by="owner")
     spec = Project(mdl.load(d)).model.spec
     assert (spec.dashboards["crew-board"].nav, spec.dashboards["crew-board"].page) == (None, "agent")

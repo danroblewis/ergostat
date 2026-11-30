@@ -85,7 +85,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 17                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 18                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -94,7 +94,8 @@ VERSION = 17                # of the index's layout: a different one is rebuilt 
 #                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source;
 #                             15: kind_events counts each projection's remainder, ev REMAINDER; 16: a projection naming
 #                             its events' own time, time:, times its moves by it, a state delivered late placed;
-#                             17: item_events, each event of an item a projection keys by its data)
+#                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
+#                             end folded into its run, lease_end and given_back)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -629,11 +630,13 @@ class Index:
             runs = [e for e in runs if e["time"] - float((e.get("data") or {}).get("seconds") or 0)
                     >= floor.get(e.get("item"), -math.inf) - 1]
         runs = runitems.derived(runs)                       # (each run: its events, read as its own)
+        if RUN in (self.kinds or {}):                       # (and its lease's end, ack or nack: one lookup of its start)
+            runs += runitems.lease_ends(events, [e for e in new if e.get("type") == runitems.LEASE_ENDED])
         want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
         own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
         self._fold(new + runs + own)                        # (and each goal's and agent's: modelitems.py)
         if runs:
-            self._cap_runs({e["data"]["block"] for e in runs})
+            self._cap_runs({e["data"]["block"] for e in runs if e["data"].get("block")})
         status = {e["seq"]: e for e in [e for e in new if not every or "/" in str(e.get("item") or "")] + other}
         projections.follow(self, [status[q] for q in sorted(status)])
         self._set_meta(seq=top)

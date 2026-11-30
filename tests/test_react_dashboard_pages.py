@@ -32,7 +32,7 @@ dashboards:
     title: One agent
     page: agent
     panels:
-      - {panel: agent-what, agent: $agent, size: full, fit: true}
+      - {panel: document, title: What it is, query: {model: "all | where kind = block and name = $agent | show what | as document"}, draw: {format: markdown, column: what}, size: full, fit: true}
       - {panel: log, title: Its own events, query: {events: "source == $agent or key == $item"}, size: full,
          draw: {empty: "Nothing of its own recorded."}}
       - {panel: table, title: Its block, query: {model: "all | where kind = block and name = $agent | show name | as table"},
@@ -93,8 +93,8 @@ def test_an_agent_page_in_place_takes_its_agent_from_the_address(browser, boards
     pg = opened(browser, url + "/agent/worker")                     # the old address: the agent's own
     pg.wait_for_url("**/agents/worker", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('One agent')", timeout=WAIT)
-    pg.locator(".panel.panel-kind-agent-what").wait_for(timeout=WAIT)
-    pg.wait_for_function("() => document.querySelector('.panel-kind-agent-what')?.innerText.includes('Runs ls inbox')", timeout=WAIT)
+    pg.locator(".panel.panel-kind-document", has_text="What it is").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => [...document.querySelectorAll('.panel-kind-document')].some((x) => x.innerText.includes('Runs ls inbox'))", timeout=WAIT)
     # its words read by the event query and the model query themselves, nothing beside them: never "has no value"
     log = pg.locator(".panel.panel-kind-log")
     log.wait_for(timeout=WAIT)

@@ -63,7 +63,7 @@ dashboards:
     description: where tickets wait
     window: 2h
     panels:
-      - {panel: goal-control, goal: short-queue, size: full}
+      - {panel: events, about: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: projection-model, projection: ticket, size: m}
       - {panel: events, about: short-queue, note: its events}
@@ -133,9 +133,9 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
-    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: short-queue, colour: red}", "unknown-key", ""),
-    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: long-queue}", "unknown-ref", "goal.long-queue"),
+    ("{panel: events, about: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
+    ("{panel: events, about: short-queue, size: full}", "{panel: events, about: short-queue, colour: red}", "unknown-key", ""),
+    ("{panel: events, about: short-queue, size: full}", "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
     ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: tickets}", "unknown-ref",
      "projections.tickets"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
@@ -158,7 +158,7 @@ def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, ol
 
 
 def test_more_than_24_panels_and_the_name_default_are_refused(tmp_path):
-    text = MODEL.replace("      - {panel: goal-control, goal: short-queue, size: full}\n", "      - {panel: goal-control, goal: short-queue, size: full}\n" * 18)
+    text = MODEL.replace("      - {panel: events, about: short-queue, size: full}\n", "      - {panel: events, about: short-queue, size: full}\n" * 18)
     assert [p.code for p in errors(tmp_path, text)] == ["bad-dashboard"]
     assert [p.code for p in errors(tmp_path, MODEL.replace("  ops:\n", "  default:\n"))] == ["bad-name"]
 
@@ -229,7 +229,7 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
-    assert got["panels"][2]["answer"]["projection"] == "ticket" and got["panels"][0]["answer"]   # not two empty alike
+    assert got["panels"][2]["answer"]["projection"] == "ticket"   # (its own answer, not another's)
     listed = api(live, "dashboards", {})
     assert [(d["name"], d["panels"], d["declared"]) for d in listed] == [("default", 2, False), ("ops", 8, True)]
     assert api(live, "dashboard/nope", {}) is None

@@ -160,7 +160,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     matched to each row); `bucket`: seconds a point, its counts summed (60: a point a minute, as the Time chart's);
     `width` in px (120).
   - An `actions` cell is the row's verbs (a list, or comma-separated) as buttons, answered through the table's
-    `answer: inbox`; `id`: the column naming what they answer (none: `id`).
+    `answer: inbox` (or `control`: a loop's proposals, `goal G | proposals`, accepted or dismissed); `id`: the column naming what they answer (none: `id`).
   - An `indicator` cell is a value against its setpoint on a hairline scale: `{value: COLUMN, band: [LO, HI],
     scale: [LO, HI or auto]}`, each a number or a column (the setpoint range a grey segment, the value an ink tick);
     `empty`: the words when there is no value (`{column}`s); `width` in px (160); `unit` as a number's (a goal kept
@@ -324,7 +324,7 @@ select = connecting PART, PART [along KINDS] | path PART to PART | around PART [
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
-       | steps | funnel | loops | attention | refused | parts | decisions | follow FIELD | field PATH
+       | steps | funnel | loops | attention | refused | parts | decisions | proposals | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | pivot | distribution | graph | dynamics | control | process | schema | log
        | document | points | response

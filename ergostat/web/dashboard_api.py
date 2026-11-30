@@ -34,8 +34,6 @@ MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS = {"chart": "series", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
-PATHS.update({**{k: "agents/{agent}" for k in (
-    "agent-what", "agent-definition", "agent-place", "agent-runs")}})   # agents
 PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
@@ -45,11 +43,11 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "item-events-histogram": "items/{item}"})   # items
 PATHS.update({"events": "events"})   # record
 PATHS.update({"diagram-projections": "graph",
-              "goal-control": "loop-control"})   # attention
-PATHS.update({"runs": "runs", "costs": "costs"})   # overview
+              })   # attention
+PATHS.update({"costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
-SCOPED_HERE = ("chart", "projections", "runs")
+SCOPED_HERE = ("chart", "projections")
 FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)

@@ -119,3 +119,57 @@ def test_a_rung_and_what_stands_out_are_said_in_a_where(loop):
     assert {r["name"] for r in got} >= {"worker"}
     assert rows(ask(loop, "all | where kind = block and not rung in (person, ai, narrow-ai, decision, program, rule) | "
                           "as table")) == []
+
+
+# ---- an agent's page: its block's readings, a run's lease end and asked actions, its runs over the window
+
+def test_an_agents_page_reads_its_block(loop):
+    (w,) = rows(ask(loop, "all | where kind = block and name = worker | show rung, machine, serves, engaged, mode, "
+                          "defined at, definition, about, commanded by, commands, working now, rung over versions, "
+                          "on blocks, what, what heading | as table"))
+    assert w["serves"] == ["inbox-short"] and w["mode"] and w["defined at"].startswith("ergostat.yaml:")
+    assert "worker:" in w["definition"] and "type: program" in w["definition"]
+    assert w["commanded by"] == ["keep-inbox-short"] and w["commands"] == []
+    assert w["on blocks"].endswith("view=blocks&around=block%2Fworker") or "around=block" in w["on blocks"]
+    assert w["what heading"] == "Its program" and w["what"].startswith("Runs `ls inbox")
+    assert w["rung over versions"] is None and w["working now"] is None      # (one rung; it takes no items)
+    (k,) = rows(ask(loop, "all | where kind = block and name = keep-inbox-short | show defined at, what heading, what "
+                          "| as table"))
+    assert k["defined at"].startswith("not written: ergostat put it in") and k["what heading"] == "Its law"
+    assert "on-off controller" in k["what"] or "threshold" in k["what"]
+
+
+def test_a_runs_lease_end_is_folded_into_it_and_said_with_the_actions_it_asked(loop):
+    from ergostat.leases import ENDED
+    from ergostat.spec import itemindex
+    start = loop.events.add("agent.started", item="worker", data={"trigger": "lease"}, at=NOW - 100)
+    loop.events.add(ENDED, item="ticket/7", source="ergostat", causedby=start["id"], at=NOW - 95,
+                    data={"projection": "ticket", "run": start["id"], "fence": 1, "how": "nack", "why": "not mine"})
+    loop.events.add("agent.ran", item="worker", causedby=start["id"], at=NOW - 94, data={"seconds": 6.0, "exit": 0})
+    loop.events.add("ergostat.action.requested", item="ergostat.action/abc123", source="worker", at=NOW - 96,
+                    data={"action": "deploy", "block": "worker", "run": start["id"], "class": "write"})
+    rs = {r["id"]: r for r in rows(ask(loop, "all | where kind = block and name = worker | runs | as table"))}
+    r = rs[f"ergostat.run/worker/{start['id']}"]
+    assert (r["lease"], r["given back"]) == ("nack", "not mine")
+    assert r["asked"] and r["asked"][0].startswith("deploy (")
+    assert itemindex.VERSION == 18                             # (a run's lease end in the index: one rebuild on start)
+    from ergostat.spec import runitems
+    own = runitems.events_of(loop.events, f"ergostat.run/worker/{start['id']}")
+    assert [e["type"] for e in own][-1] == runitems.LEASE or runitems.LEASE in [e["type"] for e in own]
+
+
+def test_a_blocks_runs_over_the_window_durations_and_failures(loop):
+    (w,) = rows(ask(loop, "all | where kind = block and name = worker and ran | show runs in window, failed in "
+                          "window, durations, took p50, took p90 | as table"))
+    assert w["runs in window"] == 1 and w["failed in window"] == 0 and w["took p50"] == 10.0
+    assert w["durations"]["kind"] == "buckets" and sum(x[2] for x in w["durations"]["rows"]) == 1
+
+
+def test_a_goals_proposals_and_its_control_loop_are_rows_and_readings(loop):
+    got = ask(loop, "all | goal inbox-short | proposals | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "kind", "title", "reason", "diff", "actions"]
+    for r in rows(got):
+        assert r["actions"] in ("accept, dismiss", "approve, dismiss") and r["id"]
+    (g,) = rows(ask(loop, "all | goal inbox-short | where kind = goal | show control says, process, fit, not proposed "
+                          "| as table"))
+    assert g["control says"]

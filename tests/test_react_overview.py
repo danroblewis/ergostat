@@ -72,7 +72,7 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert pg.locator("[data-panel='stocks'] .chart-group[data-plots='rates']").count() == 0
     assert pg.locator("[data-panel='flows'] .chart-group[data-plots='levels']").count() == 0
     # the runs: by outcome over time, each block's row
-    pg.locator(".panel-kind-runs tr[data-block='worker']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='runs-blocks'] a", has_text="worker").first.wait_for(timeout=WAIT)
     # the projections: a card titled by the projection, its graph of states inline, no system heading
     card = pg.locator(".panel-kind-projections .projection-card[data-projection='ticket']")
     card.locator(".state-graph").wait_for(timeout=WAIT)

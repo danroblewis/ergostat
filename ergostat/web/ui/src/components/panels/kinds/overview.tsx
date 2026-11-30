@@ -10,9 +10,9 @@ import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
 
-/* A system's Overview's own (each also declared in ergostat/spec/dashboards.py, its overview block): `runs`, how its
-   blocks' runs went: started per bucket by outcome (stacked bars), each block's durations (a histogram) and cost.
-   and `costs`. Each asks one bounded endpoint (GET /api/runs, GET /api/costs). */
+/* A system's Overview's own (also declared in ergostat/spec/dashboards.py, its overview block): `costs`, what its
+   work consumes (its runs: a time chart of SQL over the index and a table of its blocks' readings since round 6).
+   It asks one bounded endpoint (GET /api/costs). */
 
 type FrameProps = PanelBodyProps & { tools?: ReactNode };
 
@@ -22,77 +22,6 @@ function Framed({ def, title, note, tools, children }: { def: PanelDef; title: s
       className={`panel-kind-${def.panel}`}>
       {children}
     </PanelFrame>
-  );
-}
-
-// ---- runs
-
-const OUTCOME_WORDS: Record<string, string> = { ran: "ran", running: "running", stopped: "stopped", "timed-out": "timed out", failed: "failed" };
-
-/** A small histogram of a block's durations: a bar a bucket, hovered with its range and count. */
-function DurHist({ rows, label }: { rows: [number, number, number][]; label: string }) {
-  const top = Math.max(1, ...rows.map((r) => r[2]));
-  const W = 120, H = 22, w = W / Math.max(1, rows.length);
-  return (
-    <svg className="runs-hist" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label}>
-      {rows.map((r, i) => (
-        <rect key={i} x={i * w + 0.5} y={H - (H * r[2]) / top} width={Math.max(1, w - 1)} height={(H * r[2]) / top || 0}>
-          <title>{`${dur(r[0])} to ${dur(r[1])}: ${plural(r[2], "run")}`}</title>
-        </rect>
-      ))}
-    </svg>
-  );
-}
-
-function RunsFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>("runs", { points: def.points ?? 24 }, every, refreshKey);
-  const s = scopedBy(useDashboards().table, def.system);
-  const d = got.data;
-  const blocks: any[] = (d?.blocks || []).filter((b: any) => !s || s.has("agents", b.block));
-  const outcomes: Record<string, number[]> = d?.outcomes || {};
-  const series = Object.entries(outcomes).filter(([, v]) => v.some((x) => x)).map(([o, v]) => ({ label: OUTCOME_WORDS[o] || o, values: v }));
-  const most = Math.max(1, ...blocks.map((b) => b.cost_usd || 0));
-  const costed = blocks.some((b) => b.cost_usd);
-  return (
-    <Framed def={def} title={d?.size ? `Runs started per ${dur(d.size)}, by how they ended` : "Runs"} tools={tools}
-      note={d ? `${plural(d.sampled, "run")}${d.sampled < d.objects ? ` (the newest of ${fmt(d.objects)})` : ""}, ${plural(blocks.length, "block")}` : undefined}>
-      {!d ? (got.error ? <p className="note lvl-error">{got.error.message}</p> : <Loading />) : !blocks.length ? (
-        <p className="muted">No block has run yet.</p>
-      ) : (
-        <div className="runs">
-          {series.length > 0 && (
-            <div className="panel-plot-col runs-plot" data-outcomes={series.map((x) => x.label).join(",")}>
-              <Plot times={d.times} series={series} kind="bar" stacked unit="" yMin={0} legend />
-            </div>
-          )}
-          <table className="runs-blocks" aria-label="Each block's runs">
-            <thead><tr><th>block</th><th className="num">runs</th><th>failed</th><th>duration</th><th className="num">p50</th><th className="num">p90</th>{costed && <th>cost</th>}</tr></thead>
-            <tbody>
-              {blocks.slice(0, def.n ?? 8).map((b) => {
-                const bad = (b.outcomes.failed || 0) + (b.outcomes["timed-out"] || 0);
-                return (
-                  <tr key={b.block} data-block={b.block}>
-                    <th scope="row"><AppLink to={agentHref(b.block)}>{b.block}</AppLink></th>
-                    <td className="num">{fmt(b.runs)}</td>
-                    <td className={bad ? "lvl-bad" : "muted"}>{bad ? fmt(bad) : "none"}</td>
-                    <td>{b.seconds?.histogram?.length ? <DurHist rows={b.seconds.histogram} label={`${b.block}: its durations`} /> : <span className="muted">–</span>}</td>
-                    <td className="num">{b.seconds ? dur(b.seconds.p50) : "–"}</td>
-                    <td className="num">{b.seconds ? dur(b.seconds.p90) : "–"}</td>
-                    {costed && (
-                      <td className="runs-cost" title={b.cost_usd != null ? `$${b.cost_usd.toFixed(2)}` : "no cost recorded"}>
-                        <span className="bars-bar"><span style={{ width: `${(100 * (b.cost_usd || 0)) / most}%` }} /></span>
-                        <span className="num">{b.cost_usd != null ? `$${b.cost_usd.toFixed(2)}` : "–"}</span>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {blocks.length > (def.n ?? 8) && <p className="muted small">and {plural(blocks.length - (def.n ?? 8), "more block")}</p>}
-        </div>
-      )}
-    </Framed>
   );
 }
 
@@ -195,5 +124,4 @@ function CostsFrame({ def, every, refreshKey, tools }: FrameProps) {
 
 export const OVERVIEW: Record<string, PanelKind> = {
   costs: { label: "What it costs: AI spend, CPU and memory", Frame: CostsFrame },
-  runs: { label: "Runs: by outcome over time, each block's durations and cost", Frame: RunsFrame },
 };
