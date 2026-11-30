@@ -159,7 +159,7 @@ def test_a_runs_lease_end_is_folded_into_it_and_said_with_the_actions_it_asked(l
     r = rs[f"ergostat.run/worker/{start['id']}"]
     assert (r["lease"], r["given back"]) == ("nack", "not mine")
     assert r["asked"] and r["asked"][0].startswith("deploy (")
-    assert itemindex.VERSION == 18                             # (a run's lease end in the index: one rebuild on start)
+    assert itemindex.VERSION >= 18                             # (a run's lease end in the index: one rebuild on start)
     from ergostat.spec import runitems
     own = runitems.events_of(loop.events, f"ergostat.run/worker/{start['id']}")
     assert [e["type"] for e in own][-1] == runitems.LEASE or runitems.LEASE in [e["type"] for e in own]

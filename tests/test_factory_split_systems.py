@@ -114,13 +114,18 @@ def test_the_split_moves_parts_between_systems_and_changes_nothing_else(tmp_path
         assert own
 
 
+LATE = ("extreme-conditions", "extremes-running", "extremes-skipped")     # spec.findings.late: the model run
+
+
 @pytest.mark.slow
 def test_ergostat_check_passes_on_the_split_model(tmp_path, capsys, monkeypatch):
     """Done 1: `ergostat check` passes on the factory's model as split. Landing and intake are no longer said to
     split (their clusters are their subsystems), and the split says nothing new: the switch's minutes are
     switch-over's, apart from the approval's hours in switching, and the join judge's half hour is joins', apart from
     a split's days in split-and-join (time-scales); split-watch and join-judge, acting for no goal of split-and-join,
-    are intake's own (purpose)."""
+    are intake's own (purpose). The extreme-conditions findings are left out: they run in the background, and how far
+    each copy's run has got when check answers (a note while running, its findings once done) is the machine's load,
+    not the split."""
     from ergostat.cli import main
     monkeypatch.setenv("ERGOSTAT_HOME", str(tmp_path / "home"))
 
@@ -128,7 +133,7 @@ def test_ergostat_check_passes_on_the_split_model(tmp_path, capsys, monkeypatch)
         main(["-C", str(where), "check", "--json"])
         got = json.loads(capsys.readouterr().out)
         assert got["ok"], [x for x in got["found"] if x["level"] == "error"]
-        return {x["id"] for x in got["found"]}
+        return {x["id"] for x in got["found"] if x["code"] not in LATE}
     now = found(factory_copy(tmp_path / "now"))
     before = found(factory_copy(tmp_path / "before", unsplit))
     assert {"system-splits@system.landing", "system-splits@system.intake"} <= before - now

@@ -49,8 +49,10 @@ def test_a_goal_missed_whose_block_failed_is_stuck(tmp_path):
     assert w == "stuck" and why.endswith("boom")
 
 
-def test_a_goal_missed_whose_block_is_running_is_correcting_not_counted(tmp_path):
-    p = project(tmp_path)
+def test_a_goal_missed_whose_block_is_running_is_correcting_not_counted(tmp_path, monkeypatch):
+    from ergostat import runner
+    monkeypatch.setattr(runner, "running_pid", lambda *a, **k: 4242)   # an engine runs it (else its run was left open
+    p = project(tmp_path)                                               # when ergostat stopped: not running now)
     off(p)
     p.events.add("agent.started", item="clearer", source="ergostat", at=time.time() - 3, data={})
     w, _ = word(p)
