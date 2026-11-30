@@ -101,7 +101,7 @@ def test_a_loop_repeated_per_goal_is_one_row_each_with_the_same_geometry(browser
         svg = panel(pg, f"Each loop: {g}").locator("svg.lr")
         assert svg.get_attribute("data-goal") == g
         assert svg.locator("circle.lr-sum").count() == 2 and svg.get_attribute("height") == "272"
-    pg.locator("article.panel[aria-label='By the model: goal.model-fits'] svg.lr[data-goal='model-fits']").wait_for(
+    pg.locator("article.panel[aria-label='By the model: model-fits'] svg.lr[data-goal='model-fits']").wait_for(
         timeout=WAIT)                                                    # a model table's ids, its goal step's
     glance = panel(pg, "At a glance").locator("svg.lr.lr-compact")
     glance.wait_for(timeout=WAIT)

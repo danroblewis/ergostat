@@ -75,7 +75,7 @@ def test_the_designs_options_load(tmp_path):
     ("{exclude: {say: why}}", "draw.exclude: {first: N} or {query: ID}"),
     ("{exclude: {first: 0, say: why}}", "draw.exclude.first: a whole number"),
     ("{mode: response, limits: xmr}", "draw.limits: of a chart"),
-    ("{y: {clip: high}}", "draw.y.clip: p95, or the number"),
+    ("{y: {clip: high}}", "draw.y.clip: p95, outliers, or the number"),
     ("{colour: state}", "'colour' is not an option of a time-chart"),
 ])
 def test_a_wrong_time_chart_option_says_why(tmp_path, draw, says):
