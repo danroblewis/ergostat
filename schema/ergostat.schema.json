@@ -30,6 +30,10 @@
     "keep": {
       "$ref": "#/$defs/duration"
     },
+    "page-design": {
+      "description": "The set of built-in default dashboards the page draws unless a viewer chooses another in the header (main file only): current (today's), or a design direction, v1, v2 or v3. An owner's own dashboard always wins over a default.",
+      "enum": ["current", "v1", "v2", "v3"]
+    },
     "budget": {
       "description": "The day's AI budget (SPEC 9.9): no charged run starts unless daily, less what runs spent over the last day and what runs in flight reserved, covers max-cost. Main file only.",
       "type": "object",

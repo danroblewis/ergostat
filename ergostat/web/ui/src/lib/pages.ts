@@ -213,31 +213,26 @@ export const PROJECTION_PANELS: PanelDef[] = [
 ];
 
 export type PageName = "overview" | "diagrams" | "goals" | "agents" | "events" | "inbox" | "agent" | "goal" | "item"
-  | "projection";
+  | "session" | "projection";
 
-/** ergostat's own pages made of panels, and the address's word one of one thing takes (`page:` names those). */
-export const PAGES: Record<PageName, { title: string; panels: PanelDef[]; binds?: "agent" | "goal" | "item" | "projection" }> = {
+/** A page's default dashboard: its title, its panels, and its variables. */
+export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables };
+
+/** ergostat's own pages made of panels, today's (the `current` set of lib/designs.ts); `page:` names those of one
+ *  thing. */
+export const PAGES: Record<PageName, PageDef> = {
   overview: { title: "Overview", panels: OVERVIEW_PANELS },
   diagrams: { title: "Diagrams", panels: DIAGRAMS_PANELS },
   goals: { title: "Goals", panels: GOALS_PANELS },
   agents: { title: "Agents", panels: AGENTS_PANELS },
   events: { title: "Events", panels: EVENTS_PANELS },
   inbox: { title: "Inbox", panels: INBOX_PANELS },
-  agent: { title: "An agent", panels: AGENT_PANELS, binds: "agent" },
-  goal: { title: "A goal", panels: GOAL_PANELS, binds: "goal" },
-  item: { title: "An item", panels: ITEM_PANELS, binds: "item" },
-  projection: { title: "A projection", panels: PROJECTION_PANELS, binds: "projection" },
+  agent: { title: "An agent", panels: AGENT_PANELS, variables: AGENT_VARIABLES },
+  goal: { title: "A goal", panels: GOAL_PANELS },
+  item: { title: "An item", panels: ITEM_PANELS },
+  session: { title: "An AI session", panels: SESSION_PANELS },
+  projection: { title: "A projection", panels: PROJECTION_PANELS },
 };
-
-/** A page as a dashboard: its title and panels, `$WORD`s filled in from `bind` when given. */
-export function pageDashboard(page: PageName, bind: Record<string, string> = {}): DashboardDef {
-  const p = PAGES[page];
-  const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)     // (a query's words: in each entry)
-    ? Object.fromEntries(Object.entries(e).map(([k, v]) => [k, fill(v)])) : e);
-  const one = (k: string, v: unknown) => (k === "query" || k === "queries" ? (Array.isArray(v) ? v.map(entry) : entry(v)) : fill(v));
-  return { title: p.title, panels: p.panels.map((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, one(k, v)])) as PanelDef) };
-}
 
 /** The default dashboards every system has, with their links' words (spec/routes.py DEFAULTS), by the nav bar's
  *  section: ergostat's own irreducible pages (the drawing and the record), then the list pages of its own projections

@@ -2,9 +2,11 @@ import { Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
-import { ITEM_PANELS as PANELS, SESSION_PANELS } from "../../lib/pages";
+import { useMemo } from "react";
+import { designPage } from "../../lib/designs";
+import { useDesign } from "../../state/design";
 
-/* /item/ID, a dashboard made in advance (lib/pages.ts ITEM_PANELS): its panels are why it is not done (a line, while
+/* /item/ID, a dashboard made in advance (lib/designs: the design chosen, its own for the projection if it has one, else lib/pages.ts ITEM_PANELS): its panels are why it is not done (a line, while
    something known holds it), what it is (its projection, state, age, what it belongs to, and the notes on it: not in
    the model, seen by several projections, a draft, a group of unexplained events), its states over time, its numbers
    over time, its events over time, its relations both ways, its fields, and its history (each event with what it
@@ -14,14 +16,19 @@ import { ITEM_PANELS as PANELS, SESSION_PANELS } from "../../lib/pages";
    for each of its items in place of this one. An AI session's (session/...) is its Transcript (lib/pages.ts
    SESSION_PANELS). */
 
-const BASE = { title: "", panels: PANELS };
-const SESSION_BASE = { title: "", panels: SESSION_PANELS };
+/** The page an item is drawn on, in a design: an AI session's, the design's own for its projection, or an item's. */
+const baseOf = (id: string, design: Parameters<typeof designPage>[1], projection?: string) => {
+  const p = id.startsWith("session/") ? designPage("session", design) : designPage("item", design, projection);
+  return { title: "", panels: p.panels, variables: p.variables };
+};
 
 
 export default function ItemPage({ id, projection }: { id: string; projection?: string }) {
   const asked = projection ? { projection } : {};
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
-  const ed = useEditing({ base: id.startsWith("session/") ? SESSION_BASE : BASE, target: projection ? { projection, role: "show" } : null,
+  const { design } = useDesign();
+  const base = useMemo(() => baseOf(id, design, projection), [id, design, projection]);
+  const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, ...(projection ? { projection } : {}) } });
   return (
     <Page title={item.data?.name || id}>

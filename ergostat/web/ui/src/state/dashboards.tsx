@@ -18,10 +18,14 @@ export type DashboardListed = {
   /** the system it is written in (its file's `defaults: system:`, or its own `system:`); none: the top level */
   system?: string | null;
 };
-type Routes = { dashboards: DashboardListed[]; projections: ProjectionRoute[]; reserved: string[]; builtin: string[] };
+type Routes = { dashboards: DashboardListed[]; projections: ProjectionRoute[]; reserved: string[]; builtin: string[];
+  /** the project's `page-design:` ("": none set) */
+  design?: string };
 
 type Known = { list: DashboardListed[] | undefined; projections: ProjectionRoute[] | undefined; table: RouteTable | undefined;
   failed: boolean;
+  /** the project's `page-design:` (state/design.tsx): undefined while not known, or none set */
+  design?: string;
   /** ask again now (a dashboard was saved) */
   refresh: () => void };
 const Ctx = createContext<Known>({ list: undefined, projections: undefined, table: undefined, failed: false, refresh: () => {} });
@@ -34,7 +38,7 @@ export function DashboardsProvider({ children }: { children: ReactNode }) {
   if (rt.data) setRouteTable(rt.data);
   const again = () => { refresh(); rt.refresh(); };
   return <Ctx.Provider value={{ list: data?.dashboards, projections: data?.projections, table: rt.data,
-    failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
+    design: data?.design || undefined, failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
 }
 
 export const useDashboards = () => useContext(Ctx);

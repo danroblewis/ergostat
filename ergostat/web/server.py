@@ -885,6 +885,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from ..spec.item_systems import TITLES      # (a built-in's plain title: the nav bar's ergostat menu)
         spec = getattr(m, "spec", None)
         return {"dashboards": dashboard_api.listing(p), "reserved": list(RESERVED), "builtin": list(BUILTIN),
+                "design": getattr(spec, "page_design", "") or "",       # the project's page-design: (none: current)
                 "projections": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
                                  "group": k.group, "system": k.system or "",
                                  **({"title": TITLES[k.name]} if k.name in TITLES else {})}

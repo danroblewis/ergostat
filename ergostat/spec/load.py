@@ -22,7 +22,7 @@ SINGULAR = {"auxiliaries": "auxiliary", "variables": "auxiliary", "claims": "che
             "contexts": "context", "actions": "action", "workspaces": "workspace", "compute": "compute pool", "leases": "lease terms of",
             "daemons": "daemon", "operating": "operating state"}
 TOP = {"name", "purpose", "functions", "include", "keep", "messages", "storage", "intake", "web", "notify",
-       "defaults", "uses", "library", "libraries", "budget", "operating", "runs", "dashboards",
+       "defaults", "uses", "library", "libraries", "budget", "operating", "runs", "dashboards", "page-design",
        *SECTIONS}
 
 
@@ -145,6 +145,8 @@ class Document:
     operating: object = None         # operating: when the owner reads as away (main file only, SPEC §12k)
     operating_at: Where | None = None
     runs: object = None              # runs: how a run is held, outliving the engine or not (main file only, SPEC §9.1)
+    page_design: object = None       # page-design: the set of default dashboards the page draws (main file only)
+    page_design_at: Where | None = None
     sections: dict[str, dict[str, Map]] = field(default_factory=lambda: {s: {} for s in SECTIONS})
     defined: dict[tuple[str, str], Where] = field(default_factory=dict)
     defaults: dict[tuple[str, str], dict] = field(default_factory=dict)   # what the defining file's defaults: were
@@ -261,6 +263,12 @@ def load(main: Path) -> Document:
                 doc.runs = data["runs"]
             else:
                 doc.problems.append(Problem("error", "runs: belongs in the main file only", data.at("runs"), "runs-in-include"))
+        if "page-design" in data:
+            if top:
+                doc.page_design, doc.page_design_at = data["page-design"], data.at("page-design")
+            else:
+                doc.problems.append(Problem("error", "page-design: belongs in the main file only", data.at("page-design"),
+                                            "page-design-in-include"))
         if "keep" in data:
             if top:
                 doc.keep = data["keep"]

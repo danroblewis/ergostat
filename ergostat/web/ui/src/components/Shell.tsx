@@ -3,7 +3,9 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
 import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hrefs";
+import { DESIGN_WORDS, DESIGNS, isDesign } from "../lib/designs";
 import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
+import { useDesign } from "../state/design";
 import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
@@ -70,7 +72,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
           </span>
         </nav>
-        <span id="when"><WindowMenu /></span>
+        <span id="when"><DesignChoice /><WindowMenu /></span>
       </header>
       <main id="main">{children}</main>
     </>
@@ -307,6 +309,20 @@ function InboxCount() {
   const { status } = useStatus();
   const n = decisionsWaiting(status);
   return n > 0 ? <span className="nav-count nav-badge" data-inbox-count aria-label={`${n} waiting`}>{n}</span> : null;
+}
+
+/* the page design (lib/designs: a set of default dashboards), a word in a plain select: kept in the address and
+   remembered in this browser (state/design.tsx) */
+function DesignChoice() {
+  const { design, setDesign } = useDesign();
+  return (
+    <label className="design-choice small muted" title="The set of default dashboards the pages are drawn with; your own dashboards always win">
+      Page design{" "}
+      <select value={design} onChange={(e) => { if (isDesign(e.target.value)) setDesign(e.target.value); }} aria-label="Page design">
+        {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_WORDS[d]}</option>)}
+      </select>
+    </label>
+  );
 }
 
 /* the window the page looks over, and the moment it shows: the slider's right end is now (live) */

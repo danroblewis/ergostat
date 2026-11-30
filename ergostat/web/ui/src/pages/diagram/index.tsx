@@ -1,12 +1,14 @@
+import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { EditableDashboard, useEditing } from "../../components/panels";
 import { GRAPH_EVERY, graphParams, viewOf } from "../../components/diagram/address";
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
-import { pageDashboard } from "../../lib/pages";
+import { pageDashboard } from "../../lib/designs";
+import { useDesign } from "../../state/design";
 
 /* A system's Diagrams (/diagrams for the top level: everything; /SYSTEM/diagrams: that system), a dashboard made by
-   ergostat (lib/pages.ts): the diagram panel with its controls its own (`controls: true`,
+   ergostat (lib/designs: the design chosen, else lib/pages.ts): the diagram panel with its controls its own (`controls: true`,
    components/diagram/AddressDiagram.tsx: the view's tabs Dynamics, Blocks, Process; the system drawn; the Process
    view's choices; zoom, Fit, Export SVG; every choice in the address: ?view=, open=, around=, item=, projection=,
    projections=, by=, paths=, show=), then the panels that read the view drawn, each drawn for its `views:`: how to
@@ -16,13 +18,14 @@ import { pageDashboard } from "../../lib/pages";
 
    Edited in place, it is saved as the dashboard named diagrams of that system, drawn here in place of this page. */
 
-const BASE = pageDashboard("diagrams");
 
 export default function DiagramPage({ system = "" }: { system?: string }) {
   const [q] = useSearchParams();
   const params = graphParams(viewOf(q), system, q);
   const graph = usePanelApi<any>("graph", params, GRAPH_EVERY);
-  const ed = useEditing({ base: BASE, target: { name: "diagrams", system }, bind: { system } });
+  const { design } = useDesign();
+  const base = useMemo(() => pageDashboard("diagrams", design), [design]);
+  const ed = useEditing({ base, target: { name: "diagrams", system }, bind: { system } });
   return (
     <div className="page diagrams-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}

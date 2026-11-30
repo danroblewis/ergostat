@@ -4,10 +4,12 @@ import { GoalDetail, Note, useDetail } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import type { PanelDef } from "../../components/panels/types";
 import { windowNote } from "../../lib/format";
-import { GOAL, pageDashboard } from "../../lib/pages";
+import { GOAL } from "../../lib/pages";
+import { pageDashboard } from "../../lib/designs";
+import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 
-/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/pages.ts): the list page of the built-in projection
+/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/pages.ts): the list page of the built-in projection
    ergostat.goal (each goal of the model an object, folded from its crossings: its summary, the page's heading; its
    graph of states; what its objects hold; its objects), with the goals' own panels: the goals off, each saying where
    its loop is stuck, the quiet systems (drawn only when a system is quiet) and every goal as its loop reads now. A
@@ -15,7 +17,6 @@ import { useStatus } from "../../state/status";
    page's own, handed to the panel; a goal's own page is its object's (pages/goals/GoalPage.tsx). Edited in place, it
    is saved as the dashboard named goals of that system, drawn here in place of this page. */
 
-const BASE = pageDashboard("goals");
 
 const EVERY = 3000;
 
@@ -43,7 +44,9 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.key]);
 
-  const ed = useEditing({ base: BASE, target: { name: "goals", system }, bind: { system } });
+  const { design } = useDesign();
+  const base = useMemo(() => pageDashboard("goals", design), [design]);
+  const ed = useEditing({ base, target: { name: "goals", system }, bind: { system } });
   const decorate = useMemo(() => (d: PanelDef) => (d.panel === "goals" ? { ...d, onOpen: open, selected }
     : d.panel === "projection-summary" && d.projection === GOAL ? { ...d, heading: 1 } : d), [open, selected]);
   const w = windowNote(status);

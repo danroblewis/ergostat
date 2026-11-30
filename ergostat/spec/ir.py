@@ -1369,6 +1369,7 @@ class Spec:
     keep: float = 30 * 86400.0
     storage: object = None                  # storage.Storage: where the record is kept (SPEC §4b)
     intake: object = None                   # intake.config.Intake: who may push events, and the webhooks' mappings
+    page_design: str = ""                   # page-design: the default dashboards' set (spec/dashboards.py DESIGNS)
     web: object = None                      # webaccess.Web: the page's public names and their login (SPEC §4d)
     local: dict = field(default_factory=dict)   # each setting ergostat.local.yaml set (web, intake): where (SPEC §2)
     stocks: dict[str, Stock] = field(default_factory=dict)

@@ -19,6 +19,9 @@ DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "sy
 RESERVED = ("api", "static")
 # ergostat's own pages: each system's default dashboards (spec/routes.py DEFAULTS: at /SYSTEM/NAME, and at /NAME for
 # the top level), replaced there by the model's dashboard of that name, and an agent's and an item's page
+# the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs: Story 1's design directions beside
+# today's, `current`); chosen per viewer in the header, the project's default its `page-design:`
+DESIGNS = ("current", "v1", "v2", "v3")
 BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
@@ -693,7 +696,9 @@ def names(v) -> list | None:
 
 def check(c, spec, exists) -> None:
     """At compile, once every part is read: each dashboard's keys, caps and references (``exists``: the compiler's
-    own check of a reference, as ``show:``'s), those under ``dashboards:`` and each projection's own."""
+    own check of a reference, as ``show:``'s), those under ``dashboards:`` and each projection's own; and the
+    project's ``page-design:``, one of DESIGNS."""
+    spec.page_design = _page_design(c)
     for name, (m, w, system) in c.doc.dashboards.items():
         what = f"dashboard {name}"
         if not isinstance(m, dict):
@@ -751,6 +756,18 @@ def check(c, spec, exists) -> None:
             d = _dashboard(c, spec, exists, full, x, w, f"{what}.{role}", (*binds, "system"))
             d.system, d.projection, d.role = spec.items[name].system, name, role
             spec.dashboards[full] = d
+
+
+def _page_design(c) -> str:
+    """``page-design:``: the set of built-in default dashboards drawn unless a viewer chooses another ("" unset)."""
+    v = getattr(c.doc, "page_design", None)
+    if v is None:
+        return ""
+    if not isinstance(v, str) or v not in DESIGNS:
+        c.err(f"page-design: one of {', '.join(DESIGNS)} (the set of default dashboards the page draws; "
+              f"{v!r} is not one)", c.doc.page_design_at, "bad-page-design")
+        return ""
+    return v
 
 
 def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Dashboard:
@@ -1142,7 +1159,9 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
         c.err(f"{what}.query: {{sql: TEXT}}, {{promql: TEXT}} or {{preset: NAME, ...its words}}, or a list of at most "
               f"{MOST_QUERIES}", w, "bad-dashboard")
         return False
-    if not _words_bound(c, got, f"{what}.query", w, binds, own):
+    # (a model query's text is its own words, never a word bound: it may start with $system)
+    if not _words_bound(c, [{k: x for k, x in e.items() if k != "model"} if isinstance(e, dict) else e for e in got],
+                        f"{what}.query", w, binds, own):
         return False
     for e in got:
         if isinstance(e, dict) and "model" in e and not _model_query(c, spec, e, what, w, binds, entry=True, own=own):

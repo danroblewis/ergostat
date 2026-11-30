@@ -1,8 +1,10 @@
+import { useMemo } from "react";
 import { Muted, Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels";
-import { pageDashboard } from "../../lib/pages";
+import { pageDashboard } from "../../lib/designs";
+import { useDesign } from "../../state/design";
 
-/* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/pages.ts): one
+/* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/designs: the design chosen, else lib/pages.ts): one
    events panel (panels/kinds/record.tsx) as tall as what it shows, with its own filter (`filter: true`,
    kinds/eventsFilter.tsx: the event query's box, "Unexplained only", the scope's words, the remotes' links and "Show
    runs"), what is chosen kept in the address (q=, runs=1, match=, about=, item=, machine=, remote=, from=, to=,
@@ -15,11 +17,12 @@ import { pageDashboard } from "../../lib/pages";
 
    Edited in place, it is saved as the dashboard named events of that system, drawn here in place of this page. */
 
-const BASE = pageDashboard("events");
 const EVERY = 3000;          // ms: the record is asked again this often
 
 export default function EventsPage({ system = "" }: { system?: string }) {
-  const ed = useEditing({ base: BASE, target: { name: "events", system }, bind: { system } });
+  const { design } = useDesign();
+  const base = useMemo(() => pageDashboard("events", design), [design]);
+  const ed = useEditing({ base, target: { name: "events", system }, bind: { system } });
   return (
     <Page title={<>Events{system && <Muted>{` · behind what ${system} contains`}</Muted>}</>}>
       <div className="page-edit">{ed.bar}</div>

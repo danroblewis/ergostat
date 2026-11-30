@@ -1,0 +1,137 @@
+{
+  "about": "Design v2, control first (Story 1): every goal a control loop, drawn as one textbook block diagram beside its time response; below one loop, the item and process views. Configuration only: each panel a query (a model query wherever the model can say it) and a component with its options, as a dashboard under dashboards: would declare it.",
+  "pages": {
+    "overview": {
+      "title": "Overview",
+      "panels": [
+        {"panel": "time-chart", "id": "events", "title": "Your events, by source", "size": "full",
+         "note": "the events recorded a minute, each collector's",
+         "query": {"id": "arriving", "promql": "sum by (source) (rate(ergostat_events_total{source!=\"ergostat\"}[5m])) * 60", "kind": "rate", "unit": "events/min"},
+         "draw": {"style": "line", "series": {"arriving": {"style": "line", "dash": "auto"}}, "legend": "end",
+                  "empty": "No events recorded in this window yet."}},
+        {"panel": "table", "id": "groups", "title": "What modelling has made of them", "size": "full", "fit": true,
+         "note": "each group of events no projection takes yet, by source and type, and how far along its projection is",
+         "query": {"sql": "select l.id, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then cast(f.value as integer) end) as unexplained, l.state, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'latest' then f.value end) as latest from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' group by l.id order by unexplained desc limit 50"},
+         "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "unexplained", "format": "number"},
+                              {"name": "state"}, {"name": "round", "format": "number"}, {"name": "latest"},
+                              {"name": "id", "title": "group", "format": "link", "to": "item"}],
+                  "empty": "Every event is taken by a projection."}},
+        {"panel": "time-chart", "id": "unexplained", "title": "Events no projection takes", "size": "full",
+         "note": "unexplained-events, held at 0 by the goal events-explained",
+         "query": {"id": "y", "model": "all | where kind = stock and name = unexplained-events | as series"},
+         "draw": {"style": "step", "band": {"value": 0, "on": "y", "style": "dash"}, "legend": "end",
+                  "empty": "Not measured yet: modelling's sensor has not read it."}},
+        {"panel": "table", "id": "loops", "title": "Its loops", "size": "l", "fit": true,
+         "note": "every goal here and where its loop is",
+         "query": {"model": "$system | where kind = goal | show name, state, keeps, r, y, stuck at | sort state | as table", "system": "$system"},
+         "draw": {"columns": [{"name": "name", "title": "goal", "format": "link", "to": "goal"}, {"name": "state"},
+                              {"name": "keeps"}, {"name": "r", "title": "setpoint"}, {"name": "y", "title": "now", "format": "number"},
+                              {"name": "stuck at", "title": "where"}],
+                  "empty": "No goals here yet: nothing is held to a setpoint."}},
+        {"panel": "stat", "id": "ai", "title": "AI today", "size": "s", "fit": true,
+         "query": {"model": "all | budget ai-daily | show spent, cap | as table"},
+         "draw": {"value": "spent", "label": "id", "unit": "USD", "empty": "No AI cap: nothing here runs AI."}}
+      ]
+    },
+    "goals": {
+      "title": "Goals",
+      "panels": [
+        {"panel": "projection-summary", "id": "summary", "projection": "ergostat.goal", "size": "full", "fit": true},
+        {"panel": "diagram", "id": "loop", "title": "The loop", "size": "full",
+         "query": {"model": "all | goal $row | as control"},
+         "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"},
+         "repeat": {"by": {"model": "$system | where kind = goal | show state | sort state | as table", "system": "$system"}}},
+        {"panel": "time-chart", "id": "response", "title": "Its response", "size": "full",
+         "query": {"model": "all | goal $row | show r, y, e, u | as series"},
+         "draw": {"mode": "response", "u": {"style": "impulses"}},
+         "repeat": {"by": {"model": "$system | where kind = goal | show state | sort state | as table", "system": "$system"}},
+         "axis": "share", "on": {"drag": "window"}},
+        {"panel": "note", "id": "how", "title": "How to read a loop", "size": "full", "fit": true,
+         "text": "*r* the setpoint; *y* the stock, measured (*yₘ* the sensor's reading); *e* = *r* − *y*; *u* the controller's output: a dot a change it made, a hollow dot a run that made none, grey while it ran; *d* what arrives that no valve controls; *v* what the valve takes away; *1/s* a stock, an integrator. In each block its function; under it the block's name and rung. Met: *e* at 0. Correcting: *e* falling while *u* acts. Stuck: *e* stays while *u* stays flat, or *u* is at its most and *e* does not fall."}
+      ]
+    },
+    "goal": {
+      "title": "A goal",
+      "panels": [
+        {"panel": "document", "id": "head", "title": "Where it stands", "size": "full", "fit": true,
+         "query": {"model": "all | goal $goal | where kind = goal | show state, keeps, r, y, e, acting, stuck at | as document", "goal": "$goal"},
+         "draw": {"format": "fields"}},
+        {"panel": "diagram", "id": "loop", "title": "Its loop", "size": "full", "note": "each signal with its value now",
+         "query": {"model": "all | goal $goal | as control", "goal": "$goal"},
+         "draw": {"layout": "row", "values": "live", "live": true, "mark": true, "notes": "stuck"}},
+        {"panel": "time-chart", "id": "response", "title": "Its response", "size": "full",
+         "note": "r, y, e and u on one time axis; under them each block's runs on the same axis",
+         "query": {"model": "all | goal $goal | show r, y, e, u | as series", "goal": "$goal"},
+         "draw": {"mode": "response", "u": {"style": "impulses"}}, "axis": "share", "on": {"drag": "window"}},
+        {"panel": "spans", "id": "acted", "title": "What acted", "size": "full", "fit": true,
+         "query": {"model": "all | goal $goal | where kind = block | runs | as table", "goal": "$goal"},
+         "draw": {"lane": "block", "start": "started", "end": "ended", "label": "outcome", "still_open": "outline",
+                  "now": true, "range": "window", "empty": "No block of its loop has run in this window."},
+         "axis": "share", "on": {"drag": "window"}},
+        {"panel": "table", "id": "sessions", "title": "The controller's runs", "size": "full", "fit": true,
+         "note": "its blocks' AI sessions, newest first",
+         "query": {"model": "all | goal $goal | where kind = block | sessions | sort -started | as table", "goal": "$goal"},
+         "draw": {"columns": [{"name": "id", "title": "session", "format": "link", "to": "item"},
+                              {"name": "started", "format": "time"}, {"name": "took", "format": "duration"},
+                              {"name": "turns", "format": "number"}, {"name": "cost", "format": "number", "unit": "USD"}],
+                  "empty": "No AI session acted on it yet."}},
+        {"panel": "item-history", "id": "history", "item": "$item", "size": "full", "fit": true}
+      ]
+    },
+    "projection": {
+      "title": "A projection",
+      "panels": [
+        {"panel": "projection-summary", "id": "summary", "projection": "$projection", "size": "full", "fit": true},
+        {"panel": "table", "id": "schema", "size": "full", "fit": true,
+         "query": {"preset": "projection-schema", "projection": "$projection"}},
+        {"panel": "document", "id": "events", "title": "Its events", "size": "full", "fit": true,
+         "note": "its fold rules: the kinds of event it reads, each one's when and the fields it tells",
+         "query": {"model": "all | projection $projection | definition | as document", "projection": "$projection"},
+         "draw": {"format": "yaml"}},
+        {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
+         "note": "objects in each now; the moves between them in the window",
+         "query": {"model": "all | projection $projection | as process", "projection": "$projection"},
+         "draw": {"node": {"wip": true}, "counts": true, "empty": "No object has entered a state yet."}},
+        {"panel": "item-list", "id": "items", "title": "Its objects", "projection": "$projection", "size": "full", "fit": true}
+      ]
+    },
+    "diagrams": {
+      "title": "Diagrams",
+      "panels": [
+        {"panel": "diagram", "id": "diagram", "query": {"model": "$system | drop where internal | as dynamics", "system": "$system"},
+         "system": "$system", "controls": true, "size": "full",
+         "draw": {"layout": "snake", "pending": true}},
+        {"panel": "table", "id": "pending", "title": "Not on the diagram yet", "size": "m", "fit": true,
+         "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written",
+         "query": {"sql": "select l.id, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.unexplained' and l.state not in ('explained', 'ignored') group by l.id order by l.last desc limit 50"},
+         "draw": {"columns": [{"name": "source"}, {"name": "type"}, {"name": "state"},
+                              {"name": "id", "title": "group", "format": "link", "to": "item"}],
+                  "empty": "Nothing waits to be drafted: every source's events are on the diagram."}},
+        {"panel": "legend", "id": "legend", "title": "How to read it", "size": "m", "fit": true}
+      ]
+    }
+  },
+  "items": {
+    "ergostat.unexplained": {
+      "title": "A group of unexplained events",
+      "panels": [
+        {"panel": "document", "id": "head", "title": "This group", "size": "full", "fit": true,
+         "query": {"sql": "select l.state, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then f.value end) as events, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'change' then f.value end) as change, max(case when f.field = 'why' then f.value end) as why, l.first from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id", "item": "$item"},
+         "draw": {"format": "fields", "empty": "Nothing is recorded about this group yet."}},
+        {"panel": "table", "id": "steps", "title": "Where it is", "size": "full", "fit": true,
+         "note": "each step it took, in order",
+         "query": {"sql": "select at, from_state, to_state, type from transitions where id = :item order by at", "item": "$item"},
+         "draw": {"columns": [{"name": "at", "title": "when", "format": "time"}, {"name": "from_state", "title": "from"},
+                              {"name": "to_state", "title": "to"}, {"name": "type", "title": "the event"}],
+                  "empty": "It has not moved yet."}},
+        {"panel": "spans", "id": "state-timeline", "title": "Its states over time", "size": "full", "fit": true,
+         "query": {"preset": "item-state-timeline", "item": "$item"}},
+        {"panel": "document", "id": "change", "title": "The change drafted for it", "size": "full", "fit": true,
+         "note": "its title, who made it and the judge's verdict",
+         "query": {"sql": "select max(case when f.field = 'title' then f.value end) as title, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as made_by, l.state, max(case when f.field = 'verdict' then f.value end) as verdict from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = 'ergostat.model-change' and l.id in (select value from item_fields where id = :item and field = 'change' union all select 'ergostat.model-change/' || value from item_fields where id = :item and field = 'change') group by l.id", "item": "$item"},
+         "draw": {"format": "fields", "empty": "No change has been drafted for it yet."}},
+        {"panel": "item-history", "id": "history", "item": "$item", "size": "full", "fit": true}
+      ]
+    }
+  }
+}

@@ -9,7 +9,8 @@ import type { PanelDef } from "../../components/panels/types";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { apiSend } from "../../lib/api";
 import { draftKey, keptDrop, keptGet, keptSet, stepsKey } from "../../lib/kept";
-import { PROJECTION_PANELS } from "../../lib/pages";
+import { designPage } from "../../lib/designs";
+import { useDesign } from "../../state/design";
 import { starter, useTry } from "./DefinitionEditor";
 import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
@@ -29,7 +30,6 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
    projection (the nav bar's + after the projections, `creating`) opens here in edit mode with a starting definition. */
 
 const SIZES = PAGE_SIZES;
-const BASE = { title: "", panels: PROJECTION_PANELS };
 
 export default function ProjectionPage({ projection, system = "", creating = false, onCreated, onCancel, proposed }: {
   projection: string; system?: string; creating?: boolean; onCreated?: () => void; onCancel?: () => void;
@@ -68,8 +68,10 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     set(out);
   };
   const tried = useTry(projection, text, system);
+  const { design } = useDesign();
+  const base = useMemo(() => { const p = designPage("projection", design); return { title: "", panels: p.panels, variables: p.variables }; }, [design]);
   const ed = useEditing({
-    base: BASE, target: { projection, role: "list" }, bind: { projection },
+    base, target: { projection, role: "list" }, bind: { projection },
     before: async () => {
       if (text != null && (creating || text !== was)) {
         await apiSend("projections/save", { name: projection, yaml: text, system: system || undefined, new: creating || undefined });
