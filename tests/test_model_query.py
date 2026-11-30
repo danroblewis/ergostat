@@ -859,3 +859,30 @@ def test_as_response_from_the_record_says_when_it_cannot_support_one(chirp):
     assert got["refused"] and got["frequency"]["hz"] == []
     with pytest.raises(QueryError, match="one goal's"):
         ask(chirp, "chirp | where kind = stock | as response")
+
+
+def test_a_projection_still_being_drafted_is_pending_never_failing(tmp_path):
+    """v1's Diagrams: each ergostat.unexplained item not yet explained or ignored is a pending frame of the system its
+    source is in, saying what it is doing (from the item index), with its item; an explained one is not."""
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    for src, state, data in (("ec2-feed", "sent-back", {"round": 2}), ("starter", "explained", {})):
+        it = f"ergostat.unexplained/{src}"
+        p.events.add("ergostat.unexplained.unexplained", item=it, source="ergostat", at=NOW - 500,
+                     data={"source": src, "type": "aws.eventbridge", "count": 9})
+        p.events.add(f"ergostat.unexplained.{state}", item=it, source="ergostat", at=NOW - 200, data=data)
+    got = ask((p, Live(p)), "$system | drop where internal | as dynamics")
+    drafting = [x for x in got["pending"] if x.get("item")]
+    assert drafting == [{"projection": "source: ec2-feed", "item": "ergostat.unexplained/ec2-feed",
+                         "type": "aws.eventbridge", "system": "chirp", "drafting": "sent-back",
+                         "says": "drafting, round 2: sent back; the drafter is on it"}]
+    narrowed = ask((p, Live(p)), "chirp | connecting stock.tasks-pending, stock.tasks-running | as dynamics")
+    assert not [x for x in narrowed.get("pending", []) if x.get("item")]
+
+
+def test_a_levels_series_carries_its_stocks_unit(chirp):
+    """C3's split: unit panes the levels by their unit: each stock's series says the unit the model declares."""
+    got = ask(chirp, "modelling | where kind = stock | as series")
+    units = {s["name"]: s.get("unit") for s in got["series"]}
+    assert units["unexplained-events"] == "events" and units["pending-changes"] == "changes"

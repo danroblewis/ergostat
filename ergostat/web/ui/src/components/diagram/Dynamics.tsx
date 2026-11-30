@@ -1,6 +1,7 @@
 import type React from "react";
 import { useNavigate } from "react-router-dom";
 import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
+import { itemHref } from "../../lib/hrefs";
 import { measuredItemsHref, measuredWords } from "../../lib/stocks";
 import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWidth } from "./geom";
 import { loopMarks, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
@@ -69,7 +70,11 @@ function Pending({ n, w, h }: { n: any; w: number; h: number }) {
   return (
     <g className="sd-pending" data-pending={n.label}>
       <rect className="hit sd-pending-frame" width={w} height={h} rx={2} />
-      <text x={12} y={22} className="sd-pending-name">{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>
+      {n.item ? (
+        <a href={itemHref(String(n.item))} onClick={(e) => e.stopPropagation()}>
+          <text x={12} y={22} className="sd-pending-name" data-pending-item={n.item}>{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>
+        </a>
+      ) : <text x={12} y={22} className="sd-pending-name">{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>}
       <text x={12} y={40} className="t-sub sd-pending-says">{n.says}</text>
     </g>
   );

@@ -201,16 +201,30 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+/** C2's tiles from series answers (S1, each series' last): a tile a series of every query that answers series, in
+ *  order, its label the entry's `name` (a query of one series) or the series' own, its value the last it read, its
+ *  unit the series'. None: no query answers series (its tiles are the rows of `draw.rows`' query, or the first's). */
+function seriesTiles(def: PanelDef, results: Result[] | undefined): Row[] | null {
+  const asked = (results || []).filter((r) => Array.isArray(r.series));
+  if (!asked.length) return null;
+  const drawnBy: Drawn[] = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), kind: e.kind, role: e.role, unit: e.unit, name: e.name }));
+  return seriesOf(asked, drawnBy, new Set()).map((s) => {
+    const read = s.values.filter((v): v is number => v != null && Number.isFinite(v));
+    return { label: s.name, value: read.length ? read[read.length - 1] : null, unit: s.unit || undefined };
+  });
+}
+
 function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
-  const { columns, rows } = rowsOf(rowsResult(c));
+  const tiles = c.draw.rows ? null : seriesTiles(def, c.results);
+  const { columns, rows } = tiles ? { columns: ["label", "value"], rows: tiles } : rowsOf(rowsResult(c));
   const pick = usePick(def, rows);
   if (def.quiet && c.results && !rows.length) return null;              // (quiet: nothing to say, not drawn)
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
-        return perRow(def, rows, (rs) => <StatTiles rows={rs} value={c.draw.value || columns[columns.length - 1]} label={c.draw.label}
+        return perRow(def, rows, (rs) => <StatTiles rows={rs} value={c.draw.value || (tiles ? "value" : columns[columns.length - 1])} label={c.draw.label || (tiles ? "label" : undefined)}
           unit={c.draw.unit} format={c.draw.format} href={c.draw.href} pick={pick} of={c.draw.of} />);
       }}
     </Framed>

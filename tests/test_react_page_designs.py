@@ -125,6 +125,14 @@ def test_v2_one_goals_loop(browser, site):
     assert head.locator("[data-kind]").inner_text().strip() == "goal" and "events-explained" in head.locator("h1").inner_text()
     assert "goal." not in head.inner_text() and "stock." not in head.inner_text()
     panel(pg, "Its loop").locator("svg.lr[data-goal='events-explained']").wait_for(timeout=WAIT)
+    # beside the loop, its signals now: a tile a series (C2 from S1, each series' last), y and e first, AI today last
+    tiles = panel(pg, "Its signals now").locator(".panel-stat-name")
+    tiles.first.wait_for(timeout=WAIT)
+    said = tiles.all_text_contents()
+    assert said[:2] == ["y, what it holds", "e = r − y"] and said[-1] == "AI today, of ai-daily"
+    assert "unexplained-arrived" in said and "u, its decisions a step" in said
+    loop, readout = (panel(pg, t).bounding_box() for t in ("Its loop", "Its signals now"))
+    assert readout["x"] > loop["x"] + loop["width"] - 1 and abs(readout["y"] - loop["y"]) < 4   # beside it
     assert settled(pg) == []
     pg.close()
 

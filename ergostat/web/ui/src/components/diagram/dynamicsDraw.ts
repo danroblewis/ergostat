@@ -104,12 +104,13 @@ export function levelsOnly(g: any): any {
   return { ...g, nodes, edges, causalLoops: [] };
 }
 
-/** Each projection with no chain yet, as a frame to draw. */
+/** Each projection with no chain yet, as a frame to draw: one of the model's, or one still being drafted (an
+ *  ergostat.unexplained item, its name a link to it). */
 export function withPending(g: any): any {
   const ps: any[] = g.pending || [];
   if (!ps.length) return g;
   return { ...g, nodes: [...g.nodes, ...ps.map((p) => ({ id: `pending:${p.projection}`, kind: "pending", label: p.projection,
-    says: p.says, systems: p.system ? [p.system] : [] }))] };
+    says: p.says, item: p.item, systems: p.system ? [p.system] : [] }))] };
 }
 
 /** The answer drawn as its options say: subscript first (it adds valves), then pending frames, then Level 1. */

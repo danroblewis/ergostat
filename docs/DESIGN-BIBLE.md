@@ -401,7 +401,10 @@ The workhorse: most kinds become a table.
   glance's rule).
 - **Built** (panel `stat`): `value` (a column; none: the last), `label`, `of` (the line under each tile, filled from its row: a template of 4.3's `says:`), `unit`, `format` (number, duration, share
   or ago), `href` (a column of each tile's link), `empty`; a tile's click may set a variable (B2); `quiet:` honoured
-  (nothing to say, not drawn). Not built: a series' `last` / `max` / median, `decimals`, `level`, `spark`,
+  (nothing to say, not drawn). From S1: a query (or a list of them) answering series draws a tile a series, its value
+  the last it read, its label the entry's `name` (a query of one series) or the series' own, its unit the series' or
+  the entry's (v2's goal page: its signals beside the loop, y, e, d, v, u and AI today). A row's `unit` column is its
+  tile's unit. Not built: a series' `max` / median, `decimals`, `level`, `spark`,
   `cap`, `group`, `hide_zero` (the old `glance` kind still draws those).
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
@@ -416,7 +419,7 @@ The workhorse: most kinds become a table.
   lib/timechart.ts):
   - `style` (`line`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
   - `split` (`role`: each kind, level, rate or count, its own pane; `unit`: each unit its own pane too; each pane
-    headed with its unit);
+    headed with its unit: a model query's level series carries its stock's declared unit);
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
   - `legend` (`end`: each series named with its value now at its line's end; `below`, with its last; `none`);
   - `y` (`{min, max, clip}`; `clip`: `p95`, `outliers` or a number, a value above it cut with a break and named under
@@ -540,7 +543,9 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   tag, its name muted), `subscript` (`{flow: NAME, by: source}`: an SD array, a pipe a source of the flow's events,
   each `NAME[source: VALUE]` with its rate, read by the model query itself from the item index, never the record;
   `by:` anything else is refused at load), `pending` (a dashed frame with words for each projection that counts no
-  stock or flow yet, never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
+  stock or flow yet, and, with the whole of a system drawn, each projection still being drafted: an
+  `ergostat.unexplained` item not yet explained or ignored whose source is a block drawn, saying what it is doing,
+  its name a link to it; never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
   named without its chain's prefix, its full name on hover). Not built: `spark: level` (only v5 used it).
 - **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
   row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry

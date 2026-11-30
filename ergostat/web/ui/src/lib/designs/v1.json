@@ -882,10 +882,23 @@
      "title": "The draft over time",
      "size": "full",
      "fit": true,
-     "note": "each state it was in; an outlined span is still open",
+     "note": "its rounds, in the lane of who held it: each state a span; an outlined span is still open",
      "query": {
-      "preset": "item-state-timeline",
+      "sql": "select case to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'you' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, to_state as label, type as by, at as start, case when to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded', 'verified', 'regressed', 'inconclusive') then at else lead(at) over (order by at) end as \"end\" from transitions where id = :item order by at",
       "item": "$item"
+     },
+     "draw": {
+      "lane": "lane",
+      "lanes": ["drafter", "judge", "model-reviewer", "you"],
+      "label": "label",
+      "start": "start",
+      "end": "end",
+      "still_open": "outline",
+      "now": true,
+      "label_at": "auto",
+      "range": "spans",
+      "hover": "moved here by {by}",
+      "empty": "It has not moved yet."
      }
     },
     {

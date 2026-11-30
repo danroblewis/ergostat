@@ -218,5 +218,23 @@ def test_v1_diagrams(browser, site):
     assert crumbs(pg)[-1] == "Diagrams"
     present(pg, "Its stocks and flows", "How to read it", "Levels", "Rates")
     panel(pg, "Its stocks and flows").locator("svg").first.wait_for(timeout=WAIT)
+    # pending: a dashed frame for the projection still being drafted for ec2-feed's events, saying where it is
+    frame = panel(pg, "Its stocks and flows").locator(".sd-pending[data-pending='source: ec2-feed']")
+    frame.wait_for(timeout=WAIT)
+    assert "drafting, round 2" in frame.text_content() and frame.locator(f"[data-pending-item='{ITEM}']").count() == 1
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_v1_a_model_changes_draft_over_time_is_in_its_actors_lanes(browser, site):
+    pg = opened(browser, site + "/" + CHANGE + "?design=v1")
+    lanes = panel(pg, "The draft over time").locator(".spans-lane")
+    lanes.first.wait_for(timeout=WAIT)
+    assert [lanes.nth(i).get_attribute("data-lane") for i in range(lanes.count())] == [
+        "drafter", "judge", "model-reviewer", "you"]                       # kept in order, each even when empty
+    judge = panel(pg, "The draft over time").locator(".spans-lane[data-lane='judge'] .item-timeline-span")
+    assert judge.first.get_attribute("data-state") == "made"
+    drafter = panel(pg, "The draft over time").locator(".spans-lane[data-lane='drafter'] .item-timeline-span")
+    assert drafter.first.get_attribute("data-state") == "sent-back" and drafter.first.get_attribute("data-open") == ""
     assert settled(pg) == []
     pg.close()

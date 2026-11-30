@@ -402,7 +402,7 @@ export function StatTiles({ rows, value, label, unit, format, href, pick, of }: 
       {rows.map((r, i) => {
         const body = (
           <>
-            <div className="panel-stat-num">{said(r[value], format, unit)}</div>
+            <div className="panel-stat-num">{said(r[value], format, unit ?? (r.unit == null ? undefined : String(r.unit)))}</div>
             {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
             {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, rows); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
           </>

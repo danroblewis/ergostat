@@ -699,6 +699,8 @@ def as_series(st: State, at) -> dict:
             out.append({"name": f"{n.name} {c}" if len(cols) > 1 or shown else n.name, "part": n.id,   # (words, not its id)
                         "reading": c,
                         "values": got if got is not None else empty, "role": role, "kind": role,
+                        # (a level's unit as the model declares it: what split: unit panes it by, each headed with it)
+                        **({"unit": n.props["unit"]} if role == "level" and n.props.get("unit") else {}),
                         **({} if got is not None else {"note": "no series"})})
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
@@ -1085,7 +1087,47 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
                 "says": "no stock or flow counts it yet: its chain is not drafted"}
                for i in sorted(ks) if g.nodes[i].kind == "projection" and own(g.nodes[i].name)
                and not g.neighbours(i, ("counts",), "out")]
+    if not sel.narrowed:
+        pending += drafting(a, g, sel)
     return {**got, "nodes": nodes, "pending": pending}
+
+
+# what an ergostat.unexplained item still being drafted is doing, by its state: a pending frame's words (never failing)
+DRAFTING_SAYS = {
+    "unexplained": "waiting: its events wait for the drafter's next run",
+    "judging": "with the judge: its draft is replayed on the record",
+    "reviewing": "reviewing: its projection is with the model-reviewer",
+    "sent-back": "drafting{round}: sent back; the drafter is on it",
+    "waiting": "waiting for you: its draft is in the Inbox",
+    "held": "held{why}",
+}
+DRAFTING_SQL = ("select l.id, l.state, "
+                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'source'), "
+                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'type'), "
+                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'round'), "
+                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'why') "
+                "from item_list l where l.projection = :projection and l.state in "
+                "('unexplained', 'judging', 'reviewing', 'sent-back', 'waiting', 'held') order by l.id limit 24")
+
+
+def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
+    """The projections still being drafted (v1's Diagrams: a dashed frame each, never failing): each
+    ``ergostat.unexplained`` item not yet explained or ignored whose source is a block of the parts drawn (or one the
+    model has not), with what it is doing in words and its item. From the item index (compiled SQL), never the record."""
+    from ..spec.ir import UNEXPLAINED
+    if a.spec is None or UNEXPLAINED not in (getattr(a.spec, "items", None) or {}):
+        return []
+    got = a.reading(f"projection.{UNEXPLAINED}", "drafting", a.sql, DRAFTING_SQL, {"projection": UNEXPLAINED})
+    out = []
+    for id_, state, source, type_, round_, why in (got[1] if got else []):
+        b = f"block.{source}" if source else None
+        if b and b in g.nodes and b not in sel.parts:
+            continue
+        says = DRAFTING_SAYS.get(state, state).format(
+            round=f", round {round_}" if round_ not in (None, "", "1", 1) else "", why=f": {why}" if why else "")
+        out.append({"projection": f"source: {source}" if source else str(id_), "item": id_, "type": type_,
+                    "system": g.nodes[b].system if b and b in g.nodes else None, "says": says, "drafting": state})
+    return out
 
 
 NO_SOURCE = "(none)"       # the moves made by events that say no source
