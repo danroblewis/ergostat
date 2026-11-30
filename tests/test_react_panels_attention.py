@@ -30,11 +30,11 @@ dashboards:
       - {panel: table, title: Feedback, query: {model: "all | loops | show loop, name, polarity, closes, drawn | as table"}, size: s}
       - {panel: table, title: Control, query: {model: "all | where kind = goal | show name, state, keeps, r, value | as table"},
          draw: {columns: [{name: name, format: link, to: goal}, state, keeps, r, value]}, size: s}
-      - {panel: goal-runbook, title: Runbook, goal: inbox-short, size: m}
-      - {panel: goal-parts, title: Parts, goal: inbox-short, size: m}
+      - {panel: document, title: Runbook, query: {model: "all | goal inbox-short | where kind = goal | show state, keeps, why, remedy | as document"}, draw: {format: fields}, size: m}
+      - {panel: table, title: Parts, query: {model: "all | goal inbox-short | parts | as table"}, size: m}
       - {panel: goal-control, title: Its control, goal: inbox-short, size: full, fit: true}
 """
-KINDS = ("table", "goal-runbook", "goal-parts", "goal-control")
+KINDS = ("table", "document", "goal-control")
 
 
 @pytest.fixture
@@ -66,8 +66,8 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     control = pg.locator(".panel-kind-table", has_text="Control")                     # the control loops: the goals
     control.locator("a", has_text="inbox-short").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-table", has_text="Feedback").locator("tbody tr, .muted").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-goal-runbook .runbook-line").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-goal-parts table.parts tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-document", has_text="Runbook").locator(".general-fields").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-table", has_text="Parts").locator("tbody tr", has_text="controller").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-goal-control .control-box, .panel-kind-goal-control p.muted").first.wait_for(timeout=WAIT)
     control.locator("a", has_text="inbox-short").first.click()                        # a goal's link: its page
     pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)
@@ -120,14 +120,20 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
         assert settled(pg) == []
         row.locator("a", has_text="goal inbox-short").click()      # its own page: its correction at work, each a
         pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)      # panel (SPEC §8, A goal's page)
-        pg.locator("[data-goal-error] [data-allowed]").first.wait_for(timeout=WAIT)      # where it should be, shaded
+        value = pg.locator("[data-panel=value].panel-kind-time-chart")       # its value, where it should be shaded,
+        value.locator("[data-band]").first.wait_for(timeout=WAIT)            # its state and trend said above it
+        assert value.locator(".panel-says, .says").first.inner_text().startswith("stuck")
         steps = pg.locator("[data-panel=stuck].panel-kind-table")    # its loop step by step: a table of the model
         steps.locator("tr", has_text="the worker has never run").first.wait_for(timeout=WAIT)   # query's steps
         assert "it stops here" in steps.locator("tr", has_text="the worker has never run").first.inner_text()
         assert steps.locator("a", has_text="the worker has never run").first.get_attribute("href").endswith("/worker")
-        pg.locator("[data-goal-acting] [data-actor='worker']").first.wait_for(timeout=WAIT)
-        assert pg.locator("[data-goal-measure] [data-measured-from]").first.get_attribute("data-measured-from") == "outside"
-        assert "stuck" in pg.locator(".panel-kind-goal-error .status").first.inner_text()
+        acting = pg.locator("[data-panel=acting]")                         # what acts on it: its agent, by its rung
+        acting.locator("a", has_text="worker").first.wait_for(timeout=WAIT)
+        assert acting.locator(".rung").count() >= 1 or "program" in acting.inner_text().lower()
+        measure = pg.locator("[data-panel=measure]")                       # what measures it, and from what
+        measure.locator(".general-fields").wait_for(timeout=WAIT)
+        assert "measured from outside the model" in measure.inner_text()
+        pg.locator("[data-panel=parts] tbody tr", has_text="sensor").first.wait_for(timeout=WAIT)   # its loop, in order
         assert settled(pg) == []
         pg.close()
         # the Dynamics view marks each stock with what it is measured from

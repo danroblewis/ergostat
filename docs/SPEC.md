@@ -2109,9 +2109,9 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `projection-fields` | `GET /api/projection-fields`: each field of the projection (`state` first, then its declared ones, then any its objects hold): its type (`values:` listed), its fold, its description, marked key field or computed (and its `from:`); and what its folded objects hold: how many have it filled, and its distribution: a text's commonest values with their counts and a share bar, a number's small histogram with its min, median and max, a time's earliest and latest (and a histogram), true and false counted, a map's commonest keys, a list's lengths. Read from the item index's table of folded objects, the newest 2,000 when there are more (said in its note: *the newest 2,000 of 12,345 objects*), and kept until the index folds something new (`spec/itemstats.py`) | `projection` (needed) |
 | `item-compare` | `GET /api/item-compare`: how it compares with its projection's items: its time in each state it has been in that is not finished (the one it is in so far) as a bar with markers against the projection's p50 and p90 there (past the p90 marked); and each field whose place says something: a number placed among its peers' (*cost 96: above 96% of them, the median 49.5*), a text's or a boolean's share among them and its rank (*team web: as 33% of them, the 2nd commonest of 3 values*); never a key field, a map or list, a value its own (an id, a title), or a field every peer has alike or too few have. Over the same newest objects as `projection-fields`; quiet on the item's page when it says nothing | `item` (needed), `projection` |
 | `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents), `filter` (`true`: its filter bar above its events: the event query's box, *Unexplained only*, the scope's words with *Show all*, each remote's link and *Show runs*; like a projection's page's chosen state, what is chosen is kept in the page's address, `q=`, `runs=`, `match=`, `about=`, `item=`, `machine=`, `remote=`, `from=`, `to=`, `window=1`, over the panel's own `query`, `runs` and scope, which are what it shows while the address names none; two filtering events panels on one dashboard share it) |
-| `goal-crossings`, `goal-decisions` | `GET /api/loops/GOAL`: its crossings, each a link to the Events; its controller's decisions, alike when only their numbers differ | `goal` (needed) |
+| `goal-crossings` | `GET /api/loops/GOAL`: its crossings, each a link to the Events (its controller's decisions, alike when only their numbers differ: a table of the model query `goal GOAL \| decisions`) | `goal` (needed) |
 | `diagram-projections` | `GET /api/graph`: the process map's projections (each a link to its list, its items and how it is read), since when the record is read, and the states items are in now (each opening its detail, as a click on the map does) | `system`, `views` (any of `dynamics`, `blocks`, `process`: drawn only while the page's address names one of those views, every one while editing; then it reads the diagram the address names, `around=`, `item=`, `open=`, ..., the same graph the diagram with `controls` asks, asked once on the Diagrams page) |
-| `goal-runbook`, `goal-parts`, `goal-control` | `GET /api/loops/GOAL`, `GET /api/loop-control`: its runbook, remedy and numbers; the parts along its loop; its control loop, with the proposals the owner accepts or dismisses | `goal` (needed) |
+| `goal-control` | `GET /api/loop-control`: its control loop, with the proposals the owner accepts or dismisses (its runbook and the parts along its loop: a document of a goal's readings and a table of `goal GOAL \| parts`) | `goal` (needed) |
 
 Beside these, the Design Bible's components (`table`, `stat`, `bars`, `time-chart`, `spans`, `document`, `log`,
 `transcript`, `decisions`: docs/DESIGN-BIBLE.md section 3), each a `query:` and its `draw:` options. The kinds a
@@ -4834,14 +4834,16 @@ and its charts start at 0, never a negative quantity. `allowed` is the setpoint 
 unbounded; `floor` 0 for a count; for `==`, the band of its tolerance): every sparkline of a goal shades it, the
 setpoint a band, not a dotted line.
 
-**A goal's page** shows its correction at work, each a panel (`goal: NAME`): `goal-error`, its value over the window
-with the allowed region shaded and whether the distance outside it is `closing`, `widening` or `not moving` (a
-least-squares line over the window's last quarter, per hour: `trend`); while it misses, its loop's steps (a table of
+**A goal's page** shows its correction at work, each a panel of the model query (`goal $goal`): its value over the
+window as a response chart (`show r, y`, the allowed region shaded), said above it with its state and whether the
+distance outside it is `closing`, `widening` or `not moving` (a least-squares line over the window's last quarter, per
+hour: the reading `trend`); while it misses, its loop's steps (a table of
 the model query `goal NAME | steps`: the step it stops at, or is at, said), and for a maker of changes the steps so far
 as a funnel (`goal NAME | funnel`: drafted, judged, passed the judge, waiting for you or after, written, and those
-stopped on the way); `goal-acting`, what acts on it (each
-block, or its valves' agents: its rung, whether it runs now, its last five runs with outcome, what each produced and
-cost: `acting`); `goal-measure`, its sensor and what the stock it keeps is measured from (§6, `measured_from`); and
+stopped on the way); what acts on it (its blocks, each with its rung and state, and their latest runs with
+outcome, what each produced, how long and cost: `where kind = block`, `runs`); what measures it (its readings `stock`,
+`sensors`, `last read`, `measured from` and `measured by`: §6, `measured_from`); its loop part by part (`parts`) and
+its controller's decisions (`decisions`); and
 its spans of each state with how long each lasted (`item-state-timeline` of `ergostat.goal/NAME`). `/api/loops/NAME`
 carries them (ergostat/correction.py), read from what the snapshot holds and each actor's last runs, never a scan.
 

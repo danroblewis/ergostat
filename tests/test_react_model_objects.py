@@ -84,8 +84,10 @@ def test_a_goals_page_is_its_objects_item_page_and_old_links_lead_there(browser,
         pg = opened(browser, objs + start)
         pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)
         assert heading(pg) == "inbox-short"
-        for kind in ("item-summary", "goal-runbook", "goal-parts", "log"):
+        for kind in ("item-summary", "goal-control", "log"):
             pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
+        pg.locator("[data-panel=runbook] .general-fields").wait_for(timeout=WAIT)     # its runbook: a goal's readings
+        pg.locator("[data-panel=parts] tbody tr", has_text="controller").wait_for(timeout=WAIT)   # its loop, in order
         pg.locator(".panel-kind-log", has_text="loop.off").wait_for(timeout=WAIT)   # each crossing
         assert "Goals" in pg.locator("#nav a.on").inner_text()
         assert settled(pg) == []

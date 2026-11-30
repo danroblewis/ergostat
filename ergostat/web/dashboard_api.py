@@ -44,11 +44,9 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
-PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
+PATHS.update({"events": "events", "goal-crossings": "loops/{goal}"})   # record
 PATHS.update({"diagram-projections": "graph",
-              "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
-              "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
-              "goal-measure": "loops/{goal}"})   # attention
+              "goal-control": "loop-control"})   # attention
 PATHS.update({"runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains

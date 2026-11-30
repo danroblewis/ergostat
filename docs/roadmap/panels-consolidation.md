@@ -18,7 +18,8 @@
 > (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
 > progress: 22 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3, `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
-> `attention` in round 4, `item-refused` and `agent-log` in round 5), 38 blocked (the inventory below).
+> `attention` in round 4, `item-refused` and `agent-log` in round 5, `goal-error`, `goal-parts`, `goal-acting`,
+> `goal-measure`, `goal-runbook` and `goal-decisions` in round 6), 32 blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -33,8 +34,31 @@
 `bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 22** (round 1, 9:
 df68e73ef; round 2, 1: `projection-states`; round 3, 3: `daemons`, `quiet-systems`, `goal-stuck`; round 4, 7: `legend`,
 `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals`, `attention`; round 5, 2: `item-refused`,
-`agent-log`). Kept: **50** (the 10 components; `diagram` and `query`, kept by design; **38 blocked**, each with what its
-replacement lacks).
+`agent-log`; round 6, 6: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
+`goal-decisions`). Kept: **44** (the 10 components; `diagram` and `query`, kept by design; **32 blocked**, each with
+what its replacement lacks).
+
+**Round 6 (2026-11-30: a goal's page as tables and documents of the model query).** Built: the expand steps
+`parts` after a goal (`goal G | parts`: its loop part by part in order, sensors, controller, valves, each with `n`,
+`kind`, `name`, a valve's `mode` and its most a run, the `agent` filling it and its `rung`, `filled` (unfilled: it has
+no agent and has not acted), its `last` reading's time and what it was, `reading`: read 41, decided ..., opened 3 in 2
+openings; read as /api/loops/G reads them: a sensor's latest from the metrics, a valve's last opening by its key) and
+`decisions` (`goal G | decisions`: its controller's decisions in the window alike when only their numbers differ, `N`
+for a number, with `count` and `link` the Events page at them; state.decisions, by the index's key and type); a goal's
+readings `trend` (correction.trend over its stock's series, in words: `widening by 3 an hour over its last 13m`),
+`stock`, `sensors`, `last read`, `measured from` (in words, as the Dynamics diagram says it), `measured by` (the SQL,
+PromQL or command, the absolute paths taken out), `remedy` (the ladder's hints about its loop) and `description`; a
+run's columns `rung` (its start's, else its agent's), `took`, `produced`, `error` and `tokens` (`runs`, from the run's
+own fields in the index); a document's field typed `share` said as a share. Six kinds are drawn by these and deleted;
+their uses in `current.json`'s goal page converted: `goal-error` a C3 `mode: response` of `show r, y` with `says:`
+its state, keeps, value, how far and trend; `goal-parts` a table of `parts`; `goal-acting` two tables, its blocks
+(name, rung, state, its last run failing, runs and cost today) and their latest runs (`runs | first 15`); `goal-measure`
+a fields document; `goal-runbook` a fields document of its readings and a table of its feedback loops (`loops`);
+`goal-decisions` a table of `decisions`. What changed as drawn, information kept: the value's chart is the response
+chart (y and r with the band where it is met, and e under it), not a sparkline; what acts on it is a table a block and
+its runs a table, newest first across its blocks (15), not the last five under each; the runbook's four sentences are
+its readings a line each (what acts and what it did: the acting tables); the decisions' link is each decision's, not
+one "Each one in the Events" under them; its flows' rates (`moves`) are not in the runbook (the diagram's).
 
 **Round 5 (2026-11-30: the refused changes and D4's smallest form, under the owner's approval of model query
 extensions).** Built: the model query's expand step `refused` after one item's row (`item $item | items | refused`:
@@ -120,7 +144,7 @@ any panel draws at least as much.
 (lib/designs/). ergostat/library/templates, examples/ and the owner's demos (~/ergostat-demos) name no kind of panel.
 Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_react_panels_*.py).
 
-**Deleted (22).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
+**Deleted (28).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
 
 | kind | drew | now: component + query | its uses, converted |
 |---|---|---|---|
@@ -146,6 +170,12 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 | `item-refused` (round 5) | the events one item's projection refused: when, the event (opening it), as (its form), why; not drawn when none | `table` + `all \| item $item \| items \| refused \| as table`, `quiet: true`, its note the old words; the event a link (`format: link, to: path, text: "{type}"`) to the Events page at its time and type | none |
 | `agent-log` (round 5) | the end of an agent's log, its last 15 lines; drawn while it has one | `document` + `all \| where kind = block and name = $agent \| where log \| show log \| as document`, `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true` | cur: an agent's page (`its-log`; the page's own "drawn while it has one" is the panel's `quiet`) |
 | `projection-states` (round 2) | its graph of states: each state's items now, the moves its items made with how many times, the arrivals, a state not reached faded, an end boxed double; a state chosen filters the page's list | `graph` + model query `all \| projection $projection \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (the page's variable `state`, `var-state=`, which its list reads; a link `?state=S` is read as it); without `select` elsewhere (a state leads to its list) | cur: a projection's page, every projection's list page (Goals, Agents), the Inbox (lib/pages.ts `states`). While a definition is edited, the graph draws the record's states, not the draft's (as the states over time has since round 1: a model query reads no draft) |
+| `goal-error` (round 6) | a goal's value, the band it should be in, its trend | C3 `mode: response` + `all \| goal G \| show r, y \| as series`, `says:` from `show state, keeps, value, how far, trend` | cur (a goal's page) |
+| `goal-parts` (round 6) | a goal's loop part by part: agent, rung, last reading | `table` + `all \| goal G \| parts \| as table` | cur |
+| `goal-acting` (round 6) | what acts on a goal, each with its rung and runs | `table` + `goal G \| where kind = block \| show name, rung, state, failing, runs today, spend today`; `table` + `goal G \| where kind = block \| runs \| first 15` | cur |
+| `goal-measure` (round 6) | its sensor and what its stock is measured from | `document` `format: fields` + `goal G \| where kind = goal \| show stock, sensors, last read, measured from, measured by` | cur |
+| `goal-runbook` (round 6) | its runbook, remedy and numbers | `document` `format: fields` of its readings (state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, description) + `table` of `goal G \| loops` | cur |
+| `goal-decisions` (round 6) | its controller's decisions, alike folded | `table` + `all \| goal G \| decisions \| sort -count \| as table` | cur |
 
 The endpoints only these kinds asked (round 1 left them; round 2): `/api/projection-events` and
 `/api/projection-stays` are **deleted** (their tests check the presets against the record itself:
@@ -162,7 +192,7 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (38): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (32): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
@@ -196,23 +226,16 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `costs` | cur (Overview) | a row: `time-chart` + `bars` + `stat` (`cap`, built round 4) | CPU and memory per consumer (from the record and the daemons' own measurements: no metric a query reads holds them; only `ergostat_run_cost_usd`), a line per internal subsystem, the `ai-daily` caps (a model `budget`'s `cap` and `spent` readings draw the day's spend against its cap) |
 | `events` | cur (Events, an item's sessions) | `log` with `filter` and `page` (round 4) | a remote's events and the remotes' links in the filter bar; the filter's choices kept in the page's address (`q=`, `runs=`, the scope); the line saying how the query was read (matched, index or scan, capped, dropped); `sessions: $item` (an agent's or a run's AI sessions: C18 takes one session by id); the listing with no query, which leaves out runs and claude.* lines |
 | `goal-crossings` | cur (a goal's page) | `table` + SQL over `transitions` | how far off it was at each crossing (the move's event data: D3) |
-| `goal-decisions` | cur | `log` | its controller's decisions, alike folded, are read from the loop (`/api/loops/G`), not the event query |
 | `diagram-projections` | cur (Diagrams) | `table` + `$system \| where kind = projection \| show ...` (its projections and counts are readings) | since when the record is read (and whether capped), a state's click opening its detail, the address's narrowed process map (`projections=`, `by=`, `paths=`) |
-| `goal-runbook` | cur (a goal's page) | `document` | its runbook and remedy (`model_goals` holds neither) |
-| `goal-parts` | cur | `table` + `goal G \| as table` | each part's last reading and its agent's rung in the loop's order |
 | `goal-control` | cur | `diagram` `goal G \| as control` + `table` of its changes | the proposals' accept and dismiss (an action set C1's `actions` does not have), the identified process with its held-out fit; its tuning (`law`), `settling` and `saturation` are readings now (round 4) |
-| `goal-error` | cur | `time-chart` `mode: response` | whether it is closing (its trend), and its off-stretches marked |
-| `goal-acting` | cur | `table` | each valve's and block's recent runs and what each produced |
-| `goal-measure` | cur | `table` | what the stock is measured from (no view of a sensor's source) |
 
 **The top blockers** (round 5), by how many kinds each holds back: what a block or a loop's parts would read and do
-not yet (its roles, who commands it, its machine and mode, each part's last reading and its agent's rung in the loop's
-order, a run's nack and asked actions: `agent-place`, `agent-summary`, `agent-runs`, `goal-parts`, `goal-acting`,
-`goal-measure`: 6); what the item index does not hold (an item's name and latest event, its events per bucket, its
+not yet (its roles, who commands it, its machine and mode, a run's nack and asked actions: `agent-place`,
+`agent-summary`, `agent-runs`: 3; round 6 read a loop's parts, a run's rung and outcome words, a goal's measuring); what the item index does not hold (an item's name and latest event, its events per bucket, its
 a related item's name, a move's event data, D3: `item-list`, `item-events-histogram`, `item-relations`,
 `goal-crossings`: 4); component options not built (C4's `mark`, C3's duration axis
 and median line, a list cell's links, nested fields, C3's trend: `item-compare`, `cycle-time`, `item-why`,
-`item-fields`, `goal-error`: 5); a projection's state groups (`states: groups`) and its finished line (`states`,
+`item-fields`: 4; round 6: a goal's trend is its reading); a projection's state groups (`states: groups`) and its finished line (`states`,
 `projection-now`, `projections`: 3); metrics not recorded or not over the window (CPU and memory per consumer, runs
 and cost over the page's window: `costs`, `agents`, `runs`: 3); what an agent is by its rung beyond its `prompt` (1:
 `agent-what`);

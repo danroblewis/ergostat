@@ -283,7 +283,7 @@ select = connecting PART, PART [along KINDS] | path PART to PART | around PART [
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
-       | steps | funnel | loops | attention | refused | follow FIELD | field PATH
+       | steps | funnel | loops | attention | refused | parts | decisions | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | pivot | distribution | graph | dynamics | control | process | schema | log
        | document | points | response

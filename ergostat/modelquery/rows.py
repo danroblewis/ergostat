@@ -500,6 +500,83 @@ def _allowed(a: Asker, n: Node, side: str):
     return (_loop(a, n).get("allowed") or {}).get(side)
 
 
+def _num(x) -> str:
+    from ..state import fmt
+    return fmt(float(x)) if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x)
+
+
+TREND = {"closing": "closing", "widening": "widening", "flat": "not moving", "met": "within it"}
+
+
+def _trend(a: Asker, n: Node) -> str | None:
+    """Whether a goal's distance outside its allowed region is closing over the window's last part (correction.trend:
+    a least-squares line over its last quarter, at least four readings), in words: ``closing by 3 an hour over its
+    last 40m``; none while it has too few readings. Read from its stock's series (the metrics store), never the
+    record."""
+    lp = _loop(a, n)
+    if not lp.get("stock"):
+        return None
+    from ..correction import trend
+    from ..durations import human
+    from ..state import history
+    t = trend(history(a.p, lp["stock"], a.since, a.until), lp.get("allowed"))
+    if t is None:
+        return None
+    word = t["word"]
+    by = f" by {_num(abs(t['per_hour']))} an hour" if word in ("closing", "widening") else ""
+    over = f" over its last {human(t['over'])}" if t.get("over") and word != "met" else ""
+    return f"{TREND.get(word, word)}{by}{over}"
+
+
+def _measured(a: Asker, n: Node) -> dict:
+    lp = _loop(a, n)
+    if a.spec is None or not lp.get("stock"):
+        return {}
+    from ..sensing import measured_from
+    return measured_from(a.spec, lp["stock"]) or {}
+
+
+HOW = {"promql": "PromQL", "query": "a query", "builtin": "a measure ergostat has", "manual": "a person",
+       "journal": "a journal", "daemon": "a daemon", "program": "a program"}
+
+
+def _measured_words(m: dict) -> str | None:
+    """What a goal's stock is measured from, in words (as lib/stocks.ts measuredWords says it)."""
+    if not m:
+        return None
+    if m.get("from") == "projection":
+        st = f" in {', '.join(m['state'])}" if m.get("state") else ""
+        where = ", ".join(f"{k} = {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in (m.get("where") or {}).items())
+        what = {"oldest": "the hours the oldest has been there, of", "age": "the age of the oldest of"}.get(
+            m.get("measure") or "", "counts")
+        return f"{what} the {m.get('projection')} items{st}{', ' + where if where else ''}: projection-backed, the projection its unit"
+    if m.get("from") == "outside":
+        return f"measured from outside the model, by {HOW.get(m.get('how') or '', m.get('how'))}: unmodelled"
+    return m.get("says") or "no sensor measures it"
+
+
+def _measured_by(a: Asker, n: Node) -> str | None:
+    """The query or command a goal's stock is measured by: a projection's SQL count, or the PromQL, program or command
+    its sensor reads, the absolute paths taken out (agent_spec.plain, as an agent's page says its command)."""
+    m = _measured(a, n)
+    got = m.get("sql") if m.get("from") == "projection" else m.get("text")
+    if not got:
+        return None
+    from ..web.agent_spec import plain
+    return plain(a.p, str(got))
+
+
+def _remedy(a: Asker, n: Node) -> str | None:
+    """The remedy the ladder's hints say for a goal's loop (state.ladder_hints, about its loop), its operators as the
+    textbooks write them; none when it has none."""
+    says = [str(h.get("says") or "") for h in a.snap.get("hints") or ()
+            if h.get("about") == "loop" and h.get("controller") == n.name]
+    said = "; ".join(s for s in says if s)
+    for x, y in (("<=", "≤"), (">=", "≥"), ("!=", "≠"), ("==", "=")):
+        said = said.replace(x, y)
+    return said or None
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -548,7 +625,16 @@ READINGS: dict[str, dict[str, tuple]] = {
              "behaviour": (COMPUTED, "text", _behaviour),
              "law": (COMPUTED, "text", _law),
              "settling": (COMPUTED, "duration", lambda a, n: _performance(a, n, "settling")),
-             "saturation": (COMPUTED, "share", lambda a, n: _performance(a, n, "saturation"))},
+             "saturation": (COMPUTED, "share", lambda a, n: _performance(a, n, "saturation")),
+             "trend": (COMPUTED, "text", _trend),
+             "stock": (LITERAL, "text", lambda a, n: _goal(a, n, "stock")),
+             "sensors": (LITERAL, "text", lambda a, n: ", ".join(_goal(a, n, "sensors") or []) or None),
+             "last read": (COMPUTED, "time", lambda a, n: _goal(a, n, "last_read")),
+             "measured from": (LITERAL, "text", lambda a, n: _measured_words(_measured(a, n))),
+             "measured by": (LITERAL, "text", _measured_by),
+             "remedy": (COMPUTED, "text", _remedy),
+             "description": (LITERAL, "text", lambda a, n: getattr(a.model.controllers.get(n.name), "description", None)
+                             or None)},
     "block": {"rung": (LITERAL, "text", lambda a, n: n.props.get("rung")),
               "type": (LITERAL, "text", lambda a, n: n.props.get("type")),
               "model": (LITERAL, "text", lambda a, n: n.props.get("model")),
@@ -666,6 +752,8 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
 
 NO_ROWS = {"states": ("state", "step", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
+           "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
+           "decisions": ("decision", "count", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -813,6 +901,87 @@ def funnel(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("funnel", cols, rows)
+
+
+LOOP_PARTS = ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading")
+
+
+def loop_parts(a: Asker, goals: list[str]) -> Rows:
+    """Each goal's loop part by part, in its order (its sensors, its controller, its valves), a row each: ``n``, its
+    ``kind`` and ``name``, a valve's ``mode`` (and its most a run), the ``agent`` filling it and that agent's ``rung``
+    (none: ``filled`` says unfilled when it has not acted either), its ``last`` reading's time and what it was
+    (``reading``: a sensor's value, a controller's decision, a valve's opening and amount). As /api/loops/NAME's parts
+    are read: a sensor's latest from the metrics, a controller's last decision from the snapshot, a valve's last
+    opening by its key (the record's index), never a scan."""
+    m = a.model
+    rows: list[dict] = []
+    at = a.snap.get("at", a.until)
+
+    def agent(x) -> tuple[str | None, str | None]:
+        ag = m.agents.get(x) if x else None
+        return (x, ag.kind) if ag is not None else (None, None)
+
+    for name in goals:
+        lp = (a.snap.get("loops") or {}).get(name)
+        c = m.controllers.get(name)
+        if lp is None or c is None:
+            continue
+        a.computed_reading(f"goal.{name}", "parts")
+        out: list[dict] = []
+        for s in lp.get("sensors") or []:
+            got = a.p.measurements.latest(f"sensor/{s}", at)
+            who, rung = agent(getattr(m.sensors.get(s), "agent", None))
+            out.append({"kind": "sensor", "name": s, "agent": who, "rung": rung, "last": got[0] if got else None,
+                        "reading": f"read {_num(got[1])}" if got else "no reading yet"})
+        who, rung = agent(c.agent)
+        dec = lp.get("last_decision") or None
+        out.append({"kind": "controller", "name": name, "agent": who, "rung": rung,
+                    "last": dec.get("time") if dec else None,
+                    "reading": f"decided {(dec.get('data') or {}).get('decision')}" if dec
+                    else "acts on its schedule, reads nothing" if c.open_loop else "no decision yet"})
+        for v in lp.get("valves") or []:
+            x = m.valves.get(v)
+            if x is None:
+                continue
+            who, rung = agent(x.agent)
+            got = a.p.events.last_opening(v, at)
+            n = (got or {}).get("count") or 0
+            out.append({"kind": "valve", "name": v, "mode": f"{x.mode}{f', ≤ {_num(x.max)} a run' if x.max else ''}",
+                        "agent": who, "rung": rung, "last": got.get("time") if got else None,
+                        "reading": (f"opened {_num(got.get('amount'))}{f' in {n} openings' if n > 1 else ''}"
+                                    if got else "never opened")})
+        for i, r in enumerate(out, 1):
+            rows.append({"goal": name, "n": i, "mode": None, **r,
+                         "filled": None if r["agent"] or r["last"] is not None else "unfilled"})
+    cols = [col("n", "number", "dim", COMPUTED), col("kind", role="dim", cls=LITERAL), col("name", cls=LITERAL),
+            col("mode", cls=LITERAL), col("agent", cls=LITERAL), col("rung", cls=LITERAL), col("filled", cls=LITERAL),
+            col("last", "time", cls=COMPUTED), col("reading", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("parts", cols, rows)
+
+
+def decisions(a: Asker, goals: list[str]) -> Rows:
+    """Each goal's controller's decisions in the window, alike when only their numbers differ (state.decision_kind:
+    the numbers a ``#``), commonest first: ``decision``, ``count``, and ``link`` the Events page at them. Counted by
+    the record's index by its key and type (``controller.decided``), as /api/loops/NAME counts them."""
+    from urllib.parse import quote as q
+
+    from ..state import decisions as of
+    rows: list[dict] = []
+    for name in goals:
+        if name not in a.model.controllers:
+            continue
+        a.computed_reading(f"goal.{name}", "decisions")
+        got = of(a.p, name, a.since, a.until)
+        link = (f"/events?item={q(name, safe='')}&match=controller.decided&from={a.since:g}&to={a.until:g}")
+        for words, n in got.get("kinds") or ():
+            rows.append({"goal": name, "decision": str(words).replace("#", "N"), "count": n, "link": link})
+    cols = [col("decision", role="dim", cls=COMPUTED), col("count", "number", "measure", COMPUTED),
+            col("link", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("decisions", cols, rows)
 
 
 def _feedback(spec, model) -> list[dict]:
@@ -1405,24 +1574,32 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
                "and r.field = 'role' where s.projection = :sessions and l.id like 'ergostat.run/' || r.value || '/%' "
                "and s.first >= l.first - 5 and (l.state = 'running' or s.first <= l.last) order by s.first limit 1)")
     sql = (f"select x.id, x.started, x.ended, x.outcome, coalesce(x.cost, (select f.value from item_fields f where "
-           f"f.projection = :sessions and f.id = x.session and f.field = 'cost_usd')) as cost, x.session from ("
+           f"f.projection = :sessions and f.id = x.session and f.field = 'cost_usd')) as cost, x.session, x.rung, "
+           f"x.took, x.produced, x.error, x.tokens from ("
            f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
-           f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, "
+           f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, {_field('l', 'rung')} as rung, "
+           f"{_field('l', 'seconds')} as took, {_field('l', 'moved')} as produced, {_field('l', 'error')} as error, "
+           f"{_field('l', 'tokens')} as tokens, "
            f"coalesce((select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
            f"and k.relation = 'sessions'), {started}) as session from item_list l where l.projection = :projection "
            f"and {inside} order by l.first desc limit {MOST_ROWS}) x order by x.started desc")
     from ..spec.ir import SESSION
     got = _sql_rows(a, "runs", sql, {"projection": RUN, "sessions": SESSION, **params},
                     [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
-                     col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session")], RUN)
+                     col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session"),
+                     col("rung", role="dim"), col("took", "duration", unit="s"), col("produced"), col("error"),
+                     col("tokens", "number")], RUN)
     from ..spec.runitems import run_of
     for r in got.rows:
         r["block"] = (run_of(r["id"]) or ("", ""))[0]
-        if isinstance(r.get("cost"), str):
-            try:
-                r["cost"] = float(r["cost"])
-            except ValueError:
-                r["cost"] = None
+        if not r.get("rung"):                        # (the rung its start wrote; else its agent's in the model now)
+            r["rung"] = getattr(a.model.agents.get(r["block"]), "kind", None)
+        for k in ("cost", "took", "tokens"):
+            if isinstance(r.get(k), str):
+                try:
+                    r[k] = float(r[k])
+                except ValueError:
+                    r[k] = None
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
     return got
 

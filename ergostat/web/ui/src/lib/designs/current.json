@@ -973,12 +973,29 @@
      "item": "$item"
     },
     {
-     "panel": "goal-error",
+     "panel": "time-chart",
      "id": "value",
      "title": "Its value, where it should be shaded",
      "size": "full",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | show r, y | as series"
+     },
+     "draw": {
+      "mode": "response",
+      "empty": "No readings in the window yet."
+     },
+     "says": {
+      "query": {
+       "model": "all | goal $goal | where kind = goal | show state, keeps, value, how far, trend | as table"
+      },
+      "text": [
+       "{state} · it keeps {keeps}; now {value|number}, {how far} · {trend}",
+       "{state} · it keeps {keeps}; now {value|number} · {trend}",
+       "{state} · it keeps {keeps}; now {value|number}",
+       "{state} · it keeps {keeps}"
+      ]
+     }
     },
     {
      "panel": "table",
@@ -1041,27 +1058,150 @@
      }
     },
     {
-     "panel": "goal-acting",
+     "panel": "table",
      "id": "acting",
      "title": "What acts on it",
      "size": "m",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | where kind = block | show name, rung, state, failing, runs today, spend today | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "agent",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       "state",
+       {
+        "name": "failing",
+        "title": "its last run",
+        "none": ""
+       },
+       {
+        "name": "runs today",
+        "format": "number"
+       },
+       {
+        "name": "spend today",
+        "title": "cost today",
+        "format": "number",
+        "unit": "USD"
+       }
+      ],
+      "flex": "state",
+      "empty": "Nothing acts for it: no block serves it, and no valve of its loop has an agent."
+     }
     },
     {
-     "panel": "goal-measure",
+     "panel": "table",
+     "id": "acting-runs",
+     "title": "Their latest runs",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | goal $goal | where kind = block | runs | first 15 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "run",
+        "format": "link",
+        "to": "item",
+        "text": "{started|ago}"
+       },
+       {
+        "name": "block",
+        "title": "agent",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       "outcome",
+       {
+        "name": "produced",
+        "text": [
+         "{error}",
+         "{produced}"
+        ],
+        "none": "produced nothing"
+       },
+       {
+        "name": "took",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
+       }
+      ],
+      "flex": "produced"
+     }
+    },
+    {
+     "panel": "document",
      "id": "measure",
      "title": "What measures it",
      "size": "m",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | where kind = goal | show stock, sensors, last read, measured from, measured by | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
     },
     {
-     "panel": "goal-runbook",
+     "panel": "document",
      "id": "runbook",
+     "title": "Its runbook",
      "size": "full",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | where kind = goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, description | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "feedback-loops",
+     "title": "Its feedback loops",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | goal $goal | loops | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "link",
+        "title": "loop",
+        "format": "link",
+        "to": "path",
+        "text": "{loop} {name}"
+       },
+       "polarity",
+       "closes",
+       "drawn"
+      ]
+     }
     },
     {
      "panel": "spans",
@@ -1083,11 +1223,55 @@
      "size": "l"
     },
     {
-     "panel": "goal-parts",
+     "panel": "table",
      "id": "parts",
+     "title": "Its parts along the loop",
      "size": "full",
      "fit": true,
-     "goal": "$goal"
+     "query": {
+      "model": "all | goal $goal | parts | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind",
+        "title": "part"
+       },
+       {
+        "name": "name",
+        "text": [
+         "{name}, {mode}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "agent",
+        "title": "filled by",
+        "format": "link",
+        "to": "agent",
+        "text": [
+         "{agent}",
+         "{filled}"
+        ],
+        "none": ""
+       },
+       {
+        "name": "rung",
+        "format": "rung",
+        "none": ""
+       },
+       {
+        "name": "reading",
+        "title": "last",
+        "text": [
+         "{reading} {last|ago}",
+         "{reading}"
+        ]
+       }
+      ],
+      "flex": "reading",
+      "empty": "Its loop has no parts the model names."
+     }
     },
     {
      "panel": "goal-control",
@@ -1104,11 +1288,32 @@
      "goal": "$goal"
     },
     {
-     "panel": "goal-decisions",
+     "panel": "table",
      "id": "decisions",
+     "title": "Its controller's decisions",
      "size": "m",
      "fit": true,
-     "goal": "$goal"
+     "note": "In the window, alike when only their numbers differ, commonest first.",
+     "query": {
+      "model": "all | goal $goal | decisions | sort -count | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "count",
+        "format": "number"
+       },
+       {
+        "name": "link",
+        "title": "decision",
+        "format": "link",
+        "to": "path",
+        "text": "{decision}"
+       }
+      ],
+      "flex": "link",
+      "empty": "Its controller decided nothing in the window."
+     }
     },
     {
      "panel": "item-fields",

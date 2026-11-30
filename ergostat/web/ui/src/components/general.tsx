@@ -823,11 +823,12 @@ const wordColumns = (t: string | undefined, fallback: string): string[] =>
   !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
 
 /** A field's value in words, as the answer types it (`types`): a time and a duration written as one. */
-/** A field's value as a document says it: a time or a duration as one, a number rounded and grouped with its unit
+/** A field's value as a document says it: a time, a duration or a share as one, a number rounded and grouped with its unit
  *  (`types` each field's type; `units` its unit: arrivals 2,729 per hour), else as it is. */
 export const fieldSaid = (types: Record<string, string | undefined>, k: string, v: unknown,
   units: Record<string, string | undefined> = {}): string =>
   typeof v === "number" && types[k] === "time" ? stamp(v) : typeof v === "number" && types[k] === "duration" ? dur(v)
+    : typeof v === "number" && types[k] === "share" ? shareText(v)
     : typeof v === "number" && types[k] === "number" ? `${fmt(v)}${units[k] ? ` ${units[k]}` : ""}`
     : typeof v === "object" ? JSON.stringify(v) : String(v);
 

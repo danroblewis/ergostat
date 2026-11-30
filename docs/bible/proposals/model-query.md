@@ -693,6 +693,21 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   `keeps` and `r` say its setpoint in its unit's words (a goal kept in hours: `oldest-running ≤ 21m`, never `≤ 0.35`),
   and its reading `unit` (its stock's; `h` for a setpoint written as a time) lets a table's number and indicator cells
   say each goal's value, setpoint range and ends in its own unit (`unit: "{unit}"`).
+- **Round 6 of phase 6 (2026-11-30, the same approval):** two expand steps after a goal. `parts` (`goal G | parts`):
+  its loop part by part, in its order (its sensors, its controller, its valves), a row each with `n`, `kind`, `name`,
+  a valve's `mode` (and its most a run), the `agent` filling it and that agent's `rung`, `filled` (`unfilled`: no agent
+  and it has not acted), its `last` reading's time and `reading` what it was (read 41, decided ..., opened 3 in 2
+  openings); computed, read as /api/loops/G reads them (a sensor's latest from the metrics store, a controller's last
+  decision from the snapshot, a valve's last opening by its key in the record's index). `decisions` (`goal G |
+  decisions`): its controller's decisions in the window, alike when only their numbers differ (each number `N`), with
+  `count` and `link` the Events page at them (state.decisions: the record's index by key and type). A goal's readings
+  `trend` (computed: whether its distance outside the allowed region is closing, widening or not moving, a
+  least-squares line over the window's last quarter of its stock's series, in words: `widening by 3 an hour over its
+  last 13m`; none with fewer than four readings), `stock`, `sensors`, `measured from` (in words) and `measured by` (its
+  SQL, PromQL or command, the absolute paths taken out), literal; `last read`, `remedy` (the ladder's hints about its
+  loop), computed; `description`, literal. `runs` carries each run's `rung` (its start's, else its agent's in the
+  model), `took` (seconds), `produced` (what it moved, in words), `error` and `tokens`, from the run's own fields in the
+  item index.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

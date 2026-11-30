@@ -1,4 +1,4 @@
-"""The attention group's kinds of panel (SPEC §4f): the process map's projections, and one goal's runbook, parts and
+"""The attention group's kinds of panel (SPEC §4f): the process map's projections, and one goal's
 control loop (since round 4, what asks for the owner and the loops a view draws are tables of the model query, and how
 to read a view is the diagram's legend option). Each checks in YAML, a bad parameter is
 refused at its line, and the dashboard's one answer gives each what its own endpoint says."""
@@ -15,9 +15,7 @@ PANELS = """\
   watch:
     title: What asks for me
     panels:
-      - {panel: goal-runbook, goal: short-queue}
-      - {panel: goal-parts, goal: short-queue}
-      - {panel: goal-control, goal: short-queue, size: full}
+      - {panel: goal-control, goal: short-queue, size: full, fit: true}
 """
 TEXT = MODEL + PANELS
 
@@ -29,15 +27,13 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["watch"]
     assert [(p.panel, p.params) for p in d.panels] == [
-        ("goal-runbook", {"goal": "short-queue"}), ("goal-parts", {"goal": "short-queue"}),
-        ("goal-control", {"goal": "short-queue"})]
+        ("goal-control", {"goal": "short-queue", "fit": True})]
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: goal-runbook, goal: short-queue}", "{panel: goal-runbook, goal: nope}", "unknown-ref", "goal.nope"),
-    ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts}", "bad-dashboard", ""),
-    ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts, goal: [short-queue]}", "bad-dashboard", ""),
-    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: nope}", "unknown-ref",
+    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control}", "bad-dashboard", ""),
+    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control, goal: [short-queue]}", "bad-dashboard", ""),
+    ("{panel: goal-control, goal: short-queue, size: full, fit: true}", "{panel: goal-control, goal: nope}", "unknown-ref",
      "goal.nope"),
 ])
 def test_a_bad_parameter_is_refused_at_its_line(tmp_path, old, new, code, about):
@@ -55,12 +51,10 @@ def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monk
     live = server.Live(project(tmp_path, TEXT))
     at = time.time() - 5
     got = api(live, "dashboard/watch", {"at": [str(at)]})
-    assert [x["panel"]["panel"] for x in got["panels"]] == ["goal-runbook", "goal-parts", "goal-control"]
+    assert [x["panel"]["panel"] for x in got["panels"]] == ["goal-control"]
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
     q = {"since": [str(got["window"])], "at": [str(at)]}
-    assert by["goal-runbook"]["stock"] == "queue" and by["goal-runbook"] == by["goal-parts"]
-    assert [p["kind"] for p in by["goal-parts"]["parts"]] == ["sensor", "controller"]
     assert by["goal-control"] == api(live, "loop-control", {**q, "goal": ["short-queue"]})
 
 

@@ -828,6 +828,12 @@ the window) and a level over time from the spans, never the record.
   `prompt` and `log` (its own files read as its agent page reads them: inside the project only, never the state
   directory, the paths taken out: D4's smallest form), and a goal's setpoint in its unit's words (`keeps`, `r`) with
   its `unit` reading.
+- **Round 6 (2026-11-30, under the same approval):** the expand steps `parts` (`goal G | parts`: its loop part by
+  part in order, each part's agent and rung and its last reading) and `decisions` (`goal G | decisions`: its
+  controller's decisions in the window, alike folded, counted); a goal's readings `trend`, `stock`, `sensors`, `last
+  read`, `measured from`, `measured by`, `remedy` and `description`; a run's `rung`, `took`, `produced`, `error` and
+  `tokens` (`runs`). A goal's page is tables and documents of these (goal-error, goal-parts, goal-acting,
+  goal-measure, goal-runbook and goal-decisions deleted).
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
 - **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never
@@ -1106,21 +1112,20 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 46 | costs | /api/costs | S1 + S2 → C3, C4, C2 | split per resource: AI spend `sum(sum_over_time(ergostat_run_cost_usd{block=~"$system_blocks"}[1h]))`; CPU and memory from `ergostat_run_cpu`, `ergostat_run_memory` and the daemons' own; top consumers `topk(5, ...)` → C4; the day against its cap → C2 with `cap` from `model_budget` *View* | Round 4: `cap` built (kept: CPU and memory per consumer are in no metric a query reads)
 | 47 | events | /api/events | S10 → C7 (filter) | *Record*: the event query (eventquery.py). D3 |
 | 48 | goal-crossings | /api/loops/G | S2 → C1, or marks on C3 | SQL `select at, from_state, to_state from transitions where id = 'ergostat.goal/' \|\| :goal and at >= :since order by at desc` (how far off at each: needs the move's event data, D3) |
-| 49 | goal-decisions | /api/loops/G | S10 → C7 | *Record*: its controller's decisions |
+| 49 | goal-decisions | /api/loops/G | S10 → C7 | *Record*: its controller's decisions | **Deleted** (round 6): C1 of `all \| goal G \| decisions \| sort -count \| as table` (alike folded, each a link to the Events) |
 | 50 | attention | /api/status | S3 → C1 (group) | SQL `union all` of `ergostat.goal` stuck (with *Snap* `goal_now.stops_at`), `ergostat.fault` open, `ergostat.finding` open, housekeeping; grouped by `part`. CLAUDE.md keeps decisions (the Inbox) apart from this | **Deleted** (round 4): C1 with the model query's `attention` step, `group: [group]`
 | 51 | legend | none (static) | → C9/C10/C11 option `legend` | **goes away as a kind**: an option of the diagram it explains | **Deleted** (round 4): the diagram's `draw: {legend: true}`
 | 52 | feedback-loops | /api/graph?view=dynamics | S2 → C1 | SQL `select loop, polarity, parts from model_loops where view = 'dynamics'` *View* (worked out once per model version). *Dup group: 52, 53, 54* | **Deleted** (round 4): C1 with the model query's `loops` step, `views: [dynamics]`
 | 53 | control-loops | /api/graph?view=blocks | S2 → C1 | SQL `model_loops where view = 'blocks'` ⋈ `model_loop_parts` (agents, rung) | **Deleted** (round 4): C1 with `where kind = goal \| show name, state, keeps, r, value`, `views: [blocks]`
 | 54 | diagram-projections | /api/graph?view=process | S2 → C1 | SQL `model_projections` ⋈ counts of `item_list`; since when: the record's first time (a `model_record` one-row view) |
 | 55 | quiet-systems | /api/systems | S2 → C1 | *Snap* `system_now(system, quiet, sentence)`. **Deleted** (round 3): C1 with `all \| where kind = system and quiet \| show name, quiet \| as table`, `quiet` (a system part's `quiet` reading) |
-| 56 | goal-runbook | /api/loops/G | S11 markdown → C8 | SQL `select runbook, remedy from model_goals where goal = :goal` *View* |
-| 57 | goal-parts | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal` (sensor, controller, valves, stock; agent and rung); each part's last reading PromQL. *Dup group: 57, 61, 62* |
+| 56 | goal-runbook | /api/loops/G | S11 markdown → C8 | SQL `select runbook, remedy from model_goals where goal = :goal` *View* | **Deleted** (round 6): C8 `format: fields` of a goal's readings (`state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, description`) and C1 of `goal G \| loops` |
+| 57 | goal-parts | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal` (sensor, controller, valves, stock; agent and rung); each part's last reading PromQL. *Dup group: 57, 61, 62* | **Deleted** (round 6): C1 of `all \| goal G \| parts \| as table` (its loop in order: agent, rung, last reading) |
 | 58 | goal-control | /api/loop-control | S7 → C10 (`goal`); S2 → C1 | its loop drawn by the Blocks diagram scoped to the goal; the changes proposed: SQL over `ergostat.model-change` whose target is the goal; the identified model's numbers *Snap* `loop_analysis` | Round 4: its tuning, settling and saturation are a goal's readings (kept: the proposals' accept and dismiss)
 | 59 | goal-stuck | /api/loops/G | S2 steps → C1; S2 → C4 funnel | *Snap* `goal_steps(goal, n, step, status, says, href)` (stuck.py), its changes funnel from `ergostat.model-change`. **Deleted** (round 3): two C1, `goal G \| steps \| as table` (each step linked, `to: path`; the one it stops at said) and `goal G \| funnel \| as table` (a bar a step), both `quiet` |
-| 60 | goal-error | /api/loops/G | S1 → C3 (band) | PromQL its stock's metric; band from SQL `select setpoint, tolerance from model_goals where goal = :goal`; off-stretches as C3 `marks` from `transitions` |
-| 61 | goal-acting | /api/loops/G | S2 → C1 (rung) | SQL `model_loop_parts where goal = :goal and role in ('valve', 'block')` ⋈ runs of `ergostat.run` by block |
-| 62 | goal-measure | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal and role = 'sensor'` ⋈ `model_parts` (measured from) |
-
+| 60 | goal-error | /api/loops/G | S1 → C3 (band) | PromQL its stock's metric; band from SQL `select setpoint, tolerance from model_goals where goal = :goal`; off-stretches as C3 `marks` from `transitions` | **Deleted** (round 6): C3 `mode: response` of `all \| goal G \| show r, y \| as series`, `says:` its `state, keeps, value, how far, trend` |
+| 61 | goal-acting | /api/loops/G | S2 → C1 (rung) | SQL `model_loop_parts where goal = :goal and role in ('valve', 'block')` ⋈ runs of `ergostat.run` by block | **Deleted** (round 6): C1 of `goal G \| where kind = block \| show name, rung, state, failing, runs today, spend today` and C1 of `goal G \| where kind = block \| runs \| first 15` (a run's `rung`, `took`, `produced`, `error`) |
+| 62 | goal-measure | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal and role = 'sensor'` ⋈ `model_parts` (measured from) | **Deleted** (round 6): C8 `format: fields` of `goal G \| where kind = goal \| show stock, sensors, last read, measured from, measured by` |
 **Counts:** of the 62, **59 become presets (a)** of the general components (some splitting into two or three presets:
 agent-runs, item-compare, runs, costs); **1 is custom, kept (b)**: `diagram`, the three diagrams; **2 stop being kinds**:
 `query` (it is the general panel) and `legend` (an option of the diagrams); and the Inbox's cards, today a branch

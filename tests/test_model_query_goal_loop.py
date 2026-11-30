@@ -1,0 +1,95 @@
+"""The model query's round 6 (docs/roadmap/panels-consolidation.md): a goal's loop part by part (``goal G | parts``:
+its sensors, its controller, its valves in order, each with its agent's rung and its last reading), its controller's
+decisions alike folded (``goal G | decisions``), a goal's readings ``trend``, ``stock``, ``sensors``, ``last read``,
+``measured from``, ``measured by``, ``remedy`` and ``description``, and a run's ``rung``, ``took``, ``produced``,
+``error`` and ``tokens`` (``runs``). What goal-parts, goal-decisions, goal-error, goal-measure, goal-runbook and
+goal-acting drew is drawn by tables and documents of these."""
+
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+from ergostat import model as mdl
+from ergostat.modelquery.answer import answer
+from ergostat.store import Project
+from ergostat.web.server import Live
+
+ROOT = Path(__file__).resolve().parent
+NOW = time.time()
+
+
+def ask(p, text, values=None):
+    return answer(Live(p), p, text, values or {}, NOW - 3600, NOW + 5, 60, time.monotonic() + 10, False)
+
+
+def rows(got):
+    names = [c["name"] for c in got["columns"]]
+    return [dict(zip(names, r)) for r in got["rows"]]
+
+
+@pytest.fixture
+def loop(tmp_path):
+    """The first loop: the inbox kept short by the worker, read off its setpoint and climbing, a decision made twice
+    with different numbers and a run of the worker on the record."""
+    d = tmp_path / "first-loop"
+    shutil.copytree(ROOT / "fixtures" / "first-loop", d, ignore=shutil.ignore_patterns("run", "__pycache__", "inbox"))
+    p = Project(mdl.load(d))
+    for i in range(8):
+        p.measurements.add("sensor/inbox.main", 20.0 + 3 * i, NOW - 800 + 100 * i)
+    p.events.add("controller.decided", item="inbox-short", data={"decision": "run worker for 6 over"}, at=NOW - 300)
+    p.events.add("controller.decided", item="inbox-short", data={"decision": "run worker for 9 over"}, at=NOW - 200)
+    start = p.events.add("agent.started", item="worker", data={"trigger": "goal", "rung": "program"}, at=NOW - 190)
+    p.events.add("agent.ran", item="worker", causedby=start["id"], at=NOW - 180,
+                 data={"seconds": 10.0, "exit": 0, "moved": {"processed": 5}})
+    return p
+
+
+def test_a_goals_parts_are_its_loop_in_order_with_each_agents_rung_and_last_reading(loop):
+    got = ask(loop, "all | goal $goal | parts | as table", {"goal": "inbox-short"})
+    assert not got.get("error"), got
+    rs = rows(got)
+    assert [(r["n"], r["kind"], r["name"]) for r in rs][:2] == [(1, "sensor", "inbox.main"), (2, "controller", "inbox-short")]
+    sensor, controller = rs[0], rs[1]
+    assert sensor["reading"] == "read 41" and sensor["last"] == pytest.approx(NOW - 100)
+    assert controller["agent"] == "keep-inbox-short" and controller["rung"] == loop.model.agents["keep-inbox-short"].kind
+    assert controller["filled"] is None
+    assert controller["reading"].startswith(("decided ", "no decision yet"))
+    assert ask(loop, "all | goal inbox-short | parts | as table")["columns"][0]["name"] == "n"
+
+
+def test_a_goal_no_part_filled_says_unfilled_and_no_goal_has_no_parts(loop):
+    got = rows(ask(loop, "all | where kind = goal and name = nope | parts | as table"))
+    assert got == []
+
+
+def test_a_controllers_decisions_are_folded_alike_commonest_first_with_the_events_link(loop):
+    rs = rows(ask(loop, "all | goal inbox-short | decisions | as table"))
+    assert [(r["decision"], r["count"]) for r in rs] == [("run worker for N over", 2)]
+    assert rs[0]["link"].startswith("/events?item=inbox-short&match=controller.decided&from=")
+
+
+def test_a_goals_trend_and_what_measures_it_are_readings(loop):
+    (r,) = rows(ask(loop, "all | goal inbox-short | where kind = goal | show trend, stock, sensors, last read, "
+                          "measured from, measured by, remedy, description | as table"))
+    assert r["trend"].startswith("widening by ") and " an hour over its last " in r["trend"]
+    assert r["stock"] == "inbox" and r["sensors"] == "inbox.main" and r["last read"] == pytest.approx(NOW - 100)
+    assert r["measured from"] == "measured from outside the model, by a program: unmodelled"
+    assert r["measured by"] == "mkdir -p inbox; ls inbox | wc -l"
+
+
+def test_a_goal_with_too_few_readings_has_no_trend_yet(tmp_path):
+    d = tmp_path / "first-loop"
+    shutil.copytree(ROOT / "fixtures" / "first-loop", d, ignore=shutil.ignore_patterns("run", "__pycache__", "inbox"))
+    p = Project(mdl.load(d))
+    (r,) = rows(ask(p, "all | goal inbox-short | where kind = goal | show trend | as table"))
+    assert r["trend"] is None
+
+
+def test_a_runs_rung_time_taken_what_it_produced_and_its_error_are_columns(loop):
+    (r,) = rows(ask(loop, "all | goal inbox-short | where kind = block | runs | as table"))
+    assert r["block"] == "worker" and r["rung"] == "program" and r["took"] == 10.0
+    assert r["produced"] == "moved 5 along flow.processed" and r["error"] is None

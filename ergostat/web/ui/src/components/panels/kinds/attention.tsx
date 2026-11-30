@@ -5,8 +5,7 @@ import { AppLink } from "../../ui";
 import { ago } from "../../../lib/format";
 import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
-import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
-import { GoalActing, GoalError, GoalMeasure } from "../../GoalCorrection";
+import { GoalControl } from "../../GoalParts";
 import { Async } from "../../ui";
 import { useStatus } from "../../../state/status";
 import type { PanelBodyProps, PanelKind } from "../types";
@@ -57,36 +56,6 @@ function DiagramProjectionsBody(p: PanelBodyProps) {
 }
 const NO_SYSTEMS = { toggleSystem: () => {}, drill: () => {} };
 
-const goalPath = (def: PanelBodyProps["def"]) => (def.goal ? `loops/${encodeURIComponent(def.goal)}` : null);
-
-function GoalRunbookBody({ def, every, refreshKey }: PanelBodyProps) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalRunbook name={def.goal} lp={d} />}</Async></div>;
-}
-
-/** A goal's value over the window, where it should be shaded, and whether it is closing. */
-function GoalErrorBody({ def, every, refreshKey }: PanelBodyProps) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalError lp={d} />}</Async></div>;
-}
-
-/** What acts on a goal: each block or valve's agent, its rung, its recent runs, what each produced, cost. */
-function GoalActingBody({ def, every, refreshKey }: PanelBodyProps) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalActing lp={d} />}</Async></div>;
-}
-
-/** What measures a goal: its sensor, and what the stock it keeps is measured from. */
-function GoalMeasureBody({ def, every, refreshKey }: PanelBodyProps) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalMeasure lp={d} />}</Async></div>;
-}
-
-function GoalPartsBody({ def, every, refreshKey }: PanelBodyProps) {
-  const lp = usePanelApi<any>(goalPath(def), {}, every, refreshKey);
-  return <div className="panel-table"><Async state={lp} what="Goal">{(d) => <GoalParts name={def.goal} lp={d} />}</Async></div>;
-}
-
 function GoalControlBody({ def, every, refreshKey }: PanelBodyProps) {
   const ctl = usePanelApi<any>(def.goal ? "loop-control" : null, paramsOf(def, "goal"), every, refreshKey);
   const { status } = useStatus();
@@ -95,10 +64,5 @@ function GoalControlBody({ def, every, refreshKey }: PanelBodyProps) {
 
 export const ATTENTION: Record<string, PanelKind> = {
   "diagram-projections": { label: "The process map's projections", Body: DiagramProjectionsBody },
-  "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
-  "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },
   "goal-control": { label: "A goal's control loop", needs: "goal", Body: GoalControlBody },
-  "goal-error": { label: "A goal's value, where it should be shaded", needs: "goal", Body: GoalErrorBody },
-  "goal-acting": { label: "What acts on a goal, and its runs", needs: "goal", Body: GoalActingBody },
-  "goal-measure": { label: "What measures a goal", needs: "goal", Body: GoalMeasureBody },
 };

@@ -177,9 +177,8 @@ KINDS.update({
     #   query: the event query (eventquery.py: plain words a full-text search, else an expression; unexplained())
     #   sessions: the conversation of an agent's, a run's or a session's AI sessions (sessionlog.py), their claude.* events
     "goal-crossings": {"goal"},                           # GET /api/loops/{goal}: its crossings in the window
-    "goal-decisions": {"goal"},                           # GET /api/loops/{goal}: its controller's decisions, alike
 })
-NEEDS_RECORD: dict[str, str] = {"goal-crossings": "goal", "goal-decisions": "goal"}   # KIND → the parameter it cannot do without
+NEEDS_RECORD: dict[str, str] = {"goal-crossings": "goal"}   # KIND → the parameter it cannot do without
 
 
 def _bad_query(text: str, variables: tuple = ()) -> str | None:
@@ -230,16 +229,9 @@ KINDS.update({
     "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
     #                                                       since when, and the states items are in now (views: drawn
     #                                                       beside the diagram the address names, and reading it)
-    "goal-runbook": {"goal"},                             # GET /api/loops/GOAL: runbook, remedy, numbers
-    "goal-parts": {"goal"},                               # GET /api/loops/GOAL: its parts along the loop
     "goal-control": {"goal"},                             # GET /api/loop-control: its control loop, and proposals
-    "goal-error": {"goal"},                               # GET /api/loops/GOAL: its value, where it should be shaded, its trend
-    "goal-acting": {"goal"},                              # GET /api/loops/GOAL: what acts on it, each with its rung and runs
-    "goal-measure": {"goal"},                             # GET /api/loops/GOAL: its sensor, what its stock is measured from
 })
-NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
-                                   "goal-control": "goal", "goal-error": "goal",
-                                   "goal-acting": "goal", "goal-measure": "goal"}
+NEEDS_ATTENTION: dict[str, str] = {"goal-control": "goal"}
 CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process")}   # a parameter → the words it may be
 LISTS_ATTENTION = {"views"}
 
@@ -589,6 +581,28 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "goal-stuck": ("goal", '{panel: table, query: {model: "all | goal {P} | steps | as table"{B}}, quiet: true} '
                            '(and its changes as a funnel: {panel: table, query: {model: "all | goal {P} | funnel | as '
                            'table"{B}}, quiet: true})'),
+    # (round 6: a goal's loop parts and its controller's decisions as expand steps; its trend, what it is measured
+    #  from and by, its remedy and description as readings; a run's rung, took, produced, error and tokens)
+    "goal-error": ("goal", '{panel: time-chart, query: {model: "all | goal {P} | show r, y | as series"{B}}, draw: '
+                           '{mode: response}, says: {query: {model: "all | goal {P} | where kind = goal | show state, '
+                           'keeps, value, how far, trend | as table"{B}}, text: "{state} · it keeps {keeps}; now '
+                           '{value|number} · {trend}"}}'),
+    "goal-parts": ("goal", '{panel: table, query: {model: "all | goal {P} | parts | as table"{B}}, draw: {columns: '
+                           '[kind, name, {name: agent, format: link, to: agent, text: ["{agent}", "{filled}"]}, {name: '
+                           'rung, format: rung}, {name: reading, text: ["{reading} {last|ago}", "{reading}"]}]}}'),
+    "goal-acting": ("goal", '{panel: table, query: {model: "all | goal {P} | where kind = block | show name, rung, '
+                            'state, failing, runs today, spend today | as table"{B}}} (and their runs: {panel: table, '
+                            'query: {model: "all | goal {P} | where kind = block | runs | first 15 | as table"{B}}})'),
+    "goal-measure": ("goal", '{panel: document, query: {model: "all | goal {P} | where kind = goal | show stock, '
+                             'sensors, last read, measured from, measured by | as document"{B}}, draw: {format: '
+                             'fields}}'),
+    "goal-runbook": ("goal", '{panel: document, query: {model: "all | goal {P} | where kind = goal | show state, '
+                             'keeps, why, value, how far, time off, times off, answers in, back in, slowest back, '
+                             'acted, open loop, remedy, description | as document"{B}}, draw: {format: fields}} (its '
+                             'feedback loops: {panel: table, query: {model: "all | goal {P} | loops | as table"{B}}})'),
+    "goal-decisions": ("goal", '{panel: table, query: {model: "all | goal {P} | decisions | sort -count | as '
+                               'table"{B}}, draw: {columns: [{name: count, format: number}, {name: link, title: '
+                               'decision, format: link, to: path, text: "{decision}"}]}}'),
     # (round 4: the diagrams' legend option; the model's feedback loops as rows, its control loops its goals)
     "legend": (None, '{panel: diagram, query: {model: "$system | as dynamics"}, draw: {legend: true}} (the legend is '
                      'an option of the diagram it explains: draw: {legend: true} on that diagram panel)'),
@@ -691,14 +705,8 @@ ABOUT = {
              "peak memory in MB, each over the window with its top consumers.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
     "goal-crossings": "When one goal's value crossed its setpoint in the window.",
-    "goal-decisions": "One goal's controller's decisions in the window.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
-    "goal-runbook": "One goal's runbook: what to do when it misses, its remedy and its numbers.",
-    "goal-parts": "One goal's parts along its loop: its sensor, controller, valves and stock.",
     "goal-control": "One goal's control loop as a block diagram, and the changes proposed for it.",
-    "goal-error": "One goal's value over the window, the region it should be in shaded, and its trend.",
-    "goal-acting": "What acts on one goal, each with its rung and its runs.",
-    "goal-measure": "What measures one goal: its sensor, and what its stock is measured from.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
              "link, a rung...).",
     "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",

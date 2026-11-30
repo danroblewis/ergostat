@@ -1,4 +1,4 @@
-"""The record group's kinds of panel (SPEC §4f): events (GET /api/events), goal-crossings and goal-decisions (GET
+"""The record group's kinds of panel (SPEC §4f): events (GET /api/events) and goal-crossings (GET
 /api/loops/{goal}). Each is declared in YAML and checked, a wrong parameter is an error at its line, and the
 dashboard's answer for each is what its own endpoint says of the same moment."""
 
@@ -18,7 +18,6 @@ RECORD = MODEL.replace("dashboards:\n", """dashboards:
       - {panel: events, match: "ticket.*", item: ticket/1, machine: fixer, runs: true, window: true, n: 40}
       - {panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, fit: true, size: full}
       - {panel: goal-crossings, goal: short-queue}
-      - {panel: goal-decisions, goal: short-queue, size: s}
 """)
 
 
@@ -27,11 +26,11 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     spec, problems = read(write(tmp_path, RECORD) / "ergostat.yaml")
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["record"]
-    assert [p.panel for p in d.panels] == ["events", "events", "goal-crossings", "goal-decisions"]
+    assert [p.panel for p in d.panels] == ["events", "events", "goal-crossings"]
     assert d.panels[0].params == {"match": "ticket.*", "item": "ticket/1", "machine": "fixer", "runs": True, "window": True,
                                   "n": 40}
     assert d.panels[1].params == {"about": "short-queue", "from": 1700000000, "to": 1700003600.5, "fit": True}
-    assert d.panels[2].params == {"goal": "short-queue"} and d.panels[3].size == "s"
+    assert d.panels[2].params == {"goal": "short-queue"}
     assert main(["-C", str(tmp_path), "check"]) == 0
 
 
@@ -56,10 +55,6 @@ SPAN = "{panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, 
     (SPAN, "{panel: events, remote: elsewhere}", "unknown-ref", "remote.elsewhere"),
     ("{panel: goal-crossings, goal: short-queue}", "{panel: goal-crossings, goal: nope}", "unknown-ref", "goal.nope"),
     ("{panel: goal-crossings, goal: short-queue}", "{panel: goal-crossings, title: Crossings}", "bad-dashboard", ""),
-    ("{panel: goal-decisions, goal: short-queue, size: s}", "{panel: goal-decisions, goal: [short-queue]}", "bad-dashboard",
-     ""),
-    ("{panel: goal-decisions, goal: short-queue, size: s}", "{panel: goal-decisions, goal: short-queue, n: 3}",
-     "unknown-key", ""),
 ])
 def test_a_wrong_parameter_is_an_error_at_its_line(tmp_path, old, new, code, about):
     text = RECORD.replace(old, new)
@@ -104,9 +99,8 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint_does(live):
             path = path.replace("{goal}", params.pop("goal"))
         alone = api(live, path, {"since": [str(got["window"])], "at": [str(at)], **query(params)})
         assert x["answer"] == alone, x["panel"]
-    first, second, crossings, decisions = (x["answer"] for x in got["panels"])
+    first, second, crossings = (x["answer"] for x in got["panels"])
     assert first == []                                       # ticket/1's ticket.* events, from fixer: none here
     assert {e["item"] for e in second} == {"short-queue"}                          # the goal's own, from 2 h ago
     assert [e["type"] for e in crossings["crossings"]] == ["loop.off"]
-    assert decisions["decisions"]["count"] == 1
 

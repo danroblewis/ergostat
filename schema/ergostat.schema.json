@@ -757,14 +757,8 @@
             "costs",
             "events",
             "goal-crossings",
-            "goal-decisions",
             "diagram-projections",
-            "goal-runbook",
-            "goal-parts",
             "goal-control",
-            "goal-error",
-            "goal-acting",
-            "goal-measure",
             "table",
             "stat",
             "bars",
@@ -1640,29 +1634,6 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "goal-decisions"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "diagram-projections"}}},
           "then": {
             "propertyNames": {
@@ -1685,122 +1656,7 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "goal-runbook"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-parts"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
           "if": {"properties": {"panel": {"const": "goal-control"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-error"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-acting"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-measure"}}},
           "then": {
             "required": ["goal"],
             "propertyNames": {

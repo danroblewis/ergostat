@@ -63,7 +63,7 @@ dashboards:
     description: where tickets wait
     window: 2h
     panels:
-      - {panel: goal-runbook, goal: short-queue, size: full}
+      - {panel: goal-control, goal: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: item-list, projection: ticket, state: doing, size: m}
       - {panel: states, projection: ticket, note: by state}
@@ -133,9 +133,9 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
-    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: goal-runbook, goal: short-queue, colour: red}", "unknown-key", ""),
-    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: goal-runbook, goal: long-queue}", "unknown-ref", "goal.long-queue"),
+    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
+    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: short-queue, colour: red}", "unknown-key", ""),
+    ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: long-queue}", "unknown-ref", "goal.long-queue"),
     ("{panel: projection-now, projection: ticket}", "{panel: projection-now, projection: nope}", "unknown-ref",
      "projections.nope"),
     ("{panel: states, projection: ticket, note: by state}", "{panel: states, projection: tickets}", "unknown-ref", "projections.tickets"),
@@ -165,7 +165,7 @@ def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, ol
 
 
 def test_more_than_24_panels_and_the_name_default_are_refused(tmp_path):
-    text = MODEL.replace("      - {panel: goal-runbook, goal: short-queue, size: full}\n", "      - {panel: goal-runbook, goal: short-queue, size: full}\n" * 18)
+    text = MODEL.replace("      - {panel: goal-control, goal: short-queue, size: full}\n", "      - {panel: goal-control, goal: short-queue, size: full}\n" * 18)
     assert [p.code for p in errors(tmp_path, text)] == ["bad-dashboard"]
     assert [p.code for p in errors(tmp_path, MODEL.replace("  ops:\n", "  default:\n"))] == ["bad-name"]
 

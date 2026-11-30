@@ -1,4 +1,4 @@
-"""The record group's panels in the browser (SPEC §4f): events, goal-crossings and goal-decisions each draw on a
+"""The record group's panels in the browser (SPEC §4f): events and goal-crossings each draw on a
 declared dashboard with no page error, and the Record page, now an events panel, still draws and filters by its
 address.
 
@@ -31,7 +31,9 @@ dashboards:
       - {{panel: events, title: Tickets done, match: ticket.done, size: m}}
       - {{panel: events, title: The goal's, about: {GOAL}, size: m}}
       - {{panel: goal-crossings, title: Crossings, goal: {GOAL}, size: m}}
-      - {{panel: goal-decisions, title: Decisions, goal: {GOAL}, size: m}}
+      - {{panel: table, title: Decisions, query: {{model: "all | goal {GOAL} | decisions | as table"}},
+         draw: {{columns: [{{name: count, format: number}}, {{name: link, title: decision, format: link, to: path,
+         text: "{{decision}}"}}]}}, size: m}}
 """
 
 
@@ -73,10 +75,10 @@ def test_each_record_kind_draws_on_a_declared_dashboard(browser, recorded):  # n
     assert crossings.count() == 2
     link = crossings.last.locator("a")                                    # the oldest: off, to the next crossing
     assert re.fullmatch(rf"/events\?about={GOAL}&from=[\d.]+&to=[\d.]+", link.get_attribute("href"))
-    decisions = pg.locator(".panel.panel-kind-goal-decisions")
+    decisions = pg.locator(".panel.panel-kind-table[aria-label='Decisions']")     # the decisions step, alike folded
     decisions.locator("tbody tr").first.wait_for(timeout=WAIT)
     assert "run worker for N over" in decisions.inner_text()
-    assert decisions.get_by_role("link", name="Each one in the Events").get_attribute("href").startswith(
+    assert decisions.get_by_role("link", name="run worker for N over").get_attribute("href").startswith(
         f"/events?item={GOAL}&match=controller.decided")
     done.locator("tbody tr a.plain").first.click()                        # an event, whole, in the side panel
     pg.locator("#detail h2").wait_for(timeout=WAIT)

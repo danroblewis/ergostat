@@ -405,14 +405,14 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows, took = _items(st, ks[0], steps, i)
     elif s.name == "steps" and prev is not None and prev.kind == "items":     # (an item's steps, as the model declares)
         st.rows = R.item_steps(a, prev.projection, _ids_of(prev))
-    elif s.name in ("steps", "funnel"):
+    elif s.name in ("steps", "funnel", "parts", "decisions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a goal, not rows of {prev.kind}", s.at)
         if not sel.parts:
             st.rows = R.no_rows(s.name, steps[i + 1:])
             return 0
         gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
-        st.rows = (R.steps if s.name == "steps" else R.funnel)(a, gs)
+        st.rows = {"steps": R.steps, "funnel": R.funnel, "parts": R.loop_parts, "decisions": R.decisions}[s.name](a, gs)
     elif s.name == "loops":
         if prev is not None:
             raise QueryError(f"loops follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
