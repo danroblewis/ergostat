@@ -378,9 +378,61 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     return took
 
 
+OVER = (" over the window", " over window")      # a reading over the window, in a table's row: a series cell
+
+
+def _over(c: str) -> str | None:
+    """The reading a ``show R over window`` column names, or None."""
+    return next((c[:-len(w)] for w in OVER if c.endswith(w) and len(c) > len(w)), None)
+
+
 def _parts_rows(st: State) -> R.Rows:
     ids = st.order if st.order is not None else sorted(st.sel.parts)
-    return R.part_rows(st.a, st.g, [i for i in ids if i in st.sel.parts], st.shown, st.shown_at)
+    ids = [i for i in ids if i in st.sel.parts]
+    over = [c for c in st.shown or [] if _over(c) is not None]
+    if not over:
+        return R.part_rows(st.a, st.g, ids, st.shown, st.shown_at)
+    got = R.part_rows(st.a, st.g, ids, [c for c in st.shown if c not in over], st.shown_at)
+    for c in over:
+        _series_column(st, got, c)
+    order = ["id", *[c if c in over else R.ALIASES.get(c, c) for c in st.shown]]
+    got.columns.sort(key=lambda x: order.index(x["name"]) if x["name"] in order else len(order))
+    return got
+
+
+def _series_column(st: State, rows: R.Rows, c: str) -> None:
+    """``show R over window``: each part's reading R over the window in its row, a series cell (``{step, since,
+    values}``: a sparkline), asked as ``as series`` asks it; a block's ``recorded`` (or ``a minute``) its events a
+    step, from the record's index, all the blocks in one ask. A part with no series of R has none (null)."""
+    from ..query.buckets import grid
+    a, g = st.a, st.g
+    reading = R.ALIASES.get(_over(c), _over(c))
+    gr = grid(a.since, a.until, a.points)
+    cell = lambda vs: None if vs is None else {"step": gr.step, "since": gr.times[0] if gr.times else a.since,  # noqa: E731
+                                              "values": vs}
+    nodes = [g.nodes[r["id"]] for r in rows.rows if r["id"] in g.nodes]
+    if not any(reading in R.READINGS.get(n.kind, {}) or (n.kind == "goal" and reading == "u") for n in nodes) \
+            and nodes and reading not in ("recorded", "a minute"):
+        held = sorted({x for n in nodes for x in R.READINGS.get(n.kind, {})})
+        raise QueryError(f"{reading} is not a reading of these parts over the window ({', '.join(held) or 'none'})",
+                         st.shown_at.get(c))
+    counted = {}
+    blocks = [n.name for n in nodes if n.kind == "block"] if reading in ("recorded", "a minute") else []
+    if blocks:
+        end = a.until
+        counted = a.counted(blocks, end - gr.step * gr.n, gr.step, gr.n, end) or {}
+    for r in rows.rows:
+        n = g.nodes.get(r["id"])
+        if n is None:
+            r[c] = None
+        elif n.kind == "block" and reading in ("recorded", "a minute"):
+            r[c] = cell((counted.get(n.name) or {}).get("points"))
+        elif reading in R.READINGS.get(n.kind, {}) or (n.kind == "goal" and reading == "u"):
+            got, _ = a.reading(n.id, f"{reading} over the window", _one_series, a, g, n, reading, gr)
+            r[c] = cell(got)
+        else:
+            r[c] = None
+    rows.columns.append(R.col(c, "series", "measure", R.COMPILED))
 
 
 def _where(st: State, s: Step) -> None:
@@ -843,8 +895,11 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
 
 
 def as_graph(st: State, at) -> dict:
+    if st.rows is not None and st.rows.kind == "moves":
+        return _moves_graph(st)
     if st.rows is not None:
-        raise QueryError("as graph draws parts: it comes before the rows are expanded", at)
+        raise QueryError("as graph draws parts, or a projection's moves (projection P | moves | as graph): it comes "
+                         "before other rows are expanded", at)
     g, sel = st.g, st.sel
     ids = sorted(sel.parts)
     edges = [e for e in g.edges if e.source in sel.parts and e.target in sel.parts and e.kind not in sel.dropped_edges]
@@ -860,6 +915,45 @@ def as_graph(st: State, at) -> dict:
     from ..query.graphs import panel
     got = panel(_graph(full), {})
     return {**got, "stubs": stubs(g, sel)}
+
+
+def _moves_graph(st: State) -> dict:
+    """A projection's state graph (S5, kind process): a node a state (its declared ones in order, then any a move
+    names), with the items in it now, whether it finishes, how many times any item entered it and how many arrived in
+    it from nowhere; an edge a move between two states the rows kept, its count ``n`` and the median time in the state
+    before it. The states' readings are process_states' (compiled SQL, bound), the moves the rows' own."""
+    from ..datasources._frames import _graph
+    from ..query.graphs import panel
+    k = st.rows.projection
+    declared = st.a.reading(f"projection.{k}", "states", R.process_states, st.a, k) if k else []
+    by = {s["state"]: s for s in declared}
+    order = [s["state"] for s in declared]
+    moves = [r for r in st.rows.rows if r.get("to") is not None]
+    for r in moves:
+        for x in (r.get("from"), r["to"]):
+            if x is not None and x not in by:
+                by[x] = {"state": x, "now": 0, "entered": 0, "finished": False}
+                order.append(x)
+    arrivals = dict.fromkeys(order, 0)
+    edges = []
+    for r in moves:
+        if r.get("from") is None:
+            arrivals[r["to"]] += int(r.get("count") or 0)
+        else:
+            edges.append(r)
+    full = {"kind": "process",
+            "nodes": {"id": order, "label": order, "type": ["state"] * len(order), "fields": [
+                {"name": "items", "unit": "items", "values": [by[s].get("now") or 0 for s in order]},
+                {"name": "finished", "values": [int(bool(by[s].get("finished"))) for s in order]},
+                {"name": "entered", "values": [by[s].get("entered") or 0 for s in order]},
+                {"name": "arrivals", "values": [arrivals[s] for s in order]}]},
+            "edges": {"id": [f"move:{r['from']}->{r['to']}" for r in edges], "source": [r["from"] for r in edges],
+                      "target": [r["to"] for r in edges], "relation": ["move"] * len(edges),
+                      "evidence": ["observed"] * len(edges), "n": [r.get("count") for r in edges],
+                      "fields": [{"name": "median time", "unit": "s", "values": [r.get("median time") for r in edges]}]},
+            "semantics": {"paths_real": False}, "time": {"mode": "window"},
+            "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
+    return {**panel(_graph(full), {}), "projection": k}
 
 
 def _flat(g: ModelGraph, ids) -> set[str]:

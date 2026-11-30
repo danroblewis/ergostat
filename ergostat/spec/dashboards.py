@@ -261,7 +261,20 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
                             "or goal), chip, rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
-                            "separated by dots"),
+                            "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
+                            "dashes, numbers or columns; style: bars, a bar a bucket; y: {max: N} a bucket above it "
+                            "cut, with a break; from: ID, a series of that query matched to the row by join}), "
+                            "actions (the row's verbs as buttons, answered through draw.answer; id: the column "
+                            "naming what they answer, none: id), indicator (a hairline scale, the setpoint range a "
+                            "grey segment, the value an ink tick: {value: COLUMN, band: [LO, HI], scale: [LO, HI or "
+                            "auto]}, numbers or columns; empty: the words when there is no value, {column}s)"),
+        "group": ("list", "the pivot's hierarchy: rows headed by these columns' values (source: ec2-feed), outermost "
+                          "first, each heading folding its rows when clicked"),
+        "totals": ("list", "with group: the columns summed in each heading (none: no totals)"),
+        "group_head": ("text", "with group: a heading's words, filled from its first row: {column}s (none: COLUMN: "
+                               "VALUE)"),
+        "join": ("text", "the column a cell's from: query is matched on (a series named by its value)"),
+        "answer": ("text", "the action set an actions cell's buttons answer through: inbox"),
         "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
@@ -313,6 +326,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "{query: ID} (its rows' times), and say: the words it is named with"),
         "empty": ("data", "the words while a series has no points yet (never drawn as failing): text, or {say, head: "
                           "ID} filled from that query's one row ({column}, {row})"),
+        "coarsen": ("number", "at most this many buckets drawn: neighbouring buckets merged (counts summed, a rate "
+                              "their mean, a level its last), the merged step said under the chart"),
     },
     "spans": {
         "lane": ("data", "the column each lane is named by (none: one band), or {column, link: true} (a lane's name a "
@@ -350,6 +365,23 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "fold": ("flag", "runs of identical events folded into one row, opened beside the page"),
         "compact": ("flag", "without its item and source columns"),
         "empty": ("text", "the words when no event is found"),
+        "filter": ("list", "the filter bar: query (a box in the events language, its words added to the query's), "
+                           "unexplained (unexplained only), scope (the scope's words the query is asked with), runs "
+                           "(show runs: alike events in a row folded, or each shown)"),
+        "changes": ("flag", "each event with the move and the field changes it made (an item's history: its query a "
+                            "model query of one item's events)"),
+    },
+    "graph": {
+        "layout": ("choice", "right (none): layered left to right in the order items pass, a move back drawn under "
+                             "the boxes; down: layered top to bottom"),
+        "node": ("data", "what each node says: {label: FIELD (none: its label), value: FIELD (a measure in its box: "
+                         "none, items), finished: FIELD (true: boxed double; none, finished), faded: FIELD (false or 0: "
+                         "drawn faded, not reached; none, entered)}"),
+        "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count)}"),
+        "counts": ("flag", "the numbers in the boxes and on the edges (none: shown; false: the graph alone)"),
+        "select": ("data", "a node's click: {set: VARIABLE, from: id or label} (B2: the panels reading it ask again; a "
+                           "second click clears it), or link (a state's list, a part's page)"),
+        "empty": ("text", "the words when there is nothing to draw"),
     },
     "transcript": {
         "fold": ("data", "what is folded: {tools: line | open | hidden (each call one line that opens to its input), "
@@ -376,7 +408,9 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},
+    "graph": {"layout": ("right", "down")},
 }
+LOG_FILTER = ("query", "unexplained", "scope", "runs")      # a log's filter bar: what it holds
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
 # the diagram's model query answers ``as process``. Any of them draws the map on a fixed column grid (readable boxes:
@@ -445,9 +479,11 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
     "decisions": {"answer": ANSWERS},
+    "table": {"answer": ANSWERS},
+    "log": {"filter": LOG_FILTER},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "table": ("key", "emphasis", "flex"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
+    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "blocks": ("layout", "values", "live", "mark", "notes"),
@@ -584,7 +620,9 @@ ABOUT = {
     "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON or code, or a row as "
                 "its fields.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
-           "narrowing it), runs of alike events folded.",
+           "narrowing it), runs of alike events folded; a filter bar; an item's history with what each event changed.",
+    "graph": "Nodes and edges a query answers (a projection's states and moves: projection P | moves | as graph), "
+             "laid out in layers, each node's measure in its box and each edge's count on it: the Design Bible's C6.",
     "transcript": "An AI session as the conversation it was: what was said as Markdown, each tool call a line that "
                   "opens to its input, a long result cut, thinking folded, each turn's tokens and cost beside it.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
@@ -1105,7 +1143,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
                 continue
         elif k == "queries":
             ok = _queries(c, spec, v, what, w, binds, mine) and ok
-        elif k == "query" and kind == "log":
+        elif k == "query" and kind == "log" and not (isinstance(v, dict) and "model" in v):
             ok = _log_query(c, spec, v, what, w, binds, mine) and ok
         elif k == "query" and kind in COMPONENTS:
             ok = _component_query(c, spec, v, what, w, binds, mine) and ok
@@ -1301,10 +1339,19 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             return False
     if kind == "time-chart":
         return _time_chart(c, v, what, w)
+    if kind == "log" and "filter" in v and (not isinstance(v["filter"], list) or set(v["filter"]) - set(LOG_FILTER)):
+        c.err(f"{what}.draw.filter: a list of {', '.join(LOG_FILTER)}", w, "bad-dashboard")
+        return False
+    if kind == "graph" and v.get("select") not in (None, "link") and not (
+            isinstance(v["select"], dict) and isinstance(v["select"].get("set"), str)
+            and v["select"].get("from", "id") in ("id", "label")):
+        c.err(f"{what}.draw.select: link, or {{set: VARIABLE, from: id or label}}", w, "bad-dashboard")
+        return False
     return True
 
 
-DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "document": ("diff",)}   # a component's options that are a map
+DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "document": ("diff",),
+             "graph": ("node", "edge")}   # a component's options that are a map
 
 
 def _time_chart(c, v: dict, what: str, w) -> bool:

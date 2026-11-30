@@ -22,10 +22,18 @@ export type Layout = {
   entries: { to: string; n: number }[];
   unreached: string[];
   width: number; height: number;
+  /** laid out top to bottom (a rank a row), not left to right (a rank a column) */
+  down?: boolean;
 };
 
+/** How a graph is laid out beyond its states and moves: `down` (top to bottom), each node's words (`label`, its width
+ *  taken from them), and the nodes reached besides those a move or a count names (`reached`). */
+export interface LayoutHow { down?: boolean; label?: (s: string) => string; reached?: Set<string> }
+const RANK_GAP = 40;
+
 /** Where each state goes: its rank (the longest way into it, back edges left out) and its row in that rank. */
-export function layoutStates(states: string[], counts: Record<string, number>, moves: Move[], ends: Set<string> = new Set()): Layout {
+export function layoutStates(states: string[], counts: Record<string, number>, moves: Move[], ends: Set<string> = new Set(),
+  how: LayoutHow = {}): Layout {
   const order = [...states];
   for (const m of moves) for (const s of [m.from, m.to]) if (s && !order.includes(s)) order.push(s);
   for (const s of Object.keys(counts)) if (s && counts[s] && !order.includes(s)) order.push(s);
@@ -33,7 +41,7 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
   const moved = moves.filter((m) => m.from && m.from !== m.to) as { from: string; to: string; n: number }[];
   const entries = moves.filter((m) => !m.from).map((m) => ({ to: m.to, n: m.n }));
   const active = new Set<string>([...moved.flatMap((m) => [m.from, m.to]), ...entries.map((e) => e.to),
-    ...order.filter((s) => counts[s])]);
+    ...order.filter((s) => counts[s]), ...order.filter((s) => how.reached?.has(s))]);
   const nodes = order.filter((s) => active.has(s));
   const out = new Map<string, string[]>(nodes.map((s) => [s, []]));
   for (const m of moved) out.get(m.from)!.push(m.to);
@@ -79,14 +87,32 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
     if (r > 0) col.sort((a, b) => Number(!active.has(a)) - Number(!active.has(b)) || bary(a) - bary(b) || idx(a) - idx(b));
     col.forEach((s, i) => row.set(s, i));
   });
-  const wOf = (s: string) => Math.round((s.length + String(counts[s] || 0).length) * CH + PAD);
+  const wOf = (s: string) => Math.round(((how.label ? how.label(s) : s).length + String(counts[s] || 0).length) * CH + PAD);
+  const hasBack = moved.some((m) => back.has(`${m.from}\u0000${m.to}`));
+  if (how.down) {                                      // a rank a row, top to bottom; a move back drawn at the right
+    const y0 = entries.length ? ENTRY : 0;
+    const rowW = ranks.map((col) => (col || []).reduce((w, s) => w + wOf(s) + COL_GAP / 2, 0) - COL_GAP / 2);
+    const wide = Math.max(0, ...rowW);
+    const down = ranks.flatMap((col, r) => {
+      let x = (wide - rowW[r]) / 2;
+      return (col || []).map((s) => {
+        const n = { st: s, rank: r, x, y: y0 + r * (ROW_H + RANK_GAP), w: wOf(s), reached: active.has(s) };
+        x += n.w + COL_GAP / 2;
+        return n;
+      });
+    });
+    return {
+      nodes: down, edges: moved.map((m) => ({ ...m, back: back.has(`${m.from}\u0000${m.to}`) })), entries, unreached,
+      width: all.length ? wide + (hasBack ? BACK + 24 : 0) : 0,
+      height: all.length ? y0 + ranks.length * (ROW_H + RANK_GAP) - RANK_GAP : 0, down: true,
+    };
+  }
   const colW = ranks.map((col) => Math.max(...(col || []).map(wOf), 0));
   const x0 = entries.length ? ENTRY : 0;
   const colX: number[] = [];
   colW.reduce((x, w, i) => { colX[i] = x; return x + w + COL_GAP; }, x0);
   const tall = Math.max(1, ...ranks.map((c) => (c || []).length));
   const placed = all.map((s) => ({ st: s, rank: rank.get(s)!, x: colX[rank.get(s)!], y: row.get(s)! * (ROW_H + ROW_GAP), w: colW[rank.get(s)!], reached: active.has(s) }));
-  const hasBack = moved.some((m) => back.has(`${m.from}\u0000${m.to}`));
   return {
     nodes: placed,
     edges: moved.map((m) => ({ ...m, back: back.has(`${m.from}\u0000${m.to}`) })),
@@ -125,42 +151,66 @@ function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
   );
 }
 
+/** What a node is beyond the projection listing's states: its words, where a click on it goes, the nodes reached
+ *  besides those a move names, and what an edge says (none: its count). The Graph component (C6) draws any graph so. */
+export interface GraphHow {
+  label?: (st: string) => string;
+  href?: (st: string) => string | null;
+  reached?: Set<string>;
+  edgeLabel?: (from: string, to: string, n: number) => string;
+  down?: boolean;
+  /** what a click on a node is for (its title) */
+  says?: string;
+}
+
 /** `onState`: a chip chosen filters the page's list (none: it leads to the projection's list in that state); `counts`
  *  false: the chips and arrows without their numbers; `reached`: only the states its items have been in (a card's
- *  small graph: none faded in waiting). */
-export function StateGraph({ k, state, onState, counts: numbered = true, reached = false }: {
-  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean;
+ *  small graph: none faded in waiting). `how`: a graph of other nodes than one projection's states (C6). */
+export function StateGraph({ k, state, onState, counts: numbered = true, reached = false, how = {} }: {
+  k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean; how?: GraphHow;
 }) {
   const go = useNavigate();
   const counts: Record<string, number> = k.counts || {};
   const moves: Move[] = k.moves || [];
   const ends = new Set<string>(k.lives_on ? [] : [...(k.finished || []), ...(k.final || [])]);
   const states: string[] = (k.states || []).filter((s: string) => !reached || counts[s] || moves.some((m) => m.from === s || m.to === s));
-  const L = layoutStates(states, counts, moves, ends);
+  const L = layoutStates(states, counts, moves, ends, { down: how.down, label: how.label, reached: how.reached });
   const at = new Map(L.nodes.map((n) => [n.st, n]));
-  const chip = (st: string, style?: React.CSSProperties, unreached = false) => (
-    <a key={st} href={projectionHref(k.name, `state=${encodeURIComponent(st)}`)} style={style} data-state={st}
-      className={`stbox${counts[st] ? " some" : ""}${state === st ? " on" : ""}${ends.has(st) ? " final" : ""}${unreached ? " unreached" : ""}`}
-      aria-pressed={state === st} title={(ends.has(st) ? `${st}: finishes (an end, boxed double)` : st) + (unreached ? " (no item has reached it yet)" : "")}
-      onClick={(ev) => {
-        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
-        ev.preventDefault();
-        if (onState) onState(state === st ? null : st);
-        else go(projectionHref(k.name, `state=${encodeURIComponent(st)}`));
-      }}>
-      {numbered && <span className="n">{String(counts[st] || 0)}</span>}{st}
-    </a>
-  );
+  const hrefOf = (st: string) => (how.href ? how.href(st) : projectionHref(k.name, `state=${encodeURIComponent(st)}`));
+  const said = (st: string) => (how.label ? how.label(st) : st);
+  const edgeSaid = (e: { from: string; to: string; n: number }) => (how.edgeLabel ? how.edgeLabel(e.from, e.to, e.n) : String(e.n));
+  const chip = (st: string, style?: React.CSSProperties, unreached = false) => {
+    const to = hrefOf(st);
+    const title = (ends.has(st) ? `${said(st)}: finishes (an end, boxed double)` : said(st)) + (unreached ? " (no item has reached it yet)" : "")
+      + (how.says ? `: ${how.says}` : "");
+    const cls = `stbox${counts[st] ? " some" : ""}${state === st ? " on" : ""}${ends.has(st) ? " final" : ""}${unreached ? " unreached" : ""}`;
+    const body = <>{numbered && <span className="n">{String(counts[st] || 0)}</span>}{said(st)}</>;
+    if (!to && !onState) return <span key={st} style={style} data-state={st} className={cls} title={title}>{body}</span>;
+    return (
+      <a key={st} href={to || "#"} style={style} data-state={st} className={cls} aria-pressed={state === st} title={title}
+        onClick={(ev) => {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
+          ev.preventDefault();
+          if (onState) onState(state === st ? null : st);
+          else if (to) go(to);
+        }}>
+        {body}
+      </a>
+    );
+  };
   if (!moves.length) {                                // no move known (a draft, a record kept nowhere): the chips alone
     return <div className="state-graph states" data-moves={0}>{[...states, ...L.unreached.filter((s) => !states.includes(s))]
       .filter((s, i, a) => a.indexOf(s) === i).map((st: string) => chip(st))}</div>;
   }
   const mid = (n: { y: number }) => n.y + ROW_H / 2;
   const bottom = L.height - (L.edges.some((e) => e.back) ? 4 : 0);
+  const entry = (n: { x: number; y: number; w: number }) => (L.down
+    ? { d: `M${n.x + n.w / 2},${n.y - ENTRY + 2} L${n.x + n.w / 2},${n.y - 1}`, x: n.x + n.w / 2 + 6, y: n.y - ENTRY / 2 + 4, anchor: "start" }
+    : { d: `M${n.x - ENTRY + 2},${mid(n)} L${n.x - 1},${mid(n)}`, x: n.x - ENTRY / 2, y: mid(n) - 4, anchor: "middle" });
   return (
     <Scrolled moves={moves.length}>
       {L.nodes.length > 0 && (
-        <div className="sg-canvas" style={{ width: L.width, height: L.height }}>
+        <div className="sg-canvas" style={{ width: L.width, height: L.height }} data-layout={L.down ? "down" : "right"}>
           <svg width={L.width} height={L.height} aria-hidden="true">
             <defs>
               <marker id="sg-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -168,18 +218,26 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
               </marker>
             </defs>
             {L.entries.map((e) => {
-              const n = at.get(e.to)!;
+              const n = at.get(e.to)!, p = entry(n);
               return (
                 <g key={`in-${e.to}`} className="sg-entry" data-to={e.to}>
-                  <path d={`M${n.x - ENTRY + 2},${mid(n)} L${n.x - 1},${mid(n)}`} markerEnd="url(#sg-head)" />
-                  {numbered && <text x={n.x - ENTRY / 2} y={mid(n) - 4} textAnchor="middle">{e.n}</text>}
+                  <path d={p.d} markerEnd="url(#sg-head)" />
+                  {numbered && <text x={p.x} y={p.y} textAnchor={p.anchor}>{e.n}</text>}
                 </g>
               );
             })}
             {L.edges.map((e) => {
               const a = at.get(e.from)!, b = at.get(e.to)!;
-              let d: string, lx: number, ly: number;
-              if (e.back) {                               // under the chips, right to left
+              let d: string, lx: number, ly: number, anchor = "middle";
+              if (L.down && e.back) {                     // at the right, bottom to top
+                const x1 = a.x + a.w, x2 = b.x + b.w, y1 = mid(a), y2 = mid(b), r = L.width - 4;
+                d = `M${x1},${y1} C${r},${y1} ${r},${y2} ${x2 + 1},${y2}`;
+                lx = r - 2; ly = (y1 + y2) / 2; anchor = "end";
+              } else if (L.down) {
+                const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y - 1, c = (y2 - y1) / 2;
+                d = `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}`;
+                lx = (x1 + x2) / 2 + 6; ly = (y1 + y2) / 2 + 4; anchor = "start";
+              } else if (e.back) {                        // under the chips, right to left
                 const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + ROW_H, y2 = b.y + ROW_H;
                 d = `M${x1},${y1} C${x1},${bottom} ${x2},${bottom} ${x2},${y2 + 1}`;
                 lx = (x1 + x2) / 2; ly = bottom - 2;
@@ -190,9 +248,9 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
               }
               return (
                 <g key={`${e.from}>${e.to}`} className={`sg-edge${e.back ? " back" : ""}`} data-from={e.from} data-to={e.to} data-n={e.n}>
-                  <title>{`${e.from} → ${e.to}: ${e.n} time${e.n === 1 ? "" : "s"}`}</title>
+                  <title>{`${said(e.from)} → ${said(e.to)}: ${edgeSaid(e)}${how.edgeLabel ? "" : ` time${e.n === 1 ? "" : "s"}`}`}</title>
                   <path d={d} markerEnd="url(#sg-head)" />
-                  {numbered && <text x={lx} y={ly} textAnchor="middle">{e.n}</text>}
+                  {numbered && <text x={lx} y={ly} textAnchor={anchor}>{edgeSaid(e)}</text>}
                 </g>
               );
             })}

@@ -1,11 +1,13 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
+import { apiPost } from "../lib/api";
 import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import type { Result } from "../lib/query";
 import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { Code, Markdown } from "./Markdown";
+import { StateGraph } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
 
 /* The Design Bible's general components (docs/DESIGN-BIBLE.md section 3), drawn from an answer of the table shape (S2:
@@ -35,13 +37,136 @@ const parsed = (v: unknown): any => {
 
 // ---- C1's cell formats
 
-export interface ColumnDef { name: string; title?: string; format?: string; unit?: string; to?: string;
+export interface ColumnDef {
+  name: string; title?: string; format?: string; unit?: string; to?: string;
   /** what a cell with no value says (an empty list too): "–" when not given, "" nothing */
   none?: string;
   /** a list cell: a value a line (its row as tall as its longest list), not separated by dots on one line */
-  lines?: boolean }
+  lines?: boolean;
+  /** sparkline: two muted dashes (numbers, or columns of the row); bars a bucket; a bucket above y.max cut, with a
+   *  break; from: a query whose series named by the row's `join` column is its cell */
+  range?: [number | string, number | string]; style?: string; y?: { max?: number }; from?: string;
+  /** indicator: the value's column, the setpoint range and the scale's ends (numbers, or columns; a scale's hi auto) */
+  value?: string; band?: [number | string | null, number | string | null]; scale?: [number | string, number | string];
+  /** actions: the column naming what its buttons answer (none: id); indicator: the words with no value ({column}s) */
+  id?: string; empty?: string; width?: number;
+}
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link", "chip",
-  "rung", "code", "json"] as const;
+  "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
+
+/** What a cell may need beyond its row: the panel's other answers (a sparkline's `from`, matched on `join`), and the
+ *  action set its buttons answer through (C1's actions: the Bible's *actions are not queries*). */
+export interface CellContext { answers?: Map<string, Result>; join?: string; answer?: string; answered?: () => void }
+
+/** A row's number from an option: a number as it is, or the named column's. */
+const numOf = (x: unknown, row: Row): number | null => {
+  const v = typeof x === "number" ? x : typeof x === "string" && x in row ? row[x] : typeof x === "string" ? x : null;
+  return v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+};
+
+/** A series cell's values: `{values: [...]}` (a model query's `show R over window`), a list, or its JSON. */
+function seriesValues(v: unknown): (number | null)[] | null {
+  const x = parsed(v);
+  const vs = Array.isArray(x) ? x : x && Array.isArray(x.values) ? x.values : null;
+  return vs ? vs.map((y: unknown) => (y == null || y === "" || !Number.isFinite(Number(y)) ? null : Number(y))) : null;
+}
+
+/** C1's sparkline: a short series in ink, a line (or `style: bars`, a bar a bucket); `range` two muted dashes (the
+ *  usual range); a bucket above `y.max` cut at the top with a break, its value said when hovered (B10). */
+export function Sparkline({ values, c, row, label }: { values: (number | null)[]; c: ColumnDef; row: Row; label: string }) {
+  const W = c.width && c.width > 40 ? c.width : 120, H = 22, pad = 2;
+  const got = values.filter((v): v is number => v != null);
+  if (!got.length) return <span className="muted">–</span>;
+  const lo = c.range ? numOf(c.range[0], row) : null, hi = c.range ? numOf(c.range[1], row) : null;
+  const cap = c.y?.max != null && Number.isFinite(Number(c.y.max)) ? Number(c.y.max) : null;
+  const top = cap ?? Math.max(...got, hi ?? 0, 1e-9);
+  const bottom = Math.min(0, ...got);
+  const Y = (v: number) => H - pad - ((H - 2 * pad) * (Math.min(v, top) - bottom)) / (top - bottom || 1);
+  const n = values.length, w = W / Math.max(1, n);
+  const X = (i: number) => (n > 1 ? (W * i) / (n - 1) : W / 2);
+  const cut = values.map((v, i) => (cap != null && v != null && v > cap ? i : -1)).filter((i) => i >= 0);
+  const said = `${label}: from ${fmt(Math.min(...got))} to ${fmt(Math.max(...got))}, the last ${fmt(got[got.length - 1])}`
+    + (lo != null && hi != null ? `; most from ${fmt(lo)} to ${fmt(hi)}` : "")
+    + (cut.length ? `; ${cut.map((i) => fmt(values[i]!)).join(", ")} off the scale, cut at ${fmt(cap!)}` : "");
+  const bars = c.style === "bars";
+  let line = "";
+  if (!bars) values.forEach((v, i) => { if (v != null) line += `${line && values[i - 1] != null ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; });
+  return (
+    <svg className="cell-spark" data-spark={bars ? "bars" : "line"} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={said}>
+      <title>{said}</title>
+      {lo != null && <line className="spark-range" data-range="lo" x1={0} x2={W} y1={Y(lo)} y2={Y(lo)} />}
+      {hi != null && <line className="spark-range" data-range="hi" x1={0} x2={W} y1={Y(hi)} y2={Y(hi)} />}
+      {bars ? values.map((v, i) => (v == null ? null : (
+        <rect key={i} className="spark-bar" x={i * w + 0.5} y={Y(v)} width={Math.max(1, w - 1)} height={Math.max(0.5, Y(bottom) - Y(v))} />
+      ))) : <path className="spark-line" d={line} />}
+      {cut.map((i) => {
+        const x = bars ? i * w + w / 2 : X(i);
+        return <path key={`cut${i}`} className="spark-cut" data-cut={values[i]} d={`M${x - 3},${pad + 3} L${x + 3},${pad + 1} M${x - 3},${pad + 6} L${x + 3},${pad + 4}`} />;
+      })}
+    </svg>
+  );
+}
+
+/** C1's indicator: the goal against its target on a hairline scale, the setpoint range a grey segment, the value an
+ *  ink tick; the scale's ends said under it. No value: the column's `empty` words. */
+export function Indicator({ c, row }: { c: ColumnDef; row: Row }) {
+  const v = numOf(c.value ?? c.name, row);
+  if (v == null) return <span className="muted small">{c.empty ? filledIn(c.empty, row, (_k, x) => String(x ?? "")) : "–"}</span>;
+  const W = c.width && c.width > 60 ? c.width : 160, H = 24, mid = 8;
+  const b0 = c.band ? numOf(c.band[0], row) : null, b1 = c.band ? numOf(c.band[1], row) : null;
+  const s0 = c.scale ? numOf(c.scale[0], row) ?? 0 : Math.min(0, v, b0 ?? 0);
+  const auto = Math.max(v, b1 ?? 0, b0 ?? 0) * 1.25 || 1;
+  const s1 = c.scale && c.scale[1] !== "auto" ? numOf(c.scale[1], row) ?? auto : auto;
+  const X = (x: number) => 1 + ((W - 2) * (Math.max(s0, Math.min(s1, x)) - s0)) / (s1 - s0 || 1);
+  const said = `${fmt(v)}${c.unit ? ` ${c.unit}` : ""}` + (c.band ? `, its setpoint range ${b0 == null ? "below" : fmt(b0)}${b1 == null ? " and above" : ` to ${fmt(b1)}`}` : "")
+    + `, on a scale from ${fmt(s0)} to ${fmt(s1)}`;
+  return (
+    <svg className="cell-indicator" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={said} data-value={v}>
+      <title>{said}</title>
+      <line className="ind-scale" x1={1} x2={W - 1} y1={mid} y2={mid} />
+      {c.band && <rect className="ind-band" data-band x={X(b0 ?? s0)} y={mid - 3} width={Math.max(1, X(b1 ?? s1) - X(b0 ?? s0))} height={6} />}
+      <line className="ind-value" data-tick x1={X(v)} x2={X(v)} y1={mid - 6} y2={mid + 6} />
+      <text className="ind-end" x={1} y={H - 1}>{fmt(s0)}</text>
+      <text className="ind-end" x={W - 1} y={H - 1} textAnchor="end">{fmt(s1)}</text>
+    </svg>
+  );
+}
+
+/** The writes a row's buttons answer through (a fixed list: the Bible's *actions are not queries*); never a URL a
+ *  configuration writes. */
+const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>> = {
+  inbox: (id, verb) => apiPost(`inbox/${encodeURIComponent(id)}/${encodeURIComponent(verb)}`, {}),
+};
+const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed" };
+
+/** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; then said in
+ *  words, and the panel asks its query again. */
+function Actions({ verbs, id, ctx }: { verbs: string[]; id: string; ctx?: CellContext }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const set = ctx?.answer ? ACTION_SETS[ctx.answer] : undefined;
+  if (said) return <span className="small" data-answered>{said}</span>;
+  if (!set) return <span className="muted small" title="draw.answer names no action set">{verbs.join(", ")}</span>;
+  return (
+    <span className="cell-actions">
+      {verbs.map((verb, i) => (
+        <button type="button" key={verb} className={i === 0 ? "primary" : undefined} data-answer={verb}
+          onClick={() => set(id, verb).then(() => { setSaid(`${VERB_SAID[verb] || verb} by you`); ctx?.answered?.(); },
+            (x) => setSaid(`Not answered: ${x.message}`))}>
+          {verb.charAt(0).toUpperCase() + verb.slice(1)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** A sparkline's series from another of the panel's answers: the one named by the row's `join` column. */
+function joined(c: ColumnDef, row: Row, ctx?: CellContext): (number | null)[] | null {
+  const r = c.from ? ctx?.answers?.get(c.from) : undefined;
+  if (!r || !Array.isArray(r.series) || !ctx?.join) return null;
+  const want = String(row[ctx.join] ?? "");
+  const s: any = r.series.find((x: any) => String(x.name) === want || String(x.labels?.[ctx.join!] ?? "") === want);
+  return s ? seriesValues(s) : null;
+}
 
 /** A small histogram, a cell's own: a strip of bars at the row's text height (a sparkline's size), a bar a bucket or a
  *  category, with no words under it; a hovered bar says what it is and its count (B10), in the chart's readout. */
@@ -125,10 +250,21 @@ function linkTo(to: string | undefined, v: string): string | null {
 }
 
 /** One cell, in its column's format. */
-export function Cell({ v, c, most }: { v: unknown; c: ColumnDef; most: number }): ReactNode {
+export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; most: number; row?: Row; ctx?: CellContext }): ReactNode {
+  if (c.format === "indicator") return <Indicator c={c} row={row} />;
+  if (c.format === "sparkline") {
+    const vs = c.from ? joined(c, row, ctx) : seriesValues(v);
+    return vs ? <Sparkline values={vs} c={c} row={row} label={c.title || c.name} /> : <span className="muted">–</span>;
+  }
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return c.format === "bar" ? <CellBar v={null} most={most} />
     : c.none != null ? c.none : <span className="muted">–</span>;
   switch (c.format) {
+    case "actions": {
+      const xs = parsed(v);
+      const verbs = (Array.isArray(xs) ? xs : String(xs).split(",")).map((x: unknown) => String(x).trim()).filter(Boolean);
+      const id = row[c.id || "id"];
+      return verbs.length && id != null ? <Actions verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
+    }
     case "number": return typeof v === "number" ? `${fmt(v)}${c.unit && c.unit !== "share" ? ` ${c.unit}` : ""}` : String(v);
     case "duration": return dur(Number(v));
     case "time": return stamp(Number(v));
@@ -156,50 +292,87 @@ export interface Pick { pick: (r: Row) => void; picked: (r: Row) => boolean; lab
 
 const pickedClass = (p: Pick | undefined, r: Row) => (p ? (p.picked(r) ? "is-pickable is-picked" : "is-pickable") : "");
 
+/** The pivot's hierarchy (S3) as C1 draws it: rows grouped by `by` (outermost first), each group headed by its value
+ *  (`head`, a template filled from its first row; none: `COLUMN: VALUE`) with `totals` summed in their columns. */
+export interface Grouping { by: string[]; totals?: string[] | boolean; head?: string }
+
 /** C1: rows under columns, each in its format; rows where `emphasis` is true marked; a row clicked as `pick` says;
  *  a heading clicked sorts by its column when `onSort` is given (`sort`: COLUMN, or -COLUMN descending). As wide as
  *  its content, never wrapped: every column on one line, as wide as its widest cell, numbers to the right, and one
  *  (`flex`, else the widest words) cut short with an ellipsis when the panel is narrow, its full words on hover; a
- *  table still wider than its panel scrolls in its own box. */
-export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex }: {
+ *  table still wider than its panel scrolls in its own box. `group`: the rows under their groups' headings, each
+ *  heading folding its rows when clicked (B6). */
+export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex, group, ctx }: {
   columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
   sort?: string | null; onSort?: (column: string) => void;
   /** the column that is cut short (C1 `flex`; "none": none) */
-  flex?: string | null;
+  flex?: string | null; group?: Grouping; ctx?: CellContext;
 }) {
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
-  const most = Object.fromEntries(columns.map((c) => [c.name, Math.max(0, ...rows.map((r) => (typeof r[c.name] === "number" ? r[c.name] : 0)))]));
+  const by = group?.by.filter(Boolean) || [];
+  const cols = by.length ? columns.filter((c) => !by.includes(c.name)) : columns;
+  const most = Object.fromEntries(cols.map((c) => [c.name, Math.max(0, ...rows.map((r) => (typeof r[c.name] === "number" ? r[c.name] : 0)))]));
   const num = (c: ColumnDef) => ["number", "duration", "share"].includes(c.format || "");
   const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
-  const flexed = flexColumn(columns, rows, flex);
+  const flexed = flexColumn(cols, rows, flex);
   const cls = (c: ColumnDef) => [num(c) ? "num" : "", c.name === flexed ? "cell-flex" : ""].filter(Boolean).join(" ") || undefined;
+  const row = (r: Row, i: number | string) => (
+    <tr key={i} className={[emphasis && r[emphasis] ? "row-emphasis" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
+      data-row={String(r[cols[0]?.name] ?? i)} aria-selected={pick ? pick.picked(r) : undefined}
+      onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
+      title={pick?.label}>
+      {cols.map((c, j) => (
+        <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
+          {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} /></span>
+            : <Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} />}
+          {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
+        </td>
+      ))}
+    </tr>
+  );
+  const summed = group?.totals === true ? cols.filter((c) => rows.some((r) => typeof r[c.name] === "number")).map((c) => c.name)
+    : Array.isArray(group?.totals) ? group!.totals : [];
+  const firstTotal = cols.findIndex((c) => summed.includes(c.name));
+  const span = summed.length && firstTotal >= 0 ? Math.max(1, firstTotal) : cols.length;
+  const groups = (rs: Row[], level: number, path: string): ReactNode[] => {
+    if (level >= by.length) return rs.map((r, i) => row(r, `${path}/${i}`));
+    const at = new Map<string, Row[]>();
+    for (const r of rs) { const k = String(r[by[level]] ?? "–"); if (!at.has(k)) at.set(k, []); at.get(k)!.push(r); }
+    return [...at.entries()].flatMap(([k, inside]) => {
+      const key = `${path}/${k}`, shut = folded.has(key);
+      const words = group?.head && level === by.length - 1 ? filledIn(group.head, inside[0]) : `${by[level]}: ${k}`;
+      const fold = () => setFolded((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+      return [
+        <tr key={`g${key}`} className="group-head" data-group={k} data-level={level} style={{ ["--level" as any]: level }}>
+          <th scope="rowgroup" colSpan={span}>
+            <button type="button" className="ghost group-fold" aria-expanded={!shut} onClick={fold}
+              title={shut ? "Show its rows" : "Fold its rows"}>{shut ? "▸" : "▾"} {words}</button>
+            {shut && <span className="muted small"> · {inside.length} {inside.length === 1 ? "row" : "rows"}</span>}
+          </th>
+          {cols.slice(span).map((c) => (
+            <td key={c.name} className={num(c) || summed.includes(c.name) ? "num" : undefined} data-total={summed.includes(c.name) ? c.name : undefined}>
+              {summed.includes(c.name) ? <Cell v={inside.reduce((a, r) => a + (Number(r[c.name]) || 0), 0)} c={c.format === "bar" ? { ...c, format: "number" } : c}
+                most={most[c.name]} row={{}} ctx={ctx} /> : null}
+            </td>
+          ))}
+        </tr>,
+        ...(shut ? [] : groups(inside, level + 1, key)),
+      ];
+    });
+  };
   return (
     <div className="table-wrap">
-      <table className="general-table" data-flex={flexed ?? undefined}>
+      <table className={`general-table${by.length ? " grouped" : ""}`} data-flex={flexed ?? undefined}>
         <caption className="sr-only">{caption}</caption>
-        <thead><tr>{columns.map((c) => (
+        <thead><tr>{cols.map((c) => (
           <th key={c.name} scope="col" className={cls(c)} aria-sort={onSort ? sorted(c) ?? "none" : undefined}>
             {onSort ? <button type="button" className="ghost th-sort" onClick={() => onSort(c.name)}
               title={`Sort by ${c.title ?? c.name}`}>{c.title ?? c.name}{sorted(c) === "ascending" ? " ↑" : sorted(c) === "descending" ? " ↓" : ""}</button>
               : c.title ?? c.name}
           </th>
         ))}</tr></thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className={[emphasis && r[emphasis] ? "row-emphasis" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
-              data-row={String(r[columns[0]?.name] ?? i)} aria-selected={pick ? pick.picked(r) : undefined}
-              onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
-              title={pick?.label}>
-              {columns.map((c, j) => (
-                <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
-                  {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} /></span>
-                    : <Cell v={r[c.name]} c={c} most={most[c.name]} />}
-                  {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
+        <tbody>{by.length ? groups(rows, 0, "") : rows.map((r, i) => row(r, i))}</tbody>
       </table>
     </div>
   );
@@ -861,6 +1034,98 @@ export function TimeChartView(p: ChartProps) {
         </ul>
       )}
       {said.length > 0 && <ul className="tc-said small">{said.map((x) => <li key={x.key} data-said>{x.text}</li>)}</ul>}
+    </div>
+  );
+}
+
+// ---- C6 Graph (S5)
+
+/** A graph as C6 reads it, whatever answered it: S5's columnar nodes and edges (a model query's `as graph`: a
+ *  projection's states and moves, or the model's parts), or two SQL tables, `nodes` (id, label, its measures) and
+ *  `edges` (source and target, or from and to; n or count). */
+export interface GraphData {
+  ids: string[]; labels: string[]; kinds: (string | null)[];
+  field: (name: string) => (number | null)[] | null;
+  edges: { from: string; to: string; n: number; fields: Record<string, number | null> }[];
+  units: Record<string, string>; projection?: string; graphKind?: string;
+}
+
+export function graphOf(results: Result[]): GraphData | null {
+  const s5: any = results.find((r) => r.shape === "graph" && (r as any).nodes);
+  if (s5) {
+    const n = s5.nodes, e = s5.edges || { id: [] };
+    const fields = new Map<string, (number | null)[]>((n.fields || []).map((f: any) => [String(f.name), f.values]));
+    const units: Record<string, string> = {};
+    for (const f of [...(n.fields || []), ...(e.fields || [])]) if (f.unit) units[f.name] = f.unit;
+    return {
+      ids: n.id.map(String), labels: (n.label || n.id).map(String), kinds: n.type || n.id.map(() => null),
+      field: (name) => fields.get(name) ?? null, units, projection: s5.projection, graphKind: s5.kind,
+      edges: (e.id || []).map((_: string, i: number) => ({
+        from: String(e.source[i]), to: String(e.target[i]), n: Number(e.n?.[i] ?? 1),
+        fields: Object.fromEntries((e.fields || []).map((f: any) => [f.name, f.values[i]])),
+      })),
+    };
+  }
+  const nodes = results.find((r) => String(r.id) === "nodes"), edges = results.find((r) => String(r.id) === "edges");
+  if (!nodes || !edges) return null;
+  const ns = rowsOf(nodes).rows, es = rowsOf(edges).rows;
+  const ids = ns.map((r) => String(r.id ?? Object.values(r)[0]));
+  return {
+    ids, labels: ns.map((r, i) => String(r.label ?? ids[i])), kinds: ns.map((r) => (r.kind == null ? null : String(r.kind))),
+    field: (name) => (ns.some((r) => name in r) ? ns.map((r) => (r[name] == null ? null : Number(r[name]))) : null), units: {},
+    edges: es.filter((r) => (r.source ?? r.from) != null && (r.target ?? r.to) != null).map((r) => ({
+      from: String(r.source ?? r.from), to: String(r.target ?? r.to), n: Number(r.n ?? r.count ?? 1),
+      fields: Object.fromEntries(Object.entries(r).filter(([, v]) => typeof v === "number")) as Record<string, number>,
+    })),
+  };
+}
+
+/** A part of the model's page, by its kind (a model graph's node ids are `kind.name`): lib/hrefs.ts, never written. */
+const partHref = (id: string): string | null => {
+  const [kind, ...rest] = id.split(".");
+  const name = rest.join(".");
+  return !name ? null : kind === "block" ? agentHref(name) : kind === "goal" ? goalHref(name) : kind === "projection" ? projectionHref(name) : null;
+};
+
+export interface GraphOptions {
+  layout?: string; counts?: boolean; empty?: string;
+  node?: { label?: string; value?: string; finished?: string; faded?: string };
+  edge?: { label?: string };
+}
+
+/** C6: a graph laid out in layers (StateGraph's drawing: left to right in the order things pass, a move back under
+ *  the boxes; or top to bottom), each node's measure in its box, a finished one boxed double, one not reached faded,
+ *  each edge's count (or `edge.label`) on it; `pick` what a click on a node does (B2), else it follows its link. */
+export function GraphView({ g, o, picked, pick, says }: {
+  g: GraphData; o: GraphOptions; picked?: string | null; pick?: (id: string | null) => void; says?: string;
+}) {
+  if (!g.ids.length) return <p className="muted">{o.empty || "Nothing to draw."}</p>;
+  const at = new Map(g.ids.map((id, i) => [id, i]));
+  const pickField = (want: string | undefined, fallback: string) => (want ? g.field(want) : g.field(fallback));
+  const value = pickField(o.node?.value, "items");
+  const finished = pickField(o.node?.finished, "finished");
+  const faded = pickField(o.node?.faded, "entered");
+  const arrivals = g.field("arrivals");
+  const label = o.node?.label && o.node.label !== "label"
+    ? (o.node.label === "id" ? g.ids : (g.field(o.node.label) || []).map((v, i) => (v == null ? g.labels[i] : fmt(v)))) : g.labels;
+  const counts = Object.fromEntries(g.ids.map((id, i) => [id, value ? Number(value[i] ?? 0) : 0]));
+  const moves = [
+    ...g.ids.flatMap((id, i) => (arrivals && Number(arrivals[i]) > 0 ? [{ from: null, to: id, n: Number(arrivals[i]) }] : [])),
+    ...g.edges.map((e) => ({ from: e.from, to: e.to, n: e.n })),
+  ];
+  const k = { name: g.projection, states: g.ids, counts, moves, finished: g.ids.filter((_, i) => finished && Number(finished[i]) > 0) };
+  const edgeField = o.edge?.label && o.edge.label !== "n" ? o.edge.label : null;
+  const unit = edgeField ? g.units[edgeField] : "";
+  const edgeLabel = edgeField ? (from: string, to: string) => {
+    const v = g.edges.find((e) => e.from === from && e.to === to)?.fields[edgeField];
+    return v == null ? "–" : unit === "s" ? dur(Number(v)) : fmt(Number(v));
+  } : undefined;
+  const href = (id: string) => (g.projection ? projectionHref(g.projection, `state=${encodeURIComponent(id)}`) : partHref(id));
+  return (
+    <div className="graph-view" data-graph={g.graphKind || "graph"} data-nodes={g.ids.length} data-edges={g.edges.length}>
+      <StateGraph k={k} state={picked ?? null} onState={pick} counts={o.counts !== false}
+        how={{ label: (id) => label[at.get(id) ?? 0] ?? id, href, down: o.layout === "down", edgeLabel, says,
+          reached: new Set(g.ids.filter((_, i) => !faded || Number(faded[i]) > 0)) }} />
     </div>
   );
 }

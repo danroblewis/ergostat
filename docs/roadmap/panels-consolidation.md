@@ -171,9 +171,14 @@ the `diagram` panel as C9 to C11, drawn from one model query with each view's op
 behaviours and variables (3543c595f); the editor's How it is drawn (7c1799855); the model query in the query box
 (8d710266e).
 
-**Left, in progress:** C6 as a component (today's `projection-states` kind), the log's filter bar and per-event
-changes, sparkline, segments and actions cells, `group`, C2's `spark`, `cap` and `level`, C3's `fan` and `coarsen`
-(the Bible's section 3 marks each "not built"). **Guards:** tests/test_react_components.py (one dashboard of every component, no
+Then: `graph` (C6: `layout` right or down, `node`, `edge`, `counts`, `select`; fed by the model query's `projection P
+| moves | as graph`, so the `projection-states` kind is redundant), the log's `filter` bar and `changes` (a model query
+of one item's events carries each event's move and field changes), the table's `sparkline` (a model query's `show R
+over window` answers a series cell; or `from` and `join`), `actions` and `indicator` cells, `group` (with `totals`,
+`group_head`), and C3's `coarsen`.
+
+**Left, in progress:** segments cells, C2's `spark`, `cap` and `level`, C3's `fan`, the log's `page` (the Bible's
+section 3 marks each "not built"). **Guards:** tests/test_react_components.py (one dashboard of every component, no
 page error), tests/test_panel_presets.py (each preset against the endpoint it replaced; each component's query and
 options checked).
 

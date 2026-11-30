@@ -186,3 +186,27 @@ export function deltaAt(s: TSeries, t: number): number | null {
 /** A dash of its own for the n-th line of a pane (ink, never a hue: invariant 13). */
 export const DASHES = ["", "6 3", "2 2", "8 3 2 3", "1 3"];
 export const dashOf = (n: number): string => DASHES[n % DASHES.length];
+
+/** At most `most` buckets (C3's `coarsen`, projection-arrivals' rule): each run of `k` neighbouring buckets merged into
+ *  one at its last time, counts summed, a rate their mean (it stays a rate), a level its last value (a level is not
+ *  summed); `k` the fewest that fit. Series of fewer buckets are as they were. */
+export function coarsened(series: TSeries[], most: number): { series: TSeries[]; k: number } {
+  const n = Math.max(0, ...series.map((s) => s.times.length));
+  const top = Math.max(1, Math.floor(most));
+  if (!(n > top)) return { series, k: 1 };
+  const k = Math.ceil(n / top);
+  return {
+    k,
+    series: series.map((s) => {
+      const times: number[] = [], values: (number | null)[] = [];
+      for (let i = 0; i < s.times.length; i += k) {
+        const vs = s.values.slice(i, i + k);
+        const got = vs.filter((v): v is number => v != null);
+        times.push(s.times[Math.min(i + k, s.times.length) - 1]);
+        const sum = got.reduce((a, b) => a + b, 0);
+        values.push(!got.length ? null : s.kind === "level" ? got[got.length - 1] : s.kind === "rate" ? sum / got.length : sum);
+      }
+      return { ...s, times, values };
+    }),
+  };
+}

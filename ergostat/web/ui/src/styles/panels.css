@@ -256,3 +256,27 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); list-style: none; margin: var(--sp-1) 0 0 var(--axis-gutter); padding: 0; }
 .tc-said { list-style: none; margin: var(--sp-1) 0 0 var(--axis-gutter); padding: 0; color: var(--ink-2); }
 .tc-empty p { margin: 0 0 var(--sp-1); }
+
+/* C1's series and goal cells (components/general.tsx Sparkline, Indicator): ink on the paper, ranges and the setpoint
+   in greys, a value cut off the scale marked with a break; its buttons (Actions); the pivot's headings (group) */
+.cell-spark, .cell-indicator { display: block; overflow: visible; }
+.cell-spark .spark-line { fill: none; stroke: var(--ink); stroke-width: 1.25; }
+.cell-spark .spark-bar { fill: var(--ink-2); }
+.cell-spark .spark-range { stroke: var(--ancillary); stroke-width: 1; stroke-dasharray: 3 2; }
+.cell-spark .spark-cut { fill: none; stroke: var(--bg); stroke-width: 1.5; }
+.cell-indicator .ind-scale { stroke: var(--line-strong); stroke-width: 1; }
+.cell-indicator .ind-band { fill: var(--fan-90); }
+.cell-indicator .ind-value { stroke: var(--ink); stroke-width: 2; }
+.cell-indicator .ind-end { fill: var(--muted); font-size: var(--canvas-sm); font-variant-numeric: tabular-nums; }
+.cell-actions { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
+.cell-actions button { min-height: 0; padding: 0 var(--sp-2); font-size: var(--text-sm); }
+.general-table tr.group-head th, .general-table tr.group-head td { border-bottom: 1px solid var(--line-strong); padding-top: var(--sp-2); }
+.general-table tr.group-head th { padding-left: calc(var(--sp-2) + var(--level, 0) * var(--sp-4)); font-weight: 600; }
+.general-table tr.group-head .group-fold { min-height: 0; padding: 0; font: inherit; color: var(--ink); text-align: left; }
+.general-table tr.group-head td { font-weight: 600; }
+.tc-coarse { margin: var(--sp-1) 0 0 var(--axis-gutter); }
+
+/* C7's filter bar: the query box, its checks and the scope's words, on one line above the events */
+.log-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-1); }
+.log-filter input[type=search] { min-width: 16rem; flex: 1; font-size: var(--text-sm); }
+.log-filter label { display: inline-flex; align-items: center; gap: var(--sp-0); }

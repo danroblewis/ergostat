@@ -692,9 +692,17 @@ def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, who
     q = " and ".join([f"({' or '.join(ors)})", *terms])
     got = a.events(q, n, whole) or {"events": [], "total": 0}
     evs = [{k: e.get(k) for k in ("seq", "id", "time", "type", "item", "source", "causedby", "data")} for e in got["events"]]
+    cols = [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json")]
+    if len(about) == 1 and about[0][0] == "item" and evs and not whole:
+        # one item's history: each event with what it made of it (its kind, move and field changes: the log's
+        # ``changes``), from that item's own events folded once, never the record
+        from ..spec.items import made
+        got_ = made(a.p.events, a.spec, about[0][1], [e["id"] for e in evs], until=a.until if a.past else None)
+        for e in evs:
+            e.update(got_.get(e["id"]) or {"kind": None, "move": None, "changes": [], "refused": None})
+        cols += [col("kind", cls=COMPUTED), col("move", "json", cls=COMPUTED), col("changes", "json", cls=COMPUTED)]
     rows = [{**e, "unexplained": None} for e in evs]
-    return Rows("events", [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json")],
-                rows, log=evs, doc={"total": got.get("total"), "how": "from the record's index"})
+    return Rows("events", cols, rows, log=evs, doc={"total": got.get("total"), "how": "from the record's index"})
 
 
 def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:

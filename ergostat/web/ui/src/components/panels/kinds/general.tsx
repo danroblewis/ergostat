@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { nowS } from "../../../lib/format";
+import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
-import { seriesOf, type Drawn, type Span } from "../../../lib/timechart";
+import { coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
 import { named, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
@@ -14,9 +14,10 @@ import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
 import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
+import { ItemHistory, type LogEntry } from "../../itemParts";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
-import { BarsView, DocumentView, filledIn, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { Button, Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -145,7 +146,8 @@ function useListWords(draw: Record<string, any>) {
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const own = (def.draw || {}) as Record<string, any>;
   const list = useListWords(own);
-  const c = useComponent(def, every, refreshKey, list.words);
+  const [answered, setAnswered] = useState(0);         // a row's button answered: its query asked again
+  const c = useComponent(def, every, answered ? `${String(refreshKey ?? "")}|${answered}` : refreshKey, list.words);
   const main = rowsResult(c);
   const head = (c.results || []).find((r) => r !== main);
   const { columns, rows } = rowsOf(main);
@@ -165,11 +167,16 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c} controls={controls}>
       {() => {
-        const cols: ColumnDef[] = Array.isArray(c.draw.columns) && c.draw.columns.length
-          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) : columns.map((n) => ({ name: n }));
+        const typed = new Map(((main?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
+        const cols: ColumnDef[] = (Array.isArray(c.draw.columns) && c.draw.columns.length
+          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) : columns.map((n) => ({ name: n })))
+          .map((x: ColumnDef) => (x.format || typed.get(x.name) !== "series" ? x : { ...x, format: "sparkline" }));   // (a series cell)
         const h: Row = rowsOf(head).rows[0] || {};
         const key = c.draw.key ? h[c.draw.key] : undefined;
         const keyList = typeof key === "string" ? (() => { try { return JSON.parse(key); } catch { return [key]; } })() : key;
+        const by = Array.isArray(c.draw.group) ? c.draw.group.map(String) : typeof c.draw.group === "string" ? c.draw.group.split(",").map((x: string) => x.trim()) : [];
+        const grouping = by.length ? { by, head: c.draw.group_head, totals: c.draw.totals === true ? true
+          : Array.isArray(c.draw.totals) ? c.draw.totals.map(String) : typeof c.draw.totals === "string" ? c.draw.totals.split(",").map((x: string) => x.trim()) : undefined } : undefined;
         return (
           <>
             {c.draw.key && head && (
@@ -182,7 +189,8 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
             {c.draw.caption && head && <p className="table-caption muted" data-caption>{filledIn(String(c.draw.caption), h)}</p>}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
-                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} />
+                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
+                ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
           </>
         );
@@ -286,7 +294,10 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const asQuery = (v: unknown) => (v != null && typeof v === "object" ? (v as any).query : undefined);
   const empty = d.empty && typeof d.empty === "object" ? d.empty : d.empty != null ? { say: String(d.empty) } : null;
   const used = new Set([asQuery(d.band), asQuery(d.marks), d.u?.effort, asQuery(d.exclude), empty?.head].filter(Boolean).map(String));
-  const series = seriesOf(c.results || [], drawnBy, used, window);
+  const asked = seriesOf(c.results || [], drawnBy, used, window);
+  const coarse = Number(d.coarsen) > 0 ? coarsened(asked, Number(d.coarsen)) : { series: asked, k: 1 };
+  const series = coarse.series;
+  const stepOf = (s: { times: number[] }) => (s.times.length > 1 ? s.times[1] - s.times[0] : 0);
   const picks = usePick(def, []);
   if (def.quiet && c.results && !series.some((s) => s.values.some((v) => v != null))) return null;
   return (
@@ -321,7 +332,11 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           at: d.exclude.query != null ? rowsOf(c.by.get(String(d.exclude.query))).rows.map((r) => num(r.time)).filter((t): t is number => t != null) : undefined,
         } : undefined;
         const click = def.on?.click;
-        return (
+        const merged = coarse.k > 1 && series[0] ? (
+          <p className="small muted tc-coarse" data-coarsened={coarse.k}>
+            each point {dur(stepOf(series[0]))}: {coarse.k} of the query's steps merged, at most {Number(d.coarsen)} drawn
+          </p>) : null;
+        return (<>
           <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} styles={d.series}
             legend={d.legend} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
@@ -329,7 +344,8 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             onBrush={def.on?.drag === "window" ? setRange : undefined}
             onMark={click === "link" ? (m) => { const id = m.row.id; if (id) navigate(itemHref(String(id))); } : undefined}
             pick={click && typeof click === "object" ? picks : undefined} />
-        );
+          {merged}
+        </>);
       }}
     </Framed>
   );
@@ -384,32 +400,144 @@ function useCrumbs(): (kind: string, name: string) => Crumb[] {
   };
 }
 
-/** C7: the record's events, newest first, as its event query finds them (the third source, the record itself: the
- *  Design Bible D3), asked of GET /api/events by the panel and handed to the log. The dashboard's variables its query
- *  names are sent with it (`vars`: each `$NAME` a value of the query's parse, never text written in); while one has
- *  no value it asks nothing. `live: true`: asked again every few seconds (B11). */
-function LogFrame({ def, every, refreshKey, tools }: FrameProps) {
+/** C7's filter bar (B8): what its `filter` names, each a word the query is asked again with: the query box (the events
+ *  language, its words added to the query's; a model query's: a `where` step), unexplained only, the scope's words (the
+ *  variables and words the query is asked with, said), and show runs (alike events in a row folded, or each shown). */
+function useLogFilter(draw: Record<string, any>) {
+  const has = new Set<string>(Array.isArray(draw.filter) ? draw.filter.map(String) : []);
+  const [typed, setTyped] = useState("");
+  const [text, setText] = useState("");
+  const [unexplained, setUnexplained] = useState(false);
+  const [runs, setRuns] = useState<boolean>(!!draw.fold);
+  return { has, typed, setTyped, text, apply: () => setText(typed.trim()), unexplained, setUnexplained, runs, setRuns };
+}
+
+function LogFilterBar({ f, scope, model }: { f: ReturnType<typeof useLogFilter>; scope: string[]; model: boolean }) {
+  if (!f.has.size) return null;
+  return (
+    <form className="log-filter small" data-filter onSubmit={(e) => { e.preventDefault(); f.apply(); }}>
+      {f.has.has("query") && (
+        <input type="search" className="mono" aria-label={model ? "Filter its events: a where of the model query" : "Filter its events: the event query"}
+          placeholder={model ? "where type = …" : "and data.state == 'running'"} value={f.typed}
+          onChange={(e) => f.setTyped(e.target.value)} onBlur={f.apply} data-filter-query />
+      )}
+      {f.has.has("unexplained") && (
+        <label><input type="checkbox" checked={f.unexplained} onChange={(e) => f.setUnexplained(e.target.checked)} data-filter-unexplained />
+          {" "}unexplained only</label>
+      )}
+      {f.has.has("runs") && (
+        <label><input type="checkbox" checked={f.runs} onChange={(e) => f.setRuns(e.target.checked)} data-filter-runs />
+          {" "}show runs</label>
+      )}
+      {f.has.has("scope") && <span className="muted" data-filter-scope>{scope.length ? `scope: ${scope.join(" · ")}` : "scope: everything recorded"}</span>}
+    </form>
+  );
+}
+
+/** A model query's text with a log's filter's steps added before its `| as log` (or at its end). */
+const withSteps = (text: string, steps: string[]) => {
+  if (!steps.length) return text;
+  const m = /\|\s*as\s+log\s*$/.exec(text);
+  const add = steps.map((s) => ` | ${s}`).join("");
+  return m ? `${text.slice(0, m.index).trimEnd()}${add} ${text.slice(m.index)}` : `${text}${add}`;
+};
+
+/** C7: the record's events, newest first, as its query finds them: an event query (`{events: QUERY}`, the third
+ *  source, the record itself: the Design Bible D3) asked of GET /api/events by the panel, or a model query's `as log`
+ *  (`… | items | where id = $item | events`) asked of /api/query; either handed to the log. The dashboard's variables
+ *  its query names are sent with it (`vars`: each `$NAME` a value of the query's parse, never text written in); while
+ *  one has no value it asks nothing. `filter`: the filter bar; `changes`: each event with the move and the field
+ *  changes it made (an item's history: a model query of one item's events carries them); `live: true`: asked again
+ *  every few seconds (B11). */
+function LogFrame(p: FrameProps) {
+  const q = p.def.query && typeof p.def.query === "object" && !Array.isArray(p.def.query) ? p.def.query : {};
+  return q.model ? <ModelLogFrame {...p} /> : <EventLogFrame {...p} />;
+}
+
+/** The scope's words a log's query is asked with: each variable it names with its value, and its own words. */
+function scopeWords(text: unknown, source: string, bound: Record<string, { values: string[] }>, q: Record<string, any>): string[] {
+  const out = named(text, Object.keys(bound), source).map((n) => `${n} ${bound[n]?.values.join(", ") || "none"}`);
+  for (const k of ["item", "system", "match"]) if (q[k] != null) out.push(`${k} ${q[k]}`);
+  return out;
+}
+
+function LogBody({ def, evs, total, f, changes, empty }: {
+  def: PanelDef; evs: RecordEvent[] | undefined; total?: number; f: ReturnType<typeof useLogFilter>; changes: boolean; empty?: string;
+}) {
+  const draw: Record<string, any> = def.draw || {};
+  if (!evs) return <Loading />;
+  if (!evs.length) return <p className="muted">{empty || draw.empty || "No events found."}</p>;
+  const fold = f.has.has("runs") ? f.runs : !!draw.fold;
+  const shown = total != null && total > evs.length ? <p className="small muted" data-log-total>{evs.length} of {total} shown</p> : null;
+  if (changes && evs.some((e: any) => "changes" in e || "move" in e)) {
+    const log: LogEntry[] = [...evs].sort((a, b) => b.time - a.time || (b.seq ?? 0) - (a.seq ?? 0))
+      .map((e: any) => ({ event: e, move: e.move || undefined, changes: e.changes || [], refused: e.refused }));
+    const id = evs.find((e) => e.item)?.item;
+    return <div data-changes>{shown}<ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined }} log={log} /></div>;
+  }
+  return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, newest first"} /></>;
+}
+
+function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
   const { bound } = useScope();
+  const draw: Record<string, any> = def.draw || {};
+  const f = useLogFilter(draw);
   const q = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
-  const names = named(q.events, Object.keys(bound), "events");
-  const vars = varsFor(q.events, "events", bound);
+  const text = q.events ? [`(${q.events})`, ...(f.unexplained ? ["unexplained()"] : []), ...(f.text ? [`(${f.text})`] : [])].join(" and ") : q.events;
+  const names = named(text, Object.keys(bound), "events");
+  const vars = varsFor(text, "events", bound);
   const waiting = names.filter((n) => !bound[n]?.values.length);
-  const asked: Record<string, unknown> = { query: q.events, n: q.n ?? 80, ...(vars ? { vars: JSON.stringify(vars) } : {}) };
+  const asked: Record<string, unknown> = { query: text, n: q.n ?? 80, ...(vars ? { vars: JSON.stringify(vars) } : {}) };
   for (const k of ["item", "system", "match"]) if (q[k] != null && !String(q[k]).startsWith("$")) asked[k] = q[k];
   const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(q.events && !waiting.length ? "events" : null, asked,
     def.live ? LIVE_EVERY : every, refreshKey);
   const evs = got.data && !Array.isArray(got.data) ? got.data.events : got.data;
-  const draw: Record<string, any> = def.draw || {};
-  if (def.quiet && (waiting.length || (got.data && !evs?.length))) return null;
-  const body = !q.events ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query.</p>
+  if (def.quiet && !f.text && !f.unexplained && (waiting.length || (got.data && !evs?.length))) return null;
+  const body = !q.events ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query, or a model query ending in | events.</p>
     : waiting.length ? <p className="muted">{draw.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
     : got.error && !got.data ? <p className="note lvl-error">{got.error.message}</p>
-    : !evs ? <Loading />
-    : evs.length ? <EventsTable events={evs} fold={!!draw.fold} compact={!!draw.compact} caption={def.title || "Events, newest first"} />
-    : <p className="muted">{draw.empty || "No events found."}</p>;
+    : <LogBody def={def} evs={evs} f={f} changes={!!draw.changes} />;
   return (
     <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? "", note: def.note }} tools={tools} className="panel-kind-log">
+      <LogFilterBar f={f} scope={scopeWords(q.events, "events", bound, q)} model={false} />
       {def.fit ? body : <div className="panel-table panel-events">{body}</div>}
+    </PanelFrame>
+  );
+}
+
+function ModelLogFrame(p: FrameProps) {
+  const { bound } = useScope();
+  const q = p.def.query as Record<string, any>;
+  const waiting = named(q.model, Object.keys(bound), "model").filter((n) => !bound[n]?.values.length);
+  if (!waiting.length) return <ModelLogAsked {...p} />;
+  if (p.def.quiet) return null;
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(p.def), title: p.def.title ?? "", note: p.def.note }} tools={p.tools} className="panel-kind-log">
+      <p className="muted">{(p.def.draw as any)?.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
+    </PanelFrame>
+  );
+}
+
+function ModelLogAsked({ def, every, refreshKey, tools }: FrameProps) {
+  const { bound } = useScope();
+  const draw: Record<string, any> = def.draw || {};
+  const f = useLogFilter(draw);
+  const q = def.query as Record<string, any>;
+  const steps = [...(f.unexplained ? ["where unexplained"] : []), ...(f.text ? [`where ${f.text.replace(/^where\s+/, "")}`] : [])];
+  const asked = useMemo(() => ({ ...def, query: { ...q, model: withSteps(String(q.model), steps) } }), [JSON.stringify(def), steps.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = useComponent(asked, every, refreshKey);
+  const got = rowsResult(c) as any;
+  if (def.quiet && !steps.length && got && !got.events?.length) return null;
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? "", note: def.note }} tools={tools} className="panel-kind-log">
+      <LogFilterBar f={f} scope={scopeWords(q.model, "model", bound, {})} model />
+      <div className={def.fit ? undefined : "panel-table panel-events"}>
+        {c.problem ? <p className="note lvl-error">{c.problem}</p>
+          : got?.error ? <p className="note lvl-error" role="alert">{got.error}</p>
+          : c.error && !got ? <p className="note lvl-error">{c.error.message}</p>
+          : got && got.shape !== "log" ? <p className="note lvl-error">A log draws the record's events: its model query ends in | events (| as log).</p>
+          : <LogBody def={def} evs={got?.events} total={got?.total ?? undefined} f={f} changes={!!draw.changes} />}
+      </div>
     </PanelFrame>
   );
 }
@@ -445,6 +573,31 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+/** C6: the graph its query answers (S5: a model query's `as graph`, a projection's states and moves by `projection P |
+ *  moves | as graph`; or SQL `nodes` and `edges`), laid out in layers. `select: {set, from}` (B2): a node's click sets
+ *  the dashboard's variable to its id or label, and the panels reading it ask again (a second click lets it go); else
+ *  a node follows its link (a state's list, a part's page). */
+function GraphFrame({ def: declared, every, refreshKey, tools }: FrameProps) {
+  const def = declared.fit == null ? { ...declared, fit: true } : declared;
+  const c = useComponent(def, every, refreshKey);
+  const scope = useScope();
+  const d = c.draw;
+  const g = c.results ? graphOf(c.results) : null;
+  const sel = d.select && typeof d.select === "object" ? d.select as { set: string; from?: string } : null;
+  const valueOf = (id: string) => (sel?.from === "label" && g ? g.labels[g.ids.indexOf(id)] ?? id : id);
+  const now = sel ? scope.bound[sel.set]?.values : undefined;
+  const picked = sel && g && now?.length === 1 ? g.ids.find((id) => valueOf(id) === now[0]) ?? null : null;
+  if (def.quiet && c.results && !g?.ids.length) return null;
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => (g ? <GraphView g={g} o={d} picked={picked}
+        says={sel ? `show it in the panels that read $${sel.set} (click again to let it go)` : undefined}
+        pick={sel ? (id) => scope.set(sel.set, id == null ? null : valueOf(id)) : undefined} />
+        : <p className="note lvl-error">A graph draws nodes and edges: a model query ending in | as graph (projection P | moves | as graph), or SQL queries with the ids nodes and edges.</p>)}
+    </Framed>
+  );
+}
+
 /** A decision a row of its query: the row's `fields` (an ergostat.inbox item's, as JSON) its entry. */
 function entriesOf(rows: Row[]): Entry[] {
   const now = nowS();
@@ -473,6 +626,7 @@ export const GENERAL: Record<string, PanelKind> = {
   "time-chart": { label: "Time chart (C3)", needs: "query", Frame: TimeChartFrame },
   spans: { label: "Spans over time (C5)", needs: "query", Frame: SpansFrame },
   log: { label: "Log of the record's events (C7)", needs: "query", Frame: LogFrame },
+  graph: { label: "Graph (C6)", needs: "query", Frame: GraphFrame },
   document: { label: "Document (C8)", needs: "query", Frame: DocumentFrame },
   decisions: { label: "Decisions (C12)", needs: "query", Frame: DecisionsFrame },
   transcript: { label: "Transcript of an AI session (C18)", needs: "query", Frame: TranscriptFrame },

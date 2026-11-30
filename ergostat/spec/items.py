@@ -1018,15 +1018,7 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
     own = [e for e in evs if not e["type"].startswith("claude.")]
     newer = [e for e in own if after is None or (e.get("seq") or 0) > after]
     page = _kinds_named(k, newer[::-1][offset:offset + n])
-    want = {e.get("id") for e in page}
-    moves = {m["event"]: m for m in it.moves if m.get("event") in want}
-    refused = {r["event"]: r.get("why") or "refused" for r in it.refused if r.get("event") in want}
-    changes: dict[str, list[dict]] = {}
-    for c in it.changes:
-        if c.get("event") in want and c.get("op") not in ("rolled up", "refused") \
-                and not (c["event"] in moves and c.get("path") == "/state"):
-            changes.setdefault(c["event"], []).append({"field": field_of(c["path"]), "path": c["path"] or "/", "op": c["op"],
-                                                       "before": c.get("before"), "after": c.get("after")})
+    moves, changes, refused = _made(it, {e.get("id") for e in page})
     snap = next((e for e in evs if e["type"] == SNAPSHOT), None)
     return {"id": id, "projection": it.kind, "total": len(newer), "offset": offset,
             "newest": max((e.get("seq") or 0 for e in own), default=after or 0),
@@ -1035,6 +1027,41 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
             "transcript_events": len(evs) - len(own),
             "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "projections")}
             if snap else None}
+
+
+def _made(it: Item, want: set) -> tuple[dict, dict, dict]:
+    """What each of the events ``want`` (their ids) made of the item ``it`` (folded with its history): the move, each
+    field change (a move's own /state change left out) and why it was refused."""
+    moves = {m["event"]: m for m in it.moves if m.get("event") in want}
+    refused = {r["event"]: r.get("why") or "refused" for r in it.refused if r.get("event") in want}
+    changes: dict[str, list[dict]] = {}
+    for c in it.changes:
+        if c.get("event") in want and c.get("op") not in ("rolled up", "refused") \
+                and not (c["event"] in moves and c.get("path") == "/state"):
+            changes.setdefault(c["event"], []).append({"field": field_of(c["path"]), "path": c["path"] or "/", "op": c["op"],
+                                                       "before": c.get("before"), "after": c.get("after")})
+    return moves, changes, refused
+
+
+def made(events, spec, id: str, ids: list[str], until: float | None = None) -> dict[str, dict]:
+    """Each of the events ``ids`` of one item with what it made of it (an item's history, the log shape's ``changes``:
+    the Design Bible's C7): event id → {kind (the projection's kind of event that took it), move ({from, to}),
+    changes (each field's before and after), refused}. The item's own events folded once (as its history's page is,
+    never the record); an id it does not hold is left out."""
+    k = projection(spec, id, None)
+    evs = events_for(events, k, id, until, spec=spec)
+    if not evs:
+        return {}
+    it = fold(id, evs, k, history=True)
+    want = set(ids)
+    moves, changes, refused = _made(it, want)
+    kinds = {e.get("id"): e.get("kind") for e in _kinds_named(k, [e for e in evs if e.get("id") in want])}
+    out = {}
+    for i in ids:
+        m = moves.get(i)
+        out[i] = {"kind": kinds.get(i), "move": {"from": m.get("from"), "to": m.get("to")} if m else None,
+                  "changes": changes.get(i, []), "refused": refused.get(i)}
+    return out
 
 
 def detail(events, spec, id: str, until: float | None = None, history: int | None = HISTORY_SHOWN,
