@@ -465,3 +465,77 @@ source, and several "today" and "generated as" claims are wrong.
   - Levels without rates: the component draws the readings it uses; the query does not choose them (5.7).
   - The owner's example named `stock.tasks-stopped`, a flow in the sheets' chirp model; the examples use two
     stocks, `stock.tasks-pending` and `stock.tasks-running`.
+
+## 12. Revision 4 (2026-11-29): expanding to rows, shaping, `as` a data shape
+
+From the owner's review of revision 3: *"I like the idea of 'show' and 'sort' and 'as'."* *"The 'as bars' thing is
+really just saying the data shape, right?"* and *"We just have our model query source support 'as <data shape>' and
+we write handlers for each data shape."* This revision extends 5.3 and replaces 5.7; where it differs from sections
+5.2 to 5.7, it wins.
+
+**A query reads: select parts → expand to rows → shape → `as` a shape.**
+
+```
+query      = start { "|" step } ;
+step       = select | expand | shape | as ;
+select     = connecting | path | around | goal | loop | projection | budget | keep | drop | fold ;
+keep       = "keep" part { "," part } ;                   (* the named parts only *)
+budget     = "budget" name ;                              (* a budget part: ai-daily, draft-budget *)
+expand     = "states" | "stays" | "fields" | "items" | "moves" | "runs" | "sessions" | "events"
+           | "definition" | "inbox" ;
+shape      = where | show | sort | first ;
+where      = "where" cond ;                               (* filters the current rows: parts, or expanded rows *)
+show       = "show" column { "," column } ;               (* readings of parts, or columns of expanded rows *)
+sort       = "sort" [ "-" ] column { "," [ "-" ] column } ;
+first      = "first" int ;
+as         = "as" shape-name ;
+shape-name = "series" | "table" | "pivot" | "distribution" | "graph" | "dynamics" | "control" | "process"
+           | "schema" | "log" | "document" | "points" | "response" ;
+column     = word { word } ;                              (* "spend today", "median stay" *)
+```
+
+- **`where` is the one filter.** Before an expand the rows are parts (revision 3's `keep where` is `where`); after
+  one, the expanded rows. `drop where` stays for removing parts with their stubs.
+- **`budget` is a part kind** (5.1 gains it): a budget the model declares (`ai-daily`, `draft-budget`), its cap, and
+  the blocks it covers; its readings are `spent` (compiled PromQL over the covered blocks' `ergostat_run_cost_usd`)
+  and `cap` (literal).
+- **The expand steps** follow a link the model holds, never a general join, and each writes its own query:
+
+| step | from | to rows of | columns, with their roles | compiled as |
+|---|---|---|---|---|
+| `states` | a projection | its states | state (category), items now, median stay, p90 stay (lo, hi), finished | SQL `item_list`, `item_spans` |
+| `stays` | items | each item's time in each state | state (lane), entered (start), left (end) | SQL `item_spans` |
+| `fields` | a projection | its fields | field, type, key, distinct, empty, spread (a distribution cell) | model fields + SQL `item_fields` |
+| `items` | a projection | its objects | id (link), state, first, last, its `show:` columns | SQL `item_list`, `item_fields` |
+| `moves` | a projection | its moves | from, to, count, median time | SQL `transitions` |
+| `runs` | blocks | their runs | id, block (lane), started (start), ended (end), outcome, cost, session | SQL over `ergostat.run` items |
+| `sessions` | blocks | their AI sessions | id (link), started, took, turns, tokens, cost | SQL over `session` items |
+| `events` | blocks (as sources), items, sessions | their events | the log shape (S10); a session's with the *transcript* profile | the events language |
+| `definition` | a projection, block or goal | its text as written | the document shape (S11), `yaml` | literal from the model |
+| `inbox` | parts | the Inbox entries about them | type, subject, verb, change, evidence, from, age, verbs (actions) | SQL over `ergostat.inbox` items |
+
+- **`as` names a data shape (Bible section 2), never a component.** A component takes the shapes it can draw
+  (2.15); the editor offers them. `as` is optional where only one shape fits. Revision 3's `as blocks` is
+  `as control` (S7), its `as parts` is `as table` (S2). A handler per shape turns the current rows into that
+  shape's answer; a shape the rows cannot make is an error that says why (`as series` of parts with no series;
+  `as log` before `events`).
+
+Examples, one per component (the owner's list):
+
+| component | the query |
+|---|---|
+| Table | `$system \| where kind = goal \| show state, keeps, value, acting \| sort state \| as table` |
+| Stat tiles | `modelling \| budget ai-daily \| show spent, cap \| as table` |
+| Bars | `chirp \| projection task \| states \| show items now, median stay, p90 stay \| as table` |
+| Bars (histogram) | `modelling \| keep block.drafter \| runs \| show cost \| as distribution` |
+| Time chart | `chirp \| projection task \| states \| show items \| as series` |
+| Time chart (response) | `modelling \| goal events-explained \| show r, y, u \| as series` |
+| Spans | `chirp \| projection task \| items \| where id = $item \| stays \| as table` |
+| Log | `chirp \| keep block.ec2-feed \| events \| where unexplained \| sort -time \| first 50 \| as log` |
+| Document | `chirp \| projection task \| definition \| as document` |
+| Transcript | `modelling \| keep block.drafter \| sessions \| where id = $session \| events \| as log` |
+| Decisions | `$system \| inbox \| where state = waiting \| sort -age \| as table` |
+| Page head | `$system \| keep $agent \| show rung, model, spend today \| as document` |
+
+**Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
+to (which metric, which view, which states are finished, which cap), and SQL does the rest.
