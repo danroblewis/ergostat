@@ -346,7 +346,7 @@ function WindowMenu() {
   const { status } = useStatus();
   const r = !whole && status?.window === seconds ? recordedShort(status) : null;
   const words = isWindow(since) ? since : dur(seconds);
-  const label = whole && !at ? `Since the record began (${dur(seconds)})`
+  const label = whole && !at ? `Since start (${dur(seconds)})`   // the record's start: the whole of it (said in full in the title)
     : (at ? `${words} to ${clock(at)}` : `Last ${words}`) + (r != null ? ` (${dur(r)} recorded)` : "");
   const now = Date.now() / 1000;
   const lo = Math.max(now - seconds * 3, status?.first || now - seconds);
@@ -354,7 +354,7 @@ function WindowMenu() {
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag ?? at;
   return (
-    <Menu label={label} right buttonClassName={at ? "past" : ""} title="The window the page looks over, and the moment it shows">
+    <Menu label={label} right buttonClassName={at ? "past" : ""} title={whole && !at ? "The window: since the record began, the whole of it (younger than the default hour)" : "The window the page looks over, and the moment it shows"}>
       <Menu.Label>Window</Menu.Label>
       {(Object.keys(WINDOWS) as WindowKey[]).map((k) => (
         <Menu.Item key={k} checked={since === k} onSelect={() => setSince(k)}>{WINDOW_WORDS[k]}</Menu.Item>

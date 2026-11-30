@@ -49,7 +49,7 @@ def test_v1_overview_diagram_sized_window_whole_tables_and_head(browser, site):
     assert canvas.count() == 1 and 120 <= canvas.bounding_box()["height"] <= 900
     assert d.locator("[data-key='stock:unexplained-events'], .node").count() > 0
     assert "model-error" not in d.locator(".viewport").text_content()             # the story's loop, not every loop
-    assert pg.locator("#when").inner_text().count("Since the record began") == 1             # not the last hour
+    assert pg.locator("#when").inner_text().count("Since start") == 1             # not the last hour
     src = panel(pg, "Your events, by source")
     src.locator("td", has_text=re.compile(r"^\d{1,3},\d{3}$")).first.wait_for(timeout=WAIT)  # 8,698: separated
     assert src.locator("table").evaluate("t => getComputedStyle(t).fontSize") == "14px"
