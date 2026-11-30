@@ -56,8 +56,8 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Watch board')", timeout=WAIT)
     for kind in KINDS:
-        pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
-        assert "Not a kind of panel" not in pg.locator(f".panel-kind-{kind}").inner_text()
+        pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
+        assert "Not a kind of panel" not in pg.locator(f".panel-kind-{kind}").first.inner_text()
     att = pg.locator(".panel-kind-table", has_text="Asks for me")
     att.locator("table.general-table, p.muted").first.wait_for(timeout=WAIT)      # the attention step's rows, or none
     legend = pg.locator(".panel-form-diagram .diagram-legend[data-legend='blocks']")    # the diagram's legend option:

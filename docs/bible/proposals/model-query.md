@@ -669,6 +669,18 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
 - **A projection's readings:** `objects` (compiled SQL), `open` (not finished), `events taken` (in the window, from
   the index's per-kind counts), `kinds of event` and `fields` (literal: as the model defines them), `arrivals` (its
   objects' first moves an hour over the window); `show arrivals | as series` is a count a bucket, grouped in SQL.
+- **Round 4 of phase 6 (2026-11-30), built to retire old panel kinds:** the expand step `loops` (the feedback loops
+  through the parts selected, a row each: `loop` its R1/B1 tag, `name`, `polarity`, `closes`, `drawn` named or minor,
+  `parts`, `goals`, `systems`; computed once per model, never from the record) and `attention` (the status's attention
+  list as rows: `group`, `heading`, `word`, `what`, `link`, `says`, `stops at` and its link, `acting`, `diagnosis in`;
+  a whole system's what it contains, what is about no part at the top level only); the `where` property `scope`
+  (`where scope = $system`: the parts the system contains, its ancillary ones too); a goal's readings `behaviour`
+  (the background's loop analysis, held a while before a new word shows; "being worked out" until ready), `open loop`,
+  `urgency` (stuck first), `allowed lo` and `allowed hi`, `law`, `settling`, `saturation`; a projection's `by state`
+  (its objects in each state now, in its states' order) and `arrived` (arrived in the window, a count); one item's
+  `events` its history (the events its projection folds into it, each with its move, changes and refusal), and
+  `items` paged, sorted and searched by the source when it is the last step before `as` (`:n`, `:offset`, `:sort`,
+  `:q`, `:finished`; the answer's `total` and `hidden`).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

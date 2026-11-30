@@ -389,7 +389,13 @@ The workhorse: most kinds become a table.
   `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break), `actions` (the
   row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
   `group_head` (rows under a heading per value, folding). Since 48cf3d214: `lines` (a list cell a value a line) and
-  `none`. Not built: the format `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`.
+  `none`. Since round 4 of phase 6 (2026-11-30): `finished: hide` (the finished items left out until shown, "N
+  finished (their states) not shown · show": the query asked with `:finished`) and `address: true` (its sort, search,
+  page and finished kept in the page's address, `sort=`, `q=`, `page=`, `finished=show`, so a link or a reload draws
+  the same list; one such table a page); the pager says "1 to 25 of N" when the answer gives its total; a model
+  query's `items` is paged, sorted and searched by the source (`:n`, `:offset`, `:sort`, `:q`, `:finished`), its
+  answer carrying `total` and `hidden`. Not built: the format `segments`, a link `to` a dashboard, `width` and
+  `align`, a default `sort`.
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
@@ -404,8 +410,15 @@ The workhorse: most kinds become a table.
   (nothing to say, not drawn). From S1: a query (or a list of them) answering series draws a tile a series, its value
   the last it read, its label the entry's `name` (a query of one series) or the series' own, its unit the series' or
   the entry's (v2's goal page: its signals beside the loop, y, e, d, v, u and AI today). A row's `unit` column is its
-  tile's unit. Not built: a series' `max` / median, `decimals`, `level`, `spark`,
-  `cap`, `group`, `hide_zero` (the old `glance` kind still draws those).
+  tile's unit. Since round 4 of phase 6 (2026-11-30): `group` (a column: tiles under a heading for each of its
+  values, in the order first met; a counted query's heading its entry's `group:`), `hide_zero` (a tile whose number is
+  0 or none not drawn; none left: `empty`'s words, or with `quiet` not drawn), `count` (`true` or a list of query ids:
+  each counted query one tile, its number how many rows it answers, its words the entry's `name:`, its link the
+  entry's `href:`), `cap` (a column or a number: a thin bar of the number against it, "of CAP" under it, over it "over
+  its cap of CAP" in red with the words), `segments` (a column of `{state, n, finished}`: a thin bar a part a state, as
+  wide as its count, the finished lighter) and `to` (what `href`'s column names: item, projection, agent, goal, path
+  or dashboard); a stat of several table queries draws every query's rows. They replaced the `glance` kind. Not
+  built: a series' `max` / median, `decimals`, `level`, `spark`.
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
 ### C3. Time chart — takes S1
@@ -494,7 +507,11 @@ The workhorse: most kinds become a table.
   beside the page), `compact` (without its item and source columns), `empty`; the panel's `live: true` is its live
   tail (B11). A query naming a variable not chosen yet says so ("Nothing chosen yet: $session"). Since c65dd0fd0:
   `filter` (the filter bar: the query box, unexplained only, the scope's words, show runs) and `changes` (each event's
-  move and field changes, for one item's events). Not built: `detail` apart from the fold, `page`.
+  move and field changes, for one item's events). Since round 4 of phase 6 (2026-11-30): `page` (1 to 500 events a
+  page, newest first, with Prev and Next: an event query asked with `n` and `offset` through the index, a model query
+  with the page's `n` and `offset`); one item's events in a model query (`item I | items | events`) are its history,
+  the events its projection folds into it with each one's move, changes and refusal, the transcript lines a `where`
+  leaves out counted (it replaced the `item-history` kind). Not built: `detail` apart from the fold.
 - **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
   `/events`, an item's page (History).
 
@@ -533,7 +550,10 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   `address:` is a model error that names the model query to write. `system` (the query's `$system`), `compact` and
   `controls` are the panel's parameters. `goal` and `projection` are the query's steps (`goal g | as control`,
   `projection p | as process`), not options. Its `draw:` options are offered by the view its query draws
-  (`DRAW_VIEWS`). `legend` is not built.
+  (`DRAW_VIEWS`). `legend` (round 4 of phase 6, 2026-11-30: `true`, under the drawing "How to read the stock and
+  flow diagram / block diagram / process map" and the view's marks, each with its meaning; with `controls: true` the
+  view the address names) replaced the `legend` kind. A panel's `views:` (any panel's key) draws it only beside those
+  of the address's diagrams: the lists beside the Diagrams page's drawing.
 - **C9's own** (5ac040724, a87a77bd9; the sheet K-Dynamics, v1's proposals 2, 3 and 9). Always: the readable stock
   and flow (a stock's name and its level with its unit muted, its goal's setpoint a short line under; double-line
   pipes with a filled head; bowtie valves; each flow's label under its valve: its name, its rung word and block,
@@ -985,15 +1005,17 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 
 ## Appendix B. The 62 kinds mapped **[proposed]**
 
-> **As built (2026-11-29): 13 deleted.** The owner approved deleting the kinds that are redundant and unused, with no
+> **As built (2026-11-30): 20 deleted.** The owner approved deleting the kinds that are redundant and unused, with no
 > migration. `items`, `scope`, `items-graph`, `timeline`, `projection-definition`, `projection-events`,
 > `projection-arrivals`, `projection-stays` and `projection-states-over-time` (round 1, df68e73ef),
 > `projection-states` (round 2: C6 Graph of `projection P | moves | as graph`), and `daemons`, `quiet-systems` and
 > `goal-stuck` (round 3: the snapshot's values read as the model query's readings of the parts they belong to, its
-> proposal's section 12) are not kinds of panel any more: each row below says **Deleted**. The *Snap* views this
+> proposal's section 12), and `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
+> `attention` (round 4: the diagrams' `legend` option, the model query's `loops` and `attention` steps, C2's `group`,
+> `hide_zero`, `count`, `cap` and `segments`, C7's `page`, a goal's `behaviour`) are not kinds of panel any more: each row below says **Deleted**. The *Snap* views this
 > appendix proposed were not made: the model query reads the snapshot itself, class computed. A dashboard that names one
 > is a model error that says the component and query to write (spec/dashboards.py `DELETED`). `diagram` and `query`
-> are kept by design. The other 47 are kept because their replacement draws less; what each lacks is in the inventory,
+> are kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
 > replace and keep it: `projection-fields` (the schema preset lacks each field's description, fold, `from:`, values not
 > of its type, keys and lengths) and the `item-relations` and `item-state-timeline` presets (the waiting note and each
@@ -1009,7 +1031,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | # | kind | today (endpoint) | shape → component | query (preset) |
 |---|---|---|---|---|
 | 1 | note | none | S11 → C8 | literal `text:` (markdown) |
-| 2 | goals | /api/loops?perf=1 | S2 → C1 (chip, sparkline, link) | SQL: `ergostat.goal` items (`item_list` state) ⋈ `model_goals` (of, op, setpoint, unit) ⋈ `item_fields` (value, off_by); *Snap* `goal_now` (live word, time off, back in, performance); spark column: PromQL `{__name__=~"$system_stocks"}` joined on `of`. Round 3: the model query reads `state`, `why`, `keeps`, `value`, `how far`, `time off`, `back in`, `times off`, `acted` of each goal part (kept: its performance, the shaded sparkline, the detail beside the page) |
+| 2 | goals | /api/loops?perf=1 | S2 → C1 (chip, sparkline, link) | SQL: `ergostat.goal` items (`item_list` state) ⋈ `model_goals` (of, op, setpoint, unit) ⋈ `item_fields` (value, off_by); *Snap* `goal_now` (live word, time off, back in, performance); spark column: PromQL `{__name__=~"$system_stocks"}` joined on `of`. Round 3: the model query reads `state`, `why`, `keeps`, `value`, `how far`, `time off`, `back in`, `times off`, `acted` of each goal part (kept: its performance, the shaded sparkline, the detail beside the page) | **Deleted** (round 4): C1 with `all \| where kind = goal and scope = $system \| show ..., y over window, allowed lo, allowed hi, behaviour, acted, urgency \| sort urgency, name` (its behaviour a reading of the background's loop analysis)
 | 3 | chart | /api/series | S1 → C3 (split: role) | PromQL `{__name__=~"$refs"}`, or with `system`: `{__name__=~"$system_stocks"}` and `...$system_flows` (generator `series`) |
 | 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| projection P \| items \| where state = S \| as table` |
 | 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${projection_metric}_items)`. *Dup: states = projection-now = projection-states-over-time* |
@@ -1035,13 +1057,13 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
 | 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` |
 | 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
-| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 |
+| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | Round 4: `finished: hide` and `address: true` built (kept: an item's name and latest event, not in the index)
 | 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) |
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) |
 | 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* |
 | 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) |
-| 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) |
-| 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special |
+| 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | Round 4: needs a step `item I \| items \| refused` reading the item's fold (recommended)
+| 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` |
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
 | 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
@@ -1051,21 +1073,21 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 41 | projection-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where projection = :projection and finished)) as finished from transitions where projection = :projection and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `projection-arrivals` |
 | 42 | projection-stays | /api/projection-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
 | 43 | item-compare | /api/item-compare | S2 ranges → C4 (mark); S2 → C1 | split in two presets: its time in each state against the peers' p50 and p90 (C.1's query ⋈ its own `item_spans`), and its fields among its peers' (C.2's distribution, its value marked) |
-| 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each projection's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` |
+| 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each projection's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` | **Deleted** (round 4): two C2 of model queries, `group`, `segments: by state`, `hide_zero`; the health `count: true`
 | 45 | runs | /api/runs | S1 + S3 → C3, C1 | split: runs started per bucket by outcome (SQL over `item_list` ⋈ `item_fields` of `ergostat.run`, long form `time, outcome, n`), and each block's row (runs, failed, durations histogram, p50, p90, cost bar) |
-| 46 | costs | /api/costs | S1 + S2 → C3, C4, C2 | split per resource: AI spend `sum(sum_over_time(ergostat_run_cost_usd{block=~"$system_blocks"}[1h]))`; CPU and memory from `ergostat_run_cpu`, `ergostat_run_memory` and the daemons' own; top consumers `topk(5, ...)` → C4; the day against its cap → C2 with `cap` from `model_budget` *View* |
+| 46 | costs | /api/costs | S1 + S2 → C3, C4, C2 | split per resource: AI spend `sum(sum_over_time(ergostat_run_cost_usd{block=~"$system_blocks"}[1h]))`; CPU and memory from `ergostat_run_cpu`, `ergostat_run_memory` and the daemons' own; top consumers `topk(5, ...)` → C4; the day against its cap → C2 with `cap` from `model_budget` *View* | Round 4: `cap` built (kept: CPU and memory per consumer are in no metric a query reads)
 | 47 | events | /api/events | S10 → C7 (filter) | *Record*: the event query (eventquery.py). D3 |
 | 48 | goal-crossings | /api/loops/G | S2 → C1, or marks on C3 | SQL `select at, from_state, to_state from transitions where id = 'ergostat.goal/' \|\| :goal and at >= :since order by at desc` (how far off at each: needs the move's event data, D3) |
 | 49 | goal-decisions | /api/loops/G | S10 → C7 | *Record*: its controller's decisions |
-| 50 | attention | /api/status | S3 → C1 (group) | SQL `union all` of `ergostat.goal` stuck (with *Snap* `goal_now.stops_at`), `ergostat.fault` open, `ergostat.finding` open, housekeeping; grouped by `part`. CLAUDE.md keeps decisions (the Inbox) apart from this |
-| 51 | legend | none (static) | → C9/C10/C11 option `legend` | **goes away as a kind**: an option of the diagram it explains |
-| 52 | feedback-loops | /api/graph?view=dynamics | S2 → C1 | SQL `select loop, polarity, parts from model_loops where view = 'dynamics'` *View* (worked out once per model version). *Dup group: 52, 53, 54* |
-| 53 | control-loops | /api/graph?view=blocks | S2 → C1 | SQL `model_loops where view = 'blocks'` ⋈ `model_loop_parts` (agents, rung) |
+| 50 | attention | /api/status | S3 → C1 (group) | SQL `union all` of `ergostat.goal` stuck (with *Snap* `goal_now.stops_at`), `ergostat.fault` open, `ergostat.finding` open, housekeeping; grouped by `part`. CLAUDE.md keeps decisions (the Inbox) apart from this | **Deleted** (round 4): C1 with the model query's `attention` step, `group: [group]`
+| 51 | legend | none (static) | → C9/C10/C11 option `legend` | **goes away as a kind**: an option of the diagram it explains | **Deleted** (round 4): the diagram's `draw: {legend: true}`
+| 52 | feedback-loops | /api/graph?view=dynamics | S2 → C1 | SQL `select loop, polarity, parts from model_loops where view = 'dynamics'` *View* (worked out once per model version). *Dup group: 52, 53, 54* | **Deleted** (round 4): C1 with the model query's `loops` step, `views: [dynamics]`
+| 53 | control-loops | /api/graph?view=blocks | S2 → C1 | SQL `model_loops where view = 'blocks'` ⋈ `model_loop_parts` (agents, rung) | **Deleted** (round 4): C1 with `where kind = goal \| show name, state, keeps, r, value`, `views: [blocks]`
 | 54 | diagram-projections | /api/graph?view=process | S2 → C1 | SQL `model_projections` ⋈ counts of `item_list`; since when: the record's first time (a `model_record` one-row view) |
 | 55 | quiet-systems | /api/systems | S2 → C1 | *Snap* `system_now(system, quiet, sentence)`. **Deleted** (round 3): C1 with `all \| where kind = system and quiet \| show name, quiet \| as table`, `quiet` (a system part's `quiet` reading) |
 | 56 | goal-runbook | /api/loops/G | S11 markdown → C8 | SQL `select runbook, remedy from model_goals where goal = :goal` *View* |
 | 57 | goal-parts | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal` (sensor, controller, valves, stock; agent and rung); each part's last reading PromQL. *Dup group: 57, 61, 62* |
-| 58 | goal-control | /api/loop-control | S7 → C10 (`goal`); S2 → C1 | its loop drawn by the Blocks diagram scoped to the goal; the changes proposed: SQL over `ergostat.model-change` whose target is the goal; the identified model's numbers *Snap* `loop_analysis` |
+| 58 | goal-control | /api/loop-control | S7 → C10 (`goal`); S2 → C1 | its loop drawn by the Blocks diagram scoped to the goal; the changes proposed: SQL over `ergostat.model-change` whose target is the goal; the identified model's numbers *Snap* `loop_analysis` | Round 4: its tuning, settling and saturation are a goal's readings (kept: the proposals' accept and dismiss)
 | 59 | goal-stuck | /api/loops/G | S2 steps → C1; S2 → C4 funnel | *Snap* `goal_steps(goal, n, step, status, says, href)` (stuck.py), its changes funnel from `ergostat.model-change`. **Deleted** (round 3): two C1, `goal G \| steps \| as table` (each step linked, `to: path`; the one it stops at said) and `goal G \| funnel \| as table` (a bar a step), both `quiet` |
 | 60 | goal-error | /api/loops/G | S1 → C3 (band) | PromQL its stock's metric; band from SQL `select setpoint, tolerance from model_goals where goal = :goal`; off-stretches as C3 `marks` from `transitions` |
 | 61 | goal-acting | /api/loops/G | S2 → C1 (rung) | SQL `model_loop_parts where goal = :goal and role in ('valve', 'block')` ⋈ runs of `ergostat.run` by block |

@@ -152,9 +152,18 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `caption`: words above it, filled from the head query's one row; `key`: the head's column naming the key fields,
     said first and large; `emphasis`: a column, rows where it is true marked; `flex`: the column cut short with an
     ellipsis when the panel is narrow (`'none'`: none is); `empty`; `sortable`, `search`, `page` (B8, section 5).
-- **`stat`**: one tile a row. `value` (the column of its number), `label` (of its words), `unit`, `format` (number,
-  duration, share, ago), `href` (the column of its link), `of` (a line under each tile, a template or a list of
-  them), `empty`.
+  - `finished: hide`: a projection's finished items left out until shown ("N finished not shown · show"), its query
+    asked with `:finished`; `address: true`: its sort, search, page and finished kept in the page's address (`sort=`,
+    `q=`, `page=`, `finished=show`; one such table a page). A model query ending `items | as table` is paged, sorted
+    and searched by the source, the pager saying "1 to 25 of N".
+- **`stat`**: one tile a row (of every query it asks). `value` (the column of its number), `label` (of its words),
+  `unit`, `format` (number, duration, share, ago), `href` (the column of its link) and `to` (what that column names:
+  item, projection, agent, goal, path or dashboard), `of` (a line under each tile, a template or a list of them),
+  `empty`; `group` (a column: tiles under a heading for each value; a counted query's heading its entry's `group:`),
+  `hide_zero` (a tile of 0 or none not drawn), `count` (`true` or query ids: a tile a query, its number how many rows
+  it answers, its words the entry's `name:`, its link the entry's `href:`), `cap` (a column or a number: the number
+  against it as a thin bar, over it said in red), `segments` (a column of `{state, n, finished}`: a thin bar of its
+  parts, as a projection's `by state` reads).
 - **`time-chart`**:
   - `style`: line, step, area, stacked, bars, points (none: levels step, rates a line, counts bars). `split`: role
     (each kind, level, rate, count, its own pane) or unit. `series`: a query's own drawing by its id, `{ID: {style,
@@ -182,7 +191,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `node` (`{label, value, finished, faded}`: each a field), `edge` (`{label}`), `counts`, `select` (`link`, or
   `{set: VARIABLE, from: id | label}`), `empty`.
 - **`log`**: `fold`, `compact`, `empty`, `filter` (the filter bar: any of query, unexplained, scope, runs),
-  `changes` (each event's move and field changes: an item's history). Its query is the events language (`{events:
+  `changes` (each event's move and field changes: an item's history), `page` (N events a page, with Prev and Next).
+  An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
+  true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).
 - **`document`**: `format` (markdown, yaml, json, code, fields), `column` (the column holding the text; none: the
   first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`; for fields `layout:
@@ -204,8 +215,11 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - Process (`as process`): `node` (`{wip, median, tokens}`; `tokens` true names each item by its id, or a
     template of its fields names it by them: `"{source} · {type}"`), `tokens_most`, `counts`, `times` (none, median, p90),
     `hide_unreached`, `grid`, `value_stream`, `exceptions` (`{share, most}`, or all), `empty`.
+  - Every view: `legend: true` (how to read it, its marks under the drawing).
   - The panel's own keys beside `draw:`: `system`, `controls` (the Diagrams page's own controls: its views, zoom,
-    export; it then draws the address's diagram and keeps no `draw:` option), `compact`.
+    export; it then draws the address's diagram and keeps no `draw:` option but `legend`), `compact`. Any panel's
+    `views: [dynamics | blocks | process]` draws it only beside those of the address's diagrams (the lists under the
+    Diagrams page's drawing).
 - **`decisions`**: `answer: inbox`, `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
   (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
@@ -214,7 +228,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `heatmap`, `candlestick`, `bode`, `nyquist`, `pole-zero`, `graph` (`ergostat/web/ui/src/lib/forms.ts` lists each
   family's shapes and options), `options:` the family's own, `queries:` a list of `{id, source, text}`.
 
-A design may still name one of today's other panel kinds (`note`, `legend`, `item-list`, `item-history`,
+A design may still name one of today's other panel kinds (`note`, `item-list`,
 `projection-summary`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
 (its appendix B). Do not add a new use of one where a component draws the same thing.
 
@@ -261,7 +275,7 @@ select = connecting PART, PART [along KINDS] | path PART to PART | around PART [
        | goal NAME | loop NAME | item REF | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
-       | steps | funnel | follow FIELD | field PATH
+       | steps | funnel | loops | attention | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | pivot | distribution | graph | dynamics | control | process | schema | log
        | document | points | response
@@ -280,18 +294,23 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   The readings of each part (proposal [5.6](bible/proposals/model-query.md#56-the-readings-each-part-carries)): every
   part `id`, `kind`, `name`, `system`; stock `level`, `unit`; flow `rate`, `how`, `disturbance`; goal `state`,
   `keeps`, `r` (setpoint), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `how far`, `time off` (a share of the
-  window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series); block
+  window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series),
+  `behaviour` (the background's loop analysis: flapping, oscillating, saturated, within its bound), `open loop`,
+  `urgency` (`sort urgency`: the stuck first), `allowed lo`, `allowed hi` (a sparkline's `range`), `law` (its
+  tuning), `settling`, `saturation`; block
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
   `running since`; budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
-  finished), `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
+  finished), `by state` (its objects in each state now: a stat's `segments`), `arrived` (in the window, a count),
+  `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
   hour over the window; `show arrivals | as series`: its objects arriving a step, a count); sensor `latest`, `health`
   (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read`; valve `position`,
   `openings`; daemon `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`,
   `concurrency`, `cpu`, `memory` (MB), `alarm`, `object` (its `ergostat.daemon/NAME`), `run`; system `quiet` (its
   sentence while every goal in it is met; none else), `goals`, `description`. The ones only the engine's snapshot
   holds are class *computed* (no query text under the box); a `where` tests any of them (`where kind = daemon and
-  alarm`, `where kind = system and quiet`).
+  alarm`, `where kind = system and quiet`). `where scope = $system` keeps the parts the system contains, its
+  ancillary ones too (`in SYSTEM` leaves those out).
 - **`show READING over window`** puts a reading's series over the window in each part's row, a series cell for a
   table's `sparkline` (section 3): any reading a part has as a series (a stock's `level`, a flow's `rate`, a goal's
   `y`, `e` or `u`), and a block's `recorded` or `a minute` (its events a step, from the record's index): `$system |
@@ -315,6 +334,8 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
 | `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
+| `loops` | parts | the feedback loops through them, a row each: loop (its R1/B1 tag), name, polarity (R, B, ?), closes, drawn (named, minor), parts, goals, systems |
+| `attention` | a system | what asks for the owner, a row each: group (off, correcting, housekeeping, suggestions, waiting), heading, word, what, link, says, stops at, stops at link, acting, diagnosis in; what is about no part at the top level only |
 
 - **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it
   (`steps: {Draft: {queue: [unexplained], states: [sent-back], by: drafter}, ...}`), or a `processes:` entry says it
