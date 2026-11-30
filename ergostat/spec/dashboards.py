@@ -26,7 +26,7 @@ RESERVED = ("api", "static")
 # the top level), replaced there by the model's dashboard of that name, and an agent's and an item's page
 # the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs: Story 1's design directions beside
 # today's, `current`); chosen per viewer in the header, the project's default its `page-design:`
-DESIGNS = ("current", "v1", "v2", "v3", "v5")
+DESIGNS = ("current", "v1", "v2", "v3", "v4", "v5")
 BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
