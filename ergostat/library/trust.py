@@ -145,7 +145,7 @@ STOCK = {**COMMON, **CLAIMED, **SENSORS, "unit": (S, "its unit"), "limit": (S, "
 FLOW = {**COMMON, **CLAIMED, **SENSORS, **DRIVEN, "from": (S, "the stock it drains"), "to": (S, "the stock it fills"),
         "unit": (S, "its unit"), "rate": (S, "its rate"), "two-way": (S, "it runs both ways"),
         "equation": (S, "its rate as arithmetic on the model's names, read by ergostat's own parser"),
-        "rate-unit": (S, "how its rate is shown")}
+        "rate-unit": (S, "how its rate is shown"), "function": (S, "the word drawn inside its valve's box")}
 AUXILIARY = {**COMMON, **CLAIMED, **SENSORS, **DRIVEN, "unit": (S, "its unit"), "exogenous": (S, "set from outside the model"),
              "equation": (S, "its value as arithmetic on the model's names, read by ergostat's own parser")}
 PARAMETER = {**COMMON, **CLAIMED, "value": (S, "its value"), "unit": (S, "its unit"), "estimate": (S, "the value is a guess"),
@@ -162,7 +162,7 @@ USE = {"use": (S, "the nested template, whose parts are checked here too"), "wit
 BLOCK = {**COMMON, "type": (S, "one of the types below; any other is refused"), "in": (one_of(L, M), "what it reads"),
          "out": (L, "the signal it writes; only to a part the held chain made itself (see OUT_TO): "
                     "another block's input commands that block, and a goal's is its setpoint"),
-         "role": (S, "how it is drawn"),
+         "role": (S, "how it is drawn"), "function": (S, "the word drawn inside its box"),
          "on-stale": (NO, "changes what the engine does when an input is stale")}
 BLOCK_TYPES = {      # computed by ergostat itself from its inputs: none runs, calls out, notifies or starts an action
     "onoff": {"goal": (S, "the setpoint it holds"), "until": (S, "a setpoint it stops at"),

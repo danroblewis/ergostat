@@ -82,7 +82,7 @@ STOCK_KEYS = COMMON | {"unit", "limit", "initial", "sensors", "sensor", "cumulat
                            "items"}
 LINK_KEYS = {"cause", "instant", "description", "inferred"}   # a driven-by written out: the cause, and what is said of the link
 FLOW_KEYS = COMMON | {"from", "to", "unit", "rate", "sensors", "sensor", "driven-by", "two-way", "equation", "inferred", "formerly",
-                      "rate-unit"}
+                      "rate-unit", "function"}
 GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source", "unit", "every", "hold", "tolerance", "critical",
                       "owner", "process", "per", "on-stale"}
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
@@ -100,7 +100,8 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
-BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale"}
+BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function"}
+FUNCTION_WORD = re.compile(r"^[a-z][a-z/-]{0,11}$")   # a block's function: one short word, lower case (on/off, re-run)
 def spend_fails_closed(part) -> str | None:
     """A goal on what the AI spends (a part read from a built-in ``ergostat.cost.*`` measure) with no ``on-stale:``
     counts a spend not read as over: ``off``, so the gates on it close (fail closed, as the factory's budget goal)."""
@@ -387,6 +388,18 @@ class Compiler:
                      "per hour)", m.at("rate-unit"), "bad-value")
             return None
         return str(v)
+
+    def function(self, m: Map, what: str) -> str | None:
+        """``function:``: the short verb the Blocks diagram writes inside a block's box (or a valve's): one word of at
+        most 12 lower-case letters (``/`` and ``-`` within it), never a phrase. None: guessed from the name."""
+        v = m.get("function")
+        if v is None:
+            return None
+        if not isinstance(v, str) or not FUNCTION_WORD.match(v):
+            self.err(f"{what}.function: one short word, the verb drawn inside its box (draft, test, review, write); it says "
+                     f"{v!r}", m.at("function"), "bad-function")
+            return None
+        return v
 
     def on_stale(self, m: Map, what: str) -> str | None:
         from .observer import POLICIES
@@ -1621,6 +1634,7 @@ class Compiler:
                              m.at(key), "unknown-ref", f"stock.{end}")
             f.sensors = self.sensors(m, Ref("flow", name), what)
             f.rate_unit = self.rate_unit(m, what)
+            f.function = self.function(m, what)
             f.driven_by, f.polarity, f.instant, f.inferred_links = self.driven(m, what)
             f.defined = d.defined[("flows", name)]
             f.formerly = self.formerly(m, what)
@@ -2224,7 +2238,7 @@ class Compiler:
                      every=self.duration(m, "every", what), cron=self.cron(m, "cron", what),
                      timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
-                     on_stale=self.on_stale(m, what), law=known)
+                     on_stale=self.on_stale(m, what), law=known, function=self.function(m, what))
 
     def references(self, spec: Spec) -> None:
         """Every reference resolves, to the right kind of thing; one actuator per flow; no algebraic

@@ -82,8 +82,8 @@ def test_it_expands_to_exactly_the_loop_the_examples_wired_by_hand(tmp_path):
         for n in a[k]:
             if n == "changes-made":                    # now the improver's and ergostat's finders' (the tiers have their own)
                 continue
-            got = {f: v for f, v in b[k][n].items() if f != "description"}
-            want = {f: v for f, v in a[k][n].items() if f != "description"}
+            got = {f: v for f, v in b[k][n].items() if f not in ("description", "function")}   # (words drawn)
+            want = {f: v for f, v in a[k][n].items() if f not in ("description", "function")}
             assert got == want, (k, n)
     assert a["improve"]["accept"]["parameter"] == b["improve"]["accept"]["parameter"] == "auto"
     assert sorted(f"{p.code} {p.about}" for p in hps if p.level != "note") == \

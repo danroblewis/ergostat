@@ -126,6 +126,49 @@ def test_a_blocks_function_word_is_read_from_its_name(name, word):
     assert verb(name) == word
 
 
+def test_the_modelling_templates_blocks_say_their_function_words(chirp):
+    r = ask(*chirp, "modelling | goal events-explained | as control")["rows"][0]
+    assert (r["controller"]["fn"], r["controller"]["fn_class"]) == ("draft", "literal")
+    assert [(c["fn"], c["fn_class"]) for c in r["chain"]] == [("test", "literal")]
+    assert (r["valve"]["flow"], r["valve"]["fn"], r["valve"]["fn_class"]) == ("events-taken", "write", "literal")
+    p, _ = chirp
+    assert {n: p.model.spec.blocks[n].function for n in ("drafter", "judge", "fixer", "modeller", "improver")} == {
+        "drafter": "draft", "judge": "test", "fixer": "fix", "modeller": "model", "improver": "improve"}
+    mended = ask(*chirp, "modelling | goal model-fits | as control")["rows"][0]["valve"]
+    assert (mended["fn"], mended["fn_class"]) == ("mend", "computed")    # none written: guessed from its name
+
+
+OWN = OPEN + """\
+blocks:
+  shrinker:
+    type: program
+    function: trim
+    run: echo 1
+    goal: backlog-small
+    out: flow.served
+"""
+
+
+def test_a_function_written_is_drawn_and_one_that_is_not_one_short_word_is_an_error(tmp_path):
+    from ergostat.spec import read
+    d = tmp_path / "own"
+    d.mkdir()
+    f = d / "ergostat.yaml"
+    own = OWN.replace("flows:\n  arriving:\n    to: backlog\n",
+                      "flows:\n  arriving:\n    to: backlog\n  served:\n    from: backlog\n    function: serve\n")
+    f.write_text(own)
+    p = Project(mdl.load(d))
+    assert p.model.spec.blocks["shrinker"].function == "trim" and p.model.spec.flows["served"].function == "serve"
+    r = {x["goal"]: x for x in ask(p, Live(p), "all | as control")["rows"]}["backlog-small"]
+    assert [(c["block"], c["fn"], c["fn_class"]) for c in r["chain"]] == [("shrinker", "trim", "literal")]
+    assert (r["controller"]["fn"], r["controller"]["fn_class"]) == ("on/off", "computed")   # (the onoff it implies)
+    for bad in ("draft it", "Draft", "a-very-long-word", "1"):
+        f.write_text(own.replace("function: trim", f"function: {bad!r}"))
+        errs = [x for x in read(f)[1] if x.level == "error"]
+        assert [x.code for x in errs] == ["bad-function"], (bad, [x.message for x in errs])
+        assert "block shrinker.function: one short word" in errs[0].message
+
+
 def test_the_diagram_panels_draw_options_are_checked_and_offered_to_the_editor(tmp_path):
     from ergostat.spec import read
     from ergostat.web.dashboard_api import kinds

@@ -4506,6 +4506,7 @@ flows:
 | `driven-by` | flow, stock or auxiliary references, each optionally signed | none | What its rate follows: an influence from elsewhere in the system (see below) |
 | `two-way` | bool | false | It may run either way (system dynamics' biflow): a block may move it by a negative amount, and its sensor may read a negative rate |
 | `rate-unit` | `minute`, `hour`, `day` or `week` | chosen by size | How its rate is shown (section 1a): display only; its `rate`, equation and readings stay per hour |
+| `function` | one short word | guessed from its name | The verb the Blocks diagram writes inside the box of its valve, when the valve is drawn apart from the block that moves it (`write` for events-taken); checked as a block's `function` (section 9). Display only |
 | `inferred` | model-change id, or `true` | none (declared) | Added by ergostat: the model change that added it (section 12e, *Inferred and declared*) |
 | `system`, `description` | | | |
 
@@ -4902,6 +4903,7 @@ Common keys:
 | `in` | reference, list, or map of port → reference | Its inputs. On a machine block, a stock, flow or auxiliary read may carry its sign, as a `driven-by` does: `+stock.x` (it does more as x rises), `-stock.x` (less); see §12a |
 | `out` | reference, list, or map of port → reference | Where its outputs go: a flow (it sets that flow), another block (it commands it), or a goal's setpoint (cascade) |
 | `role` | `controller`, `actuator`, `logic` | Optional label, for drawing and checks. Derived when left out |
+| `function` | one short word | The verb the Blocks diagram writes inside its box (`layout: row`): `draft`, `test`, `review`, `write`. One word of at most 12 lower-case letters (`/` and `-` within it); anything else is the check error `bad-function`. Left out: a built-in's law (`test` for a judge, `on/off`, `Kₚ`), else guessed from its name (drafter `draft`, model-reviewer `review`), drawn as computed, not as written. Display only |
 | `on-stale` | `act`, `hold` or `off` | Watches what it reads directly (a stock, flow or auxiliary, or a goal), and says what it does while that is stale (section 9.6; none: not watched): as before (`act`); keeps its last command (`hold`: a built-in is not stepped, a machine block is not started); or sees the goals it reads as off (`off`). A machine block's `goal:` passes it to the onoff it implies |
 | `system`, `description` | | |
 

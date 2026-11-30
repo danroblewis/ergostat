@@ -346,6 +346,7 @@ flows:
   events-taken:
     if: ${ai}
     from: unexplained-events
+    function: write                   # (the Blocks diagram's valve: an explained event is a projection written)
     description: unexplained events a drafted projection takes as it is written (each change's explained, as the judge counted it)
     driven-by:
       - +stock.unexplained-events
@@ -448,6 +449,7 @@ blocks:
   improver:
     if: ${rung} != person
     type: ${rung}
+    function: improve
     goal: model-fits
     prompt:
       if: ${rung} == ai
@@ -462,12 +464,14 @@ blocks:
   improver-by-hand:
     if: ${rung} == person
     type: person
+    function: improve
     goal: model-fits
     ask: ${ask}
     out: flow.changes-made
   fixer:
     if: ${rules}
     type: program
+    function: fix
     description: the rule tier, answering the requests a mechanical change answers safely and certainly
     goal: requests-handled
     run: ${lib} modelling rules
@@ -478,6 +482,7 @@ blocks:
   modeller:
     if: ${ai}
     type: ai
+    function: model
     description: the AI tier, answering the requests the rule tier cannot, with the model near each and the modelling guides
     goal: requests-handled
     prompt: ${folder}/modeller.md
@@ -490,6 +495,7 @@ blocks:
   drafter:
     if: ${ai}
     type: ai
+    function: draft
     description: drafts the projections that take the events no projection takes, tried and reviewed on the record, proposed for the owner
     goal: events-explained
     prompt: ${folder}/drafter.md
@@ -503,6 +509,7 @@ blocks:
     if: ${ai}
     unless: ${redesign.when|auto} == off
     type: ai
+    function: redesign
     description: the redesigner, proposing one change set for a system when it is due or the owner asks; written only with the owner's approval
     goal: requests-handled
     prompt: ${folder}/redesigner.md
@@ -516,6 +523,7 @@ blocks:
     if: ${ai}
     unless: ${review.when|auto} == off
     type: ai
+    function: review
     description: reads each structural change and redesign the judge passed as a senior modeller would, and passes it, sends it back to its author, or rejects it
     prompt: ${folder}/reviewer.md
     run: ${lib} modelling review --model ${model|haiku} --part-model=${review.model|} --most ${review.most|3} --daily ${ai-daily} --redesign-daily ${redesign.daily|none} --timeout ${timeout:seconds}
@@ -526,6 +534,7 @@ blocks:
     out: flow.changes-sent-back
   judge:
     type: judge                       # ergostat's judge (SPEC §12e): each change replayed on the record after it
+    function: test
     every: ${judge-every}
     hold-out: ${hold-out}
     windows: ${windows}

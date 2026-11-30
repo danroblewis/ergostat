@@ -16,7 +16,7 @@ LAWS = {"judge": "test", "onoff": "on/off", "proportional": "Kâ‚š", "expr": "f(Â
 
 
 def verb(name: str) -> str:
-    """A block's function, the short word drawn inside it, from its name: drafter draft, model-reviewer review,
+    """A block's function, the short word drawn inside it, when it writes no ``function:``, from its name: drafter draft, model-reviewer review,
     improver improve, modeller model; a flow's from its name: events-taken take, task-starts start. A name it cannot
     read is its last word as it is."""
     w = (name or "").split("-")[-1].lower()
@@ -47,8 +47,10 @@ def _block(spec, g, snap: dict, name: str, role: str) -> dict:
     props = node.props if node is not None else {}
     rung = props.get("rung") or (b.builtin_rung if b is not None and b.builtin else "program")
     ag = (snap.get("agents") or {}).get(name) or {}
-    fn = LAWS.get(getattr(b, "type", ""), "") or verb(name)
+    said = getattr(b, "function", None)
+    fn = said or LAWS.get(getattr(b, "type", ""), "") or verb(name)
     return {"block": name, "rung": rung, "model": props.get("model"), "type": getattr(b, "type", None), "fn": fn,
+            "fn_class": LITERAL if said else COMPUTED,
             "role": role, "running": bool(ag.get("running_since")), "implied": bool(getattr(b, "implied", False)),
             "pool": getattr(b, "pool", 1) or 1}
 
@@ -163,7 +165,9 @@ def loop_row(a, g, name: str) -> dict:
             by["role"] = "valve"                          # the last actuator moves it: it is the valve
             valve = {"flow": vflow, "block": by["block"], "drawn": False}
         else:
-            valve = {"flow": vflow, "block": mover, "fn": verb(vflow), "drawn": True,
+            said = getattr(spec.flows.get(vflow), "function", None)
+            valve = {"flow": vflow, "block": mover, "fn": said or verb(vflow), "fn_class": LITERAL if said else COMPUTED,
+                     "drawn": True,
                      "rung": _block(spec, g, snap, mover, "valve")["rung"] if mover else "flow",
                      "running": bool(mover and ((snap.get("agents") or {}).get(mover) or {}).get("running_since"))}
         valve.update({"value": rate, "per": per, "sign": _sign(spec, vflow, what.name), "class": COMPUTED})

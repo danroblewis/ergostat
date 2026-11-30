@@ -560,7 +560,10 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   drawn heavier), `mark` (the current step of a stuck or correcting loop, heavier with its word: `true`, where its
   steps say, or `{part, says}`), `notes: stuck` (one line under the loop: where it is stuck or what it is doing);
   `compact` draws the sums, actuators and stock alone. A goal nothing acts for has a dashed controller, "nothing acts
-  for it"; a process that is not a stock is "P, not identified". Status by weight and words, never colour.
+  for it"; a process that is not a stock is "P, not identified". Status by weight and words, never colour. The word
+  inside each block's box is its `function:` (the model's, one short verb: "draft", "test", "review", "write"; owner,
+  2026-11-29), else a built-in's law, else guessed from its name; the row says which (`fn_class`: literal or
+  computed).
 - **C11's own** (efdca648e; the sheet K-Process, v3's proposals 1 and 4; spec/dashboards.py `DRAW_DIAGRAM`):
   `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
   suppliers, owner, queues, bottleneck, ladder, sources, written}`, `exceptions`, `empty`. Any of them draws the map

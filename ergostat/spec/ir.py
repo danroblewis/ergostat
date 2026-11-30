@@ -833,6 +833,9 @@ class Flow:
     formerly: list[str] = field(default_factory=list)   # the names it had (a rename keeps its history: SPEC §12e)
     where: Where | None = None
     defined: Where | None = None       # the line its name is on
+    # ``function: WORD``: the short verb the Blocks diagram writes inside its valve's box ("write"); None: guessed from
+    # its name (modelquery/control.py verb). Left out of its plain form while None.
+    function: str | None = field(default=None, metadata={"unset": None})
 
 
 @dataclass
@@ -922,6 +925,9 @@ class Block:
     # ``runs-on: POOL``: the compute pool its runs are for (SPEC §12k); None: here. Left out of its plain form while None,
     # so a model that names no pool hashes as it did before the key existed (numbers/version._plain).
     runs_on: str | None = field(default=None, metadata={"unset": None})
+    # ``function: WORD``: the short verb the Blocks diagram writes inside its box ("draft", "test", "review"); None:
+    # guessed from its name (modelquery/control.py verb). Left out of its plain form while None.
+    function: str | None = field(default=None, metadata={"unset": None})
 
     @property
     def builtin(self) -> bool:

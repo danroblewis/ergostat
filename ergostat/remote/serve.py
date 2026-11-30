@@ -23,11 +23,12 @@ PART_KEEP = {
     "parameters": {"value", "unit", "estimate", "table", "range", "description", "system"},
     "auxiliaries": {"unit", "driven-by", "exogenous", "equation", "description", "system"},
     "stocks": {"unit", "limit", "initial", "cumulative", "rate-unit", "description", "system"},
-    "flows": {"from", "to", "unit", "rate", "driven-by", "two-way", "equation", "rate-unit", "description", "system"},
+    "flows": {"from", "to", "unit", "rate", "driven-by", "two-way", "equation", "rate-unit", "function", "description",
+              "system"},
     "goals": {"stock", "flow", "auxiliary", "variable", "hold", "tolerance", "critical", "process", "description",
               "system"},
-    "blocks": {"type", "in", "out", "goal", "until", "agent", "role", "every", "cron", "max", "min", "description",
-               "system"},
+    "blocks": {"type", "in", "out", "goal", "until", "agent", "role", "every", "cron", "max", "min", "function",
+               "description", "system"},
     "agents": {"kind", "description"},
 }
 

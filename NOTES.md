@@ -181,6 +181,9 @@ a disturbance is added to the model.
 - **Control-theory diagrams are a primary part of the product.**
 - **One big control system**: pan, zoom, and group parts into systems. Truly disconnected parts can
   be found by graph analysis and drawn apart.
+- **A block's `function:`** (2026-11-29, the owner's decision: yes): an optional short verb on a block (and on a flow
+  drawn as a valve), the word the Blocks diagram writes inside its box ("draft", "test", "review", "write"); checked
+  one short word; left out, guessed from the name as before. The modelling template sets its own.
 
 ## Design stance
 
