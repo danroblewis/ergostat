@@ -1060,7 +1060,10 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         _whole_loops(got, spec, block_parts)
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
         from .control import loop_rows
-        got = {**got, "rows": loop_rows(a, g, sel.goals, system)}
+        rows = loop_rows(a, g, sel.goals, system)
+        if not sel.goals and (sel.narrowed or sel.removed or sel.internal):   # (the goals the steps left, not all)
+            rows = [r for r in rows if f"goal.{r.get('goal')}" in sel.parts]
+        got = {**got, "rows": rows}
     if sel.narrowed and not got.get("nodes") and not got.get("subset"):   # (never "the model is empty": what it chose has none)
         got = {**got, "subset": {"says": f"None of the parts this query selects is drawn in the {view} view"}}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}

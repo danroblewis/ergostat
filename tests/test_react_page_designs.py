@@ -115,6 +115,7 @@ def test_v2_goals_is_one_row_a_goal_its_loop_beside_its_response(browser, site):
         row.locator("article.panel[aria-label='The loop']").locator(f"svg.lr[data-goal='{g}']").wait_for(timeout=WAIT)
         resp = row.locator("article.panel[aria-label='Its response']")
         resp.wait_for(timeout=WAIT)
+        settled(pg)                                  # (the row laid out once both panels have answered, not between)
         loop = row.locator("article.panel[aria-label='The loop']").bounding_box()
         box = resp.bounding_box()
         assert abs(loop["y"] - box["y"]) < 4 and box["x"] > loop["x"] + loop["width"] / 2      # beside it, not below
@@ -243,6 +244,12 @@ def test_v2_diagrams(browser, site):
     present(pg, "Not on the diagram yet", "How to read it")
     panel(pg, "Not on the diagram yet").locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)
     pg.locator("article.panel svg").first.wait_for(timeout=WAIT)
+    d = panel(pg, "Dynamics")
+    d.locator(".viewport .node").first.wait_for(timeout=WAIT)
+    assert d.locator(".k-system").count() == 0                       # ergostat's upkeep (modelling) is not drawn here
+    assert pg.locator(".panel-diagram-controls").count() == 0         # no toolbar box: the page's panels, drawn plain
+    present(pg, "Blocks")
+    assert "ergostat.unexplained/" not in panel(pg, "Not on the diagram yet").inner_text()
     assert settled(pg) == []
     pg.close()
 

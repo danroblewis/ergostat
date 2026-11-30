@@ -667,11 +667,27 @@
       "model": "$system | drop where internal | as dynamics"
      },
      "system": "$system",
-     "controls": true,
      "size": "full",
      "draw": {
       "layout": "snake",
       "pending": true
+     },
+     "title": "Dynamics",
+     "note": "each projection's chain: its stocks and flows, each rate as its sensor reads it"
+    },
+    {
+     "panel": "diagram",
+     "id": "blocks",
+     "title": "Blocks",
+     "size": "full",
+     "note": "each goal's loop as one row: r, the controller, the valve, the stock, the sensor back",
+     "query": {
+      "model": "$system | drop where internal | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "empty": "Blocks has no loop to draw yet: no goal here holds a stock to a setpoint."
      }
     },
     {
@@ -681,9 +697,9 @@
       "{#rows} sources' events wait for a projection; each one's chain comes after it is written"
      ],
      "title": "Not on the diagram yet",
-     "size": "m",
+     "size": "full",
      "fit": true,
-     "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written",
+     "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written; a row opens its item",
      "query": {
       "model": "all | where kind = projection and name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table"
      },
@@ -697,15 +713,12 @@
        },
        {
         "name": "state"
-       },
-       {
-        "name": "id",
-        "title": "the item",
-        "format": "link",
-        "to": "item"
        }
       ],
       "empty": "Nothing waits to be drafted: every source's events are on the diagram."
+     },
+     "on": {
+      "click": "link"
      }
     },
     {
