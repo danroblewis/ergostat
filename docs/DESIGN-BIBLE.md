@@ -396,7 +396,9 @@ The workhorse: most kinds become a table.
   its value and count (B10).
 - **Built** (panel `table`): `columns`, each `{name, title, format, unit, to}` (`to`: the kind a `link` goes to:
   item, projection, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
-  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `rung`, `code`, `json`; a column's `text` (its words filled from its row, a template of 4.3's `says:`); `rows` (which query's
+  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word; round 6: a map or a list of
+  maps in its words, a link pair `{text, to}` or a list of them as links; any cell holding a map says its key: value
+  pairs briefly, in full on hover, never "[object Object]"), `link`, `rung`, `code`, `json`; a column's `text` (its words filled from its row, a template of 4.3's `says:`); `rows` (which query's
   answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
   (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac), a link `to: system` (a system the page knows, its Overview; round 6). A row's click is the panel's `on:` (B1 link, B2 set, B3
@@ -577,7 +579,13 @@ The workhorse: most kinds become a table.
   A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
   `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
   a log-tail's last N, any other text's first N); an agent's log's end is a document of its block's reading `log`
-  (it replaced the `agent-log` kind). Since round 6: `heading` (a fields document's head without breadcrumbs, at
+  (it replaced the `agent-log` kind). Since round 6: a fields document draws each value as it is (a map as rows of
+  its keys, nested; a list as its items, a list of notes a line each; a link pair, `{text, to}`, a link; a text of
+  several lines as Markdown; a time within a map as one), never JSON; `columns` without a head (those fields alone,
+  in order, each as its C1 column draws it, a `none: ""` one with no value left out, `title: ""` no name); `layout:
+  row` (one wrapped row, a field drawn as rows or titled "" a line of its own); an answer's column's `note` (said
+  small beside its name) and `apart` (folded under that label, after the rest: a built-in's bookkeeping). These
+  replaced the `item-summary`, `item-why` and `item-fields` kinds. Since round 6: `heading` (a fields document's head without breadcrumbs, at
   level 1 to 3: its name, kind word and facts beside it), `columns` (with a head: the facts said, in order, each as a
   table's cell is, the name's own column drawing the name; `title: ""` no label) and `under` (a column said as a
   paragraph under the head's line), which replaced the `projection-summary` kind; `text` (`draw: {text: ...}`: the document's own words, in its
@@ -1182,10 +1190,10 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` | **Deleted** (round 6): C8 `format: fields`, `heading`, `columns`, `under` of `where kind = projection and name = P \| show name, title, id pattern, objects, not finished, system, description`
 | 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
 | 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `projection P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
-| 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) |
-| 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) |
+| 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) | **Deleted** (round 6): C8 `format: fields`, `layout: row`, `columns` of `item I \| items \| show notes, belongs to, projection, state, ..., on the diagrams, examples` |
+| 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) | **Deleted** (round 6): C8 of `item I \| items \| show waiting, next, why, evidence \| where waiting`, `quiet`; `evidence` link pairs |
 | 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* | **Deleted** (round 6): C1 of preset `item-relations`, `item $item \| items \| relations` (each related item's name, title, state, the relation's rule, what it waits on) |
-| 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) |
+| 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) | **Deleted** (round 6): C8 of `item I \| items \| fields` (nested maps as rows, ids as links, `apart` folded) |
 | 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | **Deleted** (round 5): C1 of `item I \| items \| refused \| as table` (the item's fold, one item's events), `quiet` |
 | 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` | **Deleted** (round 6): C5 of preset `item-state-timeline`, `item $item \| items \| spans` (its moves, else its `state` field's changes; what moved it on hover) |

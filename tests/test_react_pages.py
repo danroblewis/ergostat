@@ -609,7 +609,8 @@ def test_a_group_of_unexplained_events_links_its_events_and_shows_its_examples(b
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + f"/item/{quote('ergostat.unexplained/' + g['id'], safe='')}")
-        pg.wait_for_selector("[data-testid=unexplained-example]:has-text('s1')", timeout=WAIT)
+        pg.wait_for_selector("[data-panel=summary] [data-field=examples] .field-map-row[data-key=service]:has-text('s1')",
+                             timeout=WAIT)                     # its newest events, whole: each a map's rows
         href = pg.get_by_role("link", name="all its events").get_attribute("href")
         assert parse_qs(urlparse(href).query)["q"] == ["source == 'deployer' and type == 'deploy.finished'"], href
         assert settled(pg) == []

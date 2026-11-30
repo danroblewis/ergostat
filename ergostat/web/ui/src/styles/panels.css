@@ -47,6 +47,13 @@
 .general-fields-row > div { display: inline-flex; gap: var(--sp-2); align-items: baseline; }
 .general-fields-row dt { color: var(--muted); font-size: var(--text-sm); }
 .general-fields-row dd { margin: 0; }
+.general-fields-row > div[data-whole] { flex-basis: 100%; }
+.general-fields-row > div[data-whole] > dt:empty { display: none; }
+.general-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin: 0; }
+.general-fields > div { display: contents; }
+.general-fields dt { color: var(--muted); }
+.general-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.general-fields .field-list { padding-left: var(--sp-4); }
 /* C8 as the page's head (crumbs): its breadcrumbs, its name after its kind in small grey type, its facts beside it */
 .page-head { margin: 0; padding-right: calc(var(--sp-7) * 1.5); }       /* (the page's Edit sits at its right) */
 /* the page's head panel: no rule above it (the page's top is its edge) and no empty title row */

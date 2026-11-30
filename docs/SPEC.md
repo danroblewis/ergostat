@@ -2087,8 +2087,6 @@ from these same panels, so a section seen on one page can be put on any dashboar
 | `panel` | Answered by | Its parameters |
 |---|---|---|
 | `diagram` | nothing: the page asks `GET /api/graph` itself; a click on a part opens its detail beside the page | `address` (needed: a Diagrams address, `/SYSTEM/diagrams?view=...`), `system` (the system drawn, over the address's: `$system` on a system's dashboard), `controls` (`true`: its controls its own, drawn over it: the view's tabs Dynamics, Blocks and Process, the system drawn and its crumbs, the Process view's nodes, numbers and paths, around and the subset with their ×, open or close every system, zoom, Fit and Export SVG; every choice kept in the page's address, `view=`, `open=`, `around=`, `item=`, `projection=`, `projections=`, `by=`, `paths=`, `show=`, so the Diagrams page's links open the same view); `compact` (`true`: a summary of the view that reads at a cell's size, at the page's own text size (11 px or more), never the full drawing shrunk: Dynamics, the system's stocks as boxes with their values and the flows from one to another as arrows (a flow in from outside or out to it a short stub, the flows' names on hover; no auxiliaries, connectors or clouds), each subsystem one box with how many stocks it holds, the first 12 and "and N more"; Blocks, a row a goal loop, those that need someone first: its word, the goal, what acts for it (or the subsystem it is held inside) and the stock it keeps and where, the first 5 and "and N more"; Process, the busiest projection's graph of states, the rest as "and N more"; no controls, its head an *Open* link and a part clicked going to the full diagram around it) |
-| `item-summary`, `item-fields` | `GET /api/items/ITEM`: one part of an item (its summary: what it belongs to, its projection, state, expected done, events, and its path in System dynamics and in Blocks; its fields: nested maps as rows, lists as lists, an id of an item a link to its page, a built-in's bookkeeping folded apart) | `item` (needed: any id) |
-| `item-why` | `GET /api/why`: why it is not done (as the record is now), in a line: what holds it and who is to act; the whole answer behind *why*. Never asked for an item of ergostat's built-in projections | `item` (needed) |
 | `events` | `GET /api/events`: the record's events, newest first; with `remote`, that remote's, read there (section 4c) | `match` (a type as a glob, an item or a source), `query` (the event query: words a full-text search, else an expression; `unexplained()`; section 5a, *The Events dashboard's query*), `item`, `about` (a goal), `machine`, `runs`, `window`, `from`, `to` (seconds since 1970), `n` (1 to 500), `remote` (a remote of the model's), `system` (the events behind what it contains: those about an item of a projection it contains, or from one of its blocks or agents), `filter` (`true`: its filter bar above its events: the event query's box, *Unexplained only*, the scope's words with *Show all*, each remote's link and *Show runs*; like a projection's page's chosen state, what is chosen is kept in the page's address, `q=`, `runs=`, `match=`, `about=`, `item=`, `machine=`, `remote=`, `from=`, `to=`, `window=1`, over the panel's own `query`, `runs` and scope, which are what it shows while the address names none; two filtering events panels on one dashboard share it) |
 | `diagram-projections` | `GET /api/graph`: the process map's projections (each a link to its list, its items and how it is read), since when the record is read, and the states items are in now (each opening its detail, as a click on the map does) | `system`, `views` (any of `dynamics`, `blocks`, `process`: drawn only while the page's address names one of those views, every one while editing; then it reads the diagram the address names, `around=`, `item=`, `open=`, ..., the same graph the diagram with `controls` asks, asked once on the Diagrams page) |
 
@@ -2279,7 +2277,7 @@ pages:
       - {"draw": {"text": "Ours."}, "panel": "document", "size": "full"}
   item:                          # every item of every projection ($item)
     panels:
-      - {"panel": "item-fields", "item": "$item", "size": "full"}
+      - {"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}, "size": "full"}
 ```
 
 A page is drawn from the first of these levels that has it: a dashboard the model names for one system or one
@@ -2312,7 +2310,7 @@ projections:
       items:
         "1":                      # ticket 1 alone (/ticket/1)
           panels:
-            - {"panel": "item-fields", "item": "$item", "size": "full"}
+            - {"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}, "size": "full"}
 pages:
   ergostat.agent:
     items:
@@ -2813,8 +2811,8 @@ projections:
           - {panel: table, query: {model: "all | projection $projection | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full, fit: true}
       show:
         panels:
-          - {panel: item-summary, item: $item, size: full}
-          - {panel: item-fields, item: $item, size: full, fit: true}
+          - {panel: document, title: Summary, query: {model: "all | item $item | items | show notes, projection, state, events, first, latest | as document"}, draw: {format: fields, layout: row}, size: full}
+          - {panel: document, title: Fields, query: {model: "all | item $item | items | fields | as document"}, draw: {format: fields}, size: full, fit: true}
 ```
 
 **Stages** (`ergostat/stages.py`). A projection with `pipeline:` is a pipeline: each of its items records the named stages it

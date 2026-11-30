@@ -275,7 +275,7 @@ any panel draws at least as much.
 (lib/designs/). ergostat/library/templates, examples/ and the owner's demos (~/ergostat-demos) name no kind of panel.
 Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_react_panels_*.py).
 
-**Deleted (50).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
+**Deleted (54).** Each error says the panel written here (`P` the panel's projection, `$projection` when it names none).
 
 | kind | drew | now: component + query | its uses, converted |
 |---|---|---|---|
@@ -330,6 +330,9 @@ Every kind is also in its tests (tests/test_dashboard_kinds_*.py, tests/test_rea
 | `agent-runs` (round 6) | its runs' tally and cost, its runs a page at a time | `document` `layout: row` of its runs over the window, and a `table` of `runs` (`page: 10`; each run's `lease` and `given back`, `asked`, `item`, `cpu`, `memory`, `said`, `note`) | cur |
 | `runs` (round 6) | runs started per bucket by outcome; each block's runs, failures, durations, p50, p90, cost | `time-chart` of SQL over `item_list` (time, outcome, count; `kind: count`, bars) and a `table` of `where kind = block and scope = $system and ran`: `runs in window`, `failed in window`, `durations` (a histogram cell), `took p50`, `took p90`, `cost in window` | cur |
 | `goal-control` (round 6) | its control loop as a control engineer reads it, and the proposals the owner accepts or dismisses | `document` `format: fields` of `control says, law, process, fit, time off, settling, saturation, behaviour, not proposed`, and a `table` of `goal G \| proposals` with `answer: control` (accept, approve, dismiss) | cur |
+| `item-summary` (round 6) | an item's notes (not in the model, seen by several projections, a draft, a group of unexplained events, a finding), what a built-in belongs to, its projection, state, expected done, events, first, latest and its path on the diagrams | `document` `format: fields`, `layout: row`, `columns` of `item $item \| items \| show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples`: the readings `notes`, `belongs to`, `on the diagrams` (link pairs) and `examples` (a group's newest events, whole, read by id), from its row, its fields and the model, never the record; an id no projection reads has its row (`item I \| items`), the steps that fold it none | cur: agent, goal, item and session pages |
+| `item-why` (round 6) | why it is not done: what holds it, who is to act, `ergostat why`'s paragraph and its evidence, each linked | `document` `format: fields` of `item $item \| items \| show waiting, next, why, evidence \| where waiting`, `quiet`; `evidence` a list of link pairs (`{text, to}`), `why` says why nothing holds it when nothing does (done, it lives on, ergostat's own, a past moment) | cur: an item's page |
+| `item-fields` (round 6) | its fields, its projection's shown first; a nested map as rows, an id a link, a built-in's bookkeeping folded apart | `document` `format: fields` of `item $item \| items \| fields` (the step: its own fields as one row, from `item_fields`; each column's `note` how it folds and `apart` a built-in's bookkeeping; an id of another item a link pair) | cur: agent, goal, item and session pages |
 
 The endpoints only these kinds asked (round 1 left them; round 2): `/api/projection-events` and
 `/api/projection-stays` are **deleted** (their tests check the presets against the record itself:
@@ -348,13 +351,10 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (6): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (2): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
-| `item-summary` | cur (agent, goal, item, session pages) | `document` `format: fields` + `item $item \| items \| show state, entered, events, first, last, expected done, expected by, expected why` | its path in System dynamics and in Blocks (links), the notes beside it (not in the model, seen by several projections, a draft, a group of unexplained events, a finding), what it belongs to: no query answers them, so a row of panels does not help (round 4) |
-| `item-why` | cur (an item's page) | `document` `format: fields` + `item $item \| items \| show waiting, next, why, evidence \| where waiting`, `quiet` | its evidence's links (a list cell draws text; each piece links what it is about), "It is done" and "asked of the record as it is now" said when not quiet; the why itself is read now (round 3) |
-| `item-fields` | cur (agent, goal, item, session pages) | `document` `format: fields` | nested maps as rows, an id a link, a built-in's bookkeeping folded apart |
 | `events` | cur (Events, an item's sessions) | `log` with `filter` and `page` (round 4) | a remote's events and the remotes' links in the filter bar; the filter's choices kept in the page's address (`q=`, `runs=`, the scope); the line saying how the query was read (matched, index or scan, capped, dropped); `sessions: $item` (an agent's or a run's AI sessions: C18 takes one session by id); the listing with no query, which leaves out runs and claude.* lines |
 | `diagram-projections` | cur (Diagrams) | `table` + `$system \| where kind = projection \| show ...` (its projections and counts are readings) | since when the record is read (and whether capped), a state's click opening its detail, the address's narrowed process map (`projections=`, `by=`, `paths=`) |
 
@@ -362,7 +362,7 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 not yet (round 6: all read now); what the item index does not hold (an item's events per bucket
 and its numbers over its life built in round 6; a related item's name built in round 6; an item's name and latest event and
 a goal's crossings with how far off built in round 6); component options not built (C3's duration axis
-and median line, a list cell's links, nested fields, C3's trend: `cycle-time`, `item-why`, `item-fields`: 3; C4's
+and median line, a list cell's links and nested fields (built in round 6: link pairs, C8's nested fields, `apart`), C3's trend: `cycle-time`; C4's
 `mark` built in round 6, `item-compare` deleted; round 6: a goal's trend is its reading); a projection's state groups (`states: groups`) and its finished line (`states`,
 `projection-now`, `projections`: 3); metrics not recorded or not over the window (CPU and memory per consumer, runs
 and cost over the page's window: `costs`: 1; round 6 read a block's over the window);

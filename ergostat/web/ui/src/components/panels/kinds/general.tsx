@@ -19,7 +19,7 @@ import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
-import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { BarsView, DocumentView, type FieldMeta, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
 import { Button, Loading, Select } from "../../ui";
@@ -565,7 +565,8 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
           (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout}
             head={head} against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined}
-            types={types} units={units} />);
+            types={types} units={units} columns={head ? undefined : fieldCols}
+            meta={(rowsResult(c)?.columns || []) as FieldMeta[]} />);
       }}
     </Framed>
   );

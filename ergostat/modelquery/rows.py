@@ -1270,7 +1270,7 @@ LOOPS = ("loop", "name", "polarity", "closes", "drawn", "parts", "goals", "syste
 def no_rows(step: str, after) -> Rows:
     """A projection's expand step when no part is selected: no rows, its columns (and those its ``show`` names) as
     they would be, so a ``show`` and an ``as`` read them as they would any rows."""
-    names = list(NO_ROWS[step])
+    names = list(NO_ROWS.get(step, ()))
     for x in after:
         if x.name in ("show", "sort"):
             names += [c[0] for c in x.args["columns"] if c[0] not in names]
@@ -2351,7 +2351,8 @@ ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col
 ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
              "events": ("l.events", col("events", "number", "measure")),  #  how many events it has taken, and its
              "latest": ("l.latest", col("latest"))}                       #  latest event's type, as the index keeps it)
-OWN_OR_FIELD = ("latest", "name")   # (a projection's field of that name, declared or shown, is the field instead)
+OWN_OR_FIELD = ("latest", "name", "projection")   # (a projection's field of that name, declared or shown, is the field
+#                                                    instead)
 # (computed by ergostat for each row read, only when named: why it is not done, as `ergostat why` says it, of the record
 #  as it is now; its completion estimate, the forecast's, of now only)
 ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's name: over its fields, of the rows read)
@@ -2359,7 +2360,15 @@ ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's na
                  "why": col("why", cls=COMPUTED), "evidence": col("evidence", "list", cls=COMPUTED),
                  "expected done": col("expected done", "time", cls=COMPUTED),
                  "expected by": col("expected by", "time", cls=COMPUTED),
-                 "expected why": col("expected why", cls=COMPUTED)}
+                 "expected why": col("expected why", cls=COMPUTED),
+                 # (what is said beside it: its projection, the notes on it, what a built-in's belongs to, its path on
+                 #  the diagrams; each from its row, its fields and the model, never the record: _item_notes)
+                 "projection": col("projection", cls=COMPUTED), "notes": col("notes", "list", cls=COMPUTED),
+                 "belongs to": col("belongs to", "list", cls=COMPUTED),
+                 "on the diagrams": col("on the diagrams", "list", cls=COMPUTED),
+                 "examples": col("examples", "list", cls=COMPUTED)}
+NOTED = ("projection", "notes", "belongs to", "on the diagrams", "examples")
+MOST_EXAMPLES = 5       # a group of unexplained events' newest events, read whole (each by its id)
 MOST_WHYS = 20          # the items asked why at most (each a walk of what holds it): a table's first rows
 FIELD_TYPES = {"number": "number", "integer": "number", "duration": "duration", "time": "time", "boolean": "bool",
                "map": "json", "text": "text", "values": "text", "list": "list"}
@@ -2431,10 +2440,16 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
     return Rows("items", cols, rows, projection=k)
 
 
-def _why_of(a: Asker, item: str) -> dict | None:
+def _why_of(a: Asker, item: str, out: dict | None = None) -> dict | None:
     """``why.answer`` of one item, as the record is now; none at a past moment, for ergostat's own bookkeeping (its to
-    move), or for an item done or with nothing known holding it."""
-    if a.past or str(item).startswith("ergostat."):
+    move), or for an item done or with nothing known holding it. ``out["said"]``: why there is none, in a sentence
+    (the item's ``why`` then: it is done, it lives on, it is ergostat's own, the page is at a past moment)."""
+    out = {} if out is None else out
+    if str(item).startswith("ergostat."):
+        out["said"] = "It is ergostat's own bookkeeping: ergostat moves it."
+        return None
+    if a.past:
+        out["said"] = "Asked of the record as it is now; this page is at a past moment."
         return None
     from ..why import answer
     try:
@@ -2444,8 +2459,19 @@ def _why_of(a: Asker, item: str) -> dict | None:
         return None
     r = (w or {}).get("root") or {}
     if not w or not w.get("known") or w.get("done") or not r or r.get("kind") == "unknown":
+        out["said"] = ("It is done." if w and w.get("done") else
+                       "Never: its projection has no finished state (it lives on)." if w and w.get("lives_on") else
+                       "Nothing known holds it up." if w and w.get("known") else None)
         return None
     return w
+
+
+def _evidence(x: dict, item: str) -> dict:
+    """A piece of why's evidence as a link pair: what it shows, linked to what it is about (never to the item's own
+    page, which the page is: a link back says nothing)."""
+    link = x.get("link")
+    at = str(link or "").split("?")[0]
+    return {"text": str(x.get("says") or ""), "to": link if link and not at.endswith(f"/{item}") else None}
 
 
 def names_by(spec, k: str) -> bool:
@@ -2458,26 +2484,261 @@ def names_by(spec, k: str) -> bool:
 def _names(a: Asker, k: str, rows: list[dict]) -> None:
     """Each row's ``name``: its projection's ``name:`` over its fields now, read from ``item_fields`` for the rows read
     alone (never the projection's every item); none when it writes none for the item (its id is said instead)."""
-    from types import SimpleNamespace
-
     from ..spec.items import display_name
     kind = (getattr(a.spec, "items", None) or {}).get(k)
-    ids = [str(r["id"]) for r in rows if r.get("id") is not None][:MOST_ROWS]
-    got = a.sql("select id, field, value from item_fields where projection = :projection and id in ("
-                + ", ".join(f":id{i}" for i in range(len(ids))) + ")",
-                {"projection": k, **{f"id{i}": x for i, x in enumerate(ids)}}) if ids and kind is not None else None
-    fields: dict[str, dict] = {}
-    for i, f, v in (got[1] if got else []):
-        if isinstance(v, str) and v[:1] in ("[", "{"):     # (a list or a map, as JSON)
-            try:
-                v = json.loads(v)
-            except ValueError:
-                pass
-        fields.setdefault(str(i), {})[f] = v
+    fields = _fields_of(a, k, rows) if kind is not None else {}
     for r in rows:
         r["name"] = (display_name(kind, SimpleNamespace(id=str(r.get("id")), fields=fields.get(str(r.get("id")), {})))
                      if kind is not None else None)
     a.computed_reading(f"projection.{k}", "name")
+
+
+def _fields_of(a: Asker, k: str | None, rows: list[dict]) -> dict[str, dict]:
+    """The rows' fields now, by id (the first MOST_ROWS rows; a list or a map read from its JSON), from ``item_fields``
+    for the rows read alone, never the projection's every item."""
+    ids = [str(r["id"]) for r in rows if r.get("id") is not None][:MOST_ROWS]
+    got = a.sql("select id, field, value from item_fields where projection = :projection and id in ("
+                + ", ".join(f":id{i}" for i in range(len(ids))) + ")",
+                {"projection": k, **{f"id{i}": x for i, x in enumerate(ids)}}) if ids and k is not None else None
+    fields: dict[str, dict] = {}
+    for i, f, v in (got[1] if got else []):
+        fields.setdefault(str(i), {})[f] = _json(v)
+    return fields
+
+
+def _json(v):
+    """A field's value as ``item_fields`` gives it: a list or a map from its JSON."""
+    if isinstance(v, str) and v[:1] in ("[", "{"):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
+UNEXPLAINED, FINDING, REQUEST = "ergostat.unexplained", "ergostat.finding", "ergostat.modelling-request"
+
+
+def _lit(v) -> str:
+    """A literal of the event query: quoted as written, or as JSON when it holds a quote."""
+    t = "" if v is None else str(v)
+    return json.dumps(t) if "'" in t or "\\" in t else f"'{t}'"
+
+
+def group_query(f: dict) -> str:
+    """The event query of a group of unexplained events: its source and type."""
+    return f"source == {_lit(f.get('source'))} and type == {_lit(f.get('type'))}"
+
+
+def _events_at(q: str) -> str:
+    return "/events?q=" + quote(q, safe="")
+
+
+def item_at(i: str, projection: str | None = None) -> str:
+    """An item's address as ergostat's own answers write it (the page leads it to its projection's)."""
+    return f"/item/{i}" + (f"?projection={quote(projection, safe='')}" if projection else "")
+
+
+def part_at(about: str) -> str | None:
+    """Where a part of the model is drawn (a finding's ``about``: goal.x, block.y, stock.z, projections.k): its goal
+    page, its projection's list, or the diagram around it (Blocks for a block). None: the model as a whole."""
+    kind, _, name = about.partition(".")
+    if not name:
+        return None
+    if kind == "goal":
+        return f"/goals/{quote(name, safe='')}"
+    if kind in ("projections", "projection"):
+        return f"/projections/{quote(name, safe='')}"
+    if kind == "block":
+        return f"/diagrams?view=blocks&around={quote('block/' + name, safe='')}"
+    if kind in ("stock", "flow", "auxiliary"):
+        return f"/diagrams?around={quote(kind + '/' + name, safe='')}"
+    return None
+
+
+def _notes(a: Asker, k: str | None, r: dict, f: dict) -> list[list[dict]]:
+    """What is said beside an item, each note a list of link pairs (its words first): not in the model (no
+    projection matches its id), seen by several projections, a model change that drafts projections, a group of
+    unexplained events, a finding. From its id, its state, its fields and the model alone."""
+    from ..spec.ir import MODEL_CHANGE_FINISHED
+    from ..spec.items import projections_of
+    i, state, out = str(r.get("id")), r.get("state"), []
+    if k is None and "/" in i:
+        prefix = i.split("/", 1)[0]
+        name = re.sub(r"^-+|-+$", "", re.sub(r"[^a-z0-9-]+", "-", prefix.lower())) or "thing"
+        own = [x for x in (getattr(a.spec, "items", None) or {}).values() if not x.name.startswith("ergostat.")]
+        out.append([{"text": f"Not in the model: no projection matches {i}"
+                     + (f" (the model's: {', '.join(f'{x.name} matches {x.id}' for x in own)})" if own else "")
+                     + f". Its events are on the record. To model it, add a projection: {name}: "
+                     + f"{{query: \"key.startswith('{prefix}/')\"}}"}])
+    seen = [x.name for x in projections_of(a.spec, i)] if a.spec is not None else []
+    if len(seen) > 1:
+        out.append([{"text": f"{len(seen)} projections see {i}, each folding its events its own way:"}]
+                   + [{"text": x + (" (shown here)" if x == k else ""), "to": item_at(i, x)} for x in seen])
+    drafted = f.get("drafted")
+    if isinstance(drafted, dict) and drafted:
+        pid = i.split("/", 1)[1] if "/" in i else i
+        done = state in MODEL_CHANGE_FINISHED
+        out.append([{"text": f"This change {'drafted' if done else 'drafts'} "
+                     + ("a projection:" if len(drafted) == 1 else "projections:")}]
+                   + [{"text": f"{n}, as drafted, in the workbench" if done else f"open {n} in the workbench",
+                       "to": f"/?workbench={quote(n, safe='')}&proposal={quote(pid, safe='')}"} for n in drafted]
+                   + [{"text": f"(it is {state}: nothing waits on it)" if done
+                       else "(edit it there before saving, or accept the change as it is)"}])
+    if k == UNEXPLAINED:
+        q = group_query(f)
+        pid = f["change"].split("/", 1)[1] if isinstance(f.get("change"), str) and "/" in f["change"] else ""
+        got = [{"text": "all its events" + (f" (shaped {{{f['shape']}}})" if f.get("shape") else ""), "to": _events_at(q)},
+               {"text": "the unexplained ones", "to": _events_at(f"{q} and unexplained()")}]
+        if f.get("change"):
+            got.append({"text": "its draft" + (f" (round {f['round']})" if (f.get("round") or 0) > 1 else ""),
+                        "to": item_at(str(f["change"]))})
+        if f.get("state") == "waiting":
+            got.append({"text": "it waits for you in the Inbox", "to": "/inbox"})
+            got += [{"text": f"Open {n} in the workbench", "to": f"/?workbench={quote(str(n), safe='')}&proposal={quote(pid, safe='')}"}
+                    for n in (f.get("drafts") or []) if pid]
+        out.append(got)
+        if f.get("why") or f.get("latest"):
+            out.append([{"text": f"{f.get('state')}: {f.get('why') or f.get('latest')}"}])
+    if k == FINDING:
+        about = f.get("about")
+        word = "A craft note" if f.get("level") == "craft" else "A note" if f.get("level") == "note" else "A finding"
+        said = f"{word} about {about or 'the model'}" + (f" ({f['where']})" if f.get("where") else "") + (
+            ": resolved, check no longer finds it" if state == "resolved" else
+            ": its request dismissed by the owner" if state == "dismissed" else "")
+        got = [{"text": said, "to": part_at(about) if isinstance(about, str) else None}]
+        if f.get("request"):
+            got.append({"text": "its modelling request", "to": item_at(str(f["request"]))})
+        if f.get("event"):
+            got.append({"text": "its residual's events", "to": _events_at(f"item == {_lit(about)}")})
+        out.append(got)
+        if f.get("says"):
+            out.append([{"text": str(f["says"])}])
+    return out
+
+
+def belongs_to(r: dict, k: str | None, f: dict) -> list[dict] | None:
+    """The owner-facing object a built-in bookkeeping item belongs to, as link pairs: a modelling request raised for a
+    group of unexplained events is that group's (the one thing the owner watches), one for a finding that finding's."""
+    if k != REQUEST:
+        return None
+    about = f.get("about")
+    if f.get("source") == "events" and isinstance(about, str) and about.startswith("events:"):
+        g = f.get("group") or {}
+        g = g if isinstance(g, dict) else {}
+        label = (f"{g.get('type') or '(no type)'}" + (f" from {g['source']}" if g.get("source") else "")
+                 + (f" shaped {{{g['shape']}}}" if g.get("shape") else ""))
+        to = f"{UNEXPLAINED}/{about[len('events:'):]}"
+        return [{"text": f"This is the group {label}:"}, {"text": to, "to": item_at(to, UNEXPLAINED)}]
+    if f.get("source") in ("check", "craft") and f.get("code"):
+        to = f["finding"] if isinstance(f.get("finding"), str) else f"{FINDING}/{f['code']}@{about or 'model'}"
+        what = "craft note" if f.get("source") == "craft" else "finding"
+        return [{"text": f"This is work on the {what} {f['code']} about {about or 'the model'}:"},
+                {"text": to, "to": item_at(to, FINDING)}]
+    return None
+
+
+def _diagrams(a: Asker, k: str | None, i: str) -> list[dict] | None:
+    """Its path on the two diagrams, when its projection is counted anywhere in the model (a stock, a flow or a block
+    takes it: the model's footprint, never its record)."""
+    from ..spec.footprint import kind_footprint
+    fp = kind_footprint(a.spec, k) if k else None
+    if not fp or not (fp.get("counted_in") or fp.get("taken_by")):
+        return None
+    return [{"text": "its path in System dynamics", "to": f"/diagrams?item={quote(i, safe='')}"},
+            {"text": "in Blocks", "to": f"/diagrams?view=blocks&item={quote(i, safe='')}"}]
+
+
+def _item_notes(a: Asker, k: str | None, rows: list[dict], names: list[str]) -> None:
+    """The readings said beside an item (``NOTED``), on the rows read: its projection, its notes, what it belongs to
+    and its path on the diagrams."""
+    fields = _fields_of(a, k, rows) if {"notes", "belongs to", "examples"} & set(names) else {}
+    for r in rows[:MOST_ROWS]:
+        i = str(r.get("id"))
+        f = fields.get(i, {})
+        if "projection" in names:
+            r["projection"] = k
+        if "notes" in names:
+            r["notes"] = _notes(a, k, r, f) or None
+        if "belongs to" in names:
+            r["belongs to"] = belongs_to(r, k, f)
+        if "on the diagrams" in names:
+            r["on the diagrams"] = _diagrams(a, k, i)
+        if "examples" in names:                     # (a group of unexplained events': its newest, whole, by id)
+            xs = [str(e) for e in (f.get("examples") or [])][:MOST_EXAMPLES] if k == UNEXPLAINED and a.p is not None else []
+            r["examples"] = [e for e in (a.p.events.get(x) for x in xs) if e] or None
+    a.computed_reading(f"projection.{k}" if k else "items", "notes")
+
+
+def unmodelled(a: Asker, i: str, after) -> Rows:
+    """``item I | items`` of an id no projection reads: its one row all the same (its id; its events are on the record),
+    each column a ``show`` after it names there (none but the readings said beside it: it is not in the model)."""
+    names = list(NO_ROWS["items"])
+    for x in after:
+        if x.name in ("show", "sort"):
+            names += [c[0] for c in x.args["columns"] if c[0] not in names]
+        elif x.name not in ("where", "first"):
+            break
+    row = {n: None for n in names}
+    row["id"] = i
+    noted = [n for n in names if n in NOTED]
+    if noted:
+        _item_notes(a, None, [row], noted)
+    return Rows("items", [ITEM_COMPUTED[n] if n in ITEM_COMPUTED else col(n, cls=COMPILED) for n in names], [row])
+
+
+def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
+    """``item I | items | fields``: one item's fields as one row (a document of them), its projection's shown first in
+    their order, then the rest by name; never a lease (ergostat's to keep). Each column says how its field folds
+    (``note``: every event's rule, as the projection writes it); a built-in's fields its projection does not show are
+    ergostat's bookkeeping (``apart``: drawn apart, folded). A value naming another item of the model is a link pair to
+    it (in a map or a list too). From ``item_fields``, the item's row alone: no fields, no row."""
+    if k is None or not ids:
+        return Rows("fields", [], [], projection=k)
+    i = ids[0]
+    got = a.sql("select field, value from item_fields where projection = :projection and id = :id",
+                {"projection": k, "id": i})
+    fields = {str(f): _json(v) for f, v in (got[1] if got else []) if f not in ("lease", "state")}
+    if not fields:
+        return Rows("fields", [], [], projection=k)
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    shown = [str(x) for x in (getattr(kind, "show", None) or ()) if str(x) in fields]
+    order = [*dict.fromkeys(shown), *sorted(x for x in fields if x not in shown)]
+    built_in = k.startswith("ergostat.")
+    every = ((getattr(kind, "events", None) or {}).get("*") or {}) if isinstance(getattr(kind, "events", None), dict) else {}
+    fold = getattr(kind, "fold", None) or {}
+    cols = []
+    for f in order:
+        c = col(f, _typed_of(fields[f]), cls=COMPILED)
+        rule = None if built_in else every.get(f) or fold.get(f)
+        if rule:
+            c["note"] = str(rule)
+        if built_in and f not in shown:
+            c["apart"] = "ergostat's bookkeeping"
+        cols.append(c)
+    from ..spec.items import projections_of
+    known = (lambda v: isinstance(v, str) and v != i and re.fullmatch(r"[^\s/]+/\S+", v) is not None
+             and bool(projections_of(a.spec, v)))
+    return Rows("fields", cols, [{f: _linked(fields[f], known) for f in order}], projection=k)
+
+
+def _typed_of(v) -> str:
+    return ("bool" if isinstance(v, bool) else "number" if isinstance(v, int | float) else "list" if isinstance(v, list)
+            else "json" if isinstance(v, dict) else "text")
+
+
+def _linked(v, known, depth: int = 0):
+    """A value with each id of an item of the model in it a link pair to that item (a map's and a list's too, to a
+    depth)."""
+    if known(v):
+        return {"text": v, "to": item_at(v)}
+    if depth > 4:
+        return v
+    if isinstance(v, list):
+        return [_linked(x, known, depth + 1) for x in v]
+    if isinstance(v, dict):
+        return {x: _linked(y, known, depth + 1) for x, y in v.items()}
+    return v
 
 
 def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None:
@@ -2485,17 +2746,20 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
     the completion estimate (one forecast for them all)."""
     if "name" in names:
         _names(a, k, rows)
+    if any(n in NOTED for n in names):
+        _item_notes(a, k, rows, [n for n in names if n in NOTED])
     whys = [n for n in names if n in ("waiting", "next", "why", "evidence")]
     eta = [n for n in names if n.startswith("expected")]
     if whys:
         for j, r in enumerate(rows):
-            w = _why_of(a, str(r["id"])) if j < MOST_WHYS else None
+            got: dict = {}
+            w = _why_of(a, str(r["id"]), got) if j < MOST_WHYS else None
             root = (w or {}).get("root") or {}
             r["waiting"] = root.get("says") if w else None
             r["next"] = (f"{root.get('owner')} to {root.get('action')}" + (f": {root['command']}" if root.get("command")
                                                                           else "")) if w else None
-            r["why"] = w.get("summary") if w else None
-            r["evidence"] = [x.get("says") for x in (w.get("evidence") or [])][:6] if w else None
+            r["why"] = w.get("summary") if w else got.get("said")
+            r["evidence"] = [_evidence(x, str(r["id"])) for x in (w.get("evidence") or [])][:6] if w else None
         if len(rows) > MOST_WHYS:
             a.note(f"why: said for the first {MOST_WHYS} items only")
         a.computed_reading(f"projection.{k}", "why")

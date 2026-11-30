@@ -20,8 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("document", "graph", "time-chart", "table", "item-summary", "item-why",
-         "item-fields", "log", "bars")
+KINDS = ("document", "graph", "time-chart", "table", "log", "bars")
 BOARD = """
 dashboards:
   tickets:
@@ -33,10 +32,10 @@ dashboards:
       - {panel: time-chart, query: {model: "all | projection ticket | states | show items | as series"}, draw: {style: stacked}}
       - {panel: table, title: In the model, query: {model: "all | projection ticket | counted | as table"}}
       - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
-      - {panel: item-summary, item: ticket/1}
-      - {panel: item-why, item: ticket/1}
+      - {panel: document, title: Summary, query: {model: "all | item ticket/1 | items | show notes, projection, state, entered, events, first, latest, last, on the diagrams | as document"}, draw: {format: fields, layout: row, columns: [{name: notes, title: ""}, {name: projection, format: link, to: projection}, {name: state, text: "{state}, entered {entered|ago}"}, {name: events, format: number}, {name: latest, text: "{latest}, {last|ago}"}, on the diagrams]}}
+      - {panel: document, title: "Why isn't this done?", query: {model: "all | item ticket/1 | items | show waiting, next, why, evidence | as document"}, draw: {format: fields}}
       - {panel: table, title: Its relations, query: {preset: item-relations, item: ticket/1}, quiet: true}
-      - {panel: item-fields, item: ticket/1}
+      - {panel: document, title: Fields, query: {model: "all | item ticket/1 | items | fields | as document"}, draw: {format: fields}}
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
       - {panel: table, title: Its fields, query: {model: "all | projection ticket | as schema"}, draw: {columns: [{name: field, format: code}, type, fold, filled, {name: spread, format: histogram}, holds, description], emphasis: key}}
       - {panel: bars, title: How it compares, query: {model: "all | item ticket/1 | items | compare | as table"}, draw: {category: state, range: [p50, p90], mark: took, format: duration, columns: [{name: took, title: it}, p50, p90, {name: now, title: ""}]}}
@@ -84,7 +83,11 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     assert "3" in fields.first.inner_text().split("\t")                           # filled in its 3 objects
     pg.locator(".panel[aria-label='Its events over time, by kind'] rect.tc-bar").first.wait_for(timeout=WAIT)      # its events over its life
     pg.locator(".panel[aria-label='How it compares'] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-item-why .why, .panel-kind-item-why p.muted").first.wait_for(timeout=WAIT)   # ticket/1 is working
+    why = pg.locator(".panel[aria-label=\"Why isn't this done?\"]")                # ticket/1 is working: waiting, why
+    why.locator("[data-field=waiting] dd").wait_for(timeout=WAIT)
+    assert why.locator("[data-field=why] dd").inner_text()
+    pg.locator(".panel[aria-label='Summary'] [data-field=projection] a[href='/ticket']").wait_for(timeout=WAIT)
+    pg.locator(".panel[aria-label='Fields'] [data-field=title]").wait_for(timeout=WAIT)
     assert "Nothing is recorded" not in pg.locator("#main").inner_text()
     assert settled(pg, 2500) == []
     pg.close()
@@ -185,8 +188,8 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
 def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     pg = opened(browser, f"{board}/ticket/1")
     assert heading(pg) == ITEM
-    for kind in ("item-summary", "item-fields", "log"):
-        pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
+    for panel in ("summary", "fields", "history"):                      # (documents of the model query, and its log)
+        pg.locator(f"[data-panel={panel}]").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far
     # its events over its whole life, a bar a bucket stacked by kind (the model query's buckets), the bucket said
@@ -195,7 +198,8 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     says.wait_for(timeout=WAIT)
     assert "events, a bar each" in says.inner_text()
     pg.locator(".panel[data-panel=relations]").wait_for(state="detached", timeout=WAIT)   # no relations: not drawn (quiet)
-    went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more
+    went = pg.locator("[data-panel=summary] [data-field='on the diagrams'] a")    # its path on the two diagrams, no more
+    went.first.wait_for(timeout=WAIT)
     assert went.count() == 2 and "item=ticket" in (went.first.get_attribute("href") or "")
     # one history: no separate moves, events or changes; each entry its event, with the move and the fields it changed
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):

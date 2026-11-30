@@ -79,11 +79,11 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     jsonschema = __import__("pytest").importorskip("jsonschema")
     s = json.loads((Path(__file__).parent.parent / "schema" / "ergostat.schema.json").read_text())
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
-    good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "item-summary", "item": "ticket/2"},
-            {"panel": "item-fields", "item": "ticket/1"}, {"panel": "events", "match": "valve.*", "runs": True},
+    good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "document", "query": {"model": "all | item ticket/1 | items | fields | as document"}},
+            {"panel": "events", "match": "valve.*", "runs": True},
             {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
     for x in good:
         assert not list(v.iter_errors(x)), x
-    for x in ({"panel": "item-summary"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
+    for x in ({"panel": "item-summary", "item": "ticket/2"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
               {"panel": "events", "agent": "worker"}):
         assert list(v.iter_errors(x)), x

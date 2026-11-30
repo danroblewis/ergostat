@@ -36,10 +36,11 @@ def request_page(tmp_path):
 def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, request_page):
     url, rid, g = request_page
     pg = opened(browser, url + f"/item/{quote(rid, safe='')}")
-    to = pg.locator("[data-testid=belongs-to] a")
+    belongs = pg.locator("[data-panel=summary] [data-field='belongs to']")
+    to = belongs.locator("a")
     to.wait_for(timeout=WAIT)
     assert to.inner_text() == f"ergostat.unexplained/{g['id']}"
-    assert "This is the group deploy.finished from deployer" in pg.locator("[data-testid=belongs-to]").inner_text()
+    assert "This is the group deploy.finished from deployer" in belongs.inner_text()
     assert f"ergostat.unexplained/{quote(g['id'], safe='')}" in (to.get_attribute("href") or "") or \
         g["id"] in (to.get_attribute("href") or "")
 
@@ -49,18 +50,19 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
     assert pg.locator(".panel-kind-log .history-kind").first.inner_text() == "raised"   # (less its projection's name)
 
     # its bookkeeping folded apart; a nested map as rows, never JSON
-    book = pg.locator("[data-testid=bookkeeping]")
+    book = pg.locator("[data-panel=fields] details[data-apart]")
     book.wait_for(timeout=WAIT)
+    assert book.locator("summary").inner_text().startswith("ergostat's bookkeeping (")
     book.locator("summary").click()
-    group = book.locator(".field-block[data-field=group]")
+    group = book.locator("[data-field=group]")
     group.wait_for(timeout=WAIT)
     assert group.locator(".field-map-row[data-key=source] dd").inner_text() == "deployer"
     assert "{" not in group.inner_text() and group.locator("pre").count() == 0
 
     assert settled(pg, 2500) == []
-    assert pg.locator(".panel-kind-item-why").count() == 0                   # ergostat's own: no "Why isn't this done?"
-    for kind in ("item-summary", "item-fields", "log", "spans"):
-        assert pg.locator(f".panel-kind-{kind}").count() <= 1, kind          # no part twice
+    assert pg.locator("[data-panel=why]").count() == 0                       # ergostat's own: no "Why isn't this done?"
+    for panel in ("summary", "fields", "history", "state-timeline"):
+        assert pg.locator(f"[data-panel={panel}]").count() <= 1, panel       # no part twice
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
     pg.close()

@@ -210,7 +210,7 @@ def test_an_items_why_and_its_estimate(chirp):
     w = why(chirp, "task/2")
     assert row["waiting"] == w["root"]["says"] and row["why"] == w["summary"]
     assert row["next"].startswith(f"{w['root']['owner']} to {w['root']['action']}")
-    assert row["evidence"] == [x["says"] for x in w.get("evidence") or []][:6]
+    assert [x["text"] for x in row["evidence"]] == [x["says"] for x in w.get("evidence") or []][:6]   # (link pairs)
     assert classes(got)["waiting"] == classes(got)["expected done"] == "computed"
     quiet = ask(chirp, "all | item $item | items | show waiting | where waiting | as table", {"item": "ergostat.goal/x"})
     assert quiet["rows"] == []                       # (ergostat's own bookkeeping, or no projection: no row)

@@ -1533,11 +1533,72 @@
      }
     },
     {
-     "panel": "item-summary",
+     "panel": "document",
      "id": "summary",
+     "title": "Summary",
      "size": "m",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "notes",
+        "title": ""
+       },
+       {
+        "name": "belongs to",
+        "title": ""
+       },
+       {
+        "name": "projection",
+        "format": "link",
+        "to": "projection",
+        "none": "none (no projection matches this id)"
+       },
+       {
+        "name": "state",
+        "text": [
+         "{state}, entered {entered|ago}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "expected done",
+        "text": [
+         "{expected done|time} (90% by {expected by|time}); {expected why}",
+         "{expected done|time} (90% by {expected by|time})",
+         "{expected done|time}",
+         "not scheduled: {expected why}"
+        ]
+       },
+       {
+        "name": "events",
+        "format": "number"
+       },
+       {
+        "name": "first",
+        "format": "ago"
+       },
+       {
+        "name": "latest",
+        "text": [
+         "{latest}, {last|ago}",
+         "{latest}"
+        ]
+       },
+       {
+        "name": "on the diagrams"
+       },
+       {
+        "name": "examples",
+        "title": "its newest events, whole"
+       }
+      ]
+     }
     },
     {
      "panel": "spans",
@@ -1786,11 +1847,18 @@
      }
     },
     {
-     "panel": "item-fields",
+     "panel": "document",
      "id": "fields",
+     "title": "Fields",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | fields | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No fields: its events carry no data."
+     }
     },
     {
      "panel": "log",
@@ -1814,11 +1882,72 @@
    "title": "A goal",
    "panels": [
     {
-     "panel": "item-summary",
+     "panel": "document",
      "id": "summary",
+     "title": "Summary",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "notes",
+        "title": ""
+       },
+       {
+        "name": "belongs to",
+        "title": ""
+       },
+       {
+        "name": "projection",
+        "format": "link",
+        "to": "projection",
+        "none": "none (no projection matches this id)"
+       },
+       {
+        "name": "state",
+        "text": [
+         "{state}, entered {entered|ago}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "expected done",
+        "text": [
+         "{expected done|time} (90% by {expected by|time}); {expected why}",
+         "{expected done|time} (90% by {expected by|time})",
+         "{expected done|time}",
+         "not scheduled: {expected why}"
+        ]
+       },
+       {
+        "name": "events",
+        "format": "number"
+       },
+       {
+        "name": "first",
+        "format": "ago"
+       },
+       {
+        "name": "latest",
+        "text": [
+         "{latest}, {last|ago}",
+         "{latest}"
+        ]
+       },
+       {
+        "name": "on the diagrams"
+       },
+       {
+        "name": "examples",
+        "title": "its newest events, whole"
+       }
+      ]
+     }
     },
     {
      "panel": "time-chart",
@@ -2232,11 +2361,18 @@
      }
     },
     {
-     "panel": "item-fields",
+     "panel": "document",
      "id": "fields",
+     "title": "Fields",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | fields | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No fields: its events carry no data."
+     }
     },
     {
      "panel": "log",
@@ -2260,19 +2396,86 @@
    "title": "An item",
    "panels": [
     {
-     "panel": "item-why",
+     "panel": "document",
      "id": "why",
+     "title": "Why isn't this done?",
      "size": "full",
      "fit": true,
      "quiet": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | show waiting, next, why, evidence | where waiting | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
     },
     {
-     "panel": "item-summary",
+     "panel": "document",
      "id": "summary",
+     "title": "Summary",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "notes",
+        "title": ""
+       },
+       {
+        "name": "belongs to",
+        "title": ""
+       },
+       {
+        "name": "projection",
+        "format": "link",
+        "to": "projection",
+        "none": "none (no projection matches this id)"
+       },
+       {
+        "name": "state",
+        "text": [
+         "{state}, entered {entered|ago}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "expected done",
+        "text": [
+         "{expected done|time} (90% by {expected by|time}); {expected why}",
+         "{expected done|time} (90% by {expected by|time})",
+         "{expected done|time}",
+         "not scheduled: {expected why}"
+        ]
+       },
+       {
+        "name": "events",
+        "format": "number"
+       },
+       {
+        "name": "first",
+        "format": "ago"
+       },
+       {
+        "name": "latest",
+        "text": [
+         "{latest}, {last|ago}",
+         "{latest}"
+        ]
+       },
+       {
+        "name": "on the diagrams"
+       },
+       {
+        "name": "examples",
+        "title": "its newest events, whole"
+       }
+      ]
+     }
     },
     {
      "panel": "spans",
@@ -2392,11 +2595,18 @@
      ]
     },
     {
-     "panel": "item-fields",
+     "panel": "document",
      "id": "fields",
+     "title": "Fields",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | fields | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No fields: its events carry no data."
+     }
     },
     {
      "panel": "log",
@@ -2429,11 +2639,72 @@
    "title": "An AI session",
    "panels": [
     {
-     "panel": "item-summary",
+     "panel": "document",
      "id": "summary",
+     "title": "Summary",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "notes",
+        "title": ""
+       },
+       {
+        "name": "belongs to",
+        "title": ""
+       },
+       {
+        "name": "projection",
+        "format": "link",
+        "to": "projection",
+        "none": "none (no projection matches this id)"
+       },
+       {
+        "name": "state",
+        "text": [
+         "{state}, entered {entered|ago}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "expected done",
+        "text": [
+         "{expected done|time} (90% by {expected by|time}); {expected why}",
+         "{expected done|time} (90% by {expected by|time})",
+         "{expected done|time}",
+         "not scheduled: {expected why}"
+        ]
+       },
+       {
+        "name": "events",
+        "format": "number"
+       },
+       {
+        "name": "first",
+        "format": "ago"
+       },
+       {
+        "name": "latest",
+        "text": [
+         "{latest}, {last|ago}",
+         "{latest}"
+        ]
+       },
+       {
+        "name": "on the diagrams"
+       },
+       {
+        "name": "examples",
+        "title": "its newest events, whole"
+       }
+      ]
+     }
     },
     {
      "panel": "transcript",
@@ -2455,11 +2726,18 @@
      }
     },
     {
-     "panel": "item-fields",
+     "panel": "document",
      "id": "fields",
+     "title": "Fields",
      "size": "full",
      "fit": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | fields | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No fields: its events carry no data."
+     }
     },
     {
      "panel": "log",

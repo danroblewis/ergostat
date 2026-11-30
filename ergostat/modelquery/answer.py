@@ -402,17 +402,28 @@ def _sql_order(columns, expr: dict, types: dict, params: dict) -> str | None:
     return ", ".join(out)
 
 
+# (the steps after one item's row that read it in its projection: none for an id no projection reads)
+NEEDS_PROJECTION = ("steps", "field", "stays", "follow", "numbers", "buckets", "refused", "spans", "relations",
+                    "compare", "placed")
+
+
 def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     """The rows an expand step makes; how many of the steps after it it took in (a ``where`` the source answered)."""
     a, g, sel, b = st.a, st.g, st.sel, st.b
     prev = st.rows
     took = 0
+    if prev is not None and prev.kind == "items" and prev.projection is None and s.name in NEEDS_PROJECTION:
+        st.rows = R.no_rows(s.name, steps[i + 1:])  # (an id no projection reads: nothing folds it, so none)
+        return 0
+    if s.name == "fields" and prev is not None and prev.kind == "items":     # (one item's own fields, as one row)
+        st.rows = R.own_fields(a, prev.projection, _ids_of(prev))
+        return 0
     if s.name in ("states", "fields", "moves", "items", "kinds", "counted"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
         if s.name == "items" and sel.item is not None:     # item X | items: the item's own row, in its projection
-            if not sel.projections:                  # (an item no projection reads: no row, never an error)
-                st.rows = R.no_rows("items", steps[i + 1:])
+            if not sel.projections:                  # (an item no projection reads: its row, its readings said)
+                st.rows = R.unmodelled(a, sel.item, steps[i + 1:])
                 return 0
             st.rows, took = _items(st, sel.projections[0], steps, i, sel.item)
             return took

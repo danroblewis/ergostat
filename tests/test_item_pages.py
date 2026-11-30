@@ -129,7 +129,7 @@ def test_save_for_one_item_beside_the_projections_show(tmp_path):
     dashboards:
       show:                        # every ticket
         panels:
-          - {panel: item-fields, item: $item}
+          - {panel: document, query: {model: "all | item $item | items | fields | as document"}}
 """)
     p = project(tmp_path, text)
     display.save(p, {"level": "item", "projection": "ticket", "item": "2", "panels": [{"panel": "document", "draw": {"text": "2"}}]}, snap())

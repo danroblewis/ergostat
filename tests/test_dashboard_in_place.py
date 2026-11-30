@@ -29,7 +29,7 @@ OWN = MODEL.replace("""    otherwise: rest
           - {panel: table, query: {model: "all | projection $projection | counted | as table"}, size: full}
       show:
         panels:
-          - {panel: item-fields, item: $item, size: full}
+          - {panel: document, query: {model: "all | item $item | items | fields | as document"}, size: full}
           - {panel: table, query: {model: "all | projection $projection | counted | as table"}}
 """)
 SUB = """\
@@ -83,7 +83,7 @@ def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_pat
     assert again["status"] == "accepted" and p3.model.path.read_text().count("list:") == 1
     assert len(p3.model.spec.dashboards["ticket.list"].panels) == 1
     show = display.save(p3, {"projection": "ticket", "role": "show",
-                              "panels": [{"panel": "item-fields", "item": "$item"}]}, snap())
+                              "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}, snap())
     p4 = Project(mdl.load(tmp_path))
     assert show["dashboard"] == "ticket.show" and set(p4.model.spec.dashboards) >= {"ticket.list", "ticket.show"}
     display.reset(p4, {"projection": "ticket", "role": "list"}, snap())
@@ -99,7 +99,7 @@ def test_save_writes_a_projection_defined_in_a_subsystem_s_file_into_that_file(t
     write(tmp_path, MODEL.replace("dashboards:", "include: [desk.yaml]\ndashboards:"), desk=SUB)
     p = Project(mdl.load(tmp_path))
     main_before = p.model.path.read_text()
-    display.save(p, {"projection": "bug", "role": "show", "panels": [{"panel": "item-summary", "item": "$item"}]},
+    display.save(p, {"projection": "bug", "role": "show", "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]},
                  snap())
     assert p.model.path.read_text() == main_before
     sub = (tmp_path / "desk.yaml").read_text()
@@ -180,7 +180,7 @@ def test_save_refuses_what_check_would_refuse_and_writes_nothing(tmp_path):
     p = project(tmp_path)
     before = p.model.path.read_text()
     with pytest.raises(pr.ProposalError, match="does not pass check"):
-        display.save(p, {**LIST, "panels": [{"panel": "item-fields", "item": "$item"}]}, snap())   # a list has no $item
+        display.save(p, {**LIST, "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}, snap())   # a list has no $item
     with pytest.raises(pr.ProposalError, match="projection"):
         display.save(p, {**LIST, "projection": "epic"}, snap())
     assert p.model.path.read_text() == before and not pr.pending(p)
@@ -203,8 +203,8 @@ def test_the_page_saves_over_http_as_whoever_it_admits(tmp_path):
         listed = json.loads(urllib.request.urlopen(url + "/api/routes").read())
         assert "ticket.list" in [d["name"] for d in listed["dashboards"]]
         kinds = json.loads(urllib.request.urlopen(url + "/api/panel-kinds").read())
-        assert kinds["item-fields"]["params"]["item"]["type"] == "name"
-        assert kinds["item-fields"]["about"] == sd.ABOUT["item-fields"]
+        assert kinds["events"]["about"] == sd.ABOUT["events"]
+        assert "item-fields" not in kinds                           # (deleted: a document of the model query)
     finally:
         server.shutdown()
         server.server_close()

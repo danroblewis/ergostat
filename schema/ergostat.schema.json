@@ -729,9 +729,6 @@
         "panel": {
           "enum": [
             "diagram",
-            "item-summary",
-            "item-why",
-            "item-fields",
             "events",
             "diagram-projections",
             "table",
@@ -862,75 +859,6 @@
                 "says",
                 "size",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-summary"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-why"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-fields"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]

@@ -88,15 +88,17 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     pg = opened(browser, crew + "/agent/worker")                  # the old address: at /agents/worker
     pg.wait_for_url("**/agents/worker", timeout=WAIT)
     assert heading(pg) == "worker"
-    for kind in ("document", "item-summary", "table", "item-fields", "log"):    # a dashboard: no section by hand
+    for kind in ("document", "table", "log"):                                  # a dashboard: no section by hand
         pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
     runs = pg.locator("[data-panel=its-runs]")
     runs.locator("tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
     head = pg.locator("[data-panel=agent]")
     head.locator(".general-fields").wait_for(timeout=WAIT)
     assert "rung" in head.inner_text() and "program" in head.inner_text()     # its rung, always (invariant 4)
-    assert "ergostat.agent/worker" in pg.locator(".panel-kind-item-summary").inner_text() or \
-        "idle" in pg.locator(".panel-kind-item-summary").inner_text()
+    summary = pg.locator("[data-panel=summary] [data-field=projection]")        # its object's: a document of its row
+    summary.wait_for(timeout=WAIT)
+    assert "ergostat.agent" in summary.inner_text()
+    pg.locator("[data-panel=fields]").wait_for(timeout=WAIT)
     # the end of its log: a document of its block's reading log, its last 15 lines, the rest a click away, no path
     tail = pg.locator(".panel-kind-document pre.log-tail")
     tail.wait_for(timeout=WAIT)

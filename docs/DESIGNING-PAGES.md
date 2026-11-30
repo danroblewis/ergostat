@@ -285,7 +285,7 @@ bar: `bars`, or a `time-chart` of bars over time; stat, table, graph: their own;
 `distribution`; heatmap; candlestick; bode, nyquist, pole-zero: `frequency`). A generator's query (`{source: items |
 moves | counts | series | events, ...}`, the old editor's shortcuts) is still an entry of a component's `query:`.
 
-A design may still name one of today's other panel kinds (`item-summary`,
+A design may still name one of today's other panel kinds (`projections`,
 `projection-model`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
 (its appendix B). Do not add a new use of one where a component draws the same thing.
 

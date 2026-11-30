@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
-import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, wordsOf } from "../lib/format";
+import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
@@ -42,7 +42,13 @@ const parsed = (v: unknown): any => {
 /** An address a link pair names (lib/format linkPair): an item's (/item/ID, as ergostat's own answers write it) at its
  *  projection's address; another of the page's as written; a web address as it is. */
 export const pairHref = (to: string): string => {
-  if (to.startsWith("/item/")) { let id = to.slice(6).split("?")[0]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return itemHref(id); }
+  const [path, q = ""] = to.split("?");
+  const rest = (head: string) => { const t = path.slice(head.length); try { return decodeURIComponent(t); } catch { return t; } };
+  if (path.startsWith("/item/")) return itemHref(rest("/item/"), undefined, new URLSearchParams(q).get("projection"));
+  if (path.startsWith("/projections/")) return projectionHref(rest("/projections/"));
+  if (path.startsWith("/goals/")) return goalHref(rest("/goals/"));
+  if (path.startsWith("/agents/")) return agentHref(rest("/agents/"));
+  if (path === "/events" || path === "/diagrams" || path === "/inbox") return scopeHref("", path.slice(1), q);
   return to;
 };
 
@@ -52,14 +58,21 @@ export function PairLink({ text, to }: { text: string; to: string | null }) {
   return /^https?:\/\//.test(to) ? <a href={to} target="_blank" rel="noopener noreferrer">{text}</a> : <AppLink to={pairHref(to)}>{text}</AppLink>;
 }
 
+/** Link pairs in a line: " · " between them, a space alone after words that end in a colon (a note: its sentence,
+ *  then its links). */
+export function PairLine({ pairs }: { pairs: { text: string; to: string | null }[] }) {
+  return (
+    <span className="cell-list" data-links>{pairs.map((l, i) => (
+      <span key={i}>{i ? (pairs[i - 1].text.endsWith(":") || (!l.to && l.text.startsWith("(")) ? " " : " · ") : ""}<PairLink {...l} /></span>))}</span>
+  );
+}
+
 /** A map or a list where a word goes (a cell, a tile's label): its link pairs as links; else its words, cut at `n`
  *  letters, in full on hover. Never "[object Object]". */
 export function Brief({ v, n = 80 }: { v: unknown; n?: number }) {
   const xs = Array.isArray(v) ? v : [v];
   const links = xs.map(linkPair);
-  if (xs.length && links.every(Boolean)) return (
-    <span className="cell-list" data-links>{links.map((l, i) => <span key={i}>{i ? " · " : ""}<PairLink {...l!} /></span>)}</span>
-  );
+  if (xs.length && links.every(Boolean)) return <PairLine pairs={links as { text: string; to: string | null }[]} />;
   const w = wordsOf(v);
   return <span className="cell-words" title={w}>{w.length > n ? `${w.slice(0, n - 1)}…` : w}</span>;
 }
@@ -951,10 +964,98 @@ function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?:
   );
 }
 
+/** A field's value in a document of fields: a map as rows of its keys (nested), a list as its items (each a line
+ *  when any is a map or a list), a link pair (or a line of them) as links, a text of several lines as Markdown, a time
+ *  or a duration as one (`types`), a number with its unit; never JSON. */
+export function FieldSaid({ k, v, types = {}, units = {}, depth = 0 }: { k: string; v: unknown;
+  types?: Record<string, string | undefined>; units?: Record<string, string | undefined>; depth?: number }): ReactNode {
+  if (v == null || v === "") return <span className="muted">–</span>;
+  const l = linkPair(v);
+  if (l) return <PairLink {...l} />;
+  if (Array.isArray(v)) {
+    if (!v.length) return <span className="muted">none</span>;
+    const ls = v.map(linkPair);
+    if (ls.every(Boolean)) return <PairLine pairs={ls as { text: string; to: string | null }[]} />;
+    if (v.every((x) => x == null || typeof x !== "object")) return <>{v.map((x) => textOf(x)).join(", ")}</>;
+    if (depth > 4) return <>{wordsOf(v)}</>;
+    if (v.every((x) => Array.isArray(x) && x.length && x.every((y) => linkPair(y)))) return (     // (notes: a line each)
+      <div className="field-lines">{v.map((x, i) => <div key={i}><PairLine pairs={(x as unknown[]).map((y) => linkPair(y)!)} /></div>)}</div>
+    );
+    return <ul className="field-list">{v.map((x, i) => <li key={i}><FieldSaid k={k} v={x} depth={depth + 1} /></li>)}</ul>;
+  }
+  if (typeof v === "object") {
+    const es = Object.entries(v as Record<string, unknown>);
+    if (!es.length) return <span className="muted">none</span>;
+    if (depth > 4) return <>{wordsOf(v)}</>;
+    return (
+      <dl className="field-map">
+        {es.map(([x, y]) => <div key={x} className="field-map-row" data-key={x}><dt>{x.replace(/_/g, " ")}</dt>
+          <dd><FieldSaid k={x} v={y} depth={depth + 1} /></dd></div>)}
+      </dl>
+    );
+  }
+  if (typeof v === "string" && v.includes("\n")) return <Markdown source={v} />;
+  const t = depth ? timeField(k, v) : null;            // (a time within a map, by its name: as one, its number on hover)
+  if (t) return <span title={String(v)}>{t}</span>;
+  return <>{fieldSaid(types, k, v, units)}</>;
+}
+
+/** A column of an answer as a document of fields reads it: `note` said small beside its name (how it folds), `apart`
+ *  the label its field is folded under, apart from the rest (a built-in's bookkeeping). */
+export interface FieldMeta { name: string; note?: string; apart?: string }
+
+/** C8 `format: fields`: each field a line, its name then its value (FieldSaid; with `columns`, those alone, in order,
+ *  each as its column draws it, a title "" no name, and one with no value whose `none` is "" left out); the fields a
+ *  column puts `apart` after the rest, folded under that label. `layout: row`: in one wrapped row, none with no value,
+ *  one titled "" a line of its own. */
+function FieldLines({ row, columns, meta = [], types, units, layout }: { row: Row; columns?: ColumnDef[]; meta?: FieldMeta[];
+  types?: Record<string, string | undefined>; units?: Record<string, string | undefined>; layout?: string }) {
+  const inRow = layout === "row";
+  // (a value drawn as rows or items, not words: a line of its own in a row)
+  const block = (v: unknown) => !!v && typeof v === "object" && !linkPair(v)
+    && !(Array.isArray(v) && v.every((x) => x == null || typeof x !== "object" || linkPair(x)));
+  const of = new Map(meta.map((m) => [m.name, m]));
+  const cols = new Map((columns || []).map((c) => [c.name, c]));
+  const blank = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
+  const names = (columns ? columns.map((c) => c.name) : Object.keys(row))
+    .filter((n) => !(blank(row[n]) && (inRow || cols.get(n)?.none === "") && (cols.get(n)?.text == null || !sayFirst([cols.get(n)!.text!].flat(), row))));
+  const line = (n: string) => {
+    const c = cols.get(n), m = of.get(n);
+    return (
+      <div key={n} data-field={n} data-whole={inRow && (c?.title === "" || block(row[n])) ? "" : undefined}>
+        <dt>{c?.title ?? n.replace(/_/g, " ")}{m?.note && <span className="muted small rule" title="how every event it reads folds into it"> {m.note}</span>}</dt>
+        <dd>{c && (c.format || c.text != null) ? <Cell v={row[n]} c={c} most={0} row={row} />
+          : blank(row[n]) && c?.none != null ? c.none : <FieldSaid k={n} v={row[n]} types={types} units={units} />}</dd>
+      </div>
+    );
+  };
+  const labels = [...new Set(names.map((n) => of.get(n)?.apart).filter(Boolean))] as string[];
+  const own = names.filter((n) => !of.get(n)?.apart);
+  return (
+    <>
+      {own.length > 0 && (inRow ? <dl className="general-fields-row" data-layout="row">{own.map(line)}</dl>
+        : <dl className="dl general-fields">{own.map(line)}</dl>)}
+      {labels.map((label) => {
+        const ns = names.filter((n) => of.get(n)?.apart === label);
+        return (
+          <details key={label} className="bookkeeping" data-apart={label}>
+            <summary>{label} ({ns.length} field{ns.length > 1 ? "s" : ""})</summary>
+            <dl className="dl general-fields">{ns.map(line)}</dl>
+          </details>
+        );
+      })}
+    </>
+  );
+}
+
 /** C8: a text as its format draws it (Markdown, YAML, JSON, code, a log's end), or a row as its fields; folded when
  *  asked; `lines` of it drawn (a log-tail's last N, any other text's first N), the rest a click away; a row of fields
  *  with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, head, against, context, lines, types = {}, units = {} }: { text?: unknown; row?: Row; format?: string; fold?: string;
+export function DocumentView({ text, row, format, fold, layout, head, against, context, lines, types = {}, units = {}, columns, meta }: { text?: unknown; row?: Row; format?: string; fold?: string;
+  /** fields only: the fields drawn, in order, each as its column says (C1's column options) */
+  columns?: ColumnDef[];
+  /** fields only: the answer's columns' `note` and `apart` (FieldMeta) */
+  meta?: FieldMeta[];
   /** the lines drawn, the rest behind "Show all N lines": a log-tail's last N, any other text's first N */
   lines?: number;
   /** fields only: each field's unit, said beside its number */
@@ -979,17 +1080,7 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   const shown = cut ? (tail ? ls.slice(-lines!) : ls.slice(0, lines!)).join("\n") : whole;
   const more = cut ? <button type="button" className="transcript-more doc-more" data-more onClick={() => setAll(true)}>{`Show all ${ls.length} lines`}</button> : null;
   if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
-  else if (format === "fields" && layout === "row") body = (
-    <dl className="general-fields-row" data-layout="row">
-      {Object.entries(row || {}).filter(([, v]) => v != null && v !== "").map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v, units)}</dd></div>))}
-    </dl>
-  );
-  else if (format === "fields") body = (
-    <dl className="dl general-fields">
-      {Object.entries(row || {}).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v == null ? "–" : fieldSaid(types, k, v, units)}</dd></div>)}
-    </dl>
-  );
+  else if (format === "fields") body = <FieldLines row={row || {}} columns={columns} meta={meta} types={types} units={units} layout={layout} />;
   else if (tail) body = <>{more}<pre className="log-tail" data-lines={cut ? lines : ls.length}>{shown}</pre></>;
   else if (format === "markdown") body = <><Markdown source={shown} />{more}</>;
   else body = <><Code code={shown} lang={format === "code" ? undefined : format} />{more}</>;

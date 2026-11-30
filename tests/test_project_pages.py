@@ -26,7 +26,7 @@ pages:
       - {panel: document, size: full, draw: {text: "Ours."}}
   item:
     panels:
-      - {panel: item-fields, item: $item, size: full}
+      - {panel: document, query: {model: "all | item $item | items | fields | as document"}, size: full}
 """
 
 
@@ -43,7 +43,7 @@ def test_pages_are_read_and_checked_as_dashboards(tmp_path):
     assert errors(problems) == []
     assert set(spec.pages) == {"overview", "item"}
     assert spec.pages["overview"].title == "Ours" and [x.panel for x in spec.pages["overview"].panels] == ["document"]
-    assert spec.pages["item"].panels[0].params["item"] == "$item"
+    assert "$item" in spec.pages["item"].panels[0].params["query"]["model"]
     assert "pages.overview" not in spec.dashboards            # never a dashboard of its own address
 
 
@@ -54,7 +54,7 @@ pages:
     panels: [{panel: document, draw: {text: x}}]
   overview:
     nav: true
-    panels: [{panel: item-fields, item: $item}]
+    panels: [{panel: document, query: {model: "all | item $item | items | fields | as document"}}]
   goals:
     panels: [{panel: nope}]
 """
@@ -105,7 +105,7 @@ def test_save_at_the_projects_level_writes_pages_keeping_the_file_and_revert_tak
     # saved again, in its place; another page beside it
     display.save(p2, {**draft, "panels": [{"panel": "document", "size": "s", "draw": {"text": "Again."}}]}, snap())
     p3 = Project(mdl.load(tmp_path))
-    display.save(p3, {"level": "project", "page": "item", "panels": [{"panel": "item-fields", "item": "$item"}]}, snap())
+    display.save(p3, {"level": "project", "page": "item", "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}, snap())
     p4 = Project(mdl.load(tmp_path))
     assert set(p4.model.spec.pages) == {"overview", "item"}
     assert p4.model.spec.pages["overview"].panels[0].params["draw"]["text"] == "Again."
@@ -122,7 +122,7 @@ def test_save_at_the_projects_level_refuses_what_check_refuses(tmp_path):
     before = p.model.path.read_text()
     for draft in ({"level": "project", "page": "front", "panels": [{"panel": "document", "draw": {"text": "x"}}]},
                   {"level": "system", "page": "overview", "panels": [{"panel": "document", "draw": {"text": "x"}}]},
-                  {"level": "project", "page": "overview", "panels": [{"panel": "item-fields", "item": "$item"}]}):
+                  {"level": "project", "page": "overview", "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}):
         try:
             display.save(p, draft, snap())
         except pr.ProposalError:

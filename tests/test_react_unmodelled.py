@@ -1,4 +1,4 @@
-"""An item no projection matches is still drawn (its events folded as they are), labelled as not in the model, with
+"""An item no projection matches is still drawn (its row, its events on the record), labelled as not in the model, with
 the projection to add; its address keeps the id's slash (/item/missioner/1235)."""
 
 from __future__ import annotations
@@ -28,9 +28,11 @@ def site(tmp_path_factory):
 
 def test_an_unmodelled_item_says_so_and_what_to_add(site, browser):
     pg = opened(browser, site + "/item/missioner/1235")
-    pg.wait_for_selector(".unmodelled-note", timeout=WAIT)
-    note = pg.locator(".unmodelled-note").inner_text()
-    assert "Not in the model." in note and "No projection matches missioner/1235" in note
-    assert "projections:\n  missioner:\n    query: key.startswith('missioner/')" in note
+    note = pg.locator("[data-panel=summary] [data-field=notes]")    # (the summary's notes: a reading of its row)
+    note.wait_for(timeout=WAIT)
+    words = note.inner_text()
+    assert "Not in the model: no projection matches missioner/1235" in words
+    assert "missioner: {query: \"key.startswith('missioner/')\"}" in words
+    pg.locator(".panel-kind-log", has_text="mission.started").wait_for(timeout=WAIT)   # its events: on the record
     assert settled(pg) == []
     pg.close()

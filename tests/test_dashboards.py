@@ -67,9 +67,9 @@ dashboards:
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}
       - {panel: events, about: short-queue, note: its events}
-      - {panel: item-fields, item: ticket/1, size: s}
-      - {panel: item-summary, item: ticket/2}
-      - {panel: item-fields, item: ticket/3}
+      - {panel: events, match: ticket/1, size: s}
+      - {panel: events, match: ticket/2}
+      - {panel: events, match: ticket/3}
       - {panel: document, draw: {text: "Tickets are counted from their events."}}
 """
 
@@ -144,7 +144,7 @@ def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
-    ("{panel: item-fields, item: ticket/1, size: s}", "{panel: item-fields, item: ticket/1, size: xl}",
+    ("{panel: events, match: ticket/1, size: s}", "{panel: events, match: ticket/1, size: xl}",
      "bad-dashboard", ""),
     ("    title: The desk", "    owner: me", "unknown-key", ""),
 ])
@@ -231,7 +231,8 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
             assert x["answer"]["results"][0]["shape"] in ("series", "table"), x["answer"]
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
-    assert got["panels"][4]["answer"]["id"] == "ticket/1"   # (its own answer, not another's)
+    mine = got["panels"][4]["answer"]            # (its own answer, not another's)
+    assert mine and {e["item"] for e in mine} == {"ticket/1"}
     listed = api(live, "dashboards", {})
     assert [(d["name"], d["panels"], d["declared"]) for d in listed] == [("default", 2, False), ("ops", 8, True)]
     assert api(live, "dashboard/nope", {}) is None
@@ -242,10 +243,10 @@ OTHER = MODEL + """\
     title: Another desk
     window: 2h
     panels:
-      - {panel: item-summary, item: ticket/2}
+      - {panel: events, match: ticket/2}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: document, draw: {text: other words}}
-      - {panel: item-fields, item: ticket/2}
+      - {panel: events, match: ticket/2, note: again}
 """
 
 
@@ -259,7 +260,7 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["item-summary", "time-chart", "document", "item-fields"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["events", "time-chart", "document", "events"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
@@ -286,22 +287,21 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     from ergostat.web import dashboard_api, server
     from ergostat.web.server import api
     fast, gate, calls = server._answer, __import__("threading").Event(), []
-    slowed = "item-fields"
+    slowed = "events"
 
-    def slow(live_, path, *a, **k):                        # the first call of the item-fields panel: held
-        if path == "items/ticket%2F3":                     # (the last item-fields panel: kinds keeps the last)
+    def slow(live_, path, q, *a, **k):                     # the first call of ticket/3's events panel: held
+        if path == "events" and q.get("match") == ["ticket/3"]:   # (the last events panel: kinds keeps the last)
             calls.append(1)
             if len(calls) == 1:
                 gate.wait(10)
-        return fast(live_, path, *a, **k)
+        return fast(live_, path, q, *a, **k)
     monkeypatch.setattr(server, "_answer", slow)
     began = time.monotonic()
     got = api(live, "dashboard/ops", {})
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
-    assert all("answer" in kinds[k] for k in ("time-chart", "bars", "events", "item-summary",
-                                              "document")), \
+    assert all("answer" in kinds[k] for k in ("time-chart", "bars", "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others
@@ -316,11 +316,11 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != slowed] == \
         [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != slowed]
     held = [x for x in again["panels"] if x["panel"]["panel"] == slowed][-1]
-    assert held["answer"]["id"] == "ticket/3"                              # answered, of the same moment
+    assert {e["item"] for e in held["answer"]} == {"ticket/3"}   # answered, of the same moment
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "item-summary, item: ticket/1", "document, draw: {text: n}"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "events, match: ticket/1", "document, draw: {text: n}"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):

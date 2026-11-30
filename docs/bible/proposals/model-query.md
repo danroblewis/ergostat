@@ -623,7 +623,17 @@ appendix B *Snap* views were not made):
   `waiting`, `next`, `why`, `evidence` (`ergostat why`'s answer, of the record as it is now; none at a past moment,
   for ergostat's own bookkeeping, or for an item done or held by nothing known; the first 20 rows), and `expected
   done`, `expected by`, `expected why` (the forecast's p50, p90 and why, of now only). `item $item | items` is the one
-  item's row in its projection (none: an item no projection reads).
+  item's row in its projection (round 6: an item no projection reads has its row all the same, its id and the readings
+  said beside it; the steps that fold it in a projection, `spans`, `relations`, `compare`, `numbers`..., none).
+  Round 6: `evidence` is a list of link pairs (`{text, to}`: each piece linked to what it is about, never the item's
+  own page), and `why`, when nothing holds it, says why (it is done, it lives on, ergostat's own, a past moment).
+- **What is said beside an item** (round 6, the item-summary kind it replaced): `projection`, `notes` (a list of
+  notes, each a line of link pairs: not in the model, seen by several projections, a model change's drafts, a group of
+  unexplained events, a finding), `belongs to` (a built-in's owner-facing object), `on the diagrams` (its path in
+  System dynamics and Blocks, when anything in the model counts its projection) and `examples` (a group of unexplained
+  events' newest, whole, each read by its id), each from its row, its fields (`item_fields`) and the model, never the
+  record. `item I | items | fields`: its own fields as one row (its projection's shown first, a lease never), each
+  column's `note` how it folds and `apart` a built-in's bookkeeping, an id of another item a link pair to it.
 
 What is still not read (the kinds it keeps, docs/roadmap/panels-consolidation.md): a goal's performance (the
 background's loop analysis), the loop analysis's proposals to accept or dismiss, and the status's housekeeping that is

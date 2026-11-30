@@ -64,15 +64,14 @@ KINDS = {
 # ---- the agents group: none since round 6 (an agent's page is panels of its block's readings)
 NEEDS_AGENTS: dict[str, str] = {}      # (round 6: an agent's page is panels of its block's readings; none needs agent:)
 
-# ---- the items group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/items.tsx): KIND → its parameters
-_ITEM = {"item"}                      # one item, by its id (any id: it need not be recorded yet)
-_ONE_ITEM = ("item-summary", "item-why", "item-fields")
+# ---- the items group's kinds of panel: none since round 6 (each a component of a model query)
 KINDS.update({
-    **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
 })
 # (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
-#  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`)
-NEEDS_ITEMS: dict[str, str] = {k: "item" for k in _ONE_ITEM}
+#  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`; one item's
+#  summary, why and fields, item-summary, item-why and item-fields: deleted in round 6, documents of `item I | items`'s
+#  readings and of `item I | items | fields`: none is left)
+NEEDS_ITEMS: dict[str, str] = {}
 
 
 def _one_of(*words):
@@ -86,10 +85,6 @@ def _flag(v):
     return None if isinstance(v, bool) else "true or false"
 
 
-def _text(v):
-    return None if isinstance(v, str) and v.strip() else "text"
-
-
 def _whole(low: int, top: int):
     return lambda v: None if not isinstance(v, bool) and isinstance(v, int) and low <= v <= top else \
         f"a whole number from {low} to {top}"
@@ -97,7 +92,6 @@ def _whole(low: int, top: int):
 
 # KIND → {parameter: its check, None or what it must be}: read before the shared checks (which then check its names)
 CHECKS_ITEMS = {
-    **{k: {"item": _text} for k in _ONE_ITEM},
 }
 
 # (a system's runs and costs: a time chart and a table since round 6, and the model query's costs step: the costs
@@ -742,6 +736,21 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              '{panel: table, '
                              'title: Its fields among its peers, query: {model: "all | item {P} | items | placed | as '
                              'table"{B}}, draw: {columns: [{name: field, format: code}, placed]}, quiet: true})'),
+    # (round 6: one item's summary, why and fields as documents of its row's readings and of its own fields: notes
+    # and evidence as link pairs, a nested map as rows, a built-in's bookkeeping folded apart)
+    "item-summary": ("item", '{panel: document, title: Summary, query: {model: "all | item {P} | items | show notes, '
+                             'belongs to, projection, state, entered, expected done, expected by, expected why, events, '
+                             'first, latest, last, on the diagrams, examples | as document"{B}}, draw: {format: fields, '
+                             'layout: row, columns: [{name: notes, title: ""}, {name: belongs to, title: ""}, {name: '
+                             'projection, format: link, to: projection}, {name: state, text: "{state}, entered '
+                             '{entered|ago}"}, {name: expected done, text: "{expected done|time} (90% by {expected '
+                             'by|time})"}, {name: events, format: number}, {name: first, format: ago}, {name: latest, '
+                             'text: "{latest}, {last|ago}"}, on the diagrams, examples]}}'),
+    "item-why": ("item", '{panel: document, title: "Why isn\'t this done?", query: {model: "all | item {P} | items | '
+                         'show waiting, next, why, evidence | where waiting | as document"{B}}, draw: {format: fields}, '
+                         'quiet: true} (why says why nothing holds it: done, it lives on, ergostat\'s own)'),
+    "item-fields": ("item", '{panel: document, title: Fields, query: {model: "all | item {P} | items | fields | as '
+                            'document"{B}}, draw: {format: fields, empty: "No fields: its events carry no data."}}'),
     # (round 6: each field's fold, description and from, and what its objects hold in words, in the schema's rows)
     "projection-fields": ("projection", '{panel: table, title: Its fields, query: {model: "all | projection {P} | as '
                                         'schema"{B}}, draw: {columns: [{name: field, format: code}, type, {name: '
@@ -873,9 +882,6 @@ ABOUT = {
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
-    "item-summary": "One item: its projection, its state and its age.",
-    "item-why": "Why one item is not done: where it waits and on what.",
-    "item-fields": "One item's fields, as its events folded them.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
