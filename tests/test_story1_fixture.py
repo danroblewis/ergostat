@@ -49,6 +49,26 @@ def test_unexplained_arrived_is_read_by_source_from_the_tally(seeded):
     assert list(by) == sorted(by, key=lambda s: -by[s])                                          # the most first
 
 
+def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seeded):
+    """An item's moves recorded out of their own times' order (its first event read after a later one: the fixture's
+    ergostat.unexplained items, raised when the record is read and sent back at an earlier time) leave a stay of 0,
+    never a negative one; v3's Little's law per step then says L, the mean number in a state, at 0 or more."""
+    import json
+
+    from ergostat.datasources import sql
+    p, now = seeded
+    w = {"since": now - 900, "until": time.time(), "step": 60}
+    _, spans = sql.rows(p, p.model.spec, "select entered, \"left\" from item_spans where projection = "
+                        "'ergostat.unexplained'", w, 10)
+    assert spans and all(left is None or left >= entered for entered, left in spans)
+    v3 = json.loads((Path(__file__).parent.parent / "ergostat/web/ui/src/lib/designs/v3.json").read_text())
+    [little] = [x for x in v3["pages"]["goal"]["panels"] if x.get("id") == "little"]
+    cols, rows = sql.rows(p, p.model.spec, little["query"]["sql"], {**w, "goal": "events-explained"}, 10)
+    got = [dict(zip(cols, r, strict=True)) for r in rows]
+    assert got and all(r["L"] >= 0 for r in got), got
+    assert any(r["step"] == "waiting before Draft" for r in got)
+
+
 V1_CHAIN = ("modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, "
             "stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, "
             "flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, "
