@@ -91,6 +91,9 @@ def _change_evidence(x: dict) -> dict:
         fit = _benefit(x)
     except Exception:                                   # (a change whose fits cannot be read: none said)
         fit = {}
+    if fit and fit.get("nmse_before") is None and fit.get("nmse_after") is None and not (x.get("gate") or {}).get("said"):
+        # neither number recorded: say so, never "whole model – → –" (the owner read dashes as evidence)
+        fit = {**fit, "said": "none recorded: the whole model's fit was not measured before or after this change"}
     return {"judge": {"verdict": v.get("verdict"), "why": str(v.get("why") or "")} if v else None,
             "fit": {"said": fit.get("said"), "before": fit.get("nmse_before"), "after": fit.get("nmse_after"),
                     "better": fit.get("better")} if fit.get("said") else None,
@@ -274,9 +277,39 @@ def _changes(p, spec, now: float) -> list[dict]:
              "change": {"summary": x.get("title") or x["id"], **_diff(p, x)}, "evidence": _change_evidence(x),
              "from": {"name": x.get("made_by") or "ergostat", "rung": x.get("made_by_rung")},
              **({"control": True} if x.get("kind") in ("process", "tuning") else {}),
+             **_unserved(spec, x),
              **({"links": [{"label": f"Open {n} in the workbench", "link": workbench_link(n, x["id"]), "projection": n}
                            for n in x["drafted"]]} if x.get("drafted") else {})}
             for x in xs + control_pending(p, spec)]
+
+
+def _unserved(spec, x: dict) -> dict:
+    """A change that adds a goal no block serves, said on its card before it is accepted (the owner learned it only
+    after: "cannot close: none of its valves acts on ..."): accepted, the goal is watched, met or missed, never held.
+    Its ``warn`` and, for its reading's history, a link to the items it counts; else nothing."""
+    if x.get("kind") != "control":
+        return {}
+    parts = [str(r) for r in (x.get("parts") or [])]
+    names = [r.split(".", 1)[1] for r in parts if r.startswith("goal.")] or \
+        ([str((x.get("goal") or {}).get("name"))] if (x.get("goal") or {}).get("name") else [])
+    new = [g for g in names if g not in spec.goals]
+    if not new or any(r.startswith("block.") for r in parts):
+        return {}
+    if any(b.goal in new for b in spec.blocks.values()):
+        return {}
+    held = next((r.split(".", 1)[1] for r in parts if r.startswith("stock.")), None) or \
+        str((x.get("goal") or {}).get("part") or "").partition(".")[2] or "it"
+    out = {"warn": f"nothing would act on it: no block serves {', '.join(new)}, so its loop cannot close (none of its "
+                   f"valves acts on a flow of {held}); accepted, it is watched, met or missed, not held"}
+    st = spec.stocks.get(held)
+    q = next((s.items for s in (st.sensors.values() if st is not None else []) if s.items), None) or {}
+    state = q.get("state")
+    state = state[0] if isinstance(state, list) and len(state) == 1 else state
+    if q.get("kind") and isinstance(state, str):
+        from urllib.parse import quote
+        out["links"] = [{"label": f"The {q['kind']} items in {state} (the record the setpoint is suggested from)",
+                         "link": f"/{quote(q['kind'])}?state={quote(state)}"}]
+    return out
 
 
 def _change_details(x: dict) -> list[dict]:

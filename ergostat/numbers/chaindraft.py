@@ -397,7 +397,8 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
                     "goal": {"projection": kind, "name": name, "part": part, "hold": hold, "suggested": suggested,
                              **({"auxiliary": aux} if aux else {})},
                     "reasons": [{"says": f"a goal worth holding on {kind}'s chain: {says}; the setpoint is the owner's "
-                                         f"to set, suggested from the record ({_said(suggested)})"}]})
+                                         f"to set, suggested from the record{_over(suggested)} "
+                                         f"({_said({k: v for k, v in suggested.items() if k != 'over_h'})})"}]})
 
     # the backlog: where the items arrive
     arrive = [b for (a, b), n in rec["moves"].items() if a is None and b in c.stock_of]
@@ -447,6 +448,12 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
             goal(_free(f"no-{word}-{s}", taken), f"flow.{f.name}", "<= 0", f"no {one} ends {s}",
                  {"moves": n, "per_h": round(n / max(rec["span"] / 3600.0, 1e-9), 6)}, tolerance="0")
     return out
+
+
+def _over(x: dict) -> str:
+    """Where a suggested level comes from: its items' moves over the record's span (longer than a stock's readings,
+    which begin with the run: so its max is on no chart of them)."""
+    return f" of its items, by their moves over the last {ye.duration(x['over_h'])}" if x.get("over_h") else ""
 
 
 def _said(x: dict) -> str:

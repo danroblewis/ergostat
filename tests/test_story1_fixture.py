@@ -196,6 +196,20 @@ def test_the_blocks_say_what_they_know_every_stock_an_integrator_a_module_its_dr
     assert "integrator (1/s)" in ptasks["says"]
 
 
+def test_the_decision_says_what_the_owner_needs_before_accepting(seeded):
+    """The Inbox's one decision (the fixer's goal tasks-pending-held), as the owner found it short: the fit said
+    "whole model – → –" (now why there is none), the "max 4" behind its setpoint on no chart (now where it comes
+    from, and a link to the items it counts), and that nothing would act on the goal said only after Accept (now on
+    the card)."""
+    from ergostat.inbox.entries import entries
+    p, _ = seeded
+    [e] = [x for x in entries(p) if x["kind"] == "change" and "tasks-pending-held" in x["title"]]
+    assert "–" not in e["evidence"]["fit"]["said"] and "not measured" in e["evidence"]["fit"]["said"]
+    assert e["warn"].startswith("nothing would act on it") and "tasks-pending" in e["warn"]
+    assert {"link": "/task?state=pending"}.items() <= e["links"][0].items()
+    assert "by their moves over the last" in e["why"] and "max" in e["why"]
+
+
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
     its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events

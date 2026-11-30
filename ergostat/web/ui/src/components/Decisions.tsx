@@ -283,7 +283,7 @@ export function Decisions({ entries, empty = "Nothing waits for you." }: { entri
     <div className="decisions" role="group" aria-describedby="may-do" ref={inside}
       onMouseEnter={() => hold(true)} onMouseLeave={() => hold(!!inside.current?.contains(document.activeElement))}
       onFocus={() => hold(true)} onBlur={(ev) => hold(!!inside.current?.contains(ev.relatedTarget as Node))}>
-      <p id="may-do" className="may-do">You can look at everything. Approving or denying these is the only thing that changes the system.</p>
+      <p id="may-do" className="may-do">You can look at everything. Answering these, with the buttons on each, is the only thing that changes the system.</p>
       {waiting > 0 && <p className="wait-held" data-held>{waiting} update{waiting === 1 ? "" : "s"} waiting while you read ·{" "}
         <Button variant="ghost" onClick={show}>show them</Button></p>}
       {groups.map((g) => (g.length > 1 ? <Folded key={g[0].fold} es={g} /> : <DecisionCard key={g[0].id} e={g[0]} />))}

@@ -314,7 +314,8 @@ def _decision(p: Project, t: float) -> None:
            "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
            "reasons": [{"says": f"a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
                                 f"record held {held}; the setpoint is the owner's to set, suggested from the "
-                                f"record (p90 {ye.number(p90)}, max {ye.number(most)}, now {ye.number(now_in)})",
+                                f"record of its items, by their moves over the last {ye.duration(rec['span'] / 3600.0)} "
+                                f"(p90 {ye.number(p90)}, max {ye.number(most)}, now {ye.number(now_in)})",
                         "evidence": "fit:stock.tasks-pending.r2"}]}
     # (recorded as improve.submit records a change it checked, without its check: the check replays and refits the
     #  model, a minute and more on this record, and says what is written here)
