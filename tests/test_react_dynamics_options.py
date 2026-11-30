@@ -158,8 +158,8 @@ def test_each_option_draws_with_no_page_error(browser, site):
     pg = opened(browser, url + "/dynamics")
     pg.locator(".panel-form-diagram svg .node.k-stock").first.wait_for(timeout=WAIT)
     readable = pg.locator(".panel-form-diagram").nth(0)
-    readable.locator(".sd-level").first.wait_for(timeout=WAIT)        # the level 22, its unit apart
-    assert readable.locator(".sd-unit").first.text_content() == "tasks"
+    readable.locator(".node.k-stock .sd-value").first.wait_for(timeout=WAIT)        # no sensor has read a level here:
+    assert readable.locator(".node.k-stock .sd-value").first.text_content() == "not read"     # said in words, never "– tasks"
     assert "program block ec2-feed" in readable.locator(".sd-flow-block").all_text_contents()   # rung word and block
     assert readable.locator(".pipe-head").count() >= 7 and readable.locator(".sd-valve").count() >= 8
     assert "pending-short" in readable.locator(".sd-loop-mark").first.text_content()            # ↻ B1 pending-short

@@ -40,9 +40,11 @@ def overview(tmp_path_factory):
 def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
     pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
+    # the example's modelling has ai: false: that said first, in words (C10 AI-off note), then the goals
+    pg.locator("[data-panel='ai-off']", has_text="drafting is off (ai: false)").wait_for(timeout=WAIT)
+    ids = pg.locator("#main .panel").evaluate_all("els => els.map(e => e.dataset.panel)")
+    assert ids[:2] == ["ai-off", "goals"], ids
     kinds = pg.locator("#main .panel").evaluate_all("els => els.map(e => [...e.classList].find(c => c.startsWith('panel-kind-') || c === 'panel-form-diagram'))")
-    assert kinds[0] == "panel-kind-table" and pg.locator("#main .panel").first.get_attribute("data-panel") == "goals", \
-        kinds                                                                   # the goals first
     for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In projections"):
         assert pg.get_by_text(gone).count() == 0, gone
     assert pg.locator("[data-panel='attention'], #may-do").count() == 0
@@ -57,7 +59,7 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     glance.locator(".stat-group[data-group='Health'] [data-tile='ergostat.run']").wait_for(timeout=WAIT)
     pg.locator("[data-panel='health']").get_by_text("No alarm, fault, failing sensor or daemon down.").wait_for(timeout=WAIT)
     # what it costs, right after the goals: AI spend, CPU and memory, each its own chart
-    assert kinds[1] == "panel-kind-costs", kinds
+    assert kinds[2] == "panel-kind-costs", kinds
     for r in ("usd", "cpu", "memory"):
         pg.locator(f".panel-kind-costs .costs-col[data-resource='{r}']").wait_for(timeout=WAIT)
     # the three diagrams reduced: each the real drawing, each with a way into the whole one
