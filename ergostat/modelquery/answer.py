@@ -623,12 +623,13 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
     system = sel.start
     if view == "process":
         ks = list(dict.fromkeys(sel.projections))
-        if not ks and sel.narrowed:              # a selected stock or flow brings the projection that counts it
-            ks = sorted({g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
+        if not ks and sel.narrowed:              # a projection kept, or a selected stock or flow: the one counting it
+            ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "projection"}
+                        | {g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
         one = lambda k: (values.get(k) or None)   # noqa: E731   (the Process view's own choices: by, paths)
         got = drawn(a.live, a.p, a.snap, a.until if a.past else None, "process", system=system,
                     process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
-        return {**_corresponded(got, a.model), "shape": "process"}
+        return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process"}
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
     if sel.open_all:
@@ -659,6 +660,29 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         from .control import loop_rows
         got = {**got, "rows": loop_rows(a, g, sel.goals, system)}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}
+
+
+def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
+    """What the process map reads of each projection drawn by its states (5.6: compiled SQL, ``:projection`` bound):
+    ``states``, each declared state in order with the items in it now (and the first of them), its median and p90 stay
+    and its oldest wait; ``ladder``, the stays of the items its lead-time ladder is drawn for (``$item`` when it is one
+    of the projection's, else the one finished last and the one open longest); and ``blocks``, each block's rung and
+    model (literal), for the value stream's steps to say who fills them."""
+    import fnmatch
+    states: dict[str, list[dict]] = {}
+    ladder: list[dict] = []
+    item = values.get("item") if isinstance(values.get("item"), str) else None
+    for k in got.get("projections") or []:
+        name = k.get("name")
+        kind = (a.spec.items or {}).get(name) if a.spec is not None else None
+        if kind is None or not kind.states or k.get("remote") or k.get("schedule"):
+            continue
+        states[name] = R.process_states(a, name)
+        mine = item if item and fnmatch.fnmatchcase(item, kind.id) else None
+        ladder += R.ladder(a, name, [mine] if mine else R.ladder_ids(a, name))
+    blocks = {n.name: {"rung": n.props.get("rung"), "model": n.props.get("model")}
+              for n in g.nodes.values() if n.kind == "block"}
+    return {"states": states, "ladder": ladder, "blocks": blocks}
 
 
 def _corresponded(got: dict, model) -> dict:

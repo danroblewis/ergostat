@@ -324,6 +324,28 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     },
 }
 COMPONENTS = tuple(DRAW)
+# the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
+# the diagram's model query answers ``as process``. Any of them draws the map on a fixed column grid (readable boxes:
+# the state's short name in its box, the full name on hover; counts in the gap above each line; returns and bypasses
+# in strips outside the row; a finished state double-ruled), never laid out by ELK.
+DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
+    "node": ("data", "what each state's box says: {wip: the count now, median: the median stay, tokens: the items "
+                     "themselves, as links, when it holds tokens_most or fewer}"),
+    "tokens_most": ("number", "items named in a state when it holds this many or fewer (1 to 10; 5)"),
+    "counts": ("flag", "each move's count, in the gap above its line"),
+    "times": ("text", "on each move, the time in the state before it: none, median, or p90 (the median and the 90th)"),
+    "hide_unreached": ("flag", "states no item has entered are left out, and named under the map"),
+    "grid": ("number", "the column grid, px (152: a 104 px box and a 48 px gap), shared by a page's diagrams"),
+    "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}], suppliers: [{name, into, who, "
+                             "says}], owner: {states, after, before} or true, queues, bottleneck, ladder}: each step's "
+                             "data box (who fills it and its rung, in work, done, cycle p50), queue triangles with the "
+                             "count and the oldest wait, a second supplier, the owner's step, the bottleneck, and the "
+                             "lead-time ladder under the steps"),
+    "empty": ("text", "the words when there is nothing to draw yet"),
+}
+VALUE_STREAM = ("steps", "suppliers", "owner", "queues", "bottleneck", "ladder")
+NODE_SAYS = ("wip", "median", "tokens")
+TIMES = ("none", "median", "p90")
 KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
 # the Blocks diagram's options (the Bible's C10; the component sheet K-Blocks, v2's Proposal 1), on the diagram panel
 # that draws a model query's `as control`: how each loop is laid out, what it says on it
@@ -338,6 +360,7 @@ DRAW["diagram"] = {
     "notes": ("text", "stuck: one line under the loop, where it is stuck or what it is doing"),
 }
 DIAGRAM_DRAW = {"layout": ("row", "system"), "values": ("live", "none"), "notes": ("stuck",)}
+DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
@@ -524,7 +547,7 @@ KIND_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {k: {
     "draw": ("data", "how it is drawn: its options (" + ", ".join(DRAW[k]) + ")")} for k in COMPONENTS}
 KIND_OPTIONS["diagram"] = {"query": ("data", "its model query: {model: TEXT} (docs/bible/proposals/model-query.md), "
                                              "like {model: \"$system | drop where internal | as dynamics\"}"),
-                           "draw": ("data", "how the Blocks diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
+                           "draw": ("data", "how the Blocks or Process diagram is drawn: its options (" + ", ".join(DRAW["diagram"])
                                     + ")")}
 
 
@@ -543,9 +566,10 @@ WORDS = {"size": ("s", "m", "l", "full"), "form": FORMS, "axis": WORDS_AXIS}
 # a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
 # page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
 ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
-CLICKED = {"table", "stat", "bars", "spans"}             # the components a click on a row, a tile, a bar or a span is for
+CLICKED = {"table", "stat", "bars", "spans", "diagram"}   # the components a click on a row, a tile, a bar, a span or a
+#                                                         process map's state is for
 DRAGGED = {"query", "spans"}                              # a time axis a drag can brush
-HOVERED = {*COMPONENTS, "query"}
+HOVERED = {*COMPONENTS, "query", "diagram"}
 SHARED_AXIS = {"query", "spans"}                          # a time axis a crosshair is shown on
 LIVE = {"table", "log", "transcript"}                     # a live tail: a log, a table, a transcript
 MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
@@ -1133,10 +1157,58 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
                 and all(isinstance(x, str) and x for x in m.values())):
             c.err(f"{what}.draw.mark: true, or {{part: NAME, says: WORDS}}", w, "bad-dashboard")
             return False
-        return True
+        return _diagram_draw(c, {k: x for k, x in v.items() if k in DRAW_DIAGRAM}, what, w)
     if v.get("answer") is not None and v["answer"] not in ANSWERS:
         c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
         return False
+    return True
+
+
+def _diagram_draw(c, v, what: str, w) -> bool:
+    """A diagram's ``draw:``: the Process map's options (DRAW_DIAGRAM), each of its kind."""
+    def bad(words: str) -> bool:
+        c.err(f"{what}.draw{words}", w, "bad-dashboard")
+        return False
+    if not isinstance(v, dict):
+        return bad(f": a map of its options ({', '.join(DRAW_DIAGRAM)})")
+    for k in ("counts", "hide_unreached"):
+        if k in v and not isinstance(v[k], bool):
+            return bad(f".{k}: true or false")
+    node = v.get("node")
+    if node is not None and (not isinstance(node, dict) or set(node) - set(NODE_SAYS)):
+        return bad(f".node: a map of {', '.join(NODE_SAYS)}")
+    if "tokens_most" in v and (isinstance(v["tokens_most"], bool) or not isinstance(v["tokens_most"], int)
+                               or not 1 <= v["tokens_most"] <= 10):
+        return bad(".tokens_most: a whole number from 1 to 10")
+    if "times" in v and v["times"] not in TIMES:
+        return bad(f".times: one of {', '.join(TIMES)}")
+    if "grid" in v and (isinstance(v["grid"], bool) or not isinstance(v["grid"], (int, float))
+                        or not 120 <= v["grid"] <= 400):
+        return bad(".grid: a width in px from 120 to 400 (152: a 104 px box and a 48 px gap)")
+    if "empty" in v and not isinstance(v["empty"], str):
+        return bad(".empty: text")
+    vs = v.get("value_stream")
+    if vs is None or vs is True:
+        return True
+    if not isinstance(vs, dict) or set(vs) - set(VALUE_STREAM):
+        return bad(f".value_stream: true, or a map of {', '.join(VALUE_STREAM)}")
+    for k in ("steps", "suppliers"):
+        xs = vs.get(k)
+        if xs is None:
+            continue
+        if not isinstance(xs, list) or not all(isinstance(x, str) or (isinstance(x, dict) and isinstance(x.get("name"), str))
+                                                for x in xs):
+            return bad(f".value_stream.{k}: a list, each a name or a map with its name")
+        for x in xs:
+            for f in ("states", "queue"):
+                if isinstance(x, dict) and f in x and not (isinstance(x[f], list) and all(isinstance(s, str) for s in x[f])):
+                    return bad(f".value_stream.{k}.{x['name']}.{f}: a list of states")
+    o = vs.get("owner")
+    if o is not None and not isinstance(o, bool) and not (isinstance(o, dict) and set(o) <= {"states", "after", "before"}):
+        return bad(".value_stream.owner: true, or {states, after, before}")
+    for k in ("queues", "bottleneck", "ladder"):
+        if k in vs and not isinstance(vs[k], bool):
+            return bad(f".value_stream.{k}: true or false")
     return True
 
 

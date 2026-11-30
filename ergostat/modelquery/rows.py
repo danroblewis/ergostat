@@ -6,6 +6,7 @@ wrote, in ``compiled``), **literal** (from the model) or **computed** (ergostat'
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -228,6 +229,73 @@ def states(a: Asker, ks: list[str]) -> Rows:
     if len(ks) > 1:
         out.columns.insert(0, col("projection", role="dim", cls=LITERAL))
     return out
+
+
+TOKENS_MOST = 10        # the items named in a state of the process map (its `node: {tokens}`: at most 10 asked)
+LADDER_MOST = 3         # the items a projection's lead-time ladder is drawn for
+
+
+def process_states(a: Asker, k: str) -> list[dict]:
+    """A projection's readings for its process map (5.6): each declared state, in order, with the items in it now
+    (``now``, and the first ``TOKENS_MOST`` of them, the longest there first: ``ids``), the median and 90th percentile
+    stay over the window (``median``, ``p90``; a stay still open counts to now), how long the longest there now has
+    waited (``oldest``), how many times any item ever entered it (``entered``: none, not reached) and whether it is
+    finished. Compiled SQL over ``item_list`` and ``item_spans``, ``:projection`` bound."""
+    span = ('from item_spans sp where sp.projection = :projection and sp.state = st.state '
+            'and (sp."left" is null or sp."left" >= :since)')
+    sql = ('select st.state as state, '
+           '(select count(*) from item_list l where l.projection = :projection and l.state = st.state) as now, '
+           '(select json_group_array(x.id) from (select l.id as id from item_list l where l.projection = :projection '
+           f'and l.state = st.state order by l.entered, l.id limit {TOKENS_MOST}) x) as ids, '
+           f'(select median(coalesce(sp."left", :until) - sp.entered) {span}) as median, '
+           f'(select percentile(coalesce(sp."left", :until) - sp.entered, 90) {span}) as p90, '
+           '(select :until - min(l.entered) from item_list l where l.projection = :projection and l.state = st.state) '
+           'as oldest, '
+           '(select count(*) from item_spans sp where sp.projection = :projection and sp.state = st.state) as entered '
+           'from model_states st where st.projection = :projection order by st.ord')
+    got = a.sql(sql, {"projection": k})
+    done = set(getattr((a.spec.items or {}).get(k), "finished", None) or ())
+    out = []
+    for r in (got[1] if got else []):
+        s, now, ids, med, p90, oldest, entered = r
+        try:
+            ids = [str(x) for x in json.loads(ids or "[]")]
+        except ValueError:
+            ids = []
+        out.append({"state": s, "now": int(now or 0), "ids": ids, "median": med, "p90": p90,
+                    "oldest": None if s in done or not now else oldest, "entered": int(entered or 0),
+                    "finished": s in done})
+    return out
+
+
+def ladder_ids(a: Asker, k: str) -> list[str]:
+    """The items a projection's lead-time ladder is drawn for when none is asked: the one that finished last, and the
+    one open longest (its first event the oldest)."""
+    done = sorted(set(getattr((a.spec.items or {}).get(k), "finished", None) or ()))
+    params: dict = {"projection": k, **{f"f{i}": s for i, s in enumerate(done)}}
+    inside = ", ".join(f":f{i}" for i in range(len(done)))
+    ended = f"l.state in ({inside})" if done else "0"
+    still = f"(l.state is null or l.state not in ({inside}))" if done else "1"
+    sql = (f"select (select l.id from item_list l where l.projection = :projection and {ended} "
+           f"order by l.last desc limit 1) as done, (select l.id from item_list l where l.projection = :projection "
+           f"and {still} order by l.first, l.id limit 1) as open")
+    got = a.sql(sql, params)
+    row = got[1][0] if got and got[1] else ()
+    return [str(x) for x in row if x]
+
+
+def ladder(a: Asker, k: str, ids: list[str]) -> list[dict]:
+    """Each chosen item's stays in its projection's states, in order (``left`` null: there now): the lead-time ladder's
+    rungs, drawn under the steps they were spent in."""
+    ids = list(dict.fromkeys(ids))[:LADDER_MOST]
+    if not ids:
+        return []
+    params = {"projection": k, **{f"id{i}": x for i, x in enumerate(ids)}}
+    inside = ", ".join(f":id{i}" for i in range(len(ids)))
+    sql = (f'select sp.id as id, sp.state as state, sp.entered as entered, sp."left" as "left" from item_spans sp '
+           f"where sp.projection = :projection and sp.id in ({inside}) order by sp.id, sp.entered")
+    got = a.sql(sql, params)
+    return [{"projection": k, "id": r[0], "state": r[1], "entered": r[2], "left": r[3]} for r in (got[1] if got else [])]
 
 
 def fields(a: Asker, k: str) -> Rows:

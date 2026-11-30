@@ -416,6 +416,14 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   (views, the system drawn, zoom, export), `legend` (**[proposed]**: how to read it, drawn with it: replaces the
   `legend` kind), `goal` (Blocks: one goal's loop: replaces goal-control's drawing), `projection` (Process: one
   projection).
+- C11's own (a diagram panel's `draw:`, spec/dashboards.py `DRAW_DIAGRAM`; the sheet K-Process, v3's proposals 1 and
+  4): `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
+  suppliers, owner, queues, bottleneck, ladder}`, `empty`. Any of them draws the map on a fixed column grid
+  (components/diagram/processGrid.ts): short names in the boxes, the full name on hover, counts in the gap above each
+  line, bypasses and returns in strips outside the row, a finished state double-ruled. Their numbers are the
+  projection's readings (model query 5.6) in the `as process` answer: `states`, `ladder`, `blocks`. `source: try` is
+  not built: a change records its draft's body, not its try's states and moves, and folding the draft again would
+  read the record.
 - **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid). Seen at `/diagrams`.
 
 ### C12. Decisions — takes S2 (profile *actions*), drawn once per entry (owner, 2026-11-29)

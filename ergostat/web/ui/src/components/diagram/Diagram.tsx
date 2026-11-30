@@ -4,6 +4,8 @@ import { useDetail } from "../Detail";
 import { AppLink } from "../ui";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { usePartPanels } from "./PartDetail";
+import { ProcessGridDrawing, ValueStreamDrawing, type GridActs } from "./Process";
+import { onGrid, type ProcessDraw } from "./processGrid";
 import { reduced as reduce, reducedShow } from "./reduce";
 import { graphOf, type ViewKey } from "./useLayout";
 
@@ -34,9 +36,31 @@ export interface DiagramProps {
   /** reduced to read at a cell's size (reduce.ts), and no link to the Diagram page drawn over it (the panel's head
    *  has one) */
   reduced?: boolean;
+  /** the Process map's options (a diagram panel's `draw:`): any of them draws it on a fixed column grid, or as a value
+   *  stream (processGrid.ts), not laid out by ELK */
+  draw?: ProcessDraw | null;
+  /** what a click on a state, or an item named in one, does on that grid (B2, B1) */
+  gridActs?: GridActs;
 }
 
-export function Diagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false }: DiagramProps) {
+export function Diagram(props: DiagramProps) {
+  const { data, error, view = "dynamics", draw, className, reduced = false } = props;
+  if (view === "process" && onGrid(draw)) {
+    const g = graphOf(view, data);
+    return (
+      <figure className={`diagram-embed diagram-grid${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`}>
+        {props.title && <figcaption className="caption">{props.title}</figcaption>}
+        {!g ? <p className="pm-grid-empty">{error || "Loading…"}</p>
+          : draw!.value_stream ? <ValueStreamDrawing g={g} draw={draw!} acts={props.gridActs} />
+          : <ProcessGridDrawing g={g} draw={draw!} compact={reduced} acts={props.gridActs} />}
+        {g && (data?.notes || []).length > 0 && <p className="muted small diagram-said">{data.notes.join(" · ")}</p>}
+      </figure>
+    );
+  }
+  return <ElkDiagram {...props} />;
+}
+
+function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false }: DiagramProps) {
   const detail = useDetail();
   const got = graphOf(view, data);
   const g = useMemo(() => (reduced ? reduce(got, view) : got), [got, view, reduced]);

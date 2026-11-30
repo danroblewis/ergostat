@@ -1,0 +1,1 @@
+import{j as t,e,G as o}from"./index-rWFjRb3u.js";import{O as r}from"./ObjectPage-uEiTgezt.js";import"./EditableDashboard-BfjaiWiK.js";import"./elk.bundled-GbbCtNgz.js";function l({name:a}){return t.jsx(r,{id:`${o}/${a}`,projection:o,title:a,className:"goal-page",panels:e,target:{name:"goal",page:"goal"},bind:{goal:a}})}export{l as default};

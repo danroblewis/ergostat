@@ -348,6 +348,16 @@ class Window:
             yield steps[-1], (None, END, None, None)
 
 
+def _p90(ts: list[float]) -> float | None:
+    """The 90th percentile of the times along a line, interpolated (the Design Bible D6), or None for none."""
+    if not ts:
+        return None
+    xs = sorted(ts)
+    at = 0.9 * (len(xs) - 1)
+    lo = int(at)
+    return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (at - lo)
+
+
 def _every(spec, block: str) -> str:
     """How often a block runs on its own: ``every 15s``, ``cron 0 3 * * *``."""
     from .durations import human
@@ -520,7 +530,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
     for e in sorted(edges.values(), key=lambda e: (e["kind"] != "follows", -e["count"], e["id"])):
         ts = e["_times"]
         d = {k: v for k, v in e.items() if not k.startswith("_")}
-        d.update(items=len(e["_items"]), median=median(ts) if ts else None, timed=len(ts))
+        d.update(items=len(e["_items"]), median=median(ts) if ts else None, p90=_p90(ts), timed=len(ts))
         if e["kind"] == "caused":
             d.update(causes=len(e["_causes"]),
                      types=[{"cause": a, "effect": b, "count": n} for (a, b), n in sorted(e["_types"].items(), key=lambda kv: -kv[1])])
