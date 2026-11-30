@@ -776,7 +776,7 @@
     {
      "panel": "events",
      "id": "events",
-     "title": "Events, newest first",
+     "title": "Events, the latest recorded first",
      "size": "full",
      "fit": true,
      "system": "$system",

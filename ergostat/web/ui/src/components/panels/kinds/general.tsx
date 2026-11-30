@@ -572,7 +572,7 @@ function LogBody({ def, evs, total, f, changes, empty, page, head }: {
     return <div data-changes><ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
       pager={shown} /></div>;
   }
-  return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, newest first"} /></>;
+  return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, the latest recorded first"} /></>;
 }
 
 function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
