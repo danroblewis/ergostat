@@ -84,6 +84,8 @@ def test_a_goals_loops_are_links_and_blocks_sums_carry_their_signs(browser, site
 
 def test_the_navs_plus_buttons_say_what_they_make_and_the_menu_says_what_is_not_counted(browser, site):
     pg = opened(browser, site + "/overview?design=current")
+    # the nav drawn whole first: a + drawn again under a still pointer is not hovered until the pointer moves
+    pg.locator("#nav a", has_text="Task").wait_for(timeout=WAIT)
     for name, words in (("New dashboard", "new dashboard"), ("New projection", "new projection")):
         plus = pg.get_by_role("button", name=name)
         plus.hover()                                                    # said under it, never taking the bar's room
