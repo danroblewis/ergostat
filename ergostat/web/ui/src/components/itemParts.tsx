@@ -71,7 +71,7 @@ export function ItemNotes({ d }: { d: any }) {
     <>
       {!d.projection_of && String(d.id).includes("/") && <Unmodelled id={d.id} />}
       {(d.projections || []).length > 1 && <SeenBy d={d} />}
-      {f.drafted && typeof f.drafted === "object" && <Drafted id={d.id} drafted={f.drafted} />}
+      {f.drafted && typeof f.drafted === "object" && <Drafted id={d.id} drafted={f.drafted} state={d.state} />}
       {d.projection === UNEXPLAINED && <Unexplained f={f} />}
       {d.projection === FINDING && <Finding f={f} state={d.state} />}
     </>
@@ -80,18 +80,22 @@ export function ItemNotes({ d }: { d: any }) {
 
 /** A model change that drafts projections (the modelling subsystem's drafter, SPEC §12e): each opened in the workbench
  *  with the draft loaded (/?workbench=NAME&proposal=ID), to edit before saving, or accepted as it is. */
-function Drafted({ id, drafted }: { id: string; drafted: Record<string, string> }) {
+function Drafted({ id, drafted, state }: { id: string; drafted: Record<string, string>; state?: string }) {
   const pid = id.slice(id.indexOf("/") + 1);
+  const done = !!state && DECIDED.includes(state);        // decided: nothing left to edit or accept, only to look at
   return (
-    <div className="unmodelled-note" role="note" data-testid="drafted">
-      <p>This change drafts {Object.keys(drafted).length === 1 ? "a projection" : "projections"}:{" "}
+    <div className="unmodelled-note" role="note" data-testid="drafted" data-decided={done ? state : undefined}>
+      <p>This change {done ? "drafted" : "drafts"} {Object.keys(drafted).length === 1 ? "a projection" : "projections"}:{" "}
         {Object.keys(drafted).map((n, i) => (
           <span key={n}>{i ? ", " : ""}<AppLink to={`/?workbench=${encodeURIComponent(n)}&proposal=${encodeURIComponent(pid)}`}>
-            open {n} in the workbench</AppLink></span>
-        ))}{" "}(edit it there before saving, or accept the change as it is).</p>
+            {done ? `${n}, as drafted, in the workbench` : `open ${n} in the workbench`}</AppLink></span>
+        ))}{" "}{done ? `(it is ${state}: nothing waits on it)` : "(edit it there before saving, or accept the change as it is)"}.</p>
     </div>
   );
 }
+
+/** Where a model change's life ends (spec/ir.py MODEL_CHANGE_FINISHED). */
+const DECIDED = ["accepted", "verified", "regressed", "refused", "failed", "rejected", "sent-back", "dismissed", "superseded", "inconclusive"];
 
 const UNEXPLAINED = "ergostat.unexplained";
 const FINDING = "ergostat.finding";

@@ -86,6 +86,13 @@ export function FieldValue({ name, value, cell }: { name: string; value: unknown
     if (cell) return <>{short(value)}</>;
     return value.length > 60 || value.includes("\n") ? <Markdown source={value} /> : <>{value}</>;
   }
+  if (cell && typeof value === "object" && !Array.isArray(value)) {
+    // a record in a cell as its words, not its JSON (a verdict: "passed · all of its events taken · judge"), the value
+    // under the field's own name first; one with nothing plain in it stays JSON
+    const xs = Object.entries(value as Record<string, unknown>).filter(([, v]) => v != null && v !== "" && typeof v !== "object")
+      .sort(([a], [b]) => Number(b === name) - Number(a === name)).map(([, v]) => (typeof v === "number" ? fmt(v) : String(v)));
+    if (xs.length) return <>{short(xs.join(" · "))}</>;
+  }
   const json = JSON.stringify(value, null, cell ? 0 : 2);
   return cell ? <span className="mono small">{short(json)}</span> : <pre>{json}</pre>;
 }

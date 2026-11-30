@@ -143,7 +143,7 @@ def test_each_type_of_block_says_what_it_is(tmp_path):
 def test_ergostats_own_module_is_named_never_its_interpreter_path(tmp_path):
     p = project(tmp_path)
     r = spec_of(p, "ruler")
-    assert r["own"]["module"] == "ergostat.library.run" and r["own"]["doc"]
+    assert r["own"]["module"] == "ergostat.library.run modelling rules" and r["own"]["doc"].startswith("the rule tier")
     assert r["files"] == []
     text = json.dumps(api(Live(p), "agents/ruler", {})["spec"])
     assert sys.executable not in text and "/.venv/" not in text and str(tmp_path) not in text

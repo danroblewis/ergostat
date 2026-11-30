@@ -210,6 +210,20 @@ def test_the_decision_says_what_the_owner_needs_before_accepting(seeded):
     assert "by their moves over the last" in e["why"] and "max" in e["why"]
 
 
+def test_the_fixer_s_page_says_its_program_and_the_run_that_raised_the_change(seeded):
+    """The morning's owner on the fixer's page: the runner's docstring ("as ``${lib} PROGRAM ...``") in place of what
+    the fixer runs, and "0 runs" beside the change it raised. Now its program's own words (modelling rules), and its
+    run in the record, the change caused by it."""
+    from ergostat.web import agent_spec
+    p, _ = seeded
+    own = agent_spec.spec(p, {"at": time.time(), "window": 900}, "fixer")["own"]
+    assert "${lib}" not in own["doc"] and "``" not in own["doc"] and own["doc"].startswith("the rule tier")
+    assert own["module"] == "ergostat.library.run modelling rules"
+    [run] = p.events.query(n=1, item="fixer", type="agent.ran")
+    [made] = p.events.query(n=1, item="ergostat.model-change/c9d2e1", type="ergostat.model-change.made")
+    assert made["causedby"] == run["causedby"] == made["data"]["run"]
+
+
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
     its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events

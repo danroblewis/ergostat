@@ -95,13 +95,61 @@ def _listed(project, spec, b) -> tuple[list[dict], dict | None]:
     for i, t in enumerate(toks):
         if i and toks[i - 1] == "-m":
             if t == "ergostat" or t.startswith("ergostat."):
-                own = {"module": t, "doc": _doc(t)}
+                own = _own(t, toks[i + 1:])
             continue
         if t.startswith("-") or _interpreter(t) or (i == 0 and "=" in t) or t in ("|", "&&", "||", ";", ">", "<"):
             continue
         if "/" in t or Path(t).suffix.lower() in FORMATS:
             add(t, "wrapper" if b.type == "ai" else "program", "/" in t)
     return out[:MOST_FILES], own
+
+
+def _own(module: str, args: list[str]) -> dict:
+    """The ergostat module a block runs, as precisely as its words say: a runner's program (``ergostat.library.run
+    modelling rules``: its module ``...run.modelling``, and the lines its docstring gives ``modelling rules``), else the
+    module's own first paragraph; never the runner's docstring about every program it runs."""
+    words = [a for a in args[:2] if not a.startswith("-")]
+    prog = words[0] if words and re.fullmatch(r"[a-z_][a-z0-9_]*", words[0]) else None
+    sub = f"{module}.{prog}" if prog else None
+    if sub and _docstring(sub):
+        said = _usage(sub, tuple(words))
+        return {"module": f"{module} {' '.join(words if said else words[:1])}", "doc": said or _doc(sub)}
+    return {"module": module, "doc": _doc(module)}
+
+
+@lru_cache(maxsize=64)
+def _usage(module: str, words: tuple) -> str:
+    """What a module's docstring says under its usage line for ``words`` (``    modelling rules [--most N]``, then the
+    lines indented under it), in plain words; "" when it gives none."""
+    if len(words) < 2:
+        return ""
+    lines = _docstring(module).split("\n")
+    for i, line in enumerate(lines):
+        if re.match(r"\s+" + re.escape(" ".join(words)) + r"(\s|$)", line):
+            ind = len(line) - len(line.lstrip())
+            body = []
+            for x in lines[i + 1:]:
+                if not x.strip() or len(x) - len(x.lstrip()) <= ind:
+                    break
+                body.append(x.strip())
+            return _unquoted(" ".join(body))
+    return ""
+
+
+def _unquoted(text: str) -> str:
+    """A docstring's words as the page shows them: ``code`` without its backquotes."""
+    return re.sub(r"``([^`]+)``", r"\1", text)
+
+
+@lru_cache(maxsize=64)
+def _docstring(module: str) -> str:
+    """An ergostat module's whole docstring, read from its source (not imported); "" when there is none."""
+    try:
+        sp = importlib.util.find_spec(module)
+        src = Path(sp.origin).read_text(encoding="utf-8") if sp and sp.origin else ""
+        return ast.get_docstring(ast.parse(src)) or ""
+    except (ImportError, OSError, SyntaxError, ValueError):
+        return ""
 
 
 @lru_cache(maxsize=64)
@@ -113,7 +161,7 @@ def _doc(module: str) -> str:
         doc = ast.get_docstring(ast.parse(src)) or ""
     except (ImportError, OSError, SyntaxError, ValueError):
         return ""
-    return doc.split("\n\n")[0].replace("\n", " ")
+    return _unquoted(doc.split("\n\n")[0].replace("\n", " "))
 
 
 def _source(b) -> tuple[str | None, dict]:

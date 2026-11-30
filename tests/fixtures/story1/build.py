@@ -320,9 +320,14 @@ def _decision(p: Project, t: float) -> None:
     # (recorded as improve.submit records a change it checked, without its check: the check replays and refits the
     #  model, a minute and more on this record, and says what is written here)
     pid = "c9d2e1"
-    made = {**raw, "made_by": "fixer", "made_by_rung": "program", "made": t, "created": t, "run": None,
+    # (made in a run of the fixer, as the engine records a program block's run: started, then ran, the change caused by
+    #  it; the morning's owner found the fixer's page saying "0 runs" beside the change it raised)
+    run = p.events.add("agent.started", item="fixer", source="ergostat", at=t, data={"trigger": "schedule"})["id"]
+    made = {**raw, "made_by": "fixer", "made_by_rung": "program", "made": t, "created": t, "run": run,
             "version": ver.version(p.model.spec), "structure": ver.structure(p.model.spec)}
-    pr.event(p, pid, "made", made, source="fixer")
+    pr.event(p, pid, "made", made, source="fixer", causedby=run)
+    p.events.add("agent.ran", item="fixer", source="ergostat", causedby=run, at=t + 2,
+                 data={"exit": 0, "seconds": 2.0, "why": "schedule", "taken_up": True})
     reason = raw["reasons"][0]["says"]
     pr.event(p, pid, "checked", {
         "kind": "control", "said_kind": "control", "made_by": "fixer", "title": raw["title"], "confidence": 0.6,
