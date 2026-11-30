@@ -426,6 +426,28 @@ DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live"
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
 ANSWERS = ("inbox",)                 # the action sets a component's buttons answer through (the Bible: actions are not queries)
+# What the panel editor's "How it is drawn" form offers for each draw: option beyond its type (the Bible 5.4 step 4;
+# GET /api/panel-kinds): the words one may be (a select; a list's: a box each), the options that name a column of the
+# answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
+# DRAW_OFFERS: words offered beside those DRAW_WORDS checks at load (these are not checked: offered, never required).
+DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
+    "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "times": TIMES},
+    "stat": {"format": ("number", "duration", "share", "ago")},
+    "bars": {"format": ("number", "duration", "share")},
+    "document": {"format": ("markdown", "yaml", "json", "code", "fields")},
+    "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"),
+                   "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
+                   "controls": ("expand", "thinking", "raw", "follow")},
+    "decisions": {"answer": ANSWERS},
+}
+DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
+    "table": ("key", "emphasis"), "stat": ("value", "label", "href"), "bars": ("category", "value", "range", "columns"),
+    "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
+DRAW_VIEWS: dict[str, tuple[str, ...]] = {
+    "blocks": ("layout", "values", "live", "mark", "notes"),
+    "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row"),
+    "process": tuple(DRAW_DIAGRAM)}
+LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
 NEEDS = {"query": "queries", "diagram": "query", "chart": "refs",   # (a chart: refs, or system) "states": "projection", "cycle-time": "projection", "scope": "goal",

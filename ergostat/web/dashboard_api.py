@@ -118,10 +118,25 @@ def kinds() -> dict:
     from ..spec import dashboards as sd
     return {kind: {"about": sd.ABOUT[kind], "needs": sd.NEEDS.get(kind), "instead": sd.INSTEAD.get(kind),
                    "params": {k: option(kind, k) for k in sorted(params)},
-                   **({"draw": {k: {"type": t, "about": a, **({"words": list(sd.DRAW_WORDS[kind][k])} if k in sd.DRAW_WORDS.get(kind, {}) else {})}
-                               for k, (t, a) in sd.DRAW[kind].items()}} if kind in sd.DRAW else {}),
+                   **({"draw": {k: draw_option(kind, k) for k in sd.DRAW[kind]}} if kind in sd.DRAW else {}),
                    "shared": {k: option(kind, k) for k in ("title", "note", "size", "fit", "quiet", *behaviours(kind))}}
             for kind, params in sd.KINDS.items()}
+
+
+def draw_option(kind: str, k: str) -> dict:
+    """One of a component's ``draw:`` options, as the editor's "How it is drawn" form draws it: its type and what it
+    does; the words it may be (``many``: a list of them); ``column``, when it names a column of the answer; and, on a
+    diagram, the views it is drawn in (``views``), with a layout's words by view (``by_view``)."""
+    from ..spec import dashboards as sd
+    ty, about = sd.DRAW[kind][k]
+    words = sd.DRAW_WORDS.get(kind, {}).get(k) or sd.DRAW_OFFERS.get(kind, {}).get(k)
+    out = {"type": ty, "about": about, **({"words": list(words), "many": ty == "list"} if words else {}),
+           **({"column": True} if k in sd.DRAW_COLUMNS.get(kind, ()) else {})}
+    if kind == "diagram":
+        out["views"] = [v for v, ks in sd.DRAW_VIEWS.items() if k in ks]
+        if k == "layout":
+            out["by_view"] = {v: list(ws) for v, ws in sd.LAYOUTS.items()}
+    return out
 
 
 def behaviours(kind: str) -> tuple:

@@ -84,3 +84,19 @@ def test_the_editor_is_told_every_drawing_option():
     assert {"loops", "subscript", "pending", "levels-only", "layout", "per-row"} <= set(got["draw"]) == set(sd.DRAW["diagram"])
     assert "snake" in got["draw"]["layout"]["about"] and sd.DIAGRAM_DRAW["layout"][-2:] == ("chain", "snake")
     assert "draw" in got["params"] and all(o["about"] for o in got["draw"].values())
+
+
+def test_the_editor_is_told_how_to_draw_each_option_as_a_field():
+    """GET /api/panel-kinds' draw options as the editor's "How it is drawn" form draws them (the Bible 5.4 step 4):
+    a diagram's each in the views it is drawn in, a layout's words by view, a choice's words, a column's marked."""
+    got = dashboard_api.kinds()
+    diagram = got["diagram"]["draw"]
+    assert all(o["views"] for o in diagram.values())
+    assert diagram["layout"]["by_view"] == {"blocks": ["row", "system"], "dynamics": ["chain", "snake"]}
+    assert diagram["levels-only"]["views"] == ["dynamics"] and diagram["counts"]["views"] == ["process"]
+    assert diagram["times"]["words"] == ["none", "median", "p90"] and not diagram["times"]["many"]
+    assert got["stat"]["draw"]["value"]["column"] and got["bars"]["draw"]["range"]["column"]
+    assert got["transcript"]["draw"]["margin"]["many"] and "follow" in got["transcript"]["draw"]["controls"]["words"]
+    for k, o in got.items():                       # every column option and every word list names a declared option
+        assert set(o.get("draw", {})) == set(sd.DRAW.get(k, {}))
+    assert all(set(ks) <= set(sd.DRAW[k]) for k, ks in [*sd.DRAW_WORDS.items(), *sd.DRAW_OFFERS.items(), *sd.DRAW_COLUMNS.items()])

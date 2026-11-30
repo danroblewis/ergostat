@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
 import { wordsOf } from "../../diagram/DiagramPanel";
+import { viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
 import { ModelNotes, QueryEditor } from "../../query";
 import { useScope } from "../../../state/variables";
 import { useApi } from "../../../hooks/useApi";
 import { diagramHref, diagramOf } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
+import { useAnswerColumns } from "../kinds/general";
 import { asQueryPanel, KINDS } from "../kinds/index";
 import { filled, normalizePanel } from "../normalize";
 import { PanelBox } from "../PanelBox";
@@ -21,10 +23,16 @@ import { Editor, EditorFrame, SIZES } from "./Editor";
    (comma-separated, as the address writes it) or one of its words. Under the form, the panel drawn from that same
    declaration, as the page draws it (its `$WORD`s filled from the page's address): what is seen here is what is
    saved. Its YAML, as the model will hold it, is the advanced view, editable too. A chart of queries keeps the query
-   editor's form (Editor.tsx) under the same head. */
+   editor's form (Editor.tsx) under the same head. A kind drawn by a component (and a diagram) has its `draw:` options
+   last, "How it is drawn" (the Design Bible 5.4 step 4), each from its declaration (`draw` in GET /api/panel-kinds):
+   a select of its words, a box for a flag, a number, the answer's columns by name for one that names a column, and
+   YAML for one that is a map; a diagram's only those of the view its model query draws. */
 
 type Option = { type: "text" | "number" | "flag" | "list" | "choice" | "duration" | "name" | "data"; about: string; words?: string[]; many?: boolean };
-type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option> };
+type DrawOption = { type: Option["type"]; about: string; words?: string[]; many?: boolean; column?: boolean; views?: string[];
+  by_view?: Record<string, string[]> };
+type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option>;
+  draw?: Record<string, DrawOption> };
 type Kinds = Record<string, KindSchema>;
 
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
@@ -141,6 +149,91 @@ function KindForm({ d, schema, set, bind, onCopy }: { d: PanelDef; schema: KindS
   );
 }
 
+/** A `draw:` option that is a map (or a list of maps), written as YAML: kept as typed until it reads. */
+function DrawData({ k, value, about, onChange }: { k: string; value: unknown; about: string; onChange: (v: unknown) => void }) {
+  const [text, setText] = useState(() => (value == null ? "" : stringify(value).trim()));
+  const [bad, setBad] = useState<string | null>(null);
+  return (
+    <label title={about}>{k}<br />
+      <textarea aria-label={k} rows={Math.min(6, text.split("\n").length + 1)} value={text} spellCheck={false}
+        placeholder="YAML" onChange={(e) => {
+          setText(e.target.value);
+          if (!e.target.value.trim()) { setBad(null); onChange(undefined); return; }
+          try { onChange(parse(e.target.value)); setBad(null); } catch (err) { setBad(String((err as Error).message || err)); }
+        }} />
+      {bad && <span className="note lvl-error small">{bad}</span>}
+      <span className="pe-help muted small">{about}</span>
+    </label>
+  );
+}
+
+/** How it is drawn: a form of the kind's declared `draw:` options (those of `view` alone, on a diagram), `columns`
+ *  the answer's, offered by name to an option that names one. */
+function DrawForm({ d, options, set, columns = [], view }: { d: PanelDef; options: Record<string, DrawOption>;
+  set: (k: string, v: unknown) => void; columns?: string[]; view?: string }) {
+  const draw: Record<string, any> = d.draw && typeof d.draw === "object" && !Array.isArray(d.draw) ? d.draw : {};
+  const put = (k: string, v: unknown) => {
+    const next = { ...draw, [k]: v };
+    if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) delete next[k];
+    set("draw", Object.keys(next).length ? next : undefined);
+  };
+  const shown = Object.entries(options).filter(([, o]) => !view || !o.views || o.views.includes(view));
+  const field = (k: string, o: DrawOption) => {
+    const v = draw[k];
+    const words = (view && o.by_view?.[view]) || o.words || (o.column ? columns : undefined);
+    const help = <span className="pe-help muted small">{o.about}</span>;
+    if (o.type === "flag") {
+      return <span key={k} className="pe-flag" data-draw={k}>
+        <Check label={k} title={o.about} aria-label={k} checked={v === true} onChange={(e) => put(k, e.target.checked || undefined)} />{help}
+      </span>;
+    }
+    if (o.type === "number") {
+      return <label key={k} title={o.about} data-draw={k}>{k}<br />
+        <input aria-label={k} type="number" value={v ?? ""} onChange={(e) => put(k, e.target.value === "" ? undefined : Number(e.target.value))} />{help}
+      </label>;
+    }
+    if (o.type === "data") return <span key={k} data-draw={k}><DrawData k={k} value={v} about={o.about} onChange={(x) => put(k, x)} /></span>;
+    if (o.type === "list" && words?.length) {               // any of them: a box each, in its order
+      const on = new Set<string>(Array.isArray(v) ? v.map(String) : v ? String(v).split(",").map((x) => x.trim()) : []);
+      return <fieldset key={k} className="pe-many" title={o.about} data-draw={k}>
+        <legend>{k}</legend>
+        {[...words, ...[...on].filter((x) => !words.includes(x))].map((w) => (
+          <Check key={w} label={w} checked={on.has(w)} onChange={(e) => {
+            const all = [...words, ...[...on].filter((x) => !words.includes(x))];
+            put(k, all.filter((x) => (x === w ? e.target.checked : on.has(x))));
+          }} />))}
+        {help}
+      </fieldset>;
+    }
+    if (words?.length) {                                    // one of them: a select (what it is now kept, if not one)
+      const now = v == null ? "" : String(v);
+      return <label key={k} title={o.about} data-draw={k}>{k}<br />
+        <Select aria-label={k} value={now} onChange={(e) => put(k, e.target.value || undefined)}
+          options={[{ value: "", label: "(as it draws by default)" }, ...(now && !words.includes(now) ? [now] : []), ...words]} />{help}
+      </label>;
+    }
+    return <label key={k} title={o.about} data-draw={k}>{k}<br />
+      <input aria-label={k} value={asText(v)} placeholder={o.type === "list" ? "names, comma-separated" : o.column ? "a column of the answer" : ""}
+        onChange={(e) => put(k, e.target.value.trim() === "" ? undefined
+          : o.type === "list" ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value)} />{help}
+    </label>;
+  };
+  return (
+    <section className="pe-draw" aria-label="How it is drawn">
+      <h3 className="pe-sub">How it is drawn</h3>
+      {shown.length ? <div className="pe-fields pe-own">{shown.map(([k, o]) => field(k, o))}</div>
+        : <p className="muted small">Nothing of how it is drawn is chosen here{view ? ` for the ${view} view` : ""}.</p>}
+    </section>
+  );
+}
+
+/** A component's `draw:` form, its column options offered the columns its query answers. */
+function ComponentDrawForm({ d, bind, ...rest }: { d: PanelDef; options: Record<string, DrawOption>; set: (k: string, v: unknown) => void;
+  bind?: Record<string, string> }) {
+  const columns = useAnswerColumns({ ...filled(d, bind), id: `${d.id || "panel"}-columns` });
+  return <DrawForm d={d} columns={columns} {...rest} />;
+}
+
 /** Its declaration as YAML, as the model will hold it: the advanced view, edited in place. */
 function YamlView({ d, onChange }: { d: PanelDef; onChange: (d: PanelDef) => void }) {
   const plain = Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== "id" && v !== undefined));
@@ -200,6 +293,9 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
       {head}
       <ErrorNote error={kinds.error} />
       {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} /> : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
+      {schema?.draw && (d.panel === "diagram"
+        ? <DrawForm d={d} options={schema.draw} set={set} view={viewOfQuery(String((d.query as any)?.model || "$system | as dynamics"))} />
+        : <ComponentDrawForm d={d} options={schema.draw} set={set} bind={bind} />)}
       <YamlView key={yamlKey} d={d} onChange={setD} />
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
         <PanelBox def={{ ...filled(d, bind), id: `${d.id || "panel"}-preview` }} />

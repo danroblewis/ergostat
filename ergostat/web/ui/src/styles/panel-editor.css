@@ -120,7 +120,7 @@
 }
 /* a panel of any other kind: its words, size and parameters, in a grid of fields */
 .pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2) var(--sp-3); align-items: start; }
-.pe-fields input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.pe-fields input:not([type="checkbox"]), .pe-draw textarea { width: 100%; box-sizing: border-box; }
 /* every kind's head (PanelEditor.tsx KindHead): its name, the kinds to change it to, and what it shows */
 .pe-kind { display: grid; gap: var(--sp-1); }
 .pe-kind select { max-width: 100%; }

@@ -49,6 +49,13 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   return { preset: presetOf(def.query, presets), draw, results, by, error, loading, problem: exp?.error, ready: !!presets };
 }
 
+/** The columns a component's query answers, by name (each of its queries'): what the panel editor offers an option
+ *  that names a column (the Bible 5.4 step 4). */
+export function useAnswerColumns(def: PanelDef): string[] {
+  const { results } = useComponent(def, null);
+  return useMemo(() => [...new Set((results || []).flatMap((r) => (r.columns || []).map((c) => String(c.name))))], [results]);
+}
+
 /** The page a row's link goes to (B1): its `kind` (item, projection, agent, goal; none: item) and its `id`, built by
  *  lib/hrefs.ts, never written. */
 function hrefOf(r: Row): string | null {
