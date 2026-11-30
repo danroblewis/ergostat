@@ -932,6 +932,9 @@ export interface Mark { time: number; label?: string; row: Row }
 /** A band: a setpoint (one value, a muted dash) or a region (lo to hi, shaded), in the pane of `pane`'s query. */
 export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string; label?: string }
 
+/** A pane's number as it is said: in seconds (unit `s`) a duration (4m, 2h 10m), else as the page writes numbers. */
+const inUnitSaid = (v: number, unit?: string): string => (unit === "s" ? dur(v) : fmt(+v.toPrecision(3)));
+
 const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", count: "counts" };
 const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys
 const short = (v: number): string => (Math.abs(v) >= 1000 ? `${fmt(+(v / 1000).toPrecision(2))}k` : fmt(+v.toPrecision(3)));
@@ -1063,7 +1066,7 @@ export function TimeChartView(p: ChartProps) {
     ]
     : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
         : p.split === "unit" ? unitWord(pn.unit)
-        : [pn.unit ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
+        : [pn.unit && pn.unit !== "s" ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
   // a pane with no reading in the window is not drawn (an empty axis says nothing): its unit is named under the chart
   const unread = response ? [] : drawnAll.filter((d) => !numbers(d.series.flatMap((s) => s.values)).length);
@@ -1134,7 +1137,8 @@ export function TimeChartView(p: ChartProps) {
     const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
     if (setpoint != null) {
       parts.push(<line key="sp" className="tc-setpoint" data-setpoint x1={G} x2={G + plotW} y1={Y(setpoint)} y2={Y(setpoint)} />);
-      if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">{bandOn?.label || `setpoint ${fmt(setpoint)}`}</text>);
+      if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">
+        {bandOn?.label || `setpoint ${d.unit === "s" ? dur(setpoint) : fmt(setpoint)}`}</text>);
     }
     if (lim) {
       parts.push(<line key="cl" className="tc-centre" data-centre x1={G} x2={G + plotW} y1={Y(lim.mean)} y2={Y(lim.mean)} />);
@@ -1161,7 +1165,7 @@ export function TimeChartView(p: ChartProps) {
     else for (const v of tickVals) parts.push(
       <g key={`t${v}`}>
         <line className="tc-grid" x1={G} x2={G + plotW} y1={Y(v)} y2={Y(v)} />
-        <text className="tc-tick" x={G - 6} y={Y(v) + 4} textAnchor="end">{fmt(+v.toPrecision(3))}</text>
+        <text className="tc-tick" x={G - 6} y={Y(v) + 4} textAnchor="end">{inUnitSaid(v, d.unit)}</text>
       </g>,
     );
     parts.push(<line key="base" className="tc-axis" x1={G} x2={G + plotW} y1={base + 0.5} y2={base + 0.5} />);
@@ -1346,7 +1350,7 @@ export function TimeChartView(p: ChartProps) {
   const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
     ? [y && ["y", valueAt(y, hovered)], e && ["e", valueAt(e, hovered)],
       u && ["u", effort.some((x) => x.start <= hovered && (x.end ?? p.now) >= hovered) ? "running" : "idle"]]
-    : p.series.slice(0, 4).map((s) => [s.name, valueAt(s, hovered)]))
+    : p.series.slice(0, 4).map((s) => { const v = valueAt(s, hovered); return [s.name, s.unit === "s" && typeof v === "number" ? dur(v) : v]; }))
     .filter(Boolean).map((x) => { const [k, v] = x as [string, unknown]; return `${k} ${typeof v === "number" ? fmt(v) : v ?? "–"}`; })].join(" · ") : null;
   const mouse = {
     onMouseMove: (ev: MouseEvent<HTMLDivElement>) => {

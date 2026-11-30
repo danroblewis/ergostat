@@ -1,8 +1,5 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
-import { dur } from "../../../lib/format";
 import type { Panel } from "../../../lib/query";
-import { Chart } from "../../charts/Chart";
-import { lineInk } from "../../charts/inks";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
 import { Loading } from "../../ui";
@@ -77,27 +74,6 @@ function ChartBody({ def, every, refreshKey }: PanelBodyProps) {
   );
 }
 
-function CycleTimeBody({ def, every, refreshKey }: PanelBodyProps) {
-  const flow = usePanelApi<any>("items-flow", paramsOf(def, "projection", "points"), every, refreshKey);
-  const d = flow.data;
-  const since = flow.data?.since, until = flow.data?.until;
-  const options = useMemo(() => ({                      // dots over the window, however few finished in it
-    series: [{}, { label: "took", stroke: () => lineInk(0).stroke, fill: () => lineInk(0).stroke, paths: () => null,   // ink dots
-      points: { show: true, size: 5 } }],
-    scales: since != null && until != null ? { x: { time: true, range: () => [since, until] as [number, number] } } : {},
-    axes: [{}, { size: 56, values: (_u: unknown, vs: number[]) => vs.map((v) => dur(v)) }],
-  }), [since, until]);
-  if (!d) return flow.error ? <p className="note lvl-error">{flow.error.message}</p> : <Loading />;
-  if (!d.finished?.length) return <p className="muted">No {def.projection} finished in the window.</p>;
-  return (
-    <div>
-      <Chart times={d.finished.map((f: any) => f.time)} series={[{ label: "took", values: d.finished.map((f: any) => f.took) }]}
-        height={160} options={options as any} />
-      <p className="muted small">{d.finished_total} finished{d.median != null ? `; the median took ${dur(d.median)}` : ""}.</p>
-    </div>
-  );
-}
-
 /** Every kind of panel, by its name in `dashboards:`. */
 export const CORE: Record<string, PanelKind> = {
   diagram: { label: "Diagram (a model query, drawn)", needs: "query", Frame: ({ def, tools }) => (
@@ -105,5 +81,4 @@ export const CORE: Record<string, PanelKind> = {
       <DiagramPanel def={def} tools={tools} />
     </Suspense>) },
   chart: { label: "Chart of stocks (levels, as steps) and flows (rates), each its own plot", Body: ChartBody },
-  "cycle-time": { label: "A projection's cycle time", needs: "projection", Body: CycleTimeBody },
 };

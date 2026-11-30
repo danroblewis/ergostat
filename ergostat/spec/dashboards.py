@@ -57,7 +57,6 @@ PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "r
 KINDS = {
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
-    "cycle-time": {"projection", "points"},               # GET /api/items-flow
     "diagram": {"query", "system", "controls", "compact", "draw"},   # a model query ({model: TEXT}: modelquery/), drawn by
     #                                                       the page from its answer (GET /api/query); compact: drawn
     #                                                       reduced to read at a cell's size; system: the system drawn,
@@ -322,6 +321,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                              "longer is drawn as it is"),
         "coarsen": ("number", "at most this many buckets drawn: neighbouring buckets merged (counts summed, a rate "
                               "their mean, a level its last), the merged step said under the chart"),
+        "steps": ("number", "the steps its queries ask the window in (2 to 1000; none: 120): finer, a dot an item of "
+                             "points that come close together (a cycle time)"),
     },
     "spans": {
         "lane": ("data", "the column each lane is named by (none: one band), or {column, link: true} (a lane's name a "
@@ -608,6 +609,13 @@ CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION,   # a parameter whose every wo
 # Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
 # word as the panel says it, {B} where a model query is sent it). A dashboard that still names one is a model error
 # that says this panel (no shim).
+CYCLE_TIME_SQL = (      # (a dot an item that first finished in the window: when, and how long since it arrived)
+    "with fs as (select state from model_states where projection = :projection and finished = 1), f as (select id, "
+    "min(entered) as at from item_spans where projection = :projection and state in (select state from fs) and entered "
+    "> :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s "
+    "where s.projection = :projection and s.id = f.id) as took from f where not exists (select 1 from item_spans e "
+    "where e.projection = :projection and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) "
+    "order by time")
 DELETED: dict[str, tuple[str | None, str]] = {
     "items": ("projection", '{panel: table, query: {model: "all | projection {P} | items | where state = STATE | as '
                             'table"{B}}} (a filter on its moves: {sql: ...} over transitions)'),
@@ -767,6 +775,13 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                 'true, finished: hide, address: true}} (its state chosen: where state = $state after '
                                 'items, with variables: {state: {values: none}} on its dashboard, set by its graph; '
                                 'finished: show is no finished option)'),
+    # (round 6: C3's durations (unit: s) and a band's label; a projection's median took)
+    "cycle-time": ("projection", '{panel: time-chart, title: Its cycle time, query: [{id: took, sql: "' + CYCLE_TIME_SQL
+                   + '", projection: {P}, unit: s, name: took}, {id: median, model: "all | where kind = projection and '
+                   'name = {P} | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: '
+                   'median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = '
+                   'projection and name = {P} | show finished, median took | as table"}, text: ["{finished} finished in '
+                   'the window; the median took {median took|duration}"]}}'),
     # (round 6: C8's draw: {text}, a document's own words, no query)
     "note": (None, '{panel: document, draw: {text: "..."}} (its Markdown its draw: text; a document with text asks no '
                    'query)'),
@@ -780,14 +795,14 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                       'quiet: true}'),
     # (round 6: a state's stage, a projection's finished in the window and the median they took, a real stack)
     "states": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states | show stage, items | '
-                             'as series"{B}}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
-                             'projection and name = {P} | show finished, median took | as table"{B}}, text: '
+                             'as series"}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
+                             'projection and name = {P} | show finished, median took | as table"}, text: '
                              '["{finished} finished in the window, the median took {median took|duration}"]}} (each '
                              'state, not its stage: show items)'),
     "projection-now": ("projection", '{panel: time-chart, title: Now, query: {model: "all | projection {P} | states | '
-                                     'show stage, items | as series"{B}}, draw: {style: stacked}, says: {query: '
+                                     'show stage, items | as series"}, draw: {style: stacked}, says: {query: '
                                      '{model: "all | where kind = projection and name = {P} | show finished, median '
-                                     'took, process map | as table"{B}}, text: ["{finished} finished in the window, '
+                                     'took, process map | as table"}, text: ["{finished} finished in the window, '
                                      'the median took {median took|duration} · [process map]({process map})", "None '
                                      'finished in the window · [process map]({process map})"]}}'),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
@@ -832,7 +847,6 @@ def instead(kind: str, x: dict) -> str:
 ABOUT = {
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
-    "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
@@ -1826,6 +1840,10 @@ def _time_chart(c, v: dict, what: str, w) -> bool:
         return False
     if isinstance(v.get("u"), dict) and v["u"].get("style") not in (None, "impulses"):
         c.err(f"{what}.draw.u.style: impulses (a dot a change made, a hollow dot a run that made none)", w, "bad-dashboard")
+        return False
+    if "steps" in v and (isinstance(v["steps"], bool) or not isinstance(v["steps"], int)
+                          or not 2 <= v["steps"] <= 1000):
+        c.err(f"{what}.draw.steps: a whole number of steps from 2 to 1000", w, "bad-dashboard")
         return False
     if isinstance(v.get("marks"), dict) and v["marks"].get("query") is None:
         c.err(f"{what}.draw.marks: {{query: ID}}, the query whose rows (time, label, id) it marks", w, "bad-dashboard")

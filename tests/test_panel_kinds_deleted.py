@@ -55,3 +55,13 @@ def test_a_document_of_its_own_words_asks_no_query_and_one_with_both_is_an_error
     assert [p.code for p in got] == ["bad-dashboard"] and "with no query" in str(got[0])
     got = errors(tmp_path, HEAD + "      - {panel: document, draw: {text: [x]}}\n")
     assert [p.code for p in got] == ["bad-dashboard"]
+
+
+def test_a_time_chart_asks_its_own_points_and_names_its_band(tmp_path):
+    """C3's draw: {steps} (the steps its queries ask the window in, 2 to 1000: a dot an item of a cycle time) and a
+    band's label (said before its value: a median), round 6."""
+    ok = ('      - {panel: time-chart, query: {sql: "select 1.0 as time, 2.0 as took", unit: s}, '
+          'draw: {style: points, steps: 1000, band: {value: 3, label: median}}}\n')
+    assert errors(tmp_path, HEAD + ok) == []
+    got = errors(tmp_path, HEAD + ok.replace("steps: 1000", "steps: 5000"))
+    assert [p.code for p in got] == ["bad-dashboard"] and "from 2 to 1000" in str(got[0])

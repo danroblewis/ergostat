@@ -67,7 +67,7 @@ dashboards:
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: projection-model, projection: ticket, size: m}
       - {panel: events, about: short-queue, note: its events}
-      - {panel: cycle-time, projection: ticket, size: s}
+      - {panel: item-fields, item: ticket/1, size: s}
       - {panel: items-by-projection}
       - {panel: projections}
       - {panel: document, draw: {text: "Tickets are counted from their events."}}
@@ -136,8 +136,8 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("{panel: events, about: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
     ("{panel: events, about: short-queue, size: full}", "{panel: events, about: short-queue, colour: red}", "unknown-key", ""),
     ("{panel: events, about: short-queue, size: full}", "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
-    ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: tickets}", "unknown-ref",
-     "projections.tickets"),
+    ("{panel: projection-model, projection: ticket, size: m}", "{panel: projection-model, projection: tickets}",
+     "unknown-ref", "projections.tickets"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [auxiliary.x]}", "unknown-ref",
      "auxiliary.x"),
@@ -146,7 +146,8 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
-    ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: ticket, size: xl}", "bad-dashboard", ""),
+    ("{panel: item-fields, item: ticket/1, size: s}", "{panel: item-fields, item: ticket/1, size: xl}",
+     "bad-dashboard", ""),
     ("    title: The desk", "    owner: me", "unknown-key", ""),
 ])
 def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, old, new, code, about):
@@ -206,7 +207,7 @@ def _separate(live, panel: dict, at: float):
     params = {k: v for k, v in panel.items() if k not in ("panel", "title", "size", "note")}
     path = PATHS[panel["panel"]]
     for k in [k for k in params if "{" + k + "}" in path]:     # (a path naming one thing: loops/{goal})
-        path = path.replace("{" + k + "}", str(params.pop(k)))
+        path = path.replace("{" + k + "}", __import__("urllib.parse").parse.quote(str(params.pop(k)), safe=""))
     got = api(live, path, {"since": ["7200.0"], "at": [str(at)], **query(params)})
     if panel["panel"] == "projection-model":          # (asked alone it also carries its body as written, for the editor)
         got.pop("yaml", None)
@@ -281,24 +282,23 @@ def test_an_unchanged_panel_is_not_sent_again(live):
 
 
 def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch):
-    from ergostat import series
-    from ergostat.web import dashboard_api
+    from ergostat.web import dashboard_api, server
     from ergostat.web.server import api
-    fast, gate, calls = series.items_flow, __import__("threading").Event(), []
+    fast, gate, calls = server._kind_now, __import__("threading").Event(), []
+    slowed = "projection-model"
 
-    def slow(*a, **k):                                     # the first call (the cycle-time panel): held until let go
+    def slow(*a, **k):                                     # the first call (the projection-model panel): held
         calls.append(1)
         if len(calls) == 1:
             gate.wait(10)
         return fast(*a, **k)
-    monkeypatch.setattr(series, "items_flow", slow)
+    monkeypatch.setattr(server, "_kind_now", slow)
     began = time.monotonic()
     got = api(live, "dashboard/ops", {})
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
-    assert kinds["cycle-time"]["pending"] and kinds["cycle-time"]["moment"] == got["moment"] \
-        and "answer" not in kinds["cycle-time"]
-    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "events", "items-by-projection", "projections",
+    assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
+    assert all("answer" in kinds[k] for k in ("chart", "item-fields", "events", "items-by-projection", "projections",
                                               "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
@@ -311,11 +311,11 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
             break
         time.sleep(0.05)
     assert again["moment"] == got["moment"] and again["at"] == got["at"]
-    assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != "cycle-time"] == \
-        [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != "cycle-time"]
-    states = next(x for x in again["panels"] if x["panel"]["panel"] == "cycle-time")
+    assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != slowed] == \
+        [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != slowed]
+    held = next(x for x in again["panels"] if x["panel"]["panel"] == slowed)
     snap = dashboard_api._board(live).moments[got["moment"]][1]             # the moment's own snapshot
-    assert states["answer"] == fast(live.p, snap, "ticket") and states["answer"]
+    assert held["answer"] == fast(live.p, live.p.model.spec, "ticket", snap) and held["answer"]
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(

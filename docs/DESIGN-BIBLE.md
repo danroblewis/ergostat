@@ -465,6 +465,10 @@ The workhorse: most kinds become a table.
     buckets, not the window); a stacked bar's grey is its legend's key, and a count's legend says its total;
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
   - `legend` (`end`: each series named with its value now at its line's end; `below`, with its last; `none`);
+  - since round 6 of phase 6 (2026-11-30): a pane in seconds (a query entry's `unit: s`) headed "durations", its scale
+    and readout said as durations (4m, 2h 10m); `band.label` (the words it is named with, built beside this round: `median`; none:
+    `setpoint N`); `steps` (2 to 1000: how many steps its queries ask the window in, none 120; a cycle time asks 1000, so
+    items finishing close together are each a dot);
   - `y` (`{min, max, clip}`; `clip`: `p95`, `outliers` or a number, a value above it cut with a break and named under
     the chart; `outliers` is above the far fence, q3 + 3 IQR, of the values read, so the zeros before the record
     starts do not count: the collectors' 6 h backfill is cut so);
@@ -1142,7 +1146,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 3 | chart | /api/series | S1 → C3 (split: role) | PromQL `{__name__=~"$refs"}`, or with `system`: `{__name__=~"$system_stocks"}` and `...$system_flows` (generator `series`) |
 | 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| projection P \| items \| where state = S \| as table` |
 | 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${projection_metric}_items)`. *Dup: states = projection-now = projection-states-over-time* | **Deleted** (round 6): C3 `style: stacked` of `all \| projection P \| states \| show stage, items \| as series`, its finished line a `says:` of the projection's readings `finished` and `median took` |
-| 6 | cycle-time | /api/items-flow | S1 → C3 points | SQL `select last as time, last - first as took from item_list where projection = :projection and state in (select state from model_states where projection = :projection and finished) and last >= :since and last < :until order by last` *View* |
+| 6 | cycle-time | /api/items-flow | S1 → C3 points | SQL `select last as time, last - first as took from item_list where projection = :projection and state in (select state from model_states where projection = :projection and finished) and last >= :since and last < :until order by last` *View* | **Deleted** (round 6): C3 `style: points, steps: 1000` of SQL over `item_spans` (each item first finished in the window: when, and how long since it arrived; `unit: s`), its median a `band` of the projection's `median took` labelled median, its `says:` the finished and the median |
 | 7 | scope | /api/loop-scope (not drawn) | S1 → C3 band | as goal-error. *Dup of goal-error*. **Deleted** (never drawn): C3 `mode: response` with `all \| goal G \| show r, y, e, u \| as series` |
 | 8 | items-graph | /api/items-graph (not drawn) | S5 → C6 | SQL nodes `item_list`, edges `item_links` *View*. **Deleted** (never drawn): C1 over `item_links` (C6 is not built) |
 | 9 | timeline | /api/items-graph (not drawn) | S2 spans → C5 | SQL `select id as lane, state as label, entered as start, "left" as end from item_spans where projection in (...) and coalesce("left", :until) >= :since`. **Deleted** (never drawn): C5 over `item_spans` |

@@ -76,6 +76,7 @@ export function panes(series: TSeries[], split?: string): Pane[] {
 export function unitWord(unit: string): string {
   const u = (unit || "").trim();
   if (!u) return "unit ?";
+  if (u === "s") return "durations";                 // (seconds: its scale said as durations, 4m, 2h 10m)
   if (/^[0-9]+(\.[0-9]+)?$/.test(u)) return u === "1" ? "dimensionless" : `dimensionless, ×${u}`;
   return u;
 }

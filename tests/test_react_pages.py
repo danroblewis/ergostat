@@ -436,7 +436,7 @@ dashboards:
       - {panel: chart, title: Inbox, refs: [stock.inbox], size: m}
       - {panel: time-chart, title: Ticket states, query: {model: "all | projection ticket | states | show stage, items | as series"},
          draw: {style: stacked}, size: m}
-      - {panel: cycle-time, title: Ticket cycle time, projection: ticket, size: m}
+      - {panel: time-chart, title: Ticket cycle time, query: [{id: took, sql: "with fs as (select state from model_states where projection = :projection and finished = 1), f as (select id, min(entered) as at from item_spans where projection = :projection and state in (select state from fs) and entered > :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s where s.projection = :projection and s.id = f.id) as took from f where not exists (select 1 from item_spans e where e.projection = :projection and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) order by time", projection: ticket, unit: s, name: took}, {id: median, model: "all | where kind = projection and name = ticket | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = projection and name = ticket | show finished, median took | as table"}, text: ["{finished} finished in the window; the median took {median took|duration}"]}, size: m}
       - {panel: table, title: Open tickets, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
 """
@@ -460,8 +460,15 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg = opened(browser, url + "/ops")
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Ops board')", timeout=WAIT)
-    for kind in ("document", "table", "chart", "time-chart", "cycle-time"):
+    for kind in ("document", "table", "chart", "time-chart"):
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
+    # its cycle time: a dot an item finished in the window, its scale in durations, the median a dashed line
+    took = pg.locator(".panel-kind-time-chart[aria-label='Ticket cycle time']")
+    took.locator("circle.tc-dot").first.wait_for(timeout=WAIT)
+    assert took.locator(".tc-head").first.inner_text() == "durations"
+    assert took.locator("[data-setpoint]").count() == 1 and took.locator("text.tc-words").first.text_content().strip() == "median"
+    assert all(not t[-1].isdigit() for t in took.locator("text.tc-tick").all_text_contents())   # 0s, 30s, 1m: durations
+    assert "finished in the window; the median took" in took.locator("[data-says]").inner_text()
     pg.locator(".panel-kind-time-chart path[data-stacked]").first.wait_for(timeout=WAIT)    # its states, stacked by stage
     assert "for" in pg.locator(".panel-kind-document strong").inner_text()
     pg.locator(".panel-kind-table table.general-table tbody tr").first.wait_for(timeout=WAIT)

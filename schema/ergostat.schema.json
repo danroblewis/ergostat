@@ -729,7 +729,6 @@
         "panel": {
           "enum": [
             "chart",
-            "cycle-time",
             "diagram",
             "projections",
             "items-by-projection",
@@ -870,29 +869,6 @@
                 "says",
                 "size",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "cycle-time"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "points",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]

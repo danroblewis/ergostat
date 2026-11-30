@@ -64,7 +64,8 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
         const vars = varsFor(q.text, q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey });
+  const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
+    ...(def.panel === "time-chart" && Number(def.draw?.steps) >= 2 ? { points: Math.min(1000, Number(def.draw.steps)) } : {}) });   // (a Time chart's steps: how many the window is asked in)
   // none until its first answer comes (split gives [] before it): loading, never an answer of no shape drawn as wrong
   const got = panels.length ? byPanel.get(panels[0].id) : undefined;
   const results = got && !got.length && panels[0].queries?.some((q) => !q.hidden) ? undefined : got;
