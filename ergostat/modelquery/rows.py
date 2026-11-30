@@ -943,12 +943,14 @@ def field_sql(name_param: str) -> str:
 
 
 def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str | None = None, params: dict | None = None,
-          order: str | None = None, types: dict[str, str | None] | None = None, named: list[str] | None = None) -> Rows:
+          order: str | None = None, types: dict[str, str | None] | None = None, named: list[str] | None = None,
+          cut: tuple[int, int] | None = None) -> Rows:
     """A projection's items: ``id``, ``state``, ``first`` and ``last``, and the ``fields`` named after it (its fields,
     ``entered``, ``events``: each its SQL), each a column when it is ``shown``; ``where`` and ``order`` the SQL the
     steps after it were compiled to (``params`` their words, and the fields' names, bound), so the source answers them
     before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``; the computed
-    columns ``named`` (why it is not done, its estimate: ``ITEM_COMPUTED``) added to the rows read."""
+    columns ``named`` (why it is not done, its estimate: ``ITEM_COMPUTED``) added to the rows read. ``cut``: a table's
+    page of them (rows, offset: B8's :n and :offset), asked of the source."""
     params = {"projection": k, **(params or {})}
     types = types or {}
     sel = [f"{expr} as {_quoted(n)}" for n, (expr, _) in ITEM_COLUMNS.items()]
@@ -957,7 +959,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
     sel += [f"{fields[n]} as {_quoted(n)}" for n in extra]
     w = f" and ({where})" if where else ""
     sql = (f"select {', '.join(sel)} from item_list l where l.projection = :projection{w} "
-           f"order by {order + ', ' if order else ''}l.last desc limit {MOST_ROWS}")
+           f"order by {order + ', ' if order else ''}l.last desc limit "
+           + (f"{min(cut[0], MOST_ROWS)} offset {cut[1]}" if cut else f"{MOST_ROWS}"))
     got = a.sql(sql, params)
     names = [*ITEM_COLUMNS, *extra]
     rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]

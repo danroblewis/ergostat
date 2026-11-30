@@ -286,7 +286,12 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "empty": ("text", "the words when there are no rows"),
         "sortable": ("flag", "a click on a column's heading sorts by it: asked again with :sort (COLUMN, -COLUMN)"),
         "search": ("flag", "a search box over it: asked again with :q, the words typed"),
-        "page": ("number", "rows a page, with Earlier and Later: asked with :n and :offset"),
+        "page": ("number", "rows a page, with Earlier and Later: asked with :n and :offset (said with how many there "
+                           "are, when its answer says: a model query's items)"),
+        "finished": ("choice", "hide: its finished items left out until asked (asked with :finished hide; a model "
+                               "query's items answer it), said under it: N finished (their states) not shown · show"),
+        "address": ("flag", "its sort, search, page and finished kept in the page's address (sort=, q=, page=, "
+                            "finished=show): a link or a reload keeps them; one such table a page"),
     },
     "stat": {
         "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
@@ -417,6 +422,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},
+    "table": {"finished": ("hide",)},
     "graph": {"layout": ("right", "down")},
 }
 LOG_FILTER = ("query", "unexplained", "scope", "runs")      # a log's filter bar: what it holds
@@ -788,7 +794,7 @@ VARIABLE = __import__("re").compile(r"[a-z][a-z0-9_]{0,63}\Z")
 VARIABLE_KEYS = {"values", "default", "title"}
 # names a variable cannot take: the window's and the system's (the header's), a repeated copy's $row and a list's
 # :n :offset :q :sort (B8), each the page's own
-NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "at"}
+NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "finished", "at"}
 DEFAULTS_WORDS = ("all", "latest", "none")                # every value; the first its values (or a panel) offers; none
 MOST_VARIABLES = 8                                        # (query/parse.py MOST_VARS: a query is sent at most so many)
 

@@ -258,8 +258,67 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     rest = [x for x in later[took:] if x.name in ("sort", "first")]
     if rest and rest[0].name == "sort":
         order = _sql_order(rest[0].args["columns"], expr, types, params)
-    return R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
-                   computed), took
+    listed = None
+    if item is None and (j == len(steps) or steps[j].name == "as") and not any(x.name == "where" for x in later[took:]):
+        listed = _listed(st, k, expr, types, params, wheres, fields)
+        if listed["order"]:
+            order = listed["order"]
+    got = R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
+                  computed, listed["cut"] if listed else None)
+    if listed and listed["doc"]:
+        got.doc = listed["doc"]
+    return got, took
+
+
+def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: list[str], fields: list[str]) -> dict:
+    """A table's own words (B8: ``q``, ``sort``, ``n``, ``offset``; and ``finished: hide`` while its finished items are
+    not shown), when the request carries them and these items are the table's rows: each asked of the source, so a
+    search, an order and a page are of all of them, never of the rows read. ``wheres`` gets the search and the finished
+    left out; returns the order, the page (``cut``) and what the table says (``doc``: ``total``, the rows before the
+    page; ``hidden``, the finished left out and their states)."""
+    a, v = st.a, st.b.values
+    word = lambda n: v.get(n) if isinstance(v.get(n), str) and v.get(n) != "" else None   # noqa: E731
+    out: dict = {"order": None, "cut": None, "doc": None}
+    if not any(word(n) for n in ("q", "sort", "n", "offset", "finished")):
+        return out
+    if (q := word("q")) is not None and q.strip():
+        key = _bound(params, "q", q.strip().lower())
+        wheres.append(f"(instr(lower(l.id), :{key}) > 0 or exists (select 1 from item_fields f where f.projection = "
+                      f"l.projection and f.id = l.id and instr(lower(cast(f.value as text)), :{key}) > 0))")
+    if (sort := word("sort")) is not None:
+        name, down = sort.lstrip("-"), sort.startswith("-")
+        if name not in expr:                         # (a field shown: its subquery, its name bound)
+            open_ = R.item_fields(a.spec, k)[1]
+            if name in R.item_fields(a.spec, k)[0] or open_:
+                expr[name] = R.field_sql(_bound(params, "n", name))
+        if name in expr:
+            out["order"] = _sql_order([(name, down, None)], expr, types, params)
+    doc: dict = {}
+    done: list[str] = []
+    if word("finished") == "hide" and a.spec is not None and a.p is not None:     # (as the items list leaves them out:
+        from ..spec.items import finishes, hidden_states                         #  its finished states, as the index
+        done = sorted(hidden_states(finishes(a.p.events, a.spec, k)))            #  knows them, and dead)
+    if word("finished") == "hide" and done:
+        names = ", ".join(":" + _bound(params, "fin", s_) for s_ in done)
+        base = " and ".join(wheres) or "1"
+        got = a.sql(f"select l.state, count(*) from item_list l where l.projection = :projection and ({base}) and "
+                    f"l.state in ({names}) group by l.state order by l.state", {"projection": k, **params})
+        rows = got[1] if got else []
+        doc["hidden"] = {"n": sum(c for _, c in rows), "states": [s_ for s_, c in rows if c]}
+        wheres.append(f"coalesce(l.state, '') not in ({names})")
+    try:
+        n = int(word("n")) if word("n") is not None else None
+        off = int(word("offset")) if word("offset") is not None else 0
+    except ValueError:
+        n, off = None, 0
+    if n is not None and n > 0:
+        out["cut"] = (n, max(0, off))
+    if n is not None or word("q") is not None or "hidden" in doc:
+        got = a.sql(f"select count(*) from item_list l where l.projection = :projection"
+                    + "".join(f" and ({w})" for w in wheres), {"projection": k, **params})
+        doc["total"] = got[1][0][0] if got and got[1] else None
+    out["doc"] = doc or None
+    return out
 
 
 def _bound(params: dict, prefix: str, v) -> str:
@@ -625,8 +684,10 @@ def _shape(q: Query, st: State) -> tuple[str, tuple[int, int] | None]:
 def as_table(st: State, at) -> dict:
     rows = st.rows if st.rows is not None else _parts_rows(st)
     names = rows.names()
+    listed = rows.doc if rows.kind == "items" and isinstance(rows.doc, dict) else {}
     return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in rows.rows],
-            "total": len(rows.rows), "of": rows.kind}
+            "total": listed["total"] if listed.get("total") is not None else len(rows.rows), "of": rows.kind,
+            **({"hidden": listed["hidden"]} if listed.get("hidden") else {})}
 
 
 def as_document(st: State, at) -> dict:

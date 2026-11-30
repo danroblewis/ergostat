@@ -105,8 +105,10 @@ MOST_VARS, MOST_VAR_VALUES, MOST_VAR_VALUE = 8, 200, 200
 DRAFT_ID = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")    # a try's id (spec/trying.py): a bound value, never text of the query
 # the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never
 # text written in; PromQL as ``$name``, written in by its rules (datasources/_interpolate.py). A fixed list: no other.
-PARAMS = ("system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort")
-# the page's own words, from its address (the rest a table's controls bind): a query's ``:WORD`` (SQL) or ``$WORD`` (a
+PARAMS = ("system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort",
+          "finished")
+# the page's own words, from its address (the rest a table's controls bind: B8, and finished: hide while a table's
+# finished items are not shown): a query's ``:WORD`` (SQL) or ``$WORD`` (a
 # model or an event query) reads the page's word itself, nothing written beside it; one the page has not is an error
 ADDRESS = PARAMS[:6]
 

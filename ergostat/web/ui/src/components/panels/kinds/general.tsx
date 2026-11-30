@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
@@ -20,6 +20,7 @@ import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
+import { FinishedNote } from "../../controls";
 import { Button, Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
@@ -131,18 +132,39 @@ const perRow = (def: PanelDef, rows: Row[], draw: (rows: Row[]) => ReactNode): R
 /** The answer its rows are from: `draw.rows`'s query, else the first. */
 const rowsResult = (c: ReturnType<typeof useComponent>) => (c.draw.rows ? c.by.get(String(c.draw.rows)) : c.results?.[0]);
 
-/** A table's own controls (B8): its sort, its search and its page, each a word its query is asked with. */
+/** A table's own controls (B8): its sort, its search and its page, each a word its query is asked with; and, with
+ *  `finished: hide`, its finished items left out until shown (:finished hide). With `address: true` each is kept in the
+ *  page's address (sort=, q=, page=, finished=show), so a link or a reload keeps them; else its own. */
 function useListWords(draw: Record<string, any>) {
-  const [sort, setSort] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const bound = draw.address === true;
+  const [own, setOwn] = useState<{ sort: string | null; q: string; offset: number; shown: boolean }>({ sort: null, q: "", offset: 0, shown: false });
   const n = Number(draw.page) > 0 ? Number(draw.page) : null;
-  const words: Record<string, unknown> = {
-    ...(draw.sortable && sort ? { sort } : {}), ...(draw.search && q ? { q } : {}), ...(n ? { n, offset } : {}),
+  const at = bound ? {
+    sort: params.get("sort") || null, q: params.get("q") || "",
+    offset: n ? Math.max(0, (parseInt(params.get("page") || "1", 10) || 1) - 1) * n : 0, shown: params.get("finished") === "show",
+  } : own;
+  const put = (c: Partial<typeof own>) => {
+    if (!bound) { setOwn((o) => ({ ...o, ...c })); return; }
+    setParams((p) => {
+      const x = new URLSearchParams(p);
+      const one = (k: string, v: string | null) => { if (v) x.set(k, v); else x.delete(k); };
+      if ("sort" in c) one("sort", c.sort || null);
+      if ("q" in c) one("q", c.q || null);
+      if ("offset" in c) one("page", n && c.offset ? String(Math.floor(c.offset / n) + 1) : null);
+      if ("shown" in c) one("finished", c.shown ? "show" : null);
+      return x;
+    }, { replace: true });
   };
-  return { sort, q, n, offset, words: Object.keys(words).length ? words : undefined,
-    onSort: draw.sortable ? (c: string) => { setSort(sort === c ? `-${c}` : sort === `-${c}` ? null : c); setOffset(0); } : undefined,
-    setQ: (v: string) => { setQ(v); setOffset(0); }, setOffset };
+  const hide = draw.finished === "hide" && !at.shown;
+  const words: Record<string, unknown> = {
+    ...(draw.sortable && at.sort ? { sort: at.sort } : {}), ...(draw.search && at.q ? { q: at.q } : {}),
+    ...(n ? { n, offset: at.offset } : {}), ...(hide ? { finished: "hide" } : {}),
+  };
+  return { sort: at.sort, q: at.q, n, offset: at.offset, words: Object.keys(words).length ? words : undefined,
+    onSort: draw.sortable ? (c: string) => put({ sort: at.sort === c ? `-${c}` : at.sort === `-${c}` ? null : c, offset: 0 }) : undefined,
+    setQ: (v: string) => put({ q: v, offset: 0 }), setOffset: (o: number) => put({ offset: o }),
+    show: draw.finished === "hide" ? () => put({ shown: true, offset: 0 }) : undefined };
 }
 
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
@@ -161,7 +183,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
         onChange={(e) => list.setQ(e.target.value)} />}
       {list.n && <span className="table-pages">
         <Button variant="ghost" disabled={!list.offset} onClick={() => list.setOffset(Math.max(0, list.offset - list.n!))}>Earlier</Button>
-        <span className="muted">{rows.length ? `${list.offset + 1} to ${list.offset + rows.length}` : "none"}</span>
+        <span className="muted">{rows.length ? `${list.offset + 1} to ${list.offset + rows.length}${typeof main?.total === "number" && main.total > list.offset + rows.length ? ` of ${main.total}` : ""}` : "none"}</span>
         <Button variant="ghost" disabled={rows.length < list.n} onClick={() => list.setOffset(list.offset + list.n!)}>Later</Button>
       </span>}
     </div>
@@ -194,6 +216,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
                 empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
                 ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
+            {list.show && main?.hidden?.n > 0 && <FinishedNote n={main!.hidden.n} states={main!.hidden.states || []} onShow={list.show} />}
           </>
         );
       }}
