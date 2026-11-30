@@ -117,6 +117,33 @@ def test_walk_text_is_cut(tmp_path, page_url):
     assert "x" * 6000 + "\n[... cut at 6000 of 9000 characters]" in r.stdout and "x" * 6001 not in r.stdout
 
 
+SCROLLED = """<!doctype html><html><head><style>html, body { height: 100%; margin: 0 } body { display: grid;
+grid-template-rows: auto minmax(0, 1fr) } main { min-height: 0; display: flex } .page { overflow: auto; flex: 1 }
+pre { max-height: 40px; overflow: auto; margin: 0 }</style></head><body><header>head</header><main><div class="page">
+<pre id="small">a\\nb\\nc\\nd\\ne\\nf</pre><div style="height: 2400px"></div><p id="end">the end</p></div></main></body></html>"""
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    b = path.read_bytes()
+    return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+
+
+def test_a_full_shot_is_the_whole_page_when_the_page_scrolls_inside_a_box(tmp_path, page_url):
+    """ergostat's page scrolls in .page (html and body 100% tall): a full shot unrolls it, and puts it back after."""
+    pytest.importorskip("playwright.sync_api")
+    (tmp_path / "site" / "scrolled.html").write_text(SCROLLED)
+    shots = tmp_path / "shots"
+    shots.mkdir()
+    r = walk("--shots", str(shots), "--size", "800x600", steps=[
+        {"goto": page_url.replace("index", "scrolled")}, {"shot": "view.png"}, {"shot": "whole.png", "full": True},
+        {"text": "#small"}])
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert png_size(shots / "view.png") == (800, 600)
+    w, h = png_size(shots / "whole.png")
+    assert w == 800 and h > 2400, (w, h)
+    assert "FAIL" not in r.stdout
+
+
 def test_walk_refuses_bad_shot_names(tmp_path, capsys):
     w = script("walk")
     shots = tmp_path / "shots"

@@ -6,7 +6,9 @@ STEPS is a JSON file, ``-`` for stdin, or the JSON itself. Each step is an objec
   {"goto": URL}  {"size": [W, H]}  {"dark": true}  {"wait": MS or SELECTOR}  {"click": SEL}  {"hover": SEL}
   {"fill": [SEL, TEXT]}  {"press": KEY or [SEL, KEY]}  {"scroll": [DX, DY] or SEL}  {"shot": NAME, "full": true}
   {"text": SEL}
-A shot is written as DIR/NAME (DIR must exist; NAME matches SHOT_NAME); a text is printed cut at 6000 characters. A
+A shot is written as DIR/NAME (DIR must exist; NAME matches SHOT_NAME), the viewport (--size, or the last size step)
+unless "full": then the whole page, the page-sized boxes that scroll inside it (ergostat's .page) unrolled for the
+shot and put back after (UNROLL), so what is below the fold is in it. A text is printed cut at 6000 characters. A
 step that fails is printed and the walk goes on; console errors and failed requests are printed at the end. Exit 0
 when every step ran, 2 otherwise (and 2, with nothing run, for steps that are not well formed).
 """
@@ -24,6 +26,29 @@ KINDS = ("goto", "size", "dark", "wait", "click", "hover", "fill", "press", "scr
 SHOT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\.png$")
 TEXT_CAP = 6000
 LOOPBACK = "127.0.0.1,localhost"
+# a full shot: html and body as tall as what they hold, and each box that scrolls its content up and down and is at
+# least half the viewport tall (a page's own scroller, never a small one inside it) drawn at its content's height;
+# each style it changed is put back after the shot
+UNROLL = """() => {
+  const kept = [];
+  const set = (el, k, v) => { kept.push([el, k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)]);
+                              el.style.setProperty(k, v, "important"); };
+  for (const el of [document.documentElement, document.body]) { set(el, "height", "auto"); set(el, "overflow", "visible"); }
+  const tall = window.innerHeight / 2;
+  for (const el of document.querySelectorAll("body *")) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === "auto" || oy === "scroll") && el.clientHeight >= tall && el.scrollHeight > el.clientHeight + 1) {
+      set(el, "overflow", "visible"); set(el, "height", "auto"); set(el, "max-height", "none");
+    }
+  }
+  window.__walkUnrolled = kept;
+}"""
+ROLL_BACK = """() => {
+  for (const [el, k, v, pri] of (window.__walkUnrolled || []).reverse()) {
+    if (v) el.style.setProperty(k, v, pri); else el.style.removeProperty(k);
+  }
+  window.__walkUnrolled = [];
+}"""
 
 
 def launch_options(env: dict) -> dict:
@@ -88,7 +113,15 @@ def run_step(pg, step: dict, kind: str, shots: Path | None) -> str | None:
         path = (shots / v).resolve()
         if path.parent != shots.resolve():
             raise ValueError(f"refused shot path {path}")
-        pg.screenshot(path=str(path), full_page=bool(step.get("full")))
+        if not step.get("full"):
+            pg.screenshot(path=str(path))
+            return f"shot: {path}"
+        pg.evaluate(UNROLL)
+        try:
+            pg.wait_for_timeout(300)                 # (the page's charts and diagrams redrawn at their new size)
+            pg.screenshot(path=str(path), full_page=True)
+        finally:
+            pg.evaluate(ROLL_BACK)
         return f"shot: {path}"
     elif kind == "text":
         t = pg.inner_text(v or "body")
@@ -126,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("steps", help="a JSON file, - for stdin, or the JSON list itself")
     ap.add_argument("--shots", type=Path, help="the folder screenshots go to (it must exist)")
-    ap.add_argument("--size", default="1440x900")
+    ap.add_argument("--size", default="1440x900", help="the viewport, WIDTHxHEIGHT (a full shot is as tall as the page)")
     ap.add_argument("--timeout", type=float, default=10000, help="milliseconds each step may take")
     a = ap.parse_args(argv)
     try:

@@ -120,10 +120,11 @@ uv run --with playwright==1.63.0 python scripts/walk.py --shots /tmp/shots \
     '[{"goto": "http://127.0.0.1:8801/diagram"}, {"wait": 1500}, {"shot": "diagram.png"}, {"text": "body"}]'
 ```
 
-`walk.py` runs its steps in one page, 1440x900 unless `--size` says otherwise. The steps are `goto`, `size`
+`walk.py` runs its steps in one page, its viewport 1440x900 unless `--size WIDTHxHEIGHT` says otherwise. The steps are `goto`, `size`
 (`[W, H]`), `dark` (true or false), `wait` (milliseconds or a selector), `click`, `hover`, `fill` (`[SEL, TEXT]`),
 `press` (a key, or `[SEL, KEY]`), `scroll` (`[DX, DY]` or a selector), `shot` (a name such as `diagram.png`,
-matching `^[a-z0-9][a-z0-9._-]{0,63}\.png$`, written into `--shots`; `"full": true` for the whole page) and `text`
+matching `^[a-z0-9][a-z0-9._-]{0,63}\.png$`, written into `--shots`: the viewport, or with `"full": true` the whole
+page, however long: ergostat's page scrolls inside its own box, which a full shot unrolls and then puts back) and `text`
 (a selector; printed cut at 6,000 characters). A step that fails is printed and the walk goes on. Console errors and
 failed requests are printed at the end. The exit code is 0 when every step ran and 2 otherwise. Malformed steps or a
 bad shot name are refused with 2 before Chromium starts. Chromium gets no proxy for 127.0.0.1 and localhost; when
