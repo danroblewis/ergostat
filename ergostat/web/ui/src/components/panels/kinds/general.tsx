@@ -64,6 +64,13 @@ export function useAnswerColumns(def: PanelDef): string[] {
   return useMemo(() => [...new Set((results || []).flatMap((r) => (r.columns || []).map((c) => String(c.name))))], [results]);
 }
 
+/** A component's answers, asked as the panel asks them (its presets written out, the variables each names sent with
+ *  it): what the panel editor shows beneath each query, its shape and first rows. */
+export function useComponentAnswers(def: PanelDef) {
+  const { results, by, error, loading, problem } = useComponent(def, null);
+  return { results, by, error, loading, problem };
+}
+
 /** The page a row's link goes to (B1): its `kind` (item, projection, agent, goal; none: item) and its `id`, built by
  *  lib/hrefs.ts, never written. */
 function hrefOf(r: Row): string | null {

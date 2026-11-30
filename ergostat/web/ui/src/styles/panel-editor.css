@@ -143,3 +143,14 @@
 .pe-many .pe-help { flex-basis: 100%; }
 .pe-yaml textarea { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: var(--text-sm); }
 .pe-kind-preview .panel { min-height: calc(var(--sp-7) * 4); }
+/* a component's query (PanelEditor.tsx ComponentQuery): the whole row, each entry its source, its text, its answer */
+.pe-query { grid-column: 1 / -1; border: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); min-width: 0; }
+.pe-query legend { padding: 0; }
+.pe-query-entry { display: grid; gap: var(--sp-1); min-width: 0; padding-top: var(--sp-1); border-top: var(--hair) solid var(--line); }
+.pe-query-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: end; }
+.pe-fields .pe-query-head input { width: auto; }
+.pe-answer { display: grid; gap: var(--sp-1); min-width: 0; }
+.pe-rows-wrap { overflow-x: auto; }
+.pe-rows { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pe-rows th { text-align: left; font-weight: 600; color: var(--ink-2); border-bottom: var(--hair) solid var(--line); }
+.pe-rows th, .pe-rows td { padding: 2px var(--sp-2) 2px 0; white-space: nowrap; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
