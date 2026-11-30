@@ -5,6 +5,7 @@ import { agentHref, routeTable } from "../lib/hrefs";
 import { useStatus } from "../state/status";
 import { Code } from "./Markdown";
 import { DiffView, unifiedLines } from "./general";
+import { Spark } from "./charts/Spark";
 import { AppLink, Button, Fold } from "./ui";
 
 /* What waits on a person (the inbox, SPEC §12o; the Design Bible C12), each a decision drawn as its fields, never one
@@ -29,9 +30,30 @@ export type Entry = {
   type?: string; subject?: string; verb?: string;
   change?: { summary?: string; diff?: string; hash?: string; command?: string };
   evidence?: { judge?: { verdict?: string; why?: string } | null; fit?: { said?: string; before?: number; after?: number; better?: boolean | null } | null;
-    reviewer?: { verdict?: string; summary?: string; by?: string } | null; why?: string; findings?: Finding[] };
+    reviewer?: { verdict?: string; summary?: string; by?: string } | null; why?: string; findings?: Finding[];
+    /** a goal suggested from the record: the level it read, and what it found there (inbox/entries.py) */
+    level?: SuggestedLevel | null };
   from?: { name?: string; rung?: string | null };
 };
+
+/** The level a setpoint was suggested from: its points ([time, level]) over the span it read, p90, max, now, the hold. */
+export type SuggestedLevel = { part?: string; state?: string; points: [number, number][]; hold?: number | null;
+  p90?: number; max?: number; now?: number; over_h?: number };
+
+/** The record a suggested setpoint was read from, drawn: the level over its span, the setpoint suggested its region,
+ *  and its p90, max and now in words (round 3: the link showed the items in the state now, not that record). */
+function LevelRead({ l }: { l: SuggestedLevel }) {
+  const name = (l.part || "").replace(/^[a-z]+\./, "");
+  const found = [l.p90 != null && `p90 ${fmt(l.p90)}`, l.max != null && `max ${fmt(l.max)}`, l.now != null && `now ${fmt(l.now)}`]
+    .filter(Boolean).join(", ");
+  return (
+    <div className="wait-level" data-level>
+      <div className="muted small">{`${name}${l.state ? ` (its items in ${l.state})` : ""}`}{l.over_h ? ` over the last ${dur(l.over_h * 3600)}` : ""}
+        {found ? `: ${found}` : ""}{l.hold != null ? `; the setpoint suggested, at most ${fmt(l.hold)}, shaded` : ""}</div>
+      <Spark points={l.points} w={360} h={90} allowed={l.hold != null ? { lo: null, hi: l.hold, floor: 0 } : undefined} />
+    </div>
+  );
+}
 
 const SHOWN = 2;            // findings shown before "more"
 const MOST = 20;            // findings the page shows at all (the rest on its page)
@@ -105,13 +127,14 @@ function Evidence({ e }: { e: Entry }) {
   const v = e.evidence || {};
   const why = [e.warn && e.warn !== e.why ? e.warn : "", v.why || e.why || ""].filter(Boolean);
   const found = v.findings ?? e.details ?? [];
-  if (!v.judge && !v.fit && !v.reviewer && !why.length && !found.length) return null;
+  if (!v.judge && !v.fit && !v.reviewer && !why.length && !found.length && !v.level?.points?.length) return null;
   return (
     <Field name="evidence">
       {v.judge && <div data-judge>the judge: <b>{v.judge.verdict}</b>{v.judge.why ? `: ${v.judge.why}` : ""}</div>}
       {v.fit && <div data-fit>the fit: {fitWords(v.fit)}</div>}
       {v.reviewer && <div data-reviewer>the reviewer{v.reviewer.by ? ` (${v.reviewer.by})` : ""}: <b>{v.reviewer.verdict}</b>{v.reviewer.summary ? `: ${v.reviewer.summary}` : ""}</div>}
       {why.map((w, i) => <div key={i} className="wait-why">{w}</div>)}
+      {v.level && v.level.points?.length > 1 && <LevelRead l={v.level} />}
       {found.length > 0 && <Findings items={found} link={e.link} />}
     </Field>
   );

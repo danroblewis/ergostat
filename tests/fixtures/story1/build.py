@@ -313,6 +313,9 @@ def _decision(p: Project, t: float) -> None:
     edit = merged.as_dict()
     raw = {"kind": "control", "title": f"Goal tasks-pending-held: stock.tasks-pending <= {hold} (suggested from the record)",
            "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
+           "goal": {"projection": "task", "name": "tasks-pending-held", "part": "stock.tasks-pending", "hold": f"<= {hold}",
+                    "suggested": {"p90": p90, "max": most, "now": now_in, "over_h": round(rec["span"] / 3600.0, 3)},
+                    "level": {"state": "pending", "points": cd.level_points(lv, rec["until"])}},
            "reasons": [{"says": f"a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "
                                 f"record held {held}; the setpoint is the owner's to set, suggested from the "
                                 f"record of its items, by their moves over the last {ye.duration(rec['span'] / 3600.0)} "

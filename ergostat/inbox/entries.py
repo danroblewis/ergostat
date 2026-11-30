@@ -12,6 +12,7 @@ does). The CLI prints them as indented lines and the Inbox draws them; neither c
 
 from __future__ import annotations
 
+import re
 import time
 
 from ..spec.ir import MODELLING_REQUEST
@@ -99,7 +100,22 @@ def _change_evidence(x: dict) -> dict:
                     "better": fit.get("better")} if fit.get("said") else None,
             "reviewer": {"verdict": r.get("verdict"), "summary": str(r.get("summary") or ""), "by": r.get("by")}
             if r.get("verdict") else None,
-            "why": str(x.get("reason") or ""), "findings": _change_details(x)}
+            "why": str(x.get("reason") or ""), "findings": _change_details(x), "level": _suggested_level(x)}
+
+
+def _suggested_level(x: dict) -> dict | None:
+    """A goal suggested from the record: the level it read (its part, the state, its points over the span) with what
+    it found (p90, max, now) and the setpoint suggested, drawn on the card so the owner checks the max before accepting
+    (the morning's owner: the items in pending now said "Nothing to show", not the record it was read from)."""
+    g = x.get("goal") or {}
+    lv = g.get("level") or {}
+    if not isinstance(lv, dict) or not lv.get("points"):
+        return None
+    m = re.match(r"\s*<=?\s*([0-9.]+)", str(g.get("hold") or ""))
+    sug = g.get("suggested") or {}
+    return {"part": g.get("part"), "state": lv.get("state"), "points": lv["points"],
+            "hold": float(m.group(1)) if m else None,
+            **{k: sug.get(k) for k in ("p90", "max", "now", "over_h") if sug.get(k) is not None}}
 
 
 def _diff(p, x: dict) -> dict:
@@ -307,7 +323,8 @@ def _unserved(spec, x: dict) -> dict:
     state = state[0] if isinstance(state, list) and len(state) == 1 else state
     if q.get("kind") and isinstance(state, str):
         from urllib.parse import quote
-        out["links"] = [{"label": f"The {q['kind']} items in {state} (the record the setpoint is suggested from)",
+        out["links"] = [{"label": f"The {q['kind']} items in {state} now" + (" (the record it is suggested from is drawn above)"
+                                                                if (x.get("goal") or {}).get("level") else ""),
                          "link": f"/{quote(q['kind'])}?state={quote(state)}"}]
     return out
 

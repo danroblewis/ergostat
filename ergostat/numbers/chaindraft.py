@@ -134,7 +134,38 @@ def record_of(p, spec: Spec, kind: str, now: float | None = None) -> dict:
     fin = finish_of(spec, kind, left)
     return {"raw": raw, "moves": moves, "stays": stays, "left": left, "now": now_in, "levels": levels,
             "finished": fin["finished"], "finished_from": fin["from"],
-            "span": now - max(since if base is not None else first, oldest or now)}
+            "span": now - max(since if base is not None else first, oldest or now), "until": now}
+
+
+LEVEL_POINTS = 240        # a suggested level's record, at most this many points (the card draws it)
+
+
+def level_points(pairs: list[tuple[float, float]], until: float, most: int = LEVEL_POINTS) -> list[list[float]]:
+    """A level held for each span (``record_of``'s ``(seconds, level)``, oldest first, the last ending at ``until``) as
+    ``[time, level]`` points, each the level from that time on: at most ``most``, each bucket's highest kept (so the
+    max a setpoint is suggested from is never lost)."""
+    total = sum(d for d, _ in pairs)
+    t = until - total
+    pts: list[list[float]] = []
+    for d, v in pairs:
+        pts.append([round(t, 3), v])
+        t += d
+    if pts:
+        pts.append([round(until, 3), pts[-1][1]])
+    if len(pts) <= most:
+        return pts
+    span = (until - pts[0][0]) or 1.0
+    out: dict[int, list[float]] = {}
+    for x in pts:
+        b = min(most - 1, int((x[0] - pts[0][0]) / span * most))
+        if b not in out or x[1] > out[b][1]:
+            out[b] = [x[0], x[1]]
+    kept = [out[b] for b in sorted(out)]
+    if kept[0][0] > pts[0][0]:                    # (where the span begins)
+        kept.insert(0, pts[0])
+    if kept[-1][0] < until:
+        kept.append([round(until, 3), pts[-1][1]])
+    return kept
 
 
 def _hours(seconds: list[float]) -> dict:
@@ -385,7 +416,8 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
     out = []
 
     def goal(name: str, part: str, hold: str, says: str, suggested: dict, more: list[list[str]] | None = None,
-             tolerance: str | None = None, aux: dict | None = None, title: str | None = None) -> None:
+             tolerance: str | None = None, aux: dict | None = None, title: str | None = None,
+             level: dict | None = None) -> None:
         lines = [f"  {name}:", f"    {part.split('.')[0]}: {part.split('.', 1)[1]}",
                  f'    hold: "{hold}"   # suggested from the record: the owner\'s to set'] + \
             ([f"    tolerance: {tolerance}"] if tolerance is not None else []) + \
@@ -395,7 +427,7 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
         out.append({"kind": "control", "title": f"Goal {name}: {part} {title or hold} (suggested from the record)",
                     "parts": [part], "edit": {"files": [ye.merge(edits).as_dict()]}, "confidence": 0.6,
                     "goal": {"projection": kind, "name": name, "part": part, "hold": hold, "suggested": suggested,
-                             **({"auxiliary": aux} if aux else {})},
+                             **({"auxiliary": aux} if aux else {}), **({"level": level} if level else {})},
                     "reasons": [{"says": f"a goal worth holding on {kind}'s chain: {says}; the setpoint is the owner's "
                                          f"to set, suggested from the record{_over(suggested)} "
                                          f"({_said({k: v for k, v in suggested.items() if k != 'over_h'})})"}]})
@@ -414,7 +446,8 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
                  f"{word} waiting in {first}, where they arrive, at most as many as the record held "
                  + ("90% of the time" if usual else "at its most (it is empty most of the time)"),
                  {"p90": p90, "max": most, "now": rec["now"].get(first, 0),
-                  "over_h": round(rec["span"] / 3600.0, 3)}, tolerance="0")
+                  "over_h": round(rec["span"] / 3600.0, 3)}, tolerance="0",
+                 level={"state": first, "points": level_points(lv, rec.get("until") or time.time())})
     # the time in a state items pass through (not where they stay longest: that is where they live)
     stays = {s: _hours(rec["stays"].get(s) or []) for s in order}
     timed = [s for s in order if stays[s]["n"] >= MIN_STAYS]

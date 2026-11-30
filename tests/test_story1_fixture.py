@@ -259,6 +259,22 @@ def test_the_decision_says_what_the_owner_needs_before_accepting(seeded):
     assert e["warn"].startswith("nothing would act on it") and "tasks-pending" in e["warn"]
     assert {"link": "/task?state=pending"}.items() <= e["links"][0].items()
     assert "by their moves over the last" in e["why"] and "max" in e["why"]
+    # round 3: the link opened the items in pending now ("Nothing to show"), not the record the max was read from;
+    # the card carries that record (the level over the span it read) to draw, with what was found in it
+    lv = e["evidence"]["level"]
+    assert lv["part"] == "stock.tasks-pending" and lv["state"] == "pending" and lv["hold"] == 4
+    assert lv["max"] == max(v for _, v in lv["points"]) == 4 and lv["over_h"] > 6
+    assert lv["points"][-1][1] == lv["now"] and lv["points"][-1][0] - lv["points"][0][0] == pytest.approx(lv["over_h"] * 3600, rel=0.01)
+    assert e["links"][0]["label"].startswith("The task items in pending now")
+
+
+def test_a_suggested_level_s_points_keep_its_max_and_end_at_its_moment():
+    from ergostat.numbers.chaindraft import level_points
+    pairs = [(10.0, 1), (5.0, 7), (20.0, 2)] * 200                   # 600 spans, 7000 s
+    pts = level_points(pairs, 10_000.0, most=50)
+    assert len(pts) <= 52 and max(v for _, v in pts) == 7
+    assert pts[0][0] == 10_000.0 - 7000 and pts[-1] == [10_000.0, 2]
+    assert level_points([(30.0, 3)], 100.0) == [[70.0, 3], [100.0, 3]]
 
 
 def test_the_fixer_s_page_says_its_program_and_the_run_that_raised_the_change(seeded):
