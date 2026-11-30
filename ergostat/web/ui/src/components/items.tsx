@@ -38,7 +38,9 @@ export function ProjectionBar({ k, level = 3, open, onOpen }: {
         </Link>
         <span className="muted small mono projection-id">{k.id || ""}</span>
         <span className="muted projection-total"> {plural(total, "item")}{unfinished != null && total ? `, ${unfinished} not finished` : ""}</span>
-        {k.system && (sys
+        {k.system === "other" && k.system_why === "nothing says"   // (item_systems.OTHER: no system declares or counts it)
+          ? <span className="muted small projection-sys" title="No system declares it (system:) nor counts it">in no system</span>
+          : k.system && (sys
           ? <Link to={sys} className="small projection-sys" title={k.system_why || `the system ${k.system}`}>{k.system}</Link>
           : <span className="muted small projection-sys" title={k.system_why || ""}>{k.system}</span>)}
       </H>

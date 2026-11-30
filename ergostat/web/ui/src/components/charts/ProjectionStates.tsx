@@ -6,6 +6,12 @@ import { FlowChart } from "./FlowChart";
 export function ProjectionStates({ flow, fp, all }: { flow: any; fp: any; all: boolean }) {
   if (!flow) return <Loading />;
   const any = Object.values(flow.counts || {}).some((c: any) => c.some((x: number) => x));
+  if (flow.undeclared) return (                 // a state field with no values: which band is which is not known
+    <p className="muted" data-testid="states-undeclared">
+      Its states are not declared (its state field is text, with no values), so they are not drawn over time and none
+      is known to be finished. Give the state field its values (Edit, 0 Schema), its first where an item starts.
+    </p>
+  );
   if (!any) return <p className="muted">None of these items in the window.</p>;
   let states: string[] = flow.states, counts: Record<string, number[]> = flow.counts;
   if (!all && fp?.group) {

@@ -427,6 +427,26 @@ def test_the_review_of_an_instance_definition_scores_against_the_truth(tmp_path,
     assert len(json.dumps(r)) < 60_000
 
 
+def test_a_state_with_no_values_is_counted_and_its_states_seen_are_suggested(tmp_path):
+    """A user-sim finding: the workbench said "state text · in 0 of 232 objects" (100% empty) while every sample had a
+    state: the state is the object's state, not one of its fields. With no values declared, the review suggests the
+    states the objects went through, in the order of their lives, for the state field's values."""
+    p = project(tmp_path)
+    delivered, truth = ec2(seed=3, instances=12, days=2)
+    recorded(p, delivered)
+    draft = INSTANCE.replace("  state: {values: [pending, running, stopping, stopped, shutting-down, terminated]}\n",
+                             "  state: text\n")
+    r = workbench.review(p, {"name": "instance", "yaml": draft, "compare": False})
+    assert r["ok"], r.get("errors")
+    f = {x["field"]: x for x in r["fields"]}
+    assert f["state"]["have"] == f["state"]["objects"] == len(truth)
+    seen = f["state"]["suggest_values"]
+    assert seen[0] == "pending" and seen.index("running") < seen.index("stopping") < seen.index("stopped"), seen
+    assert set(seen) <= {"pending", "running", "stopping", "stopped", "shutting-down", "terminated"}
+    declared = workbench.review(p, {"name": "instance", "yaml": INSTANCE, "compare": False})
+    assert "suggest_values" not in {x["field"]: x for x in declared["fields"]}["state"]
+
+
 def test_the_residual_shows_a_remainder_a_merge_and_a_split(tmp_path):
     p = project(tmp_path)
     delivered, _ = ec2(seed=9, instances=10, days=2)

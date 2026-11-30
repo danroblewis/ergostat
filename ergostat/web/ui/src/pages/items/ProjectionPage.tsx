@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ErrorNote, Filters, FinishedToggle, Page, PAGE_SIZES, SearchBox, StatesChoice } from "../../components";
+import { ErrorNote, Filters, FinishedToggle, hiddenStates, Page, PAGE_SIZES, SearchBox, StatesChoice } from "../../components";
 import { Contained } from "../../components/Contained";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { itemListParams } from "../../components/panels/kinds/items";
@@ -176,7 +176,7 @@ export default function ProjectionPage({ projection, system = "", creating = fal
                 {items.data.total} match{items.data.total === 1 ? "" : "es"}, {items.data.finished ?? 0} finished
               </span>
             )}
-            <FinishedToggle shown={showFin} onChange={(v) => set({ finished: v ? "show" : null })} />
+            {(!k || hiddenStates(k).length > 0) && <FinishedToggle shown={showFin} onChange={(v) => set({ finished: v ? "show" : null })} />}
             {state && (
               <span className="set-chip">
                 state {state}{" "}

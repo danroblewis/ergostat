@@ -393,7 +393,8 @@ def distributions(kind, items: list) -> list[dict]:
     for f in names[:FIELDS_MOST]:
         d = kind.declared.get(f)
         t = d.type if d is not None else Type(None)
-        vals = [(it.state if f == "state" and kind.states else it.fields.get(f)) for it in items]
+        # the state is the item's state, not one of its fields, its values declared or not (it was "in 0 of 232")
+        vals = [((it.state if it.state is not None else it.fields.get(f)) if f == "state" else it.fields.get(f)) for it in items]
         have = [v for v in vals if v is not None]
         row = {"field": f, "type": str(t), "declared": d is not None, "have": len(have), "objects": len(items),
                **({"computed": True, "from": d.expr} if d is not None and d.expr else {})}
@@ -420,8 +421,39 @@ def distributions(kind, items: list) -> list[dict]:
                 row["not_its_type"] = bad
         elif f != "state" and (got := narrowest(have)):    # no type: the narrowest its values all fit
             row["suggest"] = got
+        if f == "state" and not kind.states and have:      # its states not declared: those the objects went through
+            row["suggest_values"] = states_seen(items)
         out.append(row)
     return out
+
+
+def states_seen(items: list) -> list[str]:
+    """The states the objects went through, in the order of their lives: the states they arrive in first (the most
+    usual first), then each one reached most often from those before it; what a ``state:`` field's ``values:`` would
+    declare (its first where an object starts; a state no object leaves is then taken as finished)."""
+    arrive: Counter = Counter()
+    steps: Counter = Counter()
+    for it in items:
+        for m in it.moves:
+            if m["from"] is None:
+                arrive[m["to"]] += 1
+            elif m["from"] != m["to"]:
+                steps[(m["from"], m["to"])] += 1
+        if not it.moves and it.state is not None:
+            arrive[it.state] += 1
+    order = [s for s, _ in arrive.most_common()][:1]
+    every = set(arrive) | {x for st in steps for x in st}
+    while len(order) < len(every):
+        nxt = Counter()
+        for (a, b), n in steps.items():
+            if a in order and b not in order:
+                nxt[b] += n
+        if not nxt:                                     # none reached from those so far: the next most usual arrival
+            rest = [s for s, _ in arrive.most_common() if s not in order] or sorted(every - set(order))
+            order.append(rest[0])
+            continue
+        order.append(nxt.most_common(1)[0][0])
+    return [str(s) for s in order]
 
 
 def lifecycles(kind, items: list) -> dict:

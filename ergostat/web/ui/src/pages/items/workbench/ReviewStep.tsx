@@ -52,6 +52,13 @@ function Distribution({ f }: { f: any }) {
       {head}
       {body}
       {f.not_its_type ? <p className="lvl-warn small">{typeof f.not_its_type === "number" ? `${n(f.not_its_type)} not of its type` : short(f.not_its_type, 120)}</p> : null}
+      {f.suggest_values?.length ? (
+        <p className="muted small" data-testid="state-values-suggested">
+          {"Its states are not declared, so its page cannot tell which are finished nor draw them over time. "
+            + "The objects went through, in order: "}<code>{`[${f.suggest_values.join(", ")}]`}</code>
+          {"; give them as the state field's values (0 Schema)."}
+        </p>
+      ) : null}
     </div>
   );
 }

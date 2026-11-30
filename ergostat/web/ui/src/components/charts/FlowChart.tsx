@@ -29,6 +29,8 @@ export function FlowChart({ times, states, counts, height = 120, xAxis = true, l
     const labels = names ? names.split("\u0000") : [];
     const inPlace = !legend && labels.length > 0;       // no legend under it: each band named at its end
     return {
+      // a stack's y starts at zero: its bands' heights are their counts (not from ~210, where the bottom band is a sliver)
+      scales: { y: { range: (_u: unknown, _lo: number | null, hi: number | null): [number, number] => [0, hi == null || hi <= 0 ? 1 : hi * 1.05] } },
       ...(xAxis ? {} : { axes: [{ show: false }, { size: 36 }] }),
       ...(inPlace ? { plugins: [endLabels(labels, bandMiddle)], padding: [null, endRoom(labels), null, null] as any } : {}),
     };
