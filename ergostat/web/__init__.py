@@ -186,6 +186,11 @@ class PooledServer(ThreadingHTTPServer):
     def server_close(self):
         super().server_close()
         self._stop_mtls()
+        if getattr(self, "fits_stop", None) is not None:     # the page's own background work ends with it: the fit
+            self.fits_stop.set()                             # history and the goals' work, never holding the project on
+        live = getattr(self.RequestHandlerClass, "live", None)
+        if live is not None and getattr(live, "work", None) is not None:
+            live.work.stop()
         if getattr(self, "jobs", None) is None:     # (none yet when the port could not be bound: the bind error is the news)
             return
         import queue
@@ -243,7 +248,9 @@ def serve(project, port: int | None = None, mtls_port: int | None = None):
         server.mtls, server.mtls_said = listen.serve(conf, spec.root, server.RequestHandlerClass, mtls_port)
         server.mtls_port = server.mtls.server_address[1] if server.mtls else None
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=record_fits, args=(server.RequestHandlerClass.live,), name="ergostat-fit-history", daemon=True).start()
+    server.fits_stop = threading.Event()
+    threading.Thread(target=record_fits, args=(server.RequestHandlerClass.live, 300.0, server.fits_stop),
+                     name="ergostat-fit-history", daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     (project.dir / "web.json").write_text(json.dumps({"url": url}))
     return server, url

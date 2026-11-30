@@ -284,3 +284,18 @@ def test_slow_requests_and_clients_that_hang_up_the_server_works_for_those_still
     err = capfd.readouterr().err
     assert len(re.findall(r"web: slow GET /api/sleep-5/\d+: waited", err)) == 24
     assert len(re.findall(r"web: dropped GET /api/echo-gone\d+: the client left", err)) == 30
+
+
+def test_a_closed_page_ends_its_background_work_and_holds_its_project_no_more(project):
+    """A page served and closed ends its fit history's thread and its goals' work: neither keeps the project (and all
+    it has worked out) alive after it, so a process that serves and closes many pages (the browser suite's modules)
+    never piles them up."""
+    server, _ = web.serve(project, 0)
+    live = server.RequestHandlerClass.live
+    fits = [t for t in threading.enumerate() if t.name == "ergostat-fit-history" and t._args[0] is live]
+    assert len(fits) == 1
+    server.shutdown()
+    server.server_close()
+    fits[0].join(5)
+    assert not fits[0].is_alive()
+    assert live.work._stop.is_set()
