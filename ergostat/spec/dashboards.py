@@ -604,7 +604,7 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              'fields}}'),
     "goal-runbook": ("goal", '{panel: document, query: {model: "all | goal {P} | where kind = goal | show state, '
                              'keeps, why, value, how far, time off, times off, answers in, back in, slowest back, '
-                             'acted, open loop, remedy, description | as document"{B}}, draw: {format: fields}} (its '
+                             'acted, open loop, remedy, control loop, description | as document"{B}}, draw: {format: fields}} (its '
                              'feedback loops: {panel: table, query: {model: "all | goal {P} | loops | as table"{B}}})'),
     # (round 6: a block's readings over the page's window, its exception and how it is set going)
     "ladder": (None, '{panel: stat, query: [' + ", ".join(

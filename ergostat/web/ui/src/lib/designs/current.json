@@ -2196,7 +2196,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | goal $goal | where kind = goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, description | as document"
+      "model": "all | goal $goal | where kind = goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document"
      },
      "draw": {
       "format": "fields"

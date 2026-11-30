@@ -608,7 +608,7 @@ appendix B *Snap* views were not made):
 
 | part | readings added | from |
 |---|---|---|
-| goal | `why`, `how far` (its off-by words), `time off` (the window's share), `off since`, `back in` (the median time back), `slowest back`, `times off`, `answers in` (off to its valve's first opening), `acted` (its sensor read and its controller or valve acted in the window) | the snapshot's loop |
+| goal | `why`, `how far` (its off-by words), `time off` (the window's share), `off since`, `back in` (the median time back), `slowest back`, `times off`, `answers in` (off to its valve's first opening), `acted` (its sensor read and its controller or valve acted in the window); literal `control loop` (a link pair to it drawn alone on Blocks, on its system's Diagrams: graph.goal_loops) | the snapshot's loop |
 | sensor | `health` (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read` | `sensors_failing`, `sensors_unmeasurable`, its newest reading |
 | block | `failing` (why its last run failed), `fault` (the engine's faults open on its steps: its costs, claims, workspace), `alarm` (an alarm block raised: since when, what it watches, its bound), `running since` | the snapshot's agents, `faults.json`, `alarms` |
 | daemon (a part kind: each `daemons:` entry, in the system of the first block it serves) | `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`, `concurrency`, `cpu`, `memory` (MB), `alarm` (within the hour); literal `object` (`ergostat.daemon/NAME`), `run` | `daemons.json` as the engine last wrote it, a warm one's processes together (`of_daemon`) |

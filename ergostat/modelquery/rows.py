@@ -1017,6 +1017,24 @@ def _remedy(a: Asker, n: Node) -> str | None:
     return said or None
 
 
+def _control_loop(a: Asker, n: Node) -> list[dict] | None:
+    """A goal's control loop as a link to it drawn alone on Blocks, on its own system's Diagrams (``view=blocks&around=
+    loop/NAME``), said by its controllers; its feedback loops are ``goal G | loops``. From the model alone
+    (graph.goal_loops), never the record; none when it has no control loop."""
+    from urllib.parse import urlencode
+
+    from ..graph import goal_loops
+    from ..spec import routes
+    spec = a.spec
+    cl = goal_loops(a.model, n.name)["control_loop"] if spec is not None else None
+    if cl is None:
+        return None
+    at = ((routes.kept_table(spec).get("goals") or {}).get(n.name) or {}).get("defined_in") or ""
+    to = routes.link(spec, "/diagram?" + urlencode({**({"system": at} if at else {}), "view": "blocks",
+                                                     "around": f"loop/{n.name}"}))
+    return [{"text": f"{', '.join(cl['controllers']) or n.name} (Blocks)", "to": to}]
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -1073,6 +1091,7 @@ READINGS: dict[str, dict[str, tuple]] = {
              "measured from": (LITERAL, "text", lambda a, n: _measured_words(_measured(a, n))),
              "measured by": (LITERAL, "text", _measured_by),
              "remedy": (COMPUTED, "text", _remedy),
+             "control loop": (LITERAL, "list", _control_loop),
              "control says": (COMPUTED, "text", lambda a, n: _control_says(a, n)),
              "process": (COMPUTED, "text", lambda a, n: _process_text(a, n)),
              "fit": (COMPUTED, "text", lambda a, n: _fit_text(a, n)),

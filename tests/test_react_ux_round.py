@@ -64,10 +64,10 @@ def test_the_inbox_says_who_asks_as_a_link_and_no_panel_is_red(browser, site):
 
 def test_a_goals_loops_are_links_and_blocks_sums_carry_their_signs(browser, site):
     pg = opened(browser, site + GOAL + "?design=current")
-    loops = pg.locator(".goal-loops")
-    loops.wait_for(timeout=WAIT)
-    blocks = loops.locator("a", has_text="tasks-running-on-time")
-    assert "around=loop%2Ftasks-running-on-time" in blocks.get_attribute("href") and "view=blocks" in blocks.get_attribute("href")
+    loops = panel(pg, "Its runbook")                                    # its loops a reading of its runbook
+    blocks = loops.locator("a", has_text="tasks-running-on-time (Blocks)")
+    blocks.wait_for(timeout=WAIT)
+    assert "around=loop/tasks-running-on-time" in blocks.get_attribute("href") and "view=blocks" in blocks.get_attribute("href")
     pg.goto(site + "/chirp/tasks/diagrams?view=blocks&design=current")
     pg.locator(".bd-sum-sign").first.wait_for(timeout=WAIT)
     signs = {s.get_attribute("data-sign") for s in pg.locator(".bd-sum-sign").all()}
@@ -104,7 +104,10 @@ def test_a_preset_panel_opens_as_its_query_and_items_come_before_the_schema(brow
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
     panel(pg, "Events per minute, by type of event").locator("button[aria-label^='Edit']").first.click()
-    pg.wait_for_function("() => document.querySelector('select[aria-label=Source]')?.value === 'sql'", timeout=WAIT)
+    source = pg.locator("select[aria-label='Query source']")
+    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Query source']\")?.value === 'preset'", timeout=WAIT)
+    source.select_option("sql")                                         # its own source writes its query out
+    pg.locator("[data-testid=pe-query] .cm-content", has_text="projection_events").wait_for(timeout=WAIT)
     body = pg.locator("body").inner_text()
     assert "undefined" not in body and "not offered by this server" not in body and "not a query key" not in body
-    assert pg.locator("input").first.input_value() == "Events per minute, by type of event"   # its title kept
+    assert pg.get_by_label("Title", exact=True).input_value() == "Events per minute, by type of event"   # its title kept

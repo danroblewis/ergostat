@@ -189,12 +189,11 @@ def test_a_projection_s_states_and_items(browser, site):
 
 
 def test_an_agent_with_a_run_open_is_said_running_for_never_idle(browser, site):
-    """The drafter's run has begun and not ended (its open run in ergostat.run): its page's head says "running for Nm
+    """The drafter's run has begun and not ended (its open run in ergostat.run): its page's summary says "running for Nm
     (since HH:MM)" where it said "idle for 11m", the Agents page's list of their objects says it in its state's place, and
     v1's head says it as its state; an agent with no run open keeps its state."""
     pg = opened(browser, site + "/agents/drafter")
-    head = pg.locator("[data-running]").first
-    head.wait_for(timeout=WAIT)
+    pg.locator("main").get_by_text(re.compile(r"running for \d+m")).first.wait_for(timeout=WAIT)   # its summary's state
     said = pg.locator("main").inner_text()
     assert re.search(r"running for \d+m \(since \d\d:\d\d\)", said), said[:600]
     assert "idle for" not in said

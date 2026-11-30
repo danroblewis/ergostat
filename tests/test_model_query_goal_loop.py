@@ -81,6 +81,13 @@ def test_a_goals_trend_and_what_measures_it_are_readings(loop):
     assert r["measured by"] == "mkdir -p inbox; ls inbox | wc -l"
 
 
+def test_a_goals_control_loop_is_a_link_to_it_drawn_alone_on_blocks(loop):
+    (r,) = rows(ask(loop, "all | goal inbox-short | where kind = goal | show control loop | as table"))
+    (blocks,) = r["control loop"]
+    assert blocks["text"].endswith("(Blocks)")
+    assert "view=blocks" in blocks["to"] and "around=loop/inbox-short" in blocks["to"]
+
+
 def test_a_goal_with_too_few_readings_has_no_trend_yet(tmp_path):
     d = tmp_path / "first-loop"
     shutil.copytree(ROOT / "fixtures" / "first-loop", d, ignore=shutil.ignore_patterns("run", "__pycache__", "inbox"))

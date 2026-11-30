@@ -6,7 +6,7 @@ import { viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
 import { ModelNotes, QueryEditor } from "../../query";
 import { cannot } from "../../../lib/pivot";
-import { entries, PARAMS, type Entry } from "../../../lib/presets";
+import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Presets } from "../../../lib/presets";
 import type { Result } from "../../../lib/query";
 import { useScope } from "../../../state/variables";
 import { useApi } from "../../../hooks/useApi";
@@ -164,10 +164,22 @@ const textOf = (e: Entry) => {
 /** An entry in source `s` with `text`: its other keys kept (a model query takes no page words beside it: its text's
  *  $WORDs read them). Events text is `events:` on a log, else `{source: events, text}` (query/presets.py). */
 function written(e: Entry, s: Src, text: string, log: boolean): Entry {
+  if (e.preset != null) {                 // a preset written anew: its words kept, never the preset's name
+    const { preset: _n, ...own } = e;
+    e = own;
+  }
   const { model: _m, sql: _s, promql: _p, events: _e, source: _o, text: _t, ...rest } = e;
   const kept = s === "model"
     ? Object.fromEntries(Object.entries(rest).filter(([k]) => k !== "params" && !(PARAMS as readonly string[]).includes(k))) : rest;
   return s === "events" && !log ? { ...kept, source: "events", text } : { ...kept, [s]: text };
+}
+
+/** A preset's query in source `s` written out (its text, to edit as any other), when it asks one query in that source;
+ *  else none, and the source starts empty. */
+function presetText(e: Entry, s: Src, presets: Presets | null): string {
+  if (e.preset == null || !presets) return "";
+  const qs = expand([e], presets).queries;
+  return qs.length === 1 && qs[0].source === s ? String(qs[0].text ?? "") : "";
 }
 
 /** A first row's cell as a table on the page says it: a time column's number a time (never 1796064305.00989), a
@@ -222,6 +234,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
   const shown: Entry[] = got.length ? got : [{ model: "" }];
   const several = list || shown.length > 1;
   const declared = Object.keys(useScope().declared);
+  const presets = usePresets();
   // asked as the panel asks it (a log's `events:` as the events source's text), each by its id
   const asked = shown.map((e, i) => ({ ...(e.events != null ? written(e, "events", String(e.events), false) : e), id: String(e.id ?? i) }))
     .filter((e) => e.preset != null || sourceOf(e) === "other" || textOf(e).trim());
@@ -259,7 +272,12 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
               </label>}
               <label>Source<br />
                 <Select aria-label={`${named} source`} value={src}
-                  onChange={(x) => change(i, written(e, x.target.value as Src, src === "preset" || src === "other" ? "" : textOf(e), log))}
+                  onChange={(x) => {
+                    const to = x.target.value as Src;
+                    const own = src === "preset" && presets?.[String(e.preset)]?.draw;   // (a preset written out keeps how it drew)
+                    change(i, written(e, to, src === "preset" ? presetText(e, to, presets) : src === "other" ? "" : textOf(e), log));
+                    if (own && Object.keys(own).length) set("draw", { ...own, ...(d.draw && typeof d.draw === "object" ? d.draw : {}) });
+                  }}
                   options={[...SOURCES.map(([value, label]) => {
                     const ds = listed.find((x) => x.name === value);
                     return ds && !ds.available ? { value, label: `${label}: unavailable`, disabled: value !== src, title: ds.reason } : { value, label };
@@ -271,7 +289,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults }: {
             </div>
             {src === "preset" || src === "other"
               ? <p className="muted small qe-flush">{src === "preset" ? `The preset ${e.preset}, with its words` : `A ${e.source} query`}: change it in
-                  the YAML below, or choose a source to write it anew.</p>
+                  the YAML below, or choose a source to write it anew{src === "preset" ? " (its own writes its query out)" : ""}.</p>
               : <QueryEditor key={src} source={EDITOR[src]} value={textOf(e)} label={named} placeholder={PLACEHOLDER[src]}
                   variables={src === "model" ? vars : undefined}
                   problems={result?.error && src === "model" && Array.isArray(result.error_span)
@@ -480,6 +498,12 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
 }) {
   const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
   const [d, setD] = useState<PanelDef>(() => ({ ...def }));
+  // a panel whose query names a preset keeps the title it draws (the preset's, when it has none of its own)
+  const presets = usePresets();
+  useEffect(() => {
+    const named = presetOf(d.query, presets);
+    if (named?.title && !d.title) setD((x) => (x.title ? x : { ...x, title: named.title }));
+  }, [presets]); // eslint-disable-line react-hooks/exhaustive-deps
   const [yamlKey, setYamlKey] = useState(0);
   const schema = kinds.data?.[d.panel];
   // what a change of kind dropped (its options and `draw:` options the new kind does not take), held until Save, so
