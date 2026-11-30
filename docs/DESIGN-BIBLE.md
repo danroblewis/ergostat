@@ -439,6 +439,9 @@ The workhorse: most kinds become a table.
 - **Built** (2026-11-29, bddfd3694 and 7de52ba1c, the component sheets' options v1 to v3 use; panel `time-chart`,
   lib/timechart.ts):
   - `style` (`line`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
+    `stacked` is a stack since round 6 of phase 6 (2026-11-30): its series drawn on one another from zero as a
+    cumulative flow diagram (the first on top, the last at the bottom), each band between its own top and those
+    under it in a grey of its own with a hairline edge, the legend's key that grey, the readout each one's own value;
   - `split` (`role`: each kind, level, rate or count, its own pane; `unit`: each unit its own pane too; each pane
     headed with its unit: a model query's level series carries its stock's declared unit);
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
@@ -542,7 +545,9 @@ The workhorse: most kinds become a table.
   A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
   `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
   a log-tail's last N, any other text's first N); an agent's log's end is a document of its block's reading `log`
-  (it replaced the `agent-log` kind). Not built: `heading` (the head is `crumbs` instead).
+  (it replaced the `agent-log` kind). Since round 6: `text` (`draw: {text: ...}`: the document's own words, in its
+  format, Markdown when none; it asks no query, and a query beside it is a model error), the smaller change of the
+  two for a literal (it replaced the `note` kind). Not built: `heading` (the head is `crumbs` instead).
 - **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
   key-value list). Seen on an agent's page (the end of its log).
 
@@ -753,7 +758,9 @@ live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
   `first` (none) or `last`. A series answer is read a row a series: `name`, its last `value`, `min`, `max`, `mean`.
   The same templates fill a stat's line under each tile (C2 `of`) and a table cell's words (C1 a column's `text`, its
   link still its value's). Checked as the model is read (spec/dashboards.py `template_problem`); drawn by
-  web/ui/src/lib/says.ts.
+  web/ui/src/lib/says.ts. Since round 6 of phase 6 (2026-11-30) a `says:` line may hold a link, `[words](/path)` with
+  an address ergostat wrote filled from the row (a projection's reading `process map`: "36 finished in the window,
+  the median took 5m · [process map]({process map})"); any other text is said as written.
 - Parameters come from the page's address (`$system`, `$projection`, `$item`, `$agent`, `$goal`), its window and
   the dashboard's `variables:` (section 5: 5.2, 5.5).
 - Where the YAML lives: appendix A.
@@ -1083,7 +1090,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 2 | goals | /api/loops?perf=1 | S2 → C1 (chip, sparkline, link) | SQL: `ergostat.goal` items (`item_list` state) ⋈ `model_goals` (of, op, setpoint, unit) ⋈ `item_fields` (value, off_by); *Snap* `goal_now` (live word, time off, back in, performance); spark column: PromQL `{__name__=~"$system_stocks"}` joined on `of`. Round 3: the model query reads `state`, `why`, `keeps`, `value`, `how far`, `time off`, `back in`, `times off`, `acted` of each goal part (kept: its performance, the shaded sparkline, the detail beside the page) | **Deleted** (round 4): C1 with `all \| where kind = goal and scope = $system \| show ..., y over window, allowed lo, allowed hi, behaviour, acted, urgency \| sort urgency, name` (its behaviour a reading of the background's loop analysis)
 | 3 | chart | /api/series | S1 → C3 (split: role) | PromQL `{__name__=~"$refs"}`, or with `system`: `{__name__=~"$system_stocks"}` and `...$system_flows` (generator `series`) |
 | 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| projection P \| items \| where state = S \| as table` |
-| 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${projection_metric}_items)`. *Dup: states = projection-now = projection-states-over-time* |
+| 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${projection_metric}_items)`. *Dup: states = projection-now = projection-states-over-time* | **Deleted** (round 6): C3 `style: stacked` of `all \| projection P \| states \| show stage, items \| as series`, its finished line a `says:` of the projection's readings `finished` and `median took` |
 | 6 | cycle-time | /api/items-flow | S1 → C3 points | SQL `select last as time, last - first as took from item_list where projection = :projection and state in (select state from model_states where projection = :projection and finished) and last >= :since and last < :until order by last` *View* |
 | 7 | scope | /api/loop-scope (not drawn) | S1 → C3 band | as goal-error. *Dup of goal-error*. **Deleted** (never drawn): C3 `mode: response` with `all \| goal G \| show r, y, e, u \| as series` |
 | 8 | items-graph | /api/items-graph (not drawn) | S5 → C6 | SQL nodes `item_list`, edges `item_links` *View*. **Deleted** (never drawn): C1 over `item_links` (C6 is not built) |
@@ -1101,7 +1108,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 20 | agent-log | /api/agents/A | S11 log-tail → C8 | `file:` its log, the last 40 lines (D4) | **Deleted** (round 5): C8 `format: log-tail, lines: 15` of `all \| where kind = block and name = A \| where log \| show log \| as document`, `quiet` |
 | 21 | projections | /api/items-overview | S3 → C1 (group: system; segments, sparkline) | SQL `select m.system, l.projection, l.state, count(*) from item_list l join model_projections m using (projection) group by 1, 2, 3`; trend PromQL `sum(${projection_metric}_items)`. Loses each card's state graph (a link to its page instead) |
 | 22 | items-by-projection | /api/items | S3 → C1 (group) | SQL `select * from (select projection, id, state, last, row_number() over (partition by projection order by last desc) as k from item_list) where k <= :n` ⋈ `model_projections` (system) |
-| 23 | projection-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* |
+| 23 | projection-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* | **Deleted** (round 6): as states, its `says:` with `[process map]({process map})`; the each-state toggle is the page's own states-over-time panel |
 | 24 | projection-model | /api/projections/P | S2 → C1 | SQL `select kind, name, role from model_parts where reads = :projection` (sensors, stocks, flows, goals) *View* |
 | 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
 | 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` |

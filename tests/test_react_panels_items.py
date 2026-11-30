@@ -20,7 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "projection-now", "projection-model", "item-summary", "item-why",
+KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "time-chart", "projection-model", "item-summary", "item-why",
          "item-relations", "item-fields", "log", "projection-fields", "item-compare",
          "item-events-histogram")
 BOARD = """
@@ -32,7 +32,7 @@ dashboards:
       - {panel: items-by-projection, q: ticket, size: full}
       - {panel: projection-summary, projection: ticket}
       - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
-      - {panel: projection-now, projection: ticket, states: all}
+      - {panel: time-chart, query: {model: "all | projection ticket | states | show items | as series"}, draw: {style: stacked}}
       - {panel: projection-model, projection: ticket}
       - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
       - {panel: item-summary, item: ticket/1}
@@ -122,8 +122,19 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator(".panel-kind-projection-summary .projection-bar h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("projection-summary", "graph", "projection-now", "projection-model"):
+    for kind in ("projection-summary", "graph", "projection-model"):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
+    # Now: its states by stage over the window, stacked from zero (a band a stage: waiting, working, done), its
+    # finished said with the median they took, and its process map a link
+    now = pg.locator(".panel-kind-time-chart[data-panel=now]")
+    now.locator("path[data-stacked]").first.wait_for(timeout=WAIT)
+    assert sorted(now.locator("path[data-stacked]").evaluate_all("ps => [...new Set(ps.map((p) => p.dataset.stacked))]")) \
+        == ["done", "waiting", "working"]
+    assert now.locator("[data-key-tone]").count() == 3                             # the legend's keys: each band's grey
+    said = now.locator("[data-says]")
+    said.wait_for(timeout=WAIT)
+    assert said.inner_text().startswith("1 finished in the window, the median took ")
+    assert said.locator("a").get_attribute("href") == "/diagrams?view=process&projections=ticket"
     items = pg.locator(".panel-kind-table[data-panel=items]")                     # its items: a table of them
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
     over.locator("svg path, p").first.wait_for(timeout=WAIT)
@@ -145,7 +156,6 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     goal.wait_for(timeout=WAIT)
     assert goal.get_attribute("href") == "/goals?select=few-tickets"
     assert pg.locator(".projection-model a[href^='/diagram']").first.get_attribute("href") == "/diagrams?around=stock%2Fopen-tickets"
-    assert pg.locator(".panel-kind-projection-now a.pm-link").get_attribute("href") == "/diagrams?view=process&projections=ticket"
     # the finished shown, from the panel's own note: into the address
     pg.locator(".finished-flip").click()
     pg.wait_for_url("**finished=show**", timeout=WAIT)
@@ -165,10 +175,9 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     pg.locator("[data-panel=items] .panel-chosen button").click()                   # let go: every state again
     pg.wait_for_function("() => !location.search.includes('var-state')", timeout=WAIT)
     pg.close()
-    pg = opened(browser, board + "/ticket?q=ticket%201&states=all&size=100")
+    pg = opened(browser, board + "/ticket?q=ticket%201&size=100")
     pg.wait_for_function("() => document.querySelectorAll('[data-panel=items] tbody tr').length === 1", timeout=WAIT)
     assert pg.locator("[data-panel=items] input[type=search]").input_value() == "ticket 1"
-    assert pg.locator("[aria-label=States] button[aria-pressed=true]").inner_text() == "Every state"
     assert pg.locator("select[aria-label='Rows a page']").first.input_value() == "100"
     assert settled(pg) == []
     pg.close()

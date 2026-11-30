@@ -439,7 +439,8 @@ dashboards:
       - {panel: note, title: Read me, text: "What this board is **for**", size: s}
       - {panel: table, title: Goals, query: {model: "all | where kind = goal | show state | as table"}, size: m}
       - {panel: chart, title: Inbox, refs: [stock.inbox], size: m}
-      - {panel: states, title: Ticket states, projection: ticket, size: m}
+      - {panel: time-chart, title: Ticket states, query: {model: "all | projection ticket | states | show stage, items | as series"},
+         draw: {style: stacked}, size: m}
       - {panel: cycle-time, title: Ticket cycle time, projection: ticket, size: m}
       - {panel: table, title: Open tickets, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
@@ -464,8 +465,9 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg = opened(browser, url + "/ops")
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Ops board')", timeout=WAIT)
-    for kind in ("note", "table", "chart", "states", "cycle-time"):
+    for kind in ("note", "table", "chart", "time-chart", "cycle-time"):
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-time-chart path[data-stacked]").first.wait_for(timeout=WAIT)    # its states, stacked by stage
     assert "for" in pg.locator(".panel-kind-note strong").inner_text()
     pg.locator(".panel-kind-table table.general-table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-chart canvas, .panel-kind-chart p.muted").first.wait_for(timeout=WAIT)   # drawn, or said empty

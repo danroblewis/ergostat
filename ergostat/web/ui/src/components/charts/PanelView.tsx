@@ -127,6 +127,22 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
   );
 }
 
+/** Words with links in them: `[words](/path)` a link to an address ergostat wrote (a reading's, like a projection's
+ *  `process map`), the rest as written. A template's own words, filled from its answer (lib/says.ts). */
+export function withLinks(text: string): ReactNode {
+  const out: ReactNode[] = [];
+  const re = /\[([^\]]+)\]\((\/[^)\s]*)\)/g;
+  let at = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push(<a key={m.index} href={m[2]}>{m[1]}</a>);
+    at = m.index + m[0].length;
+  }
+  if (!out.length) return text;
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
+}
+
 /** A panel's frame, whatever it draws: its size, its head (title, note, the tools a page puts there) and its body. */
 export function PanelFrame({ panel, tools, className, children, says }: { panel: Panel; tools?: ReactNode; className?: string; children: ReactNode;
   /** its words filled from its answer (`says:`): said in its note's place */
@@ -136,7 +152,7 @@ export function PanelFrame({ panel, tools, className, children, says }: { panel:
       <header className="panel-head">
         <div className="panel-names">
           {panel.title && <h3 className="panel-title" title={panel.title}>{panel.title}</h3>}
-          {says ? <p className="panel-note panel-says" data-says title={panel.note || undefined}>{says}</p>
+          {says ? <p className="panel-note panel-says" data-says title={panel.note || undefined}>{withLinks(says)}</p>
             : panel.note && <p className="panel-note">{panel.note}</p>}
         </div>
         {tools}

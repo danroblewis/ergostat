@@ -4,7 +4,6 @@ import { dur } from "../../../lib/format";
 import type { Panel } from "../../../lib/query";
 import { Chart } from "../../charts/Chart";
 import { lineInk } from "../../charts/inks";
-import { ProjectionStates } from "../../charts/ProjectionStates";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
 import { QueryPanel } from "../../charts/QueryPanel";
@@ -107,12 +106,6 @@ function ChartBody({ def, every, refreshKey }: PanelBodyProps) {
   );
 }
 
-function StatesBody({ def, every, refreshKey }: PanelBodyProps) {
-  const flow = usePanelApi<any>("items-flow", paramsOf(def, "projection", "points"), every, refreshKey);
-  const fp = usePanelApi<any>(def.projection ? `projections/${encodeURIComponent(def.projection)}` : null, {}, every, refreshKey);
-  return <ProjectionStates flow={flow.data} fp={fp.data} all={false} />;
-}
-
 function CycleTimeBody({ def, every, refreshKey }: PanelBodyProps) {
   const flow = usePanelApi<any>("items-flow", paramsOf(def, "projection", "points"), every, refreshKey);
   const d = flow.data;
@@ -143,6 +136,5 @@ export const CORE: Record<string, PanelKind> = {
     </Suspense>) },
   note: { label: "Note", needs: "text", Body: NoteBody },
   chart: { label: "Chart of stocks (levels, as steps) and flows (rates), each its own plot", Body: ChartBody },
-  states: { label: "A projection's states over time", needs: "projection", Body: StatesBody },
   "cycle-time": { label: "A projection's cycle time", needs: "projection", Body: CycleTimeBody },
 };

@@ -258,7 +258,7 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
 
 # ---- the expand steps, each its own compiled query, which runs
 @pytest.mark.parametrize("text, source, columns", [
-    ("chirp | projection task | states", "sql", ["state", "step", "items now", "median stay", "p90 stay", "arrivals",
+    ("chirp | projection task | states", "sql", ["state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals",
                                                  "wip", "stay", "finished"]),
     ("chirp | projection task | fields", "sql", ["field", "type", "key", "distinct", "empty"]),
     ("chirp | projection task | items", "sql", ["id", "state", "first", "last"]),

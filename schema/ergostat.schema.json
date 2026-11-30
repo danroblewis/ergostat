@@ -730,7 +730,6 @@
           "enum": [
             "note",
             "chart",
-            "states",
             "cycle-time",
             "query",
             "diagram",
@@ -741,7 +740,6 @@
             "agent-runs",
             "projections",
             "items-by-projection",
-            "projection-now",
             "projection-model",
             "projection-summary",
             "item-summary",
@@ -906,29 +904,6 @@
                 "says",
                 "size",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "states"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "points",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]
@@ -1168,31 +1143,6 @@
                 "repeat",
                 "says",
                 "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-now"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "points",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "states",
                 "title",
                 "views"
               ]

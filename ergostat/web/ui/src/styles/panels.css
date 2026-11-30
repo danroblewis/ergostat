@@ -257,6 +257,7 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-head { margin: 0 0 var(--sp-0) var(--axis-gutter); }
 .tc-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .tc-area { stroke: none; }
+.tc-line.tc-edge { stroke: var(--ink-2); stroke-width: 0.75; }   /* a stack's band edge: a hairline between its greys */
 .tc-bar { fill: var(--fan-50); }
 .tc-dot { fill: var(--ink); }
 .tc-hollow { fill: var(--bg); stroke: var(--ink); stroke-width: 1.25; }

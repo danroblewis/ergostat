@@ -66,9 +66,9 @@ dashboards:
       - {panel: goal-control, goal: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: projection-model, projection: ticket, size: m}
-      - {panel: states, projection: ticket, note: by state}
+      - {panel: goal-crossings, goal: short-queue, note: its crossings}
       - {panel: cycle-time, projection: ticket, size: s}
-      - {panel: projection-now, projection: ticket}
+      - {panel: items-by-projection}
       - {panel: projections}
       - {panel: note, text: "Tickets are counted from their events."}
 """
@@ -136,9 +136,8 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("{panel: goal-control, goal: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
     ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: short-queue, colour: red}", "unknown-key", ""),
     ("{panel: goal-control, goal: short-queue, size: full}", "{panel: goal-control, goal: long-queue}", "unknown-ref", "goal.long-queue"),
-    ("{panel: projection-now, projection: ticket}", "{panel: projection-now, projection: nope}", "unknown-ref",
-     "projections.nope"),
-    ("{panel: states, projection: ticket, note: by state}", "{panel: states, projection: tickets}", "unknown-ref", "projections.tickets"),
+    ("{panel: cycle-time, projection: ticket, size: s}", "{panel: cycle-time, projection: tickets}", "unknown-ref",
+     "projections.tickets"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [auxiliary.x]}", "unknown-ref",
      "auxiliary.x"),
@@ -287,7 +286,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     from ergostat.web.server import api
     fast, gate, calls = series.items_flow, __import__("threading").Event(), []
 
-    def slow(*a, **k):                                     # the first call (the states panel): held until let go
+    def slow(*a, **k):                                     # the first call (the cycle-time panel): held until let go
         calls.append(1)
         if len(calls) == 1:
             gate.wait(10)
@@ -297,8 +296,10 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     got = api(live, "dashboard/ops", {})
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
-    assert kinds["states"]["pending"] and kinds["states"]["moment"] == got["moment"] and "answer" not in kinds["states"]
-    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "cycle-time", "projection-now", "projections", "note")), \
+    assert kinds["cycle-time"]["pending"] and kinds["cycle-time"]["moment"] == got["moment"] \
+        and "answer" not in kinds["cycle-time"]
+    assert all("answer" in kinds[k] for k in ("chart", "projection-model", "goal-crossings", "items-by-projection", "projections",
+                                              "note")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others
@@ -310,9 +311,9 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
             break
         time.sleep(0.05)
     assert again["moment"] == got["moment"] and again["at"] == got["at"]
-    assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != "states"] == \
-        [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != "states"]
-    states = next(x for x in again["panels"] if x["panel"]["panel"] == "states")
+    assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != "cycle-time"] == \
+        [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != "cycle-time"]
+    states = next(x for x in again["panels"] if x["panel"]["panel"] == "cycle-time")
     snap = dashboard_api._board(live).moments[got["moment"]][1]             # the moment's own snapshot
     assert states["answer"] == fast(live.p, snap, "ticket") and states["answer"]
 

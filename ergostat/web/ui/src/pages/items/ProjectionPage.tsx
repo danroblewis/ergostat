@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ErrorNote, Page, StatesChoice } from "../../components";
+import { ErrorNote, Page } from "../../components";
 import { Contained } from "../../components/Contained";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
@@ -15,11 +15,12 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
 
 /* /PROJECTION, a dashboard made in advance (kindpage.js), all panels: what it is (projection-summary: its name, the
    page's heading, its id pattern, count, description and system), its graph of states (a graph of `projection P | moves |
-   as graph`: a state chosen sets the variable state, var-state=, which filters the list), Now (projection-now: its states over the window and how long its finished took), In the
+   as graph`: a state chosen sets the variable state, var-state=, which filters the list), Now (a Time chart of `states | show stage, items | as series`, stacked, saying how many finished in the window and
+   how long they took, with a link to its process map), In the
    model (projection-model: what counts it, the goals and loops it is in), and its items (a table of `projection
    $projection | items | where state = $state | ...`: a page at a time, searched and sorted by the source, its choices
    in the address as the table keeps them). The page asks its frame's answers once and hands them to its panels. Every
-   choice is in the address: var-state= (or state=, read as it), q=, finished=show, sort=, page=, size=, states=all. Edited in place, it is saved as the projection's list dashboard (`dashboards: list:`, in the file the
+   choice is in the address: var-state= (or state=, read as it), q=, finished=show, sort=, page=, size=. Edited in place, it is saved as the projection's list dashboard (`dashboards: list:`, in the file the
    projection is defined in), drawn at /PROJECTION in place of this one.
 
    Editing also edits the projection's definition in the workbench (workbench/Workbench.tsx: query, kinds of event,
@@ -53,7 +54,6 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     const st = q.get("state");
     if (st) setQ((p) => { const n = new URLSearchParams(p); n.delete("state"); n.set("var-state", st); return n; }, { replace: true });
   }, [q, setQ]);
-  const all = q.get("states") === "all";
   const [saved, setSaved] = useState(0);                  // asked again once a save is written
   const [text, setText] = useState<string | null>(null);  // the definition while editing
   const [was, setWas] = useState<string | null>(null);    // as it was when editing began
@@ -110,16 +110,13 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     const d = draft ? drafted(d0, projection, draft) : d0;
     const mine = d.projection === projection && draft ? { ...d, draft } : d;
     const own = mine.projection === projection;
-    return mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 }
-      : mine.panel === "projection-now" ? { ...mine, states: all ? "all" : mine.states } : mine;
+    return mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 } : mine;
   };
   // (the projection's frame, as projection-summary asks it: its heading, and its answer shared)
   const asked = { projection, n: 1, shown: 1, draft };
   const items = usePanelApi<any>("items", asked, 5000, saved);
   const fpAsked = draft ? { draft } : {};
   const fpShown = usePanelApi<any>(draft ? `projections/${encodeURIComponent(projection)}` : null, fpAsked, 30000);
-  const flowAsked = { projection, points: 60, draft };
-  const flow = usePanelApi<any>("items-flow", flowAsked, 30000, saved);
   const k = items.data?.projections?.find((x: any) => x.name === projection);
 
   return (
@@ -140,11 +137,8 @@ export default function ProjectionPage({ projection, system = "", creating = fal
       <SharedAnswers answers={[
         { path: "items", params: asked, state: items },
         { path: `projections/${encodeURIComponent(projection)}`, params: fpAsked, state: draft ? fpShown : fp },
-        { path: "items-flow", params: flowAsked, state: flow },
       ]}>
-        <EditableDashboard ed={ed} decorate={decorate} tools={(d) => d.panel === "projection-now" ? (
-          <StatesChoice all={all} onChange={(v) => set({ states: v ? "all" : null }, true)} />
-        ) : null} />
+        <EditableDashboard ed={ed} decorate={decorate} />
       </SharedAnswers>
       {ed.editing && text != null && <WorkbenchYaml text={text} setText={(t) => setText(t)} problems={problems} />}
     </div>

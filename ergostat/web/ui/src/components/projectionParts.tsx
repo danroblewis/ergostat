@@ -13,14 +13,6 @@ import { Empty, Note, StatusWord } from "./ui";
 const perHour = (x: number | null | undefined) =>
   x == null ? "–" : x >= 10 ? String(Math.round(x)) : x >= 1 ? x.toFixed(1) : x ? x.toFixed(2) : "0";
 
-/** A projection's process map: how many are in each state now, and how they moved. */
-export function ProcessMapLink({ projection }: { projection: string }) {
-  return (
-    <a className="pm-link" href={diagramHref({ view: "process", projections: projection })}
-      title="Its process map: how many are in each state now, and how they moved">process map</a>
-  );
-}
-
 /** The overview (an answer of GET /api/items-overview): under each system, a card per projection with its counts, rates,
  *  its graph of states now and its states over the window (`all`: each state, the graph's own words; else their
  *  groups); the projections quiet in the window named after. `flat`: one system's (its Overview's), its cards with no

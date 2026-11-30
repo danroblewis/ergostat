@@ -58,7 +58,6 @@ KINDS = {
     "note": {"text"},
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
-    "states": {"projection", "points"},                   # GET /api/items-flow
     "cycle-time": {"projection", "points"},               # GET /api/items-flow
     "query": {"form", "options", "queries", "display", "layout"},   # the page's own panel, as a kept draft holds it (GET
     #                                                       /api/query); form: a chart family (FORMS), options: its own
@@ -86,7 +85,6 @@ KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
     "items-by-projection": {"q", "finished", "per_projection"},   # GET /api/items: each projection's newest, by system
-    "projection-now": {"projection", "points", "states"},  # GET /api/items-flow (and /api/projections/P): its states
     "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
@@ -105,7 +103,7 @@ KINDS.update({
     "item-compare": _ITEM | {"projection"},               # GET /api/item-compare: its time in each state against the
     #                                                       projection's p50 and p90, its fields among its peers'
 })
-NEEDS_ITEMS: dict[str, str] = {"projection-now": "projection", "projection-model": "projection",
+NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
                                "projection-summary": "projection",
                                **{k: "item" for k in _ONE_ITEM}, "item-state-timeline": "item",
                                "item-field-chart": "item", "item-events-histogram": "item",
@@ -136,7 +134,6 @@ def _whole(low: int, top: int):
 CHECKS_ITEMS = {
     "projections": {"states": _one_of("all", "groups")},
     "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
-    "projection-now": {"states": _one_of("all", "groups")},
     **{k: {"item": _text} for k in _ONE_ITEM},
     "item-state-timeline": {"item": _text},
     "item-field-chart": {"item": _text, "field": _text},
@@ -367,6 +364,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "rows": ("text", "the query whose answer is its text or its fields (none: the first; the others: a diff's "
                          "other side)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
+        "text": ("text", "its own words, drawn in its format (Markdown when none), with no query: a note"),
         "layout": ("choice", "fields only: row, the fields as one row of labelled values (a page's head facts); none: "
                              "a name and its value a line"),
         "crumbs": ("choice", "fields only: address, the page's head: its breadcrumbs from the page's address (system "
@@ -656,6 +654,18 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                 'true, finished: hide, address: true}} (its state chosen: where state = $state after '
                                 'items, with variables: {state: {values: none}} on its dashboard, set by its graph; '
                                 'finished: show is no finished option)'),
+    # (round 6: a state's stage, a projection's finished in the window and the median they took, a real stack)
+    "states": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states | show stage, items | '
+                             'as series"{B}}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
+                             'projection and name = {P} | show finished, median took | as table"{B}}, text: '
+                             '["{finished} finished in the window, the median took {median took|duration}"]}} (each '
+                             'state, not its stage: show items)'),
+    "projection-now": ("projection", '{panel: time-chart, title: Now, query: {model: "all | projection {P} | states | '
+                                     'show stage, items | as series"{B}}, draw: {style: stacked}, says: {query: '
+                                     '{model: "all | where kind = projection and name = {P} | show finished, median '
+                                     'took, process map | as table"{B}}, text: ["{finished} finished in the window, '
+                                     'the median took {median took|duration} · [process map]({process map})", "None '
+                                     'finished in the window · [process map]({process map})"]}}'),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -692,7 +702,6 @@ ABOUT = {
     "note": "A note in Markdown, written in the panel itself.",
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
-    "states": "How many of a projection's items were in each state over the window, stacked.",
     "cycle-time": "How long each of a projection's items took from start to finish, a point an item.",
     "query": "A chart of PromQL or SQL queries, drawn by a chart family its answer's shape allows (line, bar, scatter, "
              "histogram, Bode...).",
@@ -706,7 +715,6 @@ ABOUT = {
     "agent-runs": "One agent's runs: their tally by outcome, what they cost, and the latest few.",
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
     "items-by-projection": "Every projection's newest items, a short list each, grouped by system.",
-    "projection-now": "One projection's items in each state now, with their trend over the window.",
     "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
     "projection-summary": "One projection's name, how many items it has, its description and its system.",
     "item-summary": "One item: its projection, its state and its age.",
@@ -1343,7 +1351,13 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
     size = x.get("size", "m")
     if size not in SIZES:
         c.err(f"{what}.size: one of {', '.join(SIZES)}", at("size"), "bad-dashboard")
-    if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind in INSTEAD and x.get(INSTEAD[kind]) is not None):
+    written = kind == "document" and isinstance(x.get("draw"), dict) and "text" in x["draw"]   # (a note: asks nothing)
+    if written and (not isinstance(x["draw"]["text"], str) or x.get("query") is not None):
+        c.err(f"{what}.draw.text: the document's own words, a text (a note), with no query: of a query's answer, "
+              "draw.column names where its text is", at("draw"), "bad-dashboard")
+        return None
+    if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind in INSTEAD and x.get(INSTEAD[kind]) is not None) \
+            and not written:
         c.err(f"{what}: a {kind} panel needs {NEEDS[kind]}:", at("panel"), "bad-dashboard")
         return None
     variables = variables or {}

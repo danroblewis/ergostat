@@ -504,7 +504,7 @@ column     = word { word } ;                              (* "spend today", "med
 
 | step | from | to rows of | columns, with their roles | compiled as |
 |---|---|---|---|---|
-| `states` | a projection | its states | state (category), items now, median stay, p90 stay (lo, hi), arrivals (an hour), wip (L), stay (W = L ÷ λ), finished; `show items \| as series`: a level a state over the window | SQL `item_list`, `item_spans` |
+| `states` | a projection | its states | state (category), stage (waiting, working, stopped, done), items now, median stay, p90 stay (lo, hi), arrivals (an hour), wip (L), stay (W = L ÷ λ), finished; `show items \| as series`: a level a state over the window (`show stage, items`: a level a stage) | SQL `item_list`, `item_spans` |
 | `stays` | items | each item's time in each state | state (lane), entered (start), left (end) | SQL `item_spans` |
 | `fields` | a projection | its fields | field, type, key, distinct, empty, spread (a distribution cell) | model fields + SQL `item_fields` |
 | `items` | a projection | its objects | id (link), state, first, last, and any field it declares (or, declaring none, any it holds) a `show`, `sort` or `where` names, typed as declared | SQL `item_list`, `item_fields` |
@@ -719,6 +719,16 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   order, those named in the same `show` once, one holding every row's own id left out); `:q` searched word by word
   (each word in its id or one of its fields) and `:finished hide` not applied while a `where state` the source answers
   or a search narrows them.
+- **Round 6 of phase 6 (2026-11-30):** a projection's state says its `stage` (`states | show state, stage`): waiting
+  (its first state and those a block takes from), working, stopped (paused, dead) or done (its finished states), from
+  the model alone (rows.stage_of, the Overview's grouping); `states | show stage, items | as series` sums its states
+  by stage, a level each in that order, a stage none was in left out. Any states over time are summed in SQL by the
+  step they count at (a row a state and a step, never a row a move: a long window, since start, was cut at the SQL
+  source's 5000 rows and drew nothing), and with nothing to draw the answer's `empty` says why: none of its items in
+  those states in the window, or its states not declared (its state field text with no values). A projection's
+  readings `finished` (its items that first reached a finished state in the window) and `median took` (how long
+  they took from arriving; none finished: null), compiled SQL over `item_spans` reading only the window's spans and
+  each one's own earlier spans by its id; and `process map` (literal: the address of its process map).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

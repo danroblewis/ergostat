@@ -2,7 +2,6 @@ import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ago, clock, dur, fmt, nowS, plural, stamp, timeField } from "../lib/format";
 import { itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
-import { Segmented } from "./controls";
 import { StateGraph } from "./StateGraph";
 import { Markdown } from "./Markdown";
 import { Table } from "./Table";
@@ -184,12 +183,3 @@ export function ItemsTable({ items, show, sort, onSort, caption }: {
   );
 }
 
-/** A projection's states as their groups (waiting, working, stopped, done) or each its own. */
-export function StatesChoice({ all, onChange }: { all: boolean; onChange: (all: boolean) => void }) {
-  return (
-    <Segmented label="States" value={all ? "all" : "groups"} onChange={(v) => onChange(v === "all")} options={[
-      { value: "groups", label: "State groups", title: "Each projection's states as waiting, working, stopped and done" },
-      { value: "all", label: "Every state", title: "Each projection's own states" },
-    ]} />
-  );
-}

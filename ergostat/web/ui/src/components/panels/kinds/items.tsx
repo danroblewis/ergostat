@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
-import { ProjectionStates } from "../../charts/ProjectionStates";
 import {
   bucketWords, eventBuckets, EventsHistogram, FieldCharts, numericCandidates, numericSeries, StateTimeline, stateSpans,
 } from "../../charts/ItemCharts";
@@ -11,7 +10,7 @@ import {
   hasRelations, ItemFields, ItemRelations, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
 import { ProjectionBar } from "../../items";
-import { EveryProjection, ProjectionModel, ProjectionsOverview, ProcessMapLink } from "../../projectionParts";
+import { EveryProjection, ProjectionModel, ProjectionsOverview } from "../../projectionParts";
 import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -63,18 +62,6 @@ function EveryProjectionFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} title="Every projection's items" tools={tools}>
       <Async state={got}>{(d) => <EveryProjection d={d} needle={(def.q || "").trim()} showFin={def.finished === "show"} />}</Async>
-    </Framed>
-  );
-}
-
-function ProjectionNowFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const flow = usePanelAnswer<any>(def.projection ? "items-flow" : null, { projection: def.projection, points: def.points ?? 60, draft: def.draft }, every, refreshKey);
-  const fp = usePanelAnswer<any>(pathOf("projections", def.projection), { draft: def.draft }, every, refreshKey, true);
-  return (
-    <Framed def={def} title="Now" tools={tools}>
-      {/* (a block, not the body's flex column: a projection's flow is sized as a flex item of a row) */}
-      <div>{flow.error && !flow.data ? <p className="note lvl-error">{flow.error.message}</p> : <ProjectionStates flow={flow.data} fp={fp.data} all={def.states === "all"} />}</div>
-      {def.projection && <div><ProcessMapLink projection={def.projection} /></div>}
     </Framed>
   );
 }
@@ -234,7 +221,6 @@ function ItemEventsHistogramFrame({ def, every, refreshKey, tools }: FrameProps)
 export const ITEMS: Record<string, PanelKind> = {
   projections: { label: "Projections, by system", Frame: ProjectionsFrame },
   "items-by-projection": { label: "Every projection's items", Frame: EveryProjectionFrame },
-  "projection-now": { label: "A projection's states now", needs: "projection", Frame: ProjectionNowFrame },
   "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
   "projection-summary": { label: "A projection: its name, count, description and system", needs: "projection", Frame: ProjectionSummaryFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },

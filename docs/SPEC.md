@@ -2088,14 +2088,13 @@ from these same panels, so a section seen on one page can be put on any dashboar
 |---|---|---|
 | `note` | nothing: its text | `text` (needed) |
 | `chart` | `GET /api/series`: levels and rates never on one plot: the stocks (and auxiliaries) drawn as steps, each reading held until the next (never sparse points), the flows as lines of their rate, each its own plot headed with what it plots and its unit when both are asked | `refs` (stocks, flows, auxiliaries), or `system` (its stocks and flows, at most 8): one is needed; `parts` (`stocks` or `flows`: a system's of that kind alone), `points`, `replay`, `fan` |
-| `states`, `cycle-time` | `GET /api/items-flow` | `projection` (needed), `points` |
+| `cycle-time` | `GET /api/items-flow` | `projection` (needed), `points` |
 | `query` | `GET /api/query`: a chart of queries, as the panel editor writes it | `queries` (needed: 1 to 64, checked by the query engine's parser in the shape the page's `send` gives them: their own `id`, `label` and `hidden` left out, an `input` or `output` naming another query by id replaced by that query as written (one level), an `x.query` by id sent as a query of its own, a reference that leads nowhere or back along its path refused, queries asked alike sent once; every query is checked, a hidden one too, and no form's own adjustment is applied; a query's `projection` must be the model's), `form`, `display`, `layout` |
 | `diagram` | nothing: the page asks `GET /api/graph` itself; a click on a part opens its detail beside the page | `address` (needed: a Diagrams address, `/SYSTEM/diagrams?view=...`), `system` (the system drawn, over the address's: `$system` on a system's dashboard), `controls` (`true`: its controls its own, drawn over it: the view's tabs Dynamics, Blocks and Process, the system drawn and its crumbs, the Process view's nodes, numbers and paths, around and the subset with their ×, open or close every system, zoom, Fit and Export SVG; every choice kept in the page's address, `view=`, `open=`, `around=`, `item=`, `projection=`, `projections=`, `by=`, `paths=`, `show=`, so the Diagrams page's links open the same view); `compact` (`true`: a summary of the view that reads at a cell's size, at the page's own text size (11 px or more), never the full drawing shrunk: Dynamics, the system's stocks as boxes with their values and the flows from one to another as arrows (a flow in from outside or out to it a short stub, the flows' names on hover; no auxiliaries, connectors or clouds), each subsystem one box with how many stocks it holds, the first 12 and "and N more"; Blocks, a row a goal loop, those that need someone first: its word, the goal, what acts for it (or the subsystem it is held inside) and the stock it keeps and where, the first 5 and "and N more"; Process, the busiest projection's graph of states, the rest as "and N more"; no controls, its head an *Open* link and a part clicked going to the full diagram around it) |
 | `agent-what`, `agent-definition`, `agent-place`, `agent-runs` | `GET /api/agents/AGENT`: what it is by its rung; its block as written; its place (goals served, roles, who commands it); its runs and their cost (its log's end: a `document` of its block's reading `log`) | `agent` (needed: a block of the model's) |
 | `projections` | `GET /api/items-overview`: each system's projections as cards, each titled by the projection (its plain title, its name), its counts and rates, its graph of states inline (the states its items have been in, with the moves they made: the index's counts) and its states stacked over the window, in the graph's own words; with `system`, that system's cards in one grid with no heading of the system, `ergostat.run`, `.inbox`, `.goal` and `.agent` left out (each has its own panel or page) | `states` (`all`, the default, or `groups`), `system` (the projections it contains, an ancillary one greyer) |
 | `runs` | `GET /api/runs`: the runs of the system's blocks (`ergostat.run`, section 9.1): how many started per bucket of the window by how they ended (ran, running, stopped, timed out, failed; stacked bars), and a row a block: its runs, how many failed or timed out, its durations as a small histogram with p50 and p90, and what its runs cost (a bar, and dollars). Over the newest 2,000 runs the item index keeps (each block's newest 200), so bounded whatever the record holds | `system`, `points`, `n` (blocks shown, 8 by default) |
 | `items-by-projection` | `GET /api/items`: each projection's newest under its system | `q`, `finished` (`hide`, `waits`, `show`), `per_projection` (1 to 500) |
-| `projection-now` | `GET /api/items-flow`: a projection's states over the window and how long its finished took | `projection` (needed), `points`, `states` |
 | `projection-model` | `GET /api/projections/PROJECTION`: what in the model counts it, its goals and loops | `projection` (needed) |
 | `projection-summary` | `GET /api/items`: what a projection is: its name (a built-in's plain title, its name small), id pattern, how many items (and how many not finished, for one with finishing states: the Inbox's, those waiting), its description, and the system it is in as a link to that system | `projection` (needed) |
 | `item-summary`, `item-relations`, `item-fields` | `GET /api/items/ITEM`: one part of an item (its summary: what it belongs to, its projection, state, expected done, events, and its path in System dynamics and in Blocks; its fields: nested maps as rows, lists as lists, an id of an item a link to its page, a built-in's bookkeeping folded apart) | `item` (needed: any id) |
@@ -2120,7 +2119,9 @@ graph`); `daemons`, `quiet-systems` and `goal-stuck` (tables of the model query'
 `table` of `$system | where kind = goal`), `glance` (`stat`s of model queries with `group`, `segments`, `hide_zero` and
 `count`), `item-history` (a `log` of `all | item $item | items | events | as log` with `changes`, `page: 25` and
 `live`), `goals` (a `table` of the goals' readings, `behaviour` among them) and `attention` (a `table` of `$system |
-attention`). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
+attention`); and since round 6 `states` and `projection-now` (a `time-chart`, `style: stacked`, of `all | projection P |
+states | show stage, items | as series`, its `says:` the projection's readings `finished` and `median took`, and
+`[process map]({process map})`). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
 one of those views, every one while editing. A dashboard that still names one is **bad-dashboard** at its line, saying the panel to
 write instead, with the panel's own projection or goal in it (`'projection-stays' is not a kind of panel any more:
 write {panel: bars, query: {preset: projection-stays, projection: ticket}}`); nothing reads the old name as anything
@@ -2810,7 +2811,8 @@ projections:
       list:
         title: Tickets
         panels:
-          - {panel: projection-now, projection: $projection, size: full}
+          - {panel: time-chart, title: Now, query: {model: "all | projection $projection | states | show stage, items | as series"},
+             draw: {style: stacked}, size: full}
           - {panel: table, query: {model: "all | projection $projection | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full, fit: true}
       show:
         panels:
@@ -3809,7 +3811,7 @@ bar titles, the process map's projection names, a side panel's set when it is a 
 keeps its `/items?projection=K&…` address and ends on the same page). It asks for that projection's items alone. Its sections, in
 order, every one a panel (section 4f: its default list dashboard is `projection-summary`, its states (`graph`),
 `projection-fields`, `projection-events`, `projection-stays`, `projection-states-over-time`, `projection-arrivals`,
-`projection-now`, `projection-model`, a `table` of its items; 2026-11-28, the owner: the list page shows the fields its kind of
+Now (a `time-chart` of its states by stage, stacked: the deleted `projection-now`), `projection-model`, a `table` of its items; 2026-11-28, the owner: the list page shows the fields its kind of
 projection has, what its objects look like, and its charts; nothing on it is drawn outside its panels, 2026-11-28, the owner):
 
 1. *What it is* (`projection-summary`), drawn by the one `ProjectionBar` (`web/ui/src/components/items.tsx`) that

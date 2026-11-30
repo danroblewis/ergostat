@@ -411,10 +411,13 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           const head = empty?.head ? firstRow(c.by.get(String(empty.head))) || {} : {};
           const row = bound.row?.values?.[0];
           const words = empty?.say ? filledIn(empty.say, { ...(row != null ? { row } : {}), ...head }, (_k, v) => String(v ?? "")) : "";
+          // (else the answer's own words for why it has none: a projection's states undeclared, none in the window)
+          const own = !words ? String((c.results || []).map((r: any) => r?.empty).find((x) => typeof x === "string" && x) || "") : "";
           return (
             // (no reading in the window: said in one line under its title, never an empty axis or a box of words)
             <div className="tc-empty" data-empty>
-              <p className="small muted">{!words ? "Not measurable yet: no reading in this window."
+              <p className="small muted">{own ? `${own[0].toUpperCase()}${own.slice(1)}${/[.!?]$/.test(own) ? "" : "."}`
+                : !words ? "Not measurable yet: no reading in this window."
                 : /^not measurable yet/i.test(words) ? words : `Not measurable yet: ${words}`}</p>
             </div>
           );
@@ -456,7 +459,22 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   );
 }
 
-function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
+/** C8: a text its query answers, or with `draw: {text}` the panel's own words (a note: asks nothing). */
+function DocumentFrame(p: FrameProps) {
+  const text = (p.def.draw as any)?.text;
+  return typeof text === "string" ? <DocumentWritten {...p} text={text} /> : <DocumentAsked {...p} />;
+}
+
+function DocumentWritten({ def, tools, text }: FrameProps & { text: string }) {
+  const d: Record<string, any> = def.draw || {};
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? "", note: def.note }} tools={tools} className="panel-kind-document">
+      <DocumentView text={text} format={d.format || "markdown"} fold={d.fold} lines={typeof d.lines === "number" ? d.lines : undefined} />
+    </PanelFrame>
+  );
+}
+
+function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
   const crumbs = useCrumbs();
   const diff = c.draw.diff && typeof c.draw.diff === "object" ? c.draw.diff : null;

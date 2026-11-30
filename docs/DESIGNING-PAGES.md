@@ -316,7 +316,8 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   taken out; none while it has none); budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
   finished), `by state` (its objects in each state now: a stat's `segments`), `arrived` (in the window, a count),
   `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
-  hour over the window; `show arrivals | as series`: its objects arriving a step, a count); sensor `latest`, `health`
+  hour over the window; `show arrivals | as series`: its objects arriving a step, a count), `finished` (in the window)
+  and `median took` (how long those took from arriving), `process map` (its address: a `says:` link); sensor `latest`, `health`
   (reads, never read, failing, unmeasurable), `failing` (why), `failed in a row`, `last read`; valve `position`,
   `openings`; daemon `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`,
   `concurrency`, `cpu`, `memory` (MB), `alarm`, `object` (its `ergostat.daemon/NAME`), `run`; system `quiet` (its
@@ -332,7 +333,7 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 
 | step | from | columns |
 |---|---|---|
-| `states` | a projection (or a goal's loop: the projection its stock counts) | state, step (the model's, below), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state |
+| `states` | a projection (or a goal's loop: the projection its stock counts) | state, step (the model's, below), stage (waiting, working, stopped, done), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state (`show stage, items`: a level a stage) |
 | `stays` | items | id, lane (the state), start, end |
 | `fields` | a projection | field, type, key, distinct, empty |
 | `items` | a projection (or one item: `item $item \| items`; or a goal's loop) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |

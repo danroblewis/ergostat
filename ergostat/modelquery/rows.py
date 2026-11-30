@@ -216,6 +216,27 @@ ARRIVALS_SQL = ("select count(*) from transitions where projection = :projection
                 "and at > :since and at <= :until")
 
 
+FINISHED_SQL = (
+    # (its items that first reached a finished state in the window, and how long each took from its arrival: the
+    #  spans entered in the window only, each item's own earlier spans looked up by its id, never every item's)
+    'with fs as (select state from model_states where projection = :projection and finished = 1), '
+    'f as (select id, min(entered) as at from item_spans where projection = :projection and state in (select state '
+    'from fs) and entered > :since and entered <= :until group by id) '
+    'select count(*), median(f.at - (select min(s.entered) from item_spans s where s.projection = :projection and '
+    's.id = f.id)) from f where not exists (select 1 from item_spans e where e.projection = :projection and e.id = '
+    'f.id and e.state in (select state from fs) and e.entered <= :since)')
+
+
+def _finished(a: Asker, n: Node) -> tuple[int, float | None] | None:
+    """How many of its items finished in the window (first reached one of its finished states in it), and the median
+    of how long they took from arriving (none finished: None)."""
+    got = a.sql(FINISHED_SQL, {"projection": n.name})
+    if not got or not got[1]:
+        return None
+    k, med = got[1][0]
+    return int(k or 0), (float(med) if k and med is not None else None)
+
+
 def _arrivals(a: Asker, n: Node) -> float | None:
     """Its objects arriving an hour over the window (their first move: from no state)."""
     got = _one_number(a, ARRIVALS_SQL, {"projection": n.name})
@@ -849,6 +870,12 @@ READINGS: dict[str, dict[str, tuple]] = {
                    "kinds of event": (LITERAL, "number", _kinds_of_event),
                    "fields": (LITERAL, "number", _fields_of),
                    "arrivals": (COMPILED, "number", _arrivals),
+                   # (its items finished in the window and the median time they took: the old Now chart's line)
+                   "finished": (COMPILED, "number", lambda a, n: (lambda f: None if f is None else f[0])(_finished(a, n))),
+                   "median took": (COMPILED, "duration", lambda a, n: (lambda f: None if f is None else f[1])(
+                       _finished(a, n))),
+                   # (the address of its process map: the Diagrams page narrowed to it, a link a panel's says writes)
+                   "process map": (LITERAL, "text", lambda a, n: f"/diagrams?view=process&projections={quote(n.name)}"),
                    "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
                    "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
                    "id pattern": (LITERAL, "text", lambda a, n: _defined(a, n, "id pattern")),
@@ -915,7 +942,7 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
     return ks
 
 
-NO_ROWS = {"states": ("state", "step", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
+NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
            "decisions": ("decision", "count", "link"),
@@ -1252,9 +1279,12 @@ def states(a: Asker, ks: list[str]) -> Rows:
                 r["projection"] = k
         got.columns.append(col("finished", "bool", cls=LITERAL))
         stepped = step_names(a.spec, k)              # (each state's step, as the model names its steps; none: null)
+        staged = stage_of(a, k, [r["state"] for r in got.rows], done)
         for r in got.rows:
             r["step"] = stepped.get(r["state"])
+            r["stage"] = staged.get(r["state"])
         got.columns.insert(1, col("step", role="dim", cls=LITERAL))
+        got.columns.insert(2, col("stage", role="dim", cls=LITERAL))
         if out is None:
             out = got
         else:
@@ -1262,6 +1292,21 @@ def states(a: Asker, ks: list[str]) -> Rows:
     if len(ks) > 1:
         out.columns.insert(0, col("projection", role="dim", cls=LITERAL))
     return out
+
+
+STAGES = ("waiting", "working", "stopped", "done")   # a projection's states summed by their stage, in this order
+
+
+def stage_of(a: Asker, k: str, states: list[str], done: set[str]) -> dict[str, str]:
+    """Each of a projection's states in its group (as web/items_overview.state_groups, the Overview's): **done** its
+    finished states (as the index tells them: ``finished_of``), **stopped** the paused and the dead letters,
+    **waiting** where its items wait to be taken (its first state, those a block takes from), **working** the rest.
+    From the model alone, never the record."""
+    from ..spec.finished import finish_of
+    from ..spec.ir import DEAD
+    f = finish_of(a.spec, k, set())
+    return {s: "done" if s in done else "stopped" if s in f["paused"] or s == DEAD
+            else "waiting" if s in f["queue"] else "working" for s in states}
 
 
 def step_names(spec, k: str) -> dict[str, str]:
@@ -1352,33 +1397,38 @@ def field_rows(a: Asker, k: str, ids: list[str], path: str, at) -> Rows:
 def states_series(a: Asker, k: str, wanted: list[str], times: list[float]) -> dict[str, list[float]] | None:
     """How many of a projection's items were in each of ``wanted`` states at each of ``times``: from its spans, the
     level at the window's start (counted in SQL) and each entry and exit in the window (the window's moves, never
-    every item's), swept in time. None when it cannot be asked."""
+    every item's), each summed in SQL by the first of ``times`` it counts at (a grid's: ``times[0]`` the window's
+    start, the rest a step apart; so a row a state and a step, never a row a move, however long the window), swept in
+    time. None when it cannot be asked."""
     if not wanted:
         return {}
-    params: dict = {"projection": k, **{f"s{i}": s for i, s in enumerate(wanted)}}
+    n = len(times)
+    step = times[-1] - times[-2] if n > 1 else 1.0
+    params: dict = {"projection": k, "start": times[-1] - (n - 1) * step, "width": step or 1.0,
+                    **{f"s{i}": s for i, s in enumerate(wanted)}}
     inside = ", ".join(f":s{i}" for i in range(len(wanted)))
+    at = "((m.at - :start) / :width)"           # (a move counts from the first time at or after it: its step, rounded up)
     sql = ('with sp as (select state, entered, "left" from item_spans where projection = :projection '
-           f'and state in ({inside}) and entered <= :until and ("left" is null or "left" > :since)) '
-           'select state, null as at, count(*) as d from sp where entered <= :since group by state '
-           'union all select state, entered, 1 from sp where entered > :since '
-           'union all select state, "left", -1 from sp where "left" is not null and "left" <= :until')
+           f'and state in ({inside}) and entered <= :until and ("left" is null or "left" > :since)), '
+           'm as (select state, entered as at, 1 as d from sp where entered > :since '
+           'union all select state, "left", -1 from sp where "left" is not null and "left" <= :until) '
+           'select state, null as i, count(*) as d from sp where entered <= :since group by state '
+           f'union all select state, cast({at} as integer) + ({at} > cast({at} as integer)), sum(d) from m '
+           'group by 1, 2')
     got = a.sql(sql, params)
     if got is None:
         return None
     level = dict.fromkeys(wanted, 0)
-    moves = []
-    for s, at, d in got[1]:
-        if at is None:
+    moves: dict[int, list[tuple[str, int]]] = {}
+    for s, i, d in got[1]:
+        if i is None:
             level[s] = level.get(s, 0) + int(d or 0)
         else:
-            moves.append((float(at), s, int(d)))
-    moves.sort()
+            moves.setdefault(max(1, int(i)), []).append((s, int(d or 0)))
     out: dict[str, list[float]] = {s: [] for s in wanted}
-    j = 0
-    for t in times:
-        while j < len(moves) and moves[j][0] <= t:
-            level[moves[j][1]] += moves[j][2]
-            j += 1
+    for j in range(n):
+        for s, d in moves.get(j, ()):
+            level[s] = level.get(s, 0) + d
         for s in wanted:
             out[s].append(float(level[s]))
     return out

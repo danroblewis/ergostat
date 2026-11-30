@@ -925,6 +925,26 @@ const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", coun
 const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys
 const short = (v: number): string => (Math.abs(v) >= 1000 ? `${fmt(+(v / 1000).toPrecision(2))}k` : fmt(+v.toPrecision(3)));
 
+/** A pane's stacked series drawn on one another, as a cumulative flow diagram: the first on top, the last at the
+ *  bottom, each drawn at its own value plus those under it (a gap counts as none), `under` holding each one's base, so
+ *  a band's height is its own count and the scale starts at zero. Two or more stacked; else as they are. The readout
+ *  and the legend say each one's own value (they read the series as asked). */
+export function stackedOn(series: TSeries[], isStacked: (s: TSeries) => boolean, under: Map<TSeries, (number | null)[]>): TSeries[] {
+  const st = series.filter(isStacked);
+  if (st.length < 2) return series;
+  const n = Math.max(...st.map((s) => s.values.length));
+  let acc: number[] = new Array(n).fill(0);
+  const drawn = new Map<TSeries, TSeries>();
+  for (let i = st.length - 1; i >= 0; i--) {
+    const s = st[i], was = acc;
+    acc = acc.map((a, j) => a + (s.values[j] ?? 0));
+    const t: TSeries = { ...s, values: acc.map((v, j) => (s.values[j] == null ? null : v)) };
+    drawn.set(s, t);
+    under.set(t, was);
+  }
+  return series.map((s) => drawn.get(s) ?? s);
+}
+
 /** One pane's scale: from its least (0 when nothing is below) to its most, or cut at `top` (y.clip). */
 function scaleOf(values: number[], y: { min?: number; max?: number } | undefined, extra: number[], top: number | null) {
   const all = [...values, ...extra];
@@ -1003,9 +1023,11 @@ export function TimeChartView(p: ChartProps) {
   const dashUsed = new Map<TSeries, string>();           // what is named under the chart (off the scale, outside)
   if (drawn !== drawnAll && unread.length) said.push({ key: "unread", text: `${unread.map((d) => d.head).join(", ")}: no reading in this window` });
 
+  const toneUsed = new Map<string, string>();              // a stacked series' grey, by its name (the legend's key)
   const panesDrawn = drawn.map((d, di) => {
     const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);
-    const own = d.series;
+    const under = new Map<TSeries, (number | null)[]>();
+    const own = d.role ? d.series : stackedOn(d.series, (s) => (p.styles?.[s.query]?.style || p.style) === "stacked", under);
     const vals = numbers(own.flatMap((s) => s.values));
     const first = own[0];
     // XmR limits of its first series, its excluded points left out
@@ -1168,11 +1190,31 @@ export function TimeChartView(p: ChartProps) {
         const stepped = st === "step" || (st !== "line" && s.kind === "level" && st !== "area");
         const path = (run: [number, number][]) => run.map(([x, yy], i) => (i ? (stepped ? `H ${x} V ${yy}` : `L ${x} ${yy}`) : `M ${x} ${yy}`)).join(" ")
           + (stepped && run.length ? ` H ${Math.min(G + plotW, run[run.length - 1][0] + stepW)}` : "");
+        const floor = under.get(s);
+        if (floor) {                  // a stack's band: between its top and the sum of those under it, in its grey
+          const tone = TONES[si % TONES.length];
+          toneUsed.set(s.name, tone);
+          let band: [number, number, number][] = [];       // (x, its top's y, its base's y), a gap breaking the band
+          const bands: [number, number, number][][] = [];
+          for (const [t, v] of pts) {
+            const j = s.times.indexOf(t);
+            if (v == null || off(v)) { if (band.length) bands.push(band); band = []; continue; }
+            band.push([X(t), Y(v), Y(floor[j] ?? 0)]);
+          }
+          if (band.length) bands.push(band);
+          for (const [bi, b] of bands.entries()) {
+            const end = Math.min(G + plotW, b[b.length - 1][0] + (stepped ? stepW : 0));
+            const xs = b.map((q) => q[0]);
+            const along = (k: 1 | 2) => b.map((q, i) => (stepped ? [[q[0], q[k]], [i + 1 < b.length ? xs[i + 1] : end, q[k]]] : [[q[0], q[k]]])).flat();
+            const d2 = [...along(1), ...along(2).reverse()].map(([x, yy], i) => `${i ? "L" : "M"} ${x} ${yy}`).join(" ");
+            parts.push(<path key={`s${si}${bi}`} className="tc-area" data-stacked={s.name} style={{ fill: tone }} d={`${d2} Z`} />);
+          }
+        }
         for (const [ri, run] of runs.entries()) {
-          if ((st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
+          if (!floor && (st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
             style={{ fill: TONES[si % TONES.length] }} d={`${path(run)} V ${Y(Math.max(sc.lo, 0))} H ${run[0][0]} Z`} />);
           parts.push(run.length === 1 ? <circle key={`l${si}${ri}`} className="tc-dot" data-series={s.name} cx={run[0][0]} cy={run[0][1]} r={1.75} />
-            : <path key={`l${si}${ri}`} className="tc-line" data-series={s.name} strokeDasharray={dash || undefined} d={path(run)} />);
+            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : "tc-line"} data-series={s.name} strokeDasharray={dash || undefined} d={path(run)} />);
         }
       }
       // legend: end: its name and value now at the line's end
@@ -1254,7 +1296,9 @@ export function TimeChartView(p: ChartProps) {
             const row: Row = { name: s.name, label: s.name, source: s.name, state: s.name, id: s.name };
             return (
               <li key={i} className={p.pick ? pickedClass(p.pick, row) : undefined} onClick={p.pick ? () => p.pick!.pick(row) : undefined}>
-                <svg width="22" height="8" aria-hidden="true"><line className="tc-line" x1="0" x2="22" y1="4" y2="4" strokeDasharray={dashUsed.get(s) || undefined} /></svg>
+                <svg width="22" height="8" aria-hidden="true">{toneUsed.has(s.name)   /* (a stack's band: its grey) */
+                  ? <rect className="tc-area" data-key-tone x="0" y="0" width="22" height="8" style={{ fill: toneUsed.get(s.name) }} />
+                  : <line className="tc-line" x1="0" x2="22" y1="4" y2="4" strokeDasharray={dashUsed.get(s) || undefined} />}</svg>
                 {" "}{s.name} <span className="muted">{numbers(s.values).length ? fmt(numbers(s.values).slice(-1)[0]) : "–"}</span>
               </li>
             );

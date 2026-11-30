@@ -628,8 +628,8 @@ def _show(st: State, s: Step) -> None:
     if st.rows is None:
         st.shown, st.shown_at = cols, at
         return
-    if st.rows.kind == "states" and cols == ["items"]:      # a projection's states over time: as series
-        st.shown = ["items"]
+    if st.rows.kind == "states" and cols in (["items"], ["stage", "items"]):   # its states over time (summed by
+        st.shown = cols                                                         # stage): as series
         return
     if st.rows.kind == "field" and not st.rows.rows:   # (a field no item holds yet: its columns as shown, no rows)
         st.rows.columns = [R.col(c) for c in cols]
@@ -870,7 +870,7 @@ def as_series(st: State, at) -> dict:
     out: list[dict] = []
     empty = [None] * gr.n
     if st.rows is not None:
-        if st.rows.kind == "states" and (st.shown or ["items"]) == ["items"]:
+        if st.rows.kind == "states" and (st.shown or ["items"]) in (["items"], ["stage", "items"]):
             return _states_series(st, gr, at)
         if st.rows.kind == "events":
             return _counted_series(st, gr, at)
@@ -941,7 +941,7 @@ def _states_series(st: State, gr, at) -> dict:
     a = st.a
     if not st.rows.rows:                             # (no projection selected, or none of its states left)
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "items",
-                "empty": "not measurable yet: no state of a projection to count"}
+                "empty": _no_states(a, st.rows.projection)}
     ks = list(dict.fromkeys(r.get("projection") or st.rows.projection for r in st.rows.rows))
     if len(ks) > 1:
         raise QueryError("as series draws one projection's states over time; these rows hold "
@@ -950,10 +950,39 @@ def _states_series(st: State, gr, at) -> dict:
     got = a.reading(f"projection.{ks[0]}", "items in each state over the window", R.states_series, a, ks[0], wanted,
                     gr.times)
     empty = [None] * gr.n
-    out = [{"name": s, "part": f"projection.{ks[0]}", "reading": "items", "role": "level", "kind": "level",
-            "values": (got or {}).get(s) or empty, **({} if got is not None else {"note": "no series"})}
-           for s in wanted]
-    return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": "items"}
+    names, of = wanted, {s: [s] for s in wanted}
+    if st.shown == ["stage", "items"]:               # summed by stage (waiting, working, stopped, done), in that order
+        by = {r["state"]: r.get("stage") or "working" for r in st.rows.rows}
+        names = [g for g in R.STAGES if g in by.values()]
+        of = {g: [s for s in wanted if by[s] == g] for g in names}
+
+    def values(name: str) -> list:
+        if got is None:
+            return empty
+        return [float(sum(v)) for v in zip(*(got.get(s) or [0.0] * gr.n for s in of[name]), strict=True)]
+    out = [{"name": x, "part": f"projection.{ks[0]}", "reading": "items", "role": "level", "kind": "level",
+            "values": values(x), **({} if got is not None else {"note": "no series"})} for x in names]
+    held = [x for x in out if any(v for v in x["values"] if v is not None)]    # (a state none was in: not drawn)
+    if got is not None and not held:                 # none of its items in these states: said why, never a flat 0
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "items",
+                "empty": f"none of {ks[0]}'s items was in {'these states' if len(wanted) > 1 else wanted[0]} in "
+                         "the window"}
+    return {"shape": "series", "times": gr.times, "step": gr.step, "series": held if got is not None else out,
+            "unit": "items"}
+
+
+def _no_states(a, k: str | None) -> str:
+    """Why a projection's states over time have nothing to draw: none selected, its state field undeclared (text with
+    no values: which band is which is not known), or no states."""
+    if not k:
+        return "not measurable yet: no state of a projection to count"
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    if kind is not None and not getattr(kind, "states", None) and "state" in (getattr(kind, "declared", None) or ()):
+        return (f"not measurable yet: {k}'s states are not declared (its state field is text, with no values), so they "
+                "are not drawn over time; give the state field its values, its first where an item starts")
+    if kind is not None and getattr(kind, "states", None):
+        return f"none of {k}'s states is left to count"
+    return f"not measurable yet: {k} has no states"
 
 
 def _counted_series(st: State, gr, at) -> dict:

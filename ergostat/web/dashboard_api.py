@@ -32,11 +32,11 @@ KEPT = 30.0           # s: a finished panel, and its moment's snapshot, kept for
 DROP = 6.0            # s: a waiting job no poll has asked for in this long is dropped before it starts
 MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
-PATHS = {"chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
+PATHS = {"chart": "series", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({**{k: "agents/{agent}" for k in (
     "agent-what", "agent-definition", "agent-place", "agent-runs")}})   # agents
-PATHS.update({"projections": "items-overview", "items-by-projection": "items", "projection-now": "items-flow",
+PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
               "item-why": "why", "item-summary": "items/{item}",

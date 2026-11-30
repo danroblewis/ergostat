@@ -40,7 +40,7 @@ dashboards:
   ticket:
     title: Tickets, my way
     panels:
-      - {panel: projection-now, projection: $projection, size: full, fit: true}
+      - {panel: projection-summary, projection: $projection, size: full, fit: true}
 """
 
 
@@ -124,7 +124,7 @@ def test_a_dashboard_named_as_a_projection_is_its_page_and_its_items_stay_under_
     _, url = boards
     pg = opened(browser, url + "/ticket")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('Tickets, my way')", timeout=WAIT)
-    pg.locator(".panel.panel-kind-projection-now").wait_for(timeout=WAIT)
+    pg.locator(".panel.panel-kind-projection-summary").wait_for(timeout=WAIT)
     pg.close()
     pg = opened(browser, url + "/ticket/1")                          # its items: the item page, under the projection's address
     assert heading(pg) == "ticket/1"

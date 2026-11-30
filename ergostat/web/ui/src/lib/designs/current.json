@@ -1812,12 +1812,27 @@
      "projection": "$projection"
     },
     {
-     "panel": "projection-now",
+     "panel": "time-chart",
      "id": "now",
      "title": "Now",
      "size": "m",
      "fit": true,
-     "projection": "$projection"
+     "note": "its items by stage over the window, stacked: waiting, working, stopped, done",
+     "draw": {
+      "style": "stacked"
+     },
+     "query": {
+      "model": "all | projection $projection | states | show stage, items | as series"
+     },
+     "says": {
+      "query": {
+       "model": "all | where kind = projection and name = $projection | show finished, median took, process map | as table"
+      },
+      "text": [
+       "{finished} finished in the window, the median took {median took|duration} · [process map]({process map})",
+       "None finished in the window · [process map]({process map})"
+      ]
+     }
     },
     {
      "panel": "table",
