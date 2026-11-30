@@ -122,7 +122,7 @@
      "id": "stream",
      "says": {
       "query": {
-       "model": "all | where kind = projection and name = ergostat.unexplained | items | show source, state, count | as table"
+       "model": "all | where kind = projection and name = ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table"
       },
       "text": [
        "{#rows} sources' unexplained events in the stream, {sum(count)|number} events no projection takes yet"
@@ -461,6 +461,17 @@
      "axis": "share",
      "on": {
       "drag": "window"
+     },
+     "says": {
+      "query": {
+       "model": "all | goal $goal | where kind = goal | show name, state, y, e, acting, stuck at | as table"
+      },
+      "text": [
+       "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
+       "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
+       "{state}: y is {y|number}, {e|number} from its setpoint",
+       "{state}: nothing has measured y yet"
+      ]
      }
     },
     {

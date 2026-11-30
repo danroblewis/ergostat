@@ -246,6 +246,39 @@
      "note": "each run a span, in the lane of how it ended; an outlined span is still running"
     },
     {
+     "panel": "time-chart",
+     "id": "spend",
+     "title": "Its spend and turns",
+     "size": "m",
+     "quiet": true,
+     "note": "each AI session at its start: what it cost and the turns it took",
+     "query": [
+      {
+       "id": "cost",
+       "sql": "select l.first as time, 'cost' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'cost_usd' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
+       "agent": "$agent",
+       "unit": "USD",
+       "kind": "level",
+       "name": "cost"
+      },
+      {
+       "id": "turns",
+       "sql": "select l.first as time, 'turns' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'turns' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
+       "agent": "$agent",
+       "unit": "turns",
+       "kind": "level",
+       "name": "turns"
+      }
+     ],
+     "draw": {
+      "style": "points",
+      "split": "unit",
+      "legend": "none",
+      "empty": "No AI session of its in this window."
+     },
+     "axis": "share"
+    },
+    {
      "panel": "table",
      "id": "sessions",
      "says": [
@@ -255,15 +288,19 @@
      "title": "Its sessions",
      "size": "full",
      "fit": true,
-     "note": "its AI sessions, newest first; a row opens the session's own page",
+     "note": "its AI sessions, newest first, and the model changes it made in each; a row opens the session's own page",
      "query": {
-      "model": "all | where kind = block and name = $agent | sessions | sort -started | as table"
+      "sql": "select l.id as id, l.state as state, l.first as started, (case when l.state = 'running' then :until else l.last end) - l.first as took, (select cast(f.value as integer) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'turns') as turns, (select cast(f.value as real) from item_fields f where f.projection = 'session' and f.id = l.id and f.field = 'cost_usd') as cost, (select group_concat(coalesce((select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.id = t.id and d.field = 'title'), t.id), '; ') from transitions t where t.projection = 'ergostat.model-change' and t.to_state = 'made' and t.at >= l.first - 60 and t.at <= (case when l.state = 'running' then :until else l.last end) + 60 and exists (select 1 from item_fields m where m.projection = 'ergostat.model-change' and m.id = t.id and m.field = 'made_by' and m.value = :agent)) as made from item_list l where l.projection = 'session' and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first desc limit 50",
+      "agent": "$agent"
      },
      "draw": {
       "columns": [
        {
         "name": "id",
         "title": "session"
+       },
+       {
+        "name": "state"
        },
        {
         "name": "started",
@@ -278,17 +315,18 @@
         "format": "number"
        },
        {
-        "name": "tokens",
-        "title": "tokens in",
-        "format": "number"
-       },
-       {
         "name": "cost",
         "format": "number",
         "unit": "USD"
+       },
+       {
+        "name": "made",
+        "title": "made",
+        "none": ""
        }
       ],
-      "empty": "No AI session of its yet."
+      "empty": "No AI session of its yet.",
+      "flex": "made"
      },
      "on": {
       "click": "link"
@@ -1001,5 +1039,9 @@
     }
    ]
   }
+ },
+ "why_sql": {
+  "agent.sessions": "the changes each session made: model changes whose made move falls in the session's span, by the block that made them (a join across two projections by time, which the model query does not say)",
+  "agent.spend": "a session's cost and turns are fields of its item, a point at its start: SQL reads them"
  }
 }

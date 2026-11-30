@@ -113,7 +113,13 @@ def build(dest: Path, now: float | None = None) -> Project:
     for _ in range(3):
         ux.update(p)
     ux.sync(p)
-    for i in sorted(x for x in p.events.item_ids() if x.startswith(UX)):
+    # ecs-feed's events, explained by task at 8 min: its item's whole journey, the value stream's step-by-step ladder
+    ecs = UX + "ecs0000001"
+    for state, m, data in (("unexplained", 0.5, {"source": "ecs-feed", "type": "aws.eventbridge", "count": 8327}),
+                           ("judging", 6, {"round": 1, "change": "3a11c0"}), ("reviewing", 7, {"round": 1}),
+                           ("explained", 8, {"count": 0, "latest": "written by policy (accept: all)"})):
+        p.events.add(f"ergostat.unexplained.{state}", item=ecs, source="ergostat", at=at(m), data=data)
+    for i in sorted(x for x in p.events.item_ids() if x.startswith(UX) and x != ecs):
         e = p.events.query(n=1, item=i)
         src = ((e[0].get("data") or {}).get("source")) if e else None
         if src == "ec2-feed":

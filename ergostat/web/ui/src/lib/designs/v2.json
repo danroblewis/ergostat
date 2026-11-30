@@ -275,6 +275,17 @@
        "axis": "share",
        "on": {
         "drag": "window"
+       },
+       "says": {
+        "query": {
+         "model": "all | goal $row | where kind = goal | show name, state, y, e, acting, stuck at | as table"
+        },
+        "text": [
+         "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
+         "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
+         "{state}: y is {y|number}, {e|number} from its setpoint",
+         "{state}: nothing has measured y yet"
+        ]
        }
       }
      ]
@@ -390,6 +401,17 @@
      "axis": "share",
      "on": {
       "drag": "window"
+     },
+     "says": {
+      "query": {
+       "model": "all | goal $goal | where kind = goal | show name, state, y, e, acting, stuck at | as table"
+      },
+      "text": [
+       "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
+       "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
+       "{state}: y is {y|number}, {e|number} from its setpoint",
+       "{state}: nothing has measured y yet"
+      ]
      }
     },
     {
@@ -418,6 +440,41 @@
      "axis": "share",
      "on": {
       "drag": "window"
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "steps-acted",
+     "title": "What acted on its changes",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "each model change in the lane of who held it, the judge, the model-reviewer, you, and when it was written",
+     "query": {
+      "sql": "select case t.to_state when 'sent-back' then 'drafter' when 'made' then 'judge' when 'checked' then 'judge' when 'testing' then 'judge' when 'passed' then 'model-reviewer' when 'reviewing' then 'model-reviewer' when 'accepted' then 'written' when 'refused' then 'you' when 'rejected' then 'model-reviewer' when 'dismissed' then 'you' else 'judge' end as lane, coalesce((select f.value from item_fields f where f.projection = t.projection and f.id = t.id and f.field = 'title'), t.id) || ': ' || t.to_state as label, t.id as id, t.at as start, case when t.to_state in ('accepted', 'refused', 'rejected', 'dismissed', 'failed', 'superseded') then t.at else lead(t.at) over (partition by t.id order by t.at) end as \"end\" from transitions t where t.projection = 'ergostat.model-change' and t.at <= :until and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') order by t.at",
+      "goal": "$goal"
+     },
+     "draw": {
+      "lane": "lane",
+      "lanes": [
+       "judge",
+       "model-reviewer",
+       "drafter",
+       "you",
+       "written"
+      ],
+      "label": "label",
+      "start": "start",
+      "end": "end",
+      "still_open": "outline",
+      "now": true,
+      "label_at": "auto",
+      "range": "window",
+      "empty": "No model change moved in this window."
+     },
+     "axis": "share",
+     "on": {
+      "click": "link"
      }
     },
     {
@@ -829,5 +886,8 @@
     }
    ]
   }
+ },
+ "why_sql": {
+  "goal.steps-acted": "who held each model change, by its state (a lane a step's block): the model query names no lane by a state's holder"
  }
 }

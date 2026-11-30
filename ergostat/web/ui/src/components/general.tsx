@@ -463,7 +463,7 @@ export function BarsView({ rows, category, value, range, format, columns, hover,
 
 /** A dashboard's shared time axis (B5, `axis: share`): the same left gutter and right margin on a Time chart and the
  *  Spans under it, so their times line up. */
-export const AXIS = { left: 88, right: 96 };
+export const AXIS = { left: 104, right: 96 };   // (left: a lane name as long as "model-reviewer" whole)
 
 /** The words a span says in its place: about this many pixels a letter at the drawings' size. */
 const LETTER = 6.2;

@@ -132,6 +132,28 @@ def test_spans_say_the_date_once_and_never_cut_a_lane_s_name(browser, site):
     pg.close()
 
 
+def test_the_missing_content_is_there(browser, site):
+    pg = opened(browser, site + "/agents/drafter?design=v1")                  # the drafter: what each session made
+    s = panel(pg, "Its sessions")
+    s.locator("td[data-col='made']", has_text="projection task drafted").first.wait_for(timeout=WAIT)
+    present_ = panel(pg, "Its spend and turns")
+    present_.locator("circle.tc-dot").first.wait_for(timeout=WAIT)
+    pg.close()
+    pg = opened(browser, site + "/modelling/goals/events-explained?design=v2")
+    lanes = panel(pg, "What acted on its changes").locator(".spans-lane-name")
+    lanes.first.wait_for(timeout=WAIT)
+    assert {"judge", "model-reviewer", "written"} <= set(lanes.all_inner_texts())
+    r = panel(pg, "Its response")
+    pg.wait_for_function("() => /y is [\\d,]+/.test(document.querySelector('article.panel[aria-label=\"Its response\"]')"
+                         "?.textContent || '')", timeout=WAIT)                 # its conclusion in words
+    assert "stuck at" in r.inner_text()
+    pg.close()
+    pg = opened(browser, site + "/overview?design=v3")                         # the whole ladder of a written item
+    pg.locator("[data-ladder], .vs-ladder, svg").first.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => document.body.textContent.includes('lead 7m30s')", timeout=WAIT)
+    pg.close()
+
+
 def test_a_small_drawing_gets_a_panel_its_size(browser, site):
     pg = opened(browser, site + "/agents/drafter?design=v1")
     d = panel(pg, "Its place in the stocks and flows")
