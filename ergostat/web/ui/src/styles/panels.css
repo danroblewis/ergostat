@@ -24,6 +24,7 @@
 .panel-names { flex: 1 1 auto; min-width: 0; }
 .panel-title { margin: 0; overflow: hidden; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); text-overflow: ellipsis; white-space: nowrap; }
 .panel-note { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.panel-says { color: var(--ink-2); white-space: normal; max-width: 80ch; }   /* (`says:`: a sentence from its answer, said whole) */
 .panel-readout { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
   text-overflow: ellipsis; white-space: pre; }
 .panel-unit { flex: none; padding: 0 var(--sp-1); color: var(--muted); background: var(--fill); border-radius: var(--radius); font-size: var(--canvas-sm); }
@@ -97,6 +98,7 @@
 .panel-stat { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .panel-stat-name { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; color: var(--ink-2); font-size: var(--text-sm); }
 .panel-stat-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-stat-of { color: var(--muted); font-size: var(--text-sm); }   /* (a stat's `of`: its line under it, from its row) */
 .panel-stat-num { overflow: hidden; font-size: calc(var(--text-xl) * 1.5); font-weight: 600; letter-spacing: -0.01em; line-height: 1.15;
   text-overflow: ellipsis; white-space: nowrap; }
 .panel-stats[data-count="1"] .panel-stat-num { font-size: calc(var(--text-xl) * 1.9); }

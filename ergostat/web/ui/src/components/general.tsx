@@ -4,6 +4,7 @@ import { apiPost } from "../lib/api";
 import { ago, clock, dur, fmt, shareText, stamp } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
+import { sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { Code, Markdown } from "./Markdown";
@@ -50,6 +51,8 @@ export interface ColumnDef {
   value?: string; band?: [number | string | null, number | string | null]; scale?: [number | string, number | string];
   /** actions: the column naming what its buttons answer (none: id); indicator: the words with no value ({column}s) */
   id?: string; empty?: string; width?: number;
+  /** the cell's words, filled from its row: `{column}`, `{column|duration}` (lib/says.ts); none, or not all there: its value */
+  text?: string | string[];
 }
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
   "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
@@ -251,6 +254,10 @@ function linkTo(to: string | undefined, v: string): string | null {
 
 /** One cell, in its column's format. */
 export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; most: number; row?: Row; ctx?: CellContext }): ReactNode {
+  if (c.text != null) {          // its words filled from its row (a template: lib/says.ts), its link still its value's
+    const t = sayFirst(Array.isArray(c.text) ? c.text : [c.text], row);
+    if (t != null) { const to = c.format === "link" ? linkTo(c.to, String(v ?? "")) : null; return to ? <AppLink to={to}>{t}</AppLink> : t; }
+  }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
   if (c.format === "sparkline") {
     const vs = c.from ? joined(c, row, ctx) : seriesValues(v);
@@ -382,8 +389,10 @@ const said = (v: unknown, format?: string, unit?: string): string => (v == null 
   : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : `${fmt(v)}${unit ? ` ${unit}` : ""}`);
 
 /** C2: a tile a row, its number large, its words under it, a link to its list. */
-export function StatTiles({ rows, value, label, unit, format, href, pick }: {
+export function StatTiles({ rows, value, label, unit, format, href, pick, of }: {
   rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string; pick?: Pick;
+  /** its line under it, filled from its row (lib/says.ts: a template, or a list, the first that can be said) */
+  of?: string | string[];
 }) {
   return (
     <div className="panel-stats general-stats" data-count={rows.length}>
@@ -392,6 +401,7 @@ export function StatTiles({ rows, value, label, unit, format, href, pick }: {
           <>
             <div className="panel-stat-num">{said(r[value], format, unit)}</div>
             {label && <div className="panel-stat-name"><span>{String(r[label] ?? "")}</span></div>}
+            {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, rows); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
           </>
         );
         if (pick) return (

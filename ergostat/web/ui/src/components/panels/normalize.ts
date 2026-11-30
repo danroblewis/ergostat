@@ -47,8 +47,10 @@ export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef
   const query = (v: unknown) => (Array.isArray(v) ? v.map(entry) : entry(v));
   const repeat = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "by" in v
     ? { ...v, by: query((v as { by: unknown }).by) } : v);       // (row, or $VARIABLE: a name, never a word)
+  const says = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "query" in v
+    ? { ...v, query: query((v as { query: unknown }).query) } : v);       // (`says:`: its own query's words)
   return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "query" || k === "queries" ? query(v)
-    : k === "repeat" ? repeat(v) : fill(v)])) as PanelDef;
+    : k === "repeat" ? repeat(v) : k === "says" ? says(v) : fill(v)])) as PanelDef;
 }
 
 export function normalizeDashboard(d: any): DashboardDef {

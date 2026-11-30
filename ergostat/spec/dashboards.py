@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 
 from ..durations import DurationError, parse_duration
 from .ir import NAME, Dashboard, Panel, Ref
@@ -34,7 +35,7 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
-PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live"}   # fit: as tall as what it
+PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says"}   # fit: as tall as what it
 #                                                  shows (a page made of panels); quiet: not drawn while it has nothing to
 #                                                  say (an item's part, quiet systems); on, axis, repeat, live: what it
 #                                                  does when used (the behaviours: ON_EVENTS below)
@@ -254,7 +255,9 @@ LISTS_ATTENTION = {"show", "views"}
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines}: formats text, "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text}: text: the "
+                            "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
+                            "holds; none: its value); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent "
                             "or goal), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
@@ -287,6 +290,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "value": ("text", "the column of each tile's number"), "label": ("text", "the column of each tile's words"),
         "unit": ("text", "the numbers' unit"), "format": ("text", "number, duration, share or ago"),
         "href": ("text", "the column of each tile's link"), "empty": ("text", "the words when there are no rows"),
+        "of": ("text", "a line under each tile, filled from its row: {column} or {column|FORMAT} (number, duration, ago, "
+                       "time, clock, share), or a list of them, the first whose values the row holds"),
     },
     "bars": {
         "category": ("text", "the column each bar is named by"), "value": ("text", "the column of each bar's length"),
@@ -691,6 +696,10 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "repeat": ("data", "drawn once per row: row (of its own answer), $VARIABLE (each value chosen), or {by: QUERY} "
                        "(each row of that query, its first column $row)"),
     "live": ("flag", "a live tail: asked again every few seconds, the newest added as it comes"),
+    "says": ("data", "words under its heading filled from its answer, in its note's place: a template ({column}, "
+                     "{column|FORMAT}: number, duration, ago, time, clock, share; {#rows}), a list of them (the first "
+                     "whose values the row holds is said; the note when none is), or {text, query: its own query (a "
+                     "diagram's), from: a query id, row: first or last}"),
 }
 WORDS_AXIS = ("share",)
 # a kind's own meaning of an option another kind takes too (an events panel's query is the event query's text; a
@@ -1169,6 +1178,11 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             continue
         params.setdefault(k, v)
         ok = _refs(c, spec, exists, k, v, params, what, w) and ok
+    if "says" in x:
+        if _says(c, spec, x["says"], what, at("says"), binds, mine):
+            params["says"] = x["says"]
+        else:
+            ok = False
     ok = _check_record(c, spec, kind, x, at, what) and ok
     if not ok:
         return None
@@ -1352,6 +1366,15 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             and v["select"].get("from", "id") in ("id", "label")):
         c.err(f"{what}.draw.select: link, or {{set: VARIABLE, from: id or label}}", w, "bad-dashboard")
         return False
+    # words filled from a row (lib/says.ts): a stat's line under it, a table column's text
+    if kind == "stat" and "of" in v and (why := templates_problem(v["of"])) is not None:
+        c.err(f"{what}.draw.of: {why}", w, "bad-dashboard")
+        return False
+    if kind == "table" and isinstance(v.get("columns"), list):
+        for col in v["columns"]:
+            if isinstance(col, dict) and "text" in col and (why := templates_problem(col["text"])) is not None:
+                c.err(f"{what}.draw.columns: {col.get('name')!r}'s text: {why}", w, "bad-dashboard")
+                return False
     return True
 
 
@@ -1508,6 +1531,60 @@ def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = Non
                   f"projections.{k}")
             ok = False
     return ok
+
+
+# the words a panel says filled from its answer (``says:``, a stat's ``of``, a table column's ``text``: web/ui/src/lib/
+# says.ts): ``{column}`` or ``{column|FORMAT}`` in one of the page's formats, ``{#rows}`` the rows' number,
+# ``{sum(column)}`` (min, max, mean) over the rows. A template,
+# never code: what is not one of these is said at its line.
+SAY_FORMATS = ("number", "duration", "ago", "time", "clock", "share", "text")
+SAYS_KEYS = {"text", "query", "from", "row"}
+_FIELD = re.compile(r"\{([^{}]*)\}")
+_SAID = re.compile(r"(#rows|(?:sum|min|max|mean)\([A-Za-z_][A-Za-z0-9_ ]*\)|[A-Za-z_][A-Za-z0-9_ ]*?)(?:\|([a-z]+))?")
+
+
+def template_problem(t) -> str | None:
+    """What is wrong with a template (None: it can be said): text whose every ``{...}`` is a column, with a format of
+    the page's after ``|``, or ``#rows``."""
+    if not isinstance(t, str) or not t.strip():
+        return "text"
+    for m in _FIELD.finditer(t):
+        f = _SAID.fullmatch(m.group(1))
+        if f is None:
+            return f"{{{m.group(1)}}} is not {{COLUMN}}, {{COLUMN|FORMAT}} or {{#rows}}"
+        if f.group(2) is not None and f.group(2) not in SAY_FORMATS:
+            return f"{{{m.group(1)}}}: {f.group(2)!r} is not a format ({', '.join(SAY_FORMATS)})"
+    return None
+
+
+def templates_problem(v) -> str | None:
+    """A template, or a list of them (the first whose values the row holds is said)."""
+    xs = v if isinstance(v, list) and v else [v]
+    for t in xs:
+        if (why := template_problem(t)) is not None:
+            return why if isinstance(v, str) else f"a template, or a list of them: {why}"
+    return None
+
+
+def _says(c, spec, v, what: str, w, binds: tuple, own: tuple) -> bool:
+    """A panel's ``says:``: a template, a list of them, or ``{text, query, from, row}`` (its own query a component's)."""
+    text = v.get("text") if isinstance(v, dict) else v
+    if isinstance(v, dict) and (set(v) - SAYS_KEYS or "text" not in v):
+        c.err(f"{what}.says: a template, a list of them, or {{text, query, from, row}}", w, "bad-dashboard")
+        return False
+    if (why := templates_problem(text)) is not None:
+        c.err(f"{what}.says: {why}", w, "bad-dashboard")
+        return False
+    if isinstance(v, dict):
+        if v.get("row") not in (None, "first", "last"):
+            c.err(f"{what}.says.row: first or last", w, "bad-dashboard")
+            return False
+        if v.get("from") is not None and not isinstance(v["from"], (str, int)):
+            c.err(f"{what}.says.from: the id of one of its queries", w, "bad-dashboard")
+            return False
+        if v.get("query") is not None:
+            return _component_query(c, spec, v["query"], f"{what}.says", w, binds, own)
+    return True
 
 
 def _words(c, m, keys: tuple, what: str) -> None:

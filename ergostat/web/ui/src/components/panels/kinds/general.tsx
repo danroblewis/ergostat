@@ -17,6 +17,7 @@ import { EventsTable, type RecordEvent } from "../../events";
 import { ItemHistory, type LogEntry } from "../../itemParts";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
+import { useSays } from "../useSays";
 import { BarsView, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { Button, Loading } from "../../ui";
@@ -109,13 +110,14 @@ function Framed({ def, preset, tools, children, state, controls }: {
   state: { results?: Result[]; error?: Error | null; problem?: string; ready: boolean };
 }) {
   const errors = (state.results || []).filter((r) => r.error);
+  const says = useSays(def, state.results, def.draw?.rows != null ? String(def.draw.rows) : undefined);
   const body = state.problem ? <p className="note lvl-error">{state.problem}</p>
     : !state.ready || !state.results ? (state.error ? <p className="note lvl-error">{state.error.message}</p> : <Loading />)
     : errors.length ? <>{errors.map((r) => <p key={r.id} className="note lvl-error" role="alert">{r.error}</p>)}</>
     : children();
   return (
     <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? preset?.title ?? "", note: def.note ?? preset?.note }} tools={tools}
-      className={`panel-kind-${def.panel}`}>
+      className={`panel-kind-${def.panel}`} says={says}>
       {controls}
       {def.fit ? body : <div className="panel-table">{body}</div>}
     </PanelFrame>
@@ -209,7 +211,7 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
       {() => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
         return perRow(def, rows, (rs) => <StatTiles rows={rs} value={c.draw.value || columns[columns.length - 1]} label={c.draw.label}
-          unit={c.draw.unit} format={c.draw.format} href={c.draw.href} pick={pick} />);
+          unit={c.draw.unit} format={c.draw.format} href={c.draw.href} pick={pick} of={c.draw.of} />);
       }}
     </Framed>
   );

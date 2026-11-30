@@ -375,7 +375,7 @@ The workhorse: most kinds become a table.
   its value and count (B10).
 - **Built** (panel `table`): `columns`, each `{name, title, format, unit, to}` (`to`: the kind a `link` goes to:
   item, projection, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
-  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `rung`, `code`, `json`; `rows` (which query's
+  (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word), `link`, `rung`, `code`, `json`; a column's `text` (its words filled from its row, a template of 4.3's `says:`); `rows` (which query's
   answer is its rows, the others its caption's head), `caption` (filled from the head's one row: `{column}`), `key`
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
   (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac). A row's click is the panel's `on:` (B1 link, B2 set, B3
@@ -393,9 +393,9 @@ The workhorse: most kinds become a table.
   `href`, `level`, `spark` (a series cell, drawn small), `cap` (a bar of value against cap: a day's spend against
   its budget), `group` (tiles grouped under headings, a dim), `hide_zero` (a tile with nothing to show is not drawn:
   glance's rule).
-- **Built** (panel `stat`): `value` (a column; none: the last), `label`, `unit`, `format` (number, duration, share
+- **Built** (panel `stat`): `value` (a column; none: the last), `label`, `of` (the line under each tile, filled from its row: a template of 4.3's `says:`), `unit`, `format` (number, duration, share
   or ago), `href` (a column of each tile's link), `empty`; a tile's click may set a variable (B2); `quiet:` honoured
-  (nothing to say, not drawn). Not built: a series' `last` / `max` / median, `decimals`, `of`, `level`, `spark`,
+  (nothing to say, not drawn). Not built: a series' `last` / `max` / median, `decimals`, `level`, `spark`,
   `cap`, `group`, `hide_zero` (the old `glance` kind still draws those).
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
@@ -664,7 +664,7 @@ as code. Is it a new **component** or **shape**? That is the process in 4.4, and
 
 ### 4.3 A use case is a configuration
 
-A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, size, fit, quiet, on, axis, repeat,
+A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, says, size, fit, quiet, on, axis, repeat,
 live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
 
 ```yaml
@@ -679,6 +679,19 @@ live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
   (`{items: {...}}`, `{series: ...}`, the shortcuts query/sources.py writes). Several queries are a list, each with
   an `id` (a graph's nodes and edges; a table's sparkline column; a caption's `head`).
 - `draw:` holds the component's options, by the names section 3 gives.
+- `says:` (an option of the panel frame, every kind's; built 2026-11-29): the line under its heading **filled from its
+  answer**, said in its `note`'s place, so a figure's caption is a conclusion of its data ("3 sources' events no
+  projection takes yet, 9,429 events in all"), not a description of the panel. A **template**, never code:
+  `{column}` the row's value as the page says it; `{column|FORMAT}` in one of the page's formats (`number`,
+  `duration`, `ago`, `time`, `clock`, `share`, `text`); `{#rows}` the rows' number; `{sum(column)}` (`min`, `max`,
+  `mean`) over the rows. A list of templates is tried in order and the first whose every value the row holds (none
+  empty) is said: `["Stuck at {stuck at}", "{state}; {acting} acting"]`; when none can be, the `note` is. The map
+  form `{text, query, from, row}` reads another answer: `from` one of the panel's queries by id (none: its rows'
+  query, else its first), `query` a query of its own (a diagram's, whose answer is a drawing, not rows), `row`
+  `first` (none) or `last`. A series answer is read a row a series: `name`, its last `value`, `min`, `max`, `mean`.
+  The same templates fill a stat's line under each tile (C2 `of`) and a table cell's words (C1 a column's `text`, its
+  link still its value's). Checked as the model is read (spec/dashboards.py `template_problem`); drawn by
+  web/ui/src/lib/says.ts.
 - Parameters come from the page's address (`$system`, `$projection`, `$item`, `$agent`, `$goal`), its window and
   the dashboard's `variables:` (section 5: 5.2, 5.5).
 - Where the YAML lives: appendix A.

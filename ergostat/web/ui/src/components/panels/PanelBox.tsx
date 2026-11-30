@@ -78,8 +78,10 @@ function withWords(def: PanelDef, words: Record<string, string>): PanelDef {
   const query = (v: unknown) => (Array.isArray(v) ? v.map(entry) : entry(v));
   const repeat = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "by" in v   // (its query's words too)
     ? { ...v, by: query((v as { by: unknown }).by) } : v);
+  const says = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "query" in v   // (its own query's words)
+    ? { ...v, query: query((v as { query: unknown }).query) } : v);
   return Object.fromEntries(Object.entries(def).map(([k, v]) => [k, k === "on" || k === "text" ? v
-    : k === "repeat" ? repeat(v) : k === "query" || k === "queries" ? query(v) : fill(v)])) as PanelDef;
+    : k === "repeat" ? repeat(v) : k === "says" ? says(v) : k === "query" || k === "queries" ? query(v) : fill(v)])) as PanelDef;
 }
 
 function One({ def: declared, every, refreshKey, tools }: Props) {

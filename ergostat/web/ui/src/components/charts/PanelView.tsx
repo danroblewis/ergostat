@@ -125,13 +125,16 @@ export function PanelView({ panel, results, loading, error, tools }: Props) {
 }
 
 /** A panel's frame, whatever it draws: its size, its head (title, note, the tools a page puts there) and its body. */
-export function PanelFrame({ panel, tools, className, children }: { panel: Panel; tools?: ReactNode; className?: string; children: ReactNode }) {
+export function PanelFrame({ panel, tools, className, children, says }: { panel: Panel; tools?: ReactNode; className?: string; children: ReactNode;
+  /** its words filled from its answer (`says:`): said in its note's place */
+  says?: string | null }) {
   return (
     <article className={`panel panel-${panel.size || "m"}${className ? ` ${className}` : ""}${panel.tall ? " panel-tall" : ""}${(panel as any).fit ? " panel-fit" : ""}`} data-panel={panel.id} aria-label={panel.title}>
       <header className="panel-head">
         <div className="panel-names">
           {panel.title && <h3 className="panel-title" title={panel.title}>{panel.title}</h3>}
-          {panel.note && <p className="panel-note">{panel.note}</p>}
+          {says ? <p className="panel-note panel-says" data-says title={panel.note || undefined}>{says}</p>
+            : panel.note && <p className="panel-note">{panel.note}</p>}
         </div>
         {tools}
       </header>

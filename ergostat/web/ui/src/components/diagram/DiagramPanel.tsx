@@ -12,6 +12,7 @@ import { Diagram } from "./Diagram";
 import { drawOf } from "./dynamicsDraw";
 import { openStep, viewOfQuery, withStep } from "./model";
 import { useModelAnswer } from "./useModelAnswer";
+import { useSays } from "../panels/useSays";
 import type { GridActs } from "./Process";
 
 /* A diagram as a dashboard's panel ({panel: diagram, query: {model: "$system | drop where internal | as dynamics"}}):
@@ -53,10 +54,11 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = view === "blocks" && draw.layout === "row";
   const acts = useGridActs(def, got.data);
+  const says = useSays(def);     // (its own query: a drawing is not rows)
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
   return (
     <PanelFrame panel={{ id: def.id || "", title: def.title || "", note: def.note, size: def.size, tall: def.tall, fit: def.fit, form: "diagram", queries: [] } as any}
-      tools={<>{def.compact ? link : null}{tools}</>} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
+      tools={<>{def.compact ? link : null}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
       {def.controls ? <AddressDiagram system={system0} />
         : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)

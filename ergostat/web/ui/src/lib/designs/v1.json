@@ -48,7 +48,7 @@
     },
     {
      "panel": "table",
-     "id": "sources",
+     "id": "sources", "says": ["{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"],
      "title": "Your events, by source",
      "size": "m",
      "fit": true,
@@ -119,7 +119,7 @@
     },
     {
      "panel": "table",
-     "id": "unexplained",
+     "id": "unexplained", "says": ["{#rows} sources' events no projection takes yet, {sum(count)|number} events in all; the first, {source}: {state}"],
      "title": "What unexplained-events holds",
      "size": "full",
      "fit": true,
@@ -141,7 +141,7 @@
         "title": "events"
        },
        {
-        "name": "state"
+        "name": "state", "text": ["{state}, round {round}", "{state}"]
        },
        {
         "name": "round",
@@ -215,7 +215,7 @@
     },
     {
      "panel": "spans",
-     "id": "runs",
+     "id": "runs", "says": ["{#rows} runs in the window; the last started {max(started)|ago}", "{#rows} runs in the window"],
      "title": "Its runs",
      "size": "m",
      "fit": true,
@@ -237,7 +237,7 @@
     },
     {
      "panel": "table",
-     "id": "sessions",
+     "id": "sessions", "says": ["{#rows} sessions, ${sum(cost)|number} spent", "{#rows} sessions"],
      "title": "Its sessions",
      "size": "full",
      "fit": true,
@@ -283,7 +283,7 @@
     },
     {
      "panel": "table",
-     "id": "records",
+     "id": "records", "says": ["{#rows} kinds of its events no projection takes, {sum(count)|number} events"],
      "title": "What it records",
      "size": "full",
      "fit": true,
@@ -428,7 +428,7 @@
     },
     {
      "panel": "bars",
-     "id": "states",
+     "id": "states", "says": ["{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"],
      "title": "Its objects in each state",
      "size": "m",
      "fit": true,
@@ -697,7 +697,7 @@
     },
     {
      "panel": "table",
-     "id": "steps",
+     "id": "steps", "says": {"row": "last", "text": ["now {to_state}, since {at|clock}: {#rows} steps so far"]},
      "title": "Where the loop is",
      "size": "full",
      "fit": true,
@@ -830,7 +830,7 @@
     },
     {
      "panel": "document",
-     "id": "judge",
+     "id": "judge", "says": ["{verdict} by {by}: {why}", "{verdict} by {by}"],
      "title": "The judge's numbers",
      "size": "m",
      "fit": true,
@@ -846,7 +846,7 @@
     },
     {
      "panel": "table",
-     "id": "findings",
+     "id": "findings", "says": ["{#rows} found by the reviewer; the first on {check}"],
      "title": "The reviewer's findings",
      "size": "m",
      "fit": true,
