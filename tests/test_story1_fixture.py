@@ -69,6 +69,20 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     assert any(r["step"] == "waiting before Draft" for r in got)
 
 
+def test_a_projection_being_drafted_is_named_by_the_projection_its_change_drafts(seeded):
+    """The pending frames (v1 and v3's Diagrams): instance and volume, as their model changes draft them, each with its
+    source on a line of its own; rds-feed's, not drafted yet, by its source; never an item's hash."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    got = answer(Live(p), p, "all | drop where internal | as dynamics", {}, now - 900, now, 60, time.monotonic() + 30)
+    by = {x["projection"]: x for x in got["pending"]}
+    assert {"instance", "volume", "source: rds-feed"} <= set(by), list(by)
+    assert by["instance"]["source"] == "source: ec2-feed" and by["volume"]["source"] == "source: ebs-feed"
+    assert by["source: rds-feed"]["source"] is None
+    assert not any("ergostat.unexplained/" in k for k in by)
+
+
 V1_CHAIN = ("modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, "
             "stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, "
             "flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, "

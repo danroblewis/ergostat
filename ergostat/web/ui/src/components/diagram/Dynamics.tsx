@@ -76,7 +76,8 @@ function Pending({ n, w, h }: { n: any; w: number; h: number }) {
           <text x={12} y={22} className="sd-pending-name" data-pending-item={n.item}>{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>
         </a>
       ) : <text x={12} y={22} className="sd-pending-name">{n.label}<tspan className="t-sub" dx={8}>no stocks yet</tspan></text>}
-      <text x={12} y={40} className="t-sub sd-pending-says">{n.says}</text>
+      {n.source && <text x={12} y={40} className="t-sub sd-pending-source">{n.source}</text>}
+      <text x={12} y={n.source ? 56 : 40} className="t-sub sd-pending-says">{n.says}</text>
     </g>
   );
 }

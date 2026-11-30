@@ -466,7 +466,8 @@ export function layoutChain(g: any, perRowAsked?: number): Layout {
   }
   // ---- the rest under the rows: closed systems, pending frames, flows with no stock, what links to nothing drawn
   let rx = C.MARGIN, ry = restTop, rh = 0;
-  const maxX = Math.max(C.MARGIN + 600, ...Object.values(boxes).map((b) => b.x + b.w));
+  // (as wide as a page's panel at full size, so what is left over lies in a row, not a tall stack)
+  const maxX = Math.max(C.MARGIN + 1180, ...Object.values(boxes).map((b) => b.x + b.w));
   const put = (w: number, hh: number): [number, number] => {
     if (rx > C.MARGIN && rx + w > maxX) { rx = C.MARGIN; ry += rh + 56; rh = 0; }
     const p: [number, number] = [rx, ry];

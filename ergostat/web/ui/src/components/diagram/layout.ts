@@ -89,7 +89,8 @@ export function sdSize(n: any): [number, number] {
     return [Math.round(Math.max(120, nameOf(n).length * W13 + SD_STOCK.PAD, v.length * W22 + (unit || "unit ?").length * W13 + 6 + SD_STOCK.PAD,
       ...lines.map((x) => textWidth(x) + SD_STOCK.PAD))), SD_STOCK.H + lines.length * SD_STOCK.LINE];
   }
-  if (n.kind === "pending") return [Math.max(textWidth(n.label) * 1.1 + textWidth(" no stocks yet") + 24, textWidth(n.says) + 24), 58];
+  if (n.kind === "pending") return [Math.max(textWidth(n.label) * 1.1 + textWidth(" no stocks yet") + 24, textWidth(n.says) + 24,
+    n.source ? textWidth(n.source) + 24 : 0), n.source ? 74 : 58];
   if (n.kind === "auxiliary") {
     const lines = sdAuxLines(n);
     return [Math.max(...lines.map((t, i) => textWidth(t) * (i === 0 ? 1.02 : 0.92))) + 10, 6 + lines.length * 14];

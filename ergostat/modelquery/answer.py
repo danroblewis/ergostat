@@ -9,6 +9,7 @@ a query that names what an address named draws what it drew."""
 
 from __future__ import annotations
 
+import json
 import time
 from types import SimpleNamespace
 
@@ -1163,7 +1164,11 @@ DRAFTING_SQL = ("select l.id, l.state, "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'source'), "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'type'), "
                 "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'round'), "
-                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'why') "
+                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'why'), "
+                # (the projection its model change drafts: the first name of the change's drafted)
+                "(select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.field = 'drafted' "
+                "and d.id = 'ergostat.model-change/' || (select f.value from item_fields f where f.projection = :projection "
+                "and f.id = l.id and f.field = 'change')) "
                 "from item_list l where l.projection = :projection and l.state in "
                 "('unexplained', 'judging', 'reviewing', 'sent-back', 'waiting', 'held') order by l.id limit 24")
 
@@ -1177,15 +1182,30 @@ def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
         return []
     got = a.reading(f"projection.{UNEXPLAINED}", "drafting", a.sql, DRAFTING_SQL, {"projection": UNEXPLAINED})
     out = []
-    for id_, state, source, type_, round_, why in (got[1] if got else []):
+    for id_, state, source, type_, round_, why, drafted in (got[1] if got else []):
         b = f"block.{source}" if source else None
         if b and b in g.nodes and b not in sel.parts:
             continue
         says = DRAFTING_SAYS.get(state, state).format(
             round=f", round {round_}" if round_ not in (None, "", "1", 1) else "", why=f": {why}" if why else "")
-        out.append({"projection": f"source: {source}" if source else str(id_), "item": id_, "type": type_,
+        name = _drafted_name(drafted)
+        # named by the projection its change drafts, its source a line of its own; one not drafted yet by its source
+        # (never by its item's hash)
+        out.append({"projection": name or (f"source: {source}" if source else str(id_)), "item": id_, "type": type_,
+                    "source": f"source: {source}" if name and source else None,
                     "system": g.nodes[b].system if b and b in g.nodes else None, "says": says, "drafting": state})
     return out
+
+
+def _drafted_name(drafted) -> str | None:
+    """The projection a model change drafts: the first name of its ``drafted`` (a JSON object of name to YAML)."""
+    if not drafted:
+        return None
+    try:
+        got = json.loads(drafted) if isinstance(drafted, str) else drafted
+    except ValueError:
+        return None
+    return next(iter(got), None) if isinstance(got, dict) and got else None
 
 
 def own_projection(spec, name: str) -> bool:

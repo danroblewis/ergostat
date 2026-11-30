@@ -127,7 +127,7 @@ export function withPending(g: any): any {
   const ps: any[] = g.pending || [];
   if (!ps.length) return g;
   return { ...g, nodes: [...g.nodes, ...ps.map((p) => ({ id: `pending:${p.projection}`, kind: "pending", label: p.projection,
-    says: p.says, item: p.item, systems: p.system ? [p.system] : [] }))] };
+    says: p.says, source: p.source, item: p.item, systems: p.system ? [p.system] : [] }))] };
 }
 
 /** The answer drawn as its options say: subscript first (it adds valves), then pending frames, then Level 1. */

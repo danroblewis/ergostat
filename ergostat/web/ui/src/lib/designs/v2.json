@@ -101,7 +101,7 @@
      "title": "What modelling has made of them",
      "size": "full",
      "fit": true,
-     "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is",
+     "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is; a row opens its item",
      "query": {
       "model": "all | where kind = projection and name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table"
      },
@@ -131,15 +131,12 @@
        },
        {
         "name": "latest"
-       },
-       {
-        "name": "id",
-        "title": "the item",
-        "format": "link",
-        "to": "item"
        }
       ],
       "empty": "No unexplained-events item recorded. Modelling makes one for each source's events that no projection takes only while its drafting is on (ai: true); with it off, they are not counted."
+     },
+     "on": {
+      "click": "link"
      }
     },
     {

@@ -218,10 +218,12 @@ def test_v1_diagrams(browser, site):
     assert crumbs(pg)[-1] == "Diagrams"
     present(pg, "Its stocks and flows", "How to read it", "Levels", "Rates")
     panel(pg, "Its stocks and flows").locator("svg").first.wait_for(timeout=WAIT)
-    # pending: a dashed frame for the projection still being drafted for ec2-feed's events, saying where it is
-    frame = panel(pg, "Its stocks and flows").locator(".sd-pending[data-pending='source: ec2-feed']")
+    # pending: a dashed frame for the projection still being drafted for ec2-feed's events, named by the projection its
+    # change drafts (instance), its source under it, saying where it is
+    frame = panel(pg, "Its stocks and flows").locator(".sd-pending[data-pending='instance']")
     frame.wait_for(timeout=WAIT)
     assert "drafting, round 2" in frame.text_content() and frame.locator(f"[data-pending-item='{ITEM}']").count() == 1
+    assert "source: ec2-feed" in frame.text_content()
     assert settled(pg) == []
     pg.close()
 
