@@ -748,6 +748,13 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   values in words: min, median and max, earliest and latest, true and false, commonest keys, lengths) and `not its
   type`. Computed from spec/itemstats.py as the deleted item-compare and projection-fields read it: the index's newest
   2,000 folded objects and its stays, kept until the index folds something new, never the record whole.
+- **Round 6 of phase 6 (2026-11-30), one item's life:** the expand steps after one item's row `numbers` (each
+  change, `time`, `field`, `value`, of each numeric field that changed at least twice, its latest 200, with its
+  `unit`; compiled SQL over `item_numbers`) and `buckets` (its own events per round bucket over its whole life, at
+  most 30, `time`, `kind`, `events`, `size`, `total`; computed from that item's fold, spec/itemstats.item_events),
+  each `as series` over its own times, not the window's grid (a field a level series in its unit, a kind a count
+  series); after more than one item, an error. `item I` finds an item a projection keys by its data in the item
+  index (`item_list`) when its id names no projection.
 - **Round 6 of phase 6 (2026-11-30):** a projection's state says its `stage` (`states | show state, stage`): waiting
   (its first state and those a block takes from), working, stopped (paused, dead) or done (its finished states), from
   the model alone (rows.stage_of, the Overview's grouping); `states | show stage, items | as series` sums its states

@@ -956,6 +956,23 @@ export function stackedOn(series: TSeries[], isStacked: (s: TSeries) => boolean,
   return series.map((s) => drawn.get(s) ?? s);
 }
 
+/** `split: series`: a pane's head, its series' name, unit and value now ("round · count · now 2"). */
+const seriesHead = (s: TSeries) => {
+  const last = numbers(s.values).slice(-1)[0];
+  return [s.name, s.unit, last != null ? `now ${fmt(last)}` : null].filter(Boolean).join(" · ");
+};
+
+/** `range: series`: the times its series hold, from the first to the last (a bar's half step beyond each end, so
+ *  the first and last bars are drawn whole); the window when they hold none. */
+export function seriesRange(series: TSeries[], window: [number, number]): [number, number] {
+  const ts = series.flatMap((s) => s.times.filter((_t, i) => s.values[i] != null));
+  if (!ts.length) return window;
+  const counts = series.filter((s) => s.kind === "count" && s.times.length > 1);
+  const half = counts.length ? (counts[0].times[1] - counts[0].times[0]) / 2 : 0;
+  const lo = Math.min(...ts) - half, hi = Math.max(...ts) + half;
+  return [lo, hi > lo ? hi : lo + 1];
+}
+
 /** One pane's scale: from its least (0 when nothing is below) to its most, or cut at `top` (y.clip). */
 function scaleOf(values: number[], y: { min?: number; max?: number } | undefined, extra: number[], top: number | null) {
   const all = [...values, ...extra];
@@ -968,9 +985,9 @@ function scaleOf(values: number[], y: { min?: number; max?: number } | undefined
 
 interface ChartProps {
   series: TSeries[];
-  /** the times drawn: the page's window */
+  /** the times drawn: the page's window (with `range: series`, the series' own times instead) */
   window: [number, number];
-  mode?: string; split?: string; style?: string;
+  mode?: string; split?: string; style?: string; range?: string;
   /** stacked: a pane's series each on the ones before it; percent: each step's share of the pane's total */
   stack?: string;
   /** a step with no value: gap (none), connect or zero */
@@ -1024,7 +1041,7 @@ export function TimeChartView(p: ChartProps) {
   const [box, width] = useWidth<HTMLDivElement>(720);
   const [local, setLocal] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
-  const [t0, t1] = p.window;
+  const [t0, t1] = p.range === "series" ? seriesRange(p.series, p.window) : p.window;
   const span = Math.max(1, t1 - t0);
   const response = p.mode === "response";
   const endLegend = p.legend === "end";
@@ -1044,7 +1061,8 @@ export function TimeChartView(p: ChartProps) {
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
       ...(u ? [{ key: "u", head: "u", height: 52, series: [u], kind: "count", unit: "", role: "u" }] : []),
     ]
-    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "unit" ? unitWord(pn.unit)
+    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
+        : p.split === "unit" ? unitWord(pn.unit)
         : [pn.unit ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
   // a pane with no reading in the window is not drawn (an empty axis says nothing): its unit is named under the chart
@@ -1206,9 +1224,10 @@ export function TimeChartView(p: ChartProps) {
         const k = barSeries.indexOf(s), n = Math.max(1, barSeries.length);
         const w = Math.max(n > 1 ? 1 : 2, (stepW * 0.8) / n);
         const tone = base0 || n > 1 ? { fill: TONES[si % TONES.length] } : undefined;
+        if (tone) toneUsed.set(s.name, tone.fill);                // (the legend keys it by its grey)
         for (const [t, v] of shown) {
           const lo = loAt?.get(t) ?? Math.max(sc.lo, 0);
-          parts.push(<rect key={`b${si}${t}`} className="tc-bar" style={tone} x={X(t) - Math.max(1, stepW * 0.4) + (n > 1 ? k * w : 0)} y={Y(v as number)}
+          parts.push(<rect key={`b${si}${t}`} className="tc-bar" style={tone} data-stacked={base0 ? s.name : undefined} x={X(t) - Math.max(1, stepW * 0.4) + (n > 1 ? k * w : 0)} y={Y(v as number)}
             width={w} height={Math.max(0, Y(lo) - Y(v as number))} />);
         }
       } else if (st === "points") {
@@ -1351,7 +1370,7 @@ export function TimeChartView(p: ChartProps) {
     <div ref={box} className={`time-chart${response ? " tc-response" : ""}`} data-mode={response ? "response" : "chart"}>
       <div className="tc-panes" data-brush={p.onBrush ? "" : undefined} {...mouse}>
         {panesDrawn}
-        <div className="tc-xaxis small muted" style={{ marginLeft: G, marginRight: R }}>{xt.map((t, i) => <span key={i}>{clock(t)}</span>)}</div>
+        <div className="tc-xaxis small muted" style={{ marginLeft: G, marginRight: R }}>{xt.map((t, i) => <span key={i}>{p.range === "series" && span >= 86400 ? stamp(t) : clock(t)}</span>)}</div>
         {detail && <p className="tc-detail small" data-detail style={{ left: Math.min(width - 220, Math.max(G, X(hovered!) + 8)) }}>{detail}</p>}
       </div>
       {p.legend !== "end" && p.legend !== "none" && !response && p.series.length > 1 && (
@@ -1364,7 +1383,8 @@ export function TimeChartView(p: ChartProps) {
                   ? <rect className="tc-area" data-key-tone x="0" y="0" width="22" height="8"
                     style={{ fill: toneUsed.get(s.name) ?? TONES[p.series.filter((x) => x.kind === s.kind).indexOf(s) % TONES.length] }} />
                   : <line className="tc-line" x1="0" x2="22" y1="4" y2="4" strokeDasharray={dashUsed.get(s) || undefined} />}</svg>
-                {" "}{s.name} <span className="muted">{numbers(s.values).length ? fmt(numbers(s.values).slice(-1)[0]) : "–"}</span>
+                {" "}{s.name} <span className="muted">{!numbers(s.values).length ? "–" : s.kind === "count"   /* (a count: its total) */
+                  ? fmt(numbers(s.values).reduce((a, v) => a + v, 0)) : fmt(numbers(s.values).slice(-1)[0])}</span>
               </li>
             );
           })}

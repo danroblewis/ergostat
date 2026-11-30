@@ -457,7 +457,12 @@ The workhorse: most kinds become a table.
     `connect`, `zero`), `points` (`always`: a dot at each value of a line) and `width` (a line's px), ported from the
     line and bar families (D9);
   - `split` (`role`: each kind, level, rate or count, its own pane; `unit`: each unit its own pane too; each pane
-    headed with its unit: a model query's level series carries its stock's declared unit);
+    headed with its unit: a model query's level series carries its stock's declared unit; since round 6 of phase 6,
+    `series`: each series its own pane, headed with its name, unit and value now: an item's numeric fields, a chart
+    each);
+  - `range` (round 6: `window`, none, the page's window; `series`: the times its series hold, first to last, a bar's
+    half step beyond each end, the axis in dates past a day: one item's own life, its numbers' changes and its events'
+    buckets, not the window); a stacked bar's grey is its legend's key, and a count's legend says its total;
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
   - `legend` (`end`: each series named with its value now at its line's end; `below`, with its last; `none`);
   - `y` (`{min, max, clip}`; `clip`: `p95`, `outliers` or a number, a value above it cut with a break and named under
@@ -788,7 +793,8 @@ live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
   empty) is said: `["Stuck at {stuck at}", "{state}; {acting} acting"]`; when none can be, the `note` is. The map
   form `{text, query, from, row}` reads another answer: `from` one of the panel's queries by id (none: its rows'
   query, else its first), `query` a query of its own (a diagram's, whose answer is a drawing, not rows), `row`
-  `first` (none) or `last`. A series answer is read a row a series: `name`, its last `value`, `min`, `max`, `mean`.
+  `first` (none) or `last`. A series answer is read a row a series: `name`, its last `value`, `min`, `max`, `mean`,
+  `sum`, and the answer's `step` (round 6: "{sum(sum)} events, a bar each {step|duration}").
   The same templates fill a stat's line under each tile (C2 `of`) and a table cell's words (C1 a column's `text`, its
   link still its value's). Checked as the model is read (spec/dashboards.py `template_problem`); drawn by
   web/ui/src/lib/says.ts. Since round 6 of phase 6 (2026-11-30) a `says:` line may hold a link, `[words](/path)` with
@@ -1166,8 +1172,8 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 33 | item-refused | /api/items/I | S10 → C7 | *Record*: the refused changesets (not in the index's tables) | **Deleted** (round 5): C1 of `item I \| items \| refused \| as table` (the item's fold, one item's events), `quiet` |
 | 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` | **Deleted** (round 6): C5 of preset `item-state-timeline`, `item $item \| items \| spans` (its moves, else its `state` field's changes; what moved it on hover) |
-| 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` |
-| 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* |
+| 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` | **Deleted** (round 6): C3 of `all \| item I \| items \| numbers \| as series`, `split: series`, `range: series` |
+| 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* | **Deleted** (round 6): C3 of `all \| item I \| items \| buckets \| as series`, `stack: stacked`, `range: series`, `says:` its total and bucket |
 | 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* | **Deleted** (round 6): C1 of `projection P \| as schema` (its rows' `fold`, `description`, `from`, `unit`, `holds` and `not its type`); its endpoint deleted |
 | 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked (`style: bars, stack: stacked`) | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
 | 40 | projection-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| projection P \| states \| where not finished \| show items \| as series` |

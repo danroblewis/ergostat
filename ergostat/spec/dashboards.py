@@ -78,17 +78,12 @@ KINDS.update({
     "projection-summary": {"projection"},                 # GET /api/items: its name, id pattern, how many, description,
     #                                                       its system
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
-    "item-field-chart": _ITEM | {"field"},                # GET /api/items/ITEM?history=F&last=200: a numeric field's values
-    #                                                       over time (field: that one; else each that changed twice)
-    "item-events-histogram": _ITEM,                       # GET /api/items/ITEM?buckets=30: its events per time
-    #                                                       bucket, by kind (counted by the server)
 })
 # (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
 #  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`)
 NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
                                "projection-summary": "projection",
-                               **{k: "item" for k in _ONE_ITEM},
-                               "item-field-chart": "item", "item-events-histogram": "item"}
+                               **{k: "item" for k in _ONE_ITEM}}
 
 
 def _one_of(*words):
@@ -116,8 +111,6 @@ CHECKS_ITEMS = {
     "projections": {"states": _one_of("all", "groups")},
     "items-by-projection": {"q": _text, "finished": _one_of("hide", "waits", "show"), "per_projection": _whole(1, 500)},
     **{k: {"item": _text} for k in _ONE_ITEM},
-    "item-field-chart": {"item": _text, "field": _text},
-    "item-events-histogram": {"item": _text},
 }
 
 # ---- a system's runs and costs (ergostat/web/ui/src/components/panels/kinds/overview.tsx): its Overview's own
@@ -296,7 +289,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "points": ("choice", "always: a dot at each value of a line (none: a line alone)"),
         "width": ("number", "a line's width in px, 1 to 4 (none: 1.5)"),
         "split": ("choice", "role: each kind (level, rate, count) its own pane; unit: each unit its own pane too; each "
-                            "pane headed with its unit (levels and rates are never one chart)"),
+                            "pane headed with its unit (levels and rates are never one chart); series: each series "
+                            "its own pane, headed with its name and unit (an item's numeric fields, a chart each)"),
+        "range": ("choice", "window: the page's window (none: the window); series: the times its series hold, first "
+                            "to last (one item's own life: its numbers' changes, its events' buckets)"),
         "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
                            "never a hue)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
@@ -470,7 +466,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
 # a component's option that is one of some words (the editor offers them: GET /api/panel-kinds): COMPONENT → option →
 # its words, checked at load
 DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
-    "time-chart": {"style": ("line", "smooth", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit"),
+    "time-chart": {"style": ("line", "smooth", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit", "series"),
+                   "range": ("window", "series"),
                    "stack": ("none", "stacked", "percent"), "nulls": ("gap", "connect", "zero"), "points": ("auto", "always"),
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
@@ -773,6 +770,14 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 6: C8's draw: {text}, a document's own words, no query)
     "note": (None, '{panel: document, draw: {text: "..."}} (its Markdown its draw: text; a document with text asks no '
                    'query)'),
+    # (round 6: one item's numbers and its events over its life, the model query's; C3's split: series, range: series)
+    "item-field-chart": ("item", '{panel: time-chart, title: Its numbers over time, query: {model: "all | item {P} | '
+                                 'items | numbers | as series"{B}}, draw: {split: series, range: series}, quiet: true} '
+                                 '(one field: | where field = F after numbers)'),
+    "item-events-histogram": ("item", '{panel: time-chart, title: "Its events over time, by kind", query: {model: '
+                                      '"all | item {P} | items | buckets | as series"{B}}, draw: {stack: stacked, '
+                                      'range: series}, says: {text: ["{sum(sum)} events, a bar each {step|duration}"]}, '
+                                      'quiet: true}'),
     # (round 6: a state's stage, a projection's finished in the window and the median they took, a real stack)
     "states": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states | show stage, items | '
                              'as series"{B}}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
@@ -838,8 +843,6 @@ ABOUT = {
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",
-    "item-field-chart": "One item's numeric fields over time, a line each.",
-    "item-events-histogram": "One item's events over time, counted per bucket by kind.",
     "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
              "peak memory in MB, each over the window with its top consumers.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",

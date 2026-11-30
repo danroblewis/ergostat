@@ -126,6 +126,9 @@ def _select(st: State, s: Step) -> None:
         else:
             sel.item = name
             k = (sub.get("about") or {}).get("projection")
+            if not k:                  # (an item a projection keys by its data, not its id: the item index knows it)
+                got = a.sql("select projection from item_list where id = :id order by last desc limit 1", {"id": name})
+                k = got[1][0][0] if got and got[1] else None
             if k:
                 sel.projections.append(k)
         sel.parts &= touched
@@ -514,6 +517,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
         st.rows = (R.compare if s.name == "compare" else R.placed)(a, prev.projection, _ids_of(prev), s.at)
+    elif s.name in ("numbers", "buckets"):
+        if prev is None or prev.kind != "items":
+            raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
+        st.rows = (R.numbers if s.name == "numbers" else R.buckets)(a, prev.projection, _ids_of(prev), s.at)
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
@@ -879,6 +886,8 @@ def as_series(st: State, at) -> dict:
             return _states_series(st, gr, at)
         if st.rows.kind == "events":
             return _counted_series(st, gr, at)
+        if st.rows.kind in ("numbers", "buckets"):
+            return _own_series(st)
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)
     shown = st.shown
     for i in sorted(st.sel.parts):
@@ -908,6 +917,24 @@ def as_series(st: State, at) -> dict:
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": _candled(st, out, gr), "unit": "",
                 "roles": list(CANDLE)}
     return {"shape": "series", "times": gr.times, "step": gr.step, "series": out, "unit": ""}
+
+
+def _own_series(st: State) -> dict:
+    """One item's numbers (a level series a field, each over its own changes, in its unit) or its events' buckets (a
+    count series a kind, over the buckets): series over their own times, not the window's grid (a Time chart draws
+    them with ``range: series``)."""
+    rows, by = st.rows.rows, {}
+    numbers = st.rows.kind == "numbers"
+    for r in rows:
+        by.setdefault(r["field" if numbers else "kind"], []).append(r)
+    times = sorted({r["time"] for r in rows})
+    out = [{"name": name, "times": [r["time"] for r in rs], "values": [r["value"] for r in rs], "role": "level",
+            "kind": "level", "unit": rs[0].get("unit") or ""} for name, rs in by.items()] if numbers else \
+        [{"name": name, "times": times, "values": [{r["time"]: r["events"] for r in rs}.get(t, 0) for t in times],
+          "role": "count", "kind": "count", "unit": "events"} for name, rs in by.items()]
+    step = rows[0]["size"] if rows and not numbers else None
+    return {"shape": "series", "times": times, "step": step, "series": out, "unit": "" if numbers else "events",
+            **({} if out else {"empty": "no numeric field has changed twice" if numbers else "no events"})}
 
 
 CANDLE = {"open": "first_over_time", "high": "max_over_time", "low": "min_over_time", "close": "last_over_time",

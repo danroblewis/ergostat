@@ -38,9 +38,7 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "projection-model": "projections/{projection}",
               "projection-summary": "items",
               "item-why": "why", "item-summary": "items/{item}",
-              "item-fields": "items/{item}",
-              "item-field-chart": "items/{item}",
-              "item-events-histogram": "items/{item}"})   # items
+              "item-fields": "items/{item}"})   # items
 PATHS.update({"events": "events"})   # record
 PATHS.update({"diagram-projections": "graph",
               })   # attention
@@ -49,8 +47,6 @@ PATHS.update({"costs": "costs"})   # overview
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE = ("chart", "projections")
 FIXED = {"diagram-projections": {"view": ["process"]},
-         "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
-         "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
          **{k: {"n": ["1"], "shown": ["1"]} for k in ("projection-summary",)}}   # (its frame alone)
 
 

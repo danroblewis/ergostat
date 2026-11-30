@@ -2,9 +2,6 @@ import type { ReactNode } from "react";
 import { ancillaryMark, scopedBy } from "../../../lib/scoped";
 import { useDashboards } from "../../../state/dashboards";
 import { useTime } from "../../../state/time";
-import {
-  bucketWords, eventBuckets, EventsHistogram, FieldCharts, numericCandidates, numericSeries,
-} from "../../charts/ItemCharts";
 import { PanelFrame } from "../../charts/PanelView";
 import {
   ItemFields, ItemSummary, ItemWhy, whySays,
@@ -20,7 +17,8 @@ import { asQueryPanel } from "./core";
    projections' overview, every projection's newest, a projection's model, and each part of one item (a projection's
    list is a table of its items now: the item-list kind, deleted; an item's states over time and its relations are a
    Spans and a Table panel of the model query's `item I | items | spans` and `relations`: item-state-timeline and
-   item-relations, deleted). Each asks its own endpoint with exactly its
+   item-relations, deleted; its numbers and its events over its life are Time charts of the model query's `numbers` and
+   `buckets`: item-field-chart and item-events-histogram, deleted). Each asks its own endpoint with exactly its
    parameters, unless the page has asked the same (panels/shared.tsx).
 
    A page binds a panel with keys of its own, never declared in the model: `quiet` (a part with nothing to say is not
@@ -152,55 +150,8 @@ function ItemWhyFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-/** The projection a further ask of the item names: the panel's, else the one its answer is of (an open projection's
- *  item is found by its projection alone). */
-const ofItem = (def: PanelDef, d: any) => {
-  const projection = def.projection || d?.projection;
-  return projection ? { projection } : {};
-};
-
-/** The most of a field's latest changes the charts (each numeric field's) ask: what they draw, never a busy item's
- *  whole history. */
-const CHART_MOST = 200;
-
-/** Each declared field's unit, where the projection gives one. */
-const unitsOf = (d: any): Record<string, string> => Object.fromEntries(Object.entries<any>(d?.projection_of?.fields || {})
-  .filter(([, x]) => x && typeof x.unit === "string").map(([f, x]) => [f, x.unit]));
-
-/** Its numeric fields over time: `field`'s, else each declared numeric (or a number) that changed at least twice. */
-function ItemFieldChartFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = useItem(def, every, refreshKey);
-  const field = typeof def.field === "string" && def.field.trim() ? def.field.trim() : undefined;
-  const fields = numericCandidates(got.data, field);
-  const hist = usePanelAnswer<any>(fields.length ? pathOf("items", def.item) : null,
-    { ...ofItem(def, got.data), history: fields, last: CHART_MOST }, every, refreshKey);
-  const series = hist.data ? numericSeries(hist.data, fields) : [];
-  const state = !got.data || !fields.length ? got : { data: hist.data, error: hist.error };
-  return (
-    <ItemPart def={def} title={field ? `${field} over time` : "Its numbers over time"} tools={tools} got={state}
-      nothing={() => !series.length}>
-      {() => (series.length ? <FieldCharts series={series} units={unitsOf(got.data)} />
-        : <p className="muted">{field ? `${field} has not changed to two numbers.` : "No numeric field has changed twice."}</p>)}
-    </ItemPart>
-  );
-}
-
 const ItemSummaryFrame = part("Summary", (d) => <ItemSummary d={d} />);
 const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
-
-/** Its events per time bucket, by kind, as the server counts them (GET /api/items/ID?buckets=30: never its events
- *  whole): its title says the bucket's size ("Its events per 10 minutes, by kind"). */
-function ItemEventsHistogramFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const got = usePanelAnswer<any>(pathOf("items", def.item), { ...(def.projection ? { projection: def.projection } : {}), buckets: 30 },
-    every, refreshKey);
-  const b = eventBuckets(got.data);
-  return (
-    <ItemPart def={def} title={b ? `Its events per ${bucketWords(b.size)}, by kind` : "Its events over time"} tools={tools} got={got}
-      nothing={() => !b} note={(d) => (d.total ? `${d.total.toLocaleString()} events` : "")}>
-      {() => (b ? <EventsHistogram b={b} /> : <p className="muted">No events.</p>)}
-    </ItemPart>
-  );
-}
 
 export const ITEMS: Record<string, PanelKind> = {
   projections: { label: "Projections, by system", Frame: ProjectionsFrame },
@@ -210,6 +161,4 @@ export const ITEMS: Record<string, PanelKind> = {
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },
-  "item-field-chart": { label: "An item: its numeric fields over time", needs: "item", Frame: ItemFieldChartFrame },
-  "item-events-histogram": { label: "An item: its events over time, by kind", needs: "item", Frame: ItemEventsHistogramFrame },
 };

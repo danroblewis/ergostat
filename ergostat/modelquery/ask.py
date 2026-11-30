@@ -200,6 +200,19 @@ class Asker:
             self.note(f"{what}: {item}'s fold could not be read ({type(e).__name__}: {e})")
             return None
 
+    def buckets(self, item: str, projection: str | None, n: int) -> dict | None:
+        """One item's own events (not its transcript's lines) per round time bucket over its whole life, by kind
+        (spec/itemstats.item_events: that item's fold's events, never the record's); None when it cannot be read."""
+        self._kept("events", f"key == {text(item)}")
+        if self.dry:
+            return None
+        from ..spec.itemstats import item_events
+        try:
+            return item_events(self.p.events, self.spec, item, projection, until=self.until if self.past else None, n=n)
+        except Exception as e:
+            self.note(f"buckets: {item}'s events could not be read ({type(e).__name__}: {e})")
+            return None
+
     def counted(self, sources: list[str], since: float, step: float | None = None, points: int = 0,
                 until: float | None = None) -> dict | None:
         """How many events each source (a block, as a source) recorded from ``since`` to the window's end, a bucket of

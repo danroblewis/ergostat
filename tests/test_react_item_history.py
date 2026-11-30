@@ -59,7 +59,7 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
 
     assert settled(pg, 2500) == []
     assert pg.locator(".panel-kind-item-why").count() == 0                   # ergostat's own: no "Why isn't this done?"
-    for kind in ("item-summary", "item-fields", "log", "spans", "item-events-histogram"):
+    for kind in ("item-summary", "item-fields", "log", "spans"):
         assert pg.locator(f".panel-kind-{kind}").count() <= 1, kind          # no part twice
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
@@ -88,6 +88,14 @@ def test_a_busy_items_history_is_paged_and_live(browser, tmp_path):
                              arg=first, timeout=WAIT)
         assert pg.locator(".panel-kind-log [data-log-pager] .pager-says").first.inner_text().startswith(f"26-50 of {N}")
         assert not [u for u in asked if "history=all" in u], asked
+        # its numbers over its life: a chart a field that changed twice, headed with its name and unit (the model
+        # query's numbers, its latest 200 changes); its events in buckets, the bucket said
+        head = pg.locator("[data-panel=numbers] .tc-pane .tc-head")
+        head.first.wait_for(timeout=WAIT)
+        assert head.first.inner_text().startswith("count · count · now ") and head.count() == 1
+        pg.locator("[data-panel=numbers] .tc-line[data-series=count]").wait_for(timeout=WAIT)
+        pg.locator("[data-panel=events-over-time] rect.tc-bar").first.wait_for(timeout=WAIT)
+        assert f"{N:,} events, a bar each 5m" in pg.locator("[data-panel=events-over-time] [data-says]").inner_text()
         assert settled(pg, 500) == []
         pg.close()
     finally:

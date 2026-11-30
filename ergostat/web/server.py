@@ -1272,10 +1272,6 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if name and one("archived"):            # its full history: the events rolled up into its snapshot, a page at a time
             from ..rollup import archived
             return archived(p, name, offset=int(one("offset") or 0), n=min(int(one("n") or 200), EVENTS_MOST))
-        if name and one("buckets"):             # its events per round time bucket, by kind (the events histogram)
-            from ..spec import itemstats
-            return itemstats.item_events(p.events, spec, name, one("projection"), until=snap["at"],
-                                         n=max(2, min(int(one("buckets")), 200)))
         if name and one("log"):                 # its history, a page: newest first, from offset; or those after a seq
             after = one("after")
             return its.log(p.events, spec, name, until=snap["at"], n=int(one("log")), offset=int(one("offset") or 0),

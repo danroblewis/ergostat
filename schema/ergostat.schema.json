@@ -738,8 +738,6 @@
             "item-summary",
             "item-why",
             "item-fields",
-            "item-field-chart",
-            "item-events-histogram",
             "costs",
             "events",
             "diagram-projections",
@@ -1069,53 +1067,6 @@
         },
         {
           "if": {"properties": {"panel": {"const": "item-fields"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-field-chart"}}},
-          "then": {
-            "required": ["item"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "field",
-                "fit",
-                "item",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "item-events-histogram"}}},
           "then": {
             "required": ["item"],
             "propertyNames": {

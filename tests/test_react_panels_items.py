@@ -21,8 +21,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 KINDS = ("projections", "items-by-projection", "projection-summary", "graph", "time-chart", "projection-model", "item-summary", "item-why",
-         "item-fields", "log", "bars",
-         "item-events-histogram")
+         "item-fields", "log", "bars")
 BOARD = """
 dashboards:
   tickets:
@@ -42,7 +41,7 @@ dashboards:
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
       - {panel: table, title: Its fields, query: {model: "all | projection ticket | as schema"}, draw: {columns: [{name: field, format: code}, type, fold, filled, {name: spread, format: histogram}, holds, description], emphasis: key}}
       - {panel: bars, title: How it compares, query: {model: "all | item ticket/1 | items | compare | as table"}, draw: {category: state, range: [p50, p90], mark: took, format: duration, columns: [{name: took, title: it}, p50, p90, {name: now, title: ""}]}}
-      - {panel: item-events-histogram, item: ticket/1}
+      - {panel: time-chart, title: "Its events over time, by kind", query: {model: "all | item ticket/1 | items | buckets | as series"}, draw: {stack: stacked, range: series}}
 """
 COUNTED = {"stocks:\n": "stocks:\n  open-tickets:\n    sensor: {projection: ticket, state: [opened, working]}\n",
            "goals:\n": "goals:\n  few-tickets: {stock: open-tickets, hold: \"< 10\"}\n",   # a stock that counts tickets
@@ -82,7 +81,7 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     fields = pg.locator(".panel[aria-label='Its fields'] tbody tr", has_text="title")   # (projection-fields, deleted)
     fields.first.wait_for(timeout=WAIT)
     assert "3" in fields.first.inner_text().split("\t")                           # filled in its 3 objects
-    pg.locator(".panel-kind-item-events-histogram .item-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)
+    pg.locator(".panel[aria-label='Its events over time, by kind'] rect.tc-bar").first.wait_for(timeout=WAIT)      # its events over its life
     pg.locator(".panel[aria-label='How it compares'] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-item-why .why, .panel-kind-item-why p.muted").first.wait_for(timeout=WAIT)   # ticket/1 is working
     assert "Nothing is recorded" not in pg.locator("#main").inner_text()
@@ -192,7 +191,11 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
         pg.locator(f".panel-kind-{kind}").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far
-    pg.locator(".panel-kind-item-events-histogram svg rect[data-kind]").first.wait_for(timeout=WAIT)   # counted by the server
+    # its events over its whole life, a bar a bucket stacked by kind (the model query's buckets), the bucket said
+    pg.locator("[data-panel=events-over-time] rect.tc-bar").first.wait_for(timeout=WAIT)
+    says = pg.locator("[data-panel=events-over-time] [data-says]")
+    says.wait_for(timeout=WAIT)
+    assert "events, a bar each" in says.inner_text()
     pg.locator(".panel[data-panel=relations]").wait_for(state="detached", timeout=WAIT)   # no relations: not drawn (quiet)
     went = pg.locator(".panel-kind-item-summary .went a")                          # its path on the two diagrams, no more
     assert went.count() == 2 and "item=ticket" in (went.first.get_attribute("href") or "")

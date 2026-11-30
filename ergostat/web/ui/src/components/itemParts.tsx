@@ -4,7 +4,6 @@ import { ago, dur, nowS, stamp } from "../lib/format";
 import { dashboardHref, diagramHref, eventsHref, goalHref, itemHref, projectionHref } from "../lib/hrefs";
 import { knownProjections, projectionsOfId } from "../lib/routes";
 import { usePanelApi } from "./panels/usePanelApi";
-import { eventName } from "./charts/ItemCharts";
 import { Meta } from "./controls";
 import { FieldValue, isShort, StateSaid } from "./items";
 import { Table } from "./Table";
@@ -325,6 +324,14 @@ export function ItemFields({ d }: { d: any }) {
 }
 
 // ---- its history: each event, newest first, with what it changed
+
+/** An event's name on an item's page: the projection's kind of event that took it, else its type (less the
+ *  projection's name, when the type begins with it: `ergostat.modelling-request.proposed` is `proposed`). */
+export function eventName(e: any, projection?: string | null): string {
+  if (e?.kind) return String(e.kind);
+  const t = String(e?.type || "event");
+  return projection && t.startsWith(projection + ".") ? t.slice(projection.length + 1) : t;
+}
 
 export interface Change { field: string; path: string; op: string; before: unknown; after: unknown }
 /** An event of its history as the server answers it (GET /api/items/ID?log=N): the event, the move it made, each field

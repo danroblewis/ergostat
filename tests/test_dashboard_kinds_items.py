@@ -22,8 +22,6 @@ BOARD = """\
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/4}
       - {panel: item-fields, item: ticket/1}
-      - {panel: item-field-chart, item: ticket/1, field: title}
-      - {panel: item-events-histogram, item: ticket/1}
 """
 TEXT = MODEL + BOARD
 
@@ -36,8 +34,7 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     spec, _ = read(write(tmp_path, TEXT) / "ergostat.yaml")
     got = plain(spec.dashboards["items"])["panels"]
     assert [p["panel"] for p in got] == ["projections", "items-by-projection", "projection-model",
-                                        "item-summary", "item-why", "item-fields",
-                                        "item-field-chart", "item-events-histogram"]
+                                        "item-summary", "item-why", "item-fields"]
     assert got[0]["fit"] is True
 
 
@@ -50,10 +47,7 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     ("{panel: item-why, item: ticket/4}", "{panel: item-why, item: 4}", "bad-dashboard", ""),
     ("{panel: item-fields, item: ticket/1}", "{panel: item-fields, item: [ticket/1]}", "bad-dashboard", ""),
     ("{panel: item-fields, item: ticket/1}", "{panel: item-moves, item: ticket/1}", "bad-dashboard", ""),
-    ("{panel: item-field-chart, item: ticket/1, field: title}", "{panel: item-field-chart, item: ticket/1, field: [title]}",
-     "bad-dashboard", ""),
-    ("{panel: item-events-histogram, item: ticket/1}", "{panel: item-events-histogram, item: ticket/1, n: 0}",
-     "unknown-key", ""),
+    ("{panel: item-fields, item: ticket/1}", "{panel: item-fields, item: ticket/1, n: 0}", "unknown-key", ""),
 ])
 def test_a_wrong_parameter_is_refused_at_its_line(tmp_path, old, new, code, about):
     text = TEXT.replace(old, new)
@@ -78,9 +72,8 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
     assert "ticket" in {k["name"] for k in by["projections"]["projections"]}
     assert by["projection-model"]["projection"] == "ticket" and by["projection-model"]["counted_in"]
     assert [i["id"] for i in by["items-by-projection"]["items"]] == ["ticket/1"]          # searched: t1 alone
-    for k in ("item-summary", "item-fields", "item-events-histogram"):
+    for k in ("item-summary", "item-fields"):
         assert by[k]["id"] == "ticket/1" and "history" not in by[k], k
-    assert by["item-field-chart"]["id"] == "ticket/1" and "title" in by["item-field-chart"]["history"]   # (latest 200)
     assert by["item-why"]["known"] and not by["item-why"]["done"]                  # ticket/4 is doing, not done
     # each the very answer its endpoint gives, asked on its own of the same moment (why: only as the record is now)
     at = time.time() - 5
@@ -99,3 +92,13 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
         if decl["panel"] == "projection-model":   # asked alone it also carries its body as
             assert isinstance(alone.pop("yaml"), str) and "yaml" not in x["answer"]   # written, for the editor
         assert alone == x["answer"], decl["panel"]
+
+
+@pytest.mark.parametrize("kind, says", [("item-field-chart", "items | numbers | as series"),
+                                        ("item-events-histogram", "items | buckets | as series")])
+def test_a_deleted_item_chart_is_a_model_error_saying_the_time_chart_to_write(tmp_path, kind, says):
+    text = TEXT.replace("      - {panel: item-fields, item: ticket/1}\n",
+                        f"      - {{panel: item-fields, item: ticket/1}}\n      - {{panel: {kind}, item: ticket/1}}\n")
+    got = errors(tmp_path, text)
+    assert [p.code for p in got] == ["bad-dashboard"], got
+    assert "time-chart" in got[0].message and says in got[0].message and "ticket/1" in got[0].message

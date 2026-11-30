@@ -484,7 +484,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             each point {dur(stepOf(series[0]))}: {coarse.k} of the query's steps merged, at most {Number(d.coarsen)} drawn
           </p>) : null;
         return (<>
-          <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} styles={d.series}
+          <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} range={d.range} styles={d.series}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
             legend={d.legend} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}

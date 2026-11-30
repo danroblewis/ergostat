@@ -1,5 +1,6 @@
-"""An item's show page, not in edit mode, has charts of its own history (SPEC §4f: item-state-timeline,
-item-field-chart, item-events-histogram), here of an instance of the EC2 simulator's record
+"""An item's show page, not in edit mode, has charts of its own history (SPEC §4f: its states as a band; its numbers
+and its events over its life, Time charts of the model query's `numbers` and `buckets`, which replaced the deleted
+item-field-chart and item-events-histogram kinds), here of an instance of the EC2 simulator's record
 (tests/fixtures/ec2_stream.py): its states as a band with the time in each, a chart of its reboots (a numeric field
 it changed at least twice), and its events per time bucket by kind of event."""
 
@@ -80,56 +81,55 @@ def test_an_items_show_page_charts_its_states_numbers_and_events(browser, served
     assert sorted(spent.evaluate_all("rs => rs.map(r => r.dataset.state)")) == sorted(states)
     assert all(t.strip() for t in pg.locator(".item-timeline-spent td.num").first.all_inner_texts())
 
-    chart = pg.locator(".item-field-chart[data-field=reboots]")
-    chart.wait_for(timeout=WAIT)
-    assert chart.locator("canvas").count() >= 1 and "reboots" in chart.inner_text()
-    assert pg.locator(".item-field-chart[data-field=account]").count() == 0           # text, set once: no chart
+    numbers = pg.locator("[data-panel=numbers]")
+    numbers.locator(".tc-line[data-series=reboots]").wait_for(timeout=WAIT)        # a chart of its own, headed
+    heads = numbers.locator(".tc-head").all_inner_texts()
+    assert any(h.startswith("reboots · count · now ") for h in heads), heads
+    assert not any(h.startswith("account") for h in heads)                         # text, set once: no chart
 
-    hist = pg.locator(".item-histogram")
-    hist.wait_for(timeout=WAIT)
-    kinds = hist.locator(".item-histogram-kinds li").evaluate_all("ls => ls.map(l => l.dataset.kind)")
-    assert {"state-change", "reboot"} <= set(kinds)
-    assert hist.locator("rect[data-kind=reboot]").count() >= 1
-    title = pg.locator(".panel-kind-item-events-histogram .panel-title").inner_text()
-    assert re.fullmatch(r"Its events per [\w ]+, by kind", title), title        # its bucket's size, said
-    bucket = hist.locator("rect.item-histogram-hit").nth(                        # a bucket with events: its tip
-        int(hist.locator("rect[data-kind]").first.evaluate("r => Math.floor(+r.getAttribute('x') / (600 / "
-                                                              "document.querySelectorAll('.item-histogram-hit').length))")))
-    bucket.hover()
-    tip = pg.locator("[data-testid=histogram-tip]")
+    hist = pg.locator("[data-panel=events-over-time]")
+    hist.locator("rect.tc-bar").first.wait_for(timeout=WAIT)
+    kinds = hist.locator(".tc-legend li").all_inner_texts()
+    assert {"state-change", "reboot"} <= {k.rsplit(" ", 1)[0].strip() for k in kinds}, kinds
+    assert hist.locator("rect.tc-bar[data-stacked=reboot]").count() >= 1          # stacked by kind
+    assert re.fullmatch(r"[\d,]+ events, a bar each \S+", hist.locator("[data-says]").inner_text())   # its bucket said
+    hist.scroll_into_view_if_needed()
+    bar = hist.locator("rect.tc-bar[data-stacked=reboot]").first.bounding_box()
+    pg.mouse.move(bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)        # a bucket hovered: its counts
+    tip = hist.locator("[data-detail]")
     tip.wait_for(timeout=WAIT)
-    assert " to " in tip.locator(".chart-tip-time").inner_text()
-    assert re.search(r"\b\d+\b", tip.locator("[data-kind]").first.inner_text()), tip.inner_text()
+    assert "reboot" in tip.inner_text(), tip.inner_text()
+    pg.mouse.move(0, 0)
 
-    # a state's span says the event that moved it there
+    # a state's span says the event that moved it there (a keyed item's move says its type: aws.eventbridge, not its kind)
     span = pg.locator(".item-timeline-span").nth(1)
-    assert "moved here by state-change" in (span.get_attribute("title") or ""), span.get_attribute("title")
+    assert "moved here by " in (span.get_attribute("title") or ""), span.get_attribute("title")
     span.click()
-    assert "moved here by state-change" in pg.locator("[data-testid=state-said]").inner_text()
+    assert "moved here by " in pg.locator("[data-testid=state-said]").inner_text()
 
-    kinds = ["panel-kind-item-summary", "panel-kind-item-state-timeline", "panel-kind-item-field-chart",
-             "panel-kind-item-events-histogram", "panel-kind-item-fields"]       # summary first, the charts, the rest
-    order = pg.evaluate("(ks) => [...document.querySelectorAll(ks.map(k => '.' + k).join(','))]"
-                        ".map(e => [...e.classList].find(c => ks.includes(c)))", kinds)
+    kinds = ["summary", "state-timeline", "numbers", "events-over-time", "fields"]   # summary first, the charts, the rest
+    order = pg.evaluate("(ks) => [...document.querySelectorAll('[data-panel]')].map(e => e.dataset.panel)"
+                        ".filter(k => ks.includes(k))", kinds)
     assert order == kinds, order
     assert settled(pg) == []
     pg.close()
 
 
 def test_hovering_a_chart_names_its_lines_and_values(browser, served):
-    """The charts have no legend: hovering one says, at the cursor, the time and each line's colour, name and value."""
+    """A chart hovered says, under the cursor, the time and each line's name and value."""
     p, url = served
     its = api(url, "items?projection=instance&n=50")
     rows = its.get("items") or its.get("rows") or []
-    it = next(r["id"] for r in rows if (r.get("fields") or r).get("reboots"))
+    it = next(r["id"] for r in rows if isinstance((r.get("fields") or r).get("reboots"), int)
+              and (r.get("fields") or r)["reboots"] >= 2)
     pg = opened(browser, url + "/instance/" + "/".join(urllib.parse.quote(s, safe="") for s in it.split("/")))
-    over = pg.locator(".item-field-chart[data-field=reboots] .u-over")
-    over.wait_for(timeout=WAIT)
-    box = over.bounding_box()
+    pane = pg.locator("[data-panel=numbers] .tc-pane svg").first
+    pane.wait_for(timeout=WAIT)
+    pane.scroll_into_view_if_needed()
+    box = pane.bounding_box()
     pg.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + box["height"] / 2)
-    tip = pg.locator(".item-field-chart[data-field=reboots] .chart-tip")
+    tip = pg.locator("[data-panel=numbers] [data-detail]")
     tip.wait_for(state="visible", timeout=WAIT)
-    text = tip.inner_text()
-    assert "reboots" in text and tip.locator(".chart-tip-swatch").count() >= 1, text
+    assert "reboots" in tip.inner_text(), tip.inner_text()
     pg.mouse.move(0, 0)
     pg.close()

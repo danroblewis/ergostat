@@ -169,9 +169,18 @@ def test_an_items_answer_carries_no_events_whole_and_its_histogram_is_counted(bu
     base = server.api(live, "items/ticket%2F0", {})
     assert base["record"] == [] and base["record_total"] == 3
     assert base["moves"][0].get("kind") == "ticket-opened"              # each move says its event
-    b = server.api(live, "items/ticket%2F0", {"buckets": ["30"]})
-    assert sum(sum(c) for c in b["counts"]) == 3 and b["total"] == 3 and len(b["counts"][0]) <= 30
-    assert set(b["kinds"]) == {"ticket-opened", "ticket-started", "ticket-done"}
+    # its histogram: the model query's buckets (the ?buckets= endpoint went with item-events-histogram)
+    b = _buckets(p, live, "ticket/0")
+    assert sum(r[2] for r in b["rows"]) == 3 and {r[4] for r in b["rows"]} == {3}
+    assert len({r[0] for r in b["rows"]}) <= 30
+    assert {r[1] for r in b["rows"]} == {"ticket-opened", "ticket-started", "ticket-done"}
+
+
+def _buckets(p, live, item):
+    from ergostat.modelquery.answer import answer
+    now = time.time()
+    return answer(live, p, "all | item $item | items | buckets | as table", {"item": item}, now - 3600, now + 5,
+                  60, time.monotonic() + 10, False)
 
 
 def test_a_busy_items_answer_is_small_without_its_events(tmp_path):
@@ -181,8 +190,8 @@ def test_a_busy_items_answer_is_small_without_its_events(tmp_path):
     whole = server.api(live, PATH, {"record": ["all"]})
     assert base["record"] == [] and len(whole["record"]) == 500
     assert size(base) < 120_000 and size(whole) - size(base) > 100_000, (size(base), size(whole))
-    b = server.api(live, PATH, {"buckets": ["30"]})
-    assert b["total"] == 3000 and size(b) < 5_000
+    b = _buckets(p, live, "ticket/1")
+    assert {r[4] for r in b["rows"]} == {3000} and size(b) < 20_000
 
 
 def test_the_kinds_are_deleted_each_saying_the_panel_to_write():

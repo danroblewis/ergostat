@@ -1516,6 +1516,55 @@ def field_holds(a: Asker, k: str) -> dict[str, tuple[str | None, int | None]]:
     return {f["field"]: (holds_words(f), f.get("not_its_type")) for f in got.get("fields") or ()}
 
 
+NUMBERS_MOST = 200      # an item's numeric field: its latest changes read (as its page charted them)
+BUCKETS_MOST = 30       # an item's events over its life: at most this many round buckets
+
+
+def numbers(a: Asker, k: str, ids: list[str], at) -> Rows:
+    """One item's numeric fields over its own life: each change (``time``, ``field``, ``value``) of each field that
+    took a number at least twice, its latest ``NUMBERS_MOST``, with the field's ``unit`` (its projection's declared
+    one, else what its name says: spec/itemnumbers.unit_of). Read from the item index's ``item_numbers`` (kept as the
+    index folds), never the record. ``as series``: a series a field, over its own times."""
+    from ..spec.itemnumbers import unit_of
+    cols = [col("time", "time"), col("field", role="dim"), col("value", "number", "measure"), col("unit")]
+    if len(ids) > 1:
+        raise QueryError(f"numbers follows one item: item I | items | numbers; these are {len(ids)}", at)
+    if not ids:
+        return Rows("numbers", cols, [], projection=k)
+    got = a.sql(
+        "with c as (select field, at, value, row_number() over (partition by field order by at desc) as k "
+        "from item_numbers where projection = :projection and id = :id and value is not null), "
+        "twice as (select field from c group by field having count(*) >= 2) "
+        "select c.at, c.field, c.value, (select m.unit from model_fields m where m.projection = :projection "
+        "and m.field = c.field) from c join twice using (field) where c.k <= :most order by c.field, c.at",
+        {"projection": k, "id": ids[0], "most": NUMBERS_MOST})
+    rows = [{"time": t, "field": f, "value": v, "unit": u or unit_of(str(f))} for t, f, v, u in (got[1] if got else [])]
+    return Rows("numbers", cols, rows, projection=k)
+
+
+def buckets(a: Asker, k: str, ids: list[str], at) -> Rows:
+    """One item's own events per round time bucket over its whole life (not the window), by kind (the projection's
+    kind of event that took each, else its type), at most ``BUCKETS_MOST`` buckets: ``time`` (the bucket's start),
+    ``kind``, ``events``, and each row its bucket's ``size`` (seconds) and the item's ``total``. Read from that item's
+    fold (spec/itemstats.item_events), never the record. ``as series``: a count series a kind, the buckets' times."""
+    cols = [col("time", "time"), col("kind", role="dim"), col("events", "number", "measure"),
+            col("size", "duration", cls=COMPUTED), col("total", "number", cls=COMPUTED)]
+    if len(ids) > 1:
+        raise QueryError(f"buckets follows one item: item I | items | buckets; these are {len(ids)}", at)
+    if not ids:
+        return Rows("buckets", cols, [], projection=k)
+    a.computed_reading(f"item.{ids[0]}", "buckets")
+    got = a.buckets(ids[0], k, BUCKETS_MOST) or {}
+    rows: list[dict] = []
+    start, size, total = got.get("start"), got.get("size"), got.get("total")
+    for name, counts in zip(got.get("kinds") or (), got.get("counts") or (), strict=False):
+        pre = f"{k}."
+        kind = name[len(pre):] if k and str(name).startswith(pre) else name      # (as an item's page names it)
+        rows += [{"time": start + i * size, "kind": kind, "events": n, "size": size, "total": total}
+                 for i, n in enumerate(counts)]
+    return Rows("buckets", cols, rows, projection=k)
+
+
 def funnel(a: Asker, goals: list[str]) -> Rows:
     """A goal's maker of changes' steps as a funnel, while it misses: drafted (every change it made over the last day),
     then how many reached each step forward (judged, passed the judge, waiting for you or after, written), and those

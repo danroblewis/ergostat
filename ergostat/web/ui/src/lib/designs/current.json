@@ -2021,20 +2021,39 @@
      }
     },
     {
-     "panel": "item-field-chart",
+     "panel": "time-chart",
      "id": "numbers",
+     "title": "Its numbers over time",
      "size": "full",
      "fit": true,
      "quiet": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | numbers | as series"
+     },
+     "draw": {
+      "split": "series",
+      "range": "series"
+     }
     },
     {
-     "panel": "item-events-histogram",
+     "panel": "time-chart",
      "id": "events-over-time",
+     "title": "Its events over time, by kind",
      "size": "full",
      "fit": true,
      "quiet": true,
-     "item": "$item"
+     "query": {
+      "model": "all | item $item | items | buckets | as series"
+     },
+     "draw": {
+      "stack": "stacked",
+      "range": "series"
+     },
+     "says": {
+      "text": [
+       "{sum(sum)} events, a bar each {step|duration}"
+      ]
+     }
     },
     {
      "panel": "table",

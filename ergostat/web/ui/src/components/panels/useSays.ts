@@ -51,12 +51,15 @@ function bucketedRows(r: Result, def: PanelDef, seconds: number): Record<string,
 }
 
 /** An answer's rows as a template reads them: a table's rows; a series answer a row a series (its `name`, its last
- *  `value`, its `min`, `max` and `mean` over the window). */
+ *  `value`, its `min`, `max`, `mean` and `sum` over the window, and the answer's `step`, the seconds a point: an
+ *  item's events in buckets say "{sum(sum)} events, a bar each {step|duration}"). */
 export function rowsOfAnswer(r: Result): Record<string, any>[] {
   if (Array.isArray(r.series)) return (r.series as any[]).map((x) => {
     const vs: number[] = (x.values || []).filter((v: unknown) => v != null && Number.isFinite(Number(v))).map(Number);
+    const sum = vs.reduce((a, b) => a + b, 0);
     return { name: x.name ?? x.label, value: vs.length ? vs[vs.length - 1] : null, min: vs.length ? Math.min(...vs) : null,
-             max: vs.length ? Math.max(...vs) : null, mean: vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null };
+             max: vs.length ? Math.max(...vs) : null, mean: vs.length ? sum / vs.length : null, sum: vs.length ? sum : null,
+             step: r.step ?? null };
   });
   return rowsOf(r).rows;
 }
