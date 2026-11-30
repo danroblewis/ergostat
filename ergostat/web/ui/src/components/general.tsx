@@ -7,6 +7,7 @@ import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
+import { timeTicks } from "./charts/forms/plotMath";
 import { Code, Markdown } from "./Markdown";
 import { StateGraph } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
@@ -515,13 +516,15 @@ function SegmentsBar({ v }: { v: unknown }) {
 
 /** C2: a tile a row, its number large, its words under it, a link to its list; under headings by `group`, a tile
  *  with nothing to show left out (`hideZero`), its number against a `cap`, its states as `segments`. */
-export function StatTiles({ rows, value, label, unit, format, href, to, pick, of, group, hideZero, cap, segments, empty }: {
+export function StatTiles({ rows, value, label, unit, format, href, to, pick, of, group, hideZero, cap, segments, spark, empty }: {
   rows: Row[]; value: string; label?: string; unit?: string; format?: string; href?: string; pick?: Pick;
   /** what href's column names (a table link's kinds, or dashboard: built by `toHref`); none: an address */
   to?: (v: string) => string | null;
   /** its line under it, filled from its row (lib/says.ts: a template, or a list, the first that can be said) */
   of?: string | string[];
-  group?: string; hideZero?: boolean; cap?: string | number; segments?: string; empty?: string;
+  group?: string; hideZero?: boolean; cap?: string | number; segments?: string;
+  /** a column of a series cell (its values over the window, or a list of numbers): drawn small under the number */
+  spark?: string; empty?: string;
 }) {
   const shown = hideZero ? rows.filter((r) => r[value] != null && r[value] !== "" && Number(r[value]) !== 0) : rows;
   if (!shown.length) return <p className="muted">{empty || "Nothing to show."}</p>;
@@ -534,6 +537,12 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
         {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, shown); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
         {cap != null && <CapBar v={r[value]} cap={typeof cap === "number" ? cap : r[cap] ?? (Number.isFinite(Number(cap)) ? Number(cap) : null)} format={format} unit={u} />}
         {segments && <SegmentsBar v={r[segments]} />}
+        {spark && (() => {
+          const vs = seriesValues(r[spark]);
+          return vs && vs.some((v) => v != null)
+            ? <div className="panel-stat-spark" data-spark><Sparkline values={vs} c={{ name: spark, width: 120 }} row={r}
+                label={label ? String(r[label] ?? spark) : spark} /></div> : null;
+        })()}
       </>
     );
     if (pick) return (
@@ -1372,7 +1381,10 @@ export function TimeChartView(p: ChartProps) {
   };
 
   // the time axis, under the last pane
-  const xt = [0, 1, 2, 3, 4].map((k) => t0 + (span * k) / 4);
+  // (at a clock's own steps, each its own words as the span wants them: never five of 10:56; plotMath.timeTicks)
+  // (the series' own range over a day or more: each tick its date and time, so as wide as a stamp)
+  const dated = p.range === "series" && span >= 86400;
+  const xt = timeTicks(t0, t0 + span, plotW, dated ? 200 : 96);
   const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
     ? [y && ["y", valueAt(y, hovered)], e && ["e", valueAt(e, hovered)],
       u && ["u", effort.some((x) => x.start <= hovered && (x.end ?? p.now) >= hovered) ? "running" : "idle"]]
@@ -1400,7 +1412,10 @@ export function TimeChartView(p: ChartProps) {
     <div ref={box} className={`time-chart${response ? " tc-response" : ""}`} data-mode={response ? "response" : "chart"}>
       <div className="tc-panes" data-brush={p.onBrush ? "" : undefined} {...mouse}>
         {panesDrawn}
-        <div className="tc-xaxis small muted" style={{ marginLeft: G, marginRight: R }}>{xt.map((t, i) => <span key={i}>{p.range === "series" && span >= 86400 ? stamp(t) : clock(t)}</span>)}</div>
+        <div className="tc-xaxis small muted" style={{ marginLeft: G, marginRight: R }}>{xt.major.map((t, i) => {
+          const at = (X(t) - G) / plotW;     // (a word at its tick, the last one near the right edge ending at it)
+          return <span key={i} data-tick={t} style={{ left: `${100 * at}%`, transform: at > 0.9 ? "translateX(-100%)" : at < 0.04 ? undefined : "translateX(-50%)" }}>{dated ? stamp(t) : xt.words[i]}</span>;
+        })}</div>
         {detail && <p className="tc-detail small" data-detail style={{ left: Math.min(width - 220, Math.max(G, X(hovered!) + 8)) }}>{detail}</p>}
       </div>
       {p.legend !== "end" && p.legend !== "none" && !response && p.series.length > 1 && (

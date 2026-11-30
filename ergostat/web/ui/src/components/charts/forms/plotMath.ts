@@ -165,8 +165,32 @@ export function niceStep(span: number, count: number, steps: number[] | null = n
 export function linearTicks(lo: number, hi: number, count: number, steps: number[] | null = null): number[] {
   if (!(hi > lo)) return [lo];
   const step = niceStep(hi - lo, count, steps), out: number[] = [];
-  for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) out.push(+(k * step).toPrecision(12));
+  for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) out.push(+(k * step).toPrecision(15));   // (15: a time's thousandths kept)
   return out;
+}
+// (seconds a tick: from a millisecond, so times close together still have ticks, to a month)
+const TIME_STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800,
+  3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 2592000];
+const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+/** A time axis's ticks from `lo` to `hi` (Unix seconds) across `px` pixels, at a clock's own steps, and their words as
+ *  the span wants them: days (Nov 30) over two days, else hours and minutes (10:56), under two minutes its seconds
+ *  (10:56:18), under two seconds its thousandths (10:56:18.101); closer than a millisecond's steps, plain steps said
+ *  from the first (+0.1 ms). Every tick a word of its own: never five of 10:56. */
+export function timeTicks(lo: number, hi: number, px: number, gap = 56): { major: number[]; words: string[] } {
+  const span = hi - lo;
+  // (a word as wide as what it says: a clock's seconds, and its thousandths, want more room than its minutes)
+  const n = Math.max(2, Math.floor(px / (span < 2 ? Math.max(gap, 96) : span < 120 ? Math.max(gap, 72) : gap)));
+  const stepped = linearTicks(lo, hi, n, TIME_STEPS);
+  const fine = stepped.length < 2 && span > 0;
+  const major = fine ? linearTicks(lo, hi, n) : stepped;
+  const text = (t: number) => {
+    const d = new Date(t * 1000);
+    if (span > 172800) return d.toLocaleDateString([], { month: "short", day: "numeric" });
+    if (span >= 120) return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+    const ms = span < 2 ? "." + pad(Math.round((t - Math.floor(t)) * 1000) % 1000, 3) : "";
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${ms}`;
+  };
+  return { major, words: major.map((t, i) => (fine && i ? `+${Math.round((t - major[0]) * 1e6) / 1e3} ms` : text(t))) };
 }
 /** Decades as the major ticks, and 2 to 9 of each as the minor ones. */
 export function logTicks(lo: number, hi: number): { major: number[]; minor: number[] } {

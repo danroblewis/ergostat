@@ -118,6 +118,7 @@
 .panel-stat-name { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; color: var(--ink-2); font-size: var(--text-sm); }
 .panel-stat-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-stat-of { color: var(--muted); font-size: var(--text-sm); }   /* (a stat's `of`: its line under it, from its row) */
+.panel-stat-spark { margin-top: var(--sp-1); }   /* (a stat's `spark`: its values over the window, small, in ink) */
 /* C2's group (headings over its tiles), cap (a hairline bar of the number against it: ink, never a hue but red with
    the words when over) and segments (a thin bar of its states, a finished one lighter) */
 .stat-groups { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
@@ -287,7 +288,8 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-now { font-family: var(--font); font-size: var(--canvas); fill: var(--ink); }
 .tc-end { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--ink); }
 .tc-end.is-picked, .tc-legend li.is-picked { fill: var(--accent); color: var(--accent); }
-.tc-xaxis { display: flex; justify-content: space-between; padding-top: var(--sp-1); font-variant-numeric: tabular-nums; }
+.tc-xaxis { position: relative; height: calc(1.4em + var(--sp-1)); padding-top: var(--sp-1); font-variant-numeric: tabular-nums; }
+.tc-xaxis > span { position: absolute; white-space: nowrap; }   /* (each word at its tick: plotMath.timeTicks) */
 .tc-detail { position: absolute; top: 0; margin: 0; padding: 0 var(--sp-1); background: var(--bg); color: var(--ink);
              pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tc-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); list-style: none; margin: var(--sp-1) 0 0 var(--axis-gutter); padding: 0; }

@@ -13,6 +13,7 @@ import { useApi } from "../../../hooks/useApi";
 import { diagramHref, diagramOf } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
 import { rowsOf } from "../../general";
+import { dur, stamp } from "../../../lib/format";
 import { SayAssumed, useAnswerColumns, useComponentAnswers } from "../kinds/general";
 import { KINDS } from "../kinds/index";
 import { filled } from "../normalize";
@@ -55,7 +56,9 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
 
 type Option = { type: "text" | "number" | "flag" | "list" | "choice" | "duration" | "name" | "data"; about: string; words?: string[]; many?: boolean };
 type DrawOption = { type: Option["type"]; about: string; words?: string[]; many?: boolean; column?: boolean; views?: string[];
-  by_view?: Record<string, string[]> };
+  by_view?: Record<string, string[]>;
+  /** a chart family's options: the forms it is drawn in (none: every form) */
+  forms?: string[] };
 type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option>;
   draw?: Record<string, DrawOption> };
 type Kinds = Record<string, KindSchema>;
@@ -69,22 +72,42 @@ const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ")
 /** A kind drawn by a Design Bible component from its query (not the diagram: its own model query's view). */
 const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "diagram";
 
-/** The kind's head: its name, a select of every kind, and what it shows. A component that cannot draw the query's
- *  answer (`results`) is greyed, with what it needs said beside it and in full on hover (the Bible's 5.4). */
+/** The kind select's headings, each over its kinds in this order: the general components, the diagram, the chart
+ *  families, the others; then every kind not named here under "Old kinds, being replaced" (the owner's to-do list:
+ *  each deletion takes one from it). */
+export const KIND_GROUPS: [string, string[]][] = [
+  ["General", ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]],
+  ["Diagrams", ["diagram"]],
+  ["Charts", ["xy", "frequency", "distribution", "heatmap", "candlestick"]],
+  ["Others", ["decisions", "transcript"]],
+];
+export const OLD_KINDS = "Old kinds, being replaced";
+
+/** Every kind under its heading (KIND_GROUPS), the kinds not named there under OLD_KINDS, in their own order. */
+export function kindGroups(known: string[]): [string, string[]][] {
+  const named = new Set(KIND_GROUPS.flatMap(([, ks]) => ks));
+  const groups = KIND_GROUPS.map(([g, ks]) => [g, ks.filter((k) => known.includes(k))] as [string, string[]]);
+  return [...groups, [OLD_KINDS, known.filter((k) => !named.has(k))] as [string, string[]]].filter(([, ks]) => ks.length);
+}
+
+/** The kind's head: its name, a select of every kind (each by its label, under its heading), and what it shows. A
+ *  component that cannot draw the query's answer (`results`) is greyed, with what it needs said beside it and in full
+ *  on hover (the Bible's 5.4). */
 function KindHead({ kind, schema, onKind, results, draw }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
   results?: Result[]; draw?: Record<string, unknown> }) {
   const known = Object.keys(KINDS);
   const why = (k: string) => (results && isComponent(k) && k !== kind ? cannot(k, KINDS[k].label, results, k === kind ? draw : {}) : null);
   const needs = (w: string) => /needs (.*?);/.exec(w)?.[1] || "another answer";
+  const one = (k: string) => {
+    const w = why(k);
+    return { value: k, label: w ? `${KINDS[k].label} (needs ${needs(w)})` : KINDS[k].label, disabled: !!w, title: w || undefined };
+  };
   return (
     <div className="pe-kind" data-kind={kind}>
       <label>Kind of panel<br />
         <Select aria-label="Kind of panel" value={kind} onChange={(e) => onKind(e.target.value)}
           options={[...(known.includes(kind) ? [] : [{ value: kind, label: `${kind} (not a kind this page draws)` }]),
-            ...known.map((k) => {
-              const w = why(k);
-              return { value: k, label: w ? `${k}: needs ${needs(w)}` : `${k}: ${KINDS[k].label}`, disabled: !!w, title: w || undefined };
-            })]} />
+            ...kindGroups(known).map(([group, ks]) => ({ group, options: ks.map(one) }))]} />
       </label>
       <p className="pe-kind-about"><code className="pe-kind-name">{kind}</code>{" "}
         <span>{schema?.about || KINDS[kind]?.label || "Not a kind of panel this page knows."}</span></p>
@@ -147,7 +170,14 @@ function written(e: Entry, s: Src, text: string, log: boolean): Entry {
   return s === "events" && !log ? { ...kept, source: "events", text } : { ...kept, [s]: text };
 }
 
-const cell = (v: unknown) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+/** A first row's cell as a table on the page says it: a time column's number a time (never 1796064305.00989), a
+ *  duration's a duration, the rest as it is. */
+const cell = (v: unknown, type?: string) => (v == null ? "" : typeof v === "number" && type === "time" ? stamp(v)
+  : typeof v === "number" && type === "duration" ? dur(v) : typeof v === "object" ? JSON.stringify(v) : String(v));
+/** Each column's type, as the answer says it (its columns', else its dimensions' and measures'). */
+const typesOf = (r: Result): Record<string, string | undefined> => Object.fromEntries(
+  [...(r.measures || []), ...(r.dims || []), ...(r.columns || [])].filter((c: any) => c.type != null)     // (the columns' last: they win)
+    .map((c: any) => [String(c.name), String(c.type)]));
 
 /** The answer's shape and size, and its first rows (a model query's also what it compiled: ModelNotes). */
 function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; onCopy?: (d: PanelDef) => void }) {
@@ -156,6 +186,7 @@ function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; on
   const { columns, rows } = rowsOf(result);
   const many = Array.isArray(result.rows) ? Number(result.total ?? result.rows.length) : null;
   const series = Array.isArray(result.series) ? result.series.length : null;
+  const types = typesOf(result);
   return (
     <div className="pe-answer">
       {src === "model" ? <ModelNotes result={result} onCopy={onCopy} />
@@ -165,7 +196,7 @@ function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; on
         <div className="pe-rows-wrap">
           <table className="pe-rows small" aria-label="Its first rows">
             <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>{rows.slice(0, 3).map((r, i) => <tr key={i}>{columns.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>)}</tbody>
+            <tbody>{rows.slice(0, 3).map((r, i) => <tr key={i}>{columns.map((c) => <td key={c}>{cell(r[c], types[c])}</td>)}</tr>)}</tbody>
           </table>
           {rows.length > 3 && <span className="muted small">and {rows.length - 3} more</span>}
         </div>
@@ -358,7 +389,11 @@ function DrawForm({ d, options, set, columns = [], view }: { d: PanelDef; option
     if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) delete next[k];
     set("draw", Object.keys(next).length ? next : undefined);
   };
-  const shown = Object.entries(options).filter(([, o]) => !view || !o.views || o.views.includes(view));
+  // (a chart family's: only the chosen form's options, its first when none is chosen, as a diagram's only its view's)
+  const forms = options.form?.words || [];
+  const form = forms.includes(String(draw.form)) ? String(draw.form) : forms[0];
+  const shown = Object.entries(options).filter(([, o]) => (!view || !o.views || o.views.includes(view))
+    && (!form || !o.forms?.length || o.forms.includes(form)));
   const field = (k: string, o: DrawOption) => {
     const v = draw[k];
     const words = (view && o.by_view?.[view]) || o.words || (o.column ? columns : undefined);

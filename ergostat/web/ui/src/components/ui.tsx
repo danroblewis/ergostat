@@ -91,16 +91,20 @@ export function Button({ variant, className, ...rest }: ButtonHTMLAttributes<HTM
   return <button type="button" className={[variant, className].filter(Boolean).join(" ") || undefined} {...rest} />;
 }
 
+type SelectOption = string | { value: string; label: ReactNode; disabled?: boolean; title?: string };
+const optionOf = (o: SelectOption) => (typeof o === "string"
+  ? <option key={o} value={o}>{o}</option>
+  : <option key={o.value + String(o.label)} value={o.value} disabled={o.disabled} title={o.title}>{o.label}</option>);
+
+/** A select of options; `{group, options}` among them a heading over its own (an optgroup). */
 export function Select({ options, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & {
-  options: (string | { value: string; label: ReactNode; disabled?: boolean; title?: string })[];
+  options: (SelectOption | { group: string; options: SelectOption[] })[];
 }) {
   return (
     <select {...rest}>
-      {options.map((o) =>
-        typeof o === "string"
-          ? <option key={o} value={o}>{o}</option>
-          : <option key={o.value + String(o.label)} value={o.value} disabled={o.disabled} title={o.title}>{o.label}</option>,
-      )}
+      {options.map((o) => (typeof o !== "string" && "group" in o
+        ? <optgroup key={`group ${o.group}`} label={o.group}>{o.options.map(optionOf)}</optgroup>
+        : optionOf(o)))}
     </select>
   );
 }

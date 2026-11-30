@@ -176,12 +176,25 @@ export const GENERAL = ["table", "stat", "bars", "time-chart", "xy", "distributi
 const NEEDS: Record<string, { shapes: string[]; needs: string; ask: string }> = {
   frequency: { shapes: ["response"], needs: "a frequency response", ask: "ask a model query for a goal's response (goal NAME | as response)" },
   candlestick: { shapes: ["series"], needs: "open, high, low and close over time", ask: "ask a model query for parts' series (as series): it is asked as candles" },
-  spans: { shapes: ["table"], needs: "a table of spans (start, end)", ask: "ask for rows with a start and an end" },
+  spans: { shapes: ["table"], needs: "an item and a start and end", ask: "ask for rows with a lane (or a label or id), a start and an end (select ... as start, ... as \"end\")" },
   graph: { shapes: ["graph"], needs: "a graph", ask: "ask a model query ending in | as graph, or SQL of nodes and edges" },
   log: { shapes: ["log"], needs: "a log of the record's events", ask: "write an events query, or a model query ending in | events | as log" },
   transcript: { shapes: ["log"], needs: "a session's events", ask: "ask a model query ending in | events | as log" },
-  decisions: { shapes: ["table"], needs: "a table of decisions (the inbox's rows with their verbs)", ask: "ask for the inbox's rows (SQL of ergostat.inbox)" },
+  decisions: { shapes: ["table"], needs: "an actions profile", ask: "ask for rows with their verbs: the Inbox's rows (a model query's inbox, or the preset inbox-decisions)" },
 };
+
+/** Whether a table plays the profile a special component reads (the Bible's column profiles): spans an item (a lane,
+ *  a label or an id: a text column) and a start and an end (`draw.start`, `draw.end`, else so named); decisions the
+ *  *actions* profile (a `verbs` column, or the Inbox's `fields`, which hold them) and an id. Another shape: no profile. */
+function profiled(kind: string, r: Result, draw: Rec): boolean {
+  if (!isTable(r)) return true;
+  const cols = colsOf(r);
+  const has = (n: unknown) => cols.some((c) => c.name === String(n));
+  if (kind === "spans") return has(draw.start ?? "start") && has(draw.end ?? "end")
+    && cols.some((c) => c.type === "text" || ["lane", "label", "id"].includes(c.name));
+  if (kind === "decisions") return has("id") && (has("verbs") || has("fields"));
+  return true;
+}
 
 /** Null when the component draws every one of these answers (a general one: any table, by its defaults); else one
  *  sentence: what it needs, what this answer is, and how to ask for it. */
@@ -206,7 +219,7 @@ export function cannot(kind: string, label: string, results: Result[], draw: Rec
     else if (kind === "time-chart") { if (isSeries(r) || (Array.isArray(r.series) && r.x?.type === "time")) continue; }
     else if (kind === "document") { if (isTable(r) || r.shape === "document") continue; }
     else if (NEEDS[kind]) {
-      if (NEEDS[kind].shapes.includes(String(r.shape))) continue;
+      if (NEEDS[kind].shapes.includes(String(r.shape)) && profiled(kind, r, draw)) continue;
       return `${label} needs ${NEEDS[kind].needs}; this answer is ${what(r)}: ${NEEDS[kind].ask}.`;
     } else continue;                                      // (a kind that draws no query: not ours to say)
     const needs = kind === "time-chart" ? "values over time, or a table with a time column" : kind === "bars" ? "a table, or values over time"

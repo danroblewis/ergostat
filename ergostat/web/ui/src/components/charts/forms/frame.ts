@@ -8,7 +8,6 @@ import * as M from "./plotMath";
 export const ink = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const SUP: Record<string, string> = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
 export const power = (v: number) => `10${String(Math.round(Math.log10(v))).replace(/./g, (c) => SUP[c])}`;
-const TIME_TICKS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 2592000];
 export const font = () => `${ink("--canvas-sm") || "11px"} ${ink("--font") || "sans-serif"}`;
 
 const hex6 = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : /^#[0-9a-f]{3}$/i.test(c) ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : "#808080");
@@ -49,16 +48,7 @@ export interface Ticks { major: number[]; minor: number[]; words: string[] }
 /** Ticks and their words for an axis: time, decades, or plain numbers in the unit's own steps. */
 export function ticksOf(sc: Scale, kind: string, px: number, unit: Unit | null, gap: number): Ticks {
   const count = Math.max(2, Math.floor(px / gap));
-  if (kind === "time") {
-    const ticks = M.linearTicks(sc.d0, sc.d1, count, TIME_TICKS);
-    const span = sc.d1 - sc.d0;
-    const text = (t: number) => {
-      const d = new Date(t * 1000);
-      return span > 172800 ? d.toLocaleDateString([], { month: "short", day: "numeric" })
-        : d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
-    };
-    return { major: ticks, minor: [], words: ticks.map(text) };
-  }
+  if (kind === "time") return { ...M.timeTicks(sc.d0, sc.d1, px, gap), minor: [] };
   if (sc.log) {
     const { major, minor } = M.logTicks(sc.d0, sc.d1);
     if (major.length >= 2) {

@@ -139,11 +139,26 @@ def draw_option(kind: str, k: str) -> dict:
     words = sd.DRAW_WORDS.get(kind, {}).get(k) or sd.DRAW_OFFERS.get(kind, {}).get(k)
     out = {"type": ty, "about": about, **({"words": list(words), "many": ty == "list"} if words else {}),
            **({"column": True} if k in sd.DRAW_COLUMNS.get(kind, ()) else {})}
+    if forms := draw_forms(kind, k):
+        out["forms"] = forms
     if kind == "diagram":
         out["views"] = [v for v, ks in sd.DRAW_VIEWS.items() if k in ks]
         if k == "layout":
             out["by_view"] = {v: list(ws) for v, ws in sd.LAYOUTS.items()}
     return out
+
+
+def draw_forms(kind: str, k: str) -> list[str]:
+    """The forms of a chart family's component (its ``form:`` words: xy's scatter, phase and line) a ``draw:`` option is
+    drawn in, as its words say first ("scatter: ...", "phase, line: ..."); none (every form) for one that names no form,
+    and for ``form`` itself. The editor shows only the chosen form's options, as a diagram's only its view's."""
+    from ..spec import dashboards as sd
+    forms = sd.DRAW_WORDS.get(kind, {}).get("form") or ()
+    about = sd.DRAW[kind][k][1]
+    if k == "form" or not forms or ":" not in about:
+        return []
+    named = [w.strip() for w in about.split(":", 1)[0].split(",")]
+    return [f for f in forms if f in named]
 
 
 def behaviours(kind: str) -> tuple:

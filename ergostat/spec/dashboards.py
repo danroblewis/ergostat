@@ -258,6 +258,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                           "heading the query's group:"),
         "cap": ("text", "a column (or a number): the tile's number against it, a hairline bar filled to the share and "
                         "'of CAP' under it; over it, the bar full and 'over its cap' said"),
+        "spark": ("text", "a sparkline under each tile's number, in ink: a column of a series cell (a model query's show "
+                          "R over window, or a list of numbers); values over time: true, each series' own over the window"),
         "segments": ("text", "a column of {state, n, finished} lists (a projection's by state): a thin bar under the "
                              "number, a part a state as wide as its count, a finished state lighter, each hovered with its "
                              "count"),
@@ -588,7 +590,8 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "log": {"filter": LOG_FILTER},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "table": ("key", "emphasis", "flex", "group", "totals", "join"), "stat": ("value", "label", "href", "group", "cap", "segments"), "bars": ("category", "value", "range", "mark", "columns"),
+    "table": ("key", "emphasis", "flex", "group", "totals", "join"),
+    "stat": ("value", "label", "href", "group", "cap", "segments", "spark"), "bars": ("category", "value", "range", "mark", "columns"),
     "xy": ("x", "y", "size", "color_by"), "distribution": ("value", "by"), "heatmap": ("x", "y"),
     "spans": ("lane", "label", "start", "end", "emphasis"), "document": ("column",)}
 DRAW_VIEWS: dict[str, tuple[str, ...]] = {

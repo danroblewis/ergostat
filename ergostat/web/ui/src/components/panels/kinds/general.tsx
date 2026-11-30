@@ -212,6 +212,20 @@ function restOf(cols: ColumnDef[], answered: string[]): ColumnDef[] {
   return cols.flatMap((x) => (x.name === "..." ? answered.filter((n) => !said.has(n)).map((n) => ({ name: n })) : [x]));
 }
 
+/** Rows sorted by a column (`-COLUMN` descending): numbers as numbers, words as words, the empty last either way. */
+export function sortedBy(rows: Row[], sort: string): Row[] {
+  const down = sort.startsWith("-"), k = down ? sort.slice(1) : sort;
+  const empty = (v: unknown) => v == null || v === "";
+  return [...rows].sort((a, b) => {
+    const x = a[k], y = b[k];
+    if (empty(x) || empty(y)) return empty(x) === empty(y) ? 0 : empty(x) ? 1 : -1;
+    const n = typeof x === "number" && typeof y === "number" ? x - y
+      : Number.isFinite(Number(x)) && Number.isFinite(Number(y)) ? Number(x) - Number(y)
+      : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return down ? -n : n;
+  });
+}
+
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const own = (def.draw || {}) as Record<string, any>;
   const list = useListWords(own);
@@ -220,7 +234,10 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const main = rowsResult(c);
   const head = (c.results || []).find((r) => r !== main);
   // values over time: a row a series, its last, least and most (the pivot rule)
-  const { columns, rows } = isSeries(main) ? seriesRows(main!) : rowsOf(main);
+  const { columns, rows: fromAnswer } = isSeries(main) ? seriesRows(main!) : rowsOf(main);
+  // (sortable, not paged: its rows sorted here too, so a heading's click sorts an answer whose source does not read
+  // :sort, SQL's or PromQL's; a paged one is the source's to sort, page by page)
+  const rows = c.draw.sortable && list.sort && !list.n ? sortedBy(fromAnswer, list.sort) : fromAnswer;
   const pick = usePick(def, rows);
   if (def.quiet && c.results && !rows.length && !list.q && !list.offset) return null;
   const controls = (c.draw.search || list.n) ? (
@@ -289,7 +306,7 @@ function seriesTiles(def: PanelDef, results: Result[] | undefined, reduce?: stri
     const value = !read.length ? null : reduce === "avg" ? read.reduce((a, b) => a + b, 0) / read.length
       : reduce === "min" ? Math.min(...read) : reduce === "max" ? Math.max(...read) : reduce === "sum" ? read.reduce((a, b) => a + b, 0)
       : read[read.length - 1];
-    return { label: s.name, value, unit: s.unit || undefined };
+    return { label: s.name, value, unit: s.unit || undefined, spark: s.values };      // (its values: a spark's)
   });
 }
 
@@ -336,7 +353,8 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
         return <>{perRow(def, rows, (rs) => <StatTiles rows={rs} value="value" label={series || c.draw.label || c.draw.count || assumed?.label ? "label" : undefined}
           unit={c.draw.unit} format={c.draw.format} href="href" to={to} pick={pick} of={c.draw.of}
           group={rows.some((r) => r.group != null) ? "group" : undefined} hideZero={!!c.draw.hide_zero}
-          cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty} />)}<Assumed words={assumed?.assumed} /></>;
+          cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty}
+          spark={c.draw.spark == null || c.draw.spark === false ? undefined : series ? "spark" : String(c.draw.spark)} />)}<Assumed words={assumed?.assumed} /></>;
       }}
     </Framed>
   );

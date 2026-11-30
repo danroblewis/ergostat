@@ -312,7 +312,9 @@ is read per component (`lib/pivot.ts` `cannot`), with **the pivot rule** over it
 `stat`, `bars`, `time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer (S2) by defaults,
 the first text or time column its category or X and the numbers its measures, and says in a quiet line what it
 assumed; the special ones (`frequency`, `candlestick`, `spans`, `graph`, `log`, `transcript`, `decisions`, `diagram`)
-say what they need instead.
+say what they need instead: a table is drawn by `spans` only when it plays the *spans* profile (an item, a lane, label
+or id, and a start and an end) and by `decisions` only when it plays the *actions* profile (an id and its verbs, or the
+Inbox's fields that hold them).
 
 | shape | renderings it allows |
 |---|---|
@@ -413,7 +415,9 @@ The workhorse: most kinds become a table.
   (with `page`: the viewer chooses the rows a page, `size=` in the address), a column `...` (the answer's other
   columns in its order, those named or said in another column's `text` left out: a query whose columns are not known
   when written, `its fields`), and its `flex` column never crushed below 160 px (the table scrolls). Not built: the format
-  `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`.
+  `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`. Since 2026-11-30: a `sortable` table not
+  paged sorts its rows on the page as well (numbers as numbers, the empty last), so a heading's click sorts an answer
+  whose source does not read `:sort` (SQL's, PromQL's).
 - **Built from:** components/Table.tsx (DataTable), items.tsx ItemsTable, GoalsTable, the stays table and MiniHist
   in panels/kinds/stats.tsx, runs' DurHist. Seen at `/factory/qa/note` (the item list), `/goals`.
 
@@ -436,7 +440,9 @@ The workhorse: most kinds become a table.
   its cap of CAP" in red with the words), `segments` (a column of `{state, n, finished}`: a thin bar a part a state, as
   wide as its count, the finished lighter) and `to` (what `href`'s column names: item, projection, agent, goal, path
   or dashboard); a stat of several table queries draws every query's rows. They replaced the `glance` kind. Not
-  built: a series' `max` / median, `decimals`, `level`, `spark`.
+  built: a series' `max` / median, `decimals`, `level`. Since 2026-11-30 (ported from the old stat family): `spark` (a
+  column of a series cell, drawn small in ink under the tile's number; from values over time, `spark: true`, each
+  series' own over the window).
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
 ### C3. Time chart — takes S1
@@ -979,14 +985,18 @@ and the batching a dashboard's panels share.
 5. The YAML, as the model will hold it, stays the advanced view, editable.
 
 As built: 1 for every component (D9, 2026-11-30, awaiting the owner's review: panels/editor/PanelEditor.tsx): the
-Kind select lists every kind, a component that cannot draw the query's answer greyed with what it needs (its whole
-sentence on hover, lib/pivot.ts `cannot`); a general component draws any table by its defaults, and the preview says
+Kind select lists every kind by its label alone, under its heading (General: table, stat, bars, time chart, spans,
+graph, log, document; Diagrams; Charts: xy, frequency, distribution, heatmap, candlestick; Others: decisions,
+transcript; then "Old kinds, being replaced", the owner's to-do list of the kinds still to delete), a component that
+cannot draw the query's answer greyed with what it needs (its whole sentence on hover, lib/pivot.ts `cannot`); the
+answer's first rows said as a table on the page says them (a time column a time); a general component draws any table by its defaults, and the preview says
 in a quiet line under it what it assumed (`category: source; measures: events, last minute`); changing the kind keeps
 the query and the `draw:` options the new kind takes. A source the server lists as unavailable is disabled in the
 query's Source select, with its reason. The query panel's own editor (Editor.tsx) is gone; 3 with the model query in the same box
 (5.1a), its compiled queries beneath it; 4 (7c1799855: panels/editor/PanelEditor.tsx DrawForm), each declared option
 a field (a select of its words, a box for a flag, a number, the answer's columns by name for an option that names
-one, YAML for a map; on a diagram only the options of the view its model query draws); 5. Not built: the preset
+one, YAML for a map; on a diagram only the options of the view its model query draws, on a chart family, xy,
+frequency or distribution, only those of its chosen form: `forms` in GET /api/panel-kinds, from each option's words); 5. Not built: the preset
 picker (2), "Edit as SQL" (3: "Copy as a custom panel" starts a new panel instead).
 
 ### 5.5 Variables and behaviours (built 2026-11-29, 3543c595f)

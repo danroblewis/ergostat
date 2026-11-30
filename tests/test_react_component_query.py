@@ -5,6 +5,7 @@ kind keeps its query and the `draw:` options the new kind takes, the rest given 
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -207,4 +208,111 @@ def test_a_panels_kind_changed_across_every_general_kind_keeps_its_query_and_dra
     # on the dashboard it draws by the same defaults, unsaid
     pg.locator(".panel[aria-label='Spread'] table.stays tbody tr").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel[aria-label='Spread'] [data-assumed]").count() == 0
+    pg.close()
+
+
+# ---- the editor's kinds, its first rows, a family's forms, a time axis, and what the old families had
+
+def test_the_kind_select_says_each_kind_by_its_label_under_its_heading_the_old_kinds_last(browser, site):
+    """Each kind said by its label alone (never "bars: Bars"), under its heading: General, Diagrams, Charts, Others,
+    then the kinds still to delete under "Old kinds, being replaced" (the owner's to-do list)."""
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "Spread")
+    kinds = editor.get_by_label("Kind of panel")
+    assert kinds.locator("optgroup").evaluate_all("gs => gs.map(g => g.label)") == [
+        "General", "Diagrams", "Charts", "Others", "Old kinds, being replaced"]
+    of = lambda g: kinds.locator(f"optgroup[label='{g}'] option").evaluate_all("os => os.map(o => o.value)")  # noqa: E731
+    assert of("General") == ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]
+    assert of("Diagrams") == ["diagram"]
+    assert of("Charts") == ["xy", "frequency", "distribution", "heatmap", "candlestick"]
+    assert of("Others") == ["decisions", "transcript"]
+    assert of("Old kinds, being replaced")
+    said = dict(kinds.locator("option").evaluate_all("os => os.map(o => [o.value, o.textContent])"))
+    assert said["bars"] == "Bars" and said["table"] == "Table"
+    assert not [k for k, t in said.items() if t.startswith(f"{k}:")], said
+    pg.close()
+
+
+def test_the_first_rows_say_a_time_as_a_time_and_spans_and_decisions_are_greyed_with_what_they_need(browser, site):
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "Spread")
+    editor.get_by_label("Query source").select_option("sql")
+    typed(editor, SPREAD)
+    rows = editor.locator("table[aria-label='Its first rows']")
+    rows.locator("tbody tr").first.wait_for(timeout=WAIT)
+    first = rows.locator("tbody tr td:nth-child(2)").first.inner_text()
+    assert re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", first), first           # never 1796064305.00989
+    kinds = editor.get_by_label("Kind of panel")
+    spans = kinds.locator("option[value='spans']")
+    spans_off = "(on) => document.querySelector(\"[aria-label='Kind of panel'] option[value=spans]\")?.disabled === on"
+    pg.wait_for_function(spans_off, arg=True, timeout=WAIT)        # (by its selector: an option re-drawn is a new node)
+    assert "needs an item and a start and end" in spans.inner_text()
+    assert greyed(kinds, "decisions") and "needs an actions profile" in kinds.locator("option[value='decisions']").inner_text()
+    # a table of a lane, a start and an end: spans draw it (decisions still not)
+    typed(editor, "select state as lane, first as start, last as \"end\" from item_list where projection = 'task'")
+    pg.wait_for_function(spans_off, arg=False, timeout=WAIT)
+    assert greyed(kinds, "decisions")
+    pg.close()
+
+
+def test_an_xy_shows_only_its_chosen_forms_options_and_a_time_axis_of_close_times_has_ticks(browser, site):
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "Spread")
+    editor.get_by_label("Query source").select_option("sql")
+    typed(editor, SPREAD)
+    preview = editor.locator("[aria-label='The panel as it will draw']")
+    preview.locator("table tbody tr").first.wait_for(timeout=WAIT)
+    kinds = editor.get_by_label("Kind of panel")
+    kinds.select_option("xy")
+    preview.locator("figure.plot-form").wait_for(timeout=WAIT)
+    count = lambda k: editor.locator(f"[data-draw={k}]").count()  # noqa: E731
+    assert count("size") == 1 and count("trend") == 1 and count("direction") == 0 and count("style") == 0   # a scatter's
+    assert count("x") == 1 and count("unit") == 1                                                           # every form's
+    editor.locator("[data-draw=form] select").select_option("phase")
+    editor.locator("[data-draw=direction]").wait_for(timeout=WAIT)
+    assert count("size") == 0 and count("style") == 0 and count("fade") == 1
+    editor.locator("[data-draw=form] select").select_option("line")
+    editor.locator("[data-draw=style]").wait_for(timeout=WAIT)
+    assert count("direction") == 0 and count("size") == 0
+    # a time chart of times a millisecond apart: its axis's ticks each their own words, never five of 10:56
+    kinds.select_option("time-chart")
+    ticks = preview.locator(".tc-xaxis span")
+    ticks.first.wait_for(timeout=WAIT)
+    words = ticks.all_inner_texts()
+    assert len(words) >= 2 and len(set(words)) == len(words), words
+    pg.close()
+
+
+def test_a_stat_draws_its_spark_and_a_sortable_table_of_sql_sorts_by_a_heading(browser, site):
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "stat", "Sparked")
+    editor.get_by_label("Query source").select_option("sql")
+    typed(editor, "select 'arrivals' as label, 3 as value, '[1, 4, 2, 3]' as spark")
+    editor.locator("[aria-label='The panel as it will draw'] .panel-stat-num").wait_for(timeout=WAIT)
+    editor.locator("[data-draw=spark] select").select_option("spark")
+    editor.locator("[aria-label='The panel as it will draw'] .panel-stat [data-spark] svg.cell-spark").wait_for(timeout=WAIT)
+    editor.get_by_role("button", name="Save panel").click()
+    pg.locator(".panel[aria-label='Sparked'] .panel-stat svg.cell-spark").wait_for(timeout=WAIT)
+
+    editor = added(pg, "table", "Sorted")
+    editor.get_by_label("Query source").select_option("sql")
+    typed(editor, "select state, count(*) as n from item_list where projection = 'task' group by state order by state")
+    editor.locator("[aria-label='The panel as it will draw'] table tbody tr").first.wait_for(timeout=WAIT)
+    editor.locator("[data-draw=sortable] input").check()
+    editor.get_by_role("button", name="Save panel").click()
+    got = saved(pg, p)
+    assert got["Sparked"]["draw"] == {"spark": "spark"} and got["Sorted"]["draw"] == {"sortable": True}
+    table = pg.locator(".panel[aria-label='Sorted'] table")
+    table.locator("tbody tr").first.wait_for(timeout=WAIT)
+    states = lambda: table.locator("tbody tr td:first-child").all_inner_texts()  # noqa: E731
+    assert states() == sorted(states())
+    table.locator("th button.th-sort[title='Sort by state']").click()
+    table.locator("th button.th-sort[title='Sort by state']").click()                   # (again: descending)
+    pg.wait_for_function("() => document.querySelector(\".panel[aria-label='Sorted'] th[aria-sort]\")"
+                         "?.getAttribute('aria-sort') === 'descending'", timeout=WAIT)
+    assert states() == sorted(states(), reverse=True), states()
     pg.close()
