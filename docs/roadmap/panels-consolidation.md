@@ -16,14 +16,14 @@
 > today's, the Bible's 5.6), not moved page by page; phase 4's last step is done: today's pages are a set too
 > (`current.json`). Phase 5 is replaced by a model error
 > (the owner: no `ergostat migrate dashboards`; built for the deleted kinds, df68e73ef). Phase 6, the removal, is in
-> progress: 50 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
+> progress: 51 kinds deleted so far (9 in round 1, `projection-states` in round 2, `daemons`, `quiet-systems` and
 > `goal-stuck` in round 3, `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
 > `attention` in round 4, `item-refused` and `agent-log` in round 5, `goal-error`, `goal-parts`, `goal-acting`,
 > `goal-measure`, `goal-runbook`, `goal-decisions`, `item-list`, `ladder`, `agents`, `goal-crossings`, `states`,
 > `projection-now`, `item-state-timeline`, `item-relations`, `item-compare`, `projection-fields`, `note`, `agent-summary`,
 > `agent-what`, `agent-definition`, `agent-place`, `agent-runs`, `runs`, `goal-control`, `item-field-chart`,
 > `item-events-histogram`, `projection-summary` and
-> `items-by-projection` in round 6), 10 blocked (the inventory below).
+> `items-by-projection`, `chart` in round 6), 9 blocked (the inventory below).
 
 > **Deleting the redundant kinds (owner, 2026-11-29):** *"deleting old panel types, yes, if they are redundant and now
 > unused"*, and *"Don't build `ergostat migrate dashboards`"*. So phase 5's migration is not built: a dashboard that
@@ -35,15 +35,28 @@
 ## The inventory (2026-11-29)
 
 **Counts.** Kinds before: **72** (62 of today's kinds, appendix B of the Bible, and the 10 components `table`, `stat`,
-`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 50** (round 1, 9:
+`bars`, `time-chart`, `spans`, `document`, `log`, `graph`, `transcript`, `decisions`). **Deleted: 51** (round 1, 9:
 df68e73ef; round 2, 1: `projection-states`; round 3, 3: `daemons`, `quiet-systems`, `goal-stuck`; round 4, 7: `legend`,
 `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals`, `attention`; round 5, 2: `item-refused`,
-`agent-log`; round 6, 28: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
+`agent-log`; round 6, 29: `goal-error`, `goal-parts`, `goal-acting`, `goal-measure`, `goal-runbook`,
 `goal-decisions`; `item-list`; `ladder`, `agents`; `goal-crossings`; `states`, `projection-now`;
 `item-state-timeline`, `item-relations`; `item-compare`, `projection-fields`; `note`; `agent-summary`, `agent-what`, `agent-definition`,
-`agent-place`, `agent-runs`, `runs`, `goal-control`; `item-field-chart`, `item-events-histogram`; `projection-summary`; `items-by-projection`). Kept: **22** (the 10
-components; `diagram` and `query`, kept by design; **10
+`agent-place`, `agent-runs`, `runs`, `goal-control`; `item-field-chart`, `item-events-histogram`; `projection-summary`; `items-by-projection`; `chart`). Kept: **21** (the 10
+components; `diagram` and `query`, kept by design; **9
 blocked**, each with what its replacement lacks).
+
+**Round 6 (2026-11-30: a flow's rate where its sensor has not run; decided by the builder, the owner away).** Built: the
+model query's `as series` of a flow no sensor's series reads is its rate as the chart read it (series.rate, in order:
+its items moving, from the item index's moves over the window; its valves' openings in the window; its declared rate;
+its stock's changes), each step of the query's grid, the last ending now; the series carries `how` (which it read) and
+the flow's unit an hour (`tasks/h`); C3 says a series' `how` under the chart when it was not measured. Bounded by the
+window, never a scan. `chart` is drawn by these and deleted: the Overview's two charts are Time charts of `all | where
+kind in (stock, auxiliary) and scope = $system | as series` (`nulls: connect`, `split: unit`) and of `... kind = flow
+...`; the model's `default` dashboard is a Time chart of `all | keep REFS | as series` (dashboard_api.measures_chart);
+dev/model/landing.yaml's chart too. What changed as drawn, information kept: the levels are split by unit, not one
+plot; at most 8 is not kept (every part the system contains is drawn); `replay` and `fan` (the model's replay and
+forecast fan) are not drawn (used by no default dashboard); a `keep` naming no part is an error when answered, not at
+check (the refs were checked at check).
 
 **Round 6 (2026-11-30: every projection's items).** Nothing built: `items-by-projection` (used by no default) is a `table` of a projection's items repeated by projection (`repeat: {by: QUERY}`, its `$row` the projection), each with its own columns since round 6's `its fields` and `...`; deleted. What changed as drawn: a table a projection, titled by its name, not lists under each system; each searched on its own; `per_projection` is the table's `page`; `finished: waits` (only those that wait) is gone.
 
@@ -303,11 +316,10 @@ and `/api/items-graph` (the dependency network with the estimates merged, `eta.c
 | `diagram` | C9 to C11, the three diagrams (invariant 9): a model query, drawn. Used everywhere (cur, v1, v2, v3) |
 | `query` | the general chart panel: C13 to C17's renderings (scatter, phase, histogram, box, heatmap, candlestick, Bode, Nyquist, pole-zero) are drawn only by its forms, and the presets `projection-events` and `projection-arrivals` are `query` panels. It goes when those renderings are component kinds |
 
-**Blocked (10): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
+**Blocked (9): kept, with what the replacement lacks.** "Uses" lists the default dashboards that name it.
 
 | kind | uses | replacement (the Bible's, appendix B) | what is missing |
 |---|---|---|---|
-| `chart` | cur (Overview ×2); the model's own `default` dashboard (dashboard_api.default) | `time-chart` + `all \| where kind = stock and scope = $system \| as series` (a level held between readings: `draw: {nulls: connect}`, and PromQL's lookback) | round 6, checked: a flow's rate. `as series` reads a flow's sensors alone (PromQL); the chart's /api/series falls back, in order, to its items moving (the item index), its valves' openings, its declared rate, its stock's changes (series.rate), so on a project whose sensors have not run (story1, a copy before its engine) the chart draws flows the Time chart says nothing of. Wanted: a flow's `rate` reading over the window from series.rate (bounded: the index's moves and the window's valve openings, never a scan); then the `default` dashboard written as configuration |
 | `projections` | cur (Overview) | a row repeated by projection (69a9c2cf7): `stat` (its count, `arrived`), `graph` (`moves`), `time-chart` (`states`) | its rate out (finished an hour), its trend by state groups (`states: groups`), the line of the projections quiet in the window, the count of items no projection reads, the grouping by system, a projection's `why` (round 4: the card itself is a row now) |
 | `projection-model` | cur (a projection's page) | `table` over the parts a projection counts | a model query step for "what counts it" (sensors, stocks, flows, goals and loops of a projection: `projection P \| as table` lists parts, not why each is there) and its links to the diagram |
 | `item-summary` | cur (agent, goal, item, session pages) | `document` `format: fields` + `item $item \| items \| show state, entered, events, first, last, expected done, expected by, expected why` | its path in System dynamics and in Blocks (links), the notes beside it (not in the model, seen by several projections, a draft, a group of unexplained events, a finding), what it belongs to: no query answers them, so a row of panels does not help (round 4) |

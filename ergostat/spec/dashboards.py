@@ -55,8 +55,6 @@ PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "r
 #                                                  only beside these of the address's diagrams (the Diagrams page's lists)
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
-    "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
-    #                                                       and flows (parts: its stocks alone, or its flows alone)
     "diagram": {"query", "system", "controls", "compact", "draw"},   # a model query ({model: TEXT}: modelquery/), drawn by
     #                                                       the page from its answer (GET /api/query); compact: drawn
     #                                                       reduced to read at a cell's size; system: the system drawn,
@@ -125,7 +123,7 @@ def _span(v):
     return None
 
 
-CHECKS_OVERVIEW = {"chart": {"parts": _one_of("stocks", "flows")}, "diagram": {"compact": _flag},
+CHECKS_OVERVIEW = {"diagram": {"compact": _flag},
                    "costs": {"span": _span}}
 
 # ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
@@ -599,10 +597,10 @@ DRAW_VIEWS: dict[str, tuple[str, ...]] = {
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 # (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
 
-NEEDS = {"diagram": "query", "chart": "refs",   # (a chart: refs, or system)
+NEEDS = {"diagram": "query",
          **{k: "query" for k in COMPONENTS}}
 NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
-INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
+INSTEAD: dict[str, str] = {}     # KIND → the parameter that does instead of what it needs
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text"}
 LISTS = {"refs", "state"}     # a list, or one string (comma-separated as the address writes it)
@@ -840,6 +838,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
                         '"{what}"}, {name: says}, {name: stops at link, title: where it stops, format: link, to: path, '
                         'text: "{stops at}"}, {name: acting}], group: [group], group_head: "{heading}"}} (what waits '
                         'for you: the decisions panel, or this table without where)'),
+    # (round 6: a flow's rate as the model query's series where no sensor's series reads it: its items moving, its
+    # valves' openings, its declared rate, its stock's changes, as the chart read it (series.rate), said how)
+    "chart": (None, '{panel: time-chart, query: {model: "all | where kind in (stock, auxiliary) and scope = $system | '
+                    'as series"}, draw: {nulls: connect}} (its flows: where kind = flow; its own parts: all | keep '
+                    'stock.NAME, flow.NAME | as series; levels and rates are each their own pane)'),
     # (2026-11-30, D9 for the owner's review: the query panel folded into the components, its chart family (form:) the
     # component that draws it, its queries the component's query: and its options its draw: (spec/query_panel.py))
     "query": (None, "{panel: time-chart, query: {promql: \"its query\"}} (or by its form: bars, stat, table, graph, "
@@ -854,7 +857,13 @@ def instead(kind: str, x: dict) -> str:
     if kind == "query":                               # (the component its form: draws it with, its queries and options)
         from .query_panel import as_component, flow
         return flow(as_component(x)) if isinstance(x.get("queries"), list) and x["queries"] else panel
-    if word is None:                                  # (about no one part: the panel as it is)
+    if kind == "chart":                               # (its own parts, or a system's stocks or its flows)
+        refs = [x["refs"]] if isinstance(x.get("refs"), str) else x.get("refs")
+        if isinstance(refs, list) and refs and all(isinstance(r, str) for r in refs):
+            return f'{{panel: time-chart, query: {{model: "all | keep {", ".join(refs)} | as series"}}, draw: {{nulls: connect}}}}'
+        if x.get("parts") == "flows":
+            return '{panel: time-chart, query: {model: "all | where kind = flow and scope = $system | as series"}}'
+    if word is None:                                 # (about no one part: the panel as it is)
         return panel
     v = x.get(word)
     if v is None and word == "projection" and isinstance(x.get("projections"), list) and x["projections"]:
@@ -867,8 +876,6 @@ def instead(kind: str, x: dict) -> str:
 # ---- what each kind is, for the page's panel editor (GET /api/panel-kinds): one sentence on what it shows and how,
 # and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
 ABOUT = {
-    "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
-             "over regular buckets, each its own plot.",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",

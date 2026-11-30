@@ -1111,6 +1111,9 @@ export function TimeChartView(p: ChartProps) {
   const said: { key: string; text: string }[] = [];
   const dashUsed = new Map<TSeries, string>();           // what is named under the chart (off the scale, outside)
   if (drawn !== drawnAll && unread.length) said.push({ key: "unread", text: `${unread.map((d) => d.head).join(", ")}: no reading in this window` });
+  // a series no sensor read, said how it was known instead (a flow's rate: its items moving, its valves' openings, ...)
+  const hows = p.series.filter((s) => s.how && !s.how.startsWith("measured by") && numbers(s.values).length);
+  if (hows.length) said.push({ key: "how", text: hows.map((s) => `${s.name}: ${s.how}`).join("; ") });
 
   const toneUsed = new Map<string, string>();              // a stacked series' grey, by its name (the legend's key)
   const panesDrawn = drawn.map((d, di) => {

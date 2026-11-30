@@ -238,7 +238,7 @@ model) or **computed** (ergostat's own number: no query text).
 | part | readings | class |
 |---|---|---|
 | stock | level now; level over the window | computed (the snapshot: the newest of its sensors); compiled PromQL of each sensor's series for the window |
-| flow | rate now, per hour; rate over the window | computed (state.py: from its sensor, from valve openings, or declared); compiled PromQL of its sensor's series when it has one |
+| flow | rate now, per hour; rate over the window | computed (state.py: from its sensor, from valve openings, or declared); compiled PromQL of its sensor's series when it has one, else (round 6) computed as the chart read it (series.rate: its items moving from the item index, its valves' openings in the window, declared, its stock's changes), the series' `how` saying which, its unit the flow's an hour |
 | auxiliary, parameter | value | compiled PromQL of its sensor, or literal |
 | sensor | latest reading | compiled PromQL |
 | valve | position; openings | compiled PromQL `ergostat_valve_position{valve="NAME"}`; compiled events `type == 'valve.opened' and item == 'NAME'` |

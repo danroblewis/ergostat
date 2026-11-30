@@ -2074,7 +2074,7 @@ dashboards:
     panels:                                # 1 to 24
       - {panel: goals, size: full}
       - {panel: states, projection: ticket, size: l, note: Where tickets wait}
-      - {panel: chart, refs: [stock.backlog, stock.in-review], replay: true}
+      - {panel: time-chart, query: {model: "all | keep stock.backlog, stock.in-review | as series"}}
       - {panel: table, query: {model: "all | projection ticket | items | where state = review | as table"}}
 ```
 
@@ -2086,7 +2086,6 @@ from these same panels, so a section seen on one page can be put on any dashboar
 
 | `panel` | Answered by | Its parameters |
 |---|---|---|
-| `chart` | `GET /api/series`: levels and rates never on one plot: the stocks (and auxiliaries) drawn as steps, each reading held until the next (never sparse points), the flows as lines of their rate, each its own plot headed with what it plots and its unit when both are asked | `refs` (stocks, flows, auxiliaries), or `system` (its stocks and flows, at most 8): one is needed; `parts` (`stocks` or `flows`: a system's of that kind alone), `points`, `replay`, `fan` |
 | `diagram` | nothing: the page asks `GET /api/graph` itself; a click on a part opens its detail beside the page | `address` (needed: a Diagrams address, `/SYSTEM/diagrams?view=...`), `system` (the system drawn, over the address's: `$system` on a system's dashboard), `controls` (`true`: its controls its own, drawn over it: the view's tabs Dynamics, Blocks and Process, the system drawn and its crumbs, the Process view's nodes, numbers and paths, around and the subset with their ×, open or close every system, zoom, Fit and Export SVG; every choice kept in the page's address, `view=`, `open=`, `around=`, `item=`, `projection=`, `projections=`, `by=`, `paths=`, `show=`, so the Diagrams page's links open the same view); `compact` (`true`: a summary of the view that reads at a cell's size, at the page's own text size (11 px or more), never the full drawing shrunk: Dynamics, the system's stocks as boxes with their values and the flows from one to another as arrows (a flow in from outside or out to it a short stub, the flows' names on hover; no auxiliaries, connectors or clouds), each subsystem one box with how many stocks it holds, the first 12 and "and N more"; Blocks, a row a goal loop, those that need someone first: its word, the goal, what acts for it (or the subsystem it is held inside) and the stock it keeps and where, the first 5 and "and N more"; Process, the busiest projection's graph of states, the rest as "and N more"; no controls, its head an *Open* link and a part clicked going to the full diagram around it) |
 | `projections` | `GET /api/items-overview`: each system's projections as cards, each titled by the projection (its plain title, its name), its counts and rates, its graph of states inline (the states its items have been in, with the moves they made: the index's counts) and its states stacked over the window, in the graph's own words; with `system`, that system's cards in one grid with no heading of the system, `ergostat.run`, `.inbox`, `.goal` and `.agent` left out (each has its own panel or page) | `states` (`all`, the default, or `groups`), `system` (the projections it contains, an ancillary one greyer) |
 | `projection-model` | `GET /api/projections/PROJECTION`: what in the model counts it, its goals and loops | `projection` (needed) |
@@ -2121,7 +2120,7 @@ attention`); and since round 6 `states` and `projection-now` (a `time-chart`, `s
 states | show stage, items | as series`, its `says:` the projection's readings `finished` and `median took`, and
 `[process map]({process map})`), `note` (a `document` of its own words: `draw: {text: ...}`, which asks no
 query) and `cycle-time` (a `time-chart`, `style: points, steps: 1000`, of SQL over `item_spans` with `unit: s`, its
-median a `band` labelled median). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
+median a `band` labelled median), `chart` (a `time-chart` of `all | where kind in (stock, auxiliary) and scope = $system | as series`, `nulls: connect`, or of a flow's: a flow no sensor's series reads is its rate as the chart read it, its items moving, its valves' openings, declared or its stock's changes, said under the chart; its `replay` and `fan` are not drawn). Any panel's `views:` (any of `dynamics`, `blocks`, `process`) draws it only while the page's address names
 one of those views, every one while editing. A dashboard that still names one is **bad-dashboard** at its line, saying the panel to
 write instead, with the panel's own projection or goal in it (`'projection-stays' is not a kind of panel any more:
 write {panel: bars, query: {preset: projection-stays, projection: ticket}}`); nothing reads the old name as anything
@@ -2179,7 +2178,7 @@ top consumers; an internal subsystem its own line, a daemon's CPU and memory cou
 Health (`stat`s: each of its own projections' unfinished of all with its states as a bar, ergostat's own counts, runs;
 alarms, faults, daemons down, sensors and agents failing counted, a line when none), three
 `diagram`s with `compact: true` (Dynamics, Blocks, Process: the real drawings reduced, flows or signals alone, no
-information links or wire names, ergostat's own subsystems left out, panned and zoomed like the whole one), `chart` with `parts: stocks` and with `parts: flows`, `runs`, `projections`. Nothing of the attention list: what waits for the owner is the Inbox's count in the nav bar, the goals off, faults and the model's housekeeping the Goals page's |
+information links or wire names, ergostat's own subsystems left out, panned and zoomed like the whole one), a `time-chart` of its stocks and one of its flows (`as series`), `runs`, `projections`. Nothing of the attention list: what waits for the owner is the Inbox's count in the nav bar, the goals off, faults and the model's housekeeping the Goals page's |
 | Diagrams | `/diagrams`, `/SYSTEM/diagrams` | `diagram` (`address: /diagrams`, `system: $system`, `controls: true`: its view's tabs and the system drawn its own, kept in the address), with `draw: {legend: true}` (how to read the address's view), the feedback loops (a `table` of `$system | loops`, `views: [dynamics]`), the control loops (a `table` of the system's goals, `views: [blocks]`), `diagram-projections` (`views: [process]`), each `system: $system`: the top level's draws everything |
 | Goals | `/goals`, `/SYSTEM/goals` | `ergostat.goal`'s list page (its head, a `document` of its readings (`where kind = projection and name = P | show name, title, id pattern, objects, not finished, system, description`, `heading: 1`), its states (a `graph` of `projection P | moves | as graph`), its schema, its events, stays, states over time and arrivals, a `table` of its items) with the goals' own: what asks for the owner (a `table` of `$system \| attention \| where group != waiting`, grouped: each goal off with where its loop stops, housekeeping, suggestions), the quiet systems (a `table` of `all \| where kind = system and quiet \| show name, quiet`), the goals (as the Overview's, every column) |
 | Agents | `/agents`, `/SYSTEM/agents` | `ergostat.agent`'s list page (as Goals') with the agents' own: the ladder (`stat` panels counting a block's `rung` and its `exception`), the agents by rung (a `table` of a block's readings over the window, `scope = $system`, grouped by `rung`), the daemons (a `table` of `all \| where kind = daemon \| show ...`, quiet while there are none) |
@@ -2347,7 +2346,7 @@ of the agent, item or projection page, `agent=`, `item=` or `projection=` fills 
 answer; else the dashboard's `window`) answers every panel at once: each panel's declaration (`panel`) and its
 `answer`, built by the same function its own endpoint calls on the same parameters, all on one snapshot of the
 state. The answer says that snapshot's number (`moment`) and `at`. `NAME` `default` is the model's own: for each
-top system, a `chart` of its `show:` measures (else its goals' measures, at most 5) and a `table` of its goals' readings (as the Overview's goals).
+top system, a `time-chart` of its `show:` measures (`all | keep ... | as series`) (else its goals' measures, at most 5) and a `table` of its goals' readings (as the Overview's goals).
 
 - **A time limit per panel.** Each panel is worked out on the dashboard's pool (2 threads, at most 48 waiting: fixed
   in code, twice the 24 panels a dashboard may have, so one request's panels always fit on a pool that holds no

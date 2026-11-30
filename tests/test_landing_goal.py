@@ -336,9 +336,8 @@ def test_the_goal_is_in_the_factory_model_read_by_the_watch_and_charted():
         assert s.run == f"python3 dev/bin/measure.py {m}", m
     d = spec.dashboards["landing.merge-pipeline"]
     (panel,) = d.panels
-    refs = panel.params["refs"]
-    refs = refs.split(",") if isinstance(refs, str) else refs
-    assert panel.panel == "chart" and {str(r) for r in refs} >= {
+    refs = panel.params["query"]["model"].split("keep ", 1)[1].split(" |", 1)[0].split(", ")
+    assert panel.panel == "time-chart" and {str(r) for r in refs} >= {
         "auxiliary.main-stalled-minutes", "auxiliary.main-still-minutes", "auxiliary.batch-runs",
         "auxiliary.batch-first-green", "auxiliary.crash-lost-minutes", "auxiliary.gaps-landed-per-hour"}
 

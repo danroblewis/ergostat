@@ -433,7 +433,7 @@ dashboards:
     panels:
       - {panel: document, title: Read me, size: s, draw: {text: "What this board is **for**"}}
       - {panel: table, title: Goals, query: {model: "all | where kind = goal | show state | as table"}, size: m}
-      - {panel: chart, title: Inbox, refs: [stock.inbox], size: m}
+      - {panel: time-chart, title: Inbox, query: {model: "all | keep stock.inbox | as series"}, draw: {nulls: connect}, size: m}
       - {panel: time-chart, title: Ticket states, query: {model: "all | projection ticket | states | show stage, items | as series"},
          draw: {style: stacked}, size: m}
       - {panel: time-chart, title: Ticket cycle time, query: [{id: took, sql: "with fs as (select state from model_states where projection = :projection and finished = 1), f as (select id, min(entered) as at from item_spans where projection = :projection and state in (select state from fs) and entered > :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s where s.projection = :projection and s.id = f.id) as took from f where not exists (select 1 from item_spans e where e.projection = :projection and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) order by time", projection: ticket, unit: s, name: took}, {id: median, model: "all | where kind = projection and name = ticket | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = projection and name = ticket | show finished, median took | as table"}, text: ["{finished} finished in the window; the median took {median took|duration}"]}, size: m}
@@ -460,7 +460,7 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg = opened(browser, url + "/ops")
     heading(pg)
     pg.wait_for_function("() => document.querySelector('#main h1').textContent.startsWith('Ops board')", timeout=WAIT)
-    for kind in ("document", "table", "chart", "time-chart"):
+    for kind in ("document", "table", "time-chart"):
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     # its cycle time: a dot an item finished in the window, its scale in durations, the median a dashed line
     took = pg.locator(".panel-kind-time-chart[aria-label='Ticket cycle time']")
@@ -472,7 +472,8 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg.locator(".panel-kind-time-chart path[data-stacked]").first.wait_for(timeout=WAIT)    # its states, stacked by stage
     assert "for" in pg.locator(".panel-kind-document strong").inner_text()
     pg.locator(".panel-kind-table table.general-table tbody tr").first.wait_for(timeout=WAIT)
-    pg.locator(".panel-kind-chart canvas, .panel-kind-chart p.muted").first.wait_for(timeout=WAIT)   # drawn, or said empty
+    inbox = pg.locator(".panel-kind-time-chart[aria-label='Inbox']")      # (the chart kind's: a Time chart of a stock)
+    inbox.locator(".time-chart, p.muted").first.wait_for(timeout=WAIT)   # drawn, or said empty
     pg.locator(".panel-kind-table[aria-label='Open tickets'] table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel.panel-form-diagram svg.canvas.bd g.node").first.wait_for(timeout=WAIT)
     assert settled(pg, 2500) == []

@@ -55,7 +55,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
     panels:
       - {panel: projections, system: $system, size: full}
       - {panel: events, system: $system}
-      - {panel: chart, system: $system}
+      - {panel: diagram, system: $system, query: {model: "$system | as dynamics"}}
 """
     spec, problems = read(write(tmp_path, text) / "ergostat.yaml")
     assert not errors(problems)
@@ -64,8 +64,6 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
     assert resolve(kept_table(spec), "/desk/desk-view")["name"] == "desk.desk-view"
     _, problems = read(write(tmp_path, text.replace("system: $system, size", "system: nowhere, size")) / "ergostat.yaml")
     assert "'nowhere' is not a system" in " ".join(errors(problems))
-    _, problems = read(write(tmp_path, MODEL.replace("refs: [stock.queue, flow.closed]", "refs: []")) / "ergostat.yaml")
-    assert errors(problems)                                     # a chart: refs, or a system
 
 
 def test_system_is_bound_from_the_address_and_scopes_the_panels_answered(tmp_path):
@@ -74,13 +72,9 @@ def test_system_is_bound_from_the_address_and_scopes_the_panels_answered(tmp_pat
   scoped:
     panels:
       - {panel: table, query: {model: "all | where kind = goal and scope = $system | as table"}}
-      - {panel: chart, system: $system}
+      - {panel: time-chart, query: {model: "all | where kind in (stock, flow) and scope = $system | as series"}}
 """
     p = project(tmp_path, text)
-    got = dashboard_api.answer(None, p, "scoped", {"plain": ["1"], "system": ["desk"]})
-    assert got["panels"][1]["system"] == "desk"
-    top = dashboard_api.answer(None, p, "scoped", {"plain": ["1"]})
-    assert top["panels"][1]["system"] == ""                          # drawn at the top level: everything
     from ergostat.web import server as ws
     answered = dashboard_api.answer(ws.Live(p), p, "scoped", {"system": ["desk"]}, wait=True)["panels"]
     from ergostat.modelquery.answer import answer as asked                 # (the page sends $system beside it)
@@ -88,7 +82,7 @@ def test_system_is_bound_from_the_address_and_scopes_the_panels_answered(tmp_pat
                 time.time() - 3600, time.time(), 60, time.monotonic() + 30)
     assert [r[got["columns"].index(next(c for c in got["columns"] if c["name"] == "name"))] for r in got["rows"]] \
         == ["short-queue"]                                             # desk's goals, not the top level's
-    names = {s["name"] for s in answered[1]["answer"]["series"]}
+    names = {s["name"] for s in asked(ws.Live(p), p, answered[1]["panel"]["query"]["model"], {"system": "desk"}, time.time() - 3600, time.time(), 60, time.monotonic() + 30)["series"]}
     assert names == {"queue", "closed"}                                # desk's stocks and flows
     listed = {d["name"]: d for d in dashboard_api.listing(p)}
     assert listed["ops"]["system"] is None

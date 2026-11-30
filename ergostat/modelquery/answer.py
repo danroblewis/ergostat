@@ -900,12 +900,16 @@ def as_series(st: State, at) -> dict:
             if c not in R.READINGS.get(n.kind, {}) and not (n.kind == "goal" and c == "u"):
                 continue
             got, role = a.reading(n.id, f"{c} over the window", _one_series, a, g, n, c, gr)
+            how = None
+            if got is None and n.kind == "flow" and c == "rate":   # no sensor's series: how the chart knew it
+                got, how = _flow_rate(a, n.name, gr)
             out.append({"name": f"{n.name} {c}" if len(cols) > 1 or shown else n.name, "part": n.id,   # (words, not its id)
-                        "reading": c,
+                        "reading": c, **({"how": how} if how else {}),
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         # (a level's unit as the model declares it: what split: unit panes it by, each headed with it)
                         **({"unit": n.props["unit"]} if role == "level" and n.props.get("unit") else {}),
                         **({"unit": "objects"} if n.kind == "projection" else {}),
+                        **({"unit": _flow_unit(a, n.name)} if n.kind == "flow" and _flow_unit(a, n.name) else {}),
                         **({} if got is not None else {"note": "no series"})})
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
@@ -1098,6 +1102,30 @@ def _effort(a: Asker, g: ModelGraph, n) -> list[dict]:
     return [{"start": r["started"], "end": r["ended"], "block": r["block"], "outcome": r.get("outcome"), "id": r["id"]}
             for r in got.rows if r.get("started") is not None and (r["ended"] is None or r["ended"] >= a.since)
             and r["started"] <= a.until]
+
+
+def _flow_unit(a: Asker, flow: str) -> str:
+    """A flow's rate's unit, as the chart said it: its own unit (else its stock's) an hour, ``tasks/h``."""
+    f = a.model.flows.get(flow)
+    if f is None:
+        return ""
+    stock = a.model.stocks.get(f.target or f.source or "")
+    unit = f.unit or (stock.unit if stock else "")
+    return f"{unit}/h" if unit and unit != "1" else ""
+
+
+def _flow_rate(a: Asker, flow: str, gr) -> tuple[list | None, str | None]:
+    """A flow no sensor's series reads, as the chart read it (series.rate): its items moving (the item index's moves
+    over the window), its valves' openings (the window's), its declared rate, else its stock's changes; per hour on
+    the query's grid, and how it was known. Bounded by the window: never a scan of the record."""
+    if getattr(a, "dry", False) or flow not in a.model.flows:
+        return None, None
+    from .. import series as S
+    end = min(a.until, gr.start + gr.n * gr.step)  # (the grid's steps, its last ending now: never a rate of the future)
+    got = S.rate(a.p, flow, end - gr.n * gr.step, end, gr.n)
+    if got is None:
+        return None, None
+    return [None if v is None else round(v, 6) for v in got[0]], got[1]
 
 
 def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, str]:

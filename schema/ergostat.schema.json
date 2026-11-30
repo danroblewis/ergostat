@@ -728,7 +728,6 @@
       "properties": {
         "panel": {
           "enum": [
-            "chart",
             "diagram",
             "projections",
             "projection-model",
@@ -845,34 +844,6 @@
         "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]}
       },
       "allOf": [
-        {
-          "if": {"properties": {"panel": {"const": "chart"}}},
-          "then": {
-            "required": ["refs"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fan",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "parts",
-                "points",
-                "quiet",
-                "refs",
-                "repeat",
-                "replay",
-                "says",
-                "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
         {
           "if": {"properties": {"panel": {"const": "diagram"}}},
           "then": {

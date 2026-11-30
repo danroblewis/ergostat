@@ -164,7 +164,7 @@ def test_save_keeps_a_system_file_s_dashboard_under_its_own_name(tmp_path):
             title: Board
             window: 1d
             panels:
-              - {panel: chart, refs: stock.queue}
+              - {panel: time-chart, query: {model: "all | keep stock.queue | as series"}}
         """)
     p = Project(mdl.load(tmp_path))
     d = p.model.spec.dashboards["desk.board"]

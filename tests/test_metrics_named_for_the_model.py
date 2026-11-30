@@ -361,7 +361,7 @@ DOCUMENTED = [   # (an old query, as docs/DASHBOARDS.md wrote it, and the new)
 def test_the_default_dashboards_ask_no_old_name(factory):
     from ergostat.web.dashboard_api import default
     d = default(factory)                                   # the model's default: its systems' measures and goals, by ref
-    assert d.panels and all(p.panel in ("chart", "table") for p in d.panels)   # its goals a table of their readings (the goals kind deleted)
+    assert d.panels and all(p.panel in ("time-chart", "table") for p in d.panels)   # its goals a table of their readings (the goals kind deleted)
     texts = json.dumps([p.params for p in d.panels]) + "".join(
         x.read_text() for x in sorted((ROOT / "ergostat" / "web" / "ui" / "src" / "pages" / "dashboard").rglob("*.ts*")))
     texts += "".join(x.read_text() for x in (ROOT / "dev" / "model").glob("*.yaml"))

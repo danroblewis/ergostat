@@ -68,9 +68,12 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     pg.locator("[data-panel='process'] .diagram-reduced svg.canvas .pm-node").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-diagram-compact a.diagram-open").count() == 3
     # the stocks as steps, held between readings; the flows a chart of their own
-    pg.locator("[data-panel='stocks'] .chart-group[data-plots='levels'][data-step='1'] canvas").first.wait_for(timeout=WAIT)
-    assert pg.locator("[data-panel='stocks'] .chart-group[data-plots='rates']").count() == 0
-    assert pg.locator("[data-panel='flows'] .chart-group[data-plots='levels']").count() == 0
+    # (Time charts of the model query's series: levels a pane of their own, rates another)
+    pg.locator("[data-panel='stocks'] .time-chart .tc-pane[data-kind='level']").first.wait_for(timeout=WAIT)
+    assert pg.locator("[data-panel='stocks'] .tc-pane[data-kind='rate']").count() == 0
+    pg.locator("[data-panel='flows'] .time-chart .tc-pane[data-kind='rate'], [data-panel='flows'] p.muted").first \
+        .wait_for(timeout=WAIT)
+    assert pg.locator("[data-panel='flows'] .tc-pane[data-kind='level']").count() == 0
     # the runs: by outcome over time, each block's row
     pg.locator("[data-panel='runs-blocks'] a", has_text="worker").first.wait_for(timeout=WAIT)
     # the projections: a card titled by the projection, its graph of states inline, no system heading

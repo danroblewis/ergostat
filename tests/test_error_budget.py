@@ -46,7 +46,7 @@ blocks:
 dashboards:
   checks:
     panels:
-      - {panel: chart, refs: [auxiliary.left, auxiliary.level]}
+      - {panel: time-chart, query: {model: "all | keep auxiliary.left, auxiliary.level | as series"}}
 """
 
 
@@ -244,7 +244,7 @@ def test_the_factory_declares_its_error_budget_on_the_verification_lane():
     assert b.type == "budget" and str(b.inputs["retroactive"]) == "auxiliary.verify-retroactive"
     assert str(b.inputs["spent"]) == "auxiliary.verify-escapes"
     refs = textwrap.dedent((root / "dev" / "model" / "landing.yaml").read_text())
-    assert "auxiliary.error-budget-left, auxiliary.check-level]" in refs
+    assert "auxiliary.error-budget-left, auxiliary.check-level |" in refs
     mine = ("error-budget", "check-level", "verify-retroactive")
     assert [str(x) for x in problems if "landing.yaml" in str(x.where) and any(n in x.message for n in mine)] == []
 

@@ -214,20 +214,30 @@
      }
     },
     {
-     "panel": "chart",
+     "panel": "time-chart",
      "id": "stocks",
      "title": "Its stocks: levels over the window",
-     "system": "$system",
-     "parts": "stocks",
-     "size": "m"
+     "size": "m",
+     "query": {
+      "model": "all | where kind in (stock, auxiliary) and scope = $system | as series"
+     },
+     "draw": {
+      "nulls": "connect",
+      "split": "unit",
+      "empty": "No stock of its own here, or none read in the window."
+     }
     },
     {
-     "panel": "chart",
+     "panel": "time-chart",
      "id": "flows",
      "title": "Its flows: rates over the window",
-     "system": "$system",
-     "parts": "flows",
-     "size": "m"
+     "size": "m",
+     "query": {
+      "model": "all | where kind = flow and scope = $system | as series"
+     },
+     "draw": {
+      "empty": "No flow of its own here, or none known in the window."
+     }
     },
     {
      "panel": "time-chart",

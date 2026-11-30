@@ -16,6 +16,8 @@ export interface TSeries {
   band?: { lo: number | null; hi: number | null; hold?: string };
   /** when the controller ran (a goal's u: its blocks' runs) */
   effort?: Span[];
+  /** how it was known when no sensor read it (a flow's rate: its items moving, its valves' openings, declared, ...) */
+  how?: string;
 }
 /** A query entry's own words for how it is drawn (query/presets.py DRAWN): its kind, role, unit and name. */
 export interface Drawn { id: string; kind?: string; role?: string; unit?: string; name?: string }
@@ -50,7 +52,8 @@ export function seriesOf(results: Result[], drawn: Drawn[], skip: Set<string>, w
       out.push({ query: String(r.id), at: i, name: (r.series!.length === 1 && d?.name) || s.name || s.key || String(r.id),
         times: s.times || times, values: (s.values || []).map((v: unknown) => (v == null || v === "" ? null : Number(v))),
         kind, role: role === "level" || role === "rate" || role === "count" ? undefined : role,
-        unit: String(d?.unit ?? s.unit ?? r.unit ?? ""), band: s.band, effort: s.effort });
+        unit: String(d?.unit ?? s.unit ?? r.unit ?? ""), band: s.band, effort: s.effort,
+        ...(s.how ? { how: String(s.how) } : {}) });
     });
   }
   return out;

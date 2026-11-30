@@ -75,7 +75,7 @@ def test_the_runs_endpoint_and_its_panel_kind(runs):
     got = server._answer(server.Live(p), "runs", {"points": ["12"]}, p)
     assert got["projection"] == "ergostat.run" and {b["block"] for b in got["blocks"]} == {"fixer", "improver"}
     assert "runs" not in dashboard_api.PATHS and "glance" not in dashboard_api.PATHS     # (round 6: a table and a time chart)
-    assert {"parts"} <= KINDS["chart"] and {"compact"} <= KINDS["diagram"] and "glance" not in KINDS
+    assert "chart" not in KINDS and {"compact"} <= KINDS["diagram"] and "glance" not in KINDS
 
 
 def test_each_projection_card_carries_its_moves(runs):
@@ -85,7 +85,7 @@ def test_each_projection_card_carries_its_moves(runs):
     assert {(m["from"], m["to"]): m["n"] for m in k["moves"]} == {(None, "open"): 3, ("open", "done"): 1}
 
 
-@pytest.mark.parametrize("panel, bad", [("{panel: chart, parts: stocks, system: desk}", False), ("{panel: chart, parts: levels, system: desk}", True),
+@pytest.mark.parametrize("panel, bad", [("{panel: chart, parts: stocks, system: desk}", True),
                                         ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: true}", False),
                                         ("{panel: diagram, query: {model: 'desk | as dynamics'}, compact: yes please}", True),
                                         ("{panel: diagram, address: /diagrams, compact: true}", True),

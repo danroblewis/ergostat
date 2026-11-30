@@ -32,7 +32,7 @@ KEPT = 30.0           # s: a finished panel, and its moment's snapshot, kept for
 DROP = 6.0            # s: a waiting job no poll has asked for in this long is dropped before it starts
 MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
-PATHS = {"chart": "series"}
+PATHS: dict[str, str] = {}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"projections": "items-overview",
               "projection-model": "projections/{projection}",
@@ -44,7 +44,7 @@ PATHS.update({"diagram-projections": "graph",
 PATHS.update({"costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
-SCOPED_HERE = ("chart", "projections")
+SCOPED_HERE = ("projections",)
 FIXED = {"diagram-projections": {"view": ["process"]},
          }
 
@@ -58,11 +58,17 @@ def default(spec) -> Dashboard:
         goals = sorted(g for g, x in spec.goals.items() if s in spec.chain(x.system))
         refs = [str(r) for r in spec.show.get(s, [])] or list(dict.fromkeys(str(spec.goals[g].of) for g in goals))[:5]
         if refs:
-            d.panels.append(Panel("chart", f"{s}: its measures", "m", params={"refs": refs}))
+            d.panels.append(Panel("time-chart", f"{s}: its measures", "m", params=measures_chart(refs)))
         if goals:
             d.panels.append(Panel("table", f"{s}: its goals", "m", params=goals_table(s)))
     d.panels = d.panels[:MOST]
     return d
+
+
+def measures_chart(refs: list[str]) -> dict:
+    """A system's measures as a Time chart of the model query's series (the chart kind it replaced: deleted): levels
+    held between readings, a flow's rate as the chart read it where no sensor's series reads it."""
+    return {"query": {"model": f"all | keep {', '.join(refs)} | as series"}, "draw": {"nulls": "connect"}}
 
 
 GOALS = ("show name, open loop, state, why, keeps, value, how far, y over window, allowed lo, allowed hi, urgency "
@@ -305,13 +311,6 @@ def _run(live, p, panel: Panel, q: dict, snap):
         return got
     if panel.panel not in PATHS:                   # drawn by the page from its parameters alone (a legend)
         return {k: v for k, v in panel.params.items() if k not in ("fit", "quiet")}
-    system = panel.params.get("system")
-    contains = _contains(p, system) if isinstance(system, str) and system and not system.startswith("$") else None
-    if panel.panel == "chart" and not panel.params.get("refs"):     # a system's: its stocks and flows
-        parts = panel.params.get("parts")             # stocks or flows alone: each its own chart
-        refs = [f"{k}.{r['name']}" for k, plural in (("stock", "stocks"), ("flow", "flows")) if parts in (None, plural)
-                for r in (contains or _contains(p, "") or {}).get(plural, [])][:8]
-        panel = dataclasses.replace(panel, params={**panel.params, "refs": refs})
     path, asked = PATHS[panel.panel], {k: v for k, v in panel.params.items()
                                        if k not in ("fit", "quiet", "counts", "views", "filter", "controls", "parts",
                                                     "compact")
@@ -320,16 +319,6 @@ def _run(live, p, panel: Panel, q: dict, snap):
         path = path.replace("{" + k + "}", quote(str(asked.pop(k)), safe=""))
     got = _answer(live, path, {**q, **FIXED.get(panel.panel, {}), **query(asked)}, p, snap)
     return got
-
-
-def _contains(p, system: str | None) -> dict | None:
-    """What a system contains (spec/scope.py), by plural: None when the model has no such system."""
-    from ..spec.scope import scope
-    spec = getattr(p.model, "spec", None)
-    if spec is None or system is None:
-        return None
-    got = scope(spec).get(system)
-    return got["contains"] if got else None
 
 
 def answer(live, p, name: str | None, q: dict, wait: bool = False) -> dict | None:

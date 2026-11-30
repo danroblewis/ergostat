@@ -64,7 +64,7 @@ dashboards:
     window: 2h
     panels:
       - {panel: events, about: short-queue, size: full}
-      - {panel: chart, refs: [stock.queue, flow.closed], size: m}
+      - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: projection-model, projection: ticket, size: m}
       - {panel: events, about: short-queue, note: its events}
       - {panel: item-fields, item: ticket/1, size: s}
@@ -122,14 +122,14 @@ def test_a_dashboard_loads_validates_and_round_trips(tmp_path):
     assert list(v.iter_errors(bad))
 
 
-def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
-    text = MODEL.replace("refs: [stock.queue, flow.closed]", "refs: [stock.queue, stock.nope]")
+def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
+    text = MODEL.replace("{panel: events, about: short-queue, size: full}", "{panel: events, about: nope, size: full}")
     write(tmp_path, text)
-    line = next(i for i, x in enumerate(text.splitlines(), 1) if "stock.nope" in x)
+    line = next(i for i, x in enumerate(text.splitlines(), 1) if "about: nope" in x)
     assert main(["-C", str(tmp_path), "check", "--json"]) == 1
     found = [x for x in json.loads(capsys.readouterr().out)["found"] if x["level"] == "error"]
     assert [(x["code"], x["about"], Path(x["file"]).name, x["line"]) for x in found] == \
-        [("unknown-ref", "stock.nope", "ergostat.yaml", line)], found
+        [("unknown-ref", "goal.nope", "ergostat.yaml", line)], found
 
 
 @pytest.mark.parametrize("old, new, code, about", [
@@ -139,10 +139,8 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
     ("{panel: projection-model, projection: ticket, size: m}", "{panel: projection-model, projection: tickets}",
      "unknown-ref", "projections.tickets"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
-    ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [auxiliary.x]}", "unknown-ref",
-     "auxiliary.x"),
-    ("{panel: chart, refs: [stock.queue, flow.closed], size: m}", "{panel: chart, refs: [goal.short-queue]}", "wrong-kind",
-     ""),
+    ("{panel: time-chart, query: {model: \"all | keep stock.queue, flow.closed | as series\"}, size: m}",
+     "{panel: chart, refs: [stock.queue]}", "bad-dashboard", ""),
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
@@ -172,12 +170,12 @@ def test_a_dashboard_in_a_system_s_file_is_named_by_that_system(tmp_path):
         dashboards:
           ops:
             panels:
-              - {panel: chart, refs: stock.queue}
+              - {panel: document, draw: {text: queue}}
         """)
     spec, problems = read(tmp_path / "ergostat.yaml")
     assert not [p for p in problems if p.level == "error"], problems
     assert set(spec.dashboards) == {"ops", "desk.ops"} and spec.dashboards["desk.ops"].system == "desk"
-    assert spec.dashboards["desk.ops"].panels[0].params == {"refs": "stock.queue"}   # as written
+    assert spec.dashboards["desk.ops"].panels[0].params == {"draw": {"text": "queue"}}   # as written
 
 
 
@@ -229,6 +227,9 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
         if x["panel"]["panel"] == "document":
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
+        if x["panel"]["panel"] == "time-chart":            # (a component: the model query's answer, its series)
+            assert x["answer"]["results"][0]["shape"] == "series"
+            continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     assert got["panels"][2]["answer"]["projection"] == "ticket"   # (its own answer, not another's)
     listed = api(live, "dashboards", {})
@@ -242,7 +243,7 @@ OTHER = MODEL + """\
     window: 2h
     panels:
       - {panel: projections}
-      - {panel: chart, refs: [stock.queue, flow.closed], size: m}
+      - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: document, draw: {text: other words}}
       - {panel: projection-model, projection: ticket}
 """
@@ -258,11 +259,11 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "chart", "document", "projection-model"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "time-chart", "document", "projection-model"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
-            if x["panel"]["panel"] != "document":
+            if x["panel"]["panel"] not in ("document", "time-chart"):
                 assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     assert other["panels"][2]["answer"] == {"text": "other words"}
     assert other["panels"][0]["answer"] != ops["panels"][0]["answer"]
@@ -298,7 +299,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
-    assert all("answer" in kinds[k] for k in ("chart", "item-fields", "events", "projections",
+    assert all("answer" in kinds[k] for k in ("time-chart", "item-fields", "events", "projections",
                                               "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
@@ -319,7 +320,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["chart, refs: stock.queue", "projections", "document, draw: {text: n}"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "projections", "document, draw: {text: n}"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):
@@ -336,7 +337,7 @@ def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_pat
     assert len(got["panels"]) == MOST
     assert not [x for x in got["panels"] if x.get("busy") or x.get("pending") or "error" in x], got["panels"]
     for x in got["panels"]:
-        if x["panel"]["panel"] != "document":
+        if x["panel"]["panel"] not in ("document", "time-chart"):
             assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
 
 
