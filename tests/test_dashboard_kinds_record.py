@@ -1,5 +1,5 @@
-"""The record group's kinds of panel (SPEC §4f): events (GET /api/events) and goal-crossings (GET
-/api/loops/{goal}). Each is declared in YAML and checked, a wrong parameter is an error at its line, and the
+"""The record group's kinds of panel (SPEC §4f): events (GET /api/events; goal-crossings is a table of the model
+query's crossings now). Each is declared in YAML and checked, a wrong parameter is an error at its line, and the
 dashboard's answer for each is what its own endpoint says of the same moment."""
 
 import time
@@ -17,7 +17,6 @@ RECORD = MODEL.replace("dashboards:\n", """dashboards:
     panels:
       - {panel: events, match: "ticket.*", item: ticket/1, machine: fixer, runs: true, window: true, n: 40}
       - {panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, fit: true, size: full}
-      - {panel: goal-crossings, goal: short-queue}
 """)
 
 
@@ -26,11 +25,10 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     spec, problems = read(write(tmp_path, RECORD) / "ergostat.yaml")
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["record"]
-    assert [p.panel for p in d.panels] == ["events", "events", "goal-crossings"]
+    assert [p.panel for p in d.panels] == ["events", "events"]
     assert d.panels[0].params == {"match": "ticket.*", "item": "ticket/1", "machine": "fixer", "runs": True, "window": True,
                                   "n": 40}
     assert d.panels[1].params == {"about": "short-queue", "from": 1700000000, "to": 1700003600.5, "fit": True}
-    assert d.panels[2].params == {"goal": "short-queue"}
     assert main(["-C", str(tmp_path), "check"]) == 0
 
 
@@ -53,8 +51,6 @@ SPAN = "{panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, 
     (SPAN, "{panel: events, from: 1700003600, to: 1700000000}", "bad-dashboard", ""),
     (SPAN, "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
     (SPAN, "{panel: events, remote: elsewhere}", "unknown-ref", "remote.elsewhere"),
-    ("{panel: goal-crossings, goal: short-queue}", "{panel: goal-crossings, goal: nope}", "unknown-ref", "goal.nope"),
-    ("{panel: goal-crossings, goal: short-queue}", "{panel: goal-crossings, title: Crossings}", "bad-dashboard", ""),
 ])
 def test_a_wrong_parameter_is_an_error_at_its_line(tmp_path, old, new, code, about):
     text = RECORD.replace(old, new)
@@ -65,7 +61,7 @@ def test_a_wrong_parameter_is_an_error_at_its_line(tmp_path, old, new, code, abo
 
 
 def test_check_refuses_a_goal_the_model_does_not_have(tmp_path, capsys):
-    write(tmp_path, RECORD.replace("{panel: goal-crossings, goal: short-queue}", "{panel: goal-crossings, goal: nope}"))
+    write(tmp_path, RECORD.replace("about: short-queue, from", "about: nope, from"))
     assert main(["-C", str(tmp_path), "check"]) == 1
     assert "nope" in capsys.readouterr().out
 
@@ -99,8 +95,8 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint_does(live):
             path = path.replace("{goal}", params.pop("goal"))
         alone = api(live, path, {"since": [str(got["window"])], "at": [str(at)], **query(params)})
         assert x["answer"] == alone, x["panel"]
-    first, second, crossings = (x["answer"] for x in got["panels"])
+    first, second = (x["answer"] for x in got["panels"])
     assert first == []                                       # ticket/1's ticket.* events, from fixer: none here
     assert {e["item"] for e in second} == {"short-queue"}                          # the goal's own, from 2 h ago
-    assert [e["type"] for e in crossings["crossings"]] == ["loop.off"]
+    assert "loop.off" in [e["type"] for e in second]
 

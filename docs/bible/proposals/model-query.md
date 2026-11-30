@@ -719,6 +719,10 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   order, those named in the same `show` once, one holding every row's own id left out); `:q` searched word by word
   (each word in its id or one of its fields) and `:finished hide` not applied while a `where state` the source answers
   or a search narrows them.
+  The expand step `crossings` after a goal (`goal G | crossings`): its crossings in the window, the newest 20
+  newest first, `time`, `crossing` (missed or met), `value`, `how far` (from the crossing's own data, its setpoint
+  and error then, in its unit's words) and `link` (the Events page about it from it to the next); computed, read
+  as /api/loops/G reads them (state.crossings_of: the record's index by key and type).
 - **Round 6 of phase 6 (2026-11-30):** a projection's state says its `stage` (`states | show state, stage`): waiting
   (its first state and those a block takes from), working, stopped (paused, dead) or done (its finished states), from
   the model alone (rows.stage_of, the Overview's grouping); `states | show stage, items | as series` sums its states

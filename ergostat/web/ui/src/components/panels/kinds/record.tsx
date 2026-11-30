@@ -1,10 +1,8 @@
 import { type ReactNode, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { RecordEvent } from "../../events";
-import { crossingsTitle, GoalCrossings } from "../../goalRecord";
 import { RecordEvents, RemoteEvents } from "../../recordEvents";
 import { PanelFrame } from "../../charts/PanelView";
-import { Async } from "../../ui";
 import type { PanelBodyProps, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 import { asQueryPanel, paramsOf } from "./core";
@@ -19,8 +17,8 @@ import { EventsFilter, filteredDef } from "./eventsFilter";
      (the query box, "Unexplained only", the scope's words, the remotes' links, "Show runs": eventsFilter.tsx), what
      is chosen kept in the page's address (q=, runs=, the scope) over its own parameters; `sessions` the conversation
      of an agent's latest AI session, a run's or a session's (their claude.* events: sessionlog.py); `quiet: true` not
-     drawn while it has no events (a page's: a run with no AI session);
-   - goal-crossings: when a goal crossed its bound in the window (GET /api/loops/{goal}). */
+     drawn while it has no events (a page's: a run with no AI session).
+   (goal-crossings, a goal's crossings, is a table of the model query's `goal G | crossings` now: deleted.) */
 
 /** What an events panel asks GET /api/events, by the endpoint's own names (none: its newest 80). */
 export const EVENTS_PARAMS = ["match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "system",
@@ -91,29 +89,6 @@ function EventsBody(p: PanelBodyProps) {
   return p.def.filter ? <FilteredBody {...p} /> : <ListBody {...p} />;
 }
 
-function useLoop({ def, every, refreshKey }: PanelBodyProps) {
-  return usePanelApi<any>(def.goal ? `loops/${encodeURIComponent(def.goal)}` : null, {}, every, refreshKey);
-}
-
-function CrossingsBody(p: PanelBodyProps) {
-  const lp = useLoop(p);
-  const goal = String(p.def.goal || "");
-  if (!goal) return <p className="note lvl-error">A goal-crossings panel needs goal:.</p>;
-  return (
-    <div className="panel-table">
-      <Async state={lp} what="Its crossings">
-        {(d) => d?.crossings?.length ? (
-          <>
-            {!p.def.title && <p className="muted small">{crossingsTitle(d)}</p>}
-            <GoalCrossings goal={goal} lp={d} />
-          </>
-        ) : <p className="muted">{d ? `${goal} did not cross its bound in the window.` : `${goal} is not a goal.`}</p>}
-      </Async>
-    </div>
-  );
-}
-
-
 /** Framed; a quiet one (a page's) not drawn at all while it has no events, its answer then given to its body. */
 function EventsFrame(p: PanelBodyProps & { tools?: ReactNode }) {
   const quiet = !!p.def.quiet && !p.def.remote && !p.def.filter;
@@ -130,5 +105,4 @@ function EventsFrame(p: PanelBodyProps & { tools?: ReactNode }) {
 
 export const RECORD: Record<string, PanelKind> = {
   events: { label: "Events of the record", Frame: EventsFrame },
-  "goal-crossings": { label: "A goal's crossings", needs: "goal", Body: CrossingsBody },
 };

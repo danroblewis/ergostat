@@ -171,9 +171,8 @@ KINDS.update({
     #   system: the events behind what that system contains (its projections' items, its blocks' and agents' own);
     #   query: the event query (eventquery.py: plain words a full-text search, else an expression; unexplained())
     #   sessions: the conversation of an agent's, a run's or a session's AI sessions (sessionlog.py), their claude.* events
-    "goal-crossings": {"goal"},                           # GET /api/loops/{goal}: its crossings in the window
 })
-NEEDS_RECORD: dict[str, str] = {"goal-crossings": "goal"}   # KIND → the parameter it cannot do without
+NEEDS_RECORD: dict[str, str] = {}   # KIND → the parameter it cannot do without
 
 
 def _bad_query(text: str, variables: tuple = ()) -> str | None:
@@ -645,6 +644,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "agent-log": ("agent", '{panel: document, title: End of its log, query: {model: "all | where kind = block and '
                            'name = {P} | where log | show log | as document"{B}}, draw: {format: log-tail, column: log, '
                            'lines: 15}, quiet: true}'),
+    # (round 6: a goal's crossings, the model query's)
+    "goal-crossings": ("goal", '{panel: table, title: Its crossings, query: {model: "all | goal {P} | crossings | as '
+                               'table"{B}}, draw: {columns: [{name: link, title: when, format: link, to: path, text: '
+                               '"{time|time}"}, {name: crossing}, {name: value, format: number}, {name: how far, none: '
+                               '""}], empty: It did not cross its bound in the window.}}'),
     # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
     "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
                                 'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
@@ -731,7 +735,6 @@ ABOUT = {
     "costs": "What a system's work consumes, for capacity planning: AI spend in dollars per hour, CPU in cores, and the "
              "peak memory in MB, each over the window with its top consumers.",
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
-    "goal-crossings": "When one goal's value crossed its setpoint in the window.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "goal-control": "One goal's control loop as a block diagram, and the changes proposed for it.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "

@@ -1,4 +1,4 @@
-"""The record group's panels in the browser (SPEC §4f): events and goal-crossings each draw on a
+"""The record group's panels in the browser (SPEC §4f): events and a goal's crossings (a table) each draw on a
 declared dashboard with no page error, and the Record page, now an events panel, still draws and filters by its
 address.
 
@@ -30,7 +30,9 @@ dashboards:
     panels:
       - {{panel: events, title: Tickets done, match: ticket.done, size: m}}
       - {{panel: events, title: The goal's, about: {GOAL}, size: m}}
-      - {{panel: goal-crossings, title: Crossings, goal: {GOAL}, size: m}}
+      - {{panel: table, title: Crossings, query: {{model: "all | goal {GOAL} | crossings | as table"}},
+         draw: {{columns: [{{name: link, title: when, format: link, to: path, text: "{{time|time}}"}}, {{name: crossing}},
+         {{name: value, format: number}}, {{name: how far, none: ""}}]}}, size: m}}
       - {{panel: table, title: Decisions, query: {{model: "all | goal {GOAL} | decisions | as table"}},
          draw: {{columns: [{{name: count, format: number}}, {{name: link, title: decision, format: link, to: path,
          text: "{{decision}}"}}]}}, size: m}}
@@ -70,7 +72,7 @@ def test_each_record_kind_draws_on_a_declared_dashboard(browser, recorded):  # n
     goal = pg.locator(".panel.panel-kind-events[aria-label=\"The goal's\"]")
     goal.locator("tbody tr").first.wait_for(timeout=WAIT)
     assert {"loop.off", "loop.on", "controller.decided"} <= set(goal.locator("tbody tr td:nth-child(2)").all_inner_texts())
-    crossings = pg.locator(".panel.panel-kind-goal-crossings table.crossings tbody tr")
+    crossings = pg.locator(".panel.panel-kind-table[aria-label='Crossings'] tbody tr")     # the crossings step
     crossings.first.wait_for(timeout=WAIT)
     assert crossings.count() == 2
     link = crossings.last.locator("a")                                    # the oldest: off, to the next crossing

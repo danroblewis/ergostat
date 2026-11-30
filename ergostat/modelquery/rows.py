@@ -945,7 +945,7 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
 NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
-           "decisions": ("decision", "count", "link"),
+           "decisions": ("decision", "count", "link"), "crossings": ("time", "crossing", "value", "how far", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -1166,7 +1166,7 @@ def decisions(a: Asker, goals: list[str]) -> Rows:
             continue
         a.computed_reading(f"goal.{name}", "decisions")
         got = of(a.p, name, a.since, a.until)
-        link = (f"/events?item={q(name, safe='')}&match=controller.decided&from={a.since:g}&to={a.until:g}")
+        link = (f"/events?item={q(name, safe='')}&match=controller.decided&from={a.since}&to={a.until}")
         for words, n in got.get("kinds") or ():
             rows.append({"goal": name, "decision": str(words).replace("#", "N"), "count": n, "link": link})
     cols = [col("decision", role="dim", cls=COMPUTED), col("count", "number", "measure", COMPUTED),
@@ -1174,6 +1174,42 @@ def decisions(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("decisions", cols, rows)
+
+
+CROSSINGS_MOST = 20     # the crossings a goal's step answers, its newest (as its page drew them)
+
+
+def crossings(a: Asker, goals: list[str]) -> Rows:
+    """Each goal's crossings in the window, newest first (the last 20): ``time``, ``crossing`` (missed, or met), its
+    ``value`` then, ``how far`` it was off when it missed (in its unit's words, from the crossing's own data: its
+    setpoint and error then) and ``link`` the Events page about the goal from it to the next. Read as /api/loops/NAME
+    reads them (state.crossings_of: the record's index by its key and type, the window's and the one before it)."""
+    from urllib.parse import quote as q
+
+    from ..state import crossings_of, off_by_words
+    rows: list[dict] = []
+    for name in goals:
+        c = a.model.controllers.get(name)
+        if c is None or a.p is None:
+            continue
+        a.computed_reading(f"goal.{name}", "crossings")
+        unit = getattr(a.model.stocks.get(c.holds), "unit", "") or ""
+        got = [e for e in crossings_of(a.p, name, a.since, a.until) if e["time"] >= a.since]
+        got = got[-CROSSINGS_MOST:]
+        for i, e in enumerate(got):
+            d = e.get("data") or {}
+            to = got[i + 1]["time"] if i + 1 < len(got) else a.until
+            off = e["type"] == "loop.off"
+            rows.append({"goal": name, "time": e["time"], "crossing": "missed" if off else "met", "value": d.get("value"),
+                         "how far": off_by_words(d.get("setpoint") or c.setpoint, d.get("error"), c.tolerance, unit, True)
+                         if off else None,
+                         "link": f"/events?about={q(name, safe='')}&from={e['time']}&to={to}"})
+    rows.sort(key=lambda r: -r["time"])
+    cols = [col("time", "time", cls=COMPUTED), col("crossing", role="dim", cls=COMPUTED),
+            col("value", "number", "measure", COMPUTED), col("how far", cls=COMPUTED), col("link", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("crossings", cols, rows)
 
 
 def _feedback(spec, model) -> list[dict]:

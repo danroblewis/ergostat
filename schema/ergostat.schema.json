@@ -754,7 +754,6 @@
             "runs",
             "costs",
             "events",
-            "goal-crossings",
             "diagram-projections",
             "goal-control",
             "table",
@@ -1484,29 +1483,6 @@
                 "to",
                 "views",
                 "window"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "goal-crossings"}}},
-          "then": {
-            "required": ["goal"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "goal",
-                "live",
-                "note",
-                "on",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "title",
-                "views"
               ]
             }
           }

@@ -44,7 +44,7 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items",
               "item-state-timeline": "items/{item}", "item-field-chart": "items/{item}",
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
-PATHS.update({"events": "events", "goal-crossings": "loops/{goal}"})   # record
+PATHS.update({"events": "events"})   # record
 PATHS.update({"diagram-projections": "graph",
               "goal-control": "loop-control"})   # attention
 PATHS.update({"runs": "runs", "costs": "costs"})   # overview

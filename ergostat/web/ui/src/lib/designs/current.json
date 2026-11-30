@@ -1592,11 +1592,39 @@
      "goal": "$goal"
     },
     {
-     "panel": "goal-crossings",
+     "panel": "table",
      "id": "crossings",
      "size": "m",
      "fit": true,
-     "goal": "$goal"
+     "title": "Its crossings",
+     "note": "In the window, the newest 20 first: each a link to what was recorded from it to the next.",
+     "query": {
+      "model": "all | goal $goal | crossings | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "link",
+        "title": "when",
+        "format": "link",
+        "to": "path",
+        "text": "{time|time}"
+       },
+       {
+        "name": "crossing"
+       },
+       {
+        "name": "value",
+        "format": "number"
+       },
+       {
+        "name": "how far",
+        "none": ""
+       }
+      ],
+      "flex": "how far",
+      "empty": "It did not cross its bound in the window."
+     }
     },
     {
      "panel": "table",
