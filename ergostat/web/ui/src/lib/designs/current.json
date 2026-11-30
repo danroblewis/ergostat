@@ -2414,12 +2414,39 @@
      }
     },
     {
-     "panel": "projection-model",
+     "panel": "table",
      "id": "model",
      "title": "In the model",
-     "size": "m",
+     "size": "full",
      "fit": true,
-     "projection": "$projection"
+     "query": {
+      "model": "all | projection $projection | counted | as table"
+     },
+     "draw": {
+      "empty": "Nothing in the model counts these items.",
+      "group": [
+       "kind"
+      ],
+      "group_head": "{kind}",
+      "columns": [
+       {
+        "name": "link",
+        "title": "part",
+        "format": "link",
+        "to": "path",
+        "text": "{name}"
+       },
+       {
+        "name": "why",
+        "title": "why it is there"
+       },
+       {
+        "name": "state",
+        "title": "",
+        "none": ""
+       }
+      ]
+     }
     },
     {
      "panel": "graph",

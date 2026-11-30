@@ -166,7 +166,7 @@ def test_save_for_one_item_refuses_what_is_not_an_item(tmp_path):
     before = p.model.path.read_text()
     for draft in ({"level": "item", "projection": "nothing", "item": "1"},
                   {"level": "item", "projection": "ticket", "item": ""},
-                  {"level": "item", "projection": "ticket", "item": "1", "panels": [{"panel": "projection-model", "projection": "$agent"}]}):
+                  {"level": "item", "projection": "ticket", "item": "1", "panels": [{"panel": "table", "query": {"model": "all | projection $agent | counted | as table"}}]}):
         try:
             display.save(p, {"panels": [{"panel": "document", "draw": {"text": "x"}}], **draft}, snap())
         except pr.ProposalError:

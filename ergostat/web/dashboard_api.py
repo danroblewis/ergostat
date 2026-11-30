@@ -35,7 +35,6 @@ JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS: dict[str, str] = {}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"projections": "items-overview",
-              "projection-model": "projections/{projection}",
               "item-why": "why", "item-summary": "items/{item}",
               "item-fields": "items/{item}"})   # items
 PATHS.update({"events": "events"})   # record

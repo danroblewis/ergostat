@@ -47,7 +47,7 @@ dashboards:
   ticket:
     title: Tickets, my way
     panels:
-      - {panel: projection-model, projection: $projection}
+      - {panel: table, query: {model: "all | projection $projection | counted | as table"}}
 projections:
   ticket:
     query: key.startswith('ticket/')
@@ -92,7 +92,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     assert ds["watch"].panels[0].params == {"draw": {"text": "What is on watch"}}
     assert ds["goals"].panels[0].params == {"quiet": True}
     assert ds["one-agent"].panels[0].params["query"]["model"].endswith("name = $agent | show rung | as document")
-    assert ds["ticket"].panels[0].params == {"projection": "$projection"}   # named as a projection: its page, $projection it
+    assert ds["ticket"].panels[0].params == {"query": {"model": "all | projection $projection | counted | as table"}}   # named as a projection: its page, $projection it
     p = Project(mdl.load(d))
     listed = {x["name"]: (x["nav"], x["page"]) for x in dashboard_api.listing(p)}
     assert listed == {"default": (None, None), "crew": ("", None), "watch": ("On watch", None),
@@ -114,7 +114,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("    page: agent\n", "    page: agent\n    nav: true\n", "bad-dashboard"),
     ("    nav: true\n", "    page: agent\n", "defined-twice"),           # crew first: one-agent is the second
     ("  crew:\n", "  api:\n", "bad-name"),
-    ("      - {panel: projection-model, projection: $projection}", "      - {panel: projection-model, projection: $item}", "bad-dashboard"),
+    ("      - {panel: table, query: {model: \"all | projection $projection | counted | as table\"}}", "      - {panel: table, query: {model: \"all | projection $item | counted | as table\"}}", "bad-dashboard"),
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
     ("{panel: events, quiet: true}", "{panel: events, quiet: maybe}", "bad-dashboard"),

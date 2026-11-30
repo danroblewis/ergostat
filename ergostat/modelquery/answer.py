@@ -407,7 +407,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     a, g, sel, b = st.a, st.g, st.sel, st.b
     prev = st.rows
     took = 0
-    if s.name in ("states", "fields", "moves", "items", "kinds"):
+    if s.name in ("states", "fields", "moves", "items", "kinds", "counted"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
         if s.name == "items" and sel.item is not None:     # item X | items: the item's own row, in its projection
@@ -425,6 +425,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             return 0
         if s.name == "states":
             st.rows = R.states(a, ks)
+        elif s.name == "counted":                    # (what in the model counts it, each with why: spec/footprint)
+            st.rows = R.counted(a, g, ks)
         elif len(ks) > 1:
             raise QueryError(f"{s.name} follows one projection; these parts hold {len(ks)}", s.at)
         elif s.name == "fields":

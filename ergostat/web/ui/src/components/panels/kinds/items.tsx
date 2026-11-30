@@ -6,7 +6,7 @@ import { PanelFrame } from "../../charts/PanelView";
 import {
   ItemFields, ItemSummary, ItemWhy, whySays,
 } from "../../itemParts";
-import { ProjectionModel, ProjectionsOverview } from "../../projectionParts";
+import { ProjectionsOverview } from "../../projectionParts";
 import { Async, Loading } from "../../ui";
 import { usePanelAnswer } from "../shared";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -53,14 +53,6 @@ function ProjectionsFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-function ProjectionModelFrame({ def, every, refreshKey, tools }: FrameProps) {
-  const fp = usePanelAnswer<any>(pathOf("projections", def.projection), { draft: def.draft }, every, refreshKey, true);
-  return (
-    <Framed def={def} title="In the model" tools={tools}>
-      <Async state={fp}>{(d) => <ProjectionModel fp={d} />}</Async>
-    </Framed>
-  );
-}
 
 // ---- one item
 
@@ -117,7 +109,6 @@ const ItemFieldsFrame = part("Fields", (d) => <ItemFields d={d} />);
 
 export const ITEMS: Record<string, PanelKind> = {
   projections: { label: "Projections, by system", Frame: ProjectionsFrame },
-  "projection-model": { label: "What in the model counts a projection", needs: "projection", Frame: ProjectionModelFrame },
   "item-summary": { label: "An item: its projection, state and age", needs: "item", Frame: ItemSummaryFrame },
   "item-why": { label: "An item: why it is not done", needs: "item", Frame: ItemWhyFrame },
   "item-fields": { label: "An item: its fields", needs: "item", Frame: ItemFieldsFrame },

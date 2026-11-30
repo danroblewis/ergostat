@@ -17,7 +17,6 @@ BOARD = """\
     title: Items, as the pages draw them
     panels:
       - {panel: projections, states: all, size: full, fit: true}
-      - {panel: projection-model, projection: ticket}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/4}
       - {panel: item-fields, item: ticket/1}
@@ -32,15 +31,13 @@ def test_each_kind_checks_and_round_trips(tmp_path):
     assert errors(tmp_path, TEXT) == []
     spec, _ = read(write(tmp_path, TEXT) / "ergostat.yaml")
     got = plain(spec.dashboards["items"])["panels"]
-    assert [p["panel"] for p in got] == ["projections", "projection-model",
-                                        "item-summary", "item-why", "item-fields"]
+    assert [p["panel"] for p in got] == ["projections", "item-summary", "item-why", "item-fields"]
     assert got[0]["fit"] is True
 
 
 @pytest.mark.parametrize("old, new, code, about", [
     ("{panel: projections, states: all, size: full, fit: true}", "{panel: projections, states: every}", "bad-dashboard", ""),
     ("{panel: projections, states: all, size: full, fit: true}", "{panel: items-by-projection}", "bad-dashboard", ""),
-    ("{panel: projection-model, projection: ticket}", "{panel: projection-model, projection: tickets}", "unknown-ref", "projections.tickets"),
     ("{panel: item-summary, item: ticket/1}", "{panel: item-summary}", "bad-dashboard", ""),
     ("{panel: item-why, item: ticket/4}", "{panel: item-why, item: 4}", "bad-dashboard", ""),
     ("{panel: item-fields, item: ticket/1}", "{panel: item-fields, item: [ticket/1]}", "bad-dashboard", ""),
@@ -68,7 +65,6 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
     assert "ticket" in {k["name"] for k in by["projections"]["projections"]}
-    assert by["projection-model"]["projection"] == "ticket" and by["projection-model"]["counted_in"]
     for k in ("item-summary", "item-fields"):
         assert by[k]["id"] == "ticket/1" and "history" not in by[k], k
     assert by["item-why"]["known"] and not by["item-why"]["done"]                  # ticket/4 is doing, not done
@@ -86,8 +82,6 @@ def test_the_dashboard_answers_each_panel_as_its_own_endpoint(tmp_path, monkeypa
             path = path.replace("{" + k + "}", params.pop(k).replace("/", "%2F"))
         alone = server.api(live, path, {"since": [str(past["window"])], "at": [str(at)],
                                         **dashboard_api.FIXED.get(decl["panel"], {}), **query(params)})
-        if decl["panel"] == "projection-model":   # asked alone it also carries its body as
-            assert isinstance(alone.pop("yaml"), str) and "yaml" not in x["answer"]   # written, for the editor
         assert alone == x["answer"], decl["panel"]
 
 

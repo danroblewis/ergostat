@@ -65,7 +65,7 @@ dashboards:
     panels:
       - {panel: events, about: short-queue, size: full}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
-      - {panel: projection-model, projection: ticket, size: m}
+      - {panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}
       - {panel: events, about: short-queue, note: its events}
       - {panel: item-fields, item: ticket/1, size: s}
       - {panel: projections, states: groups}
@@ -136,7 +136,8 @@ def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_
     ("{panel: events, about: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
     ("{panel: events, about: short-queue, size: full}", "{panel: events, about: short-queue, colour: red}", "unknown-key", ""),
     ("{panel: events, about: short-queue, size: full}", "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
-    ("{panel: projection-model, projection: ticket, size: m}", "{panel: projection-model, projection: tickets}",
+    ("{panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}",
+     "{panel: bars, query: {preset: projection-stays, projection: tickets}}",
      "unknown-ref", "projections.tickets"),
     ("{panel: projections}", "{panel: projections, system: floor}", "unknown-ref", "system.floor"),
     ("{panel: time-chart, query: {model: \"all | keep stock.queue, flow.closed | as series\"}, size: m}",
@@ -227,11 +228,11 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
         if x["panel"]["panel"] == "document":
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
-        if x["panel"]["panel"] == "time-chart":            # (a component: the model query's answer, its series)
-            assert x["answer"]["results"][0]["shape"] == "series"
+        if x["panel"]["panel"] in ("time-chart", "bars"):  # (a component: its query's answer)
+            assert x["answer"]["results"][0]["shape"] in ("series", "table"), x["answer"]
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
-    assert got["panels"][2]["answer"]["projection"] == "ticket"   # (its own answer, not another's)
+    assert got["panels"][4]["answer"]["id"] == "ticket/1"   # (its own answer, not another's)
     listed = api(live, "dashboards", {})
     assert [(d["name"], d["panels"], d["declared"]) for d in listed] == [("default", 2, False), ("ops", 8, True)]
     assert api(live, "dashboard/nope", {}) is None
@@ -245,7 +246,7 @@ OTHER = MODEL + """\
       - {panel: projections}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: document, draw: {text: other words}}
-      - {panel: projection-model, projection: ticket}
+      - {panel: item-fields, item: ticket/2}
 """
 
 
@@ -259,11 +260,11 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "time-chart", "document", "projection-model"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["projections", "time-chart", "document", "item-fields"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
-            if x["panel"]["panel"] not in ("document", "time-chart"):
+            if x["panel"]["panel"] not in ("document", "time-chart", "bars"):
                 assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     assert other["panels"][2]["answer"] == {"text": "other words"}
     assert other["panels"][0]["answer"] != ops["panels"][0]["answer"]
@@ -285,21 +286,22 @@ def test_an_unchanged_panel_is_not_sent_again(live):
 def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch):
     from ergostat.web import dashboard_api, server
     from ergostat.web.server import api
-    fast, gate, calls = server._kind_now, __import__("threading").Event(), []
-    slowed = "projection-model"
+    fast, gate, calls = server._answer, __import__("threading").Event(), []
+    slowed = "item-fields"
 
-    def slow(*a, **k):                                     # the first call (the projection-model panel): held
-        calls.append(1)
-        if len(calls) == 1:
-            gate.wait(10)
-        return fast(*a, **k)
-    monkeypatch.setattr(server, "_kind_now", slow)
+    def slow(live_, path, *a, **k):                        # the first call of the item-fields panel: held
+        if path.startswith("items/"):
+            calls.append(1)
+            if len(calls) == 1:
+                gate.wait(10)
+        return fast(live_, path, *a, **k)
+    monkeypatch.setattr(server, "_answer", slow)
     began = time.monotonic()
     got = api(live, "dashboard/ops", {})
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds[slowed]["pending"] and kinds[slowed]["moment"] == got["moment"] and "answer" not in kinds[slowed]
-    assert all("answer" in kinds[k] for k in ("time-chart", "item-fields", "events", "projections",
+    assert all("answer" in kinds[k] for k in ("time-chart", "bars", "events", "projections",
                                               "document")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
@@ -315,8 +317,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != slowed] == \
         [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != slowed]
     held = next(x for x in again["panels"] if x["panel"]["panel"] == slowed)
-    snap = dashboard_api._board(live).moments[got["moment"]][1]             # the moment's own snapshot
-    assert held["answer"] == fast(live.p, live.p.model.spec, "ticket", snap) and held["answer"]
+    assert held["answer"]["id"] == "ticket/1"                              # answered, of the same moment
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(

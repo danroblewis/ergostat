@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
 import { dur, plural } from "../lib/format";
-import { diagramHref, projectionHref } from "../lib/hrefs";
+import { projectionHref } from "../lib/hrefs";
 import { FlowChart } from "./charts/FlowChart";
 import { FinishedNote, SystemGroup } from "./controls";
 import { hiddenStates, ProjectionGraph } from "./items";
-import { Empty, Note, StatusWord } from "./ui";
+import { Empty, Note } from "./ui";
 
 /* Projections, the same on every page (kinds.js): the overview's cards under each system (GET /api/items-overview),
    every projection's newest under its system (GET /api/items?per_projection=), and what in the model counts a
@@ -101,47 +101,3 @@ function ProjectionCard({ k, d, all, mark }: { k: any; d: any; all: boolean; mar
 }
 
 
-/** What in the model counts a projection's items (an answer of GET /api/projections/P), the goals on those parts, the loops
- *  they are in, and the states none counts. */
-export function ProjectionModel({ fp }: { fp: any }) {
-  if (fp.why) return <p className="muted">{fp.why}</p>;
-  const counted = fp.counted_in || [], goals = fp.goals || [], loops = fp.loops || [], taken = fp.taken_by || [];
-  if (!counted.length && !goals.length && !taken.length) return <p className="muted">Nothing in the model counts these items.</p>;
-  return (
-    <div className="projection-model">
-      {counted.length > 0 && (
-        <p>
-          Counted in{" "}
-          {counted.map((c: any, i: number) => (
-            <span key={c.part}>
-              {i ? "; " : ""}
-              <a href={diagramHref({ around: `${c.kind}/${c.name}` })}>{c.kind} {c.name}</a>
-              <span className="muted"> ({c.measure ? `${c.measure} of ` : ""}{c.states?.join(", ") || "every state"}{c.system ? `, in ${c.system}` : ""})</span>
-            </span>
-          ))}
-          .
-        </p>
-      )}
-      {taken.length > 0 && (
-        <p>Taken by {taken.map((t: any) => (typeof t === "string" ? t : t.block || t.name)).join(", ")}.</p>
-      )}
-      {goals.length > 0 && (
-        <ul className="projection-goals">
-          {goals.map((g: any) => (
-            <li key={g.goal}>
-              <Link to={`/goals?select=${encodeURIComponent(g.goal)}`}>{g.goal}</Link> holds {g.of} {g.hold}{" "}
-              <StatusWord status={g.status} />
-              {g.description && <span className="muted"> {g.description}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {loops.length > 0 && (
-        <p className="muted small">
-          In {plural(loops.length, "loop")}: {loops.map((l: any) => `${l.name} (${l.polarity})`).join(", ")}.
-        </p>
-      )}
-      {fp.uncounted?.length > 0 && <p className="muted small">Nothing counts it in {fp.uncounted.join(", ")}.</p>}
-    </div>
-  );
-}

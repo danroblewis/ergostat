@@ -192,7 +192,7 @@ def test_save_writes_the_definition_and_keeps_its_dashboards(tmp_path):
     assert p2.model.spec.items["gadget"].states == ["made", "sold"]
     assert "  gadget:\n    # updated " in p2.model.path.read_text() and "    query: type.startswith('gadget.')\n" in \
         p2.model.path.read_text()
-    display.save(p2, {"projection": "gadget", "role": "list", "panels": [{"panel": "projection-model", "projection": "$projection"}]},
+    display.save(p2, {"projection": "gadget", "role": "list", "panels": [{"panel": "table", "query": {"model": "all | projection $projection | counted | as table"}}]},
                  {"at": time.time(), "window": 3600})
     p3 = Project(mdl.load(tmp_path))
     body = trying.definition_text(p3.model.spec, "gadget")

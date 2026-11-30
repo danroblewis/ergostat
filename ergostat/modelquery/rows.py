@@ -1252,6 +1252,7 @@ NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
            "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"),
            "proposals": ("id", "kind", "title", "reason", "diff", "actions"),
+           "counted": ("kind", "name", "why", "system", "state", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
            "kinds": ("kind", "when", "moves to", "writes", "events")}
@@ -1703,6 +1704,66 @@ def decisions(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("decisions", cols, rows)
+
+
+
+
+POLARITY = {"B": "balancing", "R": "reinforcing"}
+
+
+def counted(a: Asker, graph, projections: list[str]) -> Rows:
+    """What in the model counts each projection, each with why it is there (spec/footprint.kind_footprint, from the
+    model alone, as its page's "In the model" read it): the stocks, auxiliaries and flows its sensors count it in (which
+    states, or the moves into or out of one), the blocks that take it, the goals on those or served by those blocks
+    (with the goal's state now), the feedback loops through them, and its states nothing counts. ``link`` is where it
+    is drawn (a part in the Dynamics diagram around it, a goal its page)."""
+    from urllib.parse import quote as q
+
+    from ..spec.footprint import kind_footprint
+    rows: list[dict] = []
+    loops = a.snap.get("loops") or {}          # (each goal's state now, as a goal's reading says it)
+    for k in projections:
+        fp = kind_footprint(a.spec, k)
+        if fp is None:
+            continue
+        a.computed_reading(f"projection.{k}", "counted")
+        for c in fp["counted_in"]:
+            m = c.get("measure")
+            what = f"the {m} of its items" if m and m != "count" else "its items"
+            if c["kind"] == "flow":
+                why = (f"counts {what} entering {c['entering']}" if c.get("entering")
+                       else f"counts {what} leaving {c.get('leaving')}")
+            else:
+                why = f"counts {what} in {', '.join(c['states']) or 'every state'}"
+            if c.get("sensor") and c["sensor"] != "main":
+                why += f" (its sensor {c['sensor']})"
+            if c.get("where"):
+                why += " whose " + ", ".join(f"{f} is {v}" for f, v in c["where"].items())
+            rows.append({"projection": k, "kind": c["kind"], "name": c["name"], "why": why, "system": c.get("system"),
+                         "state": None, "link": f"/diagrams?around={q(c['kind'] + '/' + c['name'], safe='/')}"})
+        for t in fp["taken_by"]:
+            rows.append({"projection": k, "kind": "block", "name": t["block"], "why": t["says"], "system": t.get("system"),
+                         "state": None, "link": f"/diagrams?view=blocks&around={q('block/' + t['block'], safe='/')}"})
+        for g in fp["goals"]:
+            now = loops.get(g["goal"]) or {}
+            node = graph.nodes.get(f"goal.{g['goal']}")
+            keeps = (_keeps(a, node) if node is not None else None) or f"{g['of'].split('.', 1)[-1]} {g['hold']}"
+            rows.append({"projection": k, "kind": "goal", "name": g["goal"],
+                         "why": f"keeps {keeps}, {g['why']}", "system": g.get("system"),
+                         "state": now.get("word") or "unmeasured", "link": f"/goals/{q(g['goal'], safe='')}"})
+        for lp in fp["loops"]:
+            rows.append({"projection": k, "kind": "loop", "name": lp["name"],
+                         "why": f"a {POLARITY.get(lp['polarity'], lp['polarity'])} feedback loop through "
+                                f"{', '.join(x.split('.', 1)[-1] for x in lp['through'])}",
+                         "system": None, "state": None, "link": None})
+        for s in fp["uncounted"]:
+            rows.append({"projection": k, "kind": "state", "name": s, "why": "nothing in the model counts its items here",
+                         "system": None, "state": None, "link": None})
+    cols = [col("kind", role="dim", cls=LITERAL), col("name", role="dim", cls=LITERAL), col("why", cls=LITERAL),
+            col("system", role="dim", cls=LITERAL), col("state", cls=COMPUTED), col("link", cls=LITERAL)]
+    if len(projections) > 1:
+        cols.insert(0, col("projection", role="dim", cls=LITERAL))
+    return Rows("counted", cols, rows)
 
 
 CROSSINGS_MOST = 20     # the crossings a goal's step answers, its newest (as its page drew them)

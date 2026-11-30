@@ -751,6 +751,12 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   values in words: min, median and max, earliest and latest, true and false, commonest keys, lengths) and `not its
   type`. Computed from spec/itemstats.py as the deleted item-compare and projection-fields read it: the index's newest
   2,000 folded objects and its stays, kept until the index folds something new, never the record whole.
+- **Round 6 of phase 6 (2026-11-30), what counts a projection:** the expand step `counted` after a projection
+  (`projection P | counted`): `kind`, `name`, `why` (in words: `counts its items in review`, `takes every task in
+  pending`, `keeps in-review ≤ 2, on stock in-review`, `a balancing feedback loop through ...`, `nothing in the
+  model counts its items here`), `system`, `state` (a goal's, now) and `link` (a part the Dynamics diagram around
+  it, a block the Blocks diagram, a goal its page); from the model alone (spec/footprint.kind_footprint), never
+  the record. Several projections add a `projection` column.
 - **Round 6 of phase 6 (2026-11-30), one item's life:** the expand steps after one item's row `numbers` (each
   change, `time`, `field`, `value`, of each numeric field that changed at least twice, its latest 200, with its
   `unit`; compiled SQL over `item_numbers`) and `buckets` (its own events per round bucket over its whole life, at

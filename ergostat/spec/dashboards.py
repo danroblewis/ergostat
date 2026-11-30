@@ -70,13 +70,11 @@ _ONE_ITEM = ("item-summary", "item-why", "item-fields")
 KINDS.update({
     "projections": {"states", "system"},                  # GET /api/items-overview: each projection, a card each (a
     #                                                       system's: those it contains)
-    "projection-model": {"projection"},                   # GET /api/projections/P: what counts it, its goals and loops
     **{k: _ITEM for k in _ONE_ITEM},                      # GET /api/items/ITEM (item-why: GET /api/why?item=ITEM)
 })
 # (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
 #  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`)
-NEEDS_ITEMS: dict[str, str] = {"projection-model": "projection",
-                               **{k: "item" for k in _ONE_ITEM}}
+NEEDS_ITEMS: dict[str, str] = {k: "item" for k in _ONE_ITEM}
 
 
 def _one_of(*words):
@@ -839,6 +837,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
                         '"{what}"}, {name: says}, {name: stops at link, title: where it stops, format: link, to: path, '
                         'text: "{stops at}"}, {name: acting}], group: [group], group_head: "{heading}"}} (what waits '
                         'for you: the decisions panel, or this table without where)'),
+    # (round 6: what in the model counts a projection, each with why, the model query's expand step counted)
+    "projection-model": ("projection", '{panel: table, title: In the model, query: {model: "all | projection {P} | '
+                                       'counted | as table"{B}}, size: full, draw: {group: [kind], group_head: "{kind}", '
+                                       'columns: [{name: link, title: part, format: link, to: path, text: "{name}"}, '
+                                       '{name: why}, {name: state, title: "", none: ""}]}}'),
     # (round 6: a flow's rate as the model query's series where no sensor's series reads it: its items moving, its
     # valves' openings, its declared rate, its stock's changes, as the chart read it (series.rate), said how)
     "chart": (None, '{panel: time-chart, query: {model: "all | where kind in (stock, auxiliary) and scope = $system | '
@@ -881,7 +884,6 @@ ABOUT = {
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
     "projections": "A card for each projection: its items by state now, its graph of states and its trend.",
-    "projection-model": "What in the model counts one projection: its sensors, the stocks and flows, its goals and loops.",
     "item-summary": "One item: its projection, its state and its age.",
     "item-why": "Why one item is not done: where it waits and on what.",
     "item-fields": "One item's fields, as its events folded them.",

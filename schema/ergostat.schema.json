@@ -730,7 +730,6 @@
           "enum": [
             "diagram",
             "projections",
-            "projection-model",
             "item-summary",
             "item-why",
             "item-fields",
@@ -888,29 +887,6 @@
                 "size",
                 "states",
                 "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "projection-model"}}},
-          "then": {
-            "required": ["projection"],
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
-                "projection",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
                 "title",
                 "views"
               ]

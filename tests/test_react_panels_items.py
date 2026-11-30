@@ -20,7 +20,7 @@ from tests.test_react_pages import EXAMPLE, ITEM, WAIT, browser, heading, opened
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
 
-KINDS = ("projections", "document", "graph", "time-chart", "projection-model", "item-summary", "item-why",
+KINDS = ("projections", "document", "graph", "time-chart", "table", "item-summary", "item-why",
          "item-fields", "log", "bars")
 BOARD = """
 dashboards:
@@ -32,7 +32,7 @@ dashboards:
       - {panel: document, query: {model: "all | where kind = projection and name = ticket | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 2, name: name, columns: [{name: name, format: link, to: projection}, {name: objects, title: items}, {name: not finished}]}}
       - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
       - {panel: time-chart, query: {model: "all | projection ticket | states | show items | as series"}, draw: {style: stacked}}
-      - {panel: projection-model, projection: ticket}
+      - {panel: table, title: In the model, query: {model: "all | projection ticket | counted | as table"}}
       - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
       - {panel: item-summary, item: ticket/1}
       - {panel: item-why, item: ticket/1}
@@ -126,7 +126,7 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
 def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator("[data-panel=summary] .page-head h1").wait_for(timeout=WAIT)   # the page is all panels
-    for kind in ("document", "graph", "projection-model"):
+    for kind in ("document", "graph", "table"):
         pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
     # Now: its states by stage over the window, stacked from zero (a band a stage: waiting, working, done), its
     # finished said with the median they took, and its process map a link
@@ -155,11 +155,14 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     assert items.locator("table tbody tr").count() == 2                            # ticket/3 is done: hidden
     assert items.locator("th").all_inner_texts()[:3] == ["item", "state", "title"]  # its fields, as it shows them
     assert items.locator("tbody tr a[href='/ticket/1']").count() == 1             # each item a link to its page
-    # the links: the goal as the Goals page reads it, the part as the Diagram page reads it, the process map
-    goal = pg.locator(".projection-goals a").first
+    # in the model (the model query's counted): the goal its page, the part the Diagram page around it, each with why
+    model = pg.locator(".panel-kind-table[data-panel=model]")
+    goal = model.locator("a[href='/goals/few-tickets']")
     goal.wait_for(timeout=WAIT)
-    assert goal.get_attribute("href") == "/goals?select=few-tickets"
-    assert pg.locator(".projection-model a[href^='/diagram']").first.get_attribute("href") == "/diagrams?around=stock%2Fopen-tickets"
+    assert "keeps open-tickets < 10" in model.locator("tr", has=pg.locator("a[href='/goals/few-tickets']")).inner_text()
+    part = model.locator("a[href='/diagrams?around=stock/open-tickets']")
+    assert part.inner_text() == "open-tickets" and "counts its items in opened, working" in \
+        model.locator("tr", has=pg.locator("a[href='/diagrams?around=stock/open-tickets']")).inner_text()
     # the finished shown, from the panel's own note: into the address
     pg.locator(".finished-flip").click()
     pg.wait_for_url("**finished=show**", timeout=WAIT)
