@@ -8,14 +8,8 @@ import { ProjectionStates } from "../../charts/ProjectionStates";
 import { PanelFrame } from "../../charts/PanelView";
 import { Plot } from "../../charts/Plot";
 import { QueryPanel } from "../../charts/QueryPanel";
-import { useDetail } from "../../Detail";
-import { GoalDetail } from "../../GoalDetail";
-import { ALL_COLUMNS, PANEL_COLUMNS, GoalsTable } from "../../GoalsTable";
-import type { GoalColumn } from "../../goals";
 import { Markdown } from "../../Markdown";
-import { Async, Loading } from "../../ui";
-import { ancillaryMark, scopedBy } from "../../../lib/scoped";
-import { useDashboards } from "../../../state/dashboards";
+import { Loading } from "../../ui";
 import { useScope, varsFor } from "../../../state/variables";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
@@ -62,36 +56,6 @@ function QueryFrame({ def, every, refreshKey, tools }: PanelBodyProps & { tools?
 
 function NoteBody({ def }: PanelBodyProps) {
   return <div className="panel-text"><Markdown source={String(def.text || "")} /></div>;
-}
-
-/** The columns a goals panel shows: `columns` names them (or `all`), else the panel's few. */
-export function goalColumns(v: unknown): GoalColumn[] {
-  const asked = listOf(v);
-  if (!asked) return PANEL_COLUMNS;
-  if (asked.includes("all")) return ALL_COLUMNS;
-  const known = ALL_COLUMNS.filter((c) => asked.includes(c));
-  return known.length ? known : PANEL_COLUMNS;
-}
-
-/** Goals: each goal's row. `columns` (names, or `all`); `system`: the goals that system contains, an ancillary one
- *  greyer; a page may hand it `onOpen` (a click on a goal: else its detail opens beside the page) and `selected` (the
- *  goal shown as chosen). */
-function GoalsBody({ def, every, refreshKey }: PanelBodyProps) {
-  const loops = usePanelApi<Record<string, any>>("loops", { perf: 1 }, every, refreshKey);
-  const s = scopedBy(useDashboards().table, def.system);
-  const asked = listOf(def.goals);
-  const detail = useDetail();
-  const open = typeof def.onOpen === "function" ? def.onOpen as (name: string) => void
-    : (name: string) => detail.open(`goal:${name}`, <GoalDetail key={name} name={name} />);
-  return (
-    <div className="panel-table">
-      <Async state={loops}>
-        {(data) => <GoalsTable loops={data} columns={goalColumns(def.columns)} caption={def.title || "Goals"}
-          only={s ? Object.keys(data).filter((g) => s.has("goals", g) && (!asked || asked.includes(g))) : asked}
-          mark={(g) => ancillaryMark(s, "goals", g)} label={s ? (g) => s.label("goals", g) : undefined} selected={def.selected ?? null} onOpen={open} />}
-      </Async>
-    </div>
-  );
 }
 
 /** A level held between readings: each gap after a reading filled with that reading (a stock is what it was last read
@@ -178,7 +142,6 @@ export const CORE: Record<string, PanelKind> = {
       <DiagramPanel def={def} tools={tools} />
     </Suspense>) },
   note: { label: "Note", needs: "text", Body: NoteBody },
-  goals: { label: "Goals", Body: GoalsBody },
   chart: { label: "Chart of stocks (levels, as steps) and flows (rates), each its own plot", Body: ChartBody },
   states: { label: "A projection's states over time", needs: "projection", Body: StatesBody },
   "cycle-time": { label: "A projection's cycle time", needs: "projection", Body: CycleTimeBody },

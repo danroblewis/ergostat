@@ -22,7 +22,10 @@ dashboards:
   watch:
     title: Watch board
     panels:
-      - {panel: attention, title: Asks for me, size: m}
+      - {panel: table, title: Asks for me, query: {model: "all | attention | as table"}, size: m,
+         draw: {group: [group], group_head: "{heading}", columns: [word, {name: link, title: what, format: link, to: path,
+                text: "{what}"}, says, {name: stops at link, title: where it stops, format: link, to: path,
+                text: "{stops at}"}]}}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, draw: {legend: true}, size: m}
       - {panel: table, title: Feedback, query: {model: "all | loops | show loop, name, polarity, closes, drawn | as table"}, size: s}
       - {panel: table, title: Control, query: {model: "all | where kind = goal | show name, state, keeps, r, value | as table"},
@@ -31,7 +34,7 @@ dashboards:
       - {panel: goal-parts, title: Parts, goal: inbox-short, size: m}
       - {panel: goal-control, title: Its control, goal: inbox-short, size: full, fit: true}
 """
-KINDS = ("attention", "goal-runbook", "goal-parts", "goal-control")
+KINDS = ("table", "goal-runbook", "goal-parts", "goal-control")
 
 
 @pytest.fixture
@@ -55,9 +58,8 @@ def test_each_attention_kind_draws_on_a_declared_dashboard(browser, declared):  
     for kind in KINDS:
         pg.locator(f".panel.panel-kind-{kind}").wait_for(timeout=WAIT)
         assert "Not a kind of panel" not in pg.locator(f".panel-kind-{kind}").inner_text()
-    att = pg.locator(".panel-kind-attention")
-    att.get_by_text("Goals stuck").wait_for(timeout=WAIT)
-    assert att.locator("#may-do, #waiting").count() == 1
+    att = pg.locator(".panel-kind-table", has_text="Asks for me")
+    att.locator("table.general-table, p.muted").first.wait_for(timeout=WAIT)      # the attention step's rows, or none
     legend = pg.locator(".panel-form-diagram .diagram-legend[data-legend='blocks']")    # the diagram's legend option:
     legend.locator(".legend svg").nth(1).wait_for(timeout=WAIT)                        # the block diagram's marks
     assert "How to read the block diagram" in legend.inner_text()
@@ -90,10 +92,11 @@ def test_the_diagram_side_list_reads_the_diagram_only(browser, site, view, own):
 
 def test_goals_off_housekeeping_and_suggestions_are_on_the_goals_page(browser, site):  # noqa: F811
     pg = opened(browser, f"{site}/goals")
-    att = pg.locator(".panel-kind-attention")
-    att.get_by_text("Goals stuck").first.wait_for(timeout=WAIT)
-    att.get_by_text("Model housekeeping").first.wait_for(timeout=WAIT)
-    assert att.locator("details.housekeeping").count() == 1                  # folded, as its own section
+    att = pg.locator("[data-panel=attention].panel-kind-table")            # the attention step's rows, grouped
+    att.locator("table.general-table, p.muted").first.wait_for(timeout=WAIT)
+    heads = att.locator("tr.group-head").all_inner_texts()
+    assert all(h.strip().startswith(("Goals stuck", "Goals correcting", "Model housekeeping", "Suggestions"))
+               for h in heads), heads
     assert att.locator("#may-do, #waiting, .wait-card").count() == 0         # decisions are the Inbox's
     assert settled(pg) == []
     pg.close()
@@ -108,16 +111,15 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + "/goals")
-        row = pg.locator(".goals-off [data-row='goal inbox-short']")
-        row.locator("[data-stuck]").wait_for(timeout=WAIT)
-        assert row.locator("[data-stuck]").inner_text() == "where it stops: the worker has never run (it runs while inbox-short misses its setpoint)"
-        assert row.locator("[data-stuck] a").get_attribute("href").endswith("/worker")
-        row.locator("button.name").click()               # its detail: each step along its loop
-        pg.locator("[data-goal-stuck] li.stuck", has_text="the worker has never run").first.wait_for(timeout=WAIT)
+        att = pg.locator("[data-panel=attention]")
+        att.locator("tr.group-head", has_text="Goals stuck 1").wait_for(timeout=WAIT)      # (the attention step's)
+        row = att.locator("tr", has_text="goal inbox-short").first
+        stop = row.locator("a", has_text="the worker has never run")
+        assert stop.inner_text() == "the worker has never run (it runs while inbox-short misses its setpoint)"
+        assert stop.get_attribute("href").endswith("/worker")
         assert settled(pg) == []
-        pg.close()
-        # its own page: its correction at work, each a panel (SPEC §8, A goal's page)
-        pg = opened(browser, url + "/goals/inbox-short")
+        row.locator("a", has_text="goal inbox-short").click()      # its own page: its correction at work, each a
+        pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)      # panel (SPEC §8, A goal's page)
         pg.locator("[data-goal-error] [data-allowed]").first.wait_for(timeout=WAIT)      # where it should be, shaded
         steps = pg.locator("[data-panel=stuck].panel-kind-table")    # its loop step by step: a table of the model
         steps.locator("tr", has_text="the worker has never run").first.wait_for(timeout=WAIT)   # query's steps
@@ -141,7 +143,7 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
 def test_the_goals_page_is_the_goals_panel_with_every_column_and_select_opens_the_goal(browser, site):  # noqa: F811
     pg = opened(browser, site + "/goals?select=inbox-short")
     assert heading(pg).startswith("Goals")
-    table = pg.locator(".panel.panel-kind-goals.panel-full table.loops")
+    table = pg.locator("[data-panel=goals] table.general-table")
     table.locator("tbody tr").first.wait_for(timeout=WAIT)
     heads = table.locator("thead th").all_inner_texts()
     assert {"time off", "back in", "behaviour", "acted"} <= {h.strip() for h in heads}, heads   # every column

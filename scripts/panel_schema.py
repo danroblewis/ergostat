@@ -13,14 +13,14 @@ SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "ergostat.schema.js
 TEXT = {"type": "string", "minLength": 1}
 FLAG = {"type": "boolean"}
 NAMES = {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]}
-OLD = ("kind", "kinds", "per_kind")   # the names a projection was written under before (2026-11-26): gone
+OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under before (2026-11-26): gone
+       "goals", "columns", "show")      # the deleted goals and attention kinds' own (round 4)
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
 PARAMS = {
     "fit": FLAG, "quiet": FLAG, "counts": FLAG,
     "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer
                        {"type": "object"}]},                                        # (7059b8d79: {column}, a list tried in order, or {text, query, from, row})
     "agent": {"anyOf": [{"$ref": "#/$defs/name"}, {"const": "$agent"}]},     # $agent: the page's address's (page: agent)
-    "columns": {"oneOf": [{"enum": list(d.GOAL_COLUMNS)}, {"type": "array", "minItems": 1, "items": {"enum": list(d.GOAL_COLUMNS)}}]},
     "item": TEXT, "q": TEXT, "sort": TEXT, "history": TEXT, "field": TEXT, "match": TEXT, "about": {"$ref": "#/$defs/name"},
     "machine": TEXT, "remote": TEXT, "sessions": TEXT, "runs": FLAG, "window": FLAG,
     "query": {"oneOf": [TEXT, {"type": "object"}, {"type": "array", "minItems": 1, "items": {"type": "object"}}]},   # an events
@@ -38,8 +38,6 @@ PARAMS = {
     "on": {"type": "object", "propertyNames": {"enum": list(d.ON_EVENTS)}},     # its behaviours (spec/dashboards.py)
     "axis": {"enum": list(d.WORDS_AXIS)}, "live": FLAG,
     "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]},
-    "show": {"oneOf": [{"enum": ["waiting", "off", "housekeeping", "suggestions"]},
-                       {"type": "array", "minItems": 1, "items": {"enum": ["waiting", "off", "housekeeping", "suggestions"]}}]},
 }
 
 

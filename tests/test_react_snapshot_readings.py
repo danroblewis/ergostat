@@ -72,7 +72,7 @@ def test_the_quiet_systems_are_a_quiet_table_of_the_system_parts(browser, tmp_pa
     server, url = serve(p)
     try:
         pg = opened(browser, url + "/goals")                   # none quiet: not drawn
-        pg.locator(".panel-kind-attention").first.wait_for(timeout=WAIT)
+        pg.locator("[data-panel=attention]").first.wait_for(timeout=WAIT)
         assert settled(pg) == [] and pg.locator("[data-panel=quiet]").count() == 0
         pg.close()
         name = p.model.system_names()[0] if p.model.system_names() else None

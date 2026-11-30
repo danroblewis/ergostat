@@ -1,6 +1,6 @@
-"""The attention group's kinds of panel (SPEC §4f): what asks for the owner, the process map's projections, and one
-goal's runbook, parts and control loop (how to read a view is the diagram's legend option, and the loops a view draws
-are tables of the model query since round 4: legend, feedback-loops and control-loops are deleted). Each checks in YAML, a bad parameter is
+"""The attention group's kinds of panel (SPEC §4f): the process map's projections, and one goal's runbook, parts and
+control loop (since round 4, what asks for the owner and the loops a view draws are tables of the model query, and how
+to read a view is the diagram's legend option). Each checks in YAML, a bad parameter is
 refused at its line, and the dashboard's one answer gives each what its own endpoint says."""
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ PANELS = """\
   watch:
     title: What asks for me
     panels:
-      - {panel: attention, show: [waiting, off], size: m}
       - {panel: goal-runbook, goal: short-queue}
       - {panel: goal-parts, goal: short-queue}
       - {panel: goal-control, goal: short-queue, size: full}
@@ -30,16 +29,11 @@ def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["watch"]
     assert [(p.panel, p.params) for p in d.panels] == [
-        ("attention", {"show": ["waiting", "off"]}),
         ("goal-runbook", {"goal": "short-queue"}), ("goal-parts", {"goal": "short-queue"}),
         ("goal-control", {"goal": "short-queue"})]
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, views: [sideways]}", "bad-dashboard", ""),
-    ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, show: [waiting, inbox]}", "bad-dashboard", ""),
-    ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, show: 3}", "bad-dashboard", ""),
-    ("{panel: attention, show: [waiting, off], size: m}", "{panel: attention, goal: short-queue}", "unknown-key", ""),
     ("{panel: goal-runbook, goal: short-queue}", "{panel: goal-runbook, goal: nope}", "unknown-ref", "goal.nope"),
     ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts}", "bad-dashboard", ""),
     ("{panel: goal-parts, goal: short-queue}", "{panel: goal-parts, goal: [short-queue]}", "bad-dashboard", ""),
@@ -61,11 +55,10 @@ def test_the_dashboard_answers_each_kind_as_its_own_endpoint_does(tmp_path, monk
     live = server.Live(project(tmp_path, TEXT))
     at = time.time() - 5
     got = api(live, "dashboard/watch", {"at": [str(at)]})
-    assert [x["panel"]["panel"] for x in got["panels"]] == ["attention", "goal-runbook", "goal-parts", "goal-control"]
+    assert [x["panel"]["panel"] for x in got["panels"]] == ["goal-runbook", "goal-parts", "goal-control"]
     assert all("answer" in x for x in got["panels"]), [x for x in got["panels"] if "answer" not in x]
     by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
     q = {"since": [str(got["window"])], "at": [str(at)]}
-    assert isinstance(by["attention"]["attention"], list) and "goals_off" in by["attention"]
     assert by["goal-runbook"]["stock"] == "queue" and by["goal-runbook"] == by["goal-parts"]
     assert [p["kind"] for p in by["goal-parts"]["parts"]] == ["sensor", "controller"]
     assert by["goal-control"] == api(live, "loop-control", {**q, "goal": ["short-queue"]})

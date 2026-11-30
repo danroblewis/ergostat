@@ -63,7 +63,7 @@ dashboards:
     description: where tickets wait
     window: 2h
     panels:
-      - {panel: goals, size: full}
+      - {panel: goal-runbook, goal: short-queue, size: full}
       - {panel: chart, refs: [stock.queue, flow.closed], size: m}
       - {panel: item-list, projection: ticket, state: doing, size: m}
       - {panel: states, projection: ticket, note: by state}
@@ -133,9 +133,9 @@ def test_a_spec_naming_stock_nope_fails_check_with_unknown_ref_at_its_line(tmp_p
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: goals, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
-    ("{panel: goals, size: full}", "{panel: goals, colour: red}", "unknown-key", ""),
-    ("{panel: goals, size: full}", "{panel: goals, goals: [long-queue]}", "unknown-ref", "goal.long-queue"),
+    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
+    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: goal-runbook, goal: short-queue, colour: red}", "unknown-key", ""),
+    ("{panel: goal-runbook, goal: short-queue, size: full}", "{panel: goal-runbook, goal: long-queue}", "unknown-ref", "goal.long-queue"),
     ("{panel: projection-now, projection: ticket}", "{panel: projection-now, projection: nope}", "unknown-ref",
      "projections.nope"),
     ("{panel: states, projection: ticket, note: by state}", "{panel: states, projection: tickets}", "unknown-ref", "projections.tickets"),
@@ -165,7 +165,7 @@ def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, ol
 
 
 def test_more_than_24_panels_and_the_name_default_are_refused(tmp_path):
-    text = MODEL.replace("      - {panel: goals, size: full}\n", "      - {panel: goals, size: full}\n" * 18)
+    text = MODEL.replace("      - {panel: goal-runbook, goal: short-queue, size: full}\n", "      - {panel: goal-runbook, goal: short-queue, size: full}\n" * 18)
     assert [p.code for p in errors(tmp_path, text)] == ["bad-dashboard"]
     assert [p.code for p in errors(tmp_path, MODEL.replace("  ops:\n", "  default:\n"))] == ["bad-name"]
 
@@ -210,9 +210,11 @@ def _separate(live, panel: dict, at: float):
     from ergostat.spec.dashboards import query
     from ergostat.web.dashboard_api import PATHS
     from ergostat.web.server import api
-    params = {k: v for k, v in panel.items() if k not in ("panel", "title", "size", "note", "goals")}
-    got = api(live, PATHS[panel["panel"]], {"since": ["7200.0"], "at": [str(at)], **query(params)})
-    return {g: got[g] for g in panel["goals"]} if panel.get("goals") else got
+    params = {k: v for k, v in panel.items() if k not in ("panel", "title", "size", "note")}
+    path = PATHS[panel["panel"]]
+    for k in [k for k in params if "{" + k + "}" in path]:     # (a path naming one thing: loops/{goal})
+        path = path.replace("{" + k + "}", str(params.pop(k)))
+    return api(live, path, {"since": ["7200.0"], "at": [str(at)], **query(params)})
 
 
 def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
@@ -299,7 +301,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     took = time.monotonic() - began
     kinds = {x["panel"]["panel"]: x for x in got["panels"]}
     assert kinds["states"]["pending"] and kinds["states"]["moment"] == got["moment"] and "answer" not in kinds["states"]
-    assert all("answer" in kinds[k] for k in ("goals", "chart", "item-list", "cycle-time", "projection-now", "projections", "note")), \
+    assert all("answer" in kinds[k] for k in ("chart", "item-list", "cycle-time", "projection-now", "projections", "note")), \
         got["panels"]
     assert took < dashboard_api.BATCH + 0.5, took
     time.sleep(1.6)                                        # past a live snapshot's 1.5 s: a new one is made for others
@@ -319,7 +321,7 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["goals", "projections", "note, text: n"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["chart, refs: stock.queue", "projections", "note, text: n"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):

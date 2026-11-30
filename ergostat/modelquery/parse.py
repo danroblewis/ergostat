@@ -13,7 +13,8 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     drop       = "drop" ( "where" cond | "edges" kinds ) ;
     fold, open = KEYWORD ( "all" | system { "," system } ) ;   (* open: the page's address's open=, section 7 *)
     expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
-               | "definition" | "inbox" | "steps" | "funnel" | "loops" | "follow" field | "field" path ;
+               | "definition" | "inbox" | "steps" | "funnel" | "loops" | "follow" field | "field" path
+               | "attention" ;
     path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
     shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
                | "first" int ;
@@ -35,7 +36,7 @@ from .graph import EDGE_KINDS, NODE_KINDS
 
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "projection", "budget", "keep", "drop", "fold", "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
-          "steps", "funnel", "loops", "follow", "field")
+          "steps", "funnel", "loops", "follow", "field", "attention")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")

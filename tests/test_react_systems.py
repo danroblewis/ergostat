@@ -99,8 +99,8 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
     pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'Note')", timeout=WAIT)
     assert [x for x in nav(pg) if x != "ergostat"] == ["Overview", "Diagrams", "Events", "Inbox", "Goals", "Agents", "Note"]
     assert "qa" in tree.inner_text()                                       # the tree says where the address is
-    pg.locator(".panel-kind-goals table.loops tbody tr", has_text="few-notes").wait_for(timeout=WAIT)
-    assert "some-runs" not in pg.locator(".panel-kind-goals").inner_text()  # qa's goals, not the top level's
+    pg.locator("[data-panel='goals'] table.general-table tbody tr", has_text="few-notes").wait_for(timeout=WAIT)
+    assert "some-runs" not in pg.locator("[data-panel='goals']").inner_text()  # qa's goals, not the top level's
     assert settled(pg) == []
     pg.close()
 
@@ -127,7 +127,7 @@ def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/intake/overview")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('intake')", timeout=WAIT)
-    pg.locator(".panel-kind-goals table.loops tbody tr", has_text="full").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='goals'] table.general-table tbody tr", has_text="full").wait_for(timeout=WAIT)
     ticket = pg.locator("#nav a", has_text="Ticket")
     ticket.wait_for(timeout=WAIT)
     assert "ancillary" not in (ticket.get_attribute("class") or "")        # intake's own
@@ -190,7 +190,7 @@ def test_a_systems_overview_edited_in_place_is_saved_into_its_file(browser, tmp_
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + "/factory/intake/overview")
-        pg.locator(".panel.panel-kind-goals").wait_for(timeout=WAIT)
+        pg.locator("[data-panel='goals']").wait_for(timeout=WAIT)
         pg.get_by_role("button", name="Edit", exact=True).first.click()
         pg.get_by_role("button", name="Remove At a glance").click()
         pg.get_by_role("button", name="Save", exact=True).click()

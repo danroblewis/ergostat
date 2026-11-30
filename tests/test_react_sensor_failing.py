@@ -43,5 +43,5 @@ def test_the_header_and_the_diagram_say_the_sensor_is_failing(site, browser):
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/goals")                                      # the fault is the Goals page's housekeeping
-    pg.wait_for_selector('[data-row="sensor mission.main"]', state="attached", timeout=WAIT)
+    pg.locator("[data-panel=attention] tr", has_text="sensor mission.main").first.wait_for(state="attached", timeout=WAIT)
     pg.close()

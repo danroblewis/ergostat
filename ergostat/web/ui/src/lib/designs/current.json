@@ -5,12 +5,71 @@
    "title": "Overview",
    "panels": [
     {
-     "panel": "goals",
+     "panel": "table",
      "id": "goals",
      "title": "Goals",
      "size": "full",
      "fit": true,
-     "system": "$system"
+     "query": {
+      "model": "all | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "open loop",
+        "title": "",
+        "none": ""
+       },
+       {
+        "name": "state",
+        "title": "status"
+       },
+       {
+        "name": "why",
+        "none": ""
+       },
+       {
+        "name": "keeps"
+       },
+       {
+        "name": "value",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "how far",
+        "none": ""
+       },
+       {
+        "name": "off since",
+        "title": "missed since",
+        "format": "ago",
+        "none": ""
+       },
+       {
+        "name": "y over window",
+        "title": "over the window",
+        "format": "sparkline",
+        "range": [
+         "allowed lo",
+         "allowed hi"
+        ]
+       },
+       {
+        "name": "back in",
+        "title": "usually back in",
+        "format": "duration"
+       }
+      ],
+      "flex": "why",
+      "empty": "No goal is held here: a system it contains may hold its own (its Overview)."
+     }
     },
     {
      "panel": "costs",
@@ -297,16 +356,57 @@
      }
     },
     {
-     "panel": "attention",
+     "panel": "table",
      "id": "attention",
+     "title": "What needs attention",
      "size": "full",
      "fit": true,
-     "show": [
-      "off",
-      "housekeeping",
-      "suggestions"
-     ],
-     "system": "$system"
+     "query": {
+      "model": "$system | attention | where group != waiting | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "word",
+        "title": ""
+       },
+       {
+        "name": "link",
+        "title": "what",
+        "format": "link",
+        "to": "path",
+        "text": "{what}"
+       },
+       {
+        "name": "says",
+        "title": ""
+       },
+       {
+        "name": "stops at link",
+        "title": "where it stops",
+        "format": "link",
+        "to": "path",
+        "text": "{stops at}",
+        "none": ""
+       },
+       {
+        "name": "acting",
+        "title": "acting on it",
+        "none": ""
+       },
+       {
+        "name": "diagnosis in",
+        "format": "duration",
+        "none": ""
+       }
+      ],
+      "group": [
+       "group"
+      ],
+      "group_head": "{heading}",
+      "flex": "says",
+      "empty": "Nothing needs attention: no goal is stuck or correcting, nothing to tidy."
+     }
     },
     {
      "panel": "graph",
@@ -343,13 +443,94 @@
      }
     },
     {
-     "panel": "goals",
+     "panel": "table",
      "id": "goals",
      "title": "Every goal",
      "size": "full",
      "fit": true,
-     "columns": "all",
-     "system": "$system"
+     "query": {
+      "model": "all | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency | sort urgency, name | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "open loop",
+        "title": "",
+        "none": ""
+       },
+       {
+        "name": "state",
+        "title": "status"
+       },
+       {
+        "name": "why",
+        "none": ""
+       },
+       {
+        "name": "keeps"
+       },
+       {
+        "name": "value",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "how far",
+        "none": ""
+       },
+       {
+        "name": "off since",
+        "title": "missed since",
+        "format": "ago",
+        "none": ""
+       },
+       {
+        "name": "time off",
+        "format": "share"
+       },
+       {
+        "name": "back in",
+        "format": "duration"
+       },
+       {
+        "name": "slowest back",
+        "format": "duration"
+       },
+       {
+        "name": "times off",
+        "format": "number"
+       },
+       {
+        "name": "answers in",
+        "title": "its valve opens after",
+        "format": "duration"
+       },
+       {
+        "name": "y over window",
+        "title": "over the window",
+        "format": "sparkline",
+        "range": [
+         "allowed lo",
+         "allowed hi"
+        ]
+       },
+       {
+        "name": "behaviour",
+        "none": ""
+       },
+       {
+        "name": "acted"
+       }
+      ],
+      "flex": "why",
+      "empty": "No goal is held here: a system it contains may hold its own (its Overview)."
+     }
     },
     {
      "panel": "query",

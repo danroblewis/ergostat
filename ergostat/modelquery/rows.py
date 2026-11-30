@@ -300,6 +300,120 @@ def _goals_of(a: Asker, n: Node) -> int:
     return sum(1 for lp in (a.snap.get("loops") or {}).values() if lp.get("system") and inside(lp["system"]))
 
 
+# ---- a goal's behaviour: the loop analysis the background works out (web/control_api.performances, goal_work.py),
+#      never in the request; said as the Goals page said it (lib/goals.ts performanceWord), held steady a while
+FLAP_AT = 20              # gone off this many times in the window: flapping (lib/format.ts FLAP_AT)
+HOLD_SHARE = 0.05         # a new behaviour is said once it has held this share of the window (a minute at least)
+URGENCY = {"stuck": 0, "correcting": 1, "unmeasured": 2, "met": 3}   # those that need someone first (lib/goals.ts goalRank)
+
+
+def _perf(a: Asker, n: Node) -> dict | None:
+    """The goal's analysis summary from the background (``{"working": True}`` until worked out), None when not
+    asked of a page (no background) or the goal is not the model's."""
+    if getattr(a.live, "work", None) is None:
+        return None
+    from ..web.control_api import performances
+    return performances(a.live, a.p, a.snap, [n.name]).get(n.name)
+
+
+def _secs(x) -> str:
+    from ..durations import human
+    from ..state import fmt
+    return "–" if x is None else f"{fmt(x)} s" if x < 600 else human(x)
+
+
+def performance_word(d: dict) -> str:
+    """One word or two for how the loop is doing (lib/goals.ts performanceWord)."""
+    from ..state import fmt
+    if d.get("why"):
+        return "no one process"
+    pf = d.get("performance") or {}
+    osc, harris = pf.get("oscillation") or {}, pf.get("harris") or {}
+    if osc.get("oscillating"):
+        return f"oscillates, {_secs(osc.get('period'))}"
+    if pf.get("saturation") is not None and pf["saturation"] > 0.2:
+        return "saturated"
+    if pf.get("constraint"):
+        return "past its bound" if pf["constraint"].get("share") else "within its bound"
+    if harris.get("index") is not None:
+        return f"Harris {fmt(harris['index'])}"
+    if harris.get("short"):
+        return "too little record"
+    if harris.get("needs_theta"):
+        return "needs θ"
+    return ""
+
+
+def _steady(a: Asker, name: str, word: str) -> str:
+    """The behaviour held steady (the Goals page's steadyWord, kept on the server now): its class (the words without
+    their numbers) changes only once the new class has held for HOLD_SHARE of the window, a minute at least; a past
+    moment says its own word and keeps nothing. Kept per goal and window: a few entries, never grown by the record."""
+    import time as _t
+    if a.past or not word:
+        return word
+    win = max(0.0, a.until - a.since)
+    held = a.live.__dict__.setdefault("behaviour_held", {})
+    key, now, hold = (name, round(win)), _t.time(), max(60.0, HOLD_SHARE * win)
+    cls = lambda w: re.sub(r"[\d(−-].*$", "", w).rstrip(", ")          # noqa: E731
+    k = held.get(key)
+    if not k or now - k["seen"] > hold + 600:
+        k = {"word": word, "at": now}
+    elif cls(k["word"]) != cls(word):
+        if k.get("next") != cls(word):
+            k.update(next=cls(word), since=now)
+        if now - k["since"] >= hold:
+            k = {"word": word, "at": now}
+    else:
+        k.pop("next", None)
+        if now - k["at"] >= hold:
+            k = {"word": word, "at": now}
+    k["seen"] = now
+    held[key] = k
+    return k["word"]
+
+
+def _behaviour(a: Asker, n: Node) -> str | None:
+    """How the loop is doing: flapping (gone off FLAP_AT times or more in the window), oscillating, saturated, past or
+    within its bound, or its Harris index; "being worked out" until the background has it."""
+    from ..durations import human
+    s = _perf(a, n)
+    if s is None or s.get("not_analysed"):
+        return None
+    lp = _loop(a, n)
+    if (lp.get("times_off") or 0) >= FLAP_AT:
+        return _steady(a, n.name, f"flapping ({lp['times_off']} crossings in {human(a.until - a.since)})")
+    if s.get("working"):
+        return "being worked out"
+    if s.get("failed"):
+        return "could not be worked out"
+    return _steady(a, n.name, performance_word(s)) or None
+
+
+def _law(a: Asker, n: Node) -> str | None:
+    """Its controller's law in words, with its tuning (I: its gain a step; PI: K_c and τ_I)."""
+    from ..state import fmt
+    s = _perf(a, n) or {}
+    c = s.get("controller") or {}
+    if not c:
+        return None
+    law = c.get("law") or {}
+    tuned = (f", gain {fmt(law.get('g'))} a step" if law.get("form") == "I"
+             else f", K_c {fmt(law.get('Kc'))}, τ_I {_secs(law.get('Ti'))}" if law.get("form") == "PI" else "")
+    return f"{c.get('says') or 'not known'}{tuned}"
+
+
+def _performance(a: Asker, n: Node, key: str):
+    pf = (_perf(a, n) or {}).get("performance") or {}
+    if key == "settling":
+        ex = pf.get("excursions") or {}
+        return ex.get("settling") if ex.get("count") else None
+    return pf.get(key)
+
+
+def _allowed(a: Asker, n: Node, side: str):
+    return (_loop(a, n).get("allowed") or {}).get(side)
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -338,7 +452,16 @@ READINGS: dict[str, dict[str, tuple]] = {
              "slowest back": (COMPUTED, "duration", lambda a, n: _goal(a, n, "back_in_slowest")),
              "times off": (COMPUTED, "number", lambda a, n: _goal(a, n, "times_off")),
              "answers in": (COMPUTED, "duration", lambda a, n: _goal(a, n, "answers_in")),
-             "acted": (COMPUTED, "bool", lambda a, n: _goal(a, n, "observed"))},
+             "acted": (COMPUTED, "bool", lambda a, n: _goal(a, n, "observed")),
+             "open loop": (COMPUTED, "text", lambda a, n: "acts on its schedule, reads nothing"
+                           if _goal(a, n, "open_loop") else None),
+             "urgency": (COMPUTED, "number", lambda a, n: URGENCY.get(_loop(a, n).get("word") or "unmeasured", 2)),
+             "allowed lo": (COMPUTED, "number", lambda a, n: _allowed(a, n, "lo")),
+             "allowed hi": (COMPUTED, "number", lambda a, n: _allowed(a, n, "hi")),
+             "behaviour": (COMPUTED, "text", _behaviour),
+             "law": (COMPUTED, "text", _law),
+             "settling": (COMPUTED, "duration", lambda a, n: _performance(a, n, "settling")),
+             "saturation": (COMPUTED, "share", lambda a, n: _performance(a, n, "saturation"))},
     "block": {"rung": (LITERAL, "text", lambda a, n: n.props.get("rung")),
               "type": (LITERAL, "text", lambda a, n: n.props.get("type")),
               "model": (LITERAL, "text", lambda a, n: n.props.get("model")),
@@ -1298,6 +1421,89 @@ def inbox(a: Asker, state: str | None) -> Rows:
     got.columns.append(col("verbs", "list", "actions", COMPUTED))
     a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
     return got
+
+
+# ---- what asks for the owner's attention (state.attention, the status's list), as rows: each entry its group, its
+#      words and its link, of the parts selected (an entry about no part, the model's housekeeping, of the top level)
+ATTENTION_GROUPS = ("waiting", "stuck", "correcting", "housekeeping", "suggestion")
+ATTENTION_HEADS = {"waiting": "Waiting for you", "stuck": "Goals stuck", "correcting": "Goals correcting",
+                   "housekeeping": "Model housekeeping", "suggestion": "Suggestions"}
+# an entry's ``what`` → the part it is about (kind of the model query's graph); its other fields name theirs
+ATTENTION_ABOUT = {"agent": "block", "alarm": "block", "daemon": "daemon", "sensor": "sensor", "stock": "stock",
+                   "controller": "controller"}
+
+
+def _attention_part(x: dict) -> str | None:
+    """The part an attention entry is about (``kind.name`` in the graph), or None (about an item, or no part)."""
+    if x.get("goal"):
+        return f"goal.{x['goal']}"
+    if str(x.get("fault") or "").startswith("block/"):
+        return f"block.{x['fault'].split('/')[1]}"
+    word, _, name = str(x.get("what") or "").partition(" ")
+    if word == "sensor" and x.get("sensor"):
+        return f"sensor.{x['sensor']}"
+    return f"{ATTENTION_ABOUT[word]}.{name}" if word in ATTENTION_ABOUT and name else None
+
+
+def attention(a: Asker, g: ModelGraph, sel) -> Rows:
+    """The attention entries about the parts selected, in the order the Goals page drew them: what waits for the owner
+    (an Inbox entry with its verbs), the goals stuck (each where its loop stops) and correcting (what acts on it), the
+    model's housekeeping (faults, alarms, daemons, agents, sensors, messages that reached no work, dead letters and
+    expired leases, precedence cycles, findings, quarantined workspaces, reports upstream, remotes not answering,
+    residuals) and the suggestions. An entry about an item is the selection's when a projection selected reads it; one
+    about no part, only at the top level (``all``, or ``$system`` there). Read from the snapshot: no query text."""
+    from .. import state as stt
+    from ..runner import running_pid
+    from ..spec.items import projections_of
+    snap = a.snap
+    got = stt.attention(snap, bool(running_pid(a.p)) and snap.get("live", True), a.model)
+    from .select import scoped_in, start_parts
+    whole = sel.parts == start_parts(g, a.spec, sel.start)      # a system's whole (or all), not parts chosen in it
+    top = whole and sel.start is None
+
+    def mine(kind: str, name: str) -> bool:
+        """Selected: chosen, or (a system's whole) contained by it (defined there, or ancillary)."""
+        return f"{kind}.{name}" in sel.parts or (whole and sel.start in scoped_in(a.spec, kind, name))
+    out: dict[str, list[dict]] = {k: [] for k in ATTENTION_GROUPS}
+    for x in got:
+        part = _attention_part(x)
+        item = x.get("item") or (x["what"][5:] if str(x.get("what") or "").startswith("item ") else None)
+        if top:
+            pass
+        elif part is not None:
+            if not mine(*part.split(".", 1)):
+                continue
+        elif item and a.spec is not None:
+            if not any(mine("projection", k.name) for k in projections_of(a.spec, item)):
+                continue
+        else:
+            continue
+        group = ("suggestion" if x.get("level") == "hint" else "waiting" if isinstance(x.get("answer"), list)
+                 else x["state"] if x.get("goal") and x.get("state") in ("stuck", "correcting") else "housekeeping")
+        word = (x.get("state") or ("request" if x.get("kind") == "request" else "waiting" if group == "waiting"
+                else "fault" if x.get("level") == "bad" else "hint" if group == "suggestion" else "note"))
+        link = (f"/goals/{x['goal']}" if x.get("goal") and not x.get("link") and not x.get("item")
+                else f"/item/{item}" if item and not x.get("link") else x.get("link"))
+        out[group].append({"group": group, "level": x.get("level"), "word": word, "what": x.get("what") or "",
+                           "about": part or item, "link": link,
+                           "says": re.sub(r"\. ergostat inbox .*$", "", str(x.get("says") or "")),
+                           "stops at": x.get("stuck"), "stops at link": x.get("stuck_link"),
+                           "acting": x.get("acting"), "diagnosis in": x.get("diagnosis_in"),
+                           "modelling": bool(x.get("modelling"))})
+    for k in ("stuck", "correcting"):                    # (modelling's own goals after the system's)
+        out[k].sort(key=lambda r: r["modelling"])
+    rows = []
+    for k in ATTENTION_GROUPS:
+        n, upkeep = len(out[k]), sum(r["modelling"] for r in out[k])
+        head = f"{ATTENTION_HEADS[k]} {n}" + (f" · model upkeep {upkeep}" if k == "stuck" and upkeep else "")
+        rows += [{**r, "heading": head} for r in out[k]]
+    a.computed_reading("attention", "attention")
+    cols = [col("group", role="dim", cls=COMPUTED), col("heading", cls=COMPUTED), col("level", cls=COMPUTED),
+            col("word", cls=COMPUTED), col("what", cls=COMPUTED), col("about", role="link", cls=COMPUTED),
+            col("link", cls=COMPUTED), col("says", cls=COMPUTED), col("stops at", cls=COMPUTED),
+            col("stops at link", cls=COMPUTED), col("acting", cls=COMPUTED),
+            col("diagnosis in", "duration", cls=COMPUTED, unit="s"), col("modelling", "bool", cls=COMPUTED)]
+    return Rows("attention", cols, rows[:MOST_ROWS])
 
 
 # ---- a projection's schema (the Design Bible S9): its definition from the model, what its objects hold from the index

@@ -111,7 +111,7 @@ def test_save_writes_a_projection_defined_in_a_subsystem_s_file_into_that_file(t
 
 def test_save_puts_a_page_s_dashboard_in_the_main_file_by_its_name_and_a_new_one_in_the_nav(tmp_path):
     p = project(tmp_path)
-    goals = {"name": "goals", "title": "Goals", "panels": [{"panel": "goals", "columns": "all", "size": "full"}]}
+    goals = {"name": "goals", "title": "Goals", "panels": [{"panel": "table", "query": {"model": "all | where kind = goal | as table"}, "size": "full"}]}
     display.save(p, goals, snap())
     p2 = Project(mdl.load(tmp_path))
     assert p2.model.spec.dashboards["goals"].title == "Goals"

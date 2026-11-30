@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { GRAPH_EVERY, graphParams, type AddressView } from "../../diagram/address";
 import { usePartPanels } from "../../diagram/PartDetail";
@@ -6,49 +5,18 @@ import { AppLink } from "../../ui";
 import { ago } from "../../../lib/format";
 import { projectionHref } from "../../../lib/hrefs";
 import { usePanelAnswer } from "../shared";
-import { Attention, type AttentionPart } from "../../Attention";
-import { useDetail } from "../../Detail";
-import { GoalDetail } from "../../GoalDetail";
 import { GoalControl, GoalParts, GoalRunbook } from "../../GoalParts";
 import { GoalActing, GoalError, GoalMeasure } from "../../GoalCorrection";
 import { Async } from "../../ui";
-import { scopedBy } from "../../../lib/scoped";
-import { projectionsOfId } from "../../../lib/routes";
-import { useDashboards } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import type { PanelBodyProps, PanelKind } from "../types";
 import { usePanelApi } from "../usePanelApi";
 import { paramsOf } from "./core";
 
-/* The attention group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its attention block): what
-   asks for the owner, the process map's projections, and one goal's runbook, parts and control loop. A goal named in any of them opens its detail beside the page, as the goals panel's rows do.
+/* The attention group's kinds of panel (each also declared in ergostat/spec/dashboards.py, its attention block): the
+   process map's projections, and one goal's runbook, parts and control loop.
    diagram-projections says with `views:` which of the address's views it is drawn for (EditableDashboard: any
    panel's `views:`) and then reads the diagram the address names. */
-
-const listOf = (v: unknown): string[] | null =>
-  Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? v.split(",").map((x) => x.trim()).filter(Boolean) : null;
-
-function useOpenGoal() {
-  const detail = useDetail();
-  return useCallback((name: string) => detail.open(`goal:${name}`, <GoalDetail key={name} name={name} />), [detail]);
-}
-
-/** /api/status's attention, as the app already asks it every 5 s (state/status.tsx): never asked twice. `system`:
- *  what is about a part that system contains (its goals, its agents, its projections' items); what names no part is
- *  the top level's. */
-function AttentionBody({ def }: PanelBodyProps) {
-  const { status } = useStatus();
-  const onGoal = useOpenGoal();
-  const s = scopedBy(useDashboards().table, def.system);
-  const about = (a: any) => !s || (a.goal ? s.has("goals", a.goal)
-    : a.item ? projectionsOfId(String(a.item)).some((k) => s.has("projections", k.name)) || s.system === ""
-    : a.block || a.agent ? s.has("agents", a.block || a.agent) : s.system === "");
-  return (
-    <div className="panel-table">
-      <Attention attention={(status?.attention || []).filter(about)} status={status} show={listOf(def.show) as AttentionPart[] | null} onGoal={onGoal} />
-    </div>
-  );
-}
 
 /** The graph of `view` a diagram's list reads: with `views:` (it is drawn beside the address's diagram) the diagram
  *  the address names (address.ts graphParams: the same question as the diagram's, so a page asking it once hands it
@@ -126,7 +94,6 @@ function GoalControlBody({ def, every, refreshKey }: PanelBodyProps) {
 }
 
 export const ATTENTION: Record<string, PanelKind> = {
-  attention: { label: "What asks for you", Body: AttentionBody },
   "diagram-projections": { label: "The process map's projections", Body: DiagramProjectionsBody },
   "goal-runbook": { label: "A goal's runbook", needs: "goal", Body: GoalRunbookBody },
   "goal-parts": { label: "A goal's parts along its loop", needs: "goal", Body: GoalPartsBody },

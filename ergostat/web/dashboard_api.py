@@ -20,7 +20,7 @@ import time
 from collections import OrderedDict
 from urllib.parse import quote
 
-from ..spec.dashboards import COMPONENTS, MOST, PAGES, bound, names, plain, plain_panel, query, sent
+from ..spec.dashboards import COMPONENTS, MOST, PAGES, bound, plain, plain_panel, query, sent
 from ..spec.ir import Dashboard, Panel
 
 LIMIT = 0.3           # s: one panel's own running time before it answers pending
@@ -32,7 +32,7 @@ KEPT = 30.0           # s: a finished panel, and its moment's snapshot, kept for
 DROP = 6.0            # s: a waiting job no poll has asked for in this long is dropped before it starts
 MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
-PATHS = {"goals": "loops", "chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
+PATHS = {"chart": "series", "states": "items-flow", "cycle-time": "items-flow"}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
 PATHS.update({"ladder": "agents", "agents": "agents", **{k: "agents/{agent}" for k in (
     "agent-what", "agent-definition", "agent-place", "agent-runs", "agent-log")}})   # agents
@@ -45,14 +45,14 @@ PATHS.update({"projections": "items-overview", "items-by-projection": "items", "
               "item-events-histogram": "items/{item}",
               **{k: k for k in ("projection-fields", "item-compare")}})   # items
 PATHS.update({"events": "events", "goal-crossings": "loops/{goal}", "goal-decisions": "loops/{goal}"})   # record
-PATHS.update({"attention": "status", "diagram-projections": "graph",
+PATHS.update({"diagram-projections": "graph",
               "goal-runbook": "loops/{goal}", "goal-parts": "loops/{goal}", "goal-control": "loop-control",
               "goal-error": "loops/{goal}", "goal-acting": "loops/{goal}",
               "goal-measure": "loops/{goal}"})   # attention
 PATHS.update({"runs": "runs", "costs": "costs"})   # overview
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
-SCOPED_HERE = ("goals", "agents", "ladder", "chart", "projections", "attention", "runs")
+SCOPED_HERE = ("agents", "ladder", "chart", "projections", "runs")
 FIXED = {"diagram-projections": {"view": ["process"]},
          "item-field-chart": {"history": ["all"], "last": ["200"]},   # (its fields' latest changes: what it charts)
          "item-events-histogram": {"buckets": ["30"]},  # (its events counted per bucket, never its events whole)
@@ -70,9 +70,24 @@ def default(spec) -> Dashboard:
         if refs:
             d.panels.append(Panel("chart", f"{s}: its measures", "m", params={"refs": refs}))
         if goals:
-            d.panels.append(Panel("goals", f"{s}: its goals", "m", params={"goals": goals}))
+            d.panels.append(Panel("table", f"{s}: its goals", "m", params=goals_table(s)))
     d.panels = d.panels[:MOST]
     return d
+
+
+GOALS = ("show name, open loop, state, why, keeps, value, how far, y over window, allowed lo, allowed hi, urgency "
+         "| sort urgency, name | as table")
+
+
+def goals_table(system: str) -> dict:
+    """A system's goals as a table of the model query's readings (the goals kind it replaced: deleted)."""
+    return {"query": {"model": f"{system} | where kind = goal | {GOALS}"},
+            "draw": {"columns": [{"name": "name", "title": "goal", "format": "link", "to": "goal"},
+                                 {"name": "open loop", "title": "", "none": ""}, {"name": "state", "title": "status"},
+                                 {"name": "why", "none": ""}, {"name": "keeps"},
+                                 {"name": "value", "title": "now", "format": "number"}, {"name": "how far", "none": ""},
+                                 {"name": "y over window", "title": "over the window", "format": "sparkline",
+                                  "range": ["allowed lo", "allowed hi"]}], "flex": "why"}}
 
 
 def find(p, name: str | None) -> Dashboard | None:
@@ -298,17 +313,14 @@ def _run(live, p, panel: Panel, q: dict, snap):
                 for r in (contains or _contains(p, "") or {}).get(plural, [])][:8]
         panel = dataclasses.replace(panel, params={**panel.params, "refs": refs})
     path, asked = PATHS[panel.panel], {k: v for k, v in panel.params.items()
-                                       if k not in ("goals", "columns", "fit", "quiet", "show", "counts", "views", "filter", "controls", "parts",
+                                       if k not in ("fit", "quiet", "counts", "views", "filter", "controls", "parts",
                                                     "compact")
                                        and not (k == "system" and panel.panel in SCOPED_HERE)}
     for k in [k for k in asked if "{" + k + "}" in path]:   # a path naming one thing (agents/{agent}): it, not a query
         path = path.replace("{" + k + "}", quote(str(asked.pop(k)), safe=""))
     got = _answer(live, path, {**q, **FIXED.get(panel.panel, {}), **query(asked)}, p, snap)
-    if panel.panel == "goals" and isinstance(got, dict) and panel.params.get("goals"):
-        got = {g: got[g] for g in names(panel.params["goals"]) if g in got}
-    if panel.panel in ("goals", "agents", "ladder") and isinstance(got, dict) and contains is not None:
-        mine = {r["name"] for k in (("goals",) if panel.panel == "goals" else ("agents", "blocks"))   # an agent: its
-                for r in contains.get(k, [])}                                                   # block's name too
+    if panel.panel in ("agents", "ladder") and isinstance(got, dict) and contains is not None:
+        mine = {r["name"] for k in ("agents", "blocks") for r in contains.get(k, [])}   # an agent: its block's name too
         got = {g: v for g, v in got.items() if g in mine}
     return got
 

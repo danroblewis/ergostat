@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from .graph import EDGE_KINDS, ModelGraph
 from .parse import Cond, QueryError, Val
 
-PROPS = ("kind", "name", "in", "internal", "rung", "daemon", "inferred", "state", "system", "id")
+PROPS = ("kind", "name", "in", "scope", "internal", "rung", "daemon", "inferred", "state", "system", "id")
 INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
 GOAL_STATES = ("met", "correcting", "stuck", "unmeasured")
 ENDS = ("block", "goal", "projection", "budget")     # around: kept with the part beside them, never walked through
@@ -254,6 +254,8 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
         return n.name if prop == "name" else n.id
     if prop in ("system",):
         return n.system or ""
+    if prop == "scope":                 # the systems that contain it (spec/scope.py: defined there, or ancillary)
+        return scoped_in(spec, n.kind, n.name)
     if prop == "internal":
         from ..fold import upkeep
         return any(upkeep(spec, s) for s in g.chains.get(nid, ()))
@@ -288,6 +290,10 @@ def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:
         got = value_of(cond.prop, cond.at)
         return str(got) in {b.text(v) for v in cond.value}
     op, v = cond.value
+    if cond.prop == "scope":            # scope = SYSTEM: the system contains it ("" the top level's, $system there)
+        want = "" if v.kind == "var" and b.values.get(v.text) == "" else b.text(v)
+        held = want in value_of(cond.prop, cond.at)
+        return held if op == "=" else not held
     want = b.text(v)
     if cond.prop == "in" and chains_of is not None:
         return want in chains_of()
@@ -296,6 +302,29 @@ def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:
     if op == "~":
         return fnmatch.fnmatchcase(got, want)
     return (got == want) if op == "=" else (got != want)
+
+
+SCOPED = {"stock": "stocks", "flow": "flows", "auxiliary": "auxiliaries", "parameter": "parameters", "goal": "goals",
+          "block": "blocks", "sensor": "sensors", "projection": "projections"}
+
+
+def scoped_in(spec, kind: str, name: str) -> tuple[str, ...]:
+    """The systems that contain a part (spec/scope.py: those it is defined in, and those an edge brings it into,
+    ancillary there; ``""`` the top level), from the scope worked out once per version of the model."""
+    if spec is None or kind not in SCOPED:
+        return ()
+    from ..spec.scope import scope
+    got = scope(spec)
+    kept = spec.lookups().kept
+    index = kept.get("scoped_in")
+    if index is None or index[0] is not got:
+        held: dict = {}
+        for system, x in got.items():
+            for plural, rows in (x.get("contains") or {}).items():
+                for r in rows:
+                    held.setdefault((plural, r["name"]), []).append(system)
+        index = kept["scoped_in"] = (got, {k: tuple(v) for k, v in held.items()})
+    return index[1].get((SCOPED[kind], name), ())
 
 
 def stubs(g: ModelGraph, sel: Selection) -> list[dict]:

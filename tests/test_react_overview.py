@@ -39,12 +39,13 @@ def overview(tmp_path_factory):
 
 def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
     kinds = pg.locator("#main .panel").evaluate_all("els => els.map(e => [...e.classList].find(c => c.startsWith('panel-kind-') || c === 'panel-form-diagram'))")
-    assert kinds[0] == "panel-kind-goals", kinds                                # the goals first
+    assert kinds[0] == "panel-kind-table" and pg.locator("#main .panel").first.get_attribute("data-panel") == "goals", \
+        kinds                                                                   # the goals first
     for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In projections"):
         assert pg.get_by_text(gone).count() == 0, gone
-    assert pg.locator(".panel-kind-attention, #may-do").count() == 0
+    assert pg.locator("[data-panel='attention'], #may-do").count() == 0
     # at a glance (a stat of model queries, grouped): its work, each tile a link to its list with its states as a bar;
     # its runs under Health; and its health counted, said in words when nothing is failing
     glance = pg.locator("[data-panel='glance']")
@@ -102,7 +103,7 @@ def test_the_reduced_diagrams_are_the_real_drawings_with_less_on_them(browser, o
 
 def test_every_overview_panels_editor_says_what_it_is_and_previews_the_page(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator("button.dash-edit").click()
     names = pg.locator("button[aria-label^='Edit ']").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")
     assert len(names) >= 10, names
@@ -127,12 +128,12 @@ def test_every_overview_panels_editor_says_what_it_is_and_previews_the_page(brow
 
 def test_the_goals_say_what_they_keep_in_words(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
-    heads = pg.locator(".panel-kind-goals table.loops thead th").all_inner_texts()
+    pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
+    heads = pg.locator("[data-panel='goals'] table.general-table thead th").all_inner_texts()
     assert "keeps" in heads and "holds" not in heads and "r" not in heads, heads
-    text = pg.locator(".panel-kind-goals table.loops").inner_text()
-    assert "limit" not in text and "keeps " in text, text
-    words = pg.locator(".panel-kind-goals td.goal-status").evaluate_all("els => els.map(e => e.dataset.word)")
+    text = pg.locator("[data-panel='goals'] table.general-table").inner_text()
+    assert "limit" not in text and "inbox ≤ 20" in text, text                      # (what it keeps, in words)
+    words = pg.locator("[data-panel='goals'] table.general-table tbody tr").evaluate_all("rows => rows.map(r => r.children[[...r.closest('table').querySelectorAll('thead th')].findIndex(h => h.textContent.trim() === 'status')].textContent.trim())")
     assert words and set(words) <= {"met", "correcting", "stuck", "unmeasured"}, words
     pg.close()
 

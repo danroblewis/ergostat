@@ -53,7 +53,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
   desk-view:
     system: desk
     panels:
-      - {panel: goals, system: $system, size: full}
+      - {panel: agents, system: $system, size: full}
       - {panel: events, system: $system}
       - {panel: chart, system: $system}
 """
@@ -73,17 +73,21 @@ def test_system_is_bound_from_the_address_and_scopes_the_panels_answered(tmp_pat
         .replace("stocks:\n", "stocks:\n  total: {sensor: {projection: ticket, state: [open, doing, done]}}\n", 1) + """\
   scoped:
     panels:
-      - {panel: goals, system: $system}
+      - {panel: table, query: {model: "all | where kind = goal and scope = $system | as table"}}
       - {panel: chart, system: $system}
 """
     p = project(tmp_path, text)
     got = dashboard_api.answer(None, p, "scoped", {"plain": ["1"], "system": ["desk"]})
-    assert [x["system"] for x in got["panels"]] == ["desk", "desk"]
+    assert got["panels"][1]["system"] == "desk"
     top = dashboard_api.answer(None, p, "scoped", {"plain": ["1"]})
-    assert [x["system"] for x in top["panels"]] == ["", ""]           # drawn at the top level: everything
+    assert top["panels"][1]["system"] == ""                          # drawn at the top level: everything
     from ergostat.web import server as ws
     answered = dashboard_api.answer(ws.Live(p), p, "scoped", {"system": ["desk"]}, wait=True)["panels"]
-    assert set(answered[0]["answer"]) == {"short-queue"}               # desk's goals, not the top level's
+    from ergostat.modelquery.answer import answer as asked                 # (the page sends $system beside it)
+    got = asked(ws.Live(p), p, "all | where kind = goal and scope = $system | show name | as table", {"system": "desk"},
+                time.time() - 3600, time.time(), 60, time.monotonic() + 30)
+    assert [r[got["columns"].index(next(c for c in got["columns"] if c["name"] == "name"))] for r in got["rows"]] \
+        == ["short-queue"]                                             # desk's goals, not the top level's
     names = {s["name"] for s in answered[1]["answer"]["series"]}
     assert names == {"queue", "closed"}                                # desk's stocks and flows
     listed = {d["name"]: d for d in dashboard_api.listing(p)}
@@ -112,7 +116,7 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
     p = Project(mdl.load(tmp_path))
     main = p.model.path.read_text()
     draft = {"name": "overview", "system": "desk", "title": "Overview",
-             "panels": [{"panel": "goals", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "agents", "system": "$system", "size": "full"}]}
     got = display.save(p, draft, snap())
     assert got["dashboard"] == "desk.overview" and p.model.path.read_text() == main
     sub = (tmp_path / "desk.yaml").read_text()
@@ -127,7 +131,7 @@ def test_save_writes_a_systems_default_into_its_file_and_reset_takes_it_out(tmp_
 def test_save_writes_a_system_without_a_file_of_its_own_into_the_main_file_with_system(tmp_path):
     p = project(tmp_path)
     draft = {"name": "goals", "system": "desk", "title": "Goals",
-             "panels": [{"panel": "goals", "system": "$system", "size": "full"}]}
+             "panels": [{"panel": "agents", "system": "$system", "size": "full"}]}
     display.save(p, draft, snap())
     text = p.model.path.read_text()
     assert '  goals:\n    system: "desk"\n' in text

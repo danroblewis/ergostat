@@ -47,8 +47,6 @@ PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "r
 # each kind of panel → the parameters it takes (those of its endpoint, by the same names)
 KINDS = {
     "note": {"text"},
-    "goals": {"goals", "columns", "system"},              # the loops rows (GET /api/loops), these goals or all, or a
-    #                                                       system's (spec/scope.py: what it contains); columns
     "chart": {"refs", "points", "replay", "fan", "system", "parts"},   # GET /api/series: refs, or a system's stocks
     #                                                       and flows (parts: its stocks alone, or its flows alone)
     "states": {"projection", "points"},                   # GET /api/items-flow
@@ -224,8 +222,6 @@ def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
 
 # ---- the attention group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/attention.tsx): KIND → its parameters
 KINDS.update({
-    "attention": {"show", "system"},                      # GET /api/status (its attention), these parts or all; a
-    #                                                       system's: what is about a part it contains
     "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
     #                                                       since when, and the states items are in now (views: drawn
     #                                                       beside the diagram the address names, and reading it)
@@ -239,9 +235,8 @@ KINDS.update({
 NEEDS_ATTENTION: dict[str, str] = {"goal-runbook": "goal", "goal-parts": "goal",
                                    "goal-control": "goal", "goal-error": "goal",
                                    "goal-acting": "goal", "goal-measure": "goal"}
-CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process"),            # a parameter → the words it may be
-                     "show": ("waiting", "off", "housekeeping", "suggestions")}
-LISTS_ATTENTION = {"show", "views"}
+CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process")}   # a parameter → the words it may be
+LISTS_ATTENTION = {"views"}
 
 # ---- the Design Bible's general components (docs/DESIGN-BIBLE.md section 3; web/ui/src/components/panels/kinds/
 # general.tsx): each draws the answer of its query (SQL or PromQL text, or a preset: ergostat/web/presets.yaml), as its
@@ -544,12 +539,9 @@ NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
 INSTEAD = {"chart": "system"}     # KIND → the parameter that does instead of what it needs (a chart: a system's parts)
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text"}
-LISTS = {"refs", "goals", "state"}     # a list, or one string (comma-separated as the address writes it)
-LISTS |= LISTS_ATTENTION | {"columns", "resources"}
-# a goals panel's columns (web/ui/src/components/GoalsTable.tsx ALL_COLUMNS), or all of them
-GOAL_COLUMNS = ("goal", "status", "measure", "value", "bound", "far", "timeOff", "backIn", "spark", "performance", "acted",
-                "card", "all")
-CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION, "columns": GOAL_COLUMNS,   # a parameter whose every word is one of these
+LISTS = {"refs", "state"}     # a list, or one string (comma-separated as the address writes it)
+LISTS |= LISTS_ATTENTION | {"resources"}
+CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION,   # a parameter whose every word is one of these
                              "resources": RESOURCES}
 
 # ---- the kinds deleted (2026-11-29: docs/roadmap/panels-consolidation.md, its inventory), each drawn now by a Design
@@ -610,6 +602,19 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 4: a log's page)
     "item-history": ("item", '{panel: log, query: {model: "all | item {P} | items | events | where not type ~ '
                              'claude.* | as log"{B}}, draw: {changes: true, page: 25}, live: true}'),
+    # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
+    "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
+                    'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
+                    'behaviour, acted, urgency | sort urgency, name | as table"}, draw: {columns: [{name: name, title: '
+                    'goal, format: link, to: goal}, {name: open loop}, {name: state}, {name: why}, {name: keeps}, '
+                    '{name: value}, {name: how far}, {name: time off, format: share}, {name: back in, format: '
+                    'duration}, {name: y over window, format: sparkline, range: [allowed lo, allowed hi]}, {name: '
+                    'behaviour}, {name: acted}]}}'),
+    "attention": (None, '{panel: table, query: {model: "$system | attention | where group != waiting | as table"}, '
+                        'draw: {columns: [{name: word}, {name: link, title: what, format: link, to: path, text: '
+                        '"{what}"}, {name: says}, {name: stops at link, title: where it stops, format: link, to: path, '
+                        'text: "{stops at}"}, {name: acting}], group: [group], group_head: "{heading}"}} (what waits '
+                        'for you: the decisions panel, or this table without where)'),
 }
 
 
@@ -631,7 +636,6 @@ def instead(kind: str, x: dict) -> str:
 # and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
 ABOUT = {
     "note": "A note in Markdown, written in the panel itself.",
-    "goals": "A table of goals, a row each: its status in words, its measure against its setpoint, and the columns chosen.",
     "chart": "Line charts of stocks and flows: each stock's level as a step line, each flow's rate per hour as a line "
              "over regular buckets, each its own plot.",
     "states": "How many of a projection's items were in each state over the window, stacked.",
@@ -672,7 +676,6 @@ ABOUT = {
     "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
     "goal-crossings": "When one goal's value crossed its setpoint in the window.",
     "goal-decisions": "One goal's controller's decisions in the window.",
-    "attention": "What asks for the owner: goals stuck (and where each loop stops), housekeeping and suggestions.",
     "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "goal-runbook": "One goal's runbook: what to do when it misses, its remedy and its numbers.",
     "goal-parts": "One goal's parts along its loop: its sensor, controller, valves and stock.",
@@ -713,8 +716,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
     "quiet": ("flag", "not drawn while it has nothing to say"),
     "text": ("text", "the note's Markdown"),
-    "goals": ("list", "only these goals (none: every goal of the system)"),
-    "columns": ("choice", "the columns shown, in order (all: every one)"),
     "system": ("name", "the system it is about, and its subsystems ($system: the page's)"),
     "refs": ("list", "the stocks and flows charted, as stock.NAME or flow.NAME"),
     "points": ("number", "how many buckets the window is cut into"),
@@ -755,7 +756,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "remote": ("name", "a remote's events, read there"),
     "filter": ("flag", "with its filter box"),
     "sessions": ("name", "the conversation of this agent's latest AI session, a run's, or a session's ($agent, $item)"),
-    "show": ("choice", "which parts are shown (none: all)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
     "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
                    "hover: detail, drag: window}"),

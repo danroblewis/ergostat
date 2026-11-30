@@ -45,7 +45,7 @@ def vocabulary(model) -> dict:
             parts[n.kind].append({"name": n.name, "detail": _detail(n)})
     systems = systems_of(model)
     values = {"kind": list(NODE_KINDS), "rung": list(RUNGS), "state": list(GOAL_STATES), "internal": [],
-              "inferred": [], "in": systems, "system": systems, "name": [], "id": []}
+              "inferred": [], "in": systems, "scope": systems, "system": systems, "name": [], "id": []}
     return {"systems": systems, "steps": {"select": list(SELECT), "expand": list(EXPAND), "shape": list(SHAPE_STEPS),
                                           "as": ["as"]},
             "shapes": list(SHAPES), "edges": list(EDGE_KINDS), "kinds": list(NODE_KINDS),

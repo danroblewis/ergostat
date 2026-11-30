@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { GoalDetail, Note, useDetail } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
@@ -11,10 +11,10 @@ import { useStatus } from "../../state/status";
 
 /* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
    ergostat.goal (each goal of the model an object, folded from its crossings: its summary, the page's heading; its
-   graph of states; what its objects hold; its objects), with the goals' own panels: the goals off, each saying where
-   its loop is stuck, the quiet systems (drawn only when a system is quiet) and every goal as its loop reads now. A
-   click in that table opens the goal's detail beside the page, the goal chosen kept in the address (?select=NAME): the
-   page's own, handed to the panel; a goal's own page is its object's (pages/goals/GoalPage.tsx). Edited in place, it
+   graph of states; what its objects hold; its objects), with the goals' own panels: what needs attention (the model query's
+   attention step), each goal off saying where its loop is stuck, the quiet systems (drawn only when a system is quiet)
+   and every goal as its loop reads now (tables of the model query's readings), each goal a link to its page (its
+   object's, pages/goals/GoalPage.tsx). A goal named in the address (?select=NAME) opens its detail beside the page. Edited in place, it
    is saved as the dashboard named goals of that system, drawn here in place of this page. */
 
 
@@ -26,9 +26,6 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
   const [q, setQ] = useSearchParams();
   const selected = q.get("select");
 
-  const open = useCallback((name: string) => {
-    setQ((p) => { const n = new URLSearchParams(p); n.set("select", name); return n; }, { replace: true });
-  }, [setQ]);
   const shown = useRef<string | null>(null);
   useEffect(() => {
     if (selected && detail.key !== `goal:${selected}`) detail.open(`goal:${selected}`, <GoalDetail key={selected} name={selected} />);
@@ -47,8 +44,8 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
   const { design } = useDesign();
   const base = useMemo(() => pageDashboard("goals", design), [design]);
   const ed = useEditing({ base, target: { name: "goals", system }, bind: { system } });
-  const decorate = useMemo(() => (d: PanelDef) => (d.panel === "goals" ? { ...d, onOpen: open, selected }
-    : d.panel === "projection-summary" && d.projection === GOAL && !headed(base.panels) ? { ...d, heading: 1 } : d), [open, selected, base]);
+  const decorate = useMemo(() => (d: PanelDef) => (d.panel === "projection-summary" && d.projection === GOAL
+    && !headed(base.panels) ? { ...d, heading: 1 } : d), [base]);
   const w = windowNote(status);
 
   return (

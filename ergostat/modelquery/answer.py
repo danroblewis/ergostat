@@ -476,6 +476,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
         st.rows = R.definition(a, g, sel.parts)
+    elif s.name == "attention":
+        if prev is not None:
+            raise QueryError("attention follows parts, not rows", s.at)
+        st.rows = R.attention(a, g, sel)
     elif s.name == "inbox":
         if prev is not None:
             raise QueryError("inbox follows parts, not rows", s.at)

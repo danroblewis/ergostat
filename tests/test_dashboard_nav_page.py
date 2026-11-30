@@ -32,12 +32,12 @@ dashboards:
     title: Watch
     nav: On watch
     panels:
-      - {panel: goals, columns: [goal, status, value], size: full}
+      - {panel: note, text: "What is on watch", size: full}
   goals:
     title: My goals
     panels:
       - {panel: ladder, quiet: true}
-      - {panel: goals, columns: all, fit: true}
+      - {panel: table, query: {model: "all | where kind = goal | as table"}, fit: true}
   one-agent:
     title: One agent
     page: agent
@@ -89,7 +89,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ds = spec.dashboards
     assert [(ds[n].nav, ds[n].page) for n in ("crew", "watch", "goals", "one-agent", "ticket")] == [
         ("", None), ("On watch", None), (None, None), (None, "agent"), (None, None)]
-    assert ds["watch"].panels[0].params == {"columns": ["goal", "status", "value"]}
+    assert ds["watch"].panels[0].params == {"text": "What is on watch"}
     assert ds["goals"].panels[0].params == {"quiet": True}
     assert ds["one-agent"].panels[0].params == {"agent": "$agent"}
     assert ds["ticket"].panels[0].params == {"projection": "$projection"}   # named as a projection: its page, $projection it
@@ -117,7 +117,6 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("      - {panel: projection-now, projection: $projection}", "      - {panel: projection-now, projection: $item}", "bad-dashboard"),
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
-    ("columns: [goal, status, value]", "columns: [goal, nope]", "bad-dashboard"),
     ("{panel: ladder, quiet: true}", "{panel: ladder, quiet: maybe}", "bad-dashboard"),
 ])
 def test_a_wrong_nav_page_or_binding_is_an_error(tmp_path, old, new, code):
@@ -141,8 +140,8 @@ def test_a_dashboard_in_a_pages_place_is_answered_bound_to_the_address(tmp_path,
     got = server.api(live, "dashboard/one-agent", {"agent": ["worker"], "at": [at]})
     worker = server.api(live, "agents/worker", {"since": [str(got["window"])], "at": [at]})
     assert [x["answer"] for x in got["panels"]] == [worker, worker]
-    goals = server.api(live, "dashboard/watch", {"at": [at]})["panels"][0]
-    assert goals["panel"]["columns"] == ["goal", "status", "value"] and isinstance(goals["answer"], dict)
+    note = server.api(live, "dashboard/watch", {"at": [at]})["panels"][0]
+    assert note["answer"] == {"text": "What is on watch"}
 
 
 def test_keep_writes_nav_and_page_and_keeps_them_in_place(tmp_path):

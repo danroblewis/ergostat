@@ -26,7 +26,8 @@ dashboards:
   goals:
     title: My goals
     panels:
-      - {panel: goals, title: Just some, columns: [goal, status], size: full, fit: true}
+      - {panel: table, title: Just some, query: {model: "all | where kind = goal | show name, state | as table"},
+         draw: {columns: [name, state]}, size: full, fit: true}
   one-agent:
     title: One agent
     page: agent
@@ -75,13 +76,13 @@ def test_a_page_declared_in_place_is_drawn_and_builtin_shows_ergostats_own(brows
     _, url = boards
     pg = opened(browser, url + "/goals")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('My goals')", timeout=WAIT)
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-goals table.loops thead th").count() == 2      # columns: [goal, status]
+    pg.locator(".panel-kind-table table.general-table tbody tr").first.wait_for(timeout=WAIT)
+    assert pg.locator(".panel-kind-table table.general-table thead th").count() == 2      # columns: [name, state]
     pg.get_by_role("link", name="ergostat's own page").click()
     pg.wait_for_url("**/goals?builtin=1", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('Goals')", timeout=WAIT)
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-goals table.loops thead th").count() > 2       # every column
+    pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
+    assert pg.locator("[data-panel='goals'] table.general-table thead th").count() > 2       # every column
     assert settled(pg) == []
     pg.close()
 
@@ -110,11 +111,10 @@ def test_an_agent_page_in_place_takes_its_agent_from_the_address(browser, boards
 def test_the_goals_page_is_its_panels_and_a_click_keeps_the_goal_in_the_address(browser, boards):
     _, url = boards
     pg = opened(browser, url + "/goals?builtin=1")
-    row = pg.locator(".panel-kind-goals table.loops tbody tr").first
+    row = pg.locator("[data-panel='goals'] table.general-table tbody tr").first
     row.wait_for(timeout=WAIT)
-    row.locator("td").first.click()
-    pg.wait_for_url("**select=*", timeout=WAIT)
-    assert pg.locator(".panel-kind-goals tr.on, .panel-kind-goals tr[aria-selected='true']").count() <= 1
+    row.locator("td a").first.click()                                   # a goal's name: its page
+    pg.wait_for_url("**/goals/*", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
@@ -218,21 +218,20 @@ def test_an_item_s_page_is_saved_as_its_projection_s_show_dashboard(browser, pla
 def test_the_goals_page_is_saved_as_the_dashboard_goals_and_reset(browser, plain):
     p, url = plain
     pg = opened(browser, url + "/goals")
-    pg.locator(".panel-kind-goals table.loops tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
     _edit(pg)
-    pg.locator(".panel.panel-kind-goals button[aria-label^='Edit']").first.click()
+    pg.locator("[data-panel='goals'] button[aria-label^='Edit']").first.click()
     editor = pg.locator("[aria-label='Edit panel']")
     editor.get_by_label("Title").fill("My goals")
-    editor.locator("input[aria-label='columns']").fill("goal, status")
     editor.get_by_role("button", name="Save panel").click()
     _saved(pg)
     text = p.model.path.read_text()
     assert "  goals:\n" in text.split("dashboards:")[1] and '"title": "My goals"' in text
-    pg.wait_for_function("() => document.querySelectorAll('.panel-kind-goals table.loops thead th').length === 2", timeout=WAIT)
+    pg.wait_for_function("() => [...document.querySelectorAll('#main .panel-title')].some(h => h.textContent === 'My goals')", timeout=WAIT)
     assert pg.get_by_role("link", name="ergostat's own page").count() == 1       # drawn in the Goals page's place
     _edit(pg)
     pg.get_by_role("button", name="Reset to ergostat's").click()
-    pg.wait_for_function("() => document.querySelectorAll('.panel-kind-goals table.loops thead th').length > 2", timeout=WAIT)
+    pg.wait_for_function("() => ![...document.querySelectorAll('#main .panel-title')].some(h => h.textContent === 'My goals')", timeout=WAIT)
     assert "dashboards:" not in p.model.path.read_text()
     assert settled(pg) == []
     pg.close()

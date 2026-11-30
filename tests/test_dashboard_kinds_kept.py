@@ -19,18 +19,19 @@ def snap() -> dict:
     return {"at": time.time(), "window": 3600.0}
 
 
-def test_a_draft_with_a_diagram_a_note_and_goals_is_kept_as_written_and_checks(tmp_path):
+def test_a_draft_with_a_diagram_a_note_and_a_table_is_kept_as_written_and_checks(tmp_path):
     p = project(tmp_path)
     draft = {"title": "Ops", "panels": [
         {"id": "p1", "panel": "diagram", "title": "The system", "size": "full", "query": {"model": "all | as control"}},
         {"id": "p2", "panel": "note", "title": "Read me", "text": "What this board is for", "size": "s"},
-        {"id": "p3", "panel": "goals", "title": "Goals", "size": "m", "tall": True},
+        {"id": "p3", "panel": "table", "title": "Goals", "size": "m", "tall": True,
+         "query": {"model": "all | where kind = goal | show state | as table"}},
         DRAFT["panels"][0]]}
     x = display.keep(p, draft)
     pr.accept(p, x["id"], snap(), by="owner")
     assert main(["-C", str(tmp_path), "check"]) == 0
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["ops"]
-    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("note", "s"), ("goals", "m-tall"), ("query", "m-tall")]
+    assert [(q.panel, q.size) for q in d.panels] == [("diagram", "full"), ("note", "s"), ("table", "m-tall"), ("query", "m-tall")]
     assert d.panels[0].params == {"query": {"model": "all | as control"}} and d.panels[1].params == {"text": "What this board is for"}
     assert "id" not in d.panels[0].params                          # the page's handle is never written
 
@@ -79,7 +80,7 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
     good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "agent-runs", "agent": "worker"},
             {"panel": "item-fields", "item": "ticket/1"}, {"panel": "events", "match": "valve.*", "runs": True},
-            {"panel": "attention", "show": ["waiting", "off"]}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
+            {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
     for x in good:
         assert not list(v.iter_errors(x)), x
     for x in ({"panel": "agent-runs"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
