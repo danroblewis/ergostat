@@ -16,6 +16,7 @@ import pytest
 
 from ergostat import model as mdl
 from ergostat.modelquery import QueryError, check, from_address, parse
+from ergostat.modelquery import rows as R
 from ergostat.modelquery.answer import answer
 from ergostat.modelquery.graph import EDGE_KINDS, graph_of
 from ergostat.store import Project
@@ -780,13 +781,20 @@ def test_as_pivot_says_its_hierarchy_by_the_leading_shown_columns(chirp):
 
 def test_as_schema_is_the_definition_beside_what_the_objects_hold(chirp):
     got = ask(chirp, "chirp | projection task | as schema")
-    assert got["shape"] == "schema" and got["projection"] == "task" and got["items"] == 3
+    assert got["shape"] == "schema" and got["projection"] == "task" and got["items"] == 3 and got["pattern"] == "task/*"
     assert [(s["name"], s["ord"]) for s in got["states"]] == [("pending", 0), ("running", 1), ("stopped", 2)]
     f = {x["name"]: x for x in got["fields"]}
     assert f["cost"]["type"] == "number" and f["cost"]["declared"] and f["cost"]["empty"] == 0 and f["cost"]["distinct"] == 3
     assert f["cost"]["spread"]["kind"] == "buckets" and f["cost"]["spread"]["stats"]["median"] == 2
     assert f["state"]["values"] == ["pending", "running", "stopped"] and f["state"]["spread"]["kind"] == "categories"
     assert [c["name"] for c in got["columns"]][:2] == ["field", "type"] and len(got["rows"]) == len(got["fields"])
+    # the evidence beside each field: how many hold it, how many have none, its commonest values with their share
+    cols = [c["name"] for c in got["columns"]]
+    assert {"values", "filled", "distinct", "empty", "spread", "commonest"} <= set(cols)
+    row = dict(zip(cols, next(r for r in got["rows"] if r[0] == "cost")))
+    assert row["filled"] == 3 and row["empty"] == 0 and row["commonest"].endswith("33%")
+    assert f["state"]["commonest"] == "pending 33%, running 33%"
+    assert R.commonest([["a", 1]], 9, 9) == "each value once" and R.commonest(None, 0, 0) is None
     assert all(c["source"] == "sql" and c["params"] == {"projection": "task"} for c in got["compiled"])
     with pytest.raises(QueryError, match="draws one projection"):
         ask(chirp, "chirp | where kind = stock | as schema")

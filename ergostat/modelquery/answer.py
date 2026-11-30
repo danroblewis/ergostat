@@ -1269,7 +1269,7 @@ def as_points(st: State, at) -> dict:
 def as_schema(st: State, at) -> dict:
     """S9: a projection's definition as the shape (``projection P | as schema``): its states, its fields with their
     type, key, computed and fold, beside what its objects hold from the index (rows.schema); and its fields as a
-    table's rows (field, type, key, computed, declared, distinct, empty, spread), so a Table draws it too."""
+    table's rows (field, type, key, computed, declared, values, filled, distinct, empty, spread, commonest), so a Table draws it too."""
     if st.rows is not None and st.rows.kind != "fields":
         raise QueryError("as schema draws a projection's definition: projection NAME | as schema", at)
     g, sel = st.g, st.sel
@@ -1277,8 +1277,9 @@ def as_schema(st: State, at) -> dict:
                                                         if g.nodes[i].kind == "projection")
     cols = [R.col("field", role="dim", cls=R.LITERAL), R.col("type", cls=R.LITERAL), R.col("key", "bool", cls=R.LITERAL),
             R.col("computed", "bool", cls=R.LITERAL), R.col("declared", "bool", cls=R.LITERAL),
+            R.col("values", "list", cls=R.LITERAL), R.col("filled", "number", "measure"),
             R.col("distinct", "number", "measure"), R.col("empty", "number", "measure"),
-            R.col("spread", "distribution")]
+            R.col("spread", "distribution"), R.col("commonest")]
     if not ks:
         if sel.parts:
             raise QueryError("as schema draws one projection: select it first (projection NAME | as schema)", at)
@@ -1286,9 +1287,10 @@ def as_schema(st: State, at) -> dict:
                 "empty": "not in the model yet: no projection selected"}
     if len(ks) > 1:
         raise QueryError(f"as schema draws one projection; these parts hold {len(ks)} ({', '.join(ks)})", at)
-    got = st.a.reading(f"projection.{ks[0]}", "schema", R.schema, st.a, ks[0])
-    rows = [[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["distinct"], f["empty"], f["spread"]]
-            for f in got["fields"]]
+    got = dict(st.a.reading(f"projection.{ks[0]}", "schema", R.schema, st.a, ks[0]))
+    got["pattern"] = got.pop("id")       # (its id pattern: an answer's id is the query's, which a panel reads it by)
+    rows =[[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["values"], f["filled"], f["distinct"],
+             f["empty"], f["spread"], f["commonest"]] for f in got["fields"]]
     return {"shape": "schema", **got, "columns": cols, "rows": rows}
 
 

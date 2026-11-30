@@ -177,11 +177,14 @@ export function MiniHist({ spread, label }: { spread: any; label: string }) {
   const [on, setOn] = useState<number | null>(null);
   const h = parsed(spread);
   if (!h || !Array.isArray(h.rows) || !h.rows.length) return <span className="muted">–</span>;
-  const rows: [unknown, number][] = h.rows.map((r: any[]) => [r[0], Number(r[1]) || 0]);
+  // (a bucket is [its index, count] with the spread's lo and hi, or S4's own [lo, hi, count])
+  const own = h.kind === "buckets" && h.rows.every((r: any[]) => Array.isArray(r) && r.length >= 3);
+  const rows: [unknown, number][] = h.rows.map((r: any[], i: number) => (own ? [i, Number(r[2]) || 0] : [r[0], Number(r[1]) || 0]));
   const top = Math.max(1, ...rows.map((r) => r[1]));
   const W = 80, H = 12, w = W / rows.length;
   const width = h.kind === "buckets" && h.hi != null && h.lo != null ? (h.hi - h.lo) / 10 : 0;
-  const what = (r: [unknown, number]) => (h.kind === "buckets"
+  const what = (r: [unknown, number]) => (own ? `${fmt(h.rows[Number(r[0])][0])} to ${fmt(h.rows[Number(r[0])][1])}`
+    : h.kind === "buckets"
     ? `${fmt(h.lo + Number(r[0]) * width)} to ${fmt(h.lo + (Number(r[0]) + 1) * width)}`
     : typeof r[0] === "string" ? r[0] : JSON.stringify(r[0]));
   const says = (r: [unknown, number]) => `${what(r)}: ${fmt(r[1])}`;
@@ -414,20 +417,27 @@ export function StatTiles({ rows, value, label, unit, format, href, pick, of }: 
   );
 }
 
+/** A column said beside C4's bars: its name, or `{name, title, format}` (its own format: number, duration, share, ago;
+ *  none: the bars' format). */
+export type BesideColumn = string | { name: string; title?: string; format?: string };
+
 /** C4: a bar a row; a `range` drawn solid to its first column and lighter to its second (the median, the 90th
- *  percentile), the numbers said beside it, a hovered bar saying `hover`. */
+ *  percentile), the numbers said beside it (each column in its own format when it gives one), a hovered bar saying
+ *  `hover`. */
 export function BarsView({ rows, category, value, range, format, columns, hover, pick }: {
-  rows: Row[]; category: string; value?: string; range?: [string, string]; format?: string; columns?: string[]; hover?: string;
+  rows: Row[]; category: string; value?: string; range?: [string, string]; format?: string; columns?: BesideColumn[]; hover?: string;
   pick?: Pick;
 }) {
   const hi = range ? range[1] : value || "";
   const top = Math.max(1, ...rows.map((r) => Number(r[hi]) || 0));
   const at = (x: number) => `${Math.min(100, (100 * x) / top)}%`;
-  const beside = columns || (range ? [...range] : value ? [value] : []);
-  const say = (k: string, v: unknown) => (typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
+  const beside = (columns || (range ? [...range] : value ? [value] : []))
+    .map((c) => (typeof c === "string" ? { name: c } : c)).filter((c) => c && c.name);
+  const own = new Map(beside.map((c) => [c.name, c.format]));
+  const say = (k: string, v: unknown) => (own.get(k) ? said(v, own.get(k)) : typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
   return (
     <table className="stays" aria-label={category}>
-      <thead><tr><th>{category}</th><th />{beside.map((c) => <th key={c} className="num">{c}</th>)}</tr></thead>
+      <thead><tr><th>{category}</th><th />{beside.map((c) => <th key={c.name} className="num" data-col={c.name}>{c.title ?? c.name}</th>)}</tr></thead>
       <tbody>
         {rows.map((r, i) => {
           const words = hover ? filledIn(hover, r, say) : `${r[category]}: ${say(hi, r[hi])}`;
@@ -441,7 +451,7 @@ export function BarsView({ rows, category, value, range, format, columns, hover,
                   {(range ? r[range[0]] : r[value || ""]) != null && <span className="stay-p50" style={{ width: at(Number(range ? r[range[0]] : r[value || ""])) }} />}
                 </span>
               </td>
-              {beside.map((c) => <td key={c} className="num">{say(c, r[c])}</td>)}
+              {beside.map((c) => <td key={c.name} className="num" data-col={c.name}>{say(c.name, r[c.name])}</td>)}
             </tr>
           );
         })}

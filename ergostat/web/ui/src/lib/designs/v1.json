@@ -421,9 +421,55 @@
      "title": "Its schema",
      "size": "m",
      "fit": true,
-     "query": {
-      "preset": "projection-schema",
-      "projection": "$projection"
+     "query": [
+      {
+       "id": "rows",
+       "model": "all | projection $projection | as schema",
+       "projection": "$projection"
+      },
+      {
+       "id": "head",
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection",
+       "projection": "$projection"
+      }
+     ],
+     "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
+     "draw": {
+      "rows": "rows",
+      "key": "key",
+      "caption": "{objects} objects, id {id}",
+      "emphasis": "key",
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "type"
+       },
+       {
+        "name": "values",
+        "format": "list",
+        "none": ""
+       },
+       {
+        "name": "distinct",
+        "format": "number"
+       },
+       {
+        "name": "empty",
+        "title": "nulls",
+        "format": "number"
+       },
+       {
+        "name": "spread",
+        "format": "histogram"
+       },
+       {
+        "name": "commonest"
+       }
+      ],
+      "empty": "Nothing is folded into its objects yet."
      }
     },
     {
@@ -432,7 +478,7 @@
      "title": "Its objects in each state",
      "size": "m",
      "fit": true,
-     "note": "each state's stay: the median dark, the 90th percentile light; its objects there now beside; the stocks and flows are on Diagrams",
+     "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
      "query": {
       "model": "all | projection $projection | states | as table",
       "projection": "$projection"
@@ -446,7 +492,21 @@
       ],
       "format": "duration",
       "columns": [
-       "items now"
+       {
+        "name": "items now",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "median stay",
+        "title": "median",
+        "format": "duration"
+       },
+       {
+        "name": "p90 stay",
+        "title": "90th",
+        "format": "duration"
+       }
       ],
       "empty": "It has no states."
      }

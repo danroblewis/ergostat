@@ -297,7 +297,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "category": ("text", "the column each bar is named by"), "value": ("text", "the column of each bar's length"),
         "range": ("list", "two columns: the bar solid to the first, lighter to the second (the median, the 90th)"),
         "format": ("text", "how the numbers are said: number, duration or share"),
-        "columns": ("list", "the columns said beside each bar"), "hover": ("text", "what a bar says when hovered: {column}"),
+        "columns": ("data", "the columns said beside each bar, in order: each a column's name, or {name, title, "
+                            "format} (its own format: number, duration, share or ago; none: the bars' format)"),
+        "hover": ("text", "what a bar says when hovered: {column}"),
         "empty": ("text", "the words when there are no rows"),
     },
     "time-chart": {

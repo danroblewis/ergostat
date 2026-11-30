@@ -771,6 +771,19 @@ SCHEMA_NUMBERS_SQL = (
     'order by v.field, b')
 
 
+SCHEMA_COMMONEST = 2                # the values a field's commonest names, the most first
+
+
+def commonest(cats: list | None, distinct: int, count: int) -> str | None:
+    """A field's commonest values in words, each with its share of the objects that hold it (``staging 37%, batch
+    36%``); ``each value once`` when no value repeats among many (a key, an id); None when no object holds it."""
+    if not cats or not count:
+        return None
+    if distinct == count and count > SCHEMA_VALUES:     # (a few objects each in its own: their shares say more)
+        return "each value once"
+    return ", ".join(f"{v} {round(100 * c / count)}%" for v, c in cats[:SCHEMA_COMMONEST])
+
+
 def schema(a: Asker, k: str) -> dict:
     """A projection as its definition declares it (literal: the model, as the ``model_*`` views hold it: its id, key,
     system, states in order with which are finished, and each field's type, values, fold, unit, description, whether it
@@ -830,6 +843,8 @@ def schema(a: Asker, k: str) -> dict:
             spread = {"kind": "booleans" if d["type"] == "boolean" else "categories", "rows": cats[f]}
         d["spread"] = None if spread is None else {"shape": "distribution", **spread, "n": count,
                                                    "nulls": max(0, n - count), "distinct": distinct}
+        d["filled"] = count if known else None
+        d["commonest"] = commonest(cats.get(f), distinct, count) if known else None
     return {"projection": k, "id": proj[1], "system": proj[2], "description": proj[3],
             "key": json.loads(proj[4]) if proj[4] else [], "items": n if counted is not None else None,
             "states": states, "fields": sorted(fields.values(), key=lambda d: (not d["declared"], d["name"]))}

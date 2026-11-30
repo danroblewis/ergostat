@@ -17,7 +17,7 @@ from ergostat import transcripts as tr
 from ergostat import web
 from ergostat.store import Project
 from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
-from tests.test_react_page_designs import fold_rules
+from tests.test_react_page_designs import fold_rules, schema_evidence
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -197,6 +197,10 @@ def test_v1_a_projection(browser, site):
     assert crumbs(pg)[-2:] == ["projection", "task"]
     present(pg, "Its schema", "Its fold rules", "Its objects in each state", "Its newest objects")
     fold_rules(pg)
+    schema_evidence(pg)
+    states = panel(pg, "Its objects in each state")      # now, the median and the 90th beside each bar
+    states.locator("tr[data-state='running'] td[data-col='items now']").wait_for(timeout=WAIT)
+    assert [states.locator("th", has_text=w).count() >= 1 for w in ("now", "median", "90th")] == [True] * 3
     assert settled(pg) == []
     pg.close()
 

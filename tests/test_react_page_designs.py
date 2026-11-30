@@ -140,6 +140,20 @@ def test_v2_an_item_of_ergostat_unexplained(browser, site):
     pg.close()
 
 
+def schema_evidence(pg) -> None:
+    """A projection's schema (task's, its model query `as schema`): each field with its evidence beside it, how many
+    distinct values, how many objects have none (nulls), the spread as a strip and the commonest values with their
+    share; the head says its objects and its key."""
+    t = panel(pg, "Its schema")
+    t.locator("tr[data-row='cost'] td[data-col='commonest']").wait_for(timeout=WAIT)
+    for c in ("distinct", "nulls", "spread", "commonest"):
+        assert t.locator("th", has_text=c).count() >= 1, c
+    assert t.locator("tr[data-row='cost'] td[data-col='empty']").inner_text().strip() == "0"
+    assert t.locator("tr[data-row='cost'] td[data-col='spread'] svg rect").count() >= 1
+    assert "%" in t.locator("tr[data-row='state'] td[data-col='commonest']").inner_text()
+    assert t.locator("[data-caption]").inner_text().strip().startswith("3 objects")
+
+
 def fold_rules(pg) -> None:
     """A projection's fold rules (task's): its head line (its query, its key, its id pattern), a row a kind of event
     with its when as written and the state it moves to (none: nothing, never "null"), the remainder last, and the YAML
@@ -161,8 +175,9 @@ def fold_rules(pg) -> None:
 
 def test_v2_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v2")
-    present(pg, "Its fold rules", "Its states", "Its objects")
+    present(pg, "Its schema", "Its fold rules", "Its states", "Its objects")
     fold_rules(pg)
+    schema_evidence(pg)
     assert settled(pg) == []
     pg.close()
 

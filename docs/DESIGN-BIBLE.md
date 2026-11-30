@@ -247,7 +247,7 @@ What a projection is, as its definition declares it: not in the index's tables, 
 
 ```jsonc
 { "shape": "projection-schema",
-  "projection": "gap", "id": "gap/*", "key": ["repo", "number"], "system": "factory",
+  "projection": "gap", "pattern": "gap/*", "key": ["repo", "number"], "system": "factory",
   "states": [ {"name": "open", "ord": 0, "finished": false, "group": "waiting"}, ... ],
   "fields": [ {"name": "priority", "type": "values", "values": ["low", "high"], "fold": "replace",
                "unit": null, "description": "...", "key": false, "computed": false, "from": null} ] }
@@ -255,6 +255,12 @@ What a projection is, as its definition declares it: not in the index's tables, 
 
 - **Produced by:** the model views `model_projections`, `model_states` and `model_fields` (C.0, built),
   joined in SQL with what the objects hold (`item_fields`). Appendix C.2 recommends the views over a generator.
+- **Built** as the model query `projection P | as schema` (modelquery/answer.py `as_schema`): the definition beside
+  what the objects hold, from the item index (never the record), and the fields as a table's rows, so C1 draws it:
+  `field`, `type`, `key`, `computed`, `declared`, `values` (declared), `filled` (objects that hold it), `distinct`,
+  `empty` (objects with none: the nulls), `spread` (an S4 cell) and `commonest` (its two commonest values with their
+  share, `staging 37%, batch 36%`; `each value once` when none repeats among many). Its id pattern is `pattern` (an
+  answer's `id` is its query's). Every design's projection page draws it as "Its schema".
 - **Evidence:** projection-fields, projection-definition, item-list (its `show:` columns), item-fields (units,
   declared or not), the workbench.
 
@@ -440,7 +446,9 @@ The workhorse: most kinds become a table.
   lighter), `mark` (one value marked on the bar: an item against its peers), `orientation`, `format`, `count` (a
   column said beside each bar), `top` (the N largest), `histogram` (an S4: a bar a bucket or a category).
 - **Built** (panel `bars`): `category`, `value` (one column), `range` (two columns: solid to the first, lighter to
-  the second), `format` (number, duration or share), `columns` (said beside each bar: what `count` was to be),
+  the second), `format` (number, duration or share), `columns` (said beside each bar: what `count` was to be; each a
+  column's name, or `{name, title, format}` in its own format: a state's objects now as a number beside its median and
+  90th as durations),
   `hover` (`{column}`), `empty`; bars in greys; a bar's click may set a variable (B2). Not built: several values and
   `stacked`, `mark`, `orientation`, `top`, `histogram`.
 - **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each
