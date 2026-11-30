@@ -62,6 +62,7 @@ import json
 import logging
 import math
 import os
+import weakref
 import re
 import sqlite3
 import stat
@@ -375,6 +376,17 @@ def _healing(f):
 class Index:
     """One fold's index: followed by ``catch_up``, read by the queries below (each after one)."""
 
+    @property
+    def _events(self):
+        """The record last followed, while anything else holds it: the process's open indexes (``_OPEN``, a dozen)
+        never keep a record (and all it has read) alive after its project is gone."""
+        r = self.__dict__.get("_followed")
+        return r() if r is not None else None
+
+    @_events.setter
+    def _events(self, events) -> None:
+        self.__dict__["_followed"] = weakref.ref(events) if events is not None else None
+
     def __init__(self, path: Path, spec, transcript: bool, idle: float = IDLE):
         self.path, self.spec, self.transcript, self.idle = path, spec, transcript, idle
         self.kinds = dict(getattr(spec, "items", None) or {})
@@ -563,8 +575,8 @@ class Index:
                 _retired(self.path).touch()
                 self.path = _current(self.path.parent, self.path.name.split(".")[0])
             self._forget()
-            if self._events is not None:
-                self.catch_up.__wrapped__(self, self._events)
+            if (ev := self._events) is not None:
+                self.catch_up.__wrapped__(self, ev)
 
     def guard(self, fn):
         """``fn()``, which reads the index's file directly, under the index's lock, healed and run again when the file
@@ -1033,7 +1045,8 @@ class Index:
             self._set_meta(version=0)                       # a row without its text (items_textless: one lookup) is
             #                                                 never read as no match: rebuilt
             self.seq = -1
-            self.catch_up.__wrapped__(self, self._events)
+            if (ev := self._events) is not None:            # (its record gone: nothing reads it any more)
+                self.catch_up.__wrapped__(self, ev)
         for w in words:
             sql.append("instr(text, ?) > 0")                # a plain substring: no wildcard to escape
             args.append(w)

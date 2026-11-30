@@ -29,6 +29,7 @@ import re
 import sqlite3
 import threading
 import time
+import weakref
 from pathlib import Path
 
 INDEX = "eventquery.db"
@@ -119,6 +120,16 @@ def state_dir(events) -> Path | None:
 
 
 class Index:
+    @property
+    def events(self):
+        """The record indexed, while anything else holds it: the open indexes (``_OPEN``) never keep a record (and all
+        it has read) alive after its project is gone; ``index_for`` closes the index then."""
+        return self._events()
+
+    @events.setter
+    def events(self, events) -> None:
+        self._events = weakref.ref(events)
+
     def __init__(self, events):
         self.events = events
         d = state_dir(events)
@@ -294,6 +305,8 @@ def index_for(events) -> Index:
     d = state_dir(events)
     k = str(d) if d is not None else f"mem:{id(events)}"
     with _LOCK:
+        for gone in [g for g, x in _OPEN.items() if x.events is None]:     # its record gone: its index closed
+            _OPEN.pop(gone).close()
         ix = _OPEN.get(k)
         if ix is None or ix.events is not events:
             if ix is not None:

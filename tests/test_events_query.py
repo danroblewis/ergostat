@@ -232,3 +232,26 @@ def test_two_processes_indexing_one_file_never_clash_on_a_new_path(tmp_path):
     n = a.db.execute("select count(*) from post p join paths x on x.id = p.p where x.path = 'data.detail.brand_new_path'")
     assert n.fetchone()[0] == 2
     a.close(), b.close()
+
+
+def test_the_open_indexes_never_keep_a_gone_projects_record_alive(tmp_path):
+    """The process's open indexes (the events query's and the item index's) hold the record they follow weakly: a
+    project gone (a page served and closed, a test's fixture torn down) frees its record and all it has read, and its
+    query index is closed the next time one is asked for, so a process that opens many never piles them up."""
+    import gc
+    import weakref
+
+    from ergostat.spec import itemindex
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    p = project(tmp_path / "a")
+    emit(p)
+    eq.index_for(p.events)
+    itemindex.index_for(p.events, p.model.spec, False)
+    gone, key = weakref.ref(p.events), str(eq.state_dir(p.events))
+    del p
+    gc.collect()
+    assert gone() is None
+    q = project(tmp_path / "b")
+    eq.index_for(q.events)
+    assert key not in eq._OPEN
