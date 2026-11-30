@@ -73,8 +73,8 @@ const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ")
 const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "diagram";
 
 /** The kind select's headings, each over its kinds in this order: the general components, the diagram, the chart
- *  families, the others; then every kind not named here under "Old kinds, being replaced" (the owner's to-do list:
- *  each deletion takes one from it). */
+ *  families, the others; then any kind not named here under "Old kinds, being replaced" (the owner's to-do list:
+ *  each deletion took one from it; every old kind is deleted since round 7, so it is empty and not drawn). */
 export const KIND_GROUPS: [string, string[]][] = [
   ["General", ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]],
   ["Diagrams", ["diagram"]],

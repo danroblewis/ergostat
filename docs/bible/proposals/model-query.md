@@ -793,6 +793,17 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   readings `finished` (its items that first reached a finished state in the window) and `median took` (how long
   they took from arriving; none finished: null), compiled SQL over `item_spans` reading only the window's spans and
   each one's own earlier spans by its id; and `process map` (literal: the address of its process map).
+- **Round 7 of phase 6 (2026-11-30), the last of the Diagrams and Events kinds:** the expand step `sessions` after one
+  item (`item I | sessions`, or an item's row: `items | sessions`): its AI sessions as sessionlog.sessions_of finds
+  them, a session itself, a run's sessions, an agent's latest run's that started any (read by the run's id and the
+  agent's item, indexed, never the record through), the rows `sessions` gives a block's; `| events | as log` their
+  conversation, the transcript (C18) the item page draws (it replaced the events kind's `sessions: $item`). A
+  projection's readings of the process map of the system the query starts from, as the Diagrams page's Process view
+  draws it with no choice of its own (computed: the diagram's own answer, kept a few seconds, never a second read of
+  the record): `drawn` (how the map draws it, states, events or runs; none when the map does not draw it, so `where
+  kind = projection and drawn` keeps the map's), `read since` (the time the map reads the record from) and `capped`
+  (what the map left out past the most it reads, events, items, nodes or edges, in words; none when nothing). A table
+  of them, `views: [process]`, replaced the diagram-projections kind.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

@@ -213,21 +213,22 @@ def test_a_panels_kind_changed_across_every_general_kind_keeps_its_query_and_dra
 
 # ---- the editor's kinds, its first rows, a family's forms, a time axis, and what the old families had
 
-def test_the_kind_select_says_each_kind_by_its_label_under_its_heading_the_old_kinds_last(browser, site):
+def test_the_kind_select_says_each_kind_by_its_label_under_its_heading_and_no_old_kinds(browser, site):
     """Each kind said by its label alone (never "bars: Bars"), under its heading: General, Diagrams, Charts, Others,
-    then the kinds still to delete under "Old kinds, being replaced" (the owner's to-do list)."""
+    and no "Old kinds, being replaced": every old kind is deleted (round 7), so that heading, drawn only over kinds
+    not named under the others, is not drawn."""
     p, url = site
     pg = editing(browser, url)
     editor = added(pg, "table", "Spread")
     kinds = editor.get_by_label("Kind of panel")
     assert kinds.locator("optgroup").evaluate_all("gs => gs.map(g => g.label)") == [
-        "General", "Diagrams", "Charts", "Others", "Old kinds, being replaced"]
+        "General", "Diagrams", "Charts", "Others"]
     of = lambda g: kinds.locator(f"optgroup[label='{g}'] option").evaluate_all("os => os.map(o => o.value)")  # noqa: E731
     assert of("General") == ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]
     assert of("Diagrams") == ["diagram"]
     assert of("Charts") == ["xy", "frequency", "distribution", "heatmap", "candlestick"]
     assert of("Others") == ["decisions", "transcript"]
-    assert of("Old kinds, being replaced")
+    assert of("Old kinds, being replaced") == []
     said = dict(kinds.locator("option").evaluate_all("os => os.map(o => [o.value, o.textContent])"))
     assert said["bars"] == "Bars" and said["table"] == "Table"
     assert not [k for k, t in said.items() if t.startswith(f"{k}:")], said

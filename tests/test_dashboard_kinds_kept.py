@@ -80,10 +80,10 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     s = json.loads((Path(__file__).parent.parent / "schema" / "ergostat.schema.json").read_text())
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
     good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "document", "query": {"model": "all | item ticket/1 | items | fields | as document"}},
-            {"panel": "events", "match": "valve.*", "runs": True},
+            {"panel": "log", "query": {"events": ""}, "draw": {"address": True, "read": True}},
             {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
     for x in good:
         assert not list(v.iter_errors(x)), x
     for x in ({"panel": "item-summary", "item": "ticket/2"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
-              {"panel": "events", "agent": "worker"}):
+              {"panel": "log", "agent": "worker"}):
         assert list(v.iter_errors(x)), x

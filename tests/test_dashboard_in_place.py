@@ -141,7 +141,7 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     p = project(tmp_path)
     agents = {"name": "agents", "title": "Agents", "panels": [
         {"panel": "document", "size": "l", "tall": True, "id": "p2", "draw": {"text": "Second, now first."}},
-        {"panel": "events", "size": "full", "fit": True, "id": "p1"},
+        {"panel": "log", "query": {"events": ""}, "size": "full", "fit": True, "id": "p1"},
         {"panel": "document", "size": "s", "id": "p3", "draw": {"text": "Small."}}]}
     display.save(p, agents, snap())
     after = p.model.path.read_text().split("  agents:\n")[1].splitlines()
@@ -149,10 +149,10 @@ def test_save_writes_the_order_and_sizes_arranged_on_the_page(tmp_path):
     lines = [x for x in block.splitlines() if x.startswith("      - ")]
     assert len(lines) == 3
     assert '"Second, now first."' in lines[0] and '"size": "l-tall"' in lines[0] and '"tall"' not in lines[0]
-    assert '"events"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
+    assert '"log"' in lines[1] and '"size": "full"' in lines[1] and '"fit": true' in lines[1]
     assert '"size": "s"' in lines[2] and '"id"' not in block
     d = Project(mdl.load(tmp_path)).model.spec.dashboards["agents"]
-    assert [x.panel for x in d.panels] == ["document", "events", "document"]
+    assert [x.panel for x in d.panels] == ["document", "log", "document"]
     assert [x.size for x in d.panels] == ["l-tall", "full", "s"]
 
 
@@ -203,7 +203,7 @@ def test_the_page_saves_over_http_as_whoever_it_admits(tmp_path):
         listed = json.loads(urllib.request.urlopen(url + "/api/routes").read())
         assert "ticket.list" in [d["name"] for d in listed["dashboards"]]
         kinds = json.loads(urllib.request.urlopen(url + "/api/panel-kinds").read())
-        assert kinds["events"]["about"] == sd.ABOUT["events"]
+        assert kinds["log"]["about"] == sd.ABOUT["log"] and "events" not in kinds   # (events: a log since round 7)
         assert "item-fields" not in kinds                           # (deleted: a document of the model query)
     finally:
         server.shutdown()

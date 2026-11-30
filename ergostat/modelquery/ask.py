@@ -31,6 +31,8 @@ class Asker:
         self._snap = None
         self.candles = False                    # its series asked as candles (a candlestick's agg: ohlc)
         self.rollup: str | None = None          # the PromQL function each bucket of a series is read by, for a candle
+        self.start: str | None = None           # the system the query starts from (a process map's readings: its)
+        self._map: dict | None = None
 
     @property
     def snap(self) -> dict:
@@ -38,6 +40,18 @@ class Asker:
         if self._snap is None:
             self._snap = self.live.snapshot(self.p, self.until - self.since, self.until if self.past else None)
         return self._snap
+
+    def process_map(self) -> dict:
+        """The process map of the system the query starts from, as the Diagrams page's Process view draws it with no
+        choice of its own (web/server.py ``drawn``: kept a few seconds, so the diagram's ask and this share one
+        reading of the window's events)."""
+        if self.dry:
+            return {}
+        if self._map is None:
+            from ..web.server import drawn
+            self._map = drawn(self.live, self.p, self.snap, self.until if self.past else None, "process",
+                              system=self.start, process={"projections": None, "by": None, "paths": None})
+        return self._map
 
     def seconds(self) -> float:
         return max(0.0, self.deadline - time.monotonic())

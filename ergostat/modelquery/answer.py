@@ -486,9 +486,17 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is None or prev.kind != "items":
             raise QueryError("stays follows items: projection NAME | items | stays", s.at)
         st.rows = R.stays(a, prev.projection, _ids_of(prev))
+    elif s.name == "sessions" and (prev.kind == "items" if prev is not None else sel.item is not None):
+        # an item's AI sessions (item I | sessions; or its row's, items | sessions): a session itself, a run's
+        # sessions, an agent's latest run's that started any (sessionlog.sessions_of: read by the run's id and the
+        # agent's item, indexed, never the record through)
+        from ..sessionlog import sessions_of
+        whose = _ids_of(prev)[:R.MOST_IDS] if prev is not None else [sel.item]
+        ids = list(dict.fromkeys(x for i in whose for x in sessions_of(a.p.events, i)))
+        st.rows = R.sessions(a, None, ids)
     elif s.name in ("runs", "sessions"):
         if prev is not None:
-            raise QueryError(f"{s.name} follows blocks, not rows of {prev.kind}", s.at)
+            raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)
         whole = s.name == "sessions" and sel.parts == set(g.nodes)      # all | sessions: every session
         # a selection that kept no block (where kind = block, and nothing acts for a goal): none, never an error
         bs = None if whole else [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at)
@@ -724,6 +732,7 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     g = graph_of(a.model)
     b = Binding(values)
     start = _start(q, g, a, b)
+    a.start = start
     st = State(a, g, b, Selection(start, start_parts(g, a.spec, start)))
     steps = _unfiltered_steps(q.steps, b)
     i = 0

@@ -168,15 +168,15 @@ def test_a_projection_and_its_item_in_a_subsystem_and_a_deeper_address_redirects
 def test_a_systems_events_are_only_those_behind_what_it_contains(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/qa/events")
-    panel = pg.locator(".panel.panel-kind-events")
+    panel = pg.locator(".panel.panel-kind-log")
     panel.locator("tbody tr").first.wait_for(timeout=WAIT)
-    pg.wait_for_function("() => document.querySelector('.panel-kind-events').innerText.includes('note.open')", timeout=WAIT)
+    pg.wait_for_function("() => document.querySelector('.panel-kind-log').innerText.includes('note.open')", timeout=WAIT)
     text = panel.inner_text()
     assert "ticket.new" not in text and "run.going" not in text
     pg.close()
     pg = opened(browser, url + "/events")                                    # the top level's: every event
     pg.wait_for_function("() => ['note.open', 'ticket.new', 'run.going'].every((t) => "
-                         "document.querySelector('.panel-kind-events')?.innerText.includes(t))", timeout=WAIT)
+                         "document.querySelector('.panel-kind-log')?.innerText.includes(t))", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 

@@ -98,15 +98,9 @@ CHECKS_ITEMS = {
 #  kind, deleted)
 CHECKS_OVERVIEW = {"diagram": {"compact": _flag}}
 
-# ---- the record group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/record.tsx): KIND → its parameters
-KINDS.update({
-    # GET /api/events: the record's events, newest first (the Record page's own); remote: a remote's, read there
-    "events": {"match", "query", "item", "about", "machine", "runs", "window", "from", "to", "n", "remote", "system", "filter", "sessions"},
-    #   system: the events behind what that system contains (its projections' items, its blocks' and agents' own);
-    #   query: the event query (eventquery.py: plain words a full-text search, else an expression; unexplained())
-    #   sessions: the conversation of an agent's, a run's or a session's AI sessions (sessionlog.py), their claude.* events
-})
-NEEDS_RECORD: dict[str, str] = {}   # KIND → the parameter it cannot do without
+# (the record's events: a log of the event query since round 7, its filter kept in the page's address, and an item's AI
+#  sessions a transcript of the model query's item I | sessions: the events kind, deleted; the process map's
+#  projections: a table of their readings drawn, read since and capped: the diagram-projections kind, deleted)
 
 
 def _bad_query(text: str, variables: tuple = ()) -> str | None:
@@ -120,47 +114,8 @@ def _bad_query(text: str, variables: tuple = ()) -> str | None:
     return None
 
 
-def _check_record(c, spec, kind: str, x, at, what: str) -> bool:
-    """An events panel's own parameters: text, a flag, a time; ``about`` a goal and ``remote`` a remote of the model's
-    (each wrong one an error at its line). ``n`` is checked with every kind's."""
-    if kind != "events":
-        return True
-    ok = True
-    remotes = getattr(spec, "remotes", None) or {}
-    for k in sorted(KINDS["events"] & set(x)):
-        v, w = x[k], at(k)
-        if k in ("match", "item", "about", "machine", "remote", "sessions") and (not isinstance(v, str) or not v.strip()):
-            c.err(f"{what}.{k}: text", w, "bad-dashboard")
-        elif k == "query" and (not isinstance(v, str) or not v.strip()):
-            c.err(f"{what}.query: the event query, as text (aws, or source == 'feed' and unexplained())", w, "bad-dashboard")
-        elif k == "query" and (bad := _bad_query(v)):
-            c.err(f"{what}.{bad}", w, "bad-dashboard")
-        elif k in ("runs", "window", "filter") and not isinstance(v, bool):
-            c.err(f"{what}.{k}: true or false", w, "bad-dashboard")
-        elif k in ("from", "to") and (isinstance(v, bool) or not isinstance(v, int | float) or not 0 <= v < 1e11):
-            c.err(f"{what}.{k}: a time, in seconds since 1970", w, "bad-dashboard")
-        elif k == "about" and v not in spec.goals:
-            c.err(f"{what}.about: {v!r} is not a goal" + c.suggest(v, spec.goals), w, "unknown-ref", str(Ref("goal", v)))
-        elif k == "remote" and v not in remotes:
-            c.err(f"{what}.remote: {v!r} is not one of the model's remotes" + c.suggest(v, remotes), w, "unknown-ref",
-                  f"remote.{v}")
-        else:
-            continue
-        ok = False
-    if ok and isinstance(x.get("from"), int | float) and isinstance(x.get("to"), int | float) and x["from"] > x["to"]:
-        c.err(f"{what}.to: before from", at("to"), "bad-dashboard")
-        ok = False
-    return ok
-
-# ---- the attention group's kinds of panel (ergostat/web/ui/src/components/panels/kinds/attention.tsx): KIND → its parameters
-KINDS.update({
-    "diagram-projections": {"system", "views"},           # GET /api/graph?view=process: the process map's projections,
-    #                                                       since when, and the states items are in now (views: drawn
-    #                                                       beside the diagram the address names, and reading it)
-})
-NEEDS_ATTENTION: dict[str, str] = {}
-CHOICES_ATTENTION = {"views": ("dynamics", "blocks", "process")}   # a parameter → the words it may be
-LISTS_ATTENTION = {"views"}
+# (views: drawn only beside these diagrams of the address: any panel's, EditableDashboard)
+CHOICES_VIEWS = {"views": ("dynamics", "blocks", "process")}   # a parameter → the words it may be
 
 # ---- the Design Bible's general components (docs/DESIGN-BIBLE.md section 3; web/ui/src/components/panels/kinds/
 # general.tsx): each draws the answer of its query (SQL or PromQL text, or a preset: ergostat/web/presets.yaml), as its
@@ -341,7 +296,15 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "empty": ("text", "the words when no event is found"),
         "filter": ("list", "the filter bar: query (a box in the events language, its words added to the query's), "
                            "unexplained (unexplained only), scope (the scope's words the query is asked with), runs "
-                           "(show runs: alike events in a row folded, or each shown)"),
+                           "(show runs: an event query's agents' runs, agent.started and agent.ran, shown, else left "
+                           "out; a model query's alike events in a row each shown, else folded), remotes (each of the "
+                           "model's remotes a link: its events, read there, in the log's place)"),
+        "address": ("flag", "an event query's filter kept in the page's address (q=, runs=1, remote=, and the scope: "
+                            "match=, about=, item=, machine=, from=, to=, window=1), so a link opens the same view; "
+                            "what the address names none of is the panel's own"),
+        "read": ("flag", "the line saying how its query was read: how many events match and how many are shown, from "
+                         "the index or the newest scanned, cut at the most it reads, those a projection now takes left "
+                         "out, how long it took"),
         "changes": ("flag", "each event with the move and the field changes it made (an item's history: its query a "
                             "model query of one item's events)"),
         "page": ("number", "events a page, newest first, with Prev and Next past the newest: an event query asked with "
@@ -464,7 +427,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "heatmap": {"scale": ("linear", "log"), "palette": ("sequential", "diverging"), "empty": ("blank", "zero")},
     "candlestick": {"style": ("candle", "ohlc-bar", "hollow"), "up_is": ("good", "bad")},
 }
-LOG_FILTER = ("query", "unexplained", "scope", "runs")      # a log's filter bar: what it holds
+LOG_FILTER = ("query", "unexplained", "scope", "runs", "remotes")      # a log's filter bar: what it holds
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
 # the diagram's model query answers ``as process``. Any of them draws the map on a fixed column grid (readable boxes:
@@ -572,13 +535,13 @@ LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
 
 NEEDS = {"diagram": "query",
          **{k: "query" for k in COMPONENTS}}
-NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS, **NEEDS_RECORD, **NEEDS_ATTENTION})
+NEEDS.update({**NEEDS_AGENTS, **NEEDS_ITEMS})
 INSTEAD: dict[str, str] = {}     # KIND → the parameter that does instead of what it needs
 CHECKS = {**CHECKS_ITEMS, **CHECKS_OVERVIEW}      # KIND → {parameter: its check}: a group's kinds' own parameters
 TEXTS = {"text"}
 LISTS = {"refs", "state"}     # a list, or one string (comma-separated as the address writes it)
-LISTS |= LISTS_ATTENTION
-CHOICES: dict[str, tuple] = {**CHOICES_ATTENTION}   # a parameter whose every word is one of these
+LISTS |= {"views"}
+CHOICES: dict[str, tuple] = {**CHOICES_VIEWS}   # a parameter whose every word is one of these
 
 # ---- the kinds deleted (2026-11-29: docs/roadmap/panels-consolidation.md, its inventory), each drawn now by a Design
 # Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
@@ -846,6 +809,15 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "chart": (None, '{panel: time-chart, query: {model: "all | where kind in (stock, auxiliary) and scope = $system | '
                     'as series"}, draw: {nulls: connect}} (its flows: where kind = flow; its own parts: all | keep '
                     'stock.NAME, flow.NAME | as series; levels and rates are each their own pane)'),
+    # (round 7: the record's events, a log of the event query, its filter kept in the address and how it was read
+    # said; an item's AI sessions, the model query's item I | sessions, a transcript)
+    "events": (None, '{panel: log, query: {events: "", system: $system}, draw: {fold: true, filter: [query, unexplained, '
+                     'scope, remotes, runs], address: true, read: true}} (an item\'s AI sessions: {panel: transcript, '
+                     'query: {model: "all | item $item | sessions | events | as log"}})'),
+    # (round 7: what the process map makes of each projection, the readings drawn, read since and capped)
+    "diagram-projections": (None, '{panel: table, views: [process], query: {model: "$system | where kind = projection '
+                                  'and drawn | show name, objects, drawn, process map, read since, capped | as '
+                                  'table"}}'),
     # (2026-11-30, D9 for the owner's review: the query panel folded into the components, its chart family (form:) the
     # component that draws it, its queries the component's query: and its options its draw: (spec/query_panel.py))
     "query": (None, "{panel: time-chart, query: {promql: \"its query\"}} (or by its form: bars, stat, table, graph, "
@@ -866,6 +838,9 @@ def instead(kind: str, x: dict) -> str:
             return f'{{panel: time-chart, query: {{model: "all | keep {", ".join(refs)} | as series"}}, draw: {{nulls: connect}}}}'
         if x.get("parts") == "flows":
             return '{panel: time-chart, query: {model: "all | where kind = flow and scope = $system | as series"}}'
+    if kind == "events" and isinstance(x.get("sessions"), str) and x["sessions"].strip():   # (its AI sessions')
+        who = x["sessions"] if x["sessions"].startswith("$") else f"'{x['sessions']}'"
+        return f'{{panel: transcript, query: {{model: "all | item {who} | sessions | events | as log"}}, quiet: true}}'
     if word is None:                                 # (about no one part: the panel as it is)
         return panel
     v = x.get(word)
@@ -882,8 +857,6 @@ ABOUT = {
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",
-    "events": "The record's events, newest first, filtered by a query, an item, a goal or a system.",
-    "diagram-projections": "The projections the Process diagram draws, since when, and how many items are in each state.",
     "table": "A table of a query's rows, each column in the format chosen (a number, a duration, a bar, a histogram, a "
              "link, a rung...).",
     "stat": "Small tiles, one a row of a query's answer: its number large, its words under it, a link to its list.",
@@ -944,17 +917,6 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "sort": ("text", "the field sorted by (-FIELD: descending)"),
     "item": ("name", "the item, by its id ($item: the page's)"),
     "field": ("text", "only this numeric field"),
-    "match": ("text", "only events whose type matches (a glob: valve.*)"),
-    "query": ("text", "the event query: plain words a search, else an expression"),
-    "about": ("name", "only events about this goal"),
-    "machine": ("text", "only events from this machine"),
-    "runs": ("flag", "with each run's start and end events"),
-    "window": ("flag", "only events in the page's window"),
-    "from": ("number", "from this time (seconds since 1970)"),
-    "to": ("number", "until this time (seconds since 1970)"),
-    "remote": ("name", "a remote's events, read there"),
-    "filter": ("flag", "with its filter box"),
-    "sessions": ("name", "the conversation of this agent's latest AI session, a run's, or a session's ($agent, $item)"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
     "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
                    "hover: detail, drag: window}"),
@@ -1527,8 +1489,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             if v[1:] in mine:
                 params[k] = v
                 continue
-            if v[1:] not in binds or (k != v[1:] and not (k == "sessions" and v[1:] in ("item", "agent"))):
-                #                 (an events panel's sessions: of the address's item or agent: its or its run's)
+            if v[1:] not in binds or k != v[1:]:
                 c.err(f"{what}.{k}: {v!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else
                       " (only $system, or in place of the agent, item or projection page its word)"), w,
@@ -1587,7 +1548,6 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             params["says"] = x["says"]
         else:
             ok = False
-    ok = _check_record(c, spec, kind, x, at, what) and ok
     if not ok:
         return None
     return Panel(kind, str(x.get("title") or ""), size if size in SIZES else "m", str(x.get("note") or ""), params,
@@ -1734,17 +1694,19 @@ LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the ev
 
 def _log_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     """A log's ``query:``: ``{events: QUERY}`` (the event query: eventquery.py), with ``item``, ``system`` or ``match``
-    narrowing it and ``n`` the most events; the third source, the record itself (the Design Bible D3)."""
-    if not isinstance(v, dict) or not isinstance(v.get("events"), str) or not v["events"].strip():
-        c.err(f"{what}.query: {{events: QUERY}}, the event query (aws, or source == 'feed' and unexplained()), with "
-              "item:, system:, match: or n: beside it", w, "bad-dashboard")
+    narrowing it and ``n`` the most events; the third source, the record itself (the Design Bible D3). ``events: ""``
+    asks no query: the record's newest events as ``ergostat event`` lists them (the agents' runs and the AI sessions'
+    lines left out), what a log with a filter shows while nothing is typed in it (the Events page's)."""
+    if not isinstance(v, dict) or not isinstance(v.get("events"), str):
+        c.err(f"{what}.query: {{events: QUERY}}, the event query (aws, or source == 'feed' and unexplained(); \"\": "
+              "the newest events), with item:, system:, match: or n: beside it", w, "bad-dashboard")
         return False
     if extra := sorted(set(v) - LOG_QUERY):
         c.err(f"{what}.query: {extra[0]!r} is not a key of a log's query ({', '.join(sorted(LOG_QUERY))})", w, "bad-dashboard")
         return False
     if not _words_bound(c, [v], f"{what}.query", w, binds, own):
         return False
-    if (bad := _bad_query(v["events"], (*own, *binds))) is not None:      # (the page's words too, as variables)
+    if v["events"].strip() and (bad := _bad_query(v["events"], (*own, *binds))) is not None:      # (the page's words too, as variables)
         c.err(f"{what}.query.events: {bad}", w, "bad-dashboard")
         return False
     if "n" in v and (isinstance(v["n"], bool) or not isinstance(v["n"], int) or not 1 <= v["n"] <= 500):

@@ -25,6 +25,7 @@ import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
 import { Button, Loading, Select } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
 import { asQueryPanel } from "./core";
+import { AddressedEventLog } from "./eventsFilter";
 import { FAMILY, mismatch, withDefaults } from "../../../lib/forms";
 import { barsOf, familyOf, isSeries, isTable, pointsOf, seriesRows, spreadOf, statOf, timeSeriesOf } from "../../../lib/pivot";
 import { BUILDS, FormView, merged, parseUnit } from "../../charts/forms";
@@ -642,7 +643,8 @@ const withSteps = (text: string, steps: string[]) => {
  *  every few seconds (B11). */
 function LogFrame(p: FrameProps) {
   const q = p.def.query && typeof p.def.query === "object" && !Array.isArray(p.def.query) ? p.def.query : {};
-  return q.model ? <ModelLogFrame {...p} /> : <EventLogFrame {...p} />;
+  return q.model ? <ModelLogFrame {...p} />
+    : (p.def.draw as any)?.address && typeof q.events === "string" ? <AddressedEventLog {...p} /> : <EventLogFrame {...p} />;
 }
 
 /** The scope's words a log's query is asked with: each variable it names with its value, and its own words. */
@@ -692,7 +694,9 @@ function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
   const f = useLogFilter(draw);
   const page = useLogPage(draw);
   const q = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
-  const text = q.events ? [`(${q.events})`, ...(f.unexplained ? ["unexplained()"] : []), ...(f.text ? [`(${f.text})`] : [])].join(" and ") : q.events;
+  // (events: "": no query of its own, the record's newest events, the agents' runs and AI sessions' lines left out)
+  const text = typeof q.events === "string" ? [...(q.events.trim() ? [`(${q.events})`] : []), ...(f.unexplained ? ["unexplained()"] : []),
+    ...(f.text ? [`(${f.text})`] : [])].join(" and ") : q.events;
   const names = named(text, Object.keys(bound), "events");
   // the page's words its text names (`$agent`: normalize.ts modelWords), each a constant of its parse as a variable is
   const words = Object.fromEntries(Object.entries(q.params && typeof q.params === "object" ? q.params : {})
@@ -702,12 +706,12 @@ function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {
   const asked: Record<string, unknown> = { query: text, n: page.n ?? q.n ?? 80, ...(page.offset ? { offset: page.offset } : {}),
     ...(Object.keys(vars).length ? { vars: JSON.stringify(vars) } : {}) };
   for (const k of ["item", "system", "match"]) if (q[k] != null && !String(q[k]).startsWith("$")) asked[k] = q[k];
-  const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(q.events && !waiting.length ? "events" : null, asked,
+  const got = usePanelApi<RecordEvent[] | { events: RecordEvent[] }>(typeof q.events === "string" && !waiting.length ? "events" : null, asked,
     def.live ? LIVE_EVERY : every, refreshKey);
   const evs = got.data && !Array.isArray(got.data) ? got.data.events : got.data;
   const total = got.data && !Array.isArray(got.data) ? (got.data as { total?: number }).total : undefined;
   if (def.quiet && !f.text && !f.unexplained && (waiting.length || (got.data && !evs?.length))) return null;
-  const body = !q.events ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query, or a model query ending in | events.</p>
+  const body = typeof q.events !== "string" ? <p className="note lvl-error">A log's query is {"{events: QUERY}"}, the event query, or a model query ending in | events.</p>
     : waiting.length ? <p className="muted">{draw.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
     : got.error && !got.data ? <p className="note lvl-error">{got.error.message}</p>
     : <LogBody def={def} evs={evs} total={page.n ? total : undefined} f={f} changes={!!draw.changes} page={page} />;

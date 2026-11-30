@@ -34,14 +34,10 @@ MOMENTS = 8           # moments kept at once
 JOBS_KEPT = 256       # finished panels kept at once (the oldest go first)
 PATHS: dict[str, str] = {}
 # each group's kinds of panel → the endpoint that answers them (the path after /api/; a group's own block)
-PATHS.update({"events": "events"})   # record
-PATHS.update({"diagram-projections": "graph",
-              })   # attention
 # a kind whose endpoint is asked with words of its own, besides its parameters (KIND → query)
 # a kind whose system: is worked out here (its endpoint takes none): its rows those the system contains
 SCOPED_HERE: tuple[str, ...] = ()
-FIXED = {"diagram-projections": {"view": ["process"]},
-         }
+FIXED: dict[str, dict] = {}
 
 
 def default(spec) -> Dashboard:
@@ -291,9 +287,10 @@ def _run(live, p, panel: Panel, q: dict, snap):
         asked = {"queries": [{"id": "diagram", "source": "model", "text": x["model"], "params": words}],
                  "since": float((q.get("since") or [86400])[0])}
         return _answer(live, "query", {"q": [base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()]}, p, snap)
-    if panel.panel == "log":                       # the record's events, as the event query finds them (D3)
-        x = panel.params["query"]
-        asked = {"query": x["events"], "n": x.get("n", 80), **{k: x[k] for k in ("item", "system", "match") if x.get(k)}}
+    if panel.panel == "log" and isinstance(panel.params["query"].get("events"), str):   # the record's events, as the
+        x = panel.params["query"]                  # event query finds them (D3; "": the newest, as ergostat event lists)
+        asked = {"query": x["events"], "n": x.get("n", 80),
+                 **{k: x[k] for k in ("item", "system", "match") if x.get(k) and not str(x[k]).startswith("$")}}
         return _answer(live, "events", {**q, **query(asked)}, p, snap)
     if panel.panel in COMPONENTS:                  # a component's query (a preset's written out), as the page asks it
         from ..query.presets import expand

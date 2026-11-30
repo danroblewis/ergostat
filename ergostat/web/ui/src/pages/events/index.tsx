@@ -5,9 +5,9 @@ import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 
 /* A system's Events (/events for the top level, /SYSTEM/events), a dashboard made by ergostat (lib/designs: the design chosen, else lib/designs/current.json): one
-   events panel (panels/kinds/record.tsx) as tall as what it shows, with its own filter (`filter: true`,
-   kinds/eventsFilter.tsx: the event query's box, "Unexplained only", the scope's words, the remotes' links and "Show
-   runs"), what is chosen kept in the address (q=, runs=1, match=, about=, item=, machine=, remote=, from=, to=,
+   log (C7) of the event query as tall as what it shows, with its filter bar (`draw: {filter: [...], address: true,
+   read: true}`, kinds/eventsFilter.tsx: the event query's box, "Unexplained only", the scope's words, the remotes'
+   links and "Show runs", and how the query was read), what is chosen kept in the address (q=, runs=1, match=, about=, item=, machine=, remote=, from=, to=,
    window=1), so a link opens the same view; a sensor's observations and a goal's crossing link here. An event has no
    system: a system's are those behind what it contains (GET /api/events?system=); the top level's are every event.
    The page draws only its dashboard.

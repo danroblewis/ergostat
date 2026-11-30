@@ -14,23 +14,22 @@ TEXT = {"type": "string", "minLength": 1}
 FLAG = {"type": "boolean"}
 NAMES = {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]}
 OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under before (2026-11-26): gone
-       "goals", "columns", "show")      # the deleted goals and attention kinds' own (round 4)
+       "goals", "columns", "show",      # the deleted goals and attention kinds' own (round 4)
+       "match", "about", "machine", "remote", "sessions", "runs", "window", "from", "to", "filter")   # the events kind's (round 7)
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
 PARAMS = {
     "fit": FLAG, "quiet": FLAG, "counts": FLAG,
     "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer
                        {"type": "object"}]},                                        # (7059b8d79: {column}, a list tried in order, or {text, query, from, row})
     "agent": {"anyOf": [{"$ref": "#/$defs/name"}, {"const": "$agent"}]},     # $agent: the page's address's (page: agent)
-    "item": TEXT, "q": TEXT, "sort": TEXT, "history": TEXT, "field": TEXT, "match": TEXT, "about": {"$ref": "#/$defs/name"},
-    "machine": TEXT, "remote": TEXT, "sessions": TEXT, "runs": FLAG, "window": FLAG,
+    "item": TEXT, "q": TEXT, "sort": TEXT, "history": TEXT, "field": TEXT,
     "query": {"oneOf": [TEXT, {"type": "object"}, {"type": "array", "minItems": 1, "items": {"type": "object"}}]},   # an events
     #   panel's event query (text); a component's SQL, PromQL or preset (one, or a list)
     "draw": {"type": "object"},                                           # a component's options (spec/dashboards.py DRAW)
-    "from": {"type": "number", "minimum": 0}, "to": {"type": "number", "minimum": 0},
     "finished": {"enum": ["hide", "waits", "show"]}, "states": {"enum": ["all", "groups"]},
     "per_projection": {"type": "integer", "minimum": 1, "maximum": 500},
     "projection": TEXT, "projections": NAMES,
-    "view": {"enum": ["dynamics", "blocks", "process"]}, "filter": FLAG, "controls": FLAG, "compact": FLAG,
+    "view": {"enum": ["dynamics", "blocks", "process"]}, "controls": FLAG, "compact": FLAG,
     "parts": {"enum": ["stocks", "flows"]}, "options": {"type": "object"},   # options: a chart family's own
     "views": {"oneOf": [{"enum": ["dynamics", "blocks", "process"]},
                         {"type": "array", "minItems": 1, "items": {"enum": ["dynamics", "blocks", "process"]}}]},

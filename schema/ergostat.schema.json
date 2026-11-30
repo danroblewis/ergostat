@@ -729,8 +729,6 @@
         "panel": {
           "enum": [
             "diagram",
-            "events",
-            "diagram-projections",
             "table",
             "stat",
             "bars",
@@ -786,14 +784,6 @@
         "q": {"type": "string", "minLength": 1},
         "sort": {"type": "string", "minLength": 1},
         "history": {"type": "string", "minLength": 1},
-        "match": {"type": "string", "minLength": 1},
-        "about": {"$ref": "#/$defs/name"},
-        "machine": {"type": "string", "minLength": 1},
-        "remote": {"type": "string", "minLength": 1},
-        "runs": {"type": "boolean"},
-        "window": {"type": "boolean"},
-        "from": {"type": "number", "minimum": 0},
-        "to": {"type": "number", "minimum": 0},
         "finished": {"enum": ["hide", "waits", "show"]},
         "states": {"enum": ["all", "groups"]},
         "view": {"enum": ["dynamics", "blocks", "process"]},
@@ -811,7 +801,6 @@
         },
         "header": {"type": "boolean"},
         "counts": {"type": "boolean"},
-        "filter": {"type": "boolean"},
         "controls": {"type": "boolean"},
         "views": {
           "oneOf": [
@@ -828,7 +817,6 @@
             {"type": "array", "minItems": 1, "items": {"enum": ["usd", "cpu", "memory"]}}
           ]
         },
-        "sessions": {"type": "string", "minLength": 1},
         "options": {"type": "object"},
         "draw": {"type": "object"},
         "on": {"type": "object", "propertyNames": {"enum": ["click", "hover", "drag"]}},
@@ -854,63 +842,6 @@
                 "note",
                 "on",
                 "query",
-                "quiet",
-                "repeat",
-                "says",
-                "size",
-                "system",
-                "title",
-                "views"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "events"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "about",
-                "axis",
-                "filter",
-                "fit",
-                "from",
-                "item",
-                "live",
-                "machine",
-                "match",
-                "n",
-                "note",
-                "on",
-                "query",
-                "quiet",
-                "remote",
-                "repeat",
-                "runs",
-                "says",
-                "sessions",
-                "size",
-                "system",
-                "title",
-                "to",
-                "views",
-                "window"
-              ]
-            }
-          }
-        },
-        {
-          "if": {"properties": {"panel": {"const": "diagram-projections"}}},
-          "then": {
-            "propertyNames": {
-              "enum": [
-                "panel",
-                "axis",
-                "fit",
-                "live",
-                "note",
-                "on",
                 "quiet",
                 "repeat",
                 "says",

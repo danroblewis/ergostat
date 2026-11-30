@@ -608,15 +608,48 @@
      }
     },
     {
-     "panel": "diagram-projections",
+     "panel": "table",
      "id": "projections",
      "title": "Projections",
      "size": "m",
      "fit": true,
-     "system": "$system",
      "views": [
       "process"
-     ]
+     ],
+     "query": {
+      "model": "$system | where kind = projection and drawn | show name, objects, drawn, process map, read since, capped | as table"
+     },
+     "says": [
+      "{#rows} projections, the record read since {read since|ago}, cut at the most it reads ({capped})",
+      "{#rows} projections, the record read since {read since|ago}"
+     ],
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "projection",
+        "format": "link",
+        "to": "projection"
+       },
+       {
+        "name": "objects",
+        "title": "items",
+        "format": "number"
+       },
+       {
+        "name": "drawn",
+        "title": "drawn by"
+       },
+       {
+        "name": "process map",
+        "title": "",
+        "format": "link",
+        "to": "path",
+        "text": "its map alone"
+       }
+      ],
+      "empty": "No projection on this process map."
+     }
     }
    ]
   },
@@ -1390,13 +1423,27 @@
    "title": "Events",
    "panels": [
     {
-     "panel": "events",
+     "panel": "log",
      "id": "events",
      "title": "Events, the latest recorded first",
      "size": "full",
      "fit": true,
-     "system": "$system",
-     "filter": true
+     "query": {
+      "events": "",
+      "system": "$system"
+     },
+     "draw": {
+      "fold": true,
+      "filter": [
+       "query",
+       "unexplained",
+       "scope",
+       "remotes",
+       "runs"
+      ],
+      "address": true,
+      "read": true
+     }
     }
    ]
   },
@@ -2625,13 +2672,24 @@
      }
     },
     {
-     "panel": "events",
+     "panel": "transcript",
      "id": "conversation",
      "title": "Its AI sessions' conversation",
      "size": "full",
      "fit": true,
-     "sessions": "$item",
-     "quiet": true
+     "quiet": true,
+     "live": true,
+     "query": {
+      "model": "all | item $item | sessions | events | as log"
+     },
+     "draw": {
+      "controls": [
+       "expand",
+       "thinking",
+       "raw",
+       "follow"
+      ]
+     }
     }
    ]
   },

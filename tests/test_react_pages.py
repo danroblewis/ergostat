@@ -152,13 +152,22 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     assert pg.locator(".panel.panel-diagram-controls .toolbar [aria-label='System']").count() == 1
     pg.locator(".panel-diagram-controls .diagram-legend[data-legend='dynamics'] .legend").wait_for(timeout=WAIT)
     pg.locator("[data-panel='feedback-loops']").wait_for(timeout=WAIT)        # the Dynamics view's own list
-    assert pg.locator("[data-panel='control-loops'], .panel-kind-diagram-projections").count() == 0
+    assert pg.locator("[data-panel='control-loops'], [data-panel='projections']").count() == 0
     assert _only_panels(pg) == []
     pg.get_by_role("tab", name="Blocks").click()
     pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
     pg.locator("[data-panel='control-loops']").wait_for(timeout=WAIT)
     pg.locator(".diagram-legend[data-legend='blocks']").wait_for(timeout=WAIT)   # its legend follows the address's view
     assert pg.locator("[data-panel='feedback-loops']").count() == 0
+    pg.get_by_role("tab", name="Process").click()                        # the process map's projections: a table
+    pg.wait_for_url("**/diagrams?view=process", timeout=WAIT)
+    projections = pg.locator("[data-panel='projections']")
+    projections.locator("tbody tr").first.wait_for(timeout=WAIT)
+    assert "the record read since" in projections.inner_text() and "states" in projections.inner_text()
+    assert projections.get_by_role("link", name="its map alone").first.get_attribute("href").startswith(
+        "/diagrams?view=process&projections=")
+    pg.get_by_role("tab", name="Blocks").click()
+    pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
     removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
@@ -173,8 +182,8 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
 def test_the_events_page_is_its_events_panel_alone(browser, site):
     pg = opened(browser, site + "/events")
     heading(pg)
-    pg.locator(".panel-kind-events .filters .events-query").wait_for(timeout=WAIT)   # its filter, the panel's own
-    pg.locator(".panel-kind-events tbody tr").first.wait_for(timeout=WAIT)
+    pg.locator(".panel-kind-log .filters .events-query").wait_for(timeout=WAIT)   # its filter, the panel's own
+    pg.locator(".panel-kind-log tbody tr").first.wait_for(timeout=WAIT)
     assert _only_panels(pg) == []
     assert settled(pg) == []
     pg.close()
@@ -689,7 +698,7 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
                         "data": {"messages": [{"role": "assistant", "text": "I cannot draft it: no key in the events."}]}}])
     server, url = web.serve(p, 0)
     try:
-        for path, kind in (("/agents/worker", "transcript"), (f"/item/{quote(id_of('worker', run), safe='')}", "events")):
+        for path, kind in (("/agents/worker", "transcript"), (f"/item/{quote(id_of('worker', run), safe='')}", "run")):
             pg = opened(browser, url + path)          # (an agent's: its sessions' table; a row opens the session's page)
             if kind == "transcript":
                 row = pg.locator(f".panel-kind-table tr[data-row='{item}']")
@@ -699,12 +708,12 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
                 pg.wait_for_url(f"**/{item}", timeout=WAIT)
                 pg.wait_for_selector(".panel-kind-transcript :text('no key in the events')", timeout=WAIT)
             else:
-                pg.wait_for_selector(f".panel-kind-{kind} :text('claude.message')", timeout=WAIT)
+                pg.wait_for_selector(".panel-kind-transcript :text('no key in the events')", timeout=WAIT)   # its run's
             assert settled(pg) == [], path
             pg.close()
         pg = opened(browser, url + f"/item/{quote(ITEM, safe='')}")   # an item with no AI session: no such panel
         heading(pg)
-        assert settled(pg) == [] and pg.locator(".panel-kind-events").count() == 0
+        assert settled(pg) == [] and pg.locator(".panel-kind-transcript").count() == 0
         pg.close()
     finally:
         server.shutdown()

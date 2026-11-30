@@ -149,15 +149,15 @@ def test_runs_are_left_out_unless_asked_and_a_bad_query_is_said(tmp_path):
         events(p, query="data.(")
 
 
-def test_an_events_panel_keeps_a_query(tmp_path):
+def test_a_log_keeps_an_event_query(tmp_path):
     text = MODEL + textwrap.dedent("""\
         dashboards:
           feed:
             panels:
-              - {panel: events, query: "source == 'ec2-feed' and unexplained()"}
+              - {panel: log, query: {events: "source == 'ec2-feed' and unexplained()"}}
           bad:
             panels:
-              - {panel: events, query: "data.("}
+              - {panel: log, query: {events: "data.("}}
         """)
     (tmp_path / "ergostat.yaml").write_text(text)
     from ergostat import spec

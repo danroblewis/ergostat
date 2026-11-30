@@ -255,6 +255,12 @@ FINISHED_SQL = (
     'f.id and e.state in (select state from fs) and e.entered <= :since)')
 
 
+def _on_map(a: Asker, n: Node) -> dict | None:
+    """Its entry in the process map of the system the query starts from (None: the map does not draw it)."""
+    return next((k for k in a.process_map().get("projections") or [] if k.get("name") == n.name and not k.get("remote")),
+                None)
+
+
 def _finished(a: Asker, n: Node) -> tuple[int, float | None] | None:
     """How many of its items finished in the window (first reached one of its finished states in it), and the median
     of how long they took from arriving (none finished: None)."""
@@ -1181,6 +1187,14 @@ READINGS: dict[str, dict[str, tuple]] = {
                        _finished(a, n))),
                    # (the address of its process map: the Diagrams page narrowed to it, a link a panel's says writes)
                    "process map": (LITERAL, "text", lambda a, n: f"/diagrams?view=process&projections={quote(n.name)}"),
+                   # (round 6: what the process map of the system the query starts from makes of it, as the Diagrams
+                   #  page's Process view draws it: how it is drawn, by states, events or runs, none when the map does
+                   #  not draw it; the time the map reads the record from; and what the map left out past the most it
+                   #  reads, in words, none when nothing: a.process_map, the diagram's own answer, never a second read)
+                   "drawn": (COMPUTED, "text", lambda a, n: (_on_map(a, n) or {}).get("by")),
+                   "read since": (COMPUTED, "time", lambda a, n: a.process_map().get("since") if _on_map(a, n) else None),
+                   "capped": (COMPUTED, "text", lambda a, n: ", ".join(sorted(a.process_map().get("capped") or {})) or None
+                              if _on_map(a, n) else None),
                    "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
                    "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
                    "id pattern": (LITERAL, "text", lambda a, n: _defined(a, n, "id pattern")),

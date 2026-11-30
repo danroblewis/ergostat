@@ -54,7 +54,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
     system: desk
     panels:
       - {panel: diagram, system: $system, query: {model: "$system | as dynamics"}, size: full}
-      - {panel: events, system: $system}
+      - {panel: diagram, system: $system, query: {model: "$system | as control"}}
       - {panel: diagram, system: $system, query: {model: "$system | as dynamics"}}
 """
     spec, problems = read(write(tmp_path, text) / "ergostat.yaml")

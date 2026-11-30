@@ -1,102 +1,56 @@
-"""The record group's kinds of panel (SPEC §4f): events (GET /api/events; goal-crossings is a table of the model
-query's crossings now). Each is declared in YAML and checked, a wrong parameter is an error at its line, and the
-dashboard's answer for each is what its own endpoint says of the same moment."""
-
-import time
+"""The record's events on a dashboard (SPEC §4f): since round 7 a log (C7) of the event query, the events kind deleted.
+The Events page's log asks no query of its own (`events: ""`: the record's newest events), keeps its filter in the
+page's address (`address: true`, its remotes' links among it) and says how its query was read (`read: true`); a
+dashboard that still names the events kind is an error at its line that says the panel to write, and an item's AI
+sessions are a transcript of the model query's `item I | sessions`."""
 
 import pytest
 
-from ergostat import model as mdl
 from ergostat.cli import main
-from ergostat.store import Project
 from tests.test_dashboards import MODEL, errors, write
 
-RECORD = MODEL.replace("dashboards:\n", """dashboards:
+LOG = ('{panel: log, query: {events: "", system: $system}, draw: {fold: true, filter: [query, unexplained, scope, '
+       'remotes, runs], address: true, read: true}}')
+RECORD = MODEL.replace("dashboards:\n", f"""dashboards:
   record:
     title: The record
     panels:
-      - {panel: events, match: "ticket.*", item: ticket/1, machine: fixer, runs: true, window: true, n: 40}
-      - {panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, fit: true, size: full}
+      - {LOG}
+      - {{panel: log, query: {{events: "type == 'ticket.opened'", item: ticket/1}}, draw: {{read: true}}}}
 """)
 
 
-def test_each_kind_checks_and_keeps_its_parameters_as_written(tmp_path):
+def test_the_events_pages_log_checks_and_keeps_its_options_as_written(tmp_path):
     from ergostat.spec import read
     spec, problems = read(write(tmp_path, RECORD) / "ergostat.yaml")
     assert not [p for p in problems if p.level == "error"], problems
     d = spec.dashboards["record"]
-    assert [p.panel for p in d.panels] == ["events", "events"]
-    assert d.panels[0].params == {"match": "ticket.*", "item": "ticket/1", "machine": "fixer", "runs": True, "window": True,
-                                  "n": 40}
-    assert d.panels[1].params == {"about": "short-queue", "from": 1700000000, "to": 1700003600.5, "fit": True}
+    assert [p.panel for p in d.panels] == ["log", "log"]
+    assert d.panels[0].params["query"] == {"events": "", "system": "$system"}
+    assert d.panels[0].params["draw"] == {"fold": True, "filter": ["query", "unexplained", "scope", "remotes", "runs"],
+                                          "address": True, "read": True}
     assert main(["-C", str(tmp_path), "check"]) == 0
 
 
-EVENTS = '{panel: events, match: "ticket.*", item: ticket/1, machine: fixer, runs: true, window: true, n: 40}'
-SPAN = "{panel: events, about: short-queue, from: 1700000000, to: 1700003600.5, fit: true, size: full}"
-
-
-@pytest.mark.parametrize("old, new, code, about", [
-    (EVENTS, "{panel: events, match: [ticket.*]}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, item: ''}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, machine: 3}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, runs: 1}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, filter: yes please}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, window: yes please}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, n: 0}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, n: 501}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, n: many}", "bad-dashboard", ""),
-    (EVENTS, "{panel: events, colour: red}", "unknown-key", ""),
-    (SPAN, "{panel: events, from: yesterday}", "bad-dashboard", ""),
-    (SPAN, "{panel: events, from: 1700003600, to: 1700000000}", "bad-dashboard", ""),
-    (SPAN, "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
-    (SPAN, "{panel: events, remote: elsewhere}", "unknown-ref", "remote.elsewhere"),
+@pytest.mark.parametrize("new, said", [
+    ("{panel: log, query: {events: 3}}", "the event query"),
+    ("{panel: log, query: {events: \"data.(\"}}", "query.events"),
+    ("{panel: log, query: {events: \"\"}, draw: {filter: [query, everything]}}", "draw.filter: a list of"),
 ])
-def test_a_wrong_parameter_is_an_error_at_its_line(tmp_path, old, new, code, about):
-    text = RECORD.replace(old, new)
-    assert text != RECORD
+def test_a_wrong_log_is_an_error_at_its_line(tmp_path, new, said):
+    text = RECORD.replace(LOG, new)
     got = errors(tmp_path, text)
-    line = next(i for i, x in enumerate(text.splitlines(), 1) if new.strip() in x)
-    assert [(p.code, p.about, p.where.line if p.where else None) for p in got] == [(code, about, line)], got
+    line = next(i for i, x in enumerate(text.splitlines(), 1) if new in x)
+    assert [(p.code, p.where.line if p.where else None) for p in got] == [("bad-dashboard", line)], got
+    assert said in str(got[0]), got
 
 
-def test_check_refuses_a_goal_the_model_does_not_have(tmp_path, capsys):
-    write(tmp_path, RECORD.replace("about: short-queue, from", "about: nope, from"))
-    assert main(["-C", str(tmp_path), "check"]) == 1
-    assert "nope" in capsys.readouterr().out
-
-
-@pytest.fixture
-def live(tmp_path, monkeypatch):
-    from ergostat.web import server
-    monkeypatch.setattr(server, "_estimates", lambda *a, **k: None)
-    write(tmp_path, RECORD.replace("from: 1700000000, to: 1700003600.5", f"from: {int(time.time()) - 7200}"))
-    p = Project(mdl.load(tmp_path))
-    t = time.time() - 3000
-    for i in range(4):
-        p.events.add("ticket.opened", item=f"ticket/{i}", data={"title": f"t{i}"}, at=t + i)
-    p.events.add("ticket.started", item="ticket/1", at=t + 600)
-    p.events.add("controller.decided", item="short-queue", data={"decision": "open by 2"}, at=t + 700)
-    p.events.add("loop.off", item="short-queue", data={"value": 7, "setpoint": "< 5", "error": 2}, at=t + 800)
-    return server.Live(p)
-
-
-def test_the_dashboard_answers_each_panel_as_its_own_endpoint_does(live):
-    from ergostat.spec.dashboards import query
-    from ergostat.web.dashboard_api import PATHS
-    from ergostat.web.server import api
-    at = time.time() - 5
-    got = api(live, "dashboard/record", {"at": [str(at)]})
-    assert all("answer" in x for x in got["panels"]), got["panels"]
-    for x in got["panels"]:
-        params = {k: v for k, v in x["panel"].items() if k not in ("panel", "title", "size", "note", "fit")}
-        path = PATHS[x["panel"]["panel"]]
-        if "{goal}" in path:
-            path = path.replace("{goal}", params.pop("goal"))
-        alone = api(live, path, {"since": [str(got["window"])], "at": [str(at)], **query(params)})
-        assert x["answer"] == alone, x["panel"]
-    first, second = (x["answer"] for x in got["panels"])
-    assert first == []                                       # ticket/1's ticket.* events, from fixer: none here
-    assert {e["item"] for e in second} == {"short-queue"}                          # the goal's own, from 2 h ago
-    assert "loop.off" in [e["type"] for e in second]
-
+@pytest.mark.parametrize("old, says", [
+    ("{panel: events, system: $system, filter: true}", "{panel: log, query: {events: \"\", system: $system}"),
+    ("{panel: events, sessions: $item, quiet: true}", "all | item $item | sessions | events | as log"),
+])
+def test_a_dashboard_naming_the_deleted_events_kind_says_the_panel_to_write(tmp_path, old, says):
+    text = RECORD.replace(LOG, old)
+    got = errors(tmp_path, text)
+    assert [p.code for p in got] == ["bad-dashboard"], got
+    assert says in str(got[0]), got

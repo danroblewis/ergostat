@@ -63,13 +63,13 @@ dashboards:
     description: where tickets wait
     window: 2h
     panels:
-      - {panel: events, about: short-queue, size: full}
+      - {panel: log, query: {events: "key == 'short-queue'"}, size: full}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}
-      - {panel: events, about: short-queue, note: its events}
-      - {panel: events, match: ticket/1, size: s}
-      - {panel: events, match: ticket/2}
-      - {panel: events, match: ticket/3}
+      - {panel: log, query: {events: "key == 'short-queue'"}, note: its events}
+      - {panel: log, query: {events: "key == 'ticket/1'"}, size: s}
+      - {panel: log, query: {events: "key == 'ticket/2'"}}
+      - {panel: log, query: {events: "key == 'ticket/3'"}}
       - {panel: document, draw: {text: "Tickets are counted from their events."}}
 """
 
@@ -122,20 +122,22 @@ def test_a_dashboard_loads_validates_and_round_trips(tmp_path):
     assert list(v.iter_errors(bad))
 
 
-def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
-    text = MODEL.replace("{panel: events, about: short-queue, size: full}", "{panel: events, about: nope, size: full}")
+def test_a_spec_naming_a_projection_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
+    text = MODEL.replace("projection-stays, projection: ticket}", "projection-stays, projection: nope}")
     write(tmp_path, text)
-    line = next(i for i, x in enumerate(text.splitlines(), 1) if "about: nope" in x)
+    line = next(i for i, x in enumerate(text.splitlines(), 1) if "projection: nope" in x)
     assert main(["-C", str(tmp_path), "check", "--json"]) == 1
     found = [x for x in json.loads(capsys.readouterr().out)["found"] if x["level"] == "error"]
     assert [(x["code"], x["about"], Path(x["file"]).name, x["line"]) for x in found] == \
-        [("unknown-ref", "goal.nope", "ergostat.yaml", line)], found
+        [("unknown-ref", "projections.nope", "ergostat.yaml", line)], found
+
+
+LOG = "{panel: log, query: {events: \"key == 'short-queue'\"}, size: full}"
 
 
 @pytest.mark.parametrize("old, new, code, about", [
-    ("{panel: events, about: short-queue, size: full}", "{panel: pie, size: full}", "bad-dashboard", ""),
-    ("{panel: events, about: short-queue, size: full}", "{panel: events, about: short-queue, colour: red}", "unknown-key", ""),
-    ("{panel: events, about: short-queue, size: full}", "{panel: events, about: long-queue}", "unknown-ref", "goal.long-queue"),
+    (LOG, "{panel: pie, size: full}", "bad-dashboard", ""),
+    (LOG, LOG.replace("size: full", "colour: red"), "unknown-key", ""),
     ("{panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}",
      "{panel: bars, query: {preset: projection-stays, projection: tickets}}",
      "unknown-ref", "projections.tickets"),
@@ -144,7 +146,7 @@ def test_a_spec_naming_a_goal_nope_fails_check_with_unknown_ref_at_its_line(tmp_
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
     ("    window: 2h", "    window: .nan", "bad-duration", ""),
     ("    title: The desk", "    title: [The, desk]", "bad-dashboard", ""),
-    ("{panel: events, match: ticket/1, size: s}", "{panel: events, match: ticket/1, size: xl}",
+    ("{panel: log, query: {events: \"key == 'ticket/1'\"}, size: s}", "{panel: log, query: {events: \"key == 'ticket/1'\"}, size: xl}",
      "bad-dashboard", ""),
     ("    title: The desk", "    owner: me", "unknown-key", ""),
 ])
@@ -157,7 +159,7 @@ def test_unknown_kinds_keys_and_references_are_errors_at_their_line(tmp_path, ol
 
 
 def test_more_than_24_panels_and_the_name_default_are_refused(tmp_path):
-    text = MODEL.replace("      - {panel: events, about: short-queue, size: full}\n", "      - {panel: events, about: short-queue, size: full}\n" * 18)
+    text = MODEL.replace(f"      - {LOG}\n", f"      - {LOG}\n" * 18)
     assert [p.code for p in errors(tmp_path, text)] == ["bad-dashboard"]
     assert [p.code for p in errors(tmp_path, MODEL.replace("  ops:\n", "  default:\n"))] == ["bad-name"]
 
@@ -227,12 +229,15 @@ def test_one_request_answers_every_panel_as_the_separate_endpoints_do(live):
         if x["panel"]["panel"] == "document":
             assert x["answer"] == {"text": "Tickets are counted from their events."}
             continue
+        if x["panel"]["panel"] == "log":                 # (an event query's: the record's events, as GET /api/events)
+            assert "events" in x["answer"], x
+            continue
         if x["panel"]["panel"] in ("time-chart", "bars"):  # (a component: its query's answer)
             assert x["answer"]["results"][0]["shape"] in ("series", "table"), x["answer"]
             continue
         assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     mine = got["panels"][4]["answer"]            # (its own answer, not another's)
-    assert mine and {e["item"] for e in mine} == {"ticket/1"}
+    assert mine and {e["item"] for e in mine["events"]} == {"ticket/1"}
     listed = api(live, "dashboards", {})
     assert [(d["name"], d["panels"], d["declared"]) for d in listed] == [("default", 2, False), ("ops", 8, True)]
     assert api(live, "dashboard/nope", {}) is None
@@ -243,10 +248,10 @@ OTHER = MODEL + """\
     title: Another desk
     window: 2h
     panels:
-      - {panel: events, match: ticket/2}
+      - {panel: log, query: {events: "key == 'ticket/2'"}}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
       - {panel: document, draw: {text: other words}}
-      - {panel: events, match: ticket/2, note: again}
+      - {panel: log, query: {events: "key == 'ticket/2'"}, note: again}
 """
 
 
@@ -260,11 +265,11 @@ def test_two_dashboards_of_one_moment_each_answer_their_own_panels(tmp_path, mon
     ops = api(live, "dashboard/ops", {"at": [str(at)]})
     other = api(live, "dashboard/other", {"at": [str(at)]})
     assert ops["moment"] == other["moment"]                # one moment: the window where they could be confused
-    assert [x["panel"]["panel"] for x in other["panels"]] == ["events", "time-chart", "document", "events"]
+    assert [x["panel"]["panel"] for x in other["panels"]] == ["log", "time-chart", "document", "log"]
     for got in (ops, other):
         assert all("answer" in x for x in got["panels"]), got["panels"]
         for x in got["panels"]:
-            if x["panel"]["panel"] not in ("document", "time-chart", "bars"):
+            if x["panel"]["panel"] not in ("document", "time-chart", "bars", "log"):
                 assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
     assert other["panels"][2]["answer"] == {"text": "other words"}
     assert other["panels"][0]["answer"] != ops["panels"][0]["answer"]
@@ -287,10 +292,10 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     from ergostat.web import dashboard_api, server
     from ergostat.web.server import api
     fast, gate, calls = server._answer, __import__("threading").Event(), []
-    slowed = "events"
+    slowed = "log"
 
     def slow(live_, path, q, *a, **k):                     # the first call of ticket/3's events panel: held
-        if path == "events" and q.get("match") == ["ticket/3"]:   # (the last events panel: kinds keeps the last)
+        if path == "events" and q.get("query") == ["key == 'ticket/3'"]:   # (the last log: kinds keeps the last)
             calls.append(1)
             if len(calls) == 1:
                 gate.wait(10)
@@ -316,11 +321,11 @@ def test_a_slow_panel_answers_pending_while_the_others_answer(live, monkeypatch)
     assert [x.get("answer") for x in again["panels"] if x["panel"]["panel"] != slowed] == \
         [x.get("answer") for x in got["panels"] if x["panel"]["panel"] != slowed]
     held = [x for x in again["panels"] if x["panel"]["panel"] == slowed][-1]
-    assert {e["item"] for e in held["answer"]} == {"ticket/3"}   # answered, of the same moment
+    assert {e["item"] for e in held["answer"]["events"]} == {"ticket/3"}   # answered, of the same moment
 
 
 BIG = MODEL + "  big:\n    window: 2h\n    panels:\n" + "".join(
-    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "events, match: ticket/1", "document, draw: {text: n}"] * 8))
+    f"      - {{panel: {k}, title: p{i}}}\n" for i, k in enumerate(["time-chart, query: {model: \"all | keep stock.queue | as series\"}", "log, query: {events: \"key == 'ticket/1'\"}", "document, draw: {text: n}"] * 8))
 
 
 def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_path, monkeypatch):
@@ -337,7 +342,9 @@ def test_a_dashboard_of_the_most_panels_answers_every_one_in_one_request(tmp_pat
     assert len(got["panels"]) == MOST
     assert not [x for x in got["panels"] if x.get("busy") or x.get("pending") or "error" in x], got["panels"]
     for x in got["panels"]:
-        if x["panel"]["panel"] not in ("document", "time-chart"):
+        if x["panel"]["panel"] == "log":                 # (an event query's: the record's events, as GET /api/events)
+            assert {e["item"] for e in x["answer"]["events"]} <= {"ticket/1"}, x
+        elif x["panel"]["panel"] not in ("document", "time-chart"):
             assert x["answer"] == _separate(live, x["panel"], at), x["panel"]
 
 

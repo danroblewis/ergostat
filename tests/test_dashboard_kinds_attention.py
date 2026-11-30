@@ -1,7 +1,7 @@
-"""The attention group's kinds of panel (SPEC §4f): the process map's projections
-(since round 4, what asks for the owner and the loops a view draws are tables of the model query, and how
-to read a view is the diagram's legend option). Each checks in YAML, a bad parameter is
-refused at its line, and the dashboard's one answer gives each what its own endpoint says."""
+"""The Diagrams page's lists (SPEC §4f): since round 4, what asks for the owner and the loops a view draws are tables of
+the model query, and how to read a view is the diagram's legend option; since round 7, the process map's projections
+too (the map's own readings, drawn, read since and capped: the diagram-projections kind deleted). Each checks in YAML,
+a bad parameter is refused at its line, and the dashboard's one answer gives each its query's."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import pytest
 
 from tests.test_dashboards import MODEL, errors, project  # noqa: F401
 
+PROJECTIONS = ("all | where kind = projection and drawn | show name, objects, drawn, read since, capped "
+               "| as table")
 DIAGRAMS = """\
   diagrams:
     title: Diagrams
@@ -21,15 +23,15 @@ DIAGRAMS = """\
          query: {model: "$system | loops | show loop, name, polarity, closes, drawn | as table"}}
       - {panel: table, title: Control loops, views: [blocks], size: m, fit: true,
          query: {model: "$system | where kind = goal | show name, state, keeps, r, value | as table"}}
-      - {panel: diagram-projections, views: process, system: $system, size: m, fit: true}
-"""
+      - {panel: table, title: Projections, views: [process], size: m, fit: true, query: {model: "PROJECTIONS"}}
+""".replace("PROJECTIONS", PROJECTIONS)
 
 
 def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, monkeypatch):
-    """The Diagrams page's own dashboard (web/ui/src/lib/designs/current.json's diagrams), saved in the model: the diagram with
-    its controls and its legend (of the address's view), and each view's list drawn for its `views:` (any panel's):
-    the feedback loops and the control loops tables of the model query; the process map's projections answered by the
-    process graph."""
+    """The Diagrams page's own dashboard (web/ui/src/lib/designs/current.json's diagrams), saved in the model: the
+    diagram with its controls and its legend (of the address's view), and each view's list drawn for its `views:`
+    (any panel's): the feedback loops, the control loops and the process map's projections, tables of the model
+    query."""
     from ergostat.spec import read
     from ergostat.web import server
     from ergostat.web.server import api
@@ -46,12 +48,22 @@ def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, m
                    "query": {"model": "$system | loops | show loop, name, polarity, closes, drawn | as table"}}),
         ("table", {"fit": True, "views": ["blocks"],
                    "query": {"model": "$system | where kind = goal | show name, state, keeps, r, value | as table"}}),
-        ("diagram-projections", {"fit": True, "views": "process", "system": "$system"})]
+        ("table", {"fit": True, "views": ["process"], "query": {"model": PROJECTIONS}})]
     monkeypatch.setattr(server, "_estimates", lambda *a, **k: None)
     live = server.Live(project(tmp_path / "b", MODEL + DIAGRAMS))
     got = api(live, "dashboard/diagrams", {"at": [str(time.time() - 5)]})
-    by = {x["panel"]["panel"]: x["answer"] for x in got["panels"]}
-    assert by["diagram-projections"]["kind"] == "process" and "projections" in by["diagram-projections"]
+    [res] = next(x["answer"] for x in got["panels"] if x["panel"].get("title") == "Projections")["results"]
+    assert "rows" in res, res
+    rows = [dict(zip([c["name"] for c in res["columns"]], r)) for r in res["rows"]]
+    assert [(r["name"], r["drawn"]) for r in rows] == [("session", "states"), ("ticket", "states")] and rows[0]["read since"], rows
+
+
+def test_a_dashboard_naming_the_deleted_diagram_projections_kind_says_the_table_to_write(tmp_path):
+    text = MODEL + DIAGRAMS.replace("      - {panel: table, title: Projections",
+                                    "      - {panel: diagram-projections, views: process}\n"
+                                    "      - {panel: table, title: Projections")
+    got = errors(tmp_path, text)
+    assert [p.code for p in got] == ["bad-dashboard"] and "and drawn | show name" in str(got[0]), got
 
 
 @pytest.mark.parametrize("draw, said", [("{legend: yes please}", "draw.legend: true or false")])
