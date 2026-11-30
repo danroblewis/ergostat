@@ -152,6 +152,20 @@ a disturbance is added to the model.
   reason, never dropping one silently. Removed: the `model` and `analysis` sources, the external Prometheus and SQL
   data sources, and declaring a dashboard source under `sources:` (a model error that says why). Sensors that read
   external systems stay: they are sensors, and `sources:` holds only their connections.
+- **Four sources, each a query language** (2026-11-29, the owner's decision; it amends the two sources above). A
+  source is what has a query language written as text and answers in one of the Design Bible's data shapes: `promql`
+  (PromQL), `sql` (SQL over the item views), `events` (the record's query language, the handlers' expression
+  language: eventquery.py) and `model` (the model query: a graph query over the model, docs/bible/proposals/model-query.md).
+  The owner: *"A model query is a source, and it is a source because it has a query grammar that can be written in
+  text. It is a generator ... because it follows the source interface -- it has a query language, and it generates a
+  result set in one of our supported data shapes."* It writes the PromQL, SQL and event queries itself, and the
+  owner edits it only as model query text, so a panel cannot break the shape it answers. Model queries are the
+  common interface of the page's components; hand-written PromQL and SQL stay for the edge cases. Its editor is the
+  query language in a query box, as the others are, not a form of boxes and drop-downs. Why the 2026-11-25 rule was
+  two: *"at the time, I was trying to get some basic dashboard components for an actual dashboard."* The shortcuts
+  without a grammar of their own (item fields, moves, states, series) stay generators of PromQL or SQL.
+- **The Transcript is a component** (2026-11-29, the owner's decision; Design Bible C18, D8): an AI session's record
+  drawn as a conversation, on a session's page and beside a table of a block's sessions.
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 

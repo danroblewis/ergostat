@@ -1,0 +1,467 @@
+# Proposal: the model query, a source with its own query language
+
+> **Status: ACCEPTED (owner, 2026-11-29, D7), revision 3.** Section 9's three questions stay open for the
+> component sheets to settle.
+> Revision 1 called it a source; the review (section 10) asked for a generator, after the owner's rule of 2026-11-25;
+> the owner then decided it is a **source**, because it has a query language written as text and answers in one of
+> the Bible's shapes (NOTES.md, *Four sources*). Revision 3 gives it that language, makes the queries it writes
+> unwritable by hand, and settles what drawing the component sheets turned up (section 11).
+
+The owner, 2026-11-29: *"We have graph data to display. We already have the graph, it is our model. ... What we need
+is a way to query the graph data, then dynamically generate the promql and sql."* *"'the subgraph must contain this
+list of stocks and every stock that connects them' ... another common query would be 'shortest path'. Removing nodes
+or edges by type or property."* And on what it is: *"A model query is a source, and it is a source because it has a
+query grammar that can be written in text. It is a generator, but it is not a generator because it generates promql
+and sql and event queries, it is a generator because it follows the source interface ... it hides the complexity of
+generating those things, and it restricts the user's ability to break the data shape by making the promql / sql /
+event queries itself in a way that the user can't edit directly. The user has to edit the queries by editing the
+model query text."* *"The model queries will be the new interface for our UI components, the others will be
+supported for edge cases. But the model should not be a lot of text entry boxes and drop-downs, it should be its own
+grammar."*
+
+## 1. What it is for
+
+Every diagram on every page is **a subgraph of the one model** (invariant 8: one control system), drawn in one of
+the three views. The Overview's compact diagrams, a goal's loop, an AI block's valve with its neighbours, an item's
+path through the chain, a projection's states: each is the same model with some parts selected. A panel needs a way
+to say which parts, and nothing else. The readings each part shows follow from the part, so the panel never writes
+them. The same selection serves the other components: "the rates of these three flows" (C3), "this system's stocks
+with their levels" (C1), "modelling's goals against their setpoints" (C1).
+
+## 2. A source, the fourth (D7)
+
+ergostat's sources are its four query languages (Bible 5.1 as amended, NOTES.md *Four sources*):
+
+| source | its language | answers |
+|---|---|---|
+| `promql` | PromQL | S1, S2 |
+| `sql` | SQL over the item views | S1, S2, S3, S4, S5 |
+| `events` | the record's expression language (eventquery.py: `type == 'valve.opened' and item == 'x'`) | S10, counts as S1 or S2 |
+| `model` | the model query (this proposal) | S6, S7, S8, S5, and its parts' readings as S1 or S2 |
+
+A model query **writes** the PromQL, SQL and event queries its answer needs, asks them, and joins their answers to
+the structure it takes from the model. Those queries are shown (the editor's "Compiled", read-only) and are never
+edited: to change what is asked, the owner changes the model query. So a model query's answer always has its shape.
+An owner who wants a number the model query does not give writes a panel in PromQL, SQL or the events language;
+"Copy as a custom panel" starts one from a compiled query, which is then that panel's own and not linked.
+
+## 3. What exists today
+
+There was never a query format for this. `GET /api/graph` (web/server.py, `head == "graph"`) takes these selections
+as address parameters, and the `diagram` panel kind holds them as one `address` string (spec/dashboards.py):
+
+| parameter | selects, today | where |
+|---|---|---|
+| `view` | the drawing: dynamics, blocks, process | server.py |
+| `system` | without a systems tree, the system's members (graph.select); with one, fold's `focus`: the system drilled into. Ignored when `around` is set | graph.select, server.py, fold.py |
+| `around` + `depth` | the parts near a part: undirected adjacency, no information links, 2 × depth rounds; `around=loop/NAME` a **goal's control loop** (its stock, controller, sensors, valves, every flow of the stock) | graph.py `select` |
+| `item` | the parts one item passed through, with its numbers on each stock and runs on each valve | server.py `_subset` |
+| `projection` | the parts a projection touches | `_subset` |
+| `open` | the subsystems drawn unfolded; only in the whole-system drawing, never with `around` or `item` | fold.py |
+| `internal=hide` | ergostat's own subsystems left out (the Overview's) | fold.internal_below |
+| `projections`, `by`, `paths` | the process view's selections | `_process` |
+
+And two reductions that are not parameters: the panel's `compact` is the page's own (ui/.../diagram/reduce.ts: drops
+auxiliaries, gap and desired parts, connectors), and the Blocks view ignores `around` and draws whole loops only.
+
+Feedback loops (R1, B1) have no selection today: `causal_loops` only marks their edges. `/api/loop-control` is a
+goal's *analysis* (identified process, law, Bode, proposals), not a drawing.
+
+The readings are already ergostat's: the snapshot's stock values and flow rates (state.py), `graph.readings` (each
+sensor's latest, each valve's position), r from the goal's `hold` (blockdiagram.py). No diagram has ever needed
+PromQL. What is missing is a way to **say** a selection beyond these, to compose them, and to use one outside a
+diagram.
+
+## 4. Why it cannot be configured with what the Bible has
+
+- **SQL**: the model is not in the index. The proposed model views (Bible C.0) make its parts rows, so "the stocks of
+  chirp" is SQL; a path or "what connects these" would be a recursive CTE over an edge view, and the readings would
+  still be written by hand per part.
+- **PromQL** holds readings, not structure. `$system_stocks` (5.2, proposed) is the nearest: a list of names by
+  kind and system.
+- **The address parameters**: fixed, not composable (`around` and `item` cannot be combined), and only for the
+  diagrams.
+
+## 4. Why SQL and PromQL cannot say it
+
+- **SQL**: the model is not in the index. The proposed model views (Bible C.0) make its parts rows, so "the stocks of
+  chirp" is SQL; a path or "what connects these" would be a recursive CTE over an edge view, and the readings would
+  still be written by hand per part.
+- **PromQL** holds readings, not structure. `$system_stocks` (5.2, proposed) is the nearest.
+- **The address parameters**: fixed, not composable, only for the diagrams.
+
+## 5. The language
+
+### 5.1 The graph it queries
+
+One **directed graph of the model's parts**, built from the compiled spec, the same for all three views. Only model
+parts are nodes, named `kind.name` as the model names them:
+
+| node kind | what it is |
+|---|---|
+| `stock`, `flow`, `auxiliary`, `parameter` | the dynamics parts |
+| `sensor`, `controller`, `valve` | the three roles (invariant 2) |
+| `block` | an agent (person, AI, narrow AI, decision, program, rule), with its rung |
+| `goal` | a goal: its setpoint and what it keeps |
+| `projection` | a projection: what the process view draws the states of |
+
+| edge kind | from → to |
+|---|---|
+| `flow` | a stock → its outflow; an inflow → its stock |
+| `information` | a part a flow or auxiliary is driven by → that flow or auxiliary (`driven-by:`, with its sign) |
+| `signal` | stock or flow → its sensor → the controller reading it → the valve it sets → the flow the valve moves; goal → its controller |
+| `fills` | a block → the role it fills |
+| `counts` | a projection → the stock or flow it counts |
+
+Everything else a view draws is **derived after the query**, never selectable: clouds, gaps, desired levels,
+shadows (dynamics.py), summing junctions, setpoints and wires (blockdiagram.py), a projection's states and moves.
+Systems are not nodes: `fold` and `in` speak of them. **Blocks** draws every goal's loop a selected part belongs to,
+whole (a loop with half its parts is not a loop), and says so under it ("drawn whole: 3 of its 7 parts were
+selected"). **Process** draws the selected projections' states and moves; a selected stock or flow brings in the
+projection that `counts` it.
+
+### 5.2 A query
+
+A model query is a start and a pipeline of steps, `|` between them, as text:
+
+```
+chirp
+| connecting stock.tasks-pending, stock.tasks-running
+| drop edges information
+| drop where internal
+| as dynamics
+```
+
+In a panel's YAML it is a string, as SQL and PromQL are:
+
+```yaml
+- panel: dynamics
+  title: Stocks and flows
+  query:
+    model: |
+      $system | drop where internal | drop edges information
+  draw: {levels-only: true}
+  on: {click: {stock: {set: stock, from: id}}}
+```
+
+The start is a system (`chirp`, `modelling`, `$system`: its members and what it contains) or `all`. Steps apply in
+order, each to what the last left. With no steps, a system is today's whole diagram of it. Line breaks are spaces;
+`#` starts a comment.
+
+### 5.3 The grammar
+
+```
+query      = start { "|" step } ;
+start      = system | "all" ;
+step       = connecting | path | around | goal | loop | item | projection
+           | keep | drop | fold | as ;
+
+connecting = "connecting" part { "," part } [ along ] ;     (* along flow, unless said *)
+path       = "path" part "to" part [ along ] ;             (* shortest; along flow, information *)
+around     = "around" part [ "within" int ] [ along ] ;    (* within 1, along every edge kind *)
+goal       = "goal" name ;
+loop       = "loop" name ;                                  (* a feedback loop: R1, B1, or its name *)
+item       = "item" ref ;
+projection = "projection" name ;
+keep       = "keep" ( part { "," part } | "where" cond ) ;
+drop       = "drop" ( "where" cond | "edges" kinds ) ;
+fold       = "fold" system { "," system } ;
+as         = "as" ( "dynamics" | "blocks" | "process" | "graph" | "parts" | "series" ) ;
+
+along      = "along" kinds ;
+kinds      = edgekind { "," edgekind } ;                    (* flow information signal fills counts *)
+cond       = term { ( "and" | "or" ) term } ;
+term       = [ "not" ] ( prop | prop op value | prop "in" "(" value { "," value } ")" | "(" cond ")" ) ;
+op         = "=" | "!=" | "~" ;                             (* ~ : a glob, tasks-* *)
+part       = nodekind "." name | variable ;
+system, name, ref = word | variable ;
+variable   = "$" word ;
+```
+
+A bare property is a test of true (`drop where internal`). `as` comes last when given; without it the component
+takes the answer it draws (C9 dynamics, C10 blocks, C11 process, C3 series, C1 parts).
+
+**Variables are values, never text.** `$stock` holds a whole part (`stock.tasks-running`, set by B2 `from: id`) or a
+name, and stands where a part or a name stands; it is a token of the parse, never spliced into the text, so no value
+can change what a query means (as SQL's bound parameters: Bible 5.2). A repeat-by copy (B9) has `$row`, the `id` of
+its row.
+
+### 5.4 The steps
+
+| step | selects | today |
+|---|---|---|
+| `connecting a, b, ...` | the parts named, and every part on a walk between two of them, `along` (default `flow`) | new |
+| `path a to b` | the shortest path, fewest edges, `along` (default `flow, information`); ties by part name | new |
+| `around a within n` | the parts at most n **stocks** away from a: a stock-to-flow-to-stock step is one; the flows, auxiliaries and roles of a kept stock come with it | `around`, `depth` |
+| `goal g` | the goal's control loop: its stock, sensors, controller, valves, the flows of the stock | `around=loop/NAME` |
+| `loop R1` | a feedback loop's parts | new |
+| `item $item` | the parts one item passed through, with its numbers on them | `item` |
+| `projection p` | the parts a projection counts; in the process view, its states and moves | `projection` |
+| `keep ...`, `drop where ...` | keep only the named or matching parts, or remove the matching ones | `internal=hide`, and new |
+| `drop edges ...` | remove edges of these kinds | `compact`, in part |
+| `fold s, ...` | draw each named system as one box, its edges to the rest kept | `open` (its inverse) |
+| `as ...` | the answer's shape (5.7) | `view` |
+
+**Walks, not simple paths.** The parts on some walk from a to b are those reachable from a *and* reaching b: two
+breadth-first searches a pair, O(k(V+E) + k²V) over k parts, milliseconds on a model of hundreds of parts. ("On some
+simple path" would be NP-hard.) Along `signal` edges every goal's loop is a cycle, so `connecting` two stocks of one
+loop along signals returns the whole loop; that is why `connecting` follows `flow` unless told.
+
+**A cut is marked, never silent.** A kept part that lost a neighbour gets a **stub** at the boundary: a short line
+in the lighter tone ending in the removed neighbour's name, as `shadows()` marks what a fold hides. A part that lost
+an edge to `drop edges` and has no line left gets a stub for each dropped edge ("information from task-arrivals").
+So a query never draws as disconnected what the model connects (invariant 8).
+
+**Cut until used** (each comes back with its second use): naming parts to drop, a `system` step, every path between
+two parts (`connecting` of two is that), a direction on `around`, `open`.
+
+### 5.5 What `where` can test
+
+| property | on | values |
+|---|---|---|
+| `kind`, `name` | every part | the node kinds of 5.1; a name, or `name ~ tasks-*` |
+| `in` | every part | a system; true when the part is in it or in a system inside it |
+| `internal` | every part | in one of ergostat's own subsystems (from its system's chain: fold.py) |
+| `rung` | `block` | person, ai, narrow-ai, decision, program, rule |
+| `inferred` | `stock`, `flow`, `auxiliary`, `parameter`, `information` edges | invariant 11. Elsewhere not held yet: the query is an error that says so |
+| `state` | `goal` | met, correcting, stuck, unmeasured (NOTES.md, *Goals*) |
+
+Examples: `drop where internal`, `keep where kind = block and rung in (ai, narrow-ai)`, `drop where in modelling`.
+
+### 5.6 The readings each part carries
+
+Each part in the answer carries the readings of its kind. The query never names them; they are what the part is.
+Each is **compiled** (a PromQL, SQL or event query the model query writes, shown read-only), **literal** (from the
+model) or **computed** (ergostat's own number: no query text).
+
+| part | readings | class |
+|---|---|---|
+| stock | level now; level over the window | computed (the snapshot: the newest of its sensors); compiled PromQL of each sensor's series for the window |
+| flow | rate now, per hour; rate over the window | computed (state.py: from its sensor, from valve openings, or declared); compiled PromQL of its sensor's series when it has one |
+| auxiliary, parameter | value | compiled PromQL of its sensor, or literal |
+| sensor | latest reading | compiled PromQL |
+| valve | position; openings | compiled PromQL `ergostat_valve_position{valve="NAME"}`; compiled events `type == 'valve.opened' and item == 'NAME'` |
+| controller | output u, each decision | compiled events (`valve.opened` of its valves), as `/api/loops/NAME` reads it |
+| goal | r; yₘ, e; state; where its loop is stuck (the step it stops at) | literal (`hold`); computed (state.py, stuck.py) |
+| disturbance (a flow no valve controls) | its rate, or its estimate from the residual | computed (invariant 7) |
+| block | runs today, their outcomes; spend today against `ai-daily` | compiled SQL over `ergostat.run` items `where block = :block`; compiled PromQL `ergostat_run_cost_usd{block="NAME"}` |
+| projection | items in each state now, median stays, moves with counts and times, lead times of items | compiled SQL over `item_list`, `item_spans`, `transitions`, `where projection = :projection` |
+
+Every compiled SQL binds its words as parameters (Bible 5.2) and reads the stable views by `projection =
+:projection`; `ergostat.*` projections have no view of their own. What drawing the sheets asked for and had nowhere
+to hang (section 11) hangs on a part: the lead-time ladder on its projection, the loop's current step on its goal,
+spend on its block.
+
+### 5.7 The answer: `as`
+
+| `as` | the answer | components |
+|---|---|---|
+| `dynamics`, `blocks`, `process` | S6, S7 or S8, with every part's readings | C9, C10, C11 |
+| `graph` | S5 nodes and edges, readings as node fields | C6, C16 (its matrix), C1 (its edges) |
+| `parts` | S2 table: a row a part, its properties, each reading now a column with its class | C1, C2 |
+| `series` | S1: each part's readings over the window that have a series, roles `level` or `rate` | C3 (split by role) |
+
+In `as series` a part whose reading is computed only ("no series") is listed, not dropped. A component draws the
+readings it has a use for (a `levels-only` Dynamics draws levels and no rates); the query does not choose them.
+
+### 5.8 The editor
+
+The model query is edited as text, in the query box every source has (components/query/QueryEditor, CodeMirror):
+
+- highlighted: steps, part names by kind, properties, variables;
+- completed at the cursor: after `|` the steps; after a part's kind and `.` the model's parts of that kind; after
+  `where` the properties, then their values; after a start, the systems; variables the dashboard declares;
+- checked as typed: an unknown part or step, a property a kind does not hold (`inferred` on a goal), underlined with
+  the reason;
+- beneath it, as for the others: the answer's shape and size ("dynamics · 6 of 23 parts · 9 readings"), the preview
+  drawn, and **Compiled**, folded: each query it wrote, by source, read-only, with "Copy as a custom panel".
+
+No form of boxes and drop-downs: the component's own drawing options stay a form (how it is drawn), the query is
+text.
+
+## 6. Uses (the mockups and the current pages)
+
+| use | the model query |
+|---|---|
+| a system's Overview, compact (today `internal=hide` + `compact`) | `$system \| drop where internal \| drop edges information` |
+| v4 Level 1, levels only | the above, with the component's `levels-only` |
+| chirp's Diagrams, modelling folded | `all \| fold modelling` |
+| v2 one loop; a goal's page | `modelling \| goal events-explained \| as blocks` |
+| v2 three loops (repeat by goal, B9) | `modelling \| goal $row \| as blocks` |
+| v1 the drafter's valve with its neighbours | `modelling \| around flow.changes-made-by-drafter within 1` (stubs for the rest) |
+| v1 an unexplained item's share and its path | `modelling \| item $item` |
+| v1 the rework loop named | `modelling \| loop R1` |
+| v5 Overview, what `ergostat.unexplained` holds | `modelling \| projection ergostat.unexplained \| as process` |
+| v3, v5 `task`'s states | `chirp \| projection task \| as process` |
+| the owner's: these stocks and what connects them | `chirp \| connecting stock.tasks-pending, stock.tasks-running` |
+| v1 the chain from arrivals to what modelling writes | `modelling \| connecting stock.unexplained-events, stock.accepted-changes` |
+| the owner's: shortest path | `modelling \| path flow.unexplained-arrived to stock.accepted-changes` |
+| modelling's goals against their setpoints (a table) | `modelling \| keep where kind = goal \| as parts` |
+| a system's AI blocks, their runs and spend today | `$system \| keep where kind = block and rung = ai \| as parts` |
+| three flows' rates (a time chart) | `chirp \| keep flow.task-arrivals, flow.task-starts, flow.task-stops \| as series` |
+| an AI block's page: its valve, and a click sets `$stock` | `$system \| around $stock within 1` |
+
+Not queries: v4's snake layout, v5's `spark: level`, v1's `pending` frames. They are the component's drawing options.
+
+## 7. What it replaces
+
+- The `diagram` panel's `address` string, and the page's client-side `compact`: a diagram panel holds a model query.
+  The address parameters (`system`, `around`, `depth`, `item`, `projection`, `open`, `internal`) are read as the
+  steps they are, so the page's addresses keep working with no shim. `around`'s count changes from 2 × depth
+  undirected rounds to stocks away (5.4), said in the commit.
+- The Blocks view's ignored `around`: `goal` and the whole-loop rule.
+- The hand-written readings in the component sheets (Dynamics' `levels:`, `rates:`; Blocks' r, y, u series).
+- The derived words `$system_stocks`, `$system_flows`, `$system_blocks` (Bible 5.2, proposed) for diagram and chart
+  uses; they stay for hand-written PromQL.
+
+## 8. Cost
+
+- The model's graph (5.1), built once a model load beside the compiled spec: about 150 lines.
+- The parser of 5.3 (a small recursive descent, stdlib only, positions kept for the editor's errors) and the step
+  evaluator replacing `graph.select`, with the stubs: about 400 lines, with a test for each step and each error on a
+  small model (tests/test_model_query.py), including `connecting`'s cycle case.
+- The source in `/api/query`, its answers the existing shapes, through the same cache and budget; the readings of
+  5.6, mostly today's code called a part at a time; `compiled:` lists what it asked.
+- The editor: the model language in QueryEditor (its highlighting and completion from the model's parts, as SQL's
+  completes views and columns), the Compiled fold, "Copy as a custom panel".
+- A browser smoke test of a diagram panel per view with a model query.
+
+## 9. Open questions for the owner
+
+1. The grammar (5.3): a pipeline with `|`, words over symbols (`connecting`, `within`, `along`, `where`). Right
+   feel, or closer to something you know (Cypher's `MATCH (a)-[*]->(b)`, PRQL, Kusto)?
+2. `around a within n` counts stocks away (5.4), so `within 1` is the neighbouring stocks. Right, or count edges?
+3. "Copy as a custom panel" (section 2): the way out to hand-written PromQL or SQL from a compiled query. Wanted, or
+   should a custom panel always start blank?
+
+## 10. Review
+
+Verdict: approve with changes
+
+Reviewed 2026-11-29 against Bible sections 1, 2, 3 and 5, NOTES.md and the code cited. The need is real and the
+answer shapes are the Bible's own (S6, S7, S8 already say "the model is the source": DESIGN-BIBLE.md:217); it is not
+an option on C9–C11, since `as: parts` and `as: series` serve C1, C2, C3 and C6. But it is a **generator**, not a
+source, and several "today" and "generated as" claims are wrong.
+
+**Findings**
+
+- **The `model` source was removed by the owner** on 2026-11-25 (NOTES.md:152; commit 3ab853cc7 deleted
+  datasources/model.py). Section 2, 8.1 and 4.1 never mention this. The owner's own words here ("dynamically generate
+  the promql and sql") describe a generator. The precedent already exists: `/api/query` has a `graph` generator
+  answering S5 from ergostat's own analysis (query/parse.py:13-14, 299-304; query/graphs.py). But Bible 5.1 says a
+  generator "expands to one query of one source" (DESIGN-BIBLE.md:543-548). A model query expands to many queries of
+  both sources plus structure, so 5.1 needs an amendment the owner decides.
+- **"today" column, wrong rows:**
+  - `loop: R1` is listed as `around=loop/NAME`. That address selects a *goal's control loop* (model.loop: stock,
+    controller, sensors, valves, every flow of the stock: graph.py:27-33), which is the `goal:` step. Feedback loops
+    have no selection today; causal_loops only marks edges (graph.py:216-224).
+  - `goal:` is listed as `/api/loop-control`. That endpoint is an analysis (identified process, law, Bode,
+    proposals: control_api.py:1-4), not a drawing. The loop's parts are `around=loop/NAME` and
+    blockdiagram.loop_parts (blockdiagram.py:1698).
+  - `around`/`depth`: the adjacency is undirected, has no driven-by (information) links, and runs 2×depth rounds
+    (graph.py:37-56). So `direction: up|down` and a "hop" are new.
+  - `system` goes to `select` only without a systems tree. With one it is fold's `focus` (server.py:953-961). It is
+    ignored when `around` is set (graph.py:25-27).
+  - `open` applies only to the whole-system branch, never with `around` or `item` (server.py:953). `compact` is
+    client-side (ui/src/components/diagram/reduce.ts: drops auxiliaries, gap and desired parts, connectors). The
+    Blocks view ignores `around` and keeps whole loops only (server.py:937-945, blockdiagram.py:1716-1721).
+  - Section 2 says "five fixed selections", but its table has eight rows.
+- **Steps are not defined on one graph.** No directed model graph with typed edges exists today. The three views
+  draw different node sets: dynamics adds gap, desired, decision, cloud, terminal, shadow and stub
+  (dynamics.py:104-115, 461+); blocks builds its own nodes and wires (blockdiagram.py:1714); process nodes are
+  projection states (server.py:588+). The proposal mixes model parts (`stock.x`) with drawn ones (`cloud` in
+  `drop: {kind}`, `loop.R1`, `information` edges, process states). Blocks cannot draw part of a loop. Process has no
+  `kind.name` parts.
+- **Linear time holds only with walk semantics.** reach(a) ∩ coreach(b) gives the parts on some *walk*. With signals
+  included, every goal's loop is a cycle (stock → sensor → controller → valve → flow → stock), so `connecting` two
+  stocks of one strongly connected component returns all of it. "On some simple path" is NP-hard in a directed graph.
+  `connecting` over k parts costs O(k(V+E) + k²V), not O(V+E). `bridge` is a closure through the dropped region:
+  O(K(V+E)) time, and up to K² edges out. `path` needs a tie-break to be deterministic.
+- **4.4, readings not derivable as written:**
+  - A stock or flow has a PromQL name only when it has a sensor (promnames.py:7-9). A stock with several sensors
+    takes the newest of them (state.py:76-85), which `last_over_time` of one metric is not.
+  - Flows have no `over:` (ir.py:816-837). A flow's reading is a gauge of rate per hour, time-weighted
+    (state.py:196, 109-113), so `rate(...) * 60` is wrong twice. Without a sensor the rate is declared (state.py:200)
+    or comes from valve openings in the index's `ticks` (state.py:211-213, spec/projections.py:443), which is neither
+    PromQL nor an item view.
+  - An unmeasured disturbance is estimated from the residual (state.py:224+, invariant 7), not "PromQL as a flow".
+  - Controller u is read from the event log (server.py:993-995): the record (D3), not SQL or PromQL.
+  - Goal state, e and the identified process are computed in Python (state.py snapshot, control/loop.py). There is
+    no text to show in `compiled:` or to edit.
+  - Derivable as stated: valve position (`ergostat_valve_position{valve}`, promnames.py:33), a sensor's reading,
+    r from `hold`, and process counts and stays (item_list, item_spans, transitions: datasources/_itemviews.py:71-73).
+- **4.3, properties not held:**
+  - `inferred` exists only on stocks, flows, auxiliaries, parameters and driven-by links (ir.py:775, 808, 831-832,
+    856-857). It does not exist on goals, sensors, blocks, or flow and signal edges, so invariant 11's `where` cannot
+    be answered for them yet.
+  - `retired`: a retired agent has left the model (spec/modelitems.py:12), so against "the model as it is now"
+    (4.6) it selects nothing.
+  - `internal` belongs to a system (fold.py:32-35). A part's value would come from its chain: derivable.
+  - Goal states are written as "holding, … not measurable yet". NOTES.md:79-85 says **met, correcting, stuck,
+    unmeasured**, and "never holding".
+- **Bound parameters (5.2):** the proposal does not say how `$item` and `$goal` reach the generated SQL. They must
+  be bound (`:item`), and generated SQL must read the stable views by `projection = :projection`: `ergostat.*`
+  projections (v5's `ergostat.unexplained`) have no view of their own.
+- **Invariant 8:** with `bridge: false`, a part whose neighbour is dropped reads as disconnected. The neighbour must
+  be marked at the boundary, as `shadows()` does for folds (dynamics.py:461-475).
+- **Inconsistencies and unused parts:**
+  - 4.5's example uses `keep: [a, b, c]`, which is not in 4.2.
+  - v1's "neighbours as shadows" is boundary marking, not `bridge`.
+  - No use in section 5 needs `drop: {kind}`, `drop: [a, b]`, `fold`/`open`, `system:` as a step, `path: {all}`
+    (the same as `connecting` of two parts), `direction`, or most `where` properties.
+  - `as: parts` puts PromQL and SQL readings in one row, across both stores.
+
+**Changes required**
+
+1. Call it a generator (`{model: …, steps: …}` in `/api/query`, next to `graph`). Put the 5.1 amendment (many
+   compiled queries of both sources, plus structure) to the owner explicitly, naming the removed `model` source.
+2. Define one directed model graph: its node kinds (model parts only), its edge kinds and directions, and the
+   view-specific nodes that are derived after selection, not selectable. Say what Blocks does with a partial loop
+   and what Process takes as parts.
+3. Specify `connecting`/`path` as walk semantics, with the cycle consequence, the real cost, and a tie-break.
+   Settle open question 2 with that in view.
+4. Rewrite 4.4 in three classes: compiled to PromQL or SQL (editable); literal from the model; computed by ergostat
+   (snapshot rates, valve openings, estimated disturbances, u, goal state, identified process), marked as having no
+   text. Fix the flow expression (per hour, gauge, no `over:`), the several-sensors stock, and sensorless flows.
+5. Fix 4.3: the goal words; drop `retired` or source it from the record; say which parts `defined`/`inferred`
+   applies to until goals, sensors, blocks and edges carry it.
+6. Correct the "today" column (`loop` and `goal`, `around` and depth, `system`, `open`, `compact`, Blocks).
+7. Bind generated SQL parameters; add a boundary mark in place of a silent cut; add `keep: [..]` or fix 4.5.
+8. Cut the steps no use needs, until one does (Bible 4.4: two uses each).
+
+**Answered in revision 2** (2026-11-29, by the author):
+
+1. A generator, in `/api/query` beside `graph`; the 5.1 amendment put to the owner, naming the removed source:
+   sections 2 and 9.1.
+2. One directed graph of model parts, its node and edge kinds; the view-drawn parts derived after selection; Blocks
+   draws cut loops whole and says so; Process takes projections: 5.1.
+3. Walk semantics, the signal-cycle consequence (and so `connecting` along flows by default), the real cost, the
+   tie-break: 5.3.
+4. 4.4 rewritten as 5.5, three classes: compiled, literal, computed. The flow reading is the snapshot's per-hour,
+   time-weighted rate (computed), a part's PromQL name only through its sensor, several sensors handled as state.py
+   does, sensorless flows from valve openings or declared.
+5. The goal words met, correcting, stuck, unmeasured; `retired` cut; `inferred` only where the model holds it, an
+   error elsewhere: 5.4.
+6. The "today" column corrected (`loop=` is a goal's loop; `/api/loop-control` an analysis; `around`, `system`,
+   `open`, `compact`, Blocks): section 3 and 5.3.
+7. Generated SQL binds `:projection`, `:block`; stubs mark a cut; `keep: [..]` added: 5.3, 5.5.
+8. Cut until used: `drop: [names]`, `system:`, `path: {all}`, `direction`, `open:` (5.3); the steps kept have two
+   uses in section 6 or were named by the owner (`connecting`, `path`).
+
+## 11. Revision 3 (2026-11-29)
+
+- **A source**, by the owner's decision D7, against the review's change 1 (a generator). The reason the review gave,
+  the 2026-11-25 rule, is the rule the owner amended: section 2, NOTES.md *Four sources*, Bible 5.1 and D7.
+- **A text grammar** (5.2, 5.3) in place of the YAML step list; the editor is the query box (5.8).
+- **Compiled queries are read-only**; revision 2's `readings:` overrides are removed. A different number is a custom
+  panel (section 2). The compiled queries include the events language (valve openings, controller output).
+- What drawing the component sheets turned up:
+  - `around` counted flows as parts, so the next stock was two hops away: `within n` now counts stocks (5.4).
+  - Readings with no part to hang on (the lead-time ladder, a loop's current step, a session's spend): each hangs on
+    a part, its projection, its goal or its block (5.6).
+  - Variables inside part names (`stock.$stock`) and repeat-by's `$row`: a variable holds a whole part or name,
+    parsed as a token (5.3).
+  - `drop edges` could leave a part with no line and no stub: it gets a stub per dropped edge (5.4).
+  - Levels without rates: the component draws the readings it uses; the query does not choose them (5.7).
+  - The owner's example named `stock.tasks-stopped`, a flow in the sheets' chirp model; the examples use two
+    stocks, `stock.tasks-pending` and `stock.tasks-running`.

@@ -327,8 +327,8 @@ Candidates looked at, and where each went:
 
 ## 3. The components
 
-Seventeen components: eight general ones (C1 to C8), the three diagrams (C9 to C11), the Inbox's decisions (C12),
-and the five chart families restored from 2026-11-22 (C13 to C17), each with the options it had then. Each is named with
+Eighteen components: eight general ones (C1 to C8), the three diagrams (C9 to C11), the Inbox's decisions (C12),
+the five chart families restored from 2026-11-22 (C13 to C17), and the Transcript (C18, added 2026-11-29), each with the options it had then. Each is named with
 the shapes it takes, its options, and what it is built from today (its look is the existing component's, so the
 "screenshot" of each is that component on today's page: the address given).
 
@@ -463,6 +463,21 @@ latency heatmap: each bucket a row labelled by its bounds), or a graph's adjacen
 The old `plots-candle.js`: each bucket's open, high, low and close (`style`: candle, ohlc-bar, hollow; `volume`: a
 count pane under it; `up_is`: good or bad).
 
+### C18. Transcript — takes S10 (profile *transcript*) (owner, 2026-11-29)
+
+An AI session's record as a conversation: the `claude.*` events of one `session` item (transcripts.py), threaded by
+`causedby`. User and assistant messages as markdown; each tool call one line (the tool's name, then its command or
+key argument in mono), opening to its input JSON; a result cut to `cut` lines with "Show all N lines"; thinking
+folded to one line with its tokens; a right margin per turn of its number, tokens in and out, and cost; a live tail
+while the session runs. Not C7 with options: a turn is several records, a call is paired with its result, the text is
+markdown, and the cost is per turn.
+
+- Options: `fold` (`tools`, `thinking`), `cut`, `margin`, `live`, `controls` (Expand all, Show its thinking, Raw
+  JSON), `links`, `who`, `order`.
+- Scope: `:session` from the address, or `$session` set by a click on a table of sessions beside it (B2).
+- Uses: every AI block's sessions (drafter, model-reviewer, modeller, redesigner, improver), and a person's own
+  `claude` sessions run as agents. The sheet: the component sheets' Transcript (2026-11-29).
+
 ### C13 is not a component: actions are not queries
 
 A button that answers something (approve, deny, done, accept a change, overrule a verdict) writes; a query never
@@ -540,8 +555,13 @@ just build it.
 
 ### 5.1 How a panel holds its query
 
-Exactly two sources (NOTES.md, 2026-11-25): `promql` (VictoriaMetrics) and `sql` (the item views of the projections'
-SQLite). A panel's `query:` is SQL or PromQL text, or something that **writes** SQL or PromQL:
+Four sources, each a query language written as text (NOTES.md, 2026-11-29, amending 2026-11-25's two): `promql`
+(VictoriaMetrics), `sql` (the item views of the projections' SQLite), `events` (the record: D3) and `model` (the model
+query, a graph query over the model that answers S5, S6, S7, S8 or, for its parts' readings, S1 and S2: proposal
+[model-query](bible/proposals/model-query.md)). A model query writes the PromQL, SQL and event queries its answer needs
+and asks them; they are shown, never edited (the model query is). Model queries are the components' common interface;
+hand-written PromQL and SQL are for the edge cases. A panel's `query:` is the text of one of the four, or something
+that **writes** SQL or PromQL:
 
 - a **generator** (the shortcuts: item fields, moves, states, series, item sets): it expands to one query of one
   source, and the answer already carries what it asked (`compiled: [{source, text}]`, query/engine.py);
@@ -900,9 +920,16 @@ The configuration:
   the entries: type, subject, verb, change (with its diff), evidence, from, age, and the action buttons.
 - **D3. The event record is a data source.** The Events page's query box is a query engine already
   (eventquery.py); it is the third source for now, beside `promql` and `sql`, for the log shape (S10) and what is
-  counted from the record. NOTES.md's "two sources" is to be amended to say so when phase 2 uses it.
+  counted from the record. (Amended 2026-11-29 in NOTES.md: four sources, D7.)
 - **D4. A panel may read a file:** a file as a document (S11), or a component that takes a file's path from a field
   of its data (inside the project only, as `GET /api/file` serves it).
 - **D5. Defaults are copied when edited.** A built-in default dashboard is copied into the owner's YAML when they edit
   it, and drifts from ergostat's over upgrades; that is fine. Presets are copied into a panel, not linked.
 - **D6. Interpolated percentiles are fine.**
+- **D7. Four sources, each a query language** (2026-11-29). `promql`, `sql`, `events` and `model`. *"A model query is
+  a source, and it is a source because it has a query grammar that can be written in text ... it has a query language,
+  and it generates a result set in one of our supported data shapes."* The model query is the common interface of the
+  components; its editor is the query language in a query box, not a form. The grammar and its answers are the
+  proposal [model-query](bible/proposals/model-query.md), revision 3, accepted by the owner the same day.
+- **D8. The Transcript is a component** (C18, 2026-11-29): the owner approved it from the component sheets, the one
+  addition the five Story 1 directions needed. It takes the log shape with the *transcript* profile.
