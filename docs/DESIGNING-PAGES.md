@@ -105,8 +105,9 @@ Each component's built options, one line each (`DRAW` says what each does):
   after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
 - **`document`**: `format` (markdown, yaml, json, code, fields), `column`, `rows`, `fold`, `empty`; for fields
   `layout: row`; a page's head with `crumbs: address`, `kind`, `name`, `trail`; `diff` (`{against, context}`).
-- **`log`**: `fold`, `compact`, `empty`. Its query is `{events: TEXT}` only, with `item`, `system`, `match` or `n`
-  beside it (`check` refuses a model query on a log, though Bible C7 says it takes one).
+- **`log`**: `fold`, `compact`, `empty`, `filter` (the filter bar), `changes` (each event's move and field changes:
+  an item's history). Its query is the events language (`{events: TEXT}`, with `item`, `system`, `match` or `n` beside
+  it) or a model query ending `events | as log` (`… | items | where id = $item | events | as log`: c65dd0fd0).
 - **`diagram`**: by the view its model query answers. Blocks (`as control`): `layout` (row, system), `values` (live,
   none), `live`, `mark`, `notes: stuck`. Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops`,
   `subscript`, `pending`, `levels-only`. Process (`as process`): `node {wip, median, tokens}`, `tokens_most`,
@@ -134,7 +135,7 @@ A panel's `query:` is one of (Bible [5.1](DESIGN-BIBLE.md#51-how-a-panel-holds-i
 | `model` | `{model: TEXT}` | every shape a component here takes | **the default**: anything the model gives meaning to |
 | `sql` | `{sql: TEXT}` | table, series (first column `time`) | items and their fields the model query cannot say yet |
 | `promql` | `{promql: TEXT}` | series, table | a metric the model has no part for |
-| `events` | `{events: TEXT}` (a `log`'s only) | log | the record itself, through its index |
+| `events` | `{events: TEXT}` (a `log`) | log | the record itself, through its index |
 
 or `{preset: NAME, ...its words}` (a shipped configuration: `ergostat/web/presets.yaml`), or a list of these, each
 with an `id` (a table's rows and its caption's head; a band's query). Beside the text, each `$WORD` the page gives is
@@ -306,8 +307,9 @@ revision 4's *Kept out*):
 - a lane or a label taken from an item's field (`stays` names lanes by state, rows by id);
 - words the model has no word for (a state's step word: "Draft, round 2");
 - arrivals a step over time (`moves` answers counts over the window, not a series);
-- several readings that no one expand step answers (objects, events taken and fields together);
-- `as pivot`, `as schema`, `as points`, `as response`.
+- several readings that no one expand step answers (objects, events taken and fields together).
+
+Every shape is answered: `as pivot`, `as schema`, `as points` and `as response` too (fac1139a4).
 
 How:
 
