@@ -622,7 +622,10 @@ rules). A page of six to twelve panels rarely needs one.
   drawn: the owner's dashboard for this one > the project's `pages:` > the chosen design's page (its `items` page for
   that projection, then its `pages`) > `current`'s. The in-page editor's second Save button (*Save for every overview in
   this project*, *... every projection's list*, *... every item of every projection*) writes here; edit mode says which
-  level the page is drawn from and has **Revert to the design's**. **This is how a design is iterated by hand**: edit
+  level the page is drawn from and has **Revert to the design's**. **One item's own page** (SPEC §4f): an item's page
+  (an agent's and a goal's too) has a third Save, *for this item only*, kept under its projection by the item's key
+  (`projections: P: dashboards: items: KEY:`; a built-in's, `pages: ergostat.agent: items: NAME:`), drawn first of all
+  for that item alone; **Revert** drops it to the next level. **This is how a design is iterated by hand**: edit
   the generic pages in your own project until they look right, then **Copy as a design** (edit mode) gives the JSON of
   `pages:` in a design's file shape (`about`, `pages`, `items`, ids added) to propose as a built-in set.
 - **ergostat's built-in defaults** are sets, the page designs: `current` (today's, every page: `current.json`) and

@@ -39,34 +39,42 @@ export const PAGE_WORDS: Record<PageName, string> = {
   session: "session page",
 };
 
-/** The two levels a page drawn from a default is saved at, in words: for this one (where its Save writes today: the
- *  system's dashboard of that name, the projection's own list or show, the `page:` dashboard), and for every such page
- *  in the project (`pages:`). `name`: the system's (the project's at the top level); `projection`: the address's. */
-export function levelWords(page: PageName, name: string, projection?: string): { one: string; every: string } {
+/** The levels a page drawn from a default is saved at, in words: for this item only (an item's page: `item`, its key,
+ *  kept under its projection), for this one (where its Save writes today: the system's dashboard of that name, the
+ *  projection's own list or show, the `page:` dashboard), and for every such page in the project (`pages:`). `name`:
+ *  the system's (the project's at the top level); `projection`: the address's. */
+export function levelWords(page: PageName, name: string, projection?: string, item?: string): { item?: string; one: string; every: string } {
+  const only = item == null ? {} : { item: page === "agent" || page === "goal" ? `Save for this ${page} only (${item})` : `Save for this item only (${item})` };
   switch (page) {
     case "projection": return { one: `Save for this projection's list (${projection})`, every: "Save for every projection's list" };
-    case "item": return { one: `Save for every ${projection} item`, every: "Save for every item of every projection" };
-    case "session": return { one: `Save for every ${projection} item`, every: "Save for every session's page" };
+    case "item": return { ...only, one: `Save for every ${projection} item`, every: "Save for every item of every projection" };
+    case "session": return { ...only, one: `Save for every ${projection} item`, every: "Save for every session's page" };
     case "agent": case "goal":
-      return { one: `Save as the dashboard ${page} (every ${page}'s page)`, every: `Save for every ${page}'s page in this project` };
+      return { ...only, one: `Save for every ${page}`, every: `Save for every ${page}'s page in this project` };
     default: return { one: `Save for this ${PAGE_WORDS[page]} (${name})`, every: `Save for every ${PAGE_WORDS[page]} in this project` };
   }
 }
+
+/** Each item's own page (a projection's `dashboards: items:`, a built-in's `pages: P: items:`; GET /api/routes), by
+ *  its projection, then its key (/P/KEY). */
+export type ItemPages = Record<string, Record<string, PageDef>>;
 
 /** The project's own pages (`pages:` in its main ergostat.yaml, GET /api/routes), by the page's name. */
 export type ProjectPages = Partial<Record<PageName, PageDef>>;
 
 /** A level a page's default dashboard is drawn from, and its words ("drawn from: ..." in edit mode). */
-export type Level = { level: "project" | "design" | "current"; page: PageDef; words: string };
+export type Level = { level: "item" | "project" | "design" | "current"; page: PageDef; words: string };
 
-/** The levels a page's default dashboard may come from, the first that has one drawn: the project's own page
- *  (`pages:`), the chosen design's (its own page for the projection's items, then its page), today's (current.json).
- *  Above them all, a dashboard the model names for one system or one projection is drawn instead (Resolve.tsx, a page's
- *  own `target`). A level between (a system's own pages, for it and its subsystems) would slot in at the head of this
- *  chain, read from where it is declared, not from the address. */
-export function pageLevels(page: PageName, design: Design, projection?: string, project?: ProjectPages): Level[] {
+/** The levels a page's default dashboard may come from, the first that has one drawn: this item's own (`item`: an
+ *  item's page, kept under its projection by its key; Resolve.tsx draws the page itself whenever it has one, over any
+ *  dashboard the model names), the project's own page (`pages:`), the chosen design's (its own page for the
+ *  projection's items, then its page), today's (current.json). Below the item's own, a dashboard the model names for one
+ *  system or one projection is drawn instead (Resolve.tsx, a page's own `target`). A level between (a system's own
+ *  pages, for it and its subsystems; a pattern of addresses) would slot in here, read from where it is declared. */
+export function pageLevels(page: PageName, design: Design, projection?: string, project?: ProjectPages, item?: PageDef): Level[] {
   const set = SETS[design];
   const out: Level[] = [];
+  if (item) out.push({ level: "item", page: item, words: "this item's own" });
   const mine = project?.[page];
   if (mine) out.push({ level: "project", page: mine, words: `this project's ${PAGE_WORDS[page]} (over design ${design})` });
   const own = page === "item" && projection ? set.items?.[projection] : undefined;

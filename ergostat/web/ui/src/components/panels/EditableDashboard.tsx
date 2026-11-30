@@ -52,7 +52,10 @@ export type PageLevel = { page: PageName; from: string; own: boolean; projection
   /** the system it is drawn in, for the words (none: the save target's, else the project's name) */
   system?: string;
   /** this one's Save in words, when they are not the page's (a `page:` dashboard: every such page already) */
-  one?: string };
+  one?: string;
+  /** an item's page: its projection and key, saved for this item only (under its projection, by its key); `own`: it
+   *  has its own now (drawn from it, so Revert drops it to the next level) */
+  item?: { projection: string; key: string; own: boolean } };
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -289,11 +292,12 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
   const panelCount = shown.filter((x) => !isRow(x)).length;
 
-  const send = async (reset: boolean, project = false) => {
-    if (!(project ? level : target)) return;
+  const send = async (reset: boolean, project = false, item = false) => {
+    if (!(project || item ? level : target)) return;
     setBusy(true);
     setError(null);
-    const where = project || !target ? { level: "project", page: level!.page, name: undefined } : "name" in target
+    const where = item ? { level: "item", projection: level!.item!.projection, item: level!.item!.key, name: undefined }
+      : project || !target ? { level: "project", page: level!.page, name: undefined } : "name" in target
       ? { name: isNew ? name : target.name, page: target.page ?? undefined, new: isNew || undefined,
           system: target.system || undefined,
           nav: isNew ? true : target.nav === "" ? true : target.nav ?? undefined }
@@ -326,7 +330,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
 
   const words = level ? levelWords(level.page, level.system || (target && "name" in target && target.system) || status?.name || "the project",
-    level.projection) : null;
+    level.projection, level.item?.key) : null;
   const copyDesign = async () => {
     const text = JSON.stringify(asDesign(pages), null, 2) + "\n";
     try { await navigator.clipboard.writeText(text); } catch { /* the download has it */ }
@@ -349,6 +353,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         title="A titled row at the end: drag panels onto its heading; it folds by its title">Add row</Button>
       {isNew && <label className="muted small">Name <input aria-label="Its name" value={name} placeholder="its address, /NAME"
         onChange={(e) => setName(e.target.value.toLowerCase())} /></label>}
+      {words?.item && <Button data-save="item" disabled={busy || !panelCount} onClick={() => send(false, false, true)}
+        title="Write it under its projection in the model's YAML, by this item's key: drawn for this item alone">{words.item}</Button>}
       {target && <Button className="primary" data-save="one" disabled={busy || !panelCount || (isNew && !NAME.test(name))} onClick={() => send(false)}
         title="Write it to the model's YAML, where it belongs">{words ? level?.one || words.one : "Save"}</Button>}
       {words && <Button className={target ? undefined : "primary"} data-save="every" disabled={busy || !panelCount} onClick={() => send(false, true)}
@@ -356,7 +362,9 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       <Button disabled={busy} onClick={cancel}>Cancel</Button>
       {saved && <Button disabled={busy} onClick={() => send(true)}
         title="Take the saved dashboard out of the model's YAML: ergostat's own is drawn here again">Reset to ergostat's</Button>}
-      {level?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, true)}
+      {level?.item?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, false, true)}
+        title="Take this item's own page out of the model's YAML: the next level's is drawn here again">Revert</Button>}
+      {level?.own && !level.item?.own && <Button data-save="revert" disabled={busy} onClick={() => send(true, true)}
         title="Take this page out of this project's pages: the design's is drawn here again">Revert to the design's</Button>}
       {Object.keys(pages).length > 0 && <Button onClick={copyDesign}
         title="This project's pages: as a design's file (about, pages, items): copied, and downloaded as design.json">Copy as a design</Button>}

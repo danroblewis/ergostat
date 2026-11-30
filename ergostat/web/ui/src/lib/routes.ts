@@ -61,6 +61,14 @@ export function itemPath(id: string, projection?: string | null): string | null 
   return rest ? `/${encodeURIComponent(k.name)}/${segs(rest)}` : null;
 }
 
+/** An item's key in its projection: its id without the glob's prefix (the REST of /PROJECTION/REST), the whole id
+ *  when the glob has none. Each item's own page is kept by it (a projection's `dashboards: items: KEY:`). */
+export function keyOf(projection: string, id: string): string {
+  const k = projections.find((x) => x.name === projection);
+  const p = k ? prefixOf(k.id) : null;
+  return p != null && id.startsWith(p) ? id.slice(p.length) : id;
+}
+
 /** The id an address under a projection names: its glob's prefix and REST (or REST, the whole id). */
 export function idOf(projection: string, rest: string): string {
   const k = projections.find((x) => x.name === projection);

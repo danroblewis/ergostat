@@ -15,7 +15,7 @@ import { ObjectPage } from "../items/ObjectPage";
 const EVERY = 4000;
 
 export default function AgentPage({ name, system = "" }: { name: string; system?: string }) {
-  const { def: page, level } = usePage("agent");
+  const { def: page, level } = usePage("agent", AGENT, name);       // this agent's own first
   const ag = useApi<any>(`agents/${encodeURIComponent(name)}`, {}, { every: EVERY });
   if (ag.data === undefined) {
     if (noAgent(ag.error)) {

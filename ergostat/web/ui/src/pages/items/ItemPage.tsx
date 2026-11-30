@@ -4,6 +4,7 @@ import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { useMemo } from "react";
 import { headed } from "../../lib/designs";
+import { keyOf } from "../../lib/routes";
 import { usePage } from "../../state/design";
 
 /* /item/ID, a dashboard made in advance (lib/designs: the design chosen, its own for the projection if it has one, else current.json's item): its panels are why it is not done (a line, while
@@ -20,7 +21,8 @@ import { usePage } from "../../state/design";
 export default function ItemPage({ id, projection, system = "" }: { id: string; projection?: string; system?: string }) {
   const asked = projection ? { projection } : {};
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
-  const { def, level } = usePage(id.startsWith("session/") ? "session" : "item", projection);   // an AI session's: its Transcript
+  const { def, level } = usePage(id.startsWith("session/") ? "session" : "item", projection,   // an AI session's: its Transcript
+    projection ? keyOf(projection, id) : undefined);                                            // (this item's own first)
   const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, system, ...(projection ? { projection } : {}) }, level });

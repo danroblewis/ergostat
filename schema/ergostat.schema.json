@@ -37,7 +37,10 @@
     "pages": {
       "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over the chosen design's page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
       "type": "object",
-      "propertyNames": {"enum": ["overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "projection", "item", "session"]},
+      "patternProperties": {
+        "^ergostat\\.": {"description": "A built-in projection's items' own pages (ergostat.agent: one agent's, ergostat.goal: one goal's), by the item's key: items: KEY: a dashboard. A declared projection's are under its own dashboards: items:.", "type": "object", "additionalProperties": false, "properties": {"items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}
+      },
+      "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "projection", "item", "session"]}, {"pattern": "^ergostat\\."}]},
       "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
     },
     "budget": {
@@ -3305,7 +3308,12 @@
           "additionalProperties": false,
           "properties": {
             "list": {"$ref": "#/$defs/projection-dashboard"},
-            "show": {"$ref": "#/$defs/projection-dashboard"}
+            "show": {"$ref": "#/$defs/projection-dashboard"},
+            "items": {
+              "description": "One item's own page, by its key (the REST of /PROJECTION/REST), drawn for that item alone over show: (SPEC section 4f, *One item's own page*). An item no longer in the record is a warning.",
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
+            }
           }
         },
         "pipeline": {

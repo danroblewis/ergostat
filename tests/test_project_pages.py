@@ -152,7 +152,7 @@ def test_the_schema_knows_the_pages_and_the_designs_check_knows():
 
     from ergostat.spec.dashboards import DESIGNS, PAGE_KINDS
     s = json.loads((Path(__file__).resolve().parent.parent / "schema" / "ergostat.schema.json").read_text())["properties"]
-    assert s["pages"]["propertyNames"]["enum"] == list(PAGE_KINDS)
+    assert s["pages"]["propertyNames"]["anyOf"][0]["enum"] == list(PAGE_KINDS)
     assert s["page-design"]["enum"] == list(DESIGNS)
     said = (Path(__file__).resolve().parent.parent / "ergostat/web/ui/src/lib/pages.ts").read_text()
     assert set(PAGE_KINDS) == set(re.findall(r'"([a-z]+)"', said.split("export type PageName =")[1].split(";")[0]))

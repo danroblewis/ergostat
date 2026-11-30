@@ -7,7 +7,10 @@ show under the projection, a declared dashboard where it is, Goals, Agents and R
 from a default offers a second Save, for every such page in the project (*Save for every overview in this project*,
 *Save for every item of every projection*): written under `pages:` in the main ergostat.yaml and drawn wherever that
 page is, over the chosen design's (SPEC §4f, *The project's own pages*); edit mode says what the page is drawn from,
-**Revert to the design's** takes it out, and **Copy as a design** gives `pages:` as a design's JSON. The nav bar's
+**Revert to the design's** takes it out, and **Copy as a design** gives `pages:` as a design's JSON. An item's page
+(an agent's and a goal's too) offers a third, first: *Save for this item only*, kept under its projection by the item's
+key (`dashboards: items: KEY:`) and drawn for that item alone, **Revert** taking it out (SPEC §4f, *One item's own
+page*). The nav bar's
 **+**, shown on hover, starts a new one, saved under a name and put in the nav bar. A panel of queries is a
 `chartPanel` config: a title, a note, a form, its options, how it is displayed, and the queries it asks of
 `GET /api/query` (SPEC §4e). Every panel config below is a real one: a test loads each and asks its queries of the

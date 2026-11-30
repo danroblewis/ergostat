@@ -998,6 +998,13 @@ from: design v5*), with **Revert to the design's**. **Copy as a design** (edit m
 (`about`, `pages`, `items`, each panel an `id`), copied and downloaded, so a set the owner iterated by hand in their own
 project can be proposed as a built-in one (an addition decided by the owner, as any set).
 
+**One item's own page** (2026-11-30, the owner's): an item's page (an agent's and a goal's included) is saved at a
+third level, its first button: *Save for this item only (NAME)* (*this agent only*, *this goal only*), then *Save for
+every ITEM-PROJECTION item* (*every agent*: the `page: agent` dashboard), then the project's. Kept under its projection
+by the item's key (`dashboards: items: KEY:`; a built-in projection's under `pages: P: items:`), drawn first of the
+chain (lib/designs `pageLevels`, its head; Resolve.tsx draws the page itself for an item that has one), *drawn from:
+this item's own*, **Revert** to the next level.
+
 ---
 
 ## Appendix A. Where configurations live

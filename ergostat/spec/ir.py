@@ -1461,6 +1461,8 @@ class Spec:
     dashboards: dict[str, Dashboard] = field(default_factory=dict)     # the shared, named dashboards (SPEC §4f)
     pages: dict[str, Dashboard] = field(default_factory=dict)          # pages: the project's own default pages, by
     #                                                                    the page's name (spec/dashboards.py PAGE_KINDS)
+    item_pages: dict[str, dict[str, Dashboard]] = field(default_factory=dict)   # one item's own page, by its
+    #             projection then its key (/P/KEY): under the projection's dashboards: items:, a built-in's under pages:
     outlive_engine: bool = False            # runs: outlive_engine: a run kept by its keeper, never stopped with us (§9.1)
 
     def lookups(self):

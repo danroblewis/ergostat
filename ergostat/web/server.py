@@ -945,6 +945,8 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 "design": getattr(spec, "page_design", "") or "",       # the project's page-design: (none: current)
                 "pages": {k: plain(d) for k, d in (getattr(spec, "pages", None) or {}).items()},   # its own pages:,
                 #                                         each drawn over the design's (lib/designs designPage)
+                "items": {k: {key: plain(d) for key, d in ds.items()}   # one item's own page, by projection
+                          for k, ds in (getattr(spec, "item_pages", None) or {}).items()},   # then key (/P/KEY)
                 "projections": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
                                  "group": k.group, "system": k.system or "",
                                  **({"title": TITLES[k.name]} if k.name in TITLES else {})}

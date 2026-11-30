@@ -8,7 +8,7 @@ import { ObjectPage } from "../items/ObjectPage";
    runbook, its loop alone on the diagram, its parts, its control loop, its crossings and decisions. Edited in place,
    it is saved as the `page: goal` dashboard, drawn on every goal's page in place of this one. */
 export default function GoalPage({ name, system = "" }: { name: string; system?: string }) {
-  const { def: page, level } = usePage("goal");
+  const { def: page, level } = usePage("goal", GOAL, name);         // this goal's own first
   return (
     <ObjectPage id={`${GOAL}/${name}`} projection={GOAL} title={name} className="goal-page" panels={page.panels} variables={page.variables} level={level}
       target={{ name: "goal", page: "goal" }} bind={{ goal: name, system }} />

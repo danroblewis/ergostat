@@ -2301,6 +2301,41 @@ with the `pages:` it leaves empty); **Copy as a design** gives the project's `pa
 Save at the project's level sends `{level: project, page: PAGE}` with the dashboard; `GET /api/routes` answers
 `pages` (each as `GET /api/dashboard/NAME?plain=1` answers a dashboard).
 
+**One item's own page.** An item's page (any projection's item, an agent's and a goal's too: items of
+`ergostat.agent` and `ergostat.goal`) is saved at a third level, its own first button: **for this item only** (*Save
+for this item only (1)*, *Save for this agent only (alice)*, *Save for this goal only (short-queue)*), beside *Save for
+every ticket item* (the projection's `show:`; on an agent's or a goal's page *Save for every agent*, the `page: agent`
+dashboard) and the project's level. It is kept under the item's projection, by the item's key (the REST of
+`/PROJECTION/REST`), as the projection's `show:` is written; a built-in projection, which no file defines, keeps its
+items' pages in the main file under `pages: PROJECTION: items:`:
+
+```yaml
+projections:
+  ticket:
+    dashboards:
+      show: {...}                 # every ticket
+      items:
+        "1":                      # ticket 1 alone (/ticket/1)
+          panels:
+            - {"panel": "item-fields", "item": "$item", "size": "full"}
+pages:
+  ergostat.agent:
+    items:
+      alice:                      # the agent alice alone
+        panels:
+          - {"panel": "agent-summary", "agent": "$agent", "size": "m"}
+```
+
+It is drawn first, over everything else that page is drawn from: this item's own > a dashboard the model names for the
+projection or the page (`show:`, `page:`) > the project's `pages:` > the chosen design's > `current`'s (a chain: a level
+for a pattern of addresses would slot in where it belongs). `check` reads each as the projection's `show:` (its keys,
+its panels, the words its page binds); an item no longer there is a warning (**item-page-gone**: an agent or a goal the
+model does not have, read as the model compiles; an item the record does not hold, read by `check` from the record),
+never an error, since items come and go. Edit mode says *drawn from: this item's own*, and **Revert** takes it out (with
+the `items:`, `dashboards:` or `pages:` it leaves empty), so the next level is drawn again. Save sends `{level: item,
+projection: P, item: KEY}` with the dashboard; Revert the same to `POST /api/dashboards/reset`; `GET /api/routes`
+answers `items` (by projection, then key).
+
 **Keep.** `POST /api/propose?keep=dashboard` (the same JSON as Save) makes the same display change and leaves it
 waiting under *Changes to review*, for Accept or Dismiss; nothing is written before Accept. An agent or the Supervisor
 proposes the same kind of change through `propose` with `kind: display`.

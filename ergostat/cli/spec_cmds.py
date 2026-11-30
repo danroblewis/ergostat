@@ -69,6 +69,42 @@ def order_unset(path: Path, spec) -> list:
                     f"block.{b.name}") for b, f in asked if f not in held[b.takes.kind]]
 
 
+def item_pages_gone(path: Path, spec) -> list:
+    """A warning for each item's own page (a declared projection's ``dashboards: items:``) whose item the record does
+    not hold (items come and go: never an error). Loose: a record not read, or a projection the item index does not
+    keep, says nothing. (An agent's or a goal's is said as the model compiles: spec/dashboards.py ``_items``.)"""
+    from ..spec import items as its
+    from ..spec.load import Problem
+    from ..spec.routes import _prefix
+    from ..store import Project, state_dir
+    asked = {k: ds for k, ds in (getattr(spec, "item_pages", None) or {}).items() if not k.startswith("ergostat.")}
+    if not asked:
+        return []
+    try:
+        m = mdl.load(path.parent)
+        if not state_dir(m.name, path.parent, make=False).is_dir():
+            return []
+        p = Project(m)
+        ix = its._index(p.events, p.model.spec, False)
+        if ix is None:
+            return []
+        out = []
+        with ix.lock:
+            for name, ds in asked.items():
+                k = p.model.spec.items.get(name)
+                if k is None or ix.known(name) == -1:
+                    continue
+                pre = "" if getattr(k, "open", False) else (_prefix(k.id) or "")
+                have = {i.id for i in ix.items(name, ids=[pre + key for key in ds], moves=False)}
+                out += [Problem("finding", f"projection {name}.dashboards.items.{key}: the record holds no {name} "
+                                f"{key} now: this page is drawn for nobody (take it out, or keep it for when it is back)",
+                                d.where, "item-page-gone", f"dashboard.{name}.items.{key}")
+                        for key, d in ds.items() if pre + key not in have]
+        return out
+    except Exception:  # noqa: BLE001                 # a record that cannot be read says nothing here
+        return []
+
+
 def check_yaml(args, path: Path) -> int:
     from ..remote.compose import fresh
     from ..spec import read
@@ -78,7 +114,7 @@ def check_yaml(args, path: Path) -> int:
         spec, problems = read(path, extremes=False)
     errors = [p for p in problems if p.level == "error"]
     if not errors:                                # calibration on the record; the extremes kept, a few seconds for the rest
-        problems += calibration(path) + order_unset(path, spec) + late(spec, wait=CHECK_WAIT)
+        problems += calibration(path) + order_unset(path, spec) + item_pages_gone(path, spec) + late(spec, wait=CHECK_WAIT)
         about(spec, problems)                     # last: every finding above carries the items about its part
     findings = [p for p in problems if p.level != "error"]
     from ..library.fetched import line

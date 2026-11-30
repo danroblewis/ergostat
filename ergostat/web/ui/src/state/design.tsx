@@ -40,13 +40,16 @@ export function useDesign(): { design: Design; setDesign: (d: Design) => void } 
   return { design, setDesign };
 }
 
-/** What a page that is a default draws (lib/designs pageLevels: the project's own `pages:`, else the design's, else
- *  today's), the level it comes from, and what edit mode needs to save it at either level (`PageLevel`). */
-export function usePage(page: PageName, projection?: string): { def: PageDef; level: PageLevel } {
+/** What a page that is a default draws (lib/designs pageLevels: an item's page its own, the project's own `pages:`,
+ *  else the design's, else today's), the level it comes from, and what edit mode needs to save it at each level
+ *  (`PageLevel`). `key`: an item's page, the item's key in its projection (/P/KEY), for its own level. */
+export function usePage(page: PageName, projection?: string, key?: string): { def: PageDef; level: PageLevel } {
   const { design } = useDesign();
-  const { pages } = useDashboards();
+  const { pages, items } = useDashboards();
   const mine = pages[page];
-  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined),
-    [page, design, projection, mine]);
-  return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection } };
+  const its = projection && key != null ? items[projection]?.[key] : undefined;
+  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined, its),
+    [page, design, projection, mine, its]);
+  return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection,
+    ...(projection && key != null ? { item: { projection, key, own: !!its } } : {}) } };
 }

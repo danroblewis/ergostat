@@ -37,6 +37,9 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 # a projection's own dashboards (``projections: P: dashboards:``), each drawn where the projection is: ``list`` at /P,
 # ``show`` for each of its items at /P/REST → the address's words its panels may write ``$WORD`` for
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
+# one item's own page (``projections: P: dashboards: items: KEY:``, a built-in projection's under ``pages: P: items:``),
+# drawn for that item alone over everything else the item's page is drawn from → the words its panels may write
+ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "item")}   # else ("item", "projection")
 # the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
 # `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
 # one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
@@ -939,7 +942,10 @@ def check(c, spec, exists) -> None:
             c.err(f"{what}: a map of list: (drawn at /{name}) and show: (each of its items)", m.at("dashboards"),
                   "not-a-map")
             continue
-        c.keys(own, set(PROJECTION_DASHBOARDS), what)
+        c.keys(own, {*PROJECTION_DASHBOARDS, "items"}, what)
+        if own.get("items") is not None:
+            _items(c, spec, exists, name, own["items"], own.at("items") if isinstance(own, Map) else m.at("dashboards"),
+                   f"{what}.items")
         for role, binds in PROJECTION_DASHBOARDS.items():
             x = own.get(role)
             if x is None:
@@ -983,6 +989,14 @@ def _pages(c, spec, exists) -> dict:
     out = {}
     for kind, m in v.items():
         w, what = v.at(kind) if isinstance(v, Map) else c.doc.pages_at, f"pages.{kind}"
+        if isinstance(kind, str) and kind.startswith("ergostat.") and kind in spec.items:   # a built-in projection's
+            if not isinstance(m, dict):                                                   # items' own pages
+                c.err(f"{what}: a map with items: (each item's own page, by its key)", w, "not-a-map")
+                continue
+            c.keys(m, {"items"}, what)
+            if m.get("items") is not None:
+                _items(c, spec, exists, kind, m["items"], m.at("items") if isinstance(m, Map) else w, f"{what}.items")
+            continue
         if kind not in PAGE_KINDS:
             c.err(f"{what}: not one of ergostat's pages ({', '.join(PAGE_KINDS)})", w, "bad-dashboard")
             continue
@@ -992,6 +1006,36 @@ def _pages(c, spec, exists) -> dict:
         c.keys(m, OWN_KEYS, what)
         out[kind] = _dashboard(c, spec, exists, what, m, w, what, (*PAGE_KINDS[kind], "system"))
     return out
+
+
+def item_key(k) -> str:
+    """An item's key as the YAML holds it (``1:`` reads as a number): the address's REST."""
+    return k if isinstance(k, str) else str(k).lower() if isinstance(k, bool) else str(k)
+
+
+def _items(c, spec, exists, projection: str, v, w, what: str) -> None:
+    """``items:``: one item's own page each, by the item's key (``/P/KEY``), checked as the projection's show: is.
+    An agent or a goal the model no longer has is a warning (items come and go; the record's are ``check``'s,
+    cli/spec_cmds.py ``item_pages_gone``)."""
+    if not isinstance(v, dict):
+        c.err(f"{what}: a map of each item's own page, by its key", w, "not-a-map")
+        return
+    binds = (*ITEM_BINDS.get(projection, ("item", "projection")), "system")
+    held = {"ergostat.agent": spec.agents, "ergostat.goal": spec.goals}.get(projection)
+    for k, m in v.items():
+        key = item_key(k)
+        at = v.at(k) if isinstance(v, Map) else w
+        if not isinstance(m, dict):
+            c.err(f"{what}.{key}: a map of its keys (title, description, window, variables, panels)", at, "not-a-map")
+            continue
+        c.keys(m, OWN_KEYS, f"{what}.{key}")
+        d = _dashboard(c, spec, exists, f"{projection}.items.{key}", m, at, f"{what}.{key}", binds)
+        d.system, d.projection, d.role = getattr(spec.items.get(projection), "system", None), projection, "item"
+        spec.item_pages.setdefault(projection, {})[key] = d
+        if held is not None and key not in held:
+            c.problems.append(Problem("finding", f"{what}.{key}: the model has no {projection.split('.')[-1]} {key} now: "
+                                      "this page is drawn for nobody (take it out, or keep it for when it is back)",
+                                      at, "item-page-gone", f"dashboard.{projection}.items.{key}"))
 
 
 def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Dashboard:
