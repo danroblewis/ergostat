@@ -252,7 +252,7 @@ def test_the_nav_bar_s_plus_makes_a_new_dashboard_in_the_nav(browser, plain):
     pg.locator("input[aria-label='Its name']").fill("my-board")
     save.click()
     pg.wait_for_url("**/my-board", timeout=WAIT)
-    pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'My board')", timeout=WAIT)
+    pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'my-board')", timeout=WAIT)   # (its name as written: usersim3)
     pg.wait_for_function("() => document.querySelector('#main').innerText.includes('A board of my own.')", timeout=WAIT)
     text = p.model.path.read_text()
     assert "  my-board:\n" in text and "    nav: true\n" in text
