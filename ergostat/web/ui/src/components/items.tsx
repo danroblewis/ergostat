@@ -78,9 +78,6 @@ export const repeatsId = (items: any[], f: string): boolean => {
   });
 };
 
-/** One projection's items under its chosen fields (pages.js tableOf): a header's click sorts by that field. As every
- *  table (C1): each cell on one line; the item column the one cut short with an ellipsis, its whole id on hover; a
- *  field that repeats the item's id (its key) not drawn again. */
 /** An item's state as a page says it: an agent's object with a run of it open (the answer's `running_since`, from its
  *  open run in ergostat.run) "running for 11m (since 14:03)", else its state ("for" how long it has been in it: `long`). */
 export function StateSaid({ i, now = nowS(), long = false }: { i: any; now?: number; long?: boolean }) {
@@ -89,62 +86,5 @@ export function StateSaid({ i, now = nowS(), long = false }: { i: any; now?: num
   }
   if (!i.state) return <span className="muted">–</span>;
   return long ? <span><b>{i.state}</b> for {dur(now - i.entered)}</span> : <>{i.state}</>;
-}
-
-export function ItemsTable({ items, show, sort, onSort, caption }: {
-  items: any[]; show: string[]; sort?: string; onSort?: (s: string) => void; caption: string;
-}) {
-  const fields = show.filter((f) => f !== "lease" && !repeatsId(items, f));
-  const nums = new Set(fields.filter((f) => isNum(items, f)));
-  const by = (sort || "").replace(/^-/, ""), down = (sort || "").startsWith("-");
-  const etaCol = items.some((i) => i.eta);
-  const head = (f: string) =>
-    onSort ? (
-      <button type="button" className="ghost sort" title={`Sort by ${f}`} aria-label={`Sort by ${f}`}
-        data-sort={by === f ? (down ? "descending" : "ascending") : "none"}
-        onClick={() => onSort(by !== f ? f : !down ? `-${f}` : "")}>
-        {f}{by === f && <span aria-hidden="true">{down ? " ▾" : " ▴"}</span>}
-      </button>
-    ) : f;
-  const now = nowS();
-  return (
-    <Table caption={caption} className="items projection-items">
-      <Table.Head>
-        <Table.Th>item</Table.Th>
-        <Table.Th>state</Table.Th>
-        {fields.map((f) => (
-          <Table.Th key={f} num={nums.has(f)} sort={by === f ? (down ? "descending" : "ascending") : undefined}>{head(f)}</Table.Th>
-        ))}
-        {etaCol && <Table.Th num>done by</Table.Th>}
-        <Table.Th num className="keep">in state</Table.Th>
-        <Table.Th num>events</Table.Th>
-        <Table.Th>latest</Table.Th>
-        <Table.Th>last</Table.Th>
-      </Table.Head>
-      <Table.Body>
-        {items.map((i) => (
-          <Table.Row key={`${i.projection}:${i.id}`} to={itemHref(i.id, undefined, i.projection)}>
-            <Table.Td className="nowrap items-id">
-              <Link to={itemHref(i.id, undefined, i.projection)} className="plain cell-cut" title={i.name ? `${i.name}: ${i.id}` : i.id}>
-                <b>{i.name || i.id}</b>{i.name && <span className="muted small item-key"> {i.id}</span>}
-              </Link>
-            </Table.Td>
-            <Table.Td className="nowrap"><StateSaid i={i} now={now} /></Table.Td>
-            {fields.map((f) => (
-              <Table.Td key={f} num={nums.has(f)} className={nums.has(f) ? undefined : "cell"}
-                title={i.fields?.[f] == null ? "" : typeof i.fields[f] === "object" ? JSON.stringify(i.fields[f]) : String(i.fields[f])}>
-                <FieldValue name={f} value={i.fields?.[f]} cell />
-              </Table.Td>
-            ))}
-            {etaCol && <Table.Td num className="nowrap">{i.eta?.p50 ? ago(2 * now - i.eta.p50).replace(" ago", "") : ""}</Table.Td>}
-            <Table.Td num className="nowrap keep">{i.running_since != null ? dur(now - i.running_since) : i.state ? dur(now - i.entered) : ""}</Table.Td>
-            <Table.Td num>{String(i.events)}</Table.Td>
-            <Table.Td className="muted">{i.latest}</Table.Td>
-            <Table.Td className="muted nowrap" title={stamp(i.last)}>{ago(i.last)}</Table.Td>
-          </Table.Row>
-        ))}
-      </Table.Body>
-    </Table>
-  );
 }
 

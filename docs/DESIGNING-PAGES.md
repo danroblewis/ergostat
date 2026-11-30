@@ -144,13 +144,13 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
   - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
-  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text}` (list them always:
+  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
     `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
-    list of them filled from its row (none can be said: its value), its link still its value's. `unit`: the words
+    list of them filled from its row (none can be said: its value), its link still its value's. `aside`: words said small and grey after the text's (filled as `text` is; left out when the same or not all there): `aside: "{id}"` an item's key beside its name. `unit`: the words
     after a `number` (and an `indicator`'s numbers), or `{COLUMN}` the row's own unit (a goal's `unit` reading: each
     goal in its own); a time kept in hours (`h`, `hours`) is said as a duration (0.35 h: `21m`).
   - A `sparkline` cell draws a series cell (a model query's `show READING over window`, section 4, or a list of
@@ -359,7 +359,7 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
   `running since` (its open run's start, from `ergostat.run`), `running for`, `state` ("running for 11m (since 14:03)"
-  while a run of it is open, else its object's state: idle, failing, retired), `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
+  while a run of it is open, else its object's state: idle, failing, retired; `projection ergostat.agent | items` says it in its `state` column the same way, a `where` on state still its object's own), `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
   block, its program's first file, or the command it runs; a file read only from inside the project, never under
   the state directory, under the size limit, paths taken out; a rule: none), `log` (its log's last 40 lines, paths
   taken out; none while it has none); budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not

@@ -57,6 +57,9 @@ export interface ColumnDef {
   id?: string; empty?: string; width?: number;
   /** the cell's words, filled from its row: `{column}`, `{column|duration}` (lib/says.ts); none, or not all there: its value */
   text?: string | string[];
+  /** words said small and grey after the text's (filled as text is; left out when the same or not all there): an
+   *  item's key beside its name */
+  aside?: string;
 }
 /** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
 const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
@@ -309,7 +312,12 @@ function linkTo(to: string | undefined, v: string): string | null {
 export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; most: number; row?: Row; ctx?: CellContext }): ReactNode {
   if (c.text != null) {          // its words filled from its row (a template: lib/says.ts), its link still its value's
     const t = sayFirst(Array.isArray(c.text) ? c.text : [c.text], row);
-    if (t != null) { const to = c.format === "link" ? linkTo(c.to, String(v ?? "")) : null; return to ? <AppLink to={to}>{t}</AppLink> : t; }
+    if (t != null) {
+      const a = c.aside != null ? sayFirst([c.aside], row) : null;
+      const said = a && a !== t ? <>{t}<span className="muted small" data-aside> {a}</span></> : t;
+      const to = c.format === "link" ? linkTo(c.to, String(v ?? "")) : null;
+      return to ? <AppLink to={to}>{said}</AppLink> : said;
+    }
   }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
   if (c.format === "sparkline") {

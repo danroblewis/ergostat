@@ -195,10 +195,11 @@ LISTS_ATTENTION = {"views"}
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text} (or ...: "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside} (or ...: "
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
-                            "holds; none: its value); formats text, "
+                            "holds; none: its value); aside: words said small and grey after the text's (filled as "
+                            "text is; left out when they are the same or not all there: an item's key beside its name); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent, "
                             "goal or system, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
@@ -773,7 +774,7 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
     "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
                                 'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
-                                '{columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"]}, '
+                                '{columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"], aside: "{id}"}, '
                                 'state, ..., {name: entered, title: entered its state, format: ago}, events, latest, '
                                 '{name: last, format: ago}], page: 25, sizes: true, flex: id, sortable: true, search: '
                                 'true, finished: hide, address: true}} (its state chosen: where state = $state after '
@@ -822,7 +823,7 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "items-by-projection": (None, '{panel: table, query: {model: "all | projection $row | items | show id, name, state, its'
                                   ' fields, last | as table"}, repeat: {by: {sql: "select distinct projection from '
                                   'item_list order by projection"}}, draw: {columns: [{name: id, title: item, format: link,'
-                                  ' to: item, text: ["{name}", "{id}"]}, state, ..., {name: last, format: ago}], page: 25, '
+                                  ' to: item, text: ["{name}", "{id}"], aside: "{id}"}, state, ..., {name: last, format: ago}], page: 25, '
                                   "search: true, finished: hide}} (each projection's own table, titled by its name; its "
                                   "search that projection's)"),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)

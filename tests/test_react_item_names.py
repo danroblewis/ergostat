@@ -28,10 +28,10 @@ def site(tmp_path_factory):
 
 def test_the_list_shows_the_name_and_the_key(site, browser):
     pg = opened(browser, site + "/instance")
-    row = pg.locator("table.projection-items tbody tr", has_text="web-1")
+    row = pg.locator("[data-panel='items'] table tbody tr", has_text="web-1")
     row.first.wait_for(timeout=WAIT)
     assert "eu/i-1" in row.first.inner_text()                          # the key, small, beside it
-    assert pg.locator("table.projection-items tbody tr", has_text="i-2").count() == 1
+    assert pg.locator("[data-panel='items'] table tbody tr", has_text="i-2").count() == 1
     assert settled(pg) == []
     pg.close()
 

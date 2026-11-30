@@ -3,7 +3,7 @@ import { dur, plural } from "../lib/format";
 import { diagramHref, projectionHref } from "../lib/hrefs";
 import { FlowChart } from "./charts/FlowChart";
 import { FinishedNote, SystemGroup } from "./controls";
-import { hiddenStates, ItemsTable, ProjectionGraph } from "./items";
+import { hiddenStates, ProjectionGraph } from "./items";
 import { Empty, Note, StatusWord } from "./ui";
 
 /* Projections, the same on every page (kinds.js): the overview's cards under each system (GET /api/items-overview),

@@ -1,6 +1,7 @@
 """The "Story 1 at 15 minutes" fixture (tests/fixtures/story1): the record the design reviews and browser tests use."""
 
 import importlib.util
+import re
 import time
 from pathlib import Path
 
@@ -389,3 +390,12 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     assert rows["drafter"]["running since"] == pytest.approx(d["running_since"])
     assert rows["drafter"]["running for"] == pytest.approx(time.time() - d["running_since"], abs=5)
     assert rows["fixer"]["state"] == "idle" and rows["fixer"]["running since"] is None
+    got = answer(live, p, f"all | projection {AGENT} | items | show id, state | as table", {},
+                 now - 3600, time.time(), 60, time.monotonic() + 30)   # its objects' list (the Agents page's items)
+    names = [c["name"] for c in got["columns"]]
+    rows = {r[names.index("id")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
+    assert re.match(r"running for \S+ \(since \d\d:\d\d\)$", rows[f"{AGENT}/drafter"]["state"])
+    assert rows[f"{AGENT}/fixer"]["state"] == "idle"
+    got = answer(live, p, f"all | projection {AGENT} | items | where state = idle | show id | as table", {},
+                 now - 3600, time.time(), 60, time.monotonic() + 30)   # its object's own state, as a filter reads it
+    assert f"{AGENT}/drafter" in [r[0] for r in got["rows"]]

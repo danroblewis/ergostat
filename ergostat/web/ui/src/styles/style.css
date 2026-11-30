@@ -323,13 +323,6 @@ details.suggest .hint { margin-top: var(--sp-3); }
 .set-chip.bad { color: var(--bad); }
 /* the Items page's lists fit their width: a field's text wraps onto more lines, never cut; on a phone, the item, its
    state and how long it has been in it */
-/* a projection's items (ItemsTable), as every table (C1): one line a row; the item column cut short with an ellipsis,
-   its whole id on hover; a field's cell cut at its own width */
-table.projection-items th, table.projection-items td { white-space: nowrap; }
-table.projection-items td.items-id .cell-cut { display: block; max-width: min(var(--cell-flex-max), 40cqw); overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-table.projection-items td.cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18em; }
-@media (max-width: 700px) { table.projection-items tr > :nth-child(n+3):not(.keep) { display: none; } }
 .item-set table.item-list td.cell, .taken-list table.item-list td.cell { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taken-list .taken-head { margin-bottom: var(--sp-1); }
 

@@ -178,11 +178,11 @@ def test_a_projection_s_states_and_items(browser, site):
     for i, a in enumerate(boxes):
         for b in boxes[i + 1:]:
             assert not (a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]), (a, b)
-    items = pg.locator("table.projection-items")
+    items = pg.locator("[data-panel='items'] table")
     items.locator("tbody tr").first.wait_for(timeout=WAIT)
     heads = [h.strip() for h in items.locator("thead th").all_inner_texts()]
     assert "taskArn" not in heads                                                  # the key is the item column already
-    tall = pg.evaluate("Math.max(...[...document.querySelectorAll('table.projection-items tbody tr')].map(r => r.getBoundingClientRect().height))")
+    tall = pg.evaluate("Math.max(...[...document.querySelectorAll('[data-panel=items] table tbody tr')].map(r => r.getBoundingClientRect().height))")
     assert tall < 48                                                               # one line a row
     assert settled(pg) == []
     pg.close()
@@ -201,10 +201,10 @@ def test_an_agent_with_a_run_open_is_said_running_for_never_idle(browser, site):
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/agents")
-    row = pg.locator("table.projection-items tbody tr", has_text="drafter")
+    row = pg.locator("[data-panel='items'] table tbody tr", has_text="drafter")
     row.first.wait_for(timeout=WAIT)
     assert re.search(r"running for \d+m \(since \d\d:\d\d\)", row.first.inner_text())
-    assert "running" not in pg.locator("table.projection-items tbody tr", has_text="fixer").first.inner_text()
+    assert "running" not in pg.locator("[data-panel='items'] table tbody tr", has_text="fixer").first.inner_text()
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/agents/drafter?design=v1")

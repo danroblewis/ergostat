@@ -119,23 +119,51 @@ def _runs_today(a: Asker, n: Node) -> int | None:
 def _running_since(a: Asker, n: Node) -> float | None:
     """When the block's newest run begun and not ended began (its ``ergostat.run`` object in ``running``: an id range of
     the index), none when no run of it is open."""
+    return _open_since(a, n.name)
+
+
+def _open_since(a: Asker, block: str) -> float | None:
     got = a.sql("select max(first) as since from item_list where projection = :projection and id >= :lo and id < :hi "
-                "and state = 'running'", {"projection": RUN, **_range(n.name)})
+                "and state = 'running'", {"projection": RUN, **_range(block)})
     return got[1][0][0] if got and got[1] else None
+
+
+def _running_said(a: Asker, block: str) -> str | None:
+    """"running for 11m (since 14:03)" while a run of the block is open (its open run in ``ergostat.run``), else none."""
+    import time as _t
+
+    from ..durations import human
+    since = _open_since(a, block)
+    if since is None:
+        return None
+    d = max(0.0, a.until - since)                    # (in whole minutes under the hour, as the page says a duration)
+    return f"running for {f'{round(d / 60)}m' if 60 <= d < 3600 else human(d)} (since {_t.strftime('%H:%M', _t.localtime(since))})"
 
 
 def _agent_state(a: Asker, n: Node) -> str | None:
     """Its state word: "running for 11m (since 14:03)" while a run of it is open, else its object's state
     (``ergostat.agent``: idle, failing, retired), as an agent's page and lists say it."""
-    import time as _t
-
-    from ..durations import human
-    since = _running_since(a, n)
-    if since is not None:
-        return f"running for {human(max(0.0, a.until - since))} (since {_t.strftime('%H:%M', _t.localtime(since))})"
-    got = a.sql("select state from item_list where projection = 'ergostat.agent' and id = :id",
-                {"id": f"ergostat.agent/{n.name}"})
+    said = _running_said(a, n.name)
+    if said is not None:
+        return said
+    got = a.sql("select state from item_list where projection = :projection and id = :id",
+                {"projection": AGENT, "id": f"{AGENT}/{n.name}"})
     return got[1][0][0] if got and got[1] else None
+
+
+AGENT = "ergostat.agent"
+
+
+def _agents_running(a: Asker, rows: list[dict]) -> None:
+    """``ergostat.agent``'s items as a list says them: an agent's object with a run of it open says "running for 11m
+    (since 14:03)" in its state's place (its open run in ``ergostat.run``: one id range of the index an agent, for the
+    rows read alone, never the record), as the block's ``state`` reading does; its object's own state is untouched."""
+    for r in rows[:MOST_ROWS]:
+        i = str(r.get("id") or "")
+        if i.startswith(AGENT + "/"):
+            said = _running_said(a, i[len(AGENT) + 1:])
+            if said is not None:
+                r["state"] = said
 
 
 def _range(block: str, i: int | str = "") -> dict:
@@ -2292,6 +2320,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
             ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
         if n in shown:
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None))
+    if k == AGENT and "state" in shown:              # (an agent with a run open: "running for 11m" in its state's place)
+        _agents_running(a, rows)
     computed = [n for n in (named or ()) if n in ITEM_COMPUTED]
     if computed:
         _item_computed(a, k, rows, computed)
