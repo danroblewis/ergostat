@@ -9,7 +9,7 @@ import type { PanelDef } from "../../components/panels/types";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { apiSend } from "../../lib/api";
 import { draftKey, keptDrop, keptGet, keptSet, stepsKey } from "../../lib/kept";
-import { designPage } from "../../lib/designs";
+import { designPage, headed } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 import { starter, useTry } from "./DefinitionEditor";
 import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
@@ -116,7 +116,7 @@ export default function ProjectionPage({ projection, system = "", creating = fal
     const own = mine.projection === projection;
     return mine.panel === "item-list" && own ? { ...mine, ...listed }
       : mine.panel === "projection-states" && own ? { ...mine, state: state || undefined, onState: (st: string | null) => set({ state: st }) }
-      : mine.panel === "projection-summary" && own ? { ...mine, heading: 1 }
+      : mine.panel === "projection-summary" && own && !headed(base.panels) ? { ...mine, heading: 1 }
       : mine.panel === "projection-now" ? { ...mine, states: all ? "all" : mine.states } : mine;
   };
   const asked = itemListParams(list);

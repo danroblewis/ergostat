@@ -7,15 +7,15 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "Where modelling is",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select printf('%,d', (select count(*) from model_projections where projection not like 'ergostat.%' and projection != 'session')) as \"projections written\", nullif(printf('%,d', (select count(*) from item_list where projection = 'ergostat.unexplained' and state not in ('explained', 'ignored'))), '0') as \"items of ergostat.unexplained open\", (select l.state from item_list l where l.id = 'ergostat.goal/events-explained') as \"events-explained\", printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"waiting for you\""
+      "sql": "select 'Overview' as name, printf('%,d', (select count(*) from model_projections where projection not like 'ergostat.%' and projection != 'session')) as \"projections written\", nullif(printf('%,d', (select count(*) from item_list where projection = 'ergostat.unexplained' and state not in ('explained', 'ignored'))), '0') as \"items of ergostat.unexplained open\", (select l.state from item_list l where l.id = 'ergostat.goal/events-explained') as \"events-explained\", printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"waiting for you\""
      },
      "draw": {
       "format": "fields",
-      "layout": "row"
+      "layout": "row",
+      "crumbs": "address"
      }
     },
     {
@@ -111,7 +111,10 @@
      "draw": {
       "style": "line",
       "legend": "below",
-      "empty": "No events recorded in this window yet."
+      "empty": "No events recorded in this window yet.",
+      "y": {
+       "clip": "outliers"
+      }
      }
     },
     {
@@ -162,17 +165,18 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "What it is",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show rung, model, recorded, a minute, runs today, spend today | as document",
+      "model": "all | where kind = block and name = $agent | show name, rung, model, recorded, a minute, runs today, spend today | as document",
       "agent": "$agent"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
-      "empty": "This block is not in the model."
+      "empty": "This block is not in the model.",
+      "crumbs": "address",
+      "kind": "{rung} block"
      }
     },
     {
@@ -202,7 +206,10 @@
      "draw": {
       "style": "line",
       "legend": "below",
-      "empty": "It recorded no event in this window."
+      "empty": "It recorded no event in this window.",
+      "y": {
+       "clip": "outliers"
+      }
      }
     },
     {
@@ -219,12 +226,13 @@
      "draw": {
       "start": "started",
       "end": "ended",
-      "label": "outcome",
       "still_open": "outline",
       "now": true,
       "range": "window",
-      "empty": "It has not run in this window."
-     }
+      "empty": "It has not run in this window.",
+      "lane": "outcome"
+     },
+     "note": "each run a span, in the lane of how it ended; an outlined span is still running"
     },
     {
      "panel": "table",
@@ -232,7 +240,6 @@
      "title": "Its sessions",
      "size": "full",
      "fit": true,
-     "quiet": true,
      "note": "its AI sessions, newest first; a row opens the session's own page",
      "query": {
       "model": "all | where kind = block and name = $agent | sessions | sort -started | as table",
@@ -240,6 +247,10 @@
      },
      "draw": {
       "columns": [
+       {
+        "name": "id",
+        "title": "session"
+       },
        {
         "name": "started",
         "format": "time"
@@ -338,17 +349,17 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "This session",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select max(case when f.field in ('block', 'role') then f.value end) as block, max(case when f.field = 'model' then f.value end) as model, max(case when f.field = 'turns' then f.value end) as turns, max(case when f.field = 'cost_usd' then '$' || round(f.value, 2) end) as cost, l.state, max(case when f.field = 'run' then f.value end) as run from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
+      "sql": "select 'session' as kind, substr(l.id, 9) as name, max(case when f.field in ('block', 'role') then f.value end) as block, max(case when f.field = 'model' then f.value end) as model, max(case when f.field = 'turns' then f.value end) as turns, max(case when f.field = 'cost_usd' then '$' || round(f.value, 2) end) as cost, l.state, max(case when f.field = 'run' then f.value end) as run from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
       "item": "$item"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
-      "empty": "Nothing is recorded about this session yet."
+      "empty": "Nothing is recorded about this session yet.",
+      "crumbs": "address"
      }
     },
     {
@@ -390,16 +401,16 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "What it is",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select printf('%,d', (select count(*) from item_list where projection = :projection)) as objects, printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is not null)) as \"events taken\", printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is null)) as \"none takes\", (select printf('%.1f', 1.0 * sum(n) / max(1, (select count(*) from item_list where projection = :projection))) from projection_events where projection = :projection and kind is not null) as \"events an object\"",
+      "sql": "select 'projection' as kind, :projection as name, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects, printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is not null)) as \"events taken\", printf('%,d', (select coalesce(sum(n), 0) from projection_events where projection = :projection and kind is null)) as \"none takes\", (select printf('%.1f', 1.0 * sum(n) / max(1, (select count(*) from item_list where projection = :projection))) from projection_events where projection = :projection and kind is not null) as \"events an object\"",
       "projection": "$projection"
      },
      "draw": {
       "format": "fields",
-      "layout": "row"
+      "layout": "row",
+      "crumbs": "address"
      }
     },
     {
@@ -494,15 +505,15 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "Waiting for you",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"decisions waiting\", printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox')) as \"asked in all\""
+      "sql": "select 'Inbox' as name, printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"decisions waiting\", printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox')) as \"asked in all\""
      },
      "draw": {
       "format": "fields",
-      "layout": "row"
+      "layout": "row",
+      "crumbs": "address"
      }
     },
     {
@@ -537,16 +548,16 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "What is drawn",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'goal')) as goals",
+      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'goal')) as goals",
       "system": "$system"
      },
      "draw": {
       "format": "fields",
-      "layout": "row"
+      "layout": "row",
+      "crumbs": "address"
      }
     },
     {
@@ -604,7 +615,10 @@
      "draw": {
       "style": "line",
       "legend": "end",
-      "empty": "Not measurable yet: no flow here has a chain drafted, or its sensor has not read it."
+      "empty": "Not measurable yet: no flow here has a chain drafted, or its sensor has not read it.",
+      "y": {
+       "clip": "outliers"
+      }
      }
     }
    ]
@@ -617,17 +631,19 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "Its key",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as events, max(case when f.field = 'round' then f.value end) as round, nullif(max(case when f.field = 'why' then f.value end), '') as why, strftime('%H:%M:%S', l.first, 'unixepoch', 'localtime') as since from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
+      "sql": "select 'ergostat.unexplained' as kind, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as events, max(case when f.field = 'round' then f.value end) as round, nullif(max(case when f.field = 'why' then f.value end), '') as why, strftime('%H:%M:%S', l.first, 'unixepoch', 'localtime') as since from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
       "item": "$item"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
-      "empty": "Nothing is recorded about this item yet."
+      "empty": "Nothing is recorded about this item yet.",
+      "crumbs": "address",
+      "name": "source: {source} · {type}",
+      "trail": true
      }
     },
     {
@@ -738,17 +754,19 @@
     {
      "panel": "document",
      "id": "head",
-     "title": "This change",
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as kind, max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.round') end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
+      "sql": "select 'ergostat.model-change' as kind, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.round') end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id",
       "item": "$item"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
-      "empty": "Nothing is recorded about this change yet."
+      "empty": "Nothing is recorded about this change yet.",
+      "crumbs": "address",
+      "name": "what",
+      "trail": true
      }
     },
     {
@@ -822,13 +840,25 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the projection it drafts, as written",
-     "query": {
-      "sql": "select json_extract('[' || substr(value, instr(value, ':') + 1, length(value) - instr(value, ':') - 1) || ']', '$[0]') as text from item_fields where id = :item and field = 'drafted' and value like '{%'",
-      "item": "$item"
-     },
+     "note": "the projection it drafts, against the model as written: + a line it adds, − a line it takes out",
+     "query": [
+      {
+       "id": "now",
+       "sql": "select json_extract(f.value, '$.\"' || substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1) || '\"') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
+       "item": "$item"
+      },
+      {
+       "id": "before",
+       "sql": "select coalesce((select 'projections:' || char(10) || '  ' || m.projection || ':' || char(10) || '    ' || replace(rtrim(m.source, char(10)), char(10), char(10) || '    ') || char(10) from model_projections m where m.projection = substr(f.value, 3, instr(substr(f.value, 3), '\"') - 1)), '') as text from item_fields f where f.id = :item and f.field = 'drafted' and f.value like '{\"%'",
+       "item": "$item"
+      }
+     ],
      "draw": {
-      "format": "yaml"
+      "format": "yaml",
+      "rows": "now",
+      "diff": {
+       "against": "before"
+      }
      }
     },
     {

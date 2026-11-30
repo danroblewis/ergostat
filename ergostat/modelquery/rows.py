@@ -414,15 +414,21 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
 
 def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -> Rows:
     """The sessions the blocks' runs started; ``blocks`` None (the whole model selected): every session, a person's
-    own as well as a run's."""
+    own as well as a run's. A run links its sessions when it ends, so a running run's session is found by its role:
+    the block that started it (engine.py keeps a block's session as role BLOCK)."""
     from ..spec.ir import SESSION
     inside, params = _ranges(blocks, "k.id") if blocks is not None else ("", {})
     own = ""
     if ids is not None:
         params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
         own = " and s.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
-    theirs = "" if blocks is None else (" and s.id in (select k.target from item_links k where k.projection = "
-                                        f":projection and k.relation = 'sessions' and {inside})")
+    theirs = ""
+    if blocks is not None:
+        params.update({f"role{i}": b for i, b in enumerate(blocks)})
+        roles = ", ".join(f":role{i}" for i in range(len(blocks))) or "null"
+        theirs = (" and (s.id in (select k.target from item_links k where k.projection = :projection and k.relation = "
+                  f"'sessions' and {inside}) or s.id in (select f.id from item_fields f where f.projection = :sessions "
+                  f"and f.field = 'role' and f.value in ({roles})))")
     sql = (f"select s.id as id, s.first as started, s.last - s.first as took, {_field('s', 'turns', ':sessions')} as turns, "
            f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost "
            f"from item_list s where s.projection = :sessions{own}{theirs} order by s.first desc limit 200")

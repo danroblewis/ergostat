@@ -302,7 +302,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                            "never a hue)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
                              "its last; none"),
-        "y": ("data", "the scale: {min, max, clip} (clip: p95 or a number; a value above it cut, with a break, and "
+        "y": ("data", "the scale: {min, max, clip} (clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
+                      "read: a backfill recorded at once) or a number; a value above it cut, with a break, and "
                       "named under the chart)"),
         "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
                          "row's value, or lo and hi), value: N, values: [LO, HI], on: ID (the pane of that query)}"),
@@ -339,9 +340,19 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "document": {
         "format": ("text", "markdown, yaml, json, code or fields (each column a name and its value)"),
         "column": ("text", "the column holding the text (none: the first)"),
+        "rows": ("text", "the query whose answer is its text or its fields (none: the first; the others: a diff's "
+                         "other side)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
         "layout": ("choice", "fields only: row, the fields as one row of labelled values (a page's head facts); none: "
                              "a name and its value a line"),
+        "crumbs": ("choice", "fields only: address, the page's head: its breadcrumbs from the page's address (system "
+                             "path / kind / name), its name after its kind word, its other fields beside it"),
+        "kind": ("text", "a head's kind word, small and grey before its name: a column, or {column}s (a rung said in "
+                         "words: AI, program); none: the column kind"),
+        "name": ("text", "a head's name: a column, or {column}s (source: {source} · {type}); none: the column name"),
+        "trail": ("flag", "a head's link up one level (Up to modelling)"),
+        "diff": ("data", "the text against another, each line added (+) or taken out (−) marked: {against: a query id "
+                         "or a column of the same row, context: all or N (the lines kept around each change)}"),
     },
     "log": {
         "fold": ("flag", "runs of identical events folded into one row, opened beside the page"),
@@ -372,7 +383,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
-    "document": {"layout": ("row",)},
+    "document": {"layout": ("row",), "crumbs": ("address",)},
 }
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
@@ -1282,7 +1293,7 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     return True
 
 
-DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude")}   # a component's options that are a map
+DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "document": ("diff",)}   # a component's options that are a map
 
 
 def _time_chart(c, v: dict, what: str, w) -> bool:
@@ -1315,8 +1326,8 @@ def _time_chart(c, v: dict, what: str, w) -> bool:
         c.err(f"{what}.draw.limits: of a chart; a response's panes are y and r, e and u", w, "bad-dashboard")
         return False
     if (clip := (v.get("y") or {}).get("clip") if isinstance(v.get("y"), dict) else None) is not None and \
-            clip != "p95" and (isinstance(clip, bool) or not isinstance(clip, int | float)):
-        c.err(f"{what}.draw.y.clip: p95, or the number above which a value is cut", w, "bad-dashboard")
+            clip not in ("p95", "outliers") and (isinstance(clip, bool) or not isinstance(clip, int | float)):
+        c.err(f"{what}.draw.y.clip: p95, outliers, or the number above which a value is cut", w, "bad-dashboard")
         return False
     return True
 

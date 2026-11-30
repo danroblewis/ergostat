@@ -38,6 +38,23 @@
 .general-fields-row > div { display: inline-flex; gap: var(--sp-2); align-items: baseline; }
 .general-fields-row dt { color: var(--muted); font-size: var(--text-sm); }
 .general-fields-row dd { margin: 0; }
+/* C8 as the page's head (crumbs): its breadcrumbs, its name after its kind in small grey type, its facts beside it */
+.page-head { margin: 0; }
+.page-crumbs { color: var(--muted); margin: 0 0 var(--sp-1); }
+.page-head-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-5); }
+.page .page-head-name { margin: 0; font-size: var(--text-xl); font-weight: 600; overflow-wrap: anywhere; }
+.page-head-kind { font-size: var(--text-sm); font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.page-trail { margin: var(--sp-1) 0 0; }
+/* C8's diff: + and − in the margin, the added on a grey wash, the taken out muted; tone, never hue */
+.general-diff .diff-said { margin: 0 0 var(--sp-1); }
+.general-diff .diff-body { margin: 0; padding: 0; font-family: var(--mono); font-size: var(--text-sm); overflow-x: auto; background: none; }
+.general-diff .diff-line { display: flex; white-space: pre; }
+.general-diff .diff-mark { flex: 0 0 1.5em; text-align: center; color: var(--muted); user-select: none; }
+.general-diff .diff-add { background: var(--fill); color: var(--ink); }
+.general-diff .diff-add .diff-mark { color: var(--ink); font-weight: 600; }
+.general-diff .diff-del { color: var(--muted); }
+.general-diff .diff-del .diff-text { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.general-diff .diff-gap { padding-left: 1.5em; font-family: var(--font); }
 .panel-chart { display: flex; flex: 1 1 auto; gap: var(--sp-3); min-height: 0; min-width: 0; }
 .panel-plot-col { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
 .panel-plot { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }

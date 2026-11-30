@@ -28,7 +28,7 @@
 .graph-arrow { fill: var(--muted); }
 .graph-holds { fill: var(--muted); text-anchor: middle; }
 .panel-cell-bar { position: relative; z-index: 0; }
-.panel-cell-bar::before { content: ""; position: absolute; inset: var(--sp-0) 0; z-index: -1; width: var(--cell, 0%); background: var(--accent-wash); border-radius: var(--sp-0); }
+.panel-cell-bar::before { content: ""; position: absolute; inset: var(--sp-0) 0; z-index: -1; width: var(--cell, 0%); background: var(--fill); border-radius: var(--sp-0); }
 
 /* a chart family's figure (components/charts/forms/FormView.tsx): what the cursor is on read above the plot, the
    legend beside it, under it on a narrow screen */
@@ -58,7 +58,7 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .bars td { padding: 0 var(--sp-1); }
 .bars-n { text-align: right; width: 4em; color: var(--ink-2); }
 .bars-bar { width: 40%; }
-.bars-bar span { display: block; height: 0.8em; background: var(--accent-2); border-radius: var(--radius); min-width: var(--hair); }
+.bars-bar span { display: block; height: 0.8em; background: var(--muted); border-radius: var(--radius); min-width: var(--hair); }
 .bars caption { caption-side: bottom; text-align: left; }
 
 /* one item's history as charts (components/charts/ItemCharts.tsx): its states as a band, its numbers, its events */
@@ -89,8 +89,8 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .history-entry.quiet .history-head { color: var(--muted); }
 .history-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); }
 .history-when { font-variant-numeric: tabular-nums; font-size: var(--text-sm); color: var(--muted); }
-.history-move .stbox { border: var(--hair) solid var(--line); }
-.history-move .stbox.on { color: var(--ink); font-weight: 600; }
+.history-move .stbox { padding: 0; }   /* a state named in a history line: a word, no box */
+.history-move .stbox.on { color: var(--ink); font-weight: 600; box-shadow: none; }
 .history-changes { margin: var(--sp-0) 0 0; padding-left: var(--sp-4); font-size: var(--text-sm); }
 .history-field { font-weight: 600; }
 .history-before { color: var(--muted); }
@@ -113,7 +113,7 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .projection-field h4 { margin: 0 0 var(--sp-0); font-size: var(--text-sm); }
 .projection-field p { margin: 0 0 var(--sp-0); }
 .field-hist { display: block; width: 100%; height: 2.25rem; background: var(--fill); border-radius: var(--radius); }
-.field-hist rect { fill: var(--accent-2); }
+.field-hist rect { fill: var(--muted); }
 .field-hist rect:hover { fill: var(--accent); }
 .stats-plot { height: 10rem; flex: none; }
 .stays { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
@@ -123,8 +123,8 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .stays-bar { width: 50%; }
 .stay-bar { position: relative; display: block; height: 0.9em; background: var(--fill); border-radius: var(--radius); }
 .stay-p90, .stay-p50 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius); }
-.stay-p90 { background: var(--accent-wash); }
-.stay-p50 { background: var(--accent-2); }
+.stay-p90 { background: var(--fan-90); }
+.stay-p50 { background: var(--fan-50); }
 .stay-mark { position: absolute; top: -0.15em; bottom: -0.15em; width: 0.2em; margin-left: -0.1em; background: var(--ink); }
 .item-compare-fields { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); font-size: var(--text-sm); }
 
@@ -145,7 +145,7 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .glance-tile.lvl-warn .glance-n { color: var(--warn); }
 .glance-tile.lvl-bad, .glance-tile.lvl-warn { font-weight: normal; }
 .glance-bar { display: flex; gap: var(--sp-0); height: var(--sp-1); margin-top: var(--sp-1); }
-.glance-bar > span { min-width: var(--sp-0); border-radius: var(--hair); background: var(--accent); }
+.glance-bar > span { min-width: var(--sp-0); border-radius: var(--hair); background: var(--ink-2); }
 .glance-bar > span.is-done { background: var(--line-strong); }
 .glance-quiet { flex-basis: 100%; margin: 0; }
 .runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--sp-7) * 8)), 1fr));
@@ -156,7 +156,7 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .runs-blocks .num { text-align: right; font-variant-numeric: tabular-nums; }
 .runs-blocks thead th { color: var(--muted); font-weight: normal; }
 .runs-hist { display: block; width: calc(var(--sp-7) * 2); height: var(--sp-4); }
-.runs-hist rect { fill: var(--accent-2); }
+.runs-hist rect { fill: var(--muted); }
 .runs-cost { display: flex; align-items: center; gap: var(--sp-1); }
 .runs-cost .bars-bar { width: var(--sp-7); }
 /* what a system costs (kinds/overview.tsx CostsFrame): a column a resource, its chart and its top consumers */

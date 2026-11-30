@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Muted, Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import { pageDashboard } from "../../lib/designs";
+import { headed, pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 
@@ -18,7 +18,7 @@ export default function OverviewPage({ system }: { system: string }) {
   const base = useMemo(() => pageDashboard("overview", design), [design]);
   const ed = useEditing({ base, target: { name: "overview", system }, bind: { system } });
   return (
-    <Page title={<>{system || status?.name || "Everything"}<Muted> · Overview</Muted></>} className="overview">
+    <Page title={headed(base.panels) ? null : <>{system || status?.name || "Everything"}<Muted> · Overview</Muted></>} className="overview">
       <div className="page-edit">{ed.bar}</div>
       <EditableDashboard ed={ed} every={EVERY} />
     </Page>

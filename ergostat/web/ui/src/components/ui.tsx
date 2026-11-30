@@ -4,14 +4,15 @@ import { RUNG_HINT, RUNG_LETTER, rungName } from "../lib/rung";
 
 /* The small parts every page is built from. Each keeps the old page's class names, so style.css draws them. */
 
-/** A page: its title, what it offers beside the title (``actions``), and its body. */
+/** A page: its title, what it offers beside the title (``actions``), and its body; no title (null) when a panel of
+ *  its dashboard is its head. */
 export function Page({ title, actions, children, className }: { title: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={`page ${className ?? ""}`.trim()}>
-      <h1>
+      {(title != null || actions) && <h1>
         {title}
         {actions && <span className="page-actions">{actions}</span>}
-      </h1>
+      </h1>}
       {children}
     </div>
   );

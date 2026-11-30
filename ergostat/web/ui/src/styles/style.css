@@ -171,7 +171,7 @@ label.check { display: inline-flex; align-items: center; gap: var(--sp-1); curso
 .runstate.bad { color: var(--bad); font-weight: 600; }
 .runstate.warn { color: var(--warn); font-weight: 600; }
 a.runstate:hover { text-decoration: underline; }
-.waits { font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.waits { font-size: var(--text-sm); color: var(--ink); white-space: nowrap; }   /* a count beside its words, plain */
 /* the tabs never shrink under what is beside them: with too little room they take a row of their own, all of them shown */
 .bar nav { display: flex; align-self: stretch; gap: var(--sp-1); flex: 1 0 auto; flex-wrap: wrap; }
 .bar nav a { display: flex; align-items: center; color: var(--muted); padding: 0 var(--sp-2); border-bottom: 2px solid transparent; border-top: 2px solid transparent; white-space: nowrap; }
@@ -264,7 +264,8 @@ h2 .status { font-size: var(--text); margin-left: var(--sp-2); }
 .att .att-stuck { font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--sp-0); overflow-wrap: anywhere; }
 .goal-stuck li.stuck { font-weight: 600; }
 /* a thing the owner answers here: its title, a line of why, its buttons on their own line */
-.wait-card { border: 1px solid var(--line); border-radius: var(--radius-menu); padding: var(--sp-2); margin: var(--sp-2) 0; overflow-wrap: anywhere; }
+.wait-card { border-top: var(--hair) solid var(--line); padding: var(--sp-3) 0; margin: 0; overflow-wrap: anywhere; }   /* flat: a hairline rule between decisions, no card */
+.wait-card:first-child { border-top: 0; padding-top: var(--sp-1); }
 .wait-card .wait-meta { color: var(--muted); font-size: var(--text-sm); }
 .wait-card .wait-why { margin-top: var(--sp-1); font-size: var(--text-sm); color: var(--ink-2); }
 .wait-card .wait-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
@@ -397,10 +398,10 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .chart-tick { fill: var(--muted); font-size: var(--canvas-sm); }
 .chart-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .chart-set { stroke: var(--muted); stroke-dasharray: 4 3; stroke-width: 1; }
-.chart-allowed { fill: var(--accent); fill-opacity: 0.13; stroke: none; }   /* a goal's allowed region */
+.chart-allowed { fill: var(--ink); fill-opacity: 0.07; stroke: none; }   /* a goal's allowed region */
 /* a goal's correction (GoalCorrection.tsx): a maker of changes' funnel, each actor's runs */
 .goal-funnel td.funnel-bar { width: 40%; }
-.goal-funnel td.funnel-bar span { display: block; height: 0.7em; min-width: 1px; background: var(--accent); opacity: 0.55; border-radius: var(--radius); }
+.goal-funnel td.funnel-bar span { display: block; height: 0.7em; min-width: 1px; background: var(--muted); border-radius: var(--radius); }
 .goal-funnel td.funnel-bar span.stopped { background: var(--warn); }
 .goal-actor { margin-bottom: var(--sp-2); }
 .goal-actor table.runs td { padding-right: var(--sp-3); }
@@ -533,7 +534,7 @@ figure.plot-fig { margin: 0 0 var(--sp-3); }
 .gp-n { text-align: right; font-variant-numeric: tabular-nums; }
 .gp-bar { display: flex; height: 0.6rem; background: var(--line); border-radius: var(--radius); overflow: hidden; }
 .gp-done { background: var(--ink-2); }
-.gp-in-progress { background: var(--accent); }
+.gp-in-progress { background: var(--fan-50); }
 .gp-waiting { background: var(--line-strong); }
 .gp-stopped { background: var(--warn); }
 .gp-more { align-self: flex-start; font-size: var(--text-sm); min-height: 0; padding: 0 var(--sp-1); }
@@ -1177,7 +1178,7 @@ ul.plain li { margin: var(--sp-0) 0; }
 .card p, .card dl { margin: 0 0 var(--sp-1); }
 .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--sp-3); font-size: var(--text-sm); }
 .card dd { margin: 0; min-width: 0; }
-.chip { display: inline-block; margin: 0 var(--sp-1) var(--sp-0) 0; padding: 0 var(--sp-1); border-radius: var(--radius); background: var(--chrome); font-size: var(--text-sm); }
+.chip { display: inline; margin: 0 var(--sp-2) 0 0; font-size: var(--text-sm); }   /* a word among words: no fill, no pill (invariant 13) */
 details.file-fold > summary, details.earlier > summary { color: var(--muted); cursor: pointer; }
 details.file-fold .file-view { max-width: none; overflow-x: auto; }
 details.earlier > .card { margin-top: var(--sp-2); }
@@ -1351,13 +1352,13 @@ svg .node.unmeasurable text { fill: var(--muted); }
 /* a decision's fields (components/Decisions.tsx): its type and subject first, a field a row, its name in the margin */
 .wait-card .wait-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 .wait-card .wait-head .wait-meta { margin-left: auto; }
-.wait-card .wait-type { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--text-sm); }
+.wait-card .wait-type { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--text-sm); color: var(--muted); margin: 0; }
 .wait-card .wait-title { margin-top: var(--sp-1); }
 .wait-card .wait-field { display: grid; grid-template-columns: 5.5rem 1fr; gap: var(--sp-2); margin-top: var(--sp-1); font-size: var(--text-sm); }
 .wait-card .wait-field-name { color: var(--muted); }
 .wait-card .wait-field-value { min-width: 0; }
 .wait-card .wait-field pre { max-height: 24rem; overflow: auto; margin: var(--sp-1) 0 0; }
-.wait-fold { border: 1px dashed var(--line); border-radius: var(--radius-menu); padding: var(--sp-2); margin: var(--sp-2) 0; }
+.wait-fold { border-top: var(--hair) solid var(--line); padding: var(--sp-3) 0; margin: 0; }
 .wait-held { color: var(--muted); font-size: var(--text-sm); margin: var(--sp-1) 0; }
 /* the general components (components/general.tsx) */
 .general-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
@@ -1371,15 +1372,14 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .table-caption { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
 .cell-bar { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 6rem; }
 .cell-bar-track { flex: 1; height: 0.6em; background: var(--fill); border-radius: var(--radius); position: relative; min-width: 3rem; }
-.cell-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-2); border-radius: var(--radius); }
+.cell-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: var(--radius); }
 .cell-bar-n { font-variant-numeric: tabular-nums; }
 .mini-hist { display: inline-flex; flex-direction: column; min-width: 8rem; max-width: 12rem; }
 .mini-hist .field-hist { height: 1.5rem; }
 .cell-list .chip { margin-bottom: 0; }
 .nav-count { color: var(--muted); margin-left: var(--sp-1); }
-/* the Inbox's count in the nav: a small badge, spaced from its word */
-.nav-count.nav-badge { display: inline-block; min-width: 1.4em; padding: 0 var(--sp-1); border-radius: var(--radius-menu); text-align: center;
-  font-size: var(--text-sm); line-height: 1.5; background: var(--warn-wash); color: var(--warn); font-weight: 600; vertical-align: 1px; }
+/* the Inbox's count in the nav: a plain number beside its word, no fill (invariant 13) */
+.nav-count.nav-inbox { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* a projection's graph of states (StateGraph.tsx): chips placed over an SVG of the moves made between them */
 .state-graph { margin: var(--sp-1) 0 0; max-width: 100%; overflow-x: auto; }

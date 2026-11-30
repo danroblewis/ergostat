@@ -3,7 +3,7 @@ import { EditableDashboard, useEditing } from "../../components/panels/EditableD
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
 import { useMemo } from "react";
-import { designPage } from "../../lib/designs";
+import { designPage, headed } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 
 /* /item/ID, a dashboard made in advance (lib/designs: the design chosen, its own for the projection if it has one, else lib/pages.ts ITEM_PANELS): its panels are why it is not done (a line, while
@@ -31,8 +31,8 @@ export default function ItemPage({ id, projection }: { id: string; projection?: 
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, ...(projection ? { projection } : {}) } });
   return (
-    <Page title={item.data?.name || id}>
-      {item.data?.name && <p className="muted small item-key" data-testid="item-key">{id}</p>}
+    <Page title={headed(base.panels) ? null : item.data?.name || id}>
+      {item.data?.name && !headed(base.panels) && <p className="muted small item-key" data-testid="item-key">{id}</p>}
       <div className="page-edit">{ed.bar}</div>
       {item.error && !item.data ? (
         <p className="muted">Nothing is recorded about this id.</p>

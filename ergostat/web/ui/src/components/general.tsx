@@ -362,12 +362,131 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   );
 }
 
-/** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked. */
-export function DocumentView({ text, row, format, fold, layout }: { text?: unknown; row?: Row; format?: string; fold?: string;
+/** A line of a diff: kept (" "), added ("+") or taken out ("-"). */
+export type DiffLine = [" " | "+" | "-", string];
+const MOST_DIFF = 4000;                   // lines a side diffed line by line; past it, the whole of each side
+
+/** Two texts' lines as kept, added and taken out (the longest common subsequence of their lines). */
+export function diffLines(was: string, now: string): DiffLine[] {
+  const a = was.replace(/\n$/, "").split("\n"), b = now.replace(/\n$/, "").split("\n");
+  if (!was) return b.map((l) => ["+", l]);
+  if (a.length > MOST_DIFF || b.length > MOST_DIFF) return [...a.map((l): DiffLine => ["-", l]), ...b.map((l): DiffLine => ["+", l])];
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out: DiffLine[] = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push([" ", a[i]]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", a[i++]]);
+    else out.push(["+", b[j++]]);
+  }
+  while (i < n) out.push(["-", a[i++]]);
+  while (j < m) out.push(["+", b[j++]]);
+  return out;
+}
+
+/** A unified diff's lines (its headers left out). */
+export const unifiedLines = (diff: string): DiffLine[] => diff.replace(/\n$/, "").split("\n")
+  .filter((l) => !/^(---|\+\+\+|@@|diff |index )/.test(l))
+  .map((l): DiffLine => [l[0] === "+" ? "+" : l[0] === "-" ? "-" : " ", l[0] === "+" || l[0] === "-" || l[0] === " " ? l.slice(1) : l]);
+
+/** C8's `diff`: a text against another, each line added (+) or taken out (−) marked in the margin, the added on a grey
+ *  wash and the taken out muted (tone, never hue: invariant 13), what is kept plain; with `context` N, only N lines
+ *  around each change, the rest said as a count. */
+export function DiffView({ was, now, lines, context }: { was?: string; now?: string; lines?: DiffLine[]; context?: number | string }) {
+  const ls = lines ?? diffLines(was ?? "", now ?? "");
+  const added = ls.filter((l) => l[0] === "+").length, out = ls.filter((l) => l[0] === "-").length;
+  const near = typeof context === "number" || /^\d+$/.test(String(context ?? "")) ? Number(context) : null;
+  const shown = ls.map((l, i) => near == null || l[0] !== " " || ls.slice(Math.max(0, i - near), i + near + 1).some((x) => x[0] !== " "));
+  const rows: ReactNode[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    if (!shown[i]) {
+      let k = i;
+      while (k < ls.length && !shown[k]) k++;
+      rows.push(<div key={`gap${i}`} className="diff-gap muted small">{k - i} line{k - i === 1 ? "" : "s"} as they were</div>);
+      i = k - 1;
+      continue;
+    }
+    const [m, t] = ls[i];
+    rows.push(<div key={i} className={`diff-line${m === "+" ? " diff-add" : m === "-" ? " diff-del" : ""}`} data-diff={m === " " ? "kept" : m === "+" ? "added" : "taken"}>
+      <span className="diff-mark" aria-hidden="true">{m === "+" ? "+" : m === "-" ? "−" : " "}</span><span className="diff-text">{t || " "}</span></div>);
+  }
+  return (
+    <div className="general-diff" data-diff-view>
+      <p className="diff-said muted small">{added} line{added === 1 ? "" : "s"} added, {out} taken out{ls.length > added + out ? "; the rest as it was" : ""}</p>
+      <pre className="diff-body">{rows}</pre>
+    </div>
+  );
+}
+
+/** A step of a page head's breadcrumbs (system path / kind / name): its words, and where it goes. */
+export interface Crumb { text: string; to?: string }
+/** A page head's options (C8 `format: fields` with `crumbs`): `kind` and `name` each a column, or a template of
+ *  columns (`source: {source} · {type}`); a rung said in words (invariant 4); `trail`, a link up one level. */
+export interface Head { crumbs: Crumb[]; kind?: string; name?: string; trail?: boolean }
+
+const RUNG_SAID: Record<string, string> = { person: "person", ai: "AI", "narrow-ai": "narrow AI", decision: "decision", program: "program", rule: "rule" };
+/** A head's word from its row: a column's value, a template of columns filled in, or (an option the row has no
+ *  column of) the words themselves: `kind: goal`. None given: the column `fallback`. */
+export const headWord = (t: string | undefined, row: Row, fallback = ""): string => {
+  const say = (k: string, v: unknown) => (v == null ? "" : k === "rung" ? RUNG_SAID[String(v)] ?? String(v) : typeof v === "number" ? fmt(v) : String(v));
+  if (!t) return fallback in row ? say(fallback, row[fallback]) : "";
+  return t.includes("{") ? filledIn(t, row, say).trim() : t in row ? say(t, row[t]) : t;
+};
+/** The columns a head's word is made of (left out of its facts): a column's, or the {column}s of a template. */
+const wordColumns = (t: string | undefined, fallback: string): string[] =>
+  !t ? [fallback] : t.includes("{") ? [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]) : [t];
+
+/** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
+ *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */
+function PageHeadView({ row, head }: { row: Row; head: Head }) {
+  const kind = headWord(head.kind, row, "kind");
+  const name = headWord(head.name, row, "name");
+  const used = new Set([...wordColumns(head.kind, "kind"), head.name && head.name.includes("{") ? "" : head.name ?? "name"]);
+  const facts = Object.entries(row).filter(([k, v]) => !used.has(k) && v != null && v !== "");
+  const crumbs = head.crumbs;
+  const up = [...crumbs.slice(0, -1)].reverse().find((c) => c.to);
+  return (
+    <header className="page-head" data-page-head>
+      {crumbs.length > 0 && (
+        <nav className="page-crumbs small" aria-label="Where it is" data-crumbs>
+          {crumbs.map((c, i) => (
+            <span key={i} className="page-crumb">
+              {i > 0 && <span className="muted" aria-hidden="true"> / </span>}
+              {c.to && i < crumbs.length - 1 ? <AppLink to={c.to}>{c.text}</AppLink> : <span>{c.text}</span>}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div className="page-head-line">
+        <h1 className="page-head-name">{kind && <span className="page-head-kind" data-kind>{kind} </span>}{name}</h1>
+        {facts.length > 0 && (
+          <dl className="general-fields-row" data-layout="row">
+            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}
+          </dl>
+        )}
+      </div>
+      {head.trail && up?.to && <p className="page-trail small" data-trail><AppLink to={up.to}>Up to {up.text}</AppLink></p>}
+    </header>
+  );
+}
+
+/** C8: a text as its format draws it (Markdown, YAML, JSON, code), or a row as its fields; folded when asked; a row of
+ *  fields with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
+export function DocumentView({ text, row, format, fold, layout, head, against, context }: { text?: unknown; row?: Row; format?: string; fold?: string;
   /** fields only: row, one row of labelled values (a page's head facts) */
-  layout?: string }) {
+  layout?: string;
+  /** fields only: the page's head */
+  head?: Head;
+  /** the text drawn against this one, as + and − lines (`diff: {against}`) */
+  against?: unknown;
+  /** a diff's lines kept around each change (all when not given) */
+  context?: number | string }) {
   let body: ReactNode;
-  if (format === "fields" && layout === "row") body = (
+  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} />;
+  if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
+  else if (format === "fields" && layout === "row") body = (
     <dl className="general-fields-row" data-layout="row">
       {Object.entries(row || {}).filter(([, v]) => v != null && v !== "").map(([k, v]) => (
         <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>))}
@@ -553,17 +672,25 @@ export function TimeChartView(p: ChartProps) {
       const pts = s.times.map((t, i) => [t, s.values[i]] as const).filter(([t]) => t >= t0 - 1 && t <= t1 + 1);
       const shown = pts.filter(([, v], i) => v != null && !off(v) && !(lim && ex.has(s.times.indexOf(pts[i][0]))));
       const stepW = s.times.length > 1 ? (plotW * (s.times[1] - s.times[0])) / span : 8;
-      // a value off the scale: cut at the top with a break, named under the chart
+      // a value off the scale: cut at the top with a break, named under the chart (one line a series: how many, the most)
+      const cutHere: [number, number][] = [];
       for (const [t, v] of pts) if (v != null && (off(v) || (lim && ex.has(s.times.indexOf(t))))) {
         const x = X(t), w = Math.max(6, Math.min(14, stepW * 0.8));
         if (off(v)) {
           parts.push(<g key={`off${si}${t}`} data-off-scale><rect className="tc-off" x={x - w / 2} y={top - 6} width={w} height={base - top + 6} />
             <path className="tc-break" d={`M ${x - w / 2} ${top} l ${w} -4 M ${x - w / 2} ${top + 4} l ${w} -4`} /></g>);
-          said.push({ key: `off${si}${t}`, text: `${clock(t)}, off the scale: ${fmt(v)}${lim && ex.has(s.times.indexOf(t)) && p.exclude?.say ? ` (${p.exclude.say})` : ""}` });
+          cutHere.push([t, v]);
         } else {
           parts.push(<circle key={`ex${si}${t}`} className="tc-hollow" data-excluded cx={x} cy={Y(v)} r={2.4} />);
           said.push({ key: `ex${si}${t}`, text: `${clock(t)}: ${fmt(v)}, left out of the limits${p.exclude?.say ? ` (${p.exclude.say})` : ""}` });
         }
+      }
+      if (cutHere.length) {
+        const [mt, mv] = cutHere.reduce((a, b) => (b[1] > a[1] ? b : a));
+        const who = own.length > 1 ? `${s.name}: ` : "";
+        const why = lim && p.exclude?.say && cutHere.some(([t]) => ex.has(s.times.indexOf(t))) ? ` (${p.exclude.say})` : "";
+        said.push({ key: `off${si}`, text: (cutHere.length === 1 ? `${who}${clock(mt)}, off the scale: ${fmt(mv)}`
+          : `${who}${cutHere.length} points off the scale, the most ${fmt(mv)} at ${clock(mt)}`) + why });
       }
       if (st === "bars") {
         for (const [t, v] of shown) parts.push(<rect key={`b${si}${t}`} className="tc-bar" x={X(t) - Math.max(1, stepW * 0.4)} y={Y(v as number)}

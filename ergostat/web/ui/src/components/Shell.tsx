@@ -308,7 +308,7 @@ function Waits() {
 function InboxCount() {
   const { status } = useStatus();
   const n = decisionsWaiting(status);
-  return n > 0 ? <span className="nav-count nav-badge" data-inbox-count aria-label={`${n} waiting`}>{n}</span> : null;
+  return n > 0 ? <span className="nav-count nav-inbox" data-inbox-count aria-label={`${n} waiting`}>{n}</span> : null;
 }
 
 /* the page design (lib/designs: a set of default dashboards), a word in a plain select: kept in the address and

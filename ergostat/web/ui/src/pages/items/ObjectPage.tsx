@@ -5,6 +5,7 @@ import { SharedAnswers } from "../../components/panels/shared";
 import type { PanelDef } from "../../components/panels/types";
 import type { Variables } from "../../state/variables";
 import { usePanelApi } from "../../components/panels/usePanelApi";
+import { headed } from "../../lib/designs";
 
 /* The page of one of ergostat's own objects that is also a thing of the model (a goal, an agent): its object's item
    page (`id`, of `projection`: its summary, states over time, fields and history) with the thing's own panels, one
@@ -22,7 +23,7 @@ export function ObjectPage({ id, projection, title, panels, variables, target, b
   const ed = useEditing({ base: { title: "", panels, variables }, target, bind: { ...bind, item: id } });
   const none = !!item.error && !item.data;
   return (
-    <Page title={title} className={className}>
+    <Page title={headed(panels) ? null : title} className={className}>
       <div className="page-edit">{ed.bar}</div>
       <SharedAnswers answers={[{ path: `items/${encodeURIComponent(id)}`, params: asked, state: item }]}>
         <EditableDashboard ed={ed} every={every} decorate={decorate}

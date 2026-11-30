@@ -118,19 +118,22 @@ def test_v2_goals_is_one_loop_a_goal(browser, site):
 
 def test_v2_one_goals_loop(browser, site):
     pg = opened(browser, site + "/modelling/goals/events-explained?design=v2")
-    present(pg, "Where it stands", "Its loop", "Its response", "What acted", "The controller's runs")
-    head = panel(pg, "Where it stands").locator("[data-layout='row']")
+    present(pg, "Its loop", "Its response", "What acted", "The controller's runs")
+    head = pg.locator("[data-page-head]")                                    # its head: crumbs, goal, its facts
     head.wait_for(timeout=WAIT)
+    assert head.locator("[data-kind]").inner_text().strip() == "goal" and "events-explained" in head.locator("h1").inner_text()
     assert "goal." not in head.inner_text() and "stock." not in head.inner_text()
     panel(pg, "Its loop").locator("svg.lr[data-goal='events-explained']").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
 
-def test_v2_a_group_of_unexplained_events(browser, site):
+def test_v2_an_item_of_ergostat_unexplained(browser, site):
     pg = opened(browser, site + "/" + GROUP + "?design=v2")
-    present(pg, "These events", "Where it is", "Its states over time", "The change drafted for it")
-    panel(pg, "These events").get_by_text("ec2-feed").first.wait_for(timeout=WAIT)
+    present(pg, "Where it is", "Its states over time", "The change drafted for it")
+    head = pg.locator("[data-page-head]")                                    # named by its fields, never "group"
+    head.locator("h1", has_text="source: ec2-feed").wait_for(timeout=WAIT)
+    assert "group" not in head.inner_text()
     assert settled(pg) == []
     pg.close()
 

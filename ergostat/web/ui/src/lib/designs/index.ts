@@ -34,6 +34,11 @@ export function designPage(page: PageName, design: Design, projection?: string):
   return own ?? set.pages[page] ?? PAGES[page];
 }
 
+/** Whether a page's panels give it its head (a Document drawn with `crumbs`: CLAUDE.md "The page"): then the page
+ *  draws no title of its own. */
+export const headed = (panels: PanelDef[] | undefined): boolean =>
+  (panels || []).some((d) => d.panel === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs);
+
 /** A page as a dashboard, in a design: its title, panels and variables, `$WORD`s filled in from `bind` when given. */
 export function pageDashboard(page: PageName, design: Design = "current", bind: Record<string, string> = {}, projection?: string): DashboardDef {
   const p = designPage(page, design, projection);

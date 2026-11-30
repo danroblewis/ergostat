@@ -543,3 +543,16 @@ def test_the_events_source_answers_a_log_of_the_window(chirp):
     got = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
     assert got["a"]["shape"] == "log" and {e["item"] for e in got["a"]["events"]} == {"task/1", "task/3"}
     assert got["b"]["error"].startswith("events: ") and got["b"]["error_kind"] == "refused"
+
+
+def test_a_running_runs_session_is_among_its_blocks_sessions(tmp_path):
+    """A run links its sessions when it ends; while it runs, its session (role: the block) is still the block's."""
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    run = p.events.add("agent.started", item="drafter", source="ergostat", data={"trigger": "schedule"})["id"]
+    p.events.add("session.started", item="session/drafter-e02b", source="drafter", causedby=run,
+                 data={"role": "drafter", "model": "haiku"})
+    p.events.add("session.started", item="session/judge-a1", source="judge", data={"role": "judge"})
+    got = ask((p, Live(p)), "all | where kind = block and name = drafter | sessions | as table")
+    assert [r[0] for r in got["rows"]] == ["session/drafter-e02b"], got

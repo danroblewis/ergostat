@@ -50,7 +50,7 @@ def test_the_inbox_lists_what_ergostat_inbox_lists_and_the_header_links_there(si
     assert "around=" in pg.locator("#sensors-failing").get_attribute("href")     # the diagram around it, not the side list
     assert pg.locator("#nav [data-inbox-count]").inner_text().strip() == str(len(ids))
     badge = pg.locator("#nav [data-inbox-count]")                                   # a badge spaced from its word, never "Inbox3"
-    assert "nav-badge" in badge.get_attribute("class") and badge.evaluate("e => parseFloat(getComputedStyle(e).marginLeft)") > 0
+    assert "nav-inbox" in badge.get_attribute("class") and badge.evaluate("e => parseFloat(getComputedStyle(e).marginLeft)") > 0
     pg.locator("#waits").click()
     pg.wait_for_selector(".panel-kind-decisions .wait-card", timeout=WAIT)          # the decisions: one a waiting item
     assert pg.locator(".wait-card").evaluate_all("xs => xs.map(x => x.dataset.row)") == ids
@@ -76,8 +76,9 @@ def test_each_is_answered_on_the_page(site, browser):
     assert change.locator("[data-subject]").inner_text() == "parameter.k"
     assert change.locator("[data-from]").inner_text() == "owner"
     assert "error" in change.locator("[data-fit]").inner_text()                  # the fit before and after
-    change.locator(".wait-diff summary").click()                                  # the diff, a click away
-    assert "+" in change.locator(".wait-diff pre").inner_text() and "k" in change.locator(".wait-diff pre").inner_text()
+    diff = change.locator(".wait-diff [data-diff-view]")                         # the diff drawn at once: + and −
+    assert "+" in diff.locator("pre").inner_text() and "k" in diff.locator("pre").inner_text()
+    assert diff.locator('[data-diff="added"]').count() >= 1
     assert change.locator('button[data-answer="approve"]').inner_text() == "Accept the change"
     action = pg.locator(f'[data-row="{es["action"]["id"]}"]')
     assert action.locator('button[data-answer="approve"]').inner_text() == "Approve the push"   # names its object

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { nowS } from "../../../lib/format";
-import { agentHref, goalHref, itemHref, projectionHref } from "../../../lib/hrefs";
+import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
+import { useAddress } from "../../../state/dashboards";
+import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
 import { seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
@@ -14,7 +16,7 @@ import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
-import { BarsView, DocumentView, filledIn, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { BarsView, DocumentView, filledIn, headWord, type Crumb, rowsOf, SpansView, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { Button, Loading } from "../../ui";
 import type { PanelBodyProps, PanelDef, PanelKind } from "../types";
@@ -335,6 +337,8 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
 
 function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
+  const crumbs = useCrumbs();
+  const diff = c.draw.diff && typeof c.draw.diff === "object" ? c.draw.diff : null;
   if (def.quiet && c.results && !rowsOf(rowsResult(c)).rows.length) return null;   // (quiet: nothing to say, not drawn)
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
@@ -342,11 +346,41 @@ function DocumentFrame({ def, every, refreshKey, tools }: FrameProps) {
         const { columns, rows } = rowsOf(rowsResult(c));
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
         const col = c.draw.column || columns[0];
+        // diff: {against}: a second query's text (by its id), else a field of the same row; nothing there: all added
+        const otherOf = (r: Row) => {
+          if (!diff?.against) return undefined;
+          const other = c.by.get(String(diff.against));
+          if (other && other !== rowsResult(c)) { const o = rowsOf(other); return o.rows.length ? o.rows[0][c.draw.column || o.columns[0]] ?? "" : ""; }
+          return r[String(diff.against)] ?? "";
+        };
+        const head = c.draw.crumbs && (c.draw.format || "markdown") === "fields"
+          ? { crumbs: crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")),
+              kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail } : undefined;
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
-          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout} />);
+          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout}
+            head={head} against={otherOf(rs[0])} context={diff?.context} />);
       }}
     </Framed>
   );
+}
+
+/** A page head's breadcrumbs from the page's address (system path / kind / name: the owner's rule, the same on every
+ *  page): each system from the top level down to the one the address is in, then the kind word (its list's page where
+ *  it has one) and the name. */
+function useCrumbs(): (kind: string, name: string) => Crumb[] {
+  const { at, scope, table } = useAddress();
+  const { status } = useStatus();
+  return (kind, name) => {
+    const chain: string[] = [];
+    for (let s: string | null = scope; s != null && table?.scopes[s] && !chain.includes(s); s = table.scopes[s].within) chain.unshift(s);
+    if (!chain.length || chain[0] !== "") chain.unshift("");
+    const out: Crumb[] = chain.map((s) => ({ text: s ? table?.scopes[s]?.name || s : status?.name || "everything", to: scopeHref(s, "overview") }));
+    const kindTo = !at ? undefined : at.kind === "item" ? projectionHref(at.name, "", scope)
+      : at.kind === "agent" ? scopeHref(scope, "agents") : at.kind === "goal" ? scopeHref(scope, "goals") : undefined;
+    if (kind) out.push({ text: kind, to: kindTo });
+    if (name) out.push({ text: name });
+    return out;
+  };
 }
 
 /** C7: the record's events, newest first, as its event query finds them (the third source, the record itself: the

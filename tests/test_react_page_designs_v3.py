@@ -125,7 +125,8 @@ def test_v3_overview(browser, site):
 
 def test_v3_a_goal_as_the_steps_of_its_loop(browser, site):
     pg = opened(browser, site + "/modelling/goals/events-explained?design=v3")
-    present(pg, "Where it stands", "Its steps now", "Each unexplained-events item's journey through the steps",
+    pg.locator("[data-page-head] [data-kind]", has_text="goal").wait_for(timeout=WAIT)   # its head: goal NAME
+    present(pg, "Its steps now", "Each unexplained-events item's journey through the steps",
             "Little's law per step", "Is its loop working?")
     little = panel(pg, "Little's law per step")
     little.locator("td", has_text="waiting before Draft").wait_for(timeout=WAIT)
@@ -136,7 +137,8 @@ def test_v3_a_goal_as_the_steps_of_its_loop(browser, site):
 
 def test_v3_another_goal_has_no_unexplained_steps(browser, site):
     pg = opened(browser, site + "/chirp/goals/pending-short?design=v3")
-    present(pg, "Where it stands", "Is its loop working?")
+    pg.locator("[data-page-head] h1", has_text="pending-short").wait_for(timeout=WAIT)
+    present(pg, "Is its loop working?")
     expect(panel(pg, "Its steps now")).to_have_count(0, timeout=WAIT)              # quiet: it counts no unexplained events
     expect(panel(pg, "Little's law per step")).to_have_count(0, timeout=WAIT)
     assert settled(pg) == []
@@ -164,7 +166,8 @@ def test_v3_diagrams(browser, site):
 
 def test_v3_an_unexplained_events_item(browser, site):
     pg = opened(browser, site + f"/{UX}/ec2-feed?design=v3")
-    present(pg, "These events", "Its journey through the steps", "The change drafted for it",
+    pg.locator("[data-page-head] h1", has_text="source: ec2-feed").wait_for(timeout=WAIT)   # by its fields
+    present(pg, "Its journey through the steps", "The change drafted for it",
             "Why it came back: the reviewer's findings")
     panel(pg, "Why it came back").get_by_text("fold by the event's own time").wait_for(timeout=WAIT)
     assert settled(pg) == []

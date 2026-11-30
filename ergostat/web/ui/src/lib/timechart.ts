@@ -101,6 +101,15 @@ export function ticks(lo: number, hi: number, n = 3): number[] {
  *  number: that), or null when nothing is cut. */
 export function clipTop(values: number[], clip: unknown): number | null {
   if (typeof clip === "number" && Number.isFinite(clip)) return values.some((v) => v > clip) ? clip : null;
+  if (clip === "outliers") {
+    // Tukey's far fence (q3 + 3 × the interquartile range) of the values read: a burst a few points long (a collector's
+    // backfill, recorded at once) is cut whatever share of the window is still before the record began (its zeros)
+    const read = values.filter((v) => v > 0);
+    if (read.length < 4) return null;
+    const q1 = quantile(read, 0.25)!, q3 = quantile(read, 0.75)!;
+    const fence = q3 + 3 * Math.max(q3 - q1, q3 * 0.1);
+    return Math.max(...read) > fence ? fence : null;
+  }
   if (clip !== "p95" || values.length < 4) return null;
   const q = quantile(values, 0.95)!;
   const most = Math.max(...values);

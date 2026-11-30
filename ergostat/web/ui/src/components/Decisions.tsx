@@ -3,6 +3,7 @@ import { apiPost } from "../lib/api";
 import { clock, dur, fmt, nowS } from "../lib/format";
 import { useStatus } from "../state/status";
 import { Code } from "./Markdown";
+import { DiffView, unifiedLines } from "./general";
 import { AppLink, Button, Fold } from "./ui";
 
 /* What waits on a person (the inbox, SPEC §12o; the Design Bible C12), each a decision drawn as its fields, never one
@@ -91,7 +92,7 @@ function Change({ e, title }: { e: Entry; title: string }) {
   return (
     <Field name="change">
       {(c.summary || e.summary) !== title && <div>{c.summary || e.summary}</div>}
-      {c.diff && <Fold summary={`The diff: ${lines} line${lines === 1 ? "" : "s"} changed`} className="wait-diff"><Code code={c.diff} lang="diff" /></Fold>}
+      {c.diff && <div className="wait-diff" data-lines={lines}><DiffView lines={unifiedLines(c.diff)} context={3} /></div>}
       {c.command && <Fold summary="The command it runs" className="wait-command"><Code code={c.command} lang="shell" /></Fold>}
     </Field>
   );

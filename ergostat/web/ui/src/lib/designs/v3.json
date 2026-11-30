@@ -20,6 +20,8 @@
     "overview": {
       "title": "Overview",
       "panels": [
+        {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Overview' as name"},
+         "draw": {"format": "fields", "crumbs": "address"}},
         {"panel": "time-chart", "id": "arrivals", "size": "s",
          "note": "a collector (a block whose daemon ergostat runs): its events a step, as an individuals chart: the centre line the mean, dashed the natural limits (mean ± 2.66 × the mean moving range)",
          "query": {"id": "n", "model": "all | where kind = block and name = $row | events | as series", "kind": "count", "unit": "events"},
@@ -63,9 +65,9 @@
     "goal": {
       "title": "A goal, as the steps of its loop",
       "panels": [
-        {"panel": "document", "id": "head", "title": "Where it stands", "size": "full", "fit": true,
-         "query": {"model": "all | goal $goal | where kind = goal | show state, keeps, y, e, acting, stuck at | as document", "goal": "$goal"},
-         "draw": {"format": "fields", "layout": "row"}},
+        {"panel": "document", "id": "head", "size": "full", "fit": true,
+         "query": {"model": "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document", "goal": "$goal"},
+         "draw": {"format": "fields", "layout": "row", "crumbs": "address", "kind": "goal"}},
         {"panel": "stat", "id": "steps", "title": "Its steps now", "size": "full", "fit": true, "quiet": true,
          "note": "the unexplained-events items this goal's stock counts, by the step that holds them",
          "query": {"sql": "select case state when 'unexplained' then 'waiting before Draft' when 'sent-back' then 'sent back, to draft again' when 'judging' then 'with the judge' when 'reviewing' then 'with the reviewer' when 'waiting' then 'waiting for you' when 'explained' then 'written' when 'held' then 'held' when 'ignored' then 'ignored' end as label, count(*) as value from item_list where projection = 'ergostat.unexplained' and exists (select 1 from model_goals where goal = :goal and of = 'stock.unexplained-events') group by state order by min(entered)", "goal": "$goal"},
@@ -106,6 +108,9 @@
     "projection": {
       "title": "A projection",
       "panels": [
+        {"panel": "document", "id": "head", "size": "full", "fit": true,
+         "query": {"sql": "select 'projection' as kind, :projection as name", "projection": "$projection"},
+         "draw": {"format": "fields", "crumbs": "address"}},
         {"panel": "projection-summary", "id": "summary", "projection": "$projection", "size": "full", "fit": true},
         {"panel": "stat", "id": "counts", "title": "What it holds", "size": "full", "fit": true,
          "query": {"sql": "select 'objects' as label, count(*) as value from item_list where projection = :projection union all select 'not finished', count(*) from item_list l where l.projection = :projection and l.state not in (select state from model_states where projection = :projection and finished = 1) union all select 'events taken', coalesce(sum(events), 0) from item_list where projection = :projection union all select 'kinds of event', count(*) from (select 1 from projection_events where projection = :projection and at >= :since group by kind) union all select 'fields', count(*) from model_fields where projection = :projection", "projection": "$projection"},
@@ -139,6 +144,8 @@
     "diagrams": {
       "title": "Diagrams",
       "panels": [
+        {"panel": "document", "id": "head", "size": "full", "fit": true, "query": {"sql": "select 'Diagrams' as name"},
+         "draw": {"format": "fields", "crumbs": "address"}},
         {"panel": "diagram", "id": "process", "title": "What does my system look like? Its process map", "size": "full", "fit": true,
          "note": "a row a projection: a box a state (its objects now), an arrow a move with its count; double-ruled: finished",
          "query": {"model": "$system | drop where internal | as process", "system": "$system"},
@@ -165,9 +172,9 @@
     "ergostat.unexplained": {
       "title": "An unexplained-events item",
       "panels": [
-        {"panel": "document", "id": "head", "title": "These events", "size": "full", "fit": true,
-         "query": {"sql": "select l.state, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then f.value end) as events, strftime('%Y-%m-%d %H:%M', l.first, 'unixepoch', 'localtime') as \"first seen\" from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id", "item": "$item"},
-         "draw": {"format": "fields", "layout": "row", "empty": "Nothing is recorded about these events yet."}},
+        {"panel": "document", "id": "head", "size": "full", "fit": true,
+         "query": {"sql": "select 'ergostat.unexplained' as kind, l.state, max(case when f.field = 'round' then f.value end) as round, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, max(case when f.field = 'count' then f.value end) as events, strftime('%Y-%m-%d %H:%M', l.first, 'unixepoch', 'localtime') as \"first seen\" from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id", "item": "$item"},
+         "draw": {"format": "fields", "layout": "row", "crumbs": "address", "name": "source: {source} · {type}", "trail": true, "empty": "Nothing is recorded about these events yet."}},
         {"panel": "spans", "id": "journey", "title": "Its journey through the steps", "size": "full", "fit": true,
          "note": "its stays, one lane: the state as a word on each",
          "query": {"model": "all | projection ergostat.unexplained | items | where id = $item | stays | as table", "item": "$item"},

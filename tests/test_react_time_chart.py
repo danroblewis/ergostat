@@ -57,6 +57,12 @@ dashboards:
         draw: {{split: role, series: {{arrivals: {{style: line, dash: auto}}}}, y: {{clip: p95}}, legend: below}}
         on: {{click: {{set: source, from: source}}}}
       - panel: time-chart
+        title: Backfilled
+        size: full
+        query: {{id: b, sql: "{SERIES}select time, 'feed' as label, case when n < 10 then 0 when n = 10 then 4000 else 5 + n % 4 end as value from t",
+                kind: rate, unit: events/min}}
+        draw: {{y: {{clip: outliers}}}}
+      - panel: time-chart
         title: Events recorded
         size: full
         query: {{id: n, sql: "{SERIES}select time, 'feed' as label, case when n = 1 then 500 when n = 12 then 60 else 10 + n % 3 end as value from t",
@@ -129,6 +135,9 @@ def test_levels_and_rates_in_panes_of_their_own_marked_and_cut(browser, site):
     dashes = {lines.nth(i).get_attribute("stroke-dasharray") for i in range(lines.count())}
     assert len(dashes) == 2                                                    # two lines told apart by dash, not hue
     assert rates.locator("[data-off-scale]").count() == 1 and "off the scale: 900" in rates.locator(".tc-said").inner_text()
+    back = panel(pg, "Backfilled")                                             # a backfill cut, the zeros before it not
+    back.locator("[data-off-scale]").first.wait_for(state="attached", timeout=WAIT)  # counted: the rest keeps its scale
+    assert back.locator("[data-off-scale]").count() == 1 and "off the scale: 4" in back.locator(".tc-said").inner_text()
     pg.screenshot(path=str(SHOTS / "levels-rates.png"), full_page=True) if SHOTS else None
     rates.locator(".tc-legend li", has_text="ec2-feed").click()                 # B2: the series' name sets $source
     pg.wait_for_url("**var-source=ec2-feed**", timeout=WAIT)

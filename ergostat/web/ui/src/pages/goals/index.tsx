@@ -5,7 +5,7 @@ import { EditableDashboard, useEditing } from "../../components/panels/EditableD
 import type { PanelDef } from "../../components/panels/types";
 import { windowNote } from "../../lib/format";
 import { GOAL } from "../../lib/pages";
-import { pageDashboard } from "../../lib/designs";
+import { headed, pageDashboard } from "../../lib/designs";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 
@@ -48,7 +48,7 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
   const base = useMemo(() => pageDashboard("goals", design), [design]);
   const ed = useEditing({ base, target: { name: "goals", system }, bind: { system } });
   const decorate = useMemo(() => (d: PanelDef) => (d.panel === "goals" ? { ...d, onOpen: open, selected }
-    : d.panel === "projection-summary" && d.projection === GOAL ? { ...d, heading: 1 } : d), [open, selected]);
+    : d.panel === "projection-summary" && d.projection === GOAL && !headed(base.panels) ? { ...d, heading: 1 } : d), [open, selected, base]);
   const w = windowNote(status);
 
   return (
