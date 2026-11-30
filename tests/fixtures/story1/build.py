@@ -271,10 +271,25 @@ def build(dest: Path, now: float | None = None) -> Project:
             costs_record.write_series(p, "drafter", done, at(end))
 
     _readings(p, now, events)
+    _fit(p, now)
     _crossings(p, now)
     _decision(p, at(13))
     entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
+
+
+def _fit(p: Project, now: float) -> None:
+    """model-error's readings, as its sensor (``builtin: ergostat.model.fit``, every minute) would have taken them: the
+    replay's scaled error on the record, the Fit page's total, so the goal model-fits is measured beside the fit the
+    Fit page shows, never "no reading yet" (measured once, at the end: the record before it is the same backfill)."""
+    from ergostat.numbers import measures
+    v = measures.measure(p, "ergostat.model.fit")
+    sensor = next(iter(p.model.spec.stocks["model-error"].sensors.values()), None)
+    if v is None or sensor is None:
+        return
+    for k in range(3):
+        p.measurements.add(sensor.series, float(v), now - 60 * (2 - k))
+    p.measurements.flush()
 
 
 MODEL = "claude-haiku-4-5"

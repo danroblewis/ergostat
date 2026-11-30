@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath } from "./geom";
 import { bdCaption, UPKEEP, type Layout } from "./layout";
@@ -228,10 +229,19 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
   const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
   const y = row.y || {}, sen = row.sensor;
   const per = (p: string) => PER[p] || `/${p}`;
-  const unit = y.unit && y.unit !== "1" ? ` ${y.unit}` : "";
+  // a time kept in hours said as the duration it is (38m beside r's ≤ 45m), y, yₘ and e alike; else its unit after it
+  const timed = ["h", "hour", "hours", "hr", "hrs"].includes(String(y.unit || "").trim().toLowerCase());
+  const unit = y.unit && y.unit !== "1" && !timed ? ` ${y.unit}` : "";
+  const num = (v: unknown, signed = false) => (timed && typeof v === "number"
+    ? (Math.abs(v) * 3600 < 0.5 ? "0" : `${v < 0 ? "−" : signed && v > 0 ? "+" : ""}${dur(Math.abs(v) * 3600)}`) : rowNum(v, signed));
   const dv = row.d ? (row.d.value == null ? "none yet" : `${rowNum(row.d.value, true)} ${per(row.d.per)}`) : "";
   const vv = row.v ? (row.v.value == null ? "none yet" : `${rowNum(row.v.value)} ${per(row.v.per)}`) : "";
   const sign = (s: number) => (s > 0 ? "+" : "−");
+  // one sign convention (e = r − y, the feedback's minus on the first sum): a valve that lowers the stock enters the
+  // stock's sum with −, so the controller that opens it as e falls below 0 is a negative gain, drawn −K (its function
+  // with the sign before it); the loop's signs then multiply to −, balancing, as it is
+  const negGain = !!row.v && row.v.sign < 0;
+  const oneIn = !row.v && !row.d;                     // nothing but the controller's line into the stock: no sum there
   return (
     <svg className={`lr${compact ? " lr-compact" : ""}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" data-goal={row.goal}
       aria-label={`The loop of ${row.goal}: ${row.keeps}${row.word && row.word !== "met" ? `, ${row.word}` : ""}`}>
@@ -242,7 +252,7 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
       {!compact && <text x={cx1 - 22} y={RB.Y - 8} className="lr-sign">+</text>}
       {!compact && <text x={cx1 + 7} y={RB.Y + 28} className="lr-sign">−</text>}
       <Wire pts={[[cx1 + RB.SUM / 2, RB.Y], [x0, RB.Y]]} />
-      {!compact && <Sig x={112} y={RB.Y - 10} sym="e" value={rowNum(row.e?.value)} show={values} title={`e = r − y: ${rowNum(row.e?.value)}${unit}`} />}
+      {!compact && <Sig x={112} y={RB.Y - 10} sym="e" value={num(row.e?.value)} show={values} title={`e = r − y: ${num(row.e?.value)}${unit}`} />}
       {/* the controller and the actuators, a slot each */}
       {blocks.map((b, i) => {
         const x = x0 + i * RB.SLOT, last = i === n - 1;
@@ -261,7 +271,7 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         const word = marked(part) ? mark.says : b.role === "valve" && marked("valve") ? mark.says : undefined;
         return (
           <g key={i}>
-            <Box x={x} y={top} fn={b.fn} heavy={marked(part) || !!word || (!!draw.live && b.running)} part={part}
+            <Box x={x} y={top} fn={negGain && i === 0 && b.kind !== "valve" && b.fn ? `−${b.fn}` : b.fn} heavy={marked(part) || !!word || (!!draw.live && b.running)} part={part}
               cap={b.kind === "valve" ? b.flow : b.block} sub={b.kind === "valve" ? (b.block ? `valve, by ${b.block}` : "valve") : rungWords(b)}
               word={word} to={b.kind === "valve" ? null : agentHref(b.block)} compact={compact} />
             {wire}
@@ -271,7 +281,8 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         );
       })}
       {/* the stock's sum: v from the left, d from above in the lighter line */}
-      <circle cx={cx2} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+      {oneIn ? <Wire pts={[[cx2 - RB.SUM / 2, RB.Y], [cx2 + RB.SUM / 2, RB.Y]]} head={false} />
+        : <circle cx={cx2} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />}
       {!compact && row.v && <text x={cx2 - 24} y={RB.Y - 8} className="lr-sign">{sign(row.v.sign)}</text>}
       {!compact && row.d && (
         <g className="lr-dist" data-sig="d">
@@ -289,8 +300,8 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         to={null} compact={compact} />
       {/* y out, and back along the one return path through the sensor */}
       <Wire pts={[[xp + RB.W, RB.Y], [xe, RB.Y]]} />
-      <Sig x={xb + 30} y={RB.Y - 10} sym="y" value={`${rowNum(y.value)}${y.value != null ? unit : ""}`} show={values || compact}
-        title={`y, ${y.part}: ${rowNum(y.value)}${unit}`} />
+      <Sig x={xb + 30} y={RB.Y - 10} sym="y" value={`${num(y.value)}${y.value != null ? unit : ""}`} show={values || compact}
+        title={`y, ${y.part}: ${num(y.value)}${unit}`} />
       <circle cx={xb} cy={RB.Y} r={3} className="lr-dot" />
       {compact || !sen ? (
         <Wire pts={[[xb, RB.Y], [xb, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />
@@ -301,8 +312,8 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
             cap={sen.name} sub={[sen.rung, sen.every].filter(Boolean).join(", ")} to={null} />
           <Wire pts={[[xs, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />
           <Sig x={Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}
-            value={row.ym?.value == null ? "none yet" : `${rowNum(row.ym.value)} at ${clock(row.ym.at)}`}
-            title={`yₘ, the sensor's reading: ${rowNum(row.ym?.value)}${unit}${row.ym?.at ? `, read ${clock(row.ym.at)}` : ""}`} />
+            value={row.ym?.value == null ? "none yet" : `${num(row.ym.value)} at ${clock(row.ym.at)}`}
+            title={`yₘ, the sensor's reading: ${num(row.ym?.value)}${unit}${row.ym?.at ? `, read ${clock(row.ym.at)}` : ""}`} />
         </>
       )}
     </svg>

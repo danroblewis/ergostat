@@ -693,7 +693,12 @@ export function layoutChain(g: any, perRowAsked?: number): Layout {
     const got = choose(cands);
     block(got);
     const b = boxes[id];
-    labels[id] = { x: got.x - b.x, y: got.y - b.y, width: got.w, height: got.h, ...(vertical.has(id) ? { align: got.x > c.x ? "start" : "end" } : {}) };
+    // a label that found room only away from its valve says which pipe it names: a hairline from it to its valve
+    // (a crowded stock's five inflows, each its own label, none read as its neighbour's)
+    const gap = Math.hypot(Math.max(got.x - c.x, 0, c.x - got.x - got.w), Math.max(got.y - c.y, 0, c.y - got.y - got.h));
+    const far = kind(id) !== "cloud" && gap > C.LABEL_DY + 14;
+    labels[id] = { x: got.x - b.x, y: got.y - b.y, width: got.w, height: got.h, ...(vertical.has(id) ? { align: got.x > c.x ? "start" : "end" } : {}),
+      ...(far ? { leader: { x: c.x - b.x, y: c.y - b.y } } : {}) };
   }
 
   const children: Placed[] = Object.entries(boxes).map(([id, b]) => ({

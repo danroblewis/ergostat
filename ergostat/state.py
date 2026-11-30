@@ -138,6 +138,8 @@ def counted(project, flow: str, t0: float, t1: float) -> float | None:
     if not q or q.get("kind") not in spec.items:
         return None
     from .spec import items as its
+    if q.get("sum"):            # a field summed over the items moving (events-taken: each change's explained events)
+        return float(sum(x for t, x in its.summed(project.events, spec, q, t0, t1) if t > t0))
     key, state, came = its.move_of(q)
     where = q.get("where") or {}
     return float(sum(1 for t in its.moved(project.events, spec, q["kind"], key, state, t0, t1, where, at=t1,
@@ -152,6 +154,9 @@ def moved(project, flow: str, t0: float, t1: float) -> float | None:
         return got
     r = mean_rate(project, flow, t0, t1)
     return None if r is None else r * (t1 - t0) / 3600.0
+
+
+moved_count = counted       # (the snapshot's name for it: ``counted`` is a local there)
 
 
 def snapshot(project, window: float = WINDOW, now: float | None = None) -> dict:
@@ -205,8 +210,11 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         for s in sensors:
             got = _latest(project, f"sensor/{s.name}", now)
             if got is not None:
-                # the average over the window, not the latest reading: one quiet scan is not a stopped flow
-                avg = mean_rate(project, f.name, start, now)
+                # what it moved in the window, over the window, when it counts items (so a stock's flows add up to its
+                # change on the drawing: the same count explains the stock below); else the average of its readings,
+                # not the latest: one quiet scan is not a stopped flow
+                n = moved_count(project, f.name, start, now)
+                avg = n / hours if n is not None else mean_rate(project, f.name, start, now)
                 rate = avg if avg is not None else got[1]
                 how = f"measured by {s.name}"
         valve = m.valve_of(f.name)
@@ -255,6 +263,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         pts = full[name]
         span = max(pts[-1][0] - pts[0][0], 1e-9) / 3600.0
         _, explained, unexplained, significant = explain(name, pts)
+        exceeds = significant           # more than noise over the window: drawn, so the drawing adds up (graph.py)
         # a real unexplained flow persists: it shows in the recent half of the window too, the same
         # way; something that happened once, long ago in the window, is not flagged for an hour
         mid = pts[0][0] + (pts[-1][0] - pts[0][0]) / 2
@@ -270,7 +279,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
         if able and abs(unexplained) > 1e-9:
             for f in able:
                 sign = 1 if f.target == name else -1
-                flows[f.name].update(rate=sign * share / span, how=f"estimated from {name}", estimated=True)
+                flows[f.name].update(rate=sign * share / hours, how=f"estimated from {name}", estimated=True)   # (over the window, as the measured flows beside it)
             residuals[name] = {"unexplained": unexplained, "explained": explained, "change": s["change"],
                                "absorbed_by": [f.name for f in able], "significant": False, "hours": span}
         elif estimated and significant:
@@ -280,7 +289,8 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                                "why": f"{', '.join(f.name for f in backwards)} would have to run backwards to explain it"}
         else:
             residuals[name] = {"unexplained": unexplained, "explained": explained, "change": s["change"],
-                               "absorbed_by": [], "significant": significant, "hours": span}
+                               "absorbed_by": [], "significant": significant, "hours": span,
+                               "exceeds": exceeds}
 
     for name, s in stocks.items():
         for f in m.flows_of(name):
@@ -1293,6 +1303,22 @@ def _refused_link(name: str) -> str:
     """The lines an agent printed that ergostat refused: its ``agent.refused`` events, on the Events page."""
     from urllib.parse import quote
     return f"/events?match=agent.refused&item={quote(name, safe='')}"
+
+
+HOURS = ("h", "hour", "hours", "hr", "hrs")     # (spec/compile.py HOUR_WORDS: a time kept in hours)
+
+
+def said(x, unit: str | None = "") -> str:
+    """A value as a diagram says it beside its setpoint: a time kept in hours as a duration (0.629 hours: 37m), so
+    its two sides compare in one unit; else the number, thousands separated (9,357), as the page's tables say it."""
+    if x is None or isinstance(x, bool) or not isinstance(x, int | float):
+        return fmt(x)
+    if (unit or "").strip().lower() in HOURS:
+        from .durations import human
+        return ("−" if x < 0 else "") + human(abs(x) * 3600.0) if x else "0"
+    if abs(x) >= 1000:
+        return f"{x:,.0f}"
+    return fmt(x)
 
 
 def fmt(x) -> str:

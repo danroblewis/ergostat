@@ -415,3 +415,67 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     got = answer(live, p, f"all | projection {AGENT} | items | where state = idle | show id | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its object's own state, as a filter reads it
     assert f"{AGENT}/drafter" in [r[0] for r in got["rows"]]
+
+
+def test_unexplained_events_add_up_on_the_drawing_its_estimated_rise_drawn_inferred(seeded):
+    """Round 3 (engineer 7, 9, 15): unexplained-events read in 624/min, out 533/min, yet fell from 17,767 to 9,357:
+    dS/dt ≠ in − out, and no residual drawn. Its outflow events-taken sums each change's explained events (``sum:``),
+    which the residual counted as one change each; and its rise, estimated from the stock, was drawn as if measured.
+    Now the outflow is what it moved in the window, the rise what the stock's change leaves (the residual, named),
+    drawn inferred (dashed, hollow), and in − out over the window is the stock's change."""
+    from ergostat import graph, state
+    p, now = seeded
+    snap = state.snapshot(p, window=3600, now=now)
+    r = snap["residuals"]["unexplained-events"]
+    assert r["explained"] == pytest.approx(-8698, abs=1)       # each change's explained, summed (was −1: one change)
+    fl = snap["flows"]
+    assert fl["unexplained-arrived"]["estimated"] and fl["events-taken"]["how"].startswith("measured")
+    hours = max(now - max(now - 3600, p.events.first_time()), 60.0) / 3600.0
+    net = (fl["unexplained-arrived"]["rate"] - fl["events-taken"]["rate"]) * hours
+    assert net == pytest.approx(snap["stocks"]["unexplained-events"]["change"], rel=0.06)
+    g = graph.control(p.model, snap, set(p.model.stocks) | set(p.model.flows))
+    node = next(n for n in g["nodes"] if n["id"] == "flow:unexplained-arrived")
+    assert node["inferred"] and "estimated from unexplained-events" in node["how"]
+    assert all(e.get("inferred") for e in g["edges"] if e.get("flow") == "unexplained-arrived")
+    assert not any(n["id"] == "residual:unexplained-events" for n in g["nodes"])    # (absorbed: drawn once, named)
+
+
+def test_a_time_kept_in_hours_reads_as_a_duration_and_one_diagram_has_one_rate_unit(seeded):
+    """Round 3 (all four testers): oldest-task-running, kept in hours, read "0.629 hours" beside its setpoint ≤ 45m, and
+    tasks/min sat beside tasks/h in one diagram. A time is said as the duration it is, a number from 1,000 grouped,
+    and a diagram's rates share one unit."""
+    from ergostat import graph, state
+    p, now = seeded
+    assert state.said(0.629, "hours") == "37m" and state.said(9357.0, "events") == "9,357" and state.said(0.0, "h") == "0"
+    snap = state.snapshot(p, now=now)
+    g = graph.control(p.model, snap, set(p.model.stocks) | set(p.model.flows))
+    aux = next(n for n in g["nodes"] if n["id"] == "stock:oldest-task-running")
+    assert re.fullmatch(r"\d+m", aux["valueText"]) and aux["unit"] == "" and aux["keptIn"] == "hours"
+    tails = {re.sub(r"^[^/]*", "", n["rateText"]) for n in g["nodes"] if n.get("flow") and n.get("rateText")}
+    assert len(tails) == 1, tails
+
+
+def test_a_single_goal_s_values_carry_its_unit_and_what_it_holds_says_its_kind(seeded):
+    """Round 3: the goal page called oldest-task-running a stock, and said its value bare (0.629). A goal's value, y and
+    e columns carry its part's unit (the page says a time as one), and what it holds is called an auxiliary."""
+    import base64
+    import json
+
+    from ergostat.web.server import Live, api
+    p, _ = seeded
+    q = base64.urlsafe_b64encode(json.dumps({"since": "start", "queries": [{"id": "a", "source": "model", "text":
+        "all | goal tasks-running-on-time | where kind = goal | show stock, value, y, e | as table"}]}).encode()).decode()
+    got = api(Live(p), "query", {"q": [q]})["results"][0]
+    units = {c["name"]: c.get("unit") for c in got["columns"]}
+    assert units["value"] == units["y"] == units["e"] == "hours"
+    assert got["rows"][0][1] == "oldest-task-running, an auxiliary"
+
+
+def test_model_fits_is_measured_beside_the_fit_the_fit_page_shows(seeded):
+    """Round 3 (engineer 21): model-fits said "unmeasured, no reading yet" while the Fit page showed nmse 0.352: the
+    fixture's model-error had no reading. It has its sensor's readings, the fit the Fit page shows."""
+    from ergostat import state
+    p, now = seeded
+    snap = state.snapshot(p, now=now)
+    assert snap["stocks"]["model-error"]["value"] == pytest.approx(0.352, abs=0.01)
+    assert snap["loops"]["model-fits"]["status"] != "unknown"

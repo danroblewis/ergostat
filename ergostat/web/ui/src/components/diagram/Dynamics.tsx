@@ -114,6 +114,14 @@ function Valve({ n, w, h, vertical }: { n: any; w: number; h: number; vertical?:
 }
 
 /** A line of a part's label: a flow's name (600), its rung word and block (the rung word muted), or its rate. */
+/** A hairline from a label placed away from its valve to the valve (chain.ts: `leader`), from the label's nearest edge. */
+function LabelLeader({ lb }: { lb: any }) {
+  const h = lb.height || 16, { x, y } = lb.leader;
+  const ex = Math.min(Math.max(x, lb.x), lb.x + lb.width), ey = Math.min(Math.max(y, lb.y), lb.y + h);
+  const len = Math.hypot(x - ex, y - ey) || 1, cut = Math.min(14, len / 2);
+  return <line className="sd-leader" x1={ex} y1={ey} x2={x - ((x - ex) / len) * cut} y2={y - ((y - ey) / len) * cut} />;
+}
+
 function LabelLine({ l, x, y, anchor, cloud }: { l: SdLine; x: number; y: number; anchor: "start" | "middle" | "end"; cloud: boolean }) {
   if (l.kind === "block") {
     return (
@@ -282,6 +290,7 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
               <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />
               {/* its label's whole box takes the click, not only the strokes of its letters */}
+              {lb?.leader && lines.length > 0 && <LabelLeader lb={lb} />}
               {lb && lines.length > 0 && <rect className="label-hit" x={lb.x} y={lb.y} width={lb.width} height={lb.height || lines.length * 16 + 4} fill="transparent" />}
               {lb && lines.map((l, i) => (
                 <LabelLine key={i} l={l} x={lb.align === "start" ? lb.x : lb.align === "end" ? lb.x + lb.width : lb.x + lb.width / 2} y={lb.y + 13 + i * 16}

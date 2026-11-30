@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
-import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, wordsOf } from "../lib/format";
+import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { sayFirst } from "../lib/says";
@@ -101,6 +101,8 @@ export interface ColumnDef {
 }
 /** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
 const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
+const MONEY = ["usd", "$", "dollar", "dollars"];
+export const isHours = (u?: string | null): boolean => !!u && HOUR_UNITS.includes(u.trim().toLowerCase());
 
 /** A column's unit for this row: its `unit`, or the row's column a `{column}` names. */
 export function unitOf(c: ColumnDef, row: Row): string | undefined {
@@ -113,7 +115,9 @@ export function unitOf(c: ColumnDef, row: Row): string | undefined {
 /** A number in its unit's words: a time kept in hours as a duration (0.35 h: 21m), else the number and its unit. */
 export function inUnit(v: number, unit?: string): string {
   if (unit && HOUR_UNITS.includes(unit.trim().toLowerCase())) return v === 0 ? "0" : `${v < 0 ? "−" : ""}${dur(Math.abs(v) * 3600)}`;
-  return `${fmt(v)}${unit && unit !== "share" ? ` ${unit}` : ""}`;
+  if (unit && MONEY.includes(unit.trim().toLowerCase())) return usd(v);        // money as money: $0.03, never 0.0301 USD
+  if (unit === "%") return `${fmt(v)}%`;
+  return `${fmt(v)}${unit && unit !== "share" && !/^[0-9.]+$/.test(unit) ? ` ${unit}` : ""}`;   // (the unit "1": no unit)
 }
 
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
@@ -522,7 +526,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
 
 /** A number as the format says. */
 const said = (v: unknown, format?: string, unit?: string): string => (v == null ? "–" : typeof v !== "number" ? textOf(v)
-  : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : `${fmt(v)}${unit ? ` ${unit}` : ""}`);
+  : format === "duration" ? dur(v) : format === "share" ? shareText(v) : format === "ago" ? ago(v) : inUnit(v, unit));
 
 /** C2's tiles under headings (`group`), each a value of that column, in the order first met. */
 function grouped(rows: Row[], by: string | undefined): [string | null, Row[]][] {
@@ -913,13 +917,13 @@ export const fieldSaid = (types: Record<string, string | undefined>, k: string, 
   units: Record<string, string | undefined> = {}): string =>
   typeof v === "number" && types[k] === "time" ? stamp(v) : typeof v === "number" && types[k] === "duration" ? dur(v)
     : typeof v === "number" && types[k] === "share" ? shareText(v)
-    : typeof v === "number" && types[k] === "number" ? `${fmt(v)}${units[k] ? ` ${units[k]}` : ""}`
+    : typeof v === "number" && types[k] === "number" ? inUnit(v, units[k])
     : Array.isArray(v) && v.every((x) => x == null || typeof x !== "object") ? (v.length ? v.join(", ") : "none")   // a list: its values
     : typeof v === "object" ? wordsOf(v) : String(v);
 
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
  *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */
-function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?: Record<string, string | undefined> }) {
+function PageHeadView({ row, head, types = {}, units = {} }: { row: Row; head: Head; types?: Record<string, string | undefined>; units?: Record<string, string | undefined> }) {
   const kind = headWord(head.kind, row, "kind");
   const nameCol = typeof head.name === "string" && !head.name.includes("{") ? head.name : "name";
   const own = head.columns?.find((c) => c.name === nameCol);       // the name drawn as its column says (a link)
@@ -954,7 +958,7 @@ function PageHeadView({ row, head, types = {} }: { row: Row; head: Head; types?:
           </dl>
         ) : facts.length > 0 && (
           <dl className="general-fields-row" data-layout="row">
-            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v)}</dd></div>)}
+            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{fieldSaid(types, k, v, units)}</dd></div>)}
           </dl>
         )}
       </div>
@@ -1072,7 +1076,7 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   types?: Record<string, string | undefined> }) {
   const [all, setAll] = useState(false);
   let body: ReactNode;
-  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} types={types} />;
+  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} types={types} units={units} />;
   const whole = format === "json" && typeof text !== "string" ? JSON.stringify(text, null, 2) : String(text ?? "");
   const ls = whole.replace(/\n+$/, "").split("\n");
   const cut = !all && lines != null && lines > 0 && ls.length > lines;
@@ -1095,7 +1099,7 @@ export interface Mark { time: number; label?: string; row: Row }
 export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string; label?: string }
 
 /** A pane's number as it is said: in seconds (unit `s`) a duration (4m, 2h 10m), else as the page writes numbers. */
-const inUnitSaid = (v: number, unit?: string): string => (unit === "s" ? dur(v) : fmt(+v.toPrecision(3)));
+const inUnitSaid = (v: number, unit?: string): string => (unit === "s" ? (Math.abs(v) < 0.5 ? "0" : `${v < 0 ? "−" : ""}${dur(Math.abs(v))}`) : fmt(+v.toPrecision(3)));
 
 const KIND_WORD: Record<string, string> = { level: "levels", rate: "rates", count: "counts" };
 const TONES = ["var(--fan-50)", "var(--fan-90)", "var(--line)", "var(--fill)"];   // a stack's bands, in greys
@@ -1124,7 +1128,7 @@ export function stackedOn(series: TSeries[], isStacked: (s: TSeries) => boolean,
 /** `split: series`: a pane's head, its series' name, unit and value now ("round · count · now 2"). */
 const seriesHead = (s: TSeries) => {
   const last = numbers(s.values).slice(-1)[0];
-  return [s.name, s.unit, last != null ? `now ${fmt(last)}` : null].filter(Boolean).join(" · ");
+  return [s.name, s.unit === "s" ? null : s.unit, last != null ? `now ${inUnitSaid(last, s.unit)}` : null].filter(Boolean).join(" · ");
 };
 
 /** `range: series`: the times its series hold, from the first to the last (a bar's half step beyond each end, so
@@ -1193,6 +1197,18 @@ const smoothPath = (run: [number, number][]) => run.map(([x, y], i) => {
   return `C ${mx} ${y0} ${mx} ${y} ${x} ${y}`;
 }).join(" ");
 
+/** A time kept in hours (0.629 hours) drawn as the durations it is (38m), so its axis, scale and setpoint read in the
+ *  unit the goal says it in (≤ 45m): its series and its band in seconds, unit `s`, which the chart says as durations. */
+function inSeconds(p: ChartProps): ChartProps {
+  const hours = (u?: string) => !!u && HOUR_UNITS.includes(u.trim().toLowerCase());
+  if (!p.series.some((x) => hours(x.unit))) return p;
+  const x3600 = (v: number | null | undefined) => (v == null ? v : v * 3600);
+  const series = p.series.map((x) => (hours(x.unit) ? { ...x, unit: "s", values: x.values.map((v) => (v == null ? null : v * 3600)) } : x));
+  const band = p.band && p.series.every((x) => hours(x.unit) || !x.unit)
+    ? { ...p.band, value: x3600(p.band.value) ?? null, lo: x3600(p.band.lo) ?? null, hi: x3600(p.band.hi) ?? null } : p.band;
+  return { ...p, series, band };
+}
+
 /** C3: behaviour over time. In a chart, each kind (levels, rates, counts) its own pane, or each unit with `split:
  *  unit`, headed with its unit: levels stepped, rates a line, counts bars, every line ink and several told apart by
  *  dash; a setpoint a muted dash, a band shaded; marks a muted dash with their words; `limits: xmr` the centre line
@@ -1202,7 +1218,8 @@ const smoothPath = (run: [number, number][]) => run.map(([x, y], i) => {
  *  its controller ran (a dot a change made, a hollow dot a run that made none), each with its symbol, value now and
  *  scale. A hover says the time and each value (B10) and is shown on every panel sharing the axis (B5); a drag sets
  *  the window (B4). */
-export function TimeChartView(p: ChartProps) {
+export function TimeChartView(given: ChartProps) {
+  const p = inSeconds(given);
   const [box, width] = useWidth<HTMLDivElement>(720);
   const [local, setLocal] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
@@ -1318,9 +1335,10 @@ export function TimeChartView(p: ChartProps) {
       parts.push(
         <g key="lab" className="tc-lab" data-symbol={d.head}>
           <text className="tc-symbol" x={0} y={H / 2 - 10}>{d.head}</text>
-          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" ? `${fmt(made ?? 0)} made` : now == null ? "–" : fmt(now)}</text>
+          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" ? `${fmt(made ?? 0)} made` : now == null ? "–" : inUnitSaid(now, d.unit)}</text>
           <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
-            : `${short(sc.lo)} to ${short(sc.hi)}${d.unit ? ` ${d.unit}` : ""}`}</text>
+            : d.unit === "s" ? `${sc.lo <= 0 ? "0" : dur(sc.lo)} to ${dur(sc.hi)}`        // (a time: its ends as durations)
+            : `${short(sc.lo)} to ${short(sc.hi)}${d.unit && !/^[0-9.]+$/.test(d.unit) ? ` ${d.unit}` : ""}`}</text>
         </g>,
       );
     } else if (!vals.length) parts.push(          // (no reading: said in the pane, never an empty scale)

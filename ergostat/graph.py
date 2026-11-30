@@ -5,7 +5,7 @@ what the log proves passed between them). Both are plain data; the web page lays
 from __future__ import annotations
 
 from . import rates
-from .state import fmt
+from .state import HOURS, fmt, said
 
 
 def _node(id, kind, label, **kw):
@@ -140,8 +140,9 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
                 stocks_drawn.add(end)
     for n in (x for x in m.stocks if x in stocks_drawn):
         s, st = m.stocks[n], snap["stocks"].get(n, {})
-        nodes.append(_node(f"stock:{n}", "auxiliary" if s.auxiliary else "stock", n, unit=s.unit, value=st.get("value"),
-                           valueText=fmt(st.get("value")), points=st.get("points", []), description=s.description,
+        timed = (s.unit or "").strip().lower() in HOURS       # a time: said as a duration, its unit in the words
+        nodes.append(_node(f"stock:{n}", "auxiliary" if s.auxiliary else "stock", n, unit="" if timed else s.unit,
+                           value=st.get("value"), valueText=said(st.get("value"), s.unit), keptIn=s.unit, points=st.get("points", []), description=s.description,
                            outside=n not in parts, systems=in_system.get(n, []), memory=not s.auxiliary,
                            **({"exogenous": True} if s.exogenous else {}),
                            **({"measured": _measured(spec, n)} if spec is not None else {}),
@@ -149,6 +150,11 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         for src in s.driven_by:                               # what an auxiliary follows: an influence, with its sign
             edges.append(_edge(f"flow:{src}" if src in m.flows else f"stock:{src}", f"stock:{n}", "influence",
                                polarity=s.polarity.get(src)))
+    # one rate unit for the whole diagram (tasks/min beside tasks/h reads as two scales): the one its typical drawn
+    # rate reads best in, unless the model says a flow's own (rate-unit:)
+    known = sorted(abs(r) for x in flows_drawn if (r := (snap["flows"].get(x) or {}).get("rate")))
+    per = rates.choose(known[len(known) // 2]) if known else None
+    unit_of = lambda x: rates.override_of(spec, x) or per          # noqa: E731
     for n in (x for x in m.flows if x in flows_drawn):
         f, fl = m.flows[n], snap["flows"].get(n, {})
         v = m.valve_of(n)
@@ -156,8 +162,8 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         pos = readings.get(f"valve/{v.name}") if v else None
         end = m.stocks.get(f.target or "") or m.stocks.get(f.source or "")
         nodes.append(_node(f"flow:{n}", glyph, v.name if v else n, flow=n, rate=fl.get("rate"), position=pos,
-                           rateText=rates.text(fl.get("rate"), end.unit if end else "", rates.override_of(spec, n)),
-                           how=fl.get("how"), estimated=fl.get("estimated", False), mode=v.mode if v else None, max=v.max if v else None,
+                           rateText=rates.text(fl.get("rate"), end.unit if end else "", unit_of(n)),
+                           how=fl.get("how"), estimated=fl.get("estimated", False), inferred=bool(fl.get("estimated")), mode=v.mode if v else None, max=v.max if v else None,
                            **({"over": o} if (o := _over(spec, n)) else {}),
                            agent=agent_of.get(v.name) if v else _badge(m, f.agent), load=not v and bool(f.agent),
                            twoWay=f.two_way,
@@ -169,20 +175,24 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
             if not end:
                 nodes.append(_node(cid, "cloud", "", flow=n, systems=in_system.get(n, [])))
         # polarity: the flow's effect on the stock at that end (an outflow lowers its source, an inflow raises its target)
-        edges.append(_edge(src, f"flow:{n}", "pipe", flow=n, polarity="-" if f.source else None, twoWay=f.two_way))
-        edges.append(_edge(f"flow:{n}", dst, "pipe", flow=n, arrow=True, polarity="+" if f.target else None, twoWay=f.two_way))
+        # a disturbance estimated from its stock (what the stock's known flows leave unexplained: state.py) is that
+        # stock's residual, named: drawn inferred (dashed, its bow tie hollow), never as if it were measured
+        inf = {"inferred": True} if fl.get("estimated") else {}
+        edges.append(_edge(src, f"flow:{n}", "pipe", flow=n, polarity="-" if f.source else None, twoWay=f.two_way, **inf))
+        edges.append(_edge(f"flow:{n}", dst, "pipe", flow=n, arrow=True, polarity="+" if f.target else None,
+                           twoWay=f.two_way, **inf))
     # a stock's residual (what its known flows leave unexplained, significantly: state.py) drawn as a flow of its own,
     # to a cloud when it fell short, from one when it rose more than they say: inferred from the record, never
     # declared (invariants 7 and 11), so the stock's count is conserved on the drawing, the rest said as evidence
     for n in (x for x in m.stocks if x in stocks_drawn and not m.stocks[x].auxiliary):
         r = (snap.get("residuals") or {}).get(n) or {}
-        if not r.get("significant") or not r.get("hours"):
+        if not (r.get("significant") or r.get("exceeds")) or r.get("absorbed_by") or not r.get("hours"):
             continue
         rate = r["unexplained"] / r["hours"]
         fid, cid = f"residual:{n}", f"cloud:residual:{n}"
         out = rate < 0
         nodes.append(_node(fid, "disturbance", f"{n} unexplained", flow=None, residual=n, inferred=True, rate=abs(rate),
-                           rateText=rates.text(abs(rate), m.stocks[n].unit, rates.override_of(spec, n)),
+                           rateText=rates.text(abs(rate), m.stocks[n].unit, rates.override_of(spec, n) or per),
                            how="inferred: what the stock's known flows do not explain",
                            description=f"inferred, not declared: {n} changed {fmt(r.get('change'))}, its known flows "
                                        f"explain {fmt(r.get('explained'))}; the rest, {fmt(r['unexplained'])}, "
@@ -206,7 +216,7 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         target = f"stock:{s.measures}" if s.measures in m.stocks else f"flow:{s.measures}"
         got = readings.get(n)
         nodes.append(_node(f"sensor:{n}", "sensor", n, measures=s.measures, agent=agent_of.get(n), description=s.description,
-                           reading=(rates.text(got, "", rates.override_of(spec, s.measures)) if s.measures in m.flows else fmt(got))
+                           reading=(rates.text(got, "", unit_of(s.measures)) if s.measures in m.flows else fmt(got))
                            if got is not None else None, systems=in_system.get(n, [])))
         if (s.measures in stocks_drawn) or (s.measures in flows_drawn):
             edges.append(_edge(target, f"sensor:{n}", "measure"))

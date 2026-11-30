@@ -789,6 +789,8 @@ svg.sd .sd-level-spark .sd-spark-scale, svg.sd .sd-spark-head { fill: var(--sd-m
 svg.sd .sys-hull text { font-size: var(--canvas-sm); font-weight: 500; fill: var(--sd-muted); }
 svg.sd .edge .pipe-out { stroke: var(--sd-ink); stroke-width: 6; }      /* a double line: 6 ink, 2 paper */
 svg.sd .edge .pipe-in { stroke: var(--sd-paper); stroke-width: 2; }
+/* a flow's label placed away from its valve: a hairline to it, ink, the lightest weight */
+svg.sd .sd-leader { stroke: var(--sd-ink); stroke-width: 0.6; opacity: 0.55; fill: none; }
 /* a stock's residual, inferred from the record (not declared): its pipe dashed, its bowtie hollow, ink only */
 svg.sd .edge.inferred .pipe-out { stroke-dasharray: 7 4; }
 svg.sd .node.inferred .sd-pipe-out { stroke-dasharray: 7 4; }

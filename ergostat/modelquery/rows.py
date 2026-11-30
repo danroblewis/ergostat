@@ -82,6 +82,14 @@ def _keeps(a: Asker, n: Node) -> str | None:
     return goal_keeps(a.spec, gl, stock, str(n.props.get("hold") or "")).removeprefix("keeps ")
 
 
+def _held(a: Asker, n: Node) -> str | None:
+    """What a goal holds, by name, with its kind when it is not a stock (an auxiliary is no level: never called one)."""
+    name = _goal(a, n, "stock")
+    gl = (a.spec.goals or {}).get(n.name) if a.spec is not None else None
+    kind = gl.of.kind if gl is not None else "stock"
+    return f"{name}, an {kind}" if name and kind == "auxiliary" else f"{name}, a {kind}" if name and kind != "stock" else name
+
+
 def _unit(a: Asker, n: Node) -> str | None:
     """The unit a goal's value is in (its stock's, flow's or auxiliary's): ``h`` for a time written as one (a setpoint
     like ``<= 55s``, read in hours); None when it has none."""
@@ -1085,7 +1093,7 @@ READINGS: dict[str, dict[str, tuple]] = {
              "settling": (COMPUTED, "duration", lambda a, n: _performance(a, n, "settling")),
              "saturation": (COMPUTED, "share", lambda a, n: _performance(a, n, "saturation")),
              "trend": (COMPUTED, "text", _trend),
-             "stock": (LITERAL, "text", lambda a, n: _goal(a, n, "stock")),
+             "stock": (LITERAL, "text", _held),
              "sensors": (LITERAL, "text", lambda a, n: ", ".join(_goal(a, n, "sensors") or []) or None),
              "last read": (COMPUTED, "time", lambda a, n: _goal(a, n, "last_read")),
              "measured from": (LITERAL, "text", lambda a, n: _measured_words(_measured(a, n))),
@@ -1268,7 +1276,18 @@ def part_rows(a: Asker, g: ModelGraph, ids: list[str], shown: list[str] | None, 
                 a.computed_reading(n.id, c)
             r[c] = a.reading(n.id, c, how[2], a, n) if how else n.props.get(c)
         rows.append(r)
+    # a goal's value, y, e and allowed ends are in its part's unit: said in it (a time kept in hours as a duration,
+    # 38m beside ≤ 45m) when every row is in the same one, as a single goal's page is
+    if kinds == {"goal"} and rows:
+        us = {_unit(a, g.nodes[i]) or "" for i in ids}
+        if len(us) == 1 and (u := us.pop()):
+            for c in cols:
+                if c["name"] in GOAL_VALUED:
+                    c["unit"] = u
     return Rows("parts", cols, rows, of=list(ids))
+
+
+GOAL_VALUED = ("value", "y", "e", "allowed lo", "allowed hi")     # a goal's readings in its part's unit
 
 
 # ---- the expand steps (section 12): each follows a link the model holds, and writes its own query

@@ -214,3 +214,47 @@ def test_an_agent_with_a_run_open_is_said_running_for_never_idle(browser, site):
     assert re.search(r"running for \d+m\S* \(since \d\d:\d\d\)", facts.inner_text())
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_time_goal_reads_in_its_setpoint_s_unit_and_its_open_loop_says_so(browser, site):
+    """Round 3 (all four testers): oldest-task-running (kept in hours) read 0.629 beside ≤ 45m on the loop, the head
+    and the response's axis, and "met: nothing has measured y yet" sat over a plotted y. A time is said as one, and
+    an open loop's y is said without an e; a stock's sum with one input is no sum."""
+    pg = opened(browser, site + "/goals/tasks-running-on-time?design=v2")
+    loop = pg.locator("svg.lr").first
+    loop.wait_for(timeout=WAIT)
+    settled(pg)
+    said = loop.text_content()
+    assert "hours" not in said and "0.629" not in said and re.search(r"\d+m", said), said
+    assert loop.locator("circle.lr-sum").count() == 1            # r's sum alone: nothing but u goes into P
+    head = pg.locator("[data-page-head]").inner_text()
+    assert "0.629" not in head and re.search(r"y\s+\d+m", head), head
+    main = pg.locator("main").inner_text()
+    assert "nothing has measured y yet" not in main and re.search(r"y is \d+m", main)
+    assert "$0.03" in main and "0.0301" not in main                # money as money
+    words = " ".join(pg.locator(".tc-lab .tc-words").all_text_contents())
+    assert re.search(r"0 to \d+m", words) and "hours" not in words, words
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_loop_whose_valve_lowers_its_stock_has_one_minus_on_each_side_of_its_controller(browser, site):
+    """Round 3 (engineer 17): v2's events-explained loop had − at both sums and an unsigned controller, which reads as
+    positive feedback. The feedback subtracts at r's sum, the valve's outflow at the stock's: its controller is −K."""
+    pg = opened(browser, site + "/goals/events-explained?design=v2")
+    loop = pg.locator("svg.lr").first
+    loop.wait_for(timeout=WAIT)
+    settled(pg)
+    ctl = loop.locator(".lr-block").first.locator(".lr-fn").text_content()
+    assert ctl.startswith("−"), ctl
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_since_start_says_the_span_its_charts_draw(browser, site):
+    """Round 3 (sre 24, engineer 2): "Since start (16m)" drew 07:00 to 13:00, the backfill's own times. The window says
+    the span its events' times cover, and how long it was recorded in."""
+    pg = opened(browser, site + "/overview")
+    when = pg.locator("#when").inner_text()
+    assert re.search(r"Since start \(\d+(\.\d)?h, recorded in \d+m\)", when), when
+    pg.close()

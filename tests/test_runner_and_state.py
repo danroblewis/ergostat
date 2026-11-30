@@ -91,7 +91,10 @@ def test_an_estimated_disturbance_explains_what_the_valve_does_not(project):
     r = snap["residuals"]["disk-used"]
     assert r["change"] == 5 and r["explained"] == -5 and r["unexplained"] == 10
     assert r["absorbed_by"] == ["logs-written"] and not r["significant"]
-    assert snap["flows"]["logs-written"]["estimated"] and round(snap["flows"]["logs-written"]["rate"]) == 120
+    # its rate over the window (10 minutes recorded), as the valve's beside it (5 in 10 minutes, 30/h): so on the
+    # drawing in − out over the window is the stock's change (60/h − 30/h for 10 minutes: +5)
+    assert snap["flows"]["logs-written"]["estimated"] and round(snap["flows"]["logs-written"]["rate"]) == 60
+    assert round(snap["flows"]["logs-written"]["rate"] - snap["flows"]["cleaned"]["rate"]) == 30
 
 
 def test_with_no_disturbance_to_absorb_it_the_rest_is_unexplained(project, repo):

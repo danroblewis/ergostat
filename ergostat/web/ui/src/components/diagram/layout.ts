@@ -57,7 +57,9 @@ export function sdLabelLines(n: any): SdLine[] {
     const rate = n.subscript && n.subscript.value == null ? line(`no ${n.subscript.by} read yet`, "muted")
       : line(n.rate == null && !n.subscript ? "not measured" : n.rateText || "not measured", "value");
     // a stock's residual: inferred from the record, never declared (invariant 11), said so under its name
-    return [line(sdFlowName(n), "name"), ...b, ...(n.inferred ? [line("inferred: not explained by its flows", "muted")] : []), rate];
+    // a disturbance estimated from its stock is that residual, named: "estimated from STOCK" under it
+    const inf = n.inferred ? [line(n.residual ? "inferred: not explained by its flows" : n.how || "estimated", "muted")] : [];
+    return [line(sdFlowName(n), "name"), ...b, ...inf, rate];
   }
   if (n.kind === "cloud" && n.beyond) return [line(`<${n.beyond}>`, "muted")];
   if (n.kind === "cloud" && n.from) return [line(`from ${n.from}`, "muted")];

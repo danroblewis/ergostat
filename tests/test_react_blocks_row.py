@@ -76,7 +76,9 @@ def test_one_loop_is_drawn_as_a_textbook_row_with_its_values_mark_and_note(brows
     svg.wait_for(timeout=WAIT)
     parts = [svg.locator(".lr-block").nth(i).get_attribute("data-part") for i in range(svg.locator(".lr-block").count())]
     assert parts[:2] == ["drafter", "judge"] and "process" in parts and "sensor" in parts
-    assert svg.locator(".lr-block[data-part='drafter'] .lr-fn").text_content() == "draft"
+    # (its valve takes events away, entering the stock's sum with −: the controller a negative gain, −K, so one sign
+    # convention reads the loop balancing)
+    assert svg.locator(".lr-block[data-part='drafter'] .lr-fn").text_content() == "−draft"
     assert svg.locator(".lr-block[data-part='judge'] .lr-fn").text_content() == "test"
     assert svg.locator(".lr-block[data-part='valve'] .lr-fn").text_content() == "write"   # (its flow's function:)
     assert svg.locator(".lr-block[data-part='process'] .lr-fn").text_content() == "1/s"

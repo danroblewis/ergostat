@@ -340,6 +340,7 @@
          "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
          "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
          "{state}: y is {y|number}, {e|number} from its setpoint",
+         "{state}: y is {y|number}; no e, as nothing acts to close its loop",
          "{state}: nothing has measured y yet"
         ]
        }
@@ -409,7 +410,7 @@
      "title": "Its signals now",
      "size": "s",
      "fit": true,
-     "note": "beside the loop: each signal, the last read",
+     "note": "each signal as last read: a flow its rate over the hour before that reading, not the window's average the loop beside it draws",
      "query": [
       {
        "id": "y",
@@ -468,6 +469,7 @@
        "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
        "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
        "{state}: y is {y|number}, {e|number} from its setpoint",
+       "{state}: y is {y|number}; no e, as nothing acts to close its loop",
        "{state}: nothing has measured y yet"
       ]
      }

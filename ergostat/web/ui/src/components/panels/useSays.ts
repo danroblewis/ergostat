@@ -5,7 +5,7 @@ import { said, saysOf } from "../../lib/says";
 import { bucketed, seriesOf, type Drawn } from "../../lib/timechart";
 import { useScope, varsFor } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
-import { rowsOf } from "../general";
+import { inUnit, isHours, rowsOf } from "../general";
 import type { PanelDef } from "./types";
 
 /* A panel's `says:` (the Design Bible 4.3, an option of the panel frame): its words under its heading filled from an
@@ -61,5 +61,12 @@ export function rowsOfAnswer(r: Result): Record<string, any>[] {
              max: vs.length ? Math.max(...vs) : null, mean: vs.length ? sum / vs.length : null, sum: vs.length ? sum : null,
              step: r.step ?? null };
   });
-  return rowsOf(r).rows;
+  // (a column kept in hours, a goal's value of a time, said as the duration it is: 38m beside its ≤ 45m)
+  const timed = ((r as any).columns || []).filter((c: any) => c?.type === "number" && c.unit && isHours(c.unit)).map((c: any) => String(c.name));
+  const rows = rowsOf(r).rows;
+  return timed.length ? rows.map((x) => {
+    const o = { ...x };
+    for (const k of timed) if (typeof o[k] === "number") o[k] = inUnit(o[k], "h");
+    return o;
+  }) : rows;
 }

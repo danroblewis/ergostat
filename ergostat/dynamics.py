@@ -26,7 +26,7 @@ agents. Drawn from the control graph (``graph.control``) and the model's causal 
 from __future__ import annotations
 
 from . import sensing
-from .state import fmt
+from .state import fmt, said
 
 SP = {"<=": "≤", ">=": "≥", "==": "=", "<": "<", ">": ">"}
 
@@ -336,7 +336,7 @@ def dynamics(g: dict, model) -> dict:
             err = -err
         nodes.append({"id": f"gap:{name}", "kind": "auxiliary", "label": f"excess {of}" if over else f"{of} gap", "sd": True,
                       "role": "gap", "excess": over, "goal": name, "of": of, "setpoint": sp, "desired": want, "switching": sw,
-                      "value": err, "valueText": (_timed(goal, fmt(err), err) if err is not None else ""), "offBy": c.get("offBy"), "systems": where})
+                      "value": err, "valueText": (_timed(goal, said(err), err) if err is not None else ""), "offBy": c.get("offBy"), "systems": where})
     routes = _routes(spec) if spec is not None else {}
     conns, decide = _connectors(spec, routes) if spec is not None else ({}, set())
     for part in sorted(decide):                            # a decision: a machine block reading several, moving several

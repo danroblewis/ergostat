@@ -310,7 +310,7 @@
     {
      "panel": "time-chart",
      "id": "stocks",
-     "title": "Its stocks: levels over the window",
+     "title": "Its stocks and auxiliaries over the window",
      "size": "m",
      "query": {
       "model": "all | where kind in (stock, auxiliary) and scope = $system | as series"
@@ -1054,6 +1054,15 @@
      "size": "full",
      "fit": true,
      "note": "Agents on each rung, most general → most specific.",
+     "says": {
+      "query": {
+       "model": "all | where kind = block and not scope = $system | show name, system, rung | as table"
+      },
+      "text": [
+       "This system's own agents on each rung, most general → most specific; {#rows} more, of the other systems ({system} first), are counted apart under Not counted here.",
+       "Agents on each rung, most general → most specific."
+      ]
+     },
      "query": [
       {
        "id": "person",
@@ -2204,7 +2213,25 @@
       "model": "all | goal $goal | where kind = goal | show stock, sensors, last read, measured from, measured by | as document"
      },
      "draw": {
-      "format": "fields"
+      "format": "fields",
+      "columns": [
+       {
+        "name": "stock",
+        "title": "it holds"
+       },
+       {
+        "name": "sensors"
+       },
+       {
+        "name": "last read"
+       },
+       {
+        "name": "measured from"
+       },
+       {
+        "name": "measured by"
+       }
+      ]
      }
     },
     {
@@ -2422,7 +2449,7 @@
        }
       ],
       "flex": "link",
-      "empty": "Its controller decided nothing in the window."
+      "empty": "No decision of its controller recorded in the window: what its agents ran and proposed is told apart, with what acts on it."
      }
     },
     {

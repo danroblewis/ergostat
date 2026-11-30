@@ -443,6 +443,7 @@
        "{state}: y is {y|number}, {e|number} from its setpoint; stuck at {stuck at}, so nothing it does moves y yet",
        "{state}: y is {y|number}, {e|number} from its setpoint, with {acting} acting on it",
        "{state}: y is {y|number}, {e|number} from its setpoint",
+       "{state}: y is {y|number}; no e, as nothing acts to close its loop",
        "{state}: nothing has measured y yet"
       ]
      }

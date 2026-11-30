@@ -26,12 +26,12 @@ def convert(rate: float | None, unit: str) -> float | None:
 
 def text(rate: float | None, unit: str = "", override: str | None = None) -> str:
     """``12 alerts/min``; ``3 /day`` without a unit; ``?/h`` when it is not known."""
-    from .state import fmt
+    from .state import said
     u = choose(rate, override)
     tail = (unit + SUFFIX[u]) if unit else SUFFIX[u]
     if rate is None:
         return "?" + tail
-    return fmt(convert(rate, u)) + (" " if unit else "") + tail
+    return said(convert(rate, u)) + (" " if unit else "") + tail
 
 
 def override_of(spec, flow: str) -> str | None:

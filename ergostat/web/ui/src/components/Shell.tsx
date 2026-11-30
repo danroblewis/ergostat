@@ -358,11 +358,14 @@ function ThemeChoice() {
 
 /* the window the page looks over, and the moment it shows: the slider's right end is now (live) */
 function WindowMenu() {
-  const { since, at, seconds, whole, setSince, setAt } = useTime();
+  const { since, at, seconds, whole, recorded, setSince, setAt } = useTime();
   const { status } = useStatus();
   const r = !whole && status?.window === seconds ? recordedShort(status) : null;
   const words = isWindow(since) ? since : dur(seconds);
-  const label = whole && !at ? `Since start (${dur(seconds)})`   // the record's start: the whole of it (said in full in the title)
+  // the record's start: the whole of it, as long as its events' own times span (a backfill's reach back before it was
+  // recorded: said so, so the window's words and its charts' times agree)
+  const back = whole && recorded != null && seconds - recorded > Math.max(120, recorded * 0.2);
+  const label = whole && !at ? `Since start (${dur(seconds)}${back ? `, recorded in ${dur(recorded!)}` : ""})`
     : (at ? `${words} to ${clock(at)}` : `Last ${words}`) + (r != null ? ` (${dur(r)} recorded)` : "");
   const now = Date.now() / 1000;
   const lo = Math.max(now - seconds * 3, status?.first || now - seconds);

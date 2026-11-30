@@ -29,6 +29,8 @@ interface Time {
   first: number | null;
   /** the window as a query's payload says it: its seconds, or "start" (the whole record, anchored to its first moment) */
   span: number | "start";
+  /** the whole record: how long it has been recorded (seconds), which its events' own times may span more than */
+  recorded: number | null;
   setSince: (k: WindowKey) => void;
   setAt: (t: number | null) => void;
   /** a window brushed across time (B4): from `from` to `until`, in epoch seconds */
@@ -77,7 +79,10 @@ export function TimeProvider({ children }: { children: ReactNode }) {
   // the whole record: "start", from its first moment wherever now is (a window measured back from now slid with the
   // clock, so a stopped instance's numbers changed from one reload to the next); its length for the words only
   const since: string = asked ? w! : whole ? "start" : "1h";
-  const wholeSeconds = whole ? Math.max(60, Math.ceil((age! + 1) / 60) * 60) : 0;
+  // its length from its earliest event's own time (where the server starts it), not from when it was recorded: a
+  // backfill's events reach back hours before the first was taken in, and the window says the span its charts draw
+  const spanned = whole ? Math.max(age!, first != null ? Date.now() / 1000 - first : 0) : 0;
+  const wholeSeconds = whole ? Math.max(60, Math.ceil((spanned + 1) / 60) * 60) : 0;
   const atRaw = q.get("at");
   const at = atRaw && Number.isFinite(+atRaw) ? +atRaw : null;
 
@@ -98,8 +103,9 @@ export function TimeProvider({ children }: { children: ReactNode }) {
   }), [setQ]);
   const seconds = whole ? wholeSeconds : isWindow(since) ? WINDOWS[since] : +since.slice(0, -1);
   const span: number | "start" = whole ? "start" : seconds;
-  const value = useMemo(() => ({ since, seconds, at, whole, first: whole ? first : null, span, setSince, setAt, setRange }),
-    [since, seconds, at, whole, first, span, setSince, setAt, setRange]);
+  const recorded = whole ? age : null;
+  const value = useMemo(() => ({ since, seconds, at, whole, first: whole ? first : null, span, recorded, setSince, setAt, setRange }),
+    [since, seconds, at, whole, first, span, recorded, setSince, setAt, setRange]);
   return <TimeContext.Provider value={value}>{asked || known ? children : null}</TimeContext.Provider>;
 }
 

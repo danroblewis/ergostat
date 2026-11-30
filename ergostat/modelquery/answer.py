@@ -1446,6 +1446,11 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
                                 **({"stand_in": True} if free else {})}}
         if n.get("kind") in ("valve", "disturbance") and str(n.get("id", "")).startswith("flow:"):
             by = by_source(a, spec, n["id"].split(":", 1)[1])
+            whole, tally = n.get("rate"), sum(x["rate"] for x in by or ())
+            if by and isinstance(whole, int | float) and whole > 0 and tally > 0 and n.get("estimated"):
+                # (an estimated flow, its whole the stock's unexplained rise over the time recorded: each source its
+                # share of the whole, so the parts drawn add up to the whole drawn beside them, one window)
+                by = [{**x, "rate": round(whole * x["rate"] / tally, 6)} for x in by]
             if by is not None:
                 n = {**n, "by": {"source": by}}
         nodes.append(n)
