@@ -202,3 +202,71 @@ def test_check_says_what_auto_and_all_leave_for_the_owner(tmp_path):
         "on the world.") in line and line.endswith("written by policy under accept: all, else proposed to you.")
     spec, _ = _with(tmp_path / "auto", "pages: all")
     assert accept_line(spec).startswith("yours is accept: owner, pages: auto. ")
+
+
+# ---- a tripped breaker: reset by policy after a cool-down that doubles, at most RESETS times in 24 hours
+
+POKED = ALL.replace("blocks:\n", "blocks:\n  poked:\n    type: program\n    on: {event: queue.poked}\n    run: \"true\"\n"
+                    "  pushy:\n    type: program\n    on: {event: queue.pushy}\n    run: \"true\"\n    actions: [push]\n", 1)
+
+
+def trip(p, block: str = "poked", at: float | None = None) -> dict:
+    return p.events.add("trigger.tripped", item=block, source="ergostat", data={"runs": 61, "most": 60, "window": 60.0},
+                        at=at)
+
+
+def breaker(p, block: str = "poked"):
+    return next((e for e in entries.entries(p) if e["kind"] == "breaker" and e["block"] == block), None)
+
+
+def test_a_tripped_breaker_is_reset_by_policy_after_a_cool_down_that_doubles(tmp_path):
+    p, _ = ti.project(tmp_path, ti.QUEUE + POKED)
+    t0 = time.time()
+    x = trip(p, at=t0)
+    e = breaker(p)
+    assert e["waits"].startswith("accept: all resets it at ") and "cool-down of 1 min (reset 1 of at most 6" in e["waits"]
+    assert policy.run(p, now=t0 + 30)["answered"] == []                     # cooling still
+    got = policy.run(p, now=t0 + 61)
+    assert [a["id"] for a in got["answered"]] == [e["id"]]
+    assert "reset after 1 min (reset 1 of at most 6" in got["answered"][0]["said"]
+    r = p.events.query(n=1, type="trigger.reset", item="poked")[0]
+    assert r["data"]["policy"] == policy.POLICY and r["data"]["reset"] == 1 and r["data"]["tripped"] == x["seq"]
+    assert breaker(p) is None
+    assert _inbox(p, e["id"]).fields["note"] == policy.POLICY             # in the Inbox's answered history
+    t1 = time.time()
+    trip(p, at=t1)                                                          # tripped again: two minutes now
+    assert "cool-down of 2 min (reset 2 of" in breaker(p)["waits"]
+    assert policy.run(p, now=t1 + 61)["answered"] == []
+    assert len(policy.run(p, now=t1 + 121)["answered"]) == 1
+    assert p.events.query(n=1, type="trigger.reset", item="poked")[0]["data"]["cooldown"] == 120.0
+
+
+def test_past_six_resets_in_a_day_it_is_held_for_the_owner_whose_reset_starts_afresh(tmp_path):
+    from ergostat.inbox import answer
+    p, _ = ti.project(tmp_path, ti.QUEUE + POKED)
+    for k in range(policy.RESETS):
+        p.events.add("trigger.reset", item="poked", source="judge", data={"policy": policy.POLICY, "reset": k + 1})
+    trip(p)
+    e = breaker(p)
+    assert e["waits"].startswith(f"accept: all reset it {policy.RESETS} times in 24 hours")
+    assert policy.run(p, now=time.time() + 600)["answered"] == []
+    answer.answer(p, None, e["id"], "approve")                             # the owner's own reset
+    trip(p)
+    assert "cool-down of 1 min (reset 1 of" in breaker(p)["waits"]
+
+
+def test_a_breaker_on_a_block_that_asks_for_actions_on_the_world_stays_the_owners(tmp_path):
+    p, _ = ti.project(tmp_path, ti.QUEUE + POKED)
+    trip(p, "pushy")
+    e = breaker(p, "pushy")
+    assert e["waits"].startswith("accept: all leaves it to you: pushy's runs ask for actions on the world (push)")
+    assert policy.run(p, now=time.time() + 3600)["answered"] == []
+    assert not p.events.query(n=None, type="trigger.reset")
+
+
+def test_without_accept_all_a_breaker_is_never_reset(tmp_path):
+    p, _ = ti.project(tmp_path, ti.QUEUE + ti.EXTRA.replace(
+        "blocks:\n", "blocks:\n  poked:\n    type: program\n    on: {event: queue.poked}\n    run: \"true\"\n", 1))
+    trip(p)
+    assert policy.run(p, now=time.time() + 3600)["answered"] == []
+    assert not str(breaker(p).get("waits") or "").startswith("accept: all")

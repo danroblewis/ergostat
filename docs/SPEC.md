@@ -5739,7 +5739,10 @@ blocks:
   the first, in id order, whose id starts with it, both by the index; before, any one starting with it could come.)
 - **A breaker per block.** More than `most:` (60) of its runs started by events within a minute trips it: recorded
   (`trigger.tripped`), and an entry in the inbox (section 12o); its events then wait, starting nothing, until the
-  owner resets it (approving the entry, or `ergostat block NAME --reset`: `trigger.reset`). It bounds a fan-out, and a
+  owner resets it (approving the entry, or `ergostat block NAME --reset`: `trigger.reset`). Under the modelling
+  template's `accept: all` it is reset by policy (`inbox/policy.py`) after a cool-down of its trip window (a minute)
+  doubled for each policy reset before it, at most 6 times in 24 hours, each `trigger.reset` carrying `policy`,
+  `reset`, `most` and `cooldown`; past that, or for a block with `actions:`, it waits for the owner and says why. It bounds a fan-out, and a
   loop through anything the budget cannot follow (a relay outside ergostat that drops `causedby`). A run never answers
   for its own block: `ergostat block NAME --reset` or `--approve`, or the inbox's answer to its ask or its breaker, from
   inside a run of `NAME` (`ERGOSTAT_RUN`, its block read from the record) is refused.

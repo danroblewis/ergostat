@@ -80,10 +80,18 @@ a disturbance is added to the model.
   times and then said as a fault, and never hands work to modelling's AI past `ai-daily`. This supersedes the line
   above that the requests come to the owner: only those that need what the owner alone knows still do, and say so.
   Never answered by policy (invariants 2 and 6): what acts on the world outside ergostat (a held action, an advised
-  command, a step test, an action held for a ladder role's incumbent), a person's report and a block's breaker; the
+  command, a step test, an action held for a ladder role's incumbent) and a person's report; the
   Inbox says "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass`
   does." `check` says what auto and all leave for the owner. And `pages: true` (or `on`) means `ask`, a wrong word is
   an error (it silently meant off); `redesign: false` and `review: false` mean off (they silently meant auto).
+- **`accept: all` resets tripped breakers** (2026-12-01, the owner: "accept: all should reset tripped breakers, yes, if
+  that makes sense"; no "try again" clicking, retries automatic and bounded). A block's tripped breaker is reset by
+  policy after a cool-down, its own trip window (a minute) doubled for each policy reset before it (1, 2, 4, 8, 16, 32
+  minutes), at most 6 times in 24 hours; past that it is held for the owner and says so, and the owner's own reset
+  starts the count afresh. Each reset is a `trigger.reset` by policy (`data.policy`, `reset` of `most`, `cooldown`),
+  in the Inbox's answered history; while it cools the entry says when it will be reset. Never the breaker of a block
+  whose runs ask for actions on the world (`actions:`): that stays the owner's. This supersedes "a block's breaker"
+  in the line above.
 - **`pages: auto`, the page designer unasked** (2026-12-01, the owner: "We have `accept: all` and `pages: ask`. Why is
   it ask? Can I do `pages: all`?"). `pages:` is `off | ask | auto` (`true` and `on` mean ask, `all` means auto). Under
   auto the block `page-designer` (a program, every 10 minutes; query/pagedesigner.py) also drafts unasked, each down

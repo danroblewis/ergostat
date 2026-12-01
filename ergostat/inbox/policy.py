@@ -7,7 +7,13 @@ answered by policy with the option that makes the change, by the judge, after ea
   ``AFTER``), a loop's process or gain on offer, and a page promoted for every such page (a display change): accepted;
 - a role's move or return down the ladder (``ladder/ROLE``): made;
 - a request modelling holds (``request/ID``): handed back to modelling ("Try again"), or, for a group of events whose
-  latest draft the judge's checks passed, that draft accepted as written.
+  latest draft the judge's checks passed, that draft accepted as written;
+- a block's tripped breaker (``breaker/BLOCK@SEQ``; the owner, 2026-12-01: "accept: all should reset tripped
+  breakers"): reset after a cool-down, its own trip window (a minute) doubled for each reset by policy before it (1, 2,
+  4, 8, 16, 32 minutes), at most ``RESETS`` (6) times in 24 hours: the doubling backs off a fan-out that keeps coming,
+  and 6 is about an hour of cool-downs and at most 6 more minutes of ``most:`` runs a day. Past that it is held for the
+  owner and says so. The owner's own reset starts the count afresh. Each reset is a ``trigger.reset`` recorded by policy
+  (``data.policy``, which reset of how many, the cool-down it waited).
 
 Each answer is recorded as ``by policy (accept: all)`` (the note on its ``ergostat.inbox`` item, and on a change its
 ``applied.policy``), so the Inbox's answered history shows it and it can be undone like any other answer. Each try is an
@@ -18,8 +24,8 @@ spends nothing here, and is not handed back while ``ai-daily`` is spent for the 
 Never answered by policy (invariants 2 and 6): what acts on the world outside ergostat (a held action, an advised
 command, a step test, an action held for a role's incumbent): ``WORLD`` says so on each. Nor what only the owner can
 say: a person's report, a request no tier of modelling takes (a fact or a setting only the owner knows, or one waiting
-for an AI tier that is off), and a block's breaker (a limit on a block's runs from events: no block of modelling's is
-started by events)."""
+for an AI tier that is off), and the breaker of a block whose runs ask for actions on the world (``actions:``): its
+runs would ask for more of what only the owner lets through."""
 
 from __future__ import annotations
 
@@ -32,6 +38,9 @@ AFTER = 600.0                   # a passed change the judge has not written in t
 POLICY = "by policy (accept: all)"
 WORLD = "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass` does."
 TRIED = f"{INBOX}.tried"
+RESETS = 6                      # a block's breaker reset by policy at most this many times in DAY, then the owner's
+DAY = 86400.0
+WINDOW = 60.0                   # a breaker's trip window (spec/triggers.py): the first cool-down, doubled each reset
 
 
 def on(spec) -> bool:
@@ -76,6 +85,10 @@ def said(p, spec, got: list[dict]) -> None:
         return
     for e in got:
         why = owners(p, spec, e)
+        if why is None and (at := cooling(p, spec, e, time.time())) is not None:
+            n, _ = resets(p, e["block"], float(e.get("time") or time.time()))
+            why = (f"accept: all resets it at {time.strftime('%H:%M', time.localtime(at))}, after a cool-down of "
+                   f"{(at - float(e['time'])) / 60:g} min (reset {n + 1} of at most {RESETS} in 24 hours)")
         if why:
             e["waits"] = why + (f" ({e['waits']})" if e.get("waits") else "")
 
@@ -90,7 +103,14 @@ def owners(p, spec, e: dict) -> str | None:
     if k == "person":
         return "accept: all leaves it to you: only you know what was done"
     if k == "breaker":
-        return "accept: all leaves it to you: a breaker limits a block's runs from events, which act for you"
+        b = spec.blocks.get(e.get("block") or "")
+        if b is not None and b.params.get("actions"):
+            return (f"accept: all leaves it to you: {b.name}'s runs ask for actions on the world "
+                    f"({', '.join(map(str, b.params['actions']))})")
+        n, _ = resets(p, e["block"], float(e.get("time") or time.time()))
+        if n >= RESETS:
+            return (f"accept: all reset it {RESETS} times in 24 hours and it tripped again: it is left to you "
+                    f"(your reset starts the count afresh)")
     if k == "request" and not ({"approve", "accept"} & set(e.get("verbs") or [])):
         from ..numbers import requests as rq
         r = rq.stored(p).get(e["id"].split("/", 1)[1]) or {}
@@ -101,6 +121,26 @@ def owners(p, spec, e: dict) -> str | None:
         return ("accept: all leaves it to you: no tier of modelling takes it up (with ai: true, its AI tier would, "
                 "and accept: all hands it back)")
     return None
+
+
+def resets(p, block: str, now: float) -> tuple[int, float]:
+    """How many times policy reset ``block``'s breaker in the 24 hours before ``now``, since the owner's own last reset,
+    and the cool-down its next reset waits (``WINDOW`` doubled for each); read from its newest ``RESETS`` resets alone."""
+    from ..spec.projections import query
+    n = 0
+    for x in reversed(query(p, "trigger.reset", n=RESETS, item=block)):     # (newest first)
+        if not (x.get("data") or {}).get("policy") or x["time"] < now - DAY:
+            break
+        n += 1
+    return n, WINDOW * 2 ** n
+
+
+def cooling(p, spec, e: dict, now: float) -> float | None:
+    """When accept: all resets a tripped breaker (its trip, then its cool-down); None when it leaves it to the owner."""
+    if e.get("kind") != "breaker" or not on(spec) or owners(p, spec, e) is not None:
+        return None
+    _, cool = resets(p, e["block"], float(e.get("time") or now))
+    return float(e.get("time") or now) + cool
 
 
 def tried(p, eid: str) -> int:
@@ -130,6 +170,9 @@ def choose(p, spec, e: dict, now: float) -> str | None:
         return "approve" if "approve" in verbs and not _spent(p, spec) else None
     if k == "ladder":
         return "approve" if "approve" in verbs else None
+    if k == "breaker":
+        at = cooling(p, spec, e, now)
+        return "approve" if at is not None and now >= at and "approve" in verbs else None
     return None
 
 
@@ -175,6 +218,13 @@ def _answer(p, spec, e: dict, verb: str, by: str) -> str:
     """The answer, through its kind's own path; a model change written with its policy named."""
     from . import answer as an
     from . import history
+    if e["kind"] == "breaker":                          # its reset, saying which of how many and the cool-down
+        n, cool = resets(p, e["block"], float(e["time"]))
+        p.events.add("trigger.reset", item=e["block"], source=by,
+                     data={"note": POLICY, "tripped": e["seq"], "policy": POLICY, "reset": n + 1, "most": RESETS,
+                           "cooldown": cool})
+        history.answered(p, spec, e["id"], verb, by, POLICY)
+        return f"reset after {cool / 60:g} min (reset {n + 1} of at most {RESETS} in 24 hours): its events start it again"
     if e["kind"] == "change" and not e.get("control"):
         from ..numbers import judge as jd
         from ..numbers import proposals as pr
