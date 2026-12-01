@@ -12,7 +12,7 @@ import { answeredOf, QueryEditor } from "../../components/query";
 import { useApi } from "../../hooks/useApi";
 import { apiGet, apiSend } from "../../lib/api";
 import { makes, useDraft } from "../../lib/draft";
-import { dashboardHref } from "../../lib/hrefs";
+import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 
 /* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
@@ -204,6 +204,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
             : source === "promql" ? "PromQL over the metrics; $window is the header's window."
             : "An expression of the event (plain words search for them); none: every event, the latest first."}
           {" "}{source === "events" ? "Enter or ⌘↵ runs it." : "⌘↵ runs it."}
+          {" "}<a href={queryingGuide(source)} target="_blank" rel="noreferrer" data-testid="query-guide">How to write a query</a>
         </p>
       </fieldset>
 

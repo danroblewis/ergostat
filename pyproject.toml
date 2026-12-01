@@ -31,6 +31,7 @@ packages = ["ergostat"]
 "docs/AGENT-GUIDE.md" = "ergostat/help/agent-guide.md"
 "docs/MODELLING-WELL.md" = "ergostat/help/modelling-well.md"
 "docs/DASHBOARDS.md" = "ergostat/help/dashboards.md"
+"docs/QUERYING.md" = "ergostat/help/querying.md"
 "docs/skills/ergostat-author/SKILL.md" = "ergostat/skills/ergostat-author/SKILL.md"
 "docs/skills/ergostat-author/daemons.md" = "ergostat/skills/ergostat-author/daemons.md"
 

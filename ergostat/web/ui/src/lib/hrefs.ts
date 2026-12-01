@@ -66,3 +66,11 @@ export function diagramOf(address: string): Required<DiagramAt> {
     projections: q.get("projections") || "",
   };
 }
+
+/** The guide to writing a query in any of the four sources (docs/QUERYING.md), on GitHub: an installed ergostat
+ *  carries the package, not the repository's docs, so the page links to main's copy (`ergostat help querying` reads the
+ *  installed one). */
+export const QUERYING_GUIDE = "https://github.com/danroblewis/ergostat/blob/main/docs/QUERYING.md";
+const GUIDE_PART: Record<string, string> = { sql: "#sql", promql: "#promql", events: "#the-events-language" };
+/** The guide, at the part about a source's language (the model query's: its start). */
+export const queryingGuide = (source?: string) => QUERYING_GUIDE + (GUIDE_PART[source || ""] || "");

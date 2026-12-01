@@ -153,7 +153,8 @@ ergostat has four data sources, each a query language written as text, and every
   SPEC §4e, *The SQL source*, lists the views.
 - `events`: the record's query language (eventquery.py), answered as a log of the window's events, read through the
   record's index, never by scanning the record.
-- `model`: the model query, a graph query over the model ([bible/proposals/model-query.md](bible/proposals/model-query.md)).
+- `model`: the model query, a graph query over the model ([QUERYING.md](QUERYING.md), `ergostat help querying`: how to
+  write one, with a cookbook; the design: [bible/proposals/model-query.md](bible/proposals/model-query.md)).
   It writes the PromQL, SQL and event queries its answer needs, shows them under the query box (Compiled), and never
   lets them be edited: to change what is asked, change the model query, or start a panel of your own from one with
   "Copy as a custom panel". The diagrams and many of the page designs' panels ask it.

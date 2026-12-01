@@ -1,0 +1,959 @@
+# Querying: the model query, and the other three sources
+
+This is a guide for the person at the **Query** page (Query in the nav, `/query`, or `/SYSTEM/query` for one system).
+You know your model: its systems, stocks, goals, blocks and projections. This guide is how to ask it things.
+
+Every query here is real. Each one runs on the AWS simulators' example (`examples/aws-sim`), as it stands once
+modelling has drafted its `task` projection (one item an ECS task) and the chain of stocks it counts, with a few AI
+sessions on the record: the test fixture `tests/fixtures/story1`. `tests/test_querying_doc.py` runs every one.
+
+- [1. Start in five minutes](#1-start-in-five-minutes)
+- [2. The model query in full](#2-the-model-query-in-full)
+- [3. A cookbook](#3-a-cookbook)
+- [4. The other three sources](#4-the-other-three-sources)
+- [5. When it says no](#5-when-it-says-no)
+
+The design behind the language, with its history, is `docs/bible/proposals/model-query.md`. Where the two differ, this
+guide and the code (`ergostat/modelquery`) are right.
+
+## 1. Start in five minutes
+
+### What a query is
+
+A model query reads your model as a graph, and answers with data a panel can draw. It is one line of steps joined
+by `|`:
+
+```
+what to read | what to keep | as a shape
+```
+
+- **What to read** is where it starts: a system (`chirp`), `all`, or `$system` (the system the page is on).
+- **What to keep** is any number of steps. Some choose parts of the model (`where kind = goal`). Some go from parts to
+  rows of what the record holds (`items`, `runs`, `events`). Some shape the rows (`show`, `sort`, `first`).
+- **`as` a shape** says what kind of data comes back: a `table`, a `series` over time, a `dynamics` diagram, a `log`
+  of events. Each kind of panel draws some shapes and not others.
+
+You never write SQL or PromQL in a model query. It writes them for you, and shows them under the box (Compiled).
+
+### Eight first queries
+
+Type each in the box and press Run (or ⌘↵).
+
+**1. The whole system, drawn.** The system the page is on, as a stock-and-flow diagram.
+
+```query
+$system
+```
+
+With no `as`, parts are drawn as `dynamics`. Drawn by: Diagram.
+
+**2. Its parts, as a table.** The same parts, one row each: id, kind, name, system.
+
+```query
+$system | as table
+```
+
+Drawn by: Table, Stat tiles, Bars, Document.
+
+**3. Only the goals, and how each is doing.** `where` keeps the parts that pass. `show` names the readings you want.
+
+```query
+$system | where kind = goal | show state, keeps, value, how far | as table
+```
+
+Drawn by: Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap.
+
+**4. One goal's loop, as a block diagram.** `goal NAME` keeps that goal's control loop: its stock, sensor, controller,
+valve, and the blocks filling them.
+
+```query
+$system | goal tasks-running-held | as control
+```
+
+Drawn by: Diagram.
+
+**5. The stocks' levels over the window.** `as series` asks each part's main reading over time.
+
+```query
+$system | where kind = stock | as series
+```
+
+Drawn by: Time chart, Bars, Stat tiles, Table, Distribution.
+
+**6. A projection's states.** `projection NAME` picks a projection; `states` turns it into a row per state.
+
+```query
+$system | projection task | states | show items now, median stay, p90 stay | as table
+```
+
+Drawn by: Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap.
+
+**7. Its items.** `items` gives a row per item, with any of its fields.
+
+```query
+$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table
+```
+
+`where` keeps the running ones, `sort` orders them (the oldest in its state first), `first` cuts. Drawn by: Table, Stat
+tiles, Bars, Document, XY, Heatmap.
+
+**8. What a block has recorded.** `events` turns blocks into the events they recorded.
+
+```query
+all | keep block.ecs-feed | events | first 50 | as log
+```
+
+Drawn by: Log, Transcript.
+
+### Reading the page
+
+- **The box completes as you type.** After a `|` it offers only the steps that fit the rows you have, and the shapes
+  that can draw them. After `keep` or `around` it offers the model's parts, each with a few words beside it. After
+  `where` it offers what can be tested, and the values each takes. A shape that cannot work here is offered greyed,
+  with the step that would fix it (for `as document` on many rows: narrow them first).
+- **A mistake is underlined where it is**, with the reason under the box. Section 5 lists the common ones.
+- **The answer line** says what came back: its shape, how many rows or events, and how many readings it read, split
+  into *compiled* (a PromQL, SQL or event query it wrote) and *computed* (ergostat's own number, no query). Open
+  **Compiled** to read the queries it wrote. They are read-only: to change one, change the model query.
+- **"Drawn by: …"** lists every kind of panel that can draw this answer. The **Kind** select beside it greys the kinds
+  that cannot, and says what each one needs. If the kind you chose cannot draw the answer, the page moves to the next
+  that can. "No kind of panel draws this answer" means the query needs an `as` at its end.
+- **Options** are the chosen kind's options (its `draw:`): columns, axes, style.
+- **Rows** (folded under the answer) is the answer's first 50 rows as a plain table, whatever kind draws it. Use it to
+  see the columns you can `show`, `sort` and test.
+- **YAML of this panel** is the panel as a dashboard holds it: `{panel, query, draw}`. **Copy YAML** puts it on the
+  clipboard, to paste into a dashboard in your model.
+- **Add to a dashboard…** appends the panel to one of this system's dashboards, or to a new one, and saves it into the
+  model.
+- **Copy link** copies the address. The source, the query, the kind and its options are all in it.
+- **Recent queries** are this browser's last twelve.
+- **`# … !!make`**: write a comment line that says what you want and ends in `!!make`, then Run. An AI agent drafts the
+  query for you, runs it, and puts it in the box with a kind that draws it. Section 2 has more.
+
+## 2. The model query in full
+
+### The graph it reads
+
+Your model is one graph. Its **parts** are nodes, each named `kind.name`:
+
+| kind | what it is |
+|---|---|
+| `stock` | something that accumulates (a backlog, a queue) |
+| `flow` | a rate into or out of a stock |
+| `auxiliary` | a value worked out from others (the age of the oldest item) |
+| `parameter` | a constant the model declares or estimates |
+| `sensor` | measures a stock or flow (never acts) |
+| `controller` | decides, to hold a goal's setpoint |
+| `valve` | acts: moves a flow |
+| `block` | an agent: a person, an AI agent, a narrow AI agent, a decision, a program or a rule |
+| `goal` | a setpoint held on a stock or auxiliary |
+| `projection` | the items folded from the record's events (a task, a session) |
+| `budget` | a cap on spending, and the blocks it covers |
+| `daemon` | a long-running process the model declares; read only for its readings |
+| `system` | a system of the model; read only for its readings |
+
+Its **edges** each have a kind:
+
+| edge | from, to |
+|---|---|
+| `flow` | a stock to its outflow; an inflow to its stock |
+| `information` | what drives a flow or an auxiliary (with its sign); a parameter its equation names |
+| `signal` | a stock or flow to its sensor, the sensor to its controller, the controller to its valve, the valve to its flow, a goal to its controller |
+| `fills` | a block to the role it fills |
+| `counts` | a projection to the stock or flow it counts |
+
+Daemons and systems have no edges and are never drawn.
+
+### The start
+
+A query starts with one of:
+
+| start | means | example |
+|---|---|---|
+| a system's name | that system and every system inside it | `chirp` |
+| `all` | the whole model | `all` |
+| a variable | its value, one of the above | `$system` |
+
+`$system` is empty at the top level, and then means the whole model.
+
+### The steps, in order
+
+Steps run left to right, each on what the one before left. They come in four groups, and in this order:
+
+1. **select** steps choose parts of the graph;
+2. **expand** steps turn the parts into rows (items, runs, events...);
+3. **shape** steps filter, choose columns, sort and cut rows (`where` also filters parts);
+4. **`as`** says the shape of the answer. It comes last, and only once.
+
+### Select steps
+
+Each takes the parts the steps before left, and leaves fewer. A part is written `kind.name`, or a variable.
+
+| step | keeps | example |
+|---|---|---|
+| `connecting A, B, ...` | the parts named and every part on a walk between two of them, along `flow` edges unless `along` says otherwise | `chirp \| connecting stock.tasks-provisioning, stock.tasks-running \| as dynamics` |
+| `path A to B` | the shortest path from A to B, along `flow` and `information` unless said | `chirp \| path stock.tasks-provisioning to stock.tasks-running \| as table` |
+| `around A within N` | the parts at most N stocks away from A (1 unless said), along every edge kind unless said | `chirp \| around stock.tasks-running within 1 \| as dynamics` |
+| `goal NAME` | the goal's control loop: its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles | `chirp \| goal tasks-running-held \| as control` |
+| `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
+| `item ID` | what one item passed through | `all \| item $item \| as process` |
+| `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
+| `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
+| `about ENTRY` | the parts an Inbox entry is about, and the loops of the goals among them | `all \| about $item \| as control` |
+| `keep A, B, ...` | only the parts named | `all \| keep block.drafter, block.stopper \| as table` |
+| `drop where TEST` | everything but the parts that pass the test; each kept neighbour gets a stub | `chirp \| drop where kind = parameter \| as dynamics` |
+| `drop edges KINDS` | every part, without the edges of those kinds | `chirp \| drop edges information \| as dynamics` |
+| `fold SYSTEMS` or `fold all` | those systems drawn as one box each | `all \| fold tasks \| as dynamics` |
+| `open SYSTEMS` or `open all` | those systems drawn opened | `all \| open all \| as dynamics` |
+
+`along KINDS` takes edge kinds, joined by commas: `chirp | connecting stock.tasks-pending, stock.tasks-stopped along
+flow, information | as dynamics`.
+
+A cut is marked, never silent: a drawing shows a stub where a kept part lost a neighbour.
+
+### `where`: testing parts
+
+Before any expand step, `where` tests parts. After one, it tests rows (see below).
+
+| test | passes when | example |
+|---|---|---|
+| `kind = K` | the part is of that kind | `where kind = block` |
+| `name = N` | its name is N | `where name = stopper` |
+| `id = I` | its id (`kind.name`) is I | `where id = goal.tasks-running-held` |
+| `system = S` | it is defined in system S (`''`: the top level) | `where system = tasks` |
+| `in S` | it is in S or a system inside S | `where in modelling` |
+| `scope = S` | S contains it: defined there, or brought in by an edge | `where scope = tasks` |
+| `internal` | it is ergostat's own (modelling's blocks, the built-in projections) | `drop where internal` |
+| `rung = R` | a block's rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` | `where rung = ai` |
+| `daemon` | a block that has a daemon | `where kind = block and daemon` |
+| `inferred` | a stock, flow, auxiliary or parameter inferred from data, not declared | `where kind = flow and inferred` |
+| `state = S` | a goal's state: `met`, `correcting`, `stuck`, `unmeasured` | `where state = stuck` |
+| a reading | any reading the part carries (below) | `where failing` |
+
+The operators:
+
+| operator | means | example |
+|---|---|---|
+| `=` and `!=` | equal, not equal (as text) | `where state != met` |
+| `~` | matches a pattern, `*` any text and `?` one character | `where name ~ 'tasks-*'` |
+| `in (A, B)` | one of these | `where kind in (goal, block)` |
+| a bare word | true: not empty, not zero, not false | `where internal` |
+| `and`, `or`, `not`, `( )` | combine tests | `where kind = goal and not (state = met)` |
+
+There is no `<` or `>`: a test compares text. Quote a value with spaces or odd characters: `where name = 'a b'`.
+
+### The readings a part carries
+
+A reading is a value a part has. Name it in `show` to get it as a column, test it in `where`, order by it in `sort`.
+Each says its class on the page: **literal** (from the model as written), **compiled** (a query it wrote and ran), or
+**computed** (ergostat's own number).
+
+| kind | readings |
+|---|---|
+| stock | `level`, `unit` |
+| auxiliary | `value` |
+| flow | `rate`, `how` (how it is measured), `disturbance` |
+| parameter | `value` |
+| sensor | `latest`, `measures`, `health`, `failing`, `failed in a row`, `last read` |
+| valve | `position`, `openings`, `flow` |
+| controller | `decisions`, `holds` |
+| goal | `state`, `keeps`, `unit`, `value`, `r` (the setpoint), `y` (what it measures), `e` (the error), `u` (what its valve does, over time), `how far`, `acting`, `stuck at`, `root`, `who acts`, `how`, `holds`, `root evidence`, `why`, `time off`, `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted`, `open loop`, `urgency`, `allowed lo`, `allowed hi`, `behaviour`, `law`, `settling`, `saturation`, `trend`, `stock`, `sensors`, `last read`, `measured from`, `measured by`, `remedy`, `control loop`, `control says`, `process`, `fit`, `not proposed`, `description` |
+| block | `rung`, `rung n`, `type`, `model`, `state`, `runs today`, `spend today`, `recorded` (events in the window), `a minute` (events in the last minute), `failing`, `fault`, `alarm`, `running since`, `running for`, `ran`, `failed in window`, `durations`, `took p50`, `took p90`, `machine`, `serves`, `engaged`, `mode`, `defined at`, `definition`, `about`, `commanded by`, `commands`, `working now`, `rung over versions`, `on blocks`, `what`, `what heading`, `rung hint`, `roles`, `hints`, `exception`, `exception why`, `not run`, `not run why`, `last run`, `runs when`, `runs in window`, `cost in window`, `cost known`, `tokens in window`, `cpu in window`, `peak memory`, `prompt`, `log` |
+| budget | `cap`, `spent`, `covers` |
+| daemon | `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`, `concurrency`, `cpu`, `memory`, `alarm`, `object`, `run` |
+| system | `quiet`, `goals`, `description` |
+| projection | `items now`, `objects`, `open`, `not finished`, `title`, `description`, `by state`, `arrived`, `events taken`, `kinds of event`, `fields`, `arrivals`, `finished an hour`, `quiet`, `finished`, `finished states`, `median took`, `process map`, `drawn`, `read since`, `capped`, `query`, `key`, `id pattern`, `states` |
+
+Four short names: `items` is `items now`, `spend` is `spend today`, `setpoint` is `r`, `error` is `e`.
+
+Every part also has `id`, `kind`, `name` and `system`.
+
+**A reading over time in a table cell.** `show R over the window` puts each part's series of R in its row, drawn as a
+sparkline:
+
+```query
+$system | where kind = stock | show level over the window | as table
+```
+
+### Expand steps: from parts to rows
+
+An expand step follows a link the model holds, and turns what you have into rows. Each writes its own query.
+
+**From a projection** (choose one with `projection NAME`, or keep a stock a projection counts):
+
+| step | a row for each | columns | example |
+|---|---|---|---|
+| `states` | state | `state`, `step`, `stage`, `items now`, `median stay`, `p90 stay`, `arrivals` (an hour), `wip`, `stay`, `finished` | `chirp \| projection task \| states \| as table` |
+| `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below) | `chirp \| projection task \| items \| first 10` |
+| `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| projection task \| moves \| as graph` |
+| `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| projection task \| fields \| as table` |
+| `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| projection task \| kinds \| as table` |
+| `counted` | part of the model that counts it | `kind`, `name`, `why`, `system`, `state`, `link` | `chirp \| projection task \| counted \| as table` |
+
+**From items** (after `items`):
+
+| step | a row for each | columns | example |
+|---|---|---|---|
+| `stays` | time an item spent in a state | `id`, `lane` (the state), `start`, `end` | `all \| item $item \| items \| stays \| as table` |
+| `spans` | state one item was in, with what moved it | `state`, `start`, `end`, `by`, `source`, `why`, `moved`, `event` | `all \| item $item \| items \| spans` |
+| `fields` | (one row) the item's own fields | its fields | `all \| item $item \| items \| fields \| as document` |
+| `steps` | step the model declares for its projection | `n`, `step`, `status`, `first`, `last`, `by`, `state` | `all \| item $item \| items \| steps` |
+| `compare` | state, against the projection's other items | `state`, `took`, `now`, `visits`, `p50`, `p90`, `stays`, `past` | `all \| item $item \| items \| compare` |
+| `placed` | field whose value stands out among its peers' | `field`, `value`, `as`, `placed` | `all \| item $item \| items \| placed` |
+| `relations` | related item, either way | `relation`, `rule`, `way`, `other`, `name`, `title`, `projection`, `state`, ... | `all \| item $item \| items \| relations` |
+| `refused` | change the projection could not take | `time`, `type`, `form`, `why`, `event`, `link` | `all \| item $item \| items \| refused` |
+| `numbers` | change of a numeric field | `time`, `field`, `value`, `unit` | `all \| item $item \| items \| numbers` |
+| `buckets` | bucket of time, with its events by kind | `time`, `kind`, `events`, `size`, `total` | `all \| item $item \| items \| buckets` |
+| `follow FIELD` | item a relation names (either way) | the target projection's `items` columns | `all \| projection session \| items \| follow task` |
+| `with REL, ...` | the item itself, and the items each relation names | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
+| `field PATH` | element of a list or map field | its keys, or `value` | `all \| projection ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
+| `sessions` | AI session of the item (or of its runs) | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
+| `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
+
+`items` reads any field the projection declares, and these besides, each only when you name it:
+
+- `entered` (when it entered its state), `events` (how many events it took), `latest` (its latest event's type);
+- `why`, `waiting`, `next`, `evidence`: why it is not done, as `ergostat why` says it (the first 20 rows);
+- `expected done`, `expected by`, `expected why`: the forecast's p50, p90 and why;
+- `projection`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
+- `sessions n`, `runs n`, `cost`: its work through its relations.
+
+`item ID | items` is that one item's row, in its projection.
+
+**From blocks** (keep blocks first: `where kind = block`, or `keep block.NAME`):
+
+| step | a row for each | columns | example |
+|---|---|---|---|
+| `runs` | run | `id`, `block`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
+| `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
+| `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
+
+`all | sessions` is every session.
+
+**From runs or sessions:** `events` is each one's events. A session's events draw as its transcript.
+
+**From goals** (choose one with `goal NAME`, or keep goals): each gives rows only while the goal misses (stuck or
+correcting).
+
+| step | a row for each | columns | example |
+|---|---|---|---|
+| `steps` | step of the loop, up to where it stops | `step`, `says`, `stuck`, `first`, `stops`, `link`, `word` | `chirp \| goal tasks-running-held \| steps` |
+| `parts` | role in the loop | `n`, `kind`, `name`, `mode`, `agent`, `rung`, `filled`, `last`, `reading`, `stops`, `stop` | `chirp \| goal tasks-running-held \| parts` |
+| `funnel` | step of its maker of changes | `step`, `says`, `changes`, `stopped by`, `link` | `all \| goal events-explained \| funnel` |
+| `decisions` | kind of decision its controller made | `decision`, `count`, `link` | `chirp \| goal tasks-running-held \| decisions` |
+| `crossings` | time it crossed its bound | `time`, `crossing`, `value`, `how far`, `link` | `chirp \| goal tasks-running-held \| crossings` |
+| `proposals` | proposal of the loop's analysis | `id`, `kind`, `title`, `reason`, `diff`, `actions` | `all \| goal model-fits \| proposals` |
+
+**From any parts:**
+
+| step | a row for each | columns | example |
+|---|---|---|---|
+| `loops` | feedback loop through them | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
+| `definition` | (one) the part as written in the model, as YAML | `text` | `all \| keep goal.tasks-running-held \| definition` |
+| `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
+| `inbox` | Inbox entry (the whole Inbox for now) | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `all \| inbox \| where state = waiting` |
+| `costs` | block or daemon of the start system, with what it consumed | `name`, `kind`, `line`, `spend`, `cpu`, `memory`, `link` | `all \| costs` |
+
+### Shape steps
+
+| step | does | example |
+|---|---|---|
+| `where TEST` | keeps the rows that pass (before an expand step: the parts) | `where outcome = failed` |
+| `show A, B, ...` | the columns (or readings) to keep, in this order | `show state, cluster` |
+| `sort A, -B` | orders by A, then by B descending; empty values last | `sort -cost` |
+| `first N` | the first N rows (at most 5000) | `first 20` |
+
+After an expand step, `where` tests the rows' columns: `where outcome = failed`, `where state in (running, pending)`.
+A column name may have spaces: `show items now, median stay`. A row's first column (its id, or its state) is always
+kept.
+
+### `as`: the shapes, and the panels that draw them
+
+| `as` | what it is | a query | drawn by |
+|---|---|---|---|
+| `table` | rows and typed columns | `chirp \| where kind = goal \| show state \| as table` | Table, Stat tiles, Bars, Document; with a number: XY, Distribution, Heatmap; with a time: Time chart; with a lane, a start and an end: Spans; the Inbox's rows: Decisions |
+| `series` | values over the window, a line each | `chirp \| where kind = stock \| as series` | Time chart, Bars, Stat tiles, Table, Distribution |
+| `pivot` | a table grouped by its first columns | `all \| where kind = block \| show rung, name, runs in window \| as pivot` | Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap |
+| `distribution` | a histogram and a box of one number | `all \| where kind = block \| runs \| show took \| as distribution` | Distribution, Bars, Table, Stat tiles |
+| `points` | pairs of numbers: X, Y | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points` | XY, Heatmap, Table, Stat tiles |
+| `graph` | nodes and edges | `chirp \| projection task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
+| `dynamics` | the stock-and-flow diagram | `chirp \| as dynamics` | Diagram |
+| `control` | the block diagram of control loops | `chirp \| goal tasks-running-held \| as control` | Diagram |
+| `process` | the process map of items moving through states | `chirp \| as process` | Diagram |
+| `schema` | a projection's definition: its states and fields | `chirp \| projection task \| as schema` | Table, Document, Bars, Stat tiles |
+| `log` | events, newest first | `all \| keep block.ecs-feed \| events \| as log` | Log, Transcript |
+| `document` | one row's fields, or a definition's text | `all \| keep goal.tasks-running-held \| definition \| as document` | Document, Table, Stat tiles, Bars |
+| `response` | a goal's frequency response | `chirp \| goal tasks-running-held \| as response` | Frequency |
+
+You may leave `as` out. Parts are drawn as `dynamics`, events as a `log`, a definition as a `document`, other rows as
+a `table`.
+
+Some shapes need certain rows:
+
+- `dynamics`, `control`, `process` and `response` draw parts: they come before any expand step.
+- `log` draws events: it needs an `events` step.
+- `document` draws one row: narrow the rows to one first (`where name = ...`, `where id = ...`, `first 1`).
+- `distribution` spreads one number: `show` it.
+- `points` pairs two numbers: two parts' readings, or two numbers of each row, `show`n X first.
+- `series` of a projection's `states` is a level a state over time (`show items`), or a stage (`show stage, items`).
+
+### Variables
+
+A variable is `$` and a name. Its value comes from the page or the dashboard, never pasted into the text, so no value
+can change what a query means.
+
+| variable | its value | where it has one |
+|---|---|---|
+| `$system` | the system the page is on (empty at the top: the whole model) | every page |
+| `$item` | an item's id (an Inbox entry's, on its page) | an item's page |
+| `$agent` | a block | an agent's page |
+| `$goal` | a goal's name | a goal's page |
+| `$projection` | a projection's name | a projection's page |
+| `$session` | a session's id | a session's page |
+| `$NAME` | a dashboard variable's value | a dashboard that declares `NAME` |
+
+`$agent` holds a whole part, so write `keep $agent`, not `keep block.$agent`. When a dashboard variable is *all* (or
+none is chosen), `where PROP = $NAME` filters nothing, so one query serves both.
+
+### Following relations: `follow` and `with`
+
+A projection may declare **relations**: a field naming another item (a session's `task`). `follow` goes along one, from
+each row to the item it names, and gives that item's rows; `with` keeps the rows and adds the related ones.
+
+```query
+all | projection session | items | where id = $session | follow task | show state, cluster | as table
+```
+
+A relation is followed from either side, by its name or its inverse's name: a session names its `task`, so a task
+reaches its sessions by `sessions`.
+
+```query
+all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table
+```
+
+`with` keeps the item and adds each relation's items, one hop each, with `via` (the relation they came by):
+
+```query
+all | item $item | items | with runs, sessions | as table
+```
+
+Then `events` merges their histories into one **work log**: a run is one row, a session one row.
+
+```query
+all | item $item | items | with runs, sessions | events | as log
+```
+
+`where via = runs` right after `events` keeps only what came by that relation.
+
+### Events
+
+`events` after blocks, items, runs or sessions gives their events. A `where` right after it is asked of the record
+(`where type = aws.eventbridge`, `where unexplained`); `sort -time | first N` sets how many.
+
+```query
+all | keep block.ecs-feed | events | where type = aws.eventbridge | first 20 | as log
+```
+
+Events from blocks as a `series` are a count per step, one line a block:
+
+```query
+all | where kind = block and system = '' | events | as series
+```
+
+### `about`
+
+`about ENTRY` keeps what an Inbox entry is about, and the loops of the goals among it. It is how the page answering
+"why am I asked?" draws its loop. On an Inbox entry's page, `$item` is the entry.
+
+```query
+all | about $item | as control
+```
+
+### Comments and `!!make`
+
+`#` starts a comment, to the end of the line. Line breaks are spaces, so a long query can take several lines:
+
+```query
+# the goals that are off, worst first
+$system
+  | where kind = goal and state != met
+  | show urgency, state, how far, stuck at
+  | sort -urgency
+  | as table
+```
+
+A comment line that ends in `!!make` asks an AI agent to draft the query. Write what you want, end the line with
+`!!make`, and Run:
+
+```
+# the AI blocks that cost most this week !!make
+```
+
+The drafter tries queries, keeps one only when it answers in a shape a kind draws, and puts it in the box under your
+comment (without `!!make`), with that kind chosen. It needs AI on; with AI off it says so.
+
+### Limits
+
+A query is at most 4,000 characters and 40 steps. `first` is at most 5000, `within` at most 20. `items` reads at most
+500 rows; a log at most 500 events a page.
+
+## 3. A cookbook
+
+Questions an owner asks of a system of items and the blocks that work them. Each names the kind of panel that draws
+it. Swap `task` for your projection and the names for yours.
+
+**Which items are stuck, and why?**
+
+```query
+$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table
+```
+
+Table. `why` is `ergostat why`'s answer for each row (the first 20).
+
+**Which goals are off, and where is each loop stuck?**
+
+```query
+all | where kind = goal and state != met | show state, how far, stuck at, root, who acts | as table
+```
+
+Table.
+
+**What does one goal read, and how far off is it?**
+
+```query
+$system | goal tasks-running-held | where kind = goal | show keeps, measured from, measured by, value, how far | as document
+```
+
+Document. `goal NAME` keeps its whole loop; `where kind = goal` narrows it to the goal itself.
+
+**That goal's setpoint, measure and action over time.**
+
+```query
+$system | goal tasks-running-held | show r, y, u | as series
+```
+
+Time chart.
+
+**The open items of a projection, by state, over time.**
+
+```query
+$system | projection task | states | where not finished | show items | as series
+```
+
+Time chart (stacked: Options, style).
+
+**The same by stage: waiting, working.**
+
+```query
+$system | projection task | states | show stage, items | as series
+```
+
+Time chart.
+
+**How long items stay in each state.**
+
+```query
+$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table
+```
+
+Bars, or Table.
+
+**A histogram of how long runs took.**
+
+```query
+all | where kind = block | runs | show took | as distribution
+```
+
+Distribution. Items have no single "took" column yet: use `states`' `median stay` and `p90 stay`, or an item's
+`compare`.
+
+**How many events items took, spread.**
+
+```query
+$system | projection task | items | show events | as distribution
+```
+
+Distribution.
+
+**Where items go: the moves between states.**
+
+```query
+$system | projection task | moves | as graph
+```
+
+Graph.
+
+**The process map: items moving through states.**
+
+```query
+$system | as process
+```
+
+Diagram.
+
+**Which blocks failed in the window?**
+
+```query
+all | where kind = block | runs | where outcome = failed | show block, started, error, item | sort -started | as table
+```
+
+Table. Set the header's window to a day for "today".
+
+**Which blocks stand out now, and why?**
+
+```query
+all | where kind = block | show exception, exception why | where exception | as table
+```
+
+Table.
+
+**The runs that touched one item.**
+
+```query
+all | item $item | items | follow runs | show state, first, last | as table
+```
+
+Table.
+
+**An item's work log: its events, its runs and its sessions, merged.**
+
+```query
+all | item $item | items | with runs, sessions | events | as log
+```
+
+Log.
+
+**An item's time in each state, against its peers.**
+
+```query
+all | item $item | items | compare | as table
+```
+
+Table, or Bars.
+
+**An item's states as spans.**
+
+```query
+all | item $item | items | stays | as table
+```
+
+Spans over time.
+
+**The sessions of a task.**
+
+```query
+all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table
+```
+
+Table.
+
+**A session's transcript.**
+
+```query
+all | sessions | where id = $session | events | as log
+```
+
+Transcript.
+
+**Costs by block, in the window.**
+
+```query
+all | where kind = block | show cost in window, tokens in window, runs in window | sort -cost in window | as table
+```
+
+Table, or Bars.
+
+**What a system's work consumed over time.**
+
+```query
+modelling | costs | as series
+```
+
+Time chart.
+
+**The AI budget: spent against its cap.**
+
+```query
+modelling | budget ai-daily | show spent, cap | as table
+```
+
+Stat tiles.
+
+**Events per source in the window.**
+
+```query
+all | where kind = block | show recorded | sort -recorded | as table
+```
+
+Bars. Over time: `all | where kind = block and system = '' | events | as series` (Time chart).
+
+**What one source recorded, newest first.**
+
+```query
+all | keep block.ec2-feed | events | first 50 | as log
+```
+
+Log.
+
+**Blocks by rung, and how much each ran.**
+
+```query
+all | where kind = block | show rung, name, runs in window | as pivot
+```
+
+Table.
+
+**The decisions waiting for you.**
+
+```query
+all | inbox | where state = waiting | sort -age | as table
+```
+
+Decisions.
+
+**What a projection takes from the record.**
+
+```query
+$system | projection task | kinds | as table
+```
+
+Table.
+
+**A projection's fields and what its items hold.**
+
+```query
+$system | projection task | as schema
+```
+
+Table.
+
+**Sensors that fail to read.**
+
+```query
+all | where kind = sensor | show health, failing, last read | where failing | as table
+```
+
+Table. No rows means every sensor reads.
+
+**The feedback loops of a system.**
+
+```query
+$system | loops | as table
+```
+
+Table.
+
+**A block as written in the model.**
+
+```query
+all | keep block.stopper | definition
+```
+
+Document.
+
+## 4. The other three sources
+
+The model query is the first choice: it knows your model's words and writes the other queries for you. Reach for
+another source when the model query cannot say it, and say why in the panel's note.
+
+### SQL
+
+SQL over the items, read-only, in SQLite. Reach for it to join, group or count in a way no expand step does: a
+duration per item, a count by a field, an exact median of anything.
+
+`:system`, `:since` and `:until` are the page's (Unix seconds; `:step` too). Its views:
+
+| view | columns |
+|---|---|
+| `item_list` | `id, projection, state, first, last, entered, events, latest, arrived` |
+| `item_fields` | `id, projection, field, value` |
+| `item_spans` | `id, projection, state, entered, left, entry, reason` (write `"left"` quoted) |
+| `transitions` | `id, projection, at, from_state, to_state, event, type` |
+| `item_numbers` | `id, projection, field, at, value, delta` |
+| `item_labels` | `id, projection, label, value` |
+| `item_state_groups` | `id, projection, state_group` |
+| `events` | `type, source, at, n` (events per type and source, a minute) |
+| one per projection, named for it (`-` as `_`) | `id, state, first, last, entered, events, arrived`, and its `show:` fields |
+
+And the stages and forecast views (`item_stages`, `forecast_items`, ...), listed in docs/SPEC.md, *The SQL source*.
+`median(x)` and `percentile(x, p)` are exact.
+
+How long each stopped task took, which the model query cannot yet say:
+
+```sql
+select id, max(coalesce("left", entered)) - min(entered) as took
+from item_spans where projection = 'task' and reason is not null group by id
+```
+
+Events per source in the window:
+
+```sql
+select source, sum(n) as n from events where at > :since group by source order by n desc
+```
+
+### PromQL
+
+PromQL over the metrics ergostat keeps in VictoriaMetrics. Reach for it for a metric's own arithmetic: a rate, an
+increase, a quantile of a histogram. `$window` is the header's window.
+
+- Each sensor is a metric under its part's name, dashes as underscores: `tasks_running`.
+- Each projection has `PROJECTION_items` (by `state`) and `PROJECTION_transitions_total` (by `from` and `to`):
+  `sum by (state) (task_items)`.
+- ergostat's own: `ergostat_events_total` (by `source`), `ergostat_run_cost_usd` (by `block`),
+  `ergostat_valve_position` (by `valve`), `ergostat_block_output` (by `block`).
+
+```promql
+sum by (source) (increase(ergostat_events_total[$window]))
+```
+
+```promql
+sum by (block) (increase(ergostat_run_cost_usd[$window]))
+```
+
+`count by (__name__) ({__name__=~".+"})` lists every metric. docs/DASHBOARDS.md, section 6a, has more.
+
+### The events language
+
+An expression of each event on the record, newest first. Reach for it to find events by what they hold: a source, a
+type, a value deep in their data, a word anywhere.
+
+- Fields: `type`, `source`, `key` (the item it is about), `time`, `data` (`data.detail.eventName`).
+- Operators: `==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not`, `in`, `.startswith(TEXT)`,
+  `glob(PATH, 'pattern*')`, `has(TEXT)` (text anywhere in the event), `unexplained()` (events no projection takes).
+  The index answers `==`, `!=`, `.startswith`, `glob`, `has` and `unexplained()` without reading the record; anything
+  else is tested on the newest events.
+- Plain words, with no operator, search for them as one phrase: `RDS DB Instance Event`. Words in double quotes are a
+  phrase each: `aws "disk full"`.
+
+```events
+source == 'ecs-feed' and data.detail.eventName == 'StopTask'
+```
+
+```events
+source in ['ec2-feed', 'ebs-feed'] and has('stopped')
+```
+
+Drawn as a log, the events source is what the Events page was. In a model query, the same is
+`all | keep block.ecs-feed | events | where type = aws.eventbridge | as log`.
+
+## 5. When it says no
+
+Each message is said under the box, at the place it is about.
+
+```query-fails
+chirp | where kind = stock | as document
+```
+
+**"as document draws one row (a part's fields, a definition); these are 8: narrow them first (| where name = '…')".**
+A document is one row. Narrow to one: `| where name = tasks-running`, `| where id = ...`, or `| first 1`.
+
+```query-fails
+chirp | goal tasks-running-held | show keeps | as document
+```
+
+**The same, after `goal NAME`.** `goal` keeps the whole loop, not only the goal. Add `| where kind = goal`.
+
+```query-fails
+chirp | where kind = stock | as log
+```
+
+**"as log draws the record's events: expand to them first (| events)".** A log is events. Keep blocks, items or
+sessions, then `| events`.
+
+```query-fails
+chirp | projection task | items | as dynamics
+```
+
+**"as dynamics draws parts: it comes before the rows are expanded".** The diagrams (`dynamics`, `control`, `process`)
+draw parts, not rows. Take the expand step out. The same answer only the Diagram draws: choose the Diagram kind.
+
+```query-fails
+chirp | projection task | stays
+```
+
+**"stays follows items: projection NAME | items | stays".** Each expand step follows certain rows. The message says
+which; the box offers only the steps that fit.
+
+```query-fails
+chirp | where kind = stock | show nope | as table
+```
+
+**"nope is not a reading of these parts (level, unit)".** It lists what these parts carry. After `items`: "is not a
+field of task's items (...)", with the fields.
+
+```query-fails
+chirp | where color = red | as table
+```
+
+**"color is not a property of a part (kind, name, in, ...)".** `where` on parts tests the properties in section 2, or
+a reading.
+
+```query-fails
+chirp | keep stock.nope | as table
+```
+
+**"stock.nope is not a part of the model".** A part is `kind.name`; the box completes the names.
+
+```query-fails
+chirp | keep where kind = stock
+```
+
+**"keep names parts; a filter is its own step, where".** Write `chirp | where kind = stock`.
+
+```query-fails
+chirp | as blocks
+```
+
+**"as blocks is as control now: as names a data shape".** `as` names a shape, not a component or a view.
+
+```query-fails
+chirp | where kind = goal | show state | as stat
+```
+
+**"a data shape goes here (series, table, ...)".** `stat` is a kind of panel, not a shape. Ask `as table`, then
+choose Stat tiles.
+
+```query-fails
+chirp | projection task | items | where events > 5
+```
+
+**"'>' is not part of a model query".** `where` compares text: `=`, `!=`, `~`, `in`. Sort and cut instead
+(`sort -events | first 20`), or use SQL.
+
+```query-fails
+$nope | as table
+```
+
+**"$nope has no value here: the page has no word nope and the dashboard no variable nope".** The page gives
+`$system` everywhere, and `$item`, `$agent`, `$goal`, `$projection`, `$session` only on their own pages. On the
+Query page, write the value itself.
+
+```query-fails
+all | keep block.$agent | as table
+```
+
+**"a part goes here, its kind and its name".** A variable is a whole value: `keep $agent`.
+
+```query-fails
+all | where kind = block | events | where type = aws.eventbridge | as series
+```
+
+**"as series counts each block's events whole: a where on them is not counted yet".** Count all of a block's events,
+or draw the filtered ones as a `log`, or count them in SQL (`events` view) or PromQL.
+
+```query-fails
+chirp | projection task | items | show cluster | as distribution
+```
+
+**"as distribution spreads a number, and these rows hold none".** `show` a number: `events`, a numeric field.
+
+```query-fails
+chirp | where kind = stock | as points
+```
+
+**"as points pairs two ...".** Points need exactly two: `keep` two parts, or `show` two numbers of each row.
+
+**An answer with no rows** is not an error. The panel says why in its empty words: a goal that is met has no `steps`;
+an item with no sessions has none.
+
+**"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.

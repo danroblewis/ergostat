@@ -165,3 +165,4 @@ each did, and measures whether it helped. See [writing-agents.md](writing-agents
 - [SPEC.md](SPEC.md): the whole format.
 - [MODELLING.md](MODELLING.md): making a model better.
 - [MODEL-TOOLS.md](MODEL-TOOLS.md): the model tools, where each shows up and what it needs.
+- [QUERYING.md](QUERYING.md): asking questions on the Query page, and writing a panel's query (the model query, SQL, PromQL, events).

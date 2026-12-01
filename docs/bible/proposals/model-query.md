@@ -1,5 +1,9 @@
 # Proposal: the model query, a source with its own query language
 
+> **The user guide is [docs/QUERYING.md](../../QUERYING.md)** (`ergostat help querying`): how to write a model query,
+> every step, reading and shape as built, and a cookbook. This proposal is the design and its review rounds, written
+> for reviewers; where the two differ, the guide and the code (`ergostat/modelquery`) are right.
+
 > **Status: ACCEPTED (owner, 2026-11-29, D7), revision 3.** Section 9's three questions stay open for the
 > component sheets to settle.
 > Revision 1 called it a source; the review (section 10) asked for a generator, after the owner's rule of 2026-11-25;

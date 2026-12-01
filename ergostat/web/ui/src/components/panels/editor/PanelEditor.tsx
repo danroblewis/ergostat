@@ -11,7 +11,7 @@ import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Preset,
 import type { Result } from "../../../lib/query";
 import { useScope } from "../../../state/variables";
 import { useApi } from "../../../hooks/useApi";
-import { diagramHref, diagramOf } from "../../../lib/hrefs";
+import { diagramHref, diagramOf, queryingGuide } from "../../../lib/hrefs";
 import { Button, Check, ErrorNote, Select } from "../../ui";
 import { rowsOf } from "../../general";
 import { dur, stamp } from "../../../lib/format";
@@ -388,7 +388,9 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
       <ErrorNote error={answers.error} />
       {answers.problem && <p className="note lvl-error small qe-flush">{answers.problem}</p>}
       {needs && <p className="note pe-form-needs" role="status" data-testid="pe-kind-needs">{needs}</p>}
-      <span className="pe-help muted small">{about}</span>
+      <span className="pe-help muted small">{about}{" "}
+        <a href={queryingGuide(shown.length === 1 ? sourceOf(shown[0]) : undefined)} target="_blank" rel="noreferrer"
+          data-testid="pe-query-guide">How to write a query</a></span>
     </fieldset>
   );
 }

@@ -5,7 +5,8 @@ default pages). With it you design by configuration alone: a page is YAML (or a 
 
 This is a guide, not a second Design Bible. Where the Bible ([DESIGN-BIBLE.md](DESIGN-BIBLE.md)) is the reference,
 this links to it; where you act, this says exactly what to write. Read with it: `CLAUDE.md` (invariants, especially
-13, and *The page*) and `NOTES.md` (the words).
+13, and *The page*), `NOTES.md` (the words) and [QUERYING.md](QUERYING.md) (how to write each panel's query: the
+model query's steps, readings and shapes, with a cookbook).
 
 ## 1. What a page is
 
