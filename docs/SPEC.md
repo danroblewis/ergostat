@@ -9198,7 +9198,10 @@ from the search's number. `check` says whether discovery is on and on what.
 A finding that says what the model already has, judged by structure and never by name (`discovery.duplicate`: a flow
 from its first stock to its second, or a two-way one between them; a stock between its two stocks, fed from the first
 and feeding the second; a flow of its stock already reading its auxiliary), is not recorded as found, not given to the
-improver, not drawn, and cited as evidence it is refused (`a copy: the model already has what it says (flow.X)`).
+improver, not drawn, and cited as evidence it is refused (`a copy: the model already has what it says (flow.X)`). Nor is
+a flow or a driver that explains nothing: one whose gain is under BIC's price of the number it adds (ln n / 2, n the
+search's steps) is not recorded (`discovery.worth`; the first measured run on aws-sim found three stocks' inflows
+"moving with" a free series at a gain of 0.0).
 
 **Drawn, inferred** (the owner: "a dashed outline is good before" there is confidence in it). The Dynamics view draws
 each standing flow and hidden stock the model lacks between two stocks it draws, as it draws a stock's residual

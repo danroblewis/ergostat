@@ -376,7 +376,15 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
             out.append({**common, "identity": f"drift:{n}", "what": "drift", "about": [f"stock.{n}"], "title": f"{n} drifts",
                         "drift_per_hour": round(hr, 6), "wobble": u.get("wobble"),
                         "says": f"{n} changes by {hr:+.4g} an hour that neither the model's flows nor those found explain"})
-    return [x for x in out if duplicate(x, spec) is None]      # (what the model already has, by structure: no finding)
+    steps = int(info.get("steps") or 2)
+    return [x for x in out if duplicate(x, spec) is None          # (what the model already has, by structure: none)
+            and (x["what"] not in ("flow", "driver") or worth(x, steps))]
+
+
+def worth(x: dict, steps: int) -> bool:
+    """Whether a flow or a driver found pays for itself: its log-likelihood gain at least BIC's price of the one number
+    it adds (ln n / 2, n the search's steps); one that explains nothing (a measured run's gain 0.0) is no finding."""
+    return x.get("gain") is None or x["gain"] >= math.log(max(steps, 2)) / 2
 
 
 def _reads(f: dict) -> list[str]:

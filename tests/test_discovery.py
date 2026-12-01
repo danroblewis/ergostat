@@ -323,6 +323,18 @@ def test_without_the_discover_extra_it_says_so_and_installs_nothing(tmp_path, mo
     assert dv.search_command()[0] == sys.executable          # ergostat's own interpreter, never uv run or pip
 
 
+def test_a_relationship_that_explains_nothing_is_no_finding(tmp_path):
+    """The measured run on aws-sim found three stocks' inflows "moving with" a free series at a gain of 0.0: a flow or a
+    driver whose gain is under BIC's price of its one number (ln n / 2) is not recorded."""
+    p = project(tmp_path)
+    info = {"stocks": ["a", "b"], "width": W, "since": 0, "until": 1, "points": N, "steps": 56,
+            "free": {"free1": {"name": LATENCY}}}
+    weak = {**ANSWER, "gains": [{"from": "a", "to": "b", "reads": [], "gain": 1.9},
+                                {"from": "b", "to": None, "reads": ["free1"], "gain": 0.0}]}
+    assert {x["what"] for x in dv.findings(weak, info, p.model.spec)} == {"drift"}    # ln 56 / 2 = 2.01
+    assert {x["what"] for x in dv.findings(ANSWER, info, p.model.spec)} == {"flow", "driver", "drift"}
+
+
 HIDDEN = {**ANSWER, "hidden": ["a~b"],
           "flows": [*ANSWER["flows"], {"from": "a", "to": "a~b", "rate": {"form": "proportional", "stock": "a", "k": 0.1}},
                     {"from": "a~b", "to": "b", "rate": {"form": "proportional", "stock": "a~b", "k": 0.25}}],
