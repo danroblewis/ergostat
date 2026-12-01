@@ -56,6 +56,11 @@ def _start(q: Query, g: ModelGraph, a: Asker, b: Binding) -> str | None:
     return t
 
 
+def _top(q: Query, b: Binding, start: str | None) -> bool:
+    """The query starts at the top level (``$system`` there, ""), not at ``all``: its view, not everything."""
+    return start is None and q.start.kind == "var" and b.values.get(q.start.text) == ""
+
+
 def _kinds(s: Step, default) -> tuple:
     return tuple(s.args.get("along") or default)
 
@@ -1000,8 +1005,8 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     b = Binding(values)
     start = _start(q, g, a, b)
     a.start = start
-    st = State(a, g, b, Selection(start, start_parts(g, a.spec, start)))
-    st.sel.top = start is None and (b.values.get(q.start.text) == "" if q.start.kind == "var" else q.start.text == "")
+    top = _top(q, b, start)
+    st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top), top=top))
     steps = _unfiltered_steps(q.steps, b)
     i = 0
     while i < len(steps):
@@ -1617,6 +1622,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if not ks and sel.narrowed:              # a projection kept, or a selected stock or flow: the one counting it
             ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "projection"}
                         | {g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
+        if not ks and system is None and not sel.top and spec is not None and spec.systems:
+            from ..process import kinds_of        # (all: every projection but ergostat's own; a system: its view's)
+            ks = kinds_of(spec, None)
         one = lambda k: (values.get(k) or None)   # noqa: E731   (the Process view's own choices: by, paths)
         got = drawn(a.live, a.p, a.snap, a.until if a.past else None, "process", system=system,
                     process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
@@ -1637,8 +1645,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         want = base - sel.folded
     whole = not sel.narrowed
     parts = None
-    if whole and sel.removed:
-        parts = _flat(g, sel.parts)
+    if whole and sel.removed:      # (the drawing folds what is below into boxes: what was dropped, from every depth)
+        deep = set(g.nodes) if system is None else {n for n, ch in g.chains.items() if system in ch}
+        parts = _flat(g, deep - sel.removed)
     elif not whole:
         parts = _flat(g, sel.parts)
     block_parts = None if whole else _spec_parts(g, a, sel.parts)
@@ -1654,7 +1663,7 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         _whole_loops(got, spec, block_parts)
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
         from .control import loop_rows
-        rows = loop_rows(a, g, sel.goals, system)
+        rows = loop_rows(a, g, sel.goals, system, top=sel.top)
         if not sel.goals and (sel.narrowed or sel.removed or sel.internal):   # (the goals the steps left, not all)
             rows = [r for r in rows if f"goal.{r.get('goal')}" in sel.parts]
         got = {**got, "rows": rows}
@@ -2242,5 +2251,5 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     if named:                                        # (as stat: the kind of panel the query named, to draw it with)
         got = {**got, "panel": named}
     return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": len(st.sel.parts),
-            "of_parts": len(start_parts(st.g, a.spec, st.sel.start)),
+            "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top)),
             **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}

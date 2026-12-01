@@ -142,10 +142,54 @@ def part_of(g: ModelGraph, b: Binding, v: Val) -> str:
     raise QueryError(f"{t} is not a part of the model" + ("" if dot else f" (a part is KIND.NAME: stock.{t}?)"), v.at)
 
 
-def start_parts(g: ModelGraph, spec, start: str | None) -> set[str]:
-    if start is None:
+def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False) -> set[str]:
+    """What a query's start selects (docs/proposals/hierarchical-views.md 3.1, phase 2): ``all`` every part; a system
+    (``top``: the top level, ``$system`` there) its view: what it contains (spec/scope.py: defined there, or brought in
+    by an edge, ancillary; through a system with nothing of its own to its lone child) and a ``system.C`` node for each
+    direct child, never what stays inside a child. "S and everything below it" is ``all | where in S``."""
+    if start is None and not top:
         return set(g.nodes)
-    return {n for n, ch in g.chains.items() if start in ch}
+    if spec is None or not hasattr(spec, "lookups"):
+        return set(g.nodes)
+    return _view(g, spec, start or "")
+
+
+def _view(g: ModelGraph, spec, system: str) -> set[str]:
+    kept = spec.lookups().kept
+    key = ("view", id(g), system)
+    got = kept.get(key)
+    if got is not None and got[0] is g:
+        return set(got[1])
+    from ..spec.scope import TOP, seen_through
+    through = seen_through(spec, system or None)
+    at = {system, *through}
+    out: set[str] = set()
+    for nid, n in g.nodes.items():
+        if n.kind == "block" and getattr(spec.blocks.get(n.name), "implied", False):
+            if (spec.blocks[n.name].system or TOP) in at:      # (a goal's own block: where its goal is written)
+                out.add(nid)
+        elif n.kind in SCOPED:
+            if n.kind != "sensor" and system in scoped_in(spec, n.kind, n.name):
+                out.add(nid)
+        elif n.kind == "system":
+            if (spec.within.get(n.name) or TOP) in at and n.name not in through:
+                out.add(nid)
+        elif n.kind == "budget":           # (a cap covers the blocks below it: spend adds up, as costs do)
+            if system == TOP or system in spec.chain(n.system):
+                out.add(nid)
+        elif n.kind == "daemon":
+            if (n.system or TOP) in at:
+                out.add(nid)
+    for nid, n in g.nodes.items():         # (the graph's own parts: with the goal, the flow or the part they belong to)
+        if n.kind == "controller" and f"goal.{n.name}" in out:
+            out.add(nid)
+        elif n.kind == "valve" and f"flow.{n.props.get('flow') or n.name}" in out:
+            out.add(nid)
+        elif n.kind == "sensor" and (system in scoped_in(spec, "sensor", n.name) or any(
+                g.nodes[y].kind in ("stock", "flow", "auxiliary") and y in out for y, _ in g.neighbours(nid, EDGE_KINDS))):
+            out.add(nid)
+    kept[key] = (g, frozenset(out))
+    return out
 
 
 def _reach(g: ModelGraph, a: str, kinds, within: set[str], direction: str) -> set[str]:
@@ -272,6 +316,12 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
                              "and information edges say whether they were declared or inferred)", at)
         return bool(n.props.get("inferred"))
     if prop == "state":
+        if n.kind == "system" and snap_loops is not None:     # (the worst of the goals inside it: its own news)
+            from ..fold import WORST
+            got = {lp.get("word") or "unmeasured" for g_, lp in snap_loops.items()
+                   if (lp.get("system") or getattr(spec.goals.get(g_), "system", None) if spec is not None else None)
+                   and n.name in spec.chain(lp.get("system") or spec.goals[g_].system)}
+            return next((w for w in WORST if w in got), None)
         if n.kind != "goal":
             return None
         lp = (snap_loops or {}).get(n.name) or {}

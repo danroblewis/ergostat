@@ -55,7 +55,9 @@ def test_the_diagrams_page_s_panels_check_and_answer_as_its_lists_do(tmp_path, m
     [res] = next(x["answer"] for x in got["panels"] if x["panel"].get("title") == "Projections")["results"]
     assert "rows" in res, res
     rows = [dict(zip([c["name"] for c in res["columns"]], r)) for r in res["rows"]]
-    assert [(r["name"], r["drawn"]) for r in rows] == [("session", "states"), ("ticket", "states")] and rows[0]["read since"], rows
+    # (the top level's process map draws its own projections: the built-in session, which no part here uses, is
+    #  ergostat's, in no system's view; hierarchical views phase 2)
+    assert [(r["name"], r["drawn"]) for r in rows] == [("ticket", "states")] and rows[0]["read since"], rows
 
 
 def test_a_dashboard_naming_the_deleted_diagram_projections_kind_says_the_table_to_write(tmp_path):

@@ -127,3 +127,92 @@ def test_story1_top_level_and_chirp_are_seen_through_to_tasks(tmp_path):
     want = ["tasks-provisioning-held", "tasks-running-on-time"]
     for system in ("", "chirp", "tasks"):
         assert sorted(names(p, goals, system)) == want, system
+
+
+# ---- phase 2: one meaning of "this system": the start is the system's view
+
+KINDS = {"stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary", "goals": "goal", "projections": "projection"}
+
+
+def contains(spec, system: str) -> set[str]:
+    """What explain --contains says the system holds (through a system with nothing of its own to its lone child),
+    and a box for each of its direct children: the start's parts, worked out here from scope() alone."""
+    from ergostat.spec.scope import scope
+    sc = scope(spec)
+    through = seen_through(spec, system or None)
+    out = {f"{KINDS[k]}.{r['name']}" for s in (system, *through) for k, rows in sc[s]["contains"].items()
+           if k in KINDS for r in rows}
+    out |= {f"system.{c}" for s in (system, *through) for c in sc[s]["systems"] if c not in through}
+    return out
+
+
+def started(p, system: str) -> set[str]:
+    got = table(ask(p, "$system | where kind in (stock, flow, auxiliary, goal, projection, system) | as table",
+                    {"system": system}))
+    return {r["id"] for r in got}
+
+
+@pytest.mark.parametrize("which", ["sim", "story1", "example"])
+def test_the_start_of_every_system_is_what_it_contains_and_a_box_for_each_child(tmp_path, which):
+    import shutil
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    if which == "sim":
+        d = build(tmp_path / "sim")
+    elif which == "story1":
+        d = tmp_path / "story1"
+        shutil.copytree(ROOT / "tests" / "fixtures" / "story1", d, ignore=shutil.ignore_patterns("*.py"))
+    else:
+        d = tmp_path / "example"
+        d.mkdir()
+        (d / "ergostat.yaml").write_text((ROOT / "examples" / "aws-sim" / "ergostat.example.yaml").read_text()
+                                         .replace("ai: true", "ai: false"))
+    p = Project(mdl.load(d))
+    spec = p.model.spec
+    for system in ("", *spec.systems):
+        assert started(p, system) == contains(spec, system), system
+    if which == "sim":
+        assert "stock.sessions-running" not in started(p, "") and "system.sessions" in started(p, "")
+
+
+def test_a_childs_row_says_its_goals_quietly_and_what_it_hides(sim):
+    rows = {r["name"]: r for r in table(ask(sim, panel("overview", "inside"), {"system": ""}))}
+    assert set(rows) == {"sessions", "modelling"}
+    s = rows["sessions"]
+    assert s["goals inside"] == "2 goals stuck inside: reviews-waiting-held, sessions-running-held"
+    assert s["inside"] == "inside: 2 stocks, 4 flows, 3 goals, 1 subsystem"
+    assert names(sim, "$system | where kind = system | show name | as table", "sessions") == ["review"]
+    got = table(ask(sim, "$system | where kind = system | show state, stuck | as table", {"system": ""}))
+    assert {r["id"]: r["state"] for r in got}["system.sessions"] == "stuck"
+
+
+def test_the_top_levels_blocks_rows_and_process_are_its_own(sim):
+    got = ask(sim, "$system | as control", {"system": ""})
+    assert [r["goal"] for r in got["rows"]] == ["backlog-low"]
+    every = ask(sim, "all | as control", {"system": ""})
+    assert {r["goal"] for r in every["rows"]} >= {"backlog-low", "sessions-running-held", "model-fits"}
+    inner = ask(sim, "$system | as control", {"system": "sessions"})
+    assert sorted(r["goal"] for r in inner["rows"]) == ["sessions-failing-low", "sessions-running-held"]
+    from ergostat.process import view_kinds
+    spec = sim.model.spec
+    assert not [k for k in view_kinds(spec, None) if k.startswith("ergostat.")]
+    assert "session" in view_kinds(spec, "sessions") and "session" not in view_kinds(spec, None)
+
+
+def test_check_says_once_that_an_owners_panel_starting_with_a_system_now_reads_its_view(tmp_path):
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    y.write_text(y.read_text() + DASHBOARD)
+    _, problems = read(y)
+    said = [x for x in problems if x.code == "system-start-view"]
+    assert len(said) == 1 and said[0].level == "finding" and said[0].message.startswith("2 panels start with a system")
+    assert "all | where in NAME" in said[0].message
+
+
+DASHBOARD = """
+dashboards:
+  mine:
+    panels:
+      - {panel: table, query: {model: "$system | where kind = goal | as table"}}
+      - {panel: table, query: {model: "review | where kind = stock | as table"}}
+      - {panel: table, query: {model: "all | where kind = goal and in $system | as table"}}
+"""

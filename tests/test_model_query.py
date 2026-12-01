@@ -159,7 +159,11 @@ def test_every_word_the_page_has_not_is_an_error_naming_it_never_the_whole_model
             ask(chirp, text, {})
         assert e.value.reason.startswith(f"${word} has no value here: the page has no word {word}"), e.value.reason
         assert text[e.value.at[0]:e.value.at[1]] == f"${word}"
-    assert parts(chirp, "$system", {"system": ""}) == parts(chirp, "all", {})          # (the top level: all of it)
+    # (the top level: its own view, what it contains and a box per system, not all of it: hierarchical views phase 2;
+    #  it defines nothing of its own, so it is seen through to chirp, its one system; modelling a box)
+    top = parts(chirp, "$system", {"system": ""})
+    assert top < parts(chirp, "all", {}) and "system.modelling" in top and "stock.tasks-pending" in top
+    assert "block.judge" not in top
     assert parts(chirp, "$system", {"system": "chirp"}) == parts(chirp, "chirp", {})
 
 

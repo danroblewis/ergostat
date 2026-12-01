@@ -26,7 +26,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -84,7 +84,39 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here, nor in a system it contains."
+      "empty": "No goal is held here: each system inside says its own below."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "inside",
+     "title": "Inside",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$system | where kind = system | show name, goals inside, inside | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "system",
+        "format": "link",
+        "to": "system"
+       },
+       {
+        "name": "goals inside",
+        "title": "its goals",
+        "none": ""
+       },
+       {
+        "name": "inside",
+        "title": "",
+        "none": ""
+       }
+      ],
+      "flex": "goals inside"
      }
     },
     {
@@ -196,7 +228,7 @@
       {
        "id": "work",
        "group": "Its work",
-       "model": "all | where kind = projection and scope = $system | drop where internal | where objects | show name, title, by state, objects, open | as table"
+       "model": "$system | where kind = projection | drop where internal | where objects | show name, title, by state, objects, open | as table"
       },
       {
        "id": "inbox",
@@ -206,7 +238,7 @@
       {
        "id": "modelling",
        "group": "Modelling",
-       "model": "$system | where kind = projection and name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
+       "model": "all | where kind = projection and name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
       },
       {
        "id": "runs",
@@ -596,7 +628,7 @@
       "blocks"
      ],
      "query": {
-      "model": "$system | where kind = goal and scope = $system | show name, state, keeps, r, value, unit | as table"
+      "model": "$system | where kind = goal | show name, state, keeps, r, value, unit | as table"
      },
      "draw": {
       "columns": [
@@ -814,7 +846,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -895,7 +927,39 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here, nor in a system it contains."
+      "empty": "No goal is held here: each system inside says its own below."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "inside",
+     "title": "Inside",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$system | where kind = system | show name, goals inside, inside | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "system",
+        "format": "link",
+        "to": "system"
+       },
+       {
+        "name": "goals inside",
+        "title": "its goals",
+        "none": ""
+       },
+       {
+        "name": "inside",
+        "title": "",
+        "none": ""
+       }
+      ],
+      "flex": "goals inside"
      }
     },
     {

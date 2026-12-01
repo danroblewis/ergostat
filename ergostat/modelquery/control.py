@@ -232,12 +232,16 @@ def loop_row(a, g, name: str) -> dict:
     }
 
 
-def loop_rows(a, g, goals: list[str] | None, system: str | None) -> list[dict]:
-    """The rows of ``goals`` (a ``goal`` step's), else of every goal in ``system`` (its own and its subsystems')."""
+def loop_rows(a, g, goals: list[str] | None, system: str | None, top: bool = False) -> list[dict]:
+    """The rows of ``goals`` (a ``goal`` step's), else of every goal of the system's view (``top``: the top level's;
+    docs/proposals/hierarchical-views.md 3.1: its own and those an edge brings into it, never one a subsystem keeps to
+    itself), else (``all``) of every goal."""
     spec = a.spec
     if spec is None:
         return []
     if not goals:
-        goals = [n for n, gl in spec.goals.items() if not system or system in ("all", "*")
-                 or system in spec.chain(gl.system)]
+        from .select import scoped_in
+        here = "" if top else system
+        goals = [n for n in spec.goals if here is None or system in ("all", "*")
+                 or (here if spec.systems else "") in scoped_in(spec, "goal", n) or not spec.systems]
     return [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]

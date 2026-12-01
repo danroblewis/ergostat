@@ -662,7 +662,7 @@ def _process(p, m, snap: dict, q: dict, system: str | None) -> dict:
                 "since": snap["at"] - snap["window"], "until": snap["at"], "capped": {}, "hidden": {"nodes": 0, "edges": 0},
                 "total": {"nodes": 0, "edges": 0}, "offered": [], "default": []}
     one = lambda k: (q.get(k) or [None])[0]       # noqa: E731
-    offered = pm.kinds_of(spec, system)
+    offered = pm.view_kinds(spec, system) if spec.systems else pm.kinds_of(spec, system)   # (the system's view)
     asked = [k for k in (one("projections") or "").split(",") if k in spec.items]
     try:
         share = max(0.0, min(100.0, float(one("paths") or 0))) / 100

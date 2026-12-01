@@ -146,7 +146,9 @@ def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
         a = _GraphOnly(model)
         b = Binding(values)
         start = _start(q, g, a, b)
-        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start)))
+        from .answer import _top
+        top = _top(q, b, start)
+        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top), top=top))
         n = None
         for s in _unfiltered_steps(list(q.steps), b):
             if s.name in SELECT and n is None:

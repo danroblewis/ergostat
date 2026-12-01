@@ -48,7 +48,7 @@ def test_a_projections_place_on_the_process_map_is_read_from_the_map(chirp):
                      "| as table", {"system": ""})
     assert not got.get("error"), got
     rs = {r["name"]: r for r in rows(got)}
-    assert set(rs) == {"task", "session"}                     # the map's: ergostat's own are not on the top's map
+    assert set(rs) == {"task"}             # the top level's view: ergostat's own (the built-in session too) are not on its map
     assert rs["task"]["drawn"] == "states" and rs["task"]["objects"] == 1
     assert time.time() - 3600 - 600 < rs["task"]["read since"] < time.time() - 3000   # (the window's start, an hour)
     assert rs["task"]["capped"] is None

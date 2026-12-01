@@ -1083,6 +1083,7 @@ def check(c, spec, exists) -> None:
         d = _dashboard(c, spec, exists, name, m, w, what, binds)
         d.system, d.nav, d.page = system, nav, page
         spec.dashboards[name] = d
+    system_view_note(c)
     for name, m in (c.doc.sections.get("projections") or {}).items():
         if name not in spec.items or not isinstance(m, dict) or m.get("dashboards") is None:
             continue
@@ -1094,6 +1095,22 @@ def check(c, spec, exists) -> None:
             continue
         c.keys(own, {*PROJECTION_DASHBOARDS, "items", "kinds"}, what)
         _own(c, spec, exists, name, own, m.at("dashboards"), what)
+
+
+def system_view_note(c) -> None:
+    """One finding for every owner panel whose model query starts with a system and filters nothing by ``scope`` or
+    ``in``: since 2026-12-01 (docs/proposals/hierarchical-views.md, phase 2) a system's start is its view (what it
+    contains and a row or box per child), no longer every part at every depth; ``all | where in NAME`` keeps the old
+    answer."""
+    from .load import Problem
+    got = c.__dict__.pop("view_starts", [])
+    if not got:
+        return
+    said = "; ".join(what for what, _ in got[:5]) + (f" and {len(got) - 5} more" if len(got) > 5 else "")
+    c.problems.append(Problem(
+        "finding", f"{len(got)} panel{'s' if len(got) != 1 else ''} start{'s' if len(got) == 1 else ''} with a system "
+        f"({said}): a system's start is now its view, what it contains and one row or box per subsystem, not every part "
+        "inside it at every depth; all | where in NAME is every depth", got[0][1], "system-start-view"))
 
 
 def _own(c, spec, exists, name: str, own, w0, what: str) -> None:
@@ -1724,7 +1741,13 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
     except QueryError as e:
         c.err(f"{what}.query.model: {e.reason} (at character {(e.at or (0, 0))[0] + 1})", w, "bad-dashboard")
         return False
-    for t in tokens(v["model"]):
+    toks = list(tokens(v["model"]))
+    systems = {*(getattr(spec, "systems", None) or {}), *(getattr(c.doc, "sections", {}).get("systems") or {})}
+    if toks and (toks[0].kind == "var" and toks[0].text == "system" or toks[0].kind == "word" and toks[0].text in
+                 systems) and not any(t.kind == "word" and t.text in ("scope", "in")
+                                                                     for t in toks):
+        c.__dict__.setdefault("view_starts", []).append((what, w))     # (said once: system_view_note)
+    for t in toks:
         if t.kind == "var" and t.text not in binds and t.text not in own:
             c.err(f"{what}.query.model: ${t.text} (at character {t.at + 1}) is taken from no address: this page has no "
                   f"word {t.text} and the dashboard no variable {t.text}"

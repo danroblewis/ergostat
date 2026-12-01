@@ -924,6 +924,67 @@ def _goals_of(a: Asker, n: Node) -> int:
     return sum(1 for lp in (a.snap.get("loops") or {}).values() if lp.get("system") and inside(lp["system"]))
 
 
+def _states_inside(a: Asker, name: str) -> dict[str, list[str]]:
+    """The goals of a system and of every system within it, by their state (stuck, correcting, unmeasured, met)."""
+    spec = a.spec
+    out: dict[str, list[str]] = {}
+    for g, lp in sorted((a.snap.get("loops") or {}).items()):
+        s = lp.get("system") or ((spec.goals[g].system if spec is not None and g in spec.goals else None))
+        if s and (name in spec.chain(s) if spec is not None else s == name):
+            out.setdefault(lp.get("word") or "unmeasured", []).append(g)
+    return out
+
+
+def system_state(a: Asker, name: str) -> str | None:
+    """The worst state of the goals inside it (fold.WORST); none when it holds no goal. The child's own news: what its
+    parent depends on is the parent's own goals and those an edge brings in (the owner's decision of 2026-12-01)."""
+    from ..fold import WORST
+    got = _states_inside(a, name)
+    return next((w for w in WORST if got.get(w)), None)
+
+
+def goals_inside(a: Asker, n: Node) -> str | None:
+    """Its goals' state in its own words, quietly ("1 goal stuck inside: x"; "3 goals met"): what its box and row in its
+    parent say, never the parent's state (docs/proposals/hierarchical-views.md 3.2)."""
+    got = _states_inside(a, n.name)
+    if not got:
+        return None
+    bad = [(w, got[w]) for w in ("stuck", "correcting") if got.get(w)]
+    if bad:
+        return "; ".join(f"{len(gs)} goal{'s' if len(gs) != 1 else ''} {w} inside: {', '.join(gs)}" for w, gs in bad)
+    n_all = sum(len(v) for v in got.values())
+    if got.get("met") and len(got["met"]) == n_all:
+        return f"{n_all} goal{'s' if n_all != 1 else ''} met"
+    return ", ".join(f"{len(got[w])} {w}" for w in ("met", "unmeasured") if got.get(w))
+
+
+def _inside(a: Asker, n: Node) -> str | None:
+    """What its box hides, as Sterman's boundary chart says it: the stocks, flows, goals and systems inside it."""
+    spec = a.spec
+    if spec is None:
+        return None
+    within = lambda s: bool(s) and n.name in spec.chain(s)                       # noqa: E731
+    counts = [("stock", sum(within(x.system) for x in spec.stocks.values())),
+              ("flow", sum(within(x.system) for x in spec.flows.values())),
+              ("goal", sum(within(x.system) for x in spec.goals.values())),
+              ("subsystem", sum(within(s) and s != n.name for s in spec.systems))]
+    said = [f"{k} {w}{'s' if k != 1 else ''}" for w, k in counts if k]
+    return "inside: " + ", ".join(said) if said else None
+
+
+def _shows(a: Asker, n: Node) -> list[str]:
+    """What it says represents it: its ``show:`` parts, else the parts its own goals hold (as its box shows them)."""
+    spec = a.spec
+    if spec is None:
+        return []
+    named = [f"{r.kind}.{r.name}" for r in (spec.show.get(n.name) or [])]
+    if named:
+        return named
+    mine = sorted((len(spec.chain(g.system)), k) for k, g in spec.goals.items()
+                  if g.system and n.name in spec.chain(g.system))
+    return list(dict.fromkeys(str(spec.goals[k].of) for _, k in mine))[:5]
+
+
 # ---- a goal's behaviour: the loop analysis the background works out (web/control_api.performances, goal_work.py),
 #      never in the request; said as the Goals page said it (lib/goals.ts performanceWord), held steady a while
 FLAP_AT = 20              # gone off this many times in the window: flapping (lib/format.ts FLAP_AT)
@@ -1291,6 +1352,11 @@ READINGS: dict[str, dict[str, tuple]] = {
                "run": (LITERAL, "text", lambda a, n: n.props.get("run"))},
     "system": {"quiet": (COMPUTED, "text", _quiet),
                "goals": (COMPUTED, "number", _goals_of),
+               "state": (COMPUTED, "text", lambda a, n: system_state(a, n.name)),
+               "stuck": (COMPUTED, "list", lambda a, n: _states_inside(a, n.name).get("stuck") or []),
+               "goals inside": (COMPUTED, "text", goals_inside),
+               "inside": (LITERAL, "text", _inside),
+               "shows": (LITERAL, "list", _shows),
                "description": (LITERAL, "text", lambda a, n: n.props.get("description") or "")},
     "projection": {"items now": (COMPILED, "number", _counted),
                    # (what it holds, approved 2026-11-29: its objects, those not finished, the events it took in the
@@ -3827,7 +3893,7 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     snap = a.snap
     got = stt.attention(snap, bool(running_pid(a.p)) and snap.get("live", True), a.model)
     from .select import scoped_in, start_parts
-    whole = sel.parts == start_parts(g, a.spec, sel.start)      # a system's whole (or all), not parts chosen in it
+    whole = sel.parts == start_parts(g, a.spec, sel.start, getattr(sel, "top", False))      # a system's whole (or all), not parts chosen in it
     top = whole and sel.start is None
     here = "" if getattr(sel, "top", False) else sel.start
 

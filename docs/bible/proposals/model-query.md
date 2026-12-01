@@ -148,7 +148,7 @@ In a panel's YAML it is a string, as SQL and PromQL are:
   on: {click: {stock: {set: stock, from: id}}}
 ```
 
-The start is a system (`chirp`, `modelling`, `$system`) or `all`. Today a system's start is the parts defined in it and in every system within it, at every depth, and `$system` at the top level (`""`) is everything, as `all` is (the hierarchical views' phase 2 makes it the system's view: docs/proposals/hierarchical-views.md); what a system itself contains (defined there, crossing into it, or in the one child a system with nothing of its own is seen through to) is `where scope = $system`. Steps apply in
+The start is a system (`chirp`, `modelling`, `$system`) or `all`. A system's start is its **view** (docs/proposals/hierarchical-views.md, phase 2, the owner's decision of 2026-12-01): what it contains by spec/scope.py (its own parts and those an edge brings into it, ancillary there), through a system with nothing of its own to its one child, and a `system.C` part for each direct child, never what stays inside a child; `$system` at the top level (`""`) is the top level's view; `all` is everything. A cap (`budget`) is in every system above the blocks it covers (spend adds up), and `costs` still counts a system with everything inside it. "S and everything below it" is `all | where in S`. Steps apply in
 order, each to what the last left. With no steps, a system is today's whole diagram of it. Line breaks are spaces;
 `#` starts a comment.
 
@@ -229,9 +229,12 @@ two parts (`connecting` of two is that), a direction on `around`, `open`.
 | `rung` | `block` | person, ai, narrow-ai, decision, program, rule |
 | `daemon` | `block` | the daemon ergostat runs for it (its `daemon:`, a collector's); none: false |
 | `inferred` | `stock`, `flow`, `auxiliary`, `parameter`, `information` edges | invariant 11. Elsewhere not held yet: the query is an error that says so |
-| `state` | `goal` | met, correcting, stuck, unmeasured (NOTES.md, *Goals*) |
+| `state` | `goal`, `system` | met, correcting, stuck, unmeasured (NOTES.md, *Goals*); a system's the worst of the goals inside it, at any depth (its own news: never its parent's state) |
+| `scope` | every part | a system that contains it (spec/scope.py; through a system with nothing of its own) |
 
 Examples: `drop where internal`, `where kind = block and rung in (ai, narrow-ai)`, `drop where in modelling`.
+
+A `system` part's readings (phase 2): `goals inside` (its goals' state in its own words, quietly: "1 goal stuck inside: x", "3 goals met"), `stuck` (those stuck), `state`, `inside` (what it hides: "inside: 2 stocks, 4 flows, 3 goals, 1 subsystem"), `shows` (its `show:` parts, else what its own goals hold), `goals`, `quiet`, `description`.
 
 ### 5.6 The readings each part carries
 

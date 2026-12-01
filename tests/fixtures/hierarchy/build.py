@@ -1,7 +1,7 @@
 """A copy of examples/aws-sim for the hierarchical views (docs/proposals/hierarchical-views.md): the example's model with
 modelling's AI off, plus what a run of it grows and the owner adds:
 
-- the owner's ``session`` projection and the chain modelling drafts of it (chaindraft.draft's shape: a system
+- the chain modelling drafts of the built-in ``session`` projection (chaindraft.draft's shape: a system
   ``sessions``, a stock per state where sessions wait, a flow per move, each ``inferred``-free as accepted), with two
   goals: ``sessions-running-held`` (made stuck by ``readings``: far past its setpoint, nothing acting for it) and
   ``sessions-failing-low`` (met);
@@ -20,17 +20,6 @@ ROOT = Path(__file__).resolve().parents[3]
 EXAMPLE = ROOT / "examples" / "aws-sim" / "ergostat.example.yaml"
 
 MORE = """
-projections:
-  session:
-    query: key.startswith('session/')
-    fields:
-      state: {values: [running, ran, failed, lost]}
-      role: text
-    events:
-      started: {when: "type == 'session.started'", '...': data, state: set('running')}
-      ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
-      failed: {when: "type == 'session.failed'", '...': data, state: set('failed')}
-
 systems:
   sessions:
     description: "the sessions of projection session, as stocks and flows: the states where they wait and the moves between them"
