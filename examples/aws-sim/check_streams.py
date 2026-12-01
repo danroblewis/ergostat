@@ -14,6 +14,14 @@ The helpdesk's lines (helpdesk_stream.py) are checked too: each ticket, organiza
 ticket in one organization; every ticket event after its ticket's creation and none of a ticket never created; every
 ticket with its SLA due time; a closed ticket solved first; a ticket linked to one incident at most. Its tally: the
 tickets, how many linked to an incident, escalated, reopened, breached their SLA and rated.
+
+The world's streams (world.py's load, k8s_stream.py, lb_stream.py, deploy_stream.py, paging_stream.py) are checked
+too: a pod's name and uid, a node's, a Kubernetes Event's name, an access log line's trace id, a CI run, an alert's
+fingerprint, a page and an incident each made once and never given to a second object; and no object goes on after
+its lifecycle ended (a pod or node after DELETED, a target after unused, a run after success, failed or rolled_back,
+a rollout after Complete or Aborted, an alert or a page after resolved, an incident after closed). A lifecycle cut by
+the window's start (a pod already running when the watch began) is not a fault. Their duplicates (a paging webhook
+delivered twice) are known by the id each carries: a watch event's resourceVersion, a webhook's event id.
 """
 
 import json
@@ -22,8 +30,15 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
-FINAL = {"terminated", "deleted", "failed", "STOPPED", "closed"}
-NOT_MADE = {"rds dbiResourceId", "helpdesk ticket's organization"}     # an identity's other name, not its creation
+FINAL = {"terminated", "deleted", "failed", "STOPPED", "closed", "unused", "success", "rolled_back", "Complete",
+         "Aborted", "resolved"}
+NOT_MADE = {"rds dbiResourceId", "helpdesk ticket's organization",     # an identity's other name, not its creation
+            "k8s pod name", "k8s node name", "k8s object name", "lb target"}
+WORLD = {"load.minute", "k8s.watch", "lb.target", "lb.metrics", "lb.access", "ci.run", "cd.rollout",
+         "alerts.webhook", "paging.webhook", "incident.update"}
+END = {"k8s pod": {"deleted"}, "k8s node": {"deleted"}, "lb target": {"unused"},
+       "ci run": {"success", "failed", "rolled_back"}, "rollout": {"Complete", "Aborted"}, "alert": {"resolved"},
+       "page": {"resolved"}, "incident": {"closed"}}
 
 
 def stamp():
@@ -33,7 +48,7 @@ def stamp():
 
 
 def seconds(s):
-    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
 
 
 def read(paths):
@@ -45,11 +60,89 @@ def read(paths):
                     head, raw = raw.split("\t", 1)
                     recv = float(head)
                 if raw.strip():
-                    yield recv, json.loads(raw)["data"]
+                    line = json.loads(raw)
+                    if line.get("event") in WORLD:
+                        d = line["data"]
+                        yield recv, {"_event": line["event"], "_id": world_id(line["event"], d), **d}
+                    else:
+                        yield recv, line["data"]
+
+
+def world_id(ev, d):
+    """The id a world stream's line carries, by which a second delivery of it is known."""
+    if ev == "k8s.watch":
+        return f"k8s:{d['object']['metadata']['resourceVersion']}"
+    if ev == "lb.access":
+        return d["trace_id"]
+    if ev == "paging.webhook":
+        return d["event"]["id"]
+    if ev == "lb.target":
+        return f"{ev}:{d['targetGroup']}:{d['target']['id']}:{d['state']}:{d['time']}"
+    if ev == "lb.metrics":
+        return f"{ev}:{d['targetGroup']}:{d['time']}"
+    if ev == "ci.run":
+        return f"{ev}:{d['run']}:{d['status']}:{d['stage']}:{d['stageStatus']}"
+    if ev == "cd.rollout":
+        return f"{ev}:{d['run']}:{d['phase']}"
+    if ev == "alerts.webhook":
+        return f"{ev}:{d['alerts'][0]['fingerprint']}:{d['status']}"
+    if ev == "incident.update":
+        return f"{ev}:{d['id']}:{d['action']}:{d['time']}"
+    return f"{ev}:{d.get('service')}:{d['time']}"
+
+
+def world(e):
+    """(feed, object key, state) and identities, for a line of the world's streams."""
+    ev = e["_event"]
+    if ev == "k8s.watch":
+        o, typ = e["object"], e["type"]
+        md, kind = o["metadata"], o["kind"]
+        if kind == "Event":
+            return None, [("k8s event", md["name"], md["uid"])] if typ == "ADDED" else []
+        if kind == "Pod":
+            ids = [("k8s pod name", md["name"], md["uid"])]
+            if typ == "ADDED":
+                ids.append(("k8s pod", md["uid"], md["name"]))
+            st = o["status"]
+            ready = any(c["type"] == "Ready" and c["status"] == "True" for c in st.get("conditions", []))
+            state = ("deleted" if typ == "DELETED" else "Terminating" if md.get("deletionTimestamp") else
+                     "Ready" if st["phase"] == "Running" and ready else st["phase"])
+            return ("k8s pod", md["uid"], state), ids
+        if kind == "Node":
+            ids = [("k8s node name", md["name"], md["uid"])]
+            if typ == "ADDED":
+                ids.append(("k8s node", md["uid"], md["name"]))
+            cond = {"True": "Ready", "False": "NotReady", "Unknown": "Unknown"}[o["status"]["conditions"][0]["status"]]
+            return ("k8s node", md["uid"], "deleted" if typ == "DELETED" else cond), ids
+        return None, [("k8s object name", f"{kind}/{md['name']}", md["uid"])]
+    if ev == "lb.target":
+        return ("lb target", e["target"]["id"], e["state"]), [("lb target", e["target"]["id"], e["targetGroup"])]
+    if ev == "lb.access":
+        return None, [("lb trace", e["trace_id"], e["target_group_arn"])]
+    if ev == "ci.run":
+        state = ({"build": "building", "test": "testing", "deploy": "deploying"}.get(e["stage"])
+                 if e["status"] == "running" else e["status"])
+        return ("ci run", e["run"], state), ([("ci run", e["run"], e["pipeline"])] if e["status"] == "queued" else [])
+    if ev == "cd.rollout":
+        return ("rollout", f"{e['service']}#{e['run']}", e["phase"]), []
+    if ev == "alerts.webhook":
+        a = e["alerts"][0]
+        return ("alert", a["fingerprint"], e["status"]), ([("alert", a["fingerprint"], a["labels"]["alertname"])]
+                                                          if e["status"] == "firing" else [])
+    if ev == "paging.webhook":
+        x = e["event"]["data"]
+        return ("page", x["id"], x["status"]), ([("page", x["id"], x["number"])]
+                                                if e["event"]["event_type"] == "incident.triggered" else [])
+    if ev == "incident.update":
+        return ("incident", e["id"], e["status"]), ([("incident", e["id"], e["title"])]
+                                                    if e["action"] == "opened" else [])
+    return None, []
 
 
 def observe(e):
     """(feed, object key, state) said by one event, or None; and identities it names: [(kind, id, owner)]."""
+    if "_event" in e:
+        return world(e)
     if "detail-type" not in e:
         return helpdesk(e)
     d, dt, src = e["detail"], e["detail-type"], e["source"]
@@ -155,15 +248,16 @@ def main(paths):
     n = 0
     tickets = Tickets()
     for recv, e in read(paths):
+        key = e.get("_id") or e["id"]
         if recv is not None and seconds(e["time"]) > recv:
             late += 1
-            faults.append(f"stamped {e['time']}, printed at {recv:.0f}: {e['id']}")
-        if e["id"] in seen:
+            faults.append(f"stamped {e['time']}, printed at {recv:.0f}: {key}")
+        if key in seen:
             dups += 1
-            if seen[e["id"]] != e:
-                faults.append(f"id {e['id']} delivered twice with different content")
+            if seen[key] != e:
+                faults.append(f"id {key} delivered twice with different content")
             continue
-        seen[e["id"]] = e
+        seen[key] = e
         n += 1
         tickets.see(e)
         obs, ids = observe(e)
@@ -181,8 +275,12 @@ def main(paths):
             faults.append(f"{kind} {x} created {c} times")
     faults += tickets.check()
     done = defaultdict(Counter)
-    for (feed, _), seq in states.items():
+    for (feed, key), seq in states.items():
         seq.sort()
+        ends = [i for i, x in enumerate(seq) if x[2] in END.get(feed, ())]
+        if ends and any(x[2] not in END[feed] for x in seq[ends[0]:]):
+            faults.append(f"{feed} {key}: {seq[ends[0]][2]} at {seq[ends[0]][0]}, then "
+                          f"{[x[2] for x in seq[ends[0]:] if x[2] not in END[feed]][0]}")
         flat = [s for i, (_, _, s) in enumerate(seq) if i == 0 or s != seq[i - 1][2]]
         for i, s in enumerate(flat):
             if i + 1 < len(flat) or s in FINAL:

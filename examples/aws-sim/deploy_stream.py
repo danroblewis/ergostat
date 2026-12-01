@@ -37,7 +37,7 @@ class Deploy(View):
 
     def put(self, w, rng, out, t, event, data):
         at = w.real(t)
-        out.append([at + rng.uniform(0.5, 8), at, {"event": event, "data": {"time": iso(at), **data}}])
+        out.append([at + 2.0, at, {"event": event, "data": {"time": iso(at), **data}}])     # (in order)
 
     def render(self, w, m, haps, rng, out):
         for x in haps:

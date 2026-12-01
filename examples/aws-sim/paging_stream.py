@@ -39,10 +39,10 @@ class Paging(View):
     name = "paging"
     backfill = "1d"
 
-    def put(self, w, rng, out, t, event, data, lag=(1, 20), twice=0.0):
+    def put(self, w, rng, out, t, event, data, lag=3.0, twice=0.0):
         at = w.real(t)
         line = {"event": event, "data": {"time": iso(at), **data}}
-        first = at + rng.uniform(*lag)
+        first = at + lag                                         # (a fixed lag: each object's lines in order)
         out.append([first, at, line])
         if rng.random() < twice:
             out.append([first + rng.uniform(5, 120), at, line])
@@ -70,7 +70,7 @@ class Paging(View):
                     "version": "4", "status": e, "receiver": "shop-oncall",
                     "groupKey": f'{{}}:{{alertname="{a["rule"]}"}}', "groupLabels": {"alertname": a["rule"]},
                     "commonLabels": labels, "externalURL": "https://alerts.example.com", "alerts": [alert]},
-                    lag=(30, 45) if e == "firing" else (1, 10))
+                    lag=30.0 if e == "firing" else 5.0)
             elif k == "page":
                 p = x["page"]
                 who = p["to"]
@@ -99,7 +99,7 @@ class Paging(View):
                     d["author"] = x["author"]
                 if e == "linked":
                     d["page"] = x["page"]
-                self.put(w, rng, out, t, "incident.update", d, lag=(1, 60))
+                self.put(w, rng, out, t, "incident.update", d, lag=10.0)
 
 
 if __name__ == "__main__":
