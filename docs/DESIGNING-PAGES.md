@@ -73,7 +73,8 @@ before calling a page done:
    each cell on one line.
 5. Type: the platform's face; 12, 14, 17 and 22 px in the interface, 11 to 13 in drawings; weights 400 and 600;
    headings in sentence case. Monospace only for ids, code and raw event data. No emoji.
-6. Status by words and weight, never colour alone (Blocks stays monochrome: Bible C10).
+6. Status by words and weight, never colour alone (Blocks stays monochrome, but for the one part where a stuck loop
+   stops, its word in red: `mark: {stops: off}`, the owner, 2026-11-30; Bible C10).
 7. The page's tokens only (`ergostat/web/ui/src/styles/style.css`): configuration never writes a colour or a size.
 8. It reads in both themes, light and dark (section 7).
 
@@ -144,13 +145,14 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
   - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
-  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside}` (list them always:
+  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
     `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
-    list of them filled from its row (none can be said: its value), its link still its value's. `aside`: words said small and grey after the text's (filled as `text` is; left out when the same or not all there): `aside: "{id}"` an item's key beside its name. `unit`: the words
+    list of them filled from its row (none can be said: its value), its link still its value's. `aside`: words said small and grey after the text's (filled as `text` is; left out when the same or not all there): `aside: "{id}"` an item's key beside its name. `off`: a column of the row; where it is true the cell is said in
+    red (its words say what stopped: a loop's part where it stops, `off: stops`; a failed run, `off: failed`). `unit`: the words
     after a `number` (and an `indicator`'s numbers), or `{COLUMN}` the row's own unit (a goal's `unit` reading: each
     goal in its own); a time kept in hours (`h`, `hours`) is said as a duration (0.35 h: `21m`).
   - A `sparkline` cell draws a series cell (a model query's `show READING over window`, section 4, or a list of
@@ -245,8 +247,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   above the name that has a link (that list, else the system). A page whose panels hold a head draws no title of its
   own.
 - **`diagram`**: by the view its model query answers.
-  - Blocks (`as control`): `layout` (row, system), `values` (live, none), `live`, `mark` (true, or `{part, says}`),
-    `notes: stuck`.
+  - Blocks (`as control`): `layout` (row, system), `values` (live, none), `live`, `mark` (true, `{part, says}`, or
+    `{stops: off}`: where a stuck loop stops, its word for what stopped in red, "stops here: failed", a quiet step's
+    in amber, "waiting for you"; that one part only, the rest ink: the owner, 2026-11-30), `notes: stuck`.
   - Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops` (names, tags or goals, or `all`),
     `subscript` (`{flow, by}`), `pending`, `levels-only`, `per` (min, h, day), `spark: level` (each stock's level
     over the window drawn under it, stepped, with its range and its value now).
@@ -259,7 +262,10 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `views: [dynamics | blocks | process]` draws it only beside those of the address's diagrams (the lists under the
     Diagrams page's drawing).
 - **`decisions`**: `answer: inbox` (the Inbox's own) or `answer: control` (a goal's control proposals: accept or
-  dismiss), `empty`. Drawn once per entry with `repeat: row`; the preset `inbox-decisions`.
+  dismiss), `empty`, `why` (a column of each entry's row said under its title, "why: ...": the `inbox` step's `root`,
+  what holds the goal it is about), `link: entry` (each entry's title opens its own page, `/ergostat.inbox/KIND/KEY`;
+  none: what it is about). Drawn once per entry with `repeat: row`; its query `all | inbox | where state = waiting |
+  sort asked | as table` (or one entry: `all | inbox | where id = $item | as table`); the preset `inbox-decisions`.
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
   (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
   (`{user, assistant}`), `order` (oldest, newest), `empty`.
@@ -331,7 +337,7 @@ which wins over sections 5.2 to 5.7); as built in `ergostat/modelquery/` (the gr
 ```
 query  = start { "|" step } ;            start = SYSTEM | all | $system
 select = connecting PART, PART [along KINDS] | path PART to PART | around PART [within N]
-       | goal NAME | loop NAME | item REF | projection NAME | budget NAME
+       | goal NAME | loop NAME | item REF | about ENTRY | projection NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
        | steps | funnel | loops | attention | refused | parts | decisions | proposals | follow FIELD | field PATH
@@ -345,6 +351,10 @@ holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, 
 daemon, system (the last two parts for their readings only: never drawn, no edges).
 Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#` starts a comment; `as` comes last.
 
+- **`about ENTRY`** (Story 3, 2026-11-30) selects what an Inbox entry (`ergostat.inbox/KIND/KEY`, `$item` on its
+  page) is about: the parts its `subject` names and, for a part on a goal's loop (the goal, its stock, a block that
+  fills a role of it), that goal's whole loop; an entry naming no part selects nothing. Its queries are a goal's page's
+  with `about $item` where those say `goal $goal`: `all | about $item | where kind = goal | show r, y | as series`.
 - **`where`** is the one filter: on parts before an expand, on the expanded rows after. On parts it tests `kind`,
   `name` (`~` a glob), `in SYSTEM`, `internal` (ergostat's own subsystems), `rung` (person, ai, narrow-ai, decision,
   program, rule), `daemon`, `inferred`, `state` (a goal's four words), with `and`, `or`, `not`, `in (A, B)`. After
@@ -353,7 +363,9 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   The readings of each part (proposal [5.6](bible/proposals/model-query.md#56-the-readings-each-part-carries)): every
   part `id`, `kind`, `name`, `system`; stock `level`, `unit`; flow `rate`, `how`, `disturbance`; goal `state`,
   `keeps` (its setpoint in its unit's words: a goal kept in hours `oldest-running ≤ 21m`), `r` (setpoint, so too),
-  `unit` (its stock's, `h` for a setpoint written as a time), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `how far`, `time off` (a share of the
+  `unit` (its stock's, `h` for a setpoint written as a time), `y`, `e`, `value`, `acting`, `stuck at`, `why`, `root` (what holds most of the items its stock counts, followed to its root, in
+  words: `ergostat held-up`'s fold), `who acts` (who, and what to do: "you: start the engine"), `how` (the command),
+  `holds` (its items held, and how long in all), `root evidence` (link pairs), `how far`, `time off` (a share of the
   window), `off since`, `back in`, `slowest back`, `times off`, `answers in`, `acted` (and `u` in a series),
   `behaviour` (the background's loop analysis: flapping, oscillating, saturated, within its bound), `open loop`,
   `urgency` (`sort urgency`: the stuck first), `allowed lo`, `allowed hi` (a sparkline's `range`), `law` (its
@@ -388,15 +400,15 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `states` | a projection (or a goal's loop: the projection its stock counts) | state, step (the model's, below), stage (waiting, working, stopped, done), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state (`show stage, items`: a level a stage) |
 | `stays` | items | id, lane (the state), start, end |
 | `fields` | a projection | field, type, key, distinct, empty |
-| `items` | a projection (or one item: `item $item \| items`; or a goal's loop) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
+| `items` | a projection (or one item: `item $item \| items`; or a goal's loop, or a goal: the items its stock counts) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; after a goal, `counted` (true for an item in the states its stock counts now: `where counted`); of a run (`item $run \| items`), `log` (its run log's last 40 lines while kept, else what it said); computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
 | `follow FIELD` | items | the items a relation the projection declares names (`relations:`; `ergostat.unexplained`'s `change`, to `ergostat.model-change`), as `items` answers them: `items \| where id = $item \| follow change \| show title, state` |
 | `field PATH` | items | a list or map field as rows: a row an element of a list (a map's keys its columns, else `value`), one row of a map; `field review.findings`, `field edit`; `item` the item each came from, when more than one |
 | `moves` | a projection | from, to, count, median time |
-| `runs` | blocks | id, block, started, ended, outcome, cost, session (a running run's too: the session its block started as it began; its cost the session's when the run says none) |
+| `runs` | blocks | id, block, started, ended, outcome, cost, session (a running run's too: the session its block started as it began; its cost the session's when the run says none), item (the item it took), failed (true for a failed or timed-out run: Spans' `emphasis: failed`) |
 | `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
 | `events` | blocks (as sources), items (expanded: after `items`), sessions | the log shape (`as log`), or a count a step (`as series`) |
 | `definition` | a projection, block or goal | its YAML as written (`as document`) |
-| `inbox` | parts | id, state, type, subject, from, age, verbs |
+| `inbox` | parts | id, state, type, subject, from, age, verbs, fields (its card, as C12 draws it), asked, title, root (what holds the goal it is about: the Inbox's why line); `where id = $item` one entry, by id |
 | `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
 | `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
@@ -604,7 +616,9 @@ variables:                      # at most 8; never since, until, step, window, s
   source:
     title: source
     values: {sql: "select distinct value from item_fields where projection = 'ergostat.unexplained' and field = 'source'"}
-    default: all                # all, latest, none, or a value; kept in the address as var-source=VALUE
+    default: all                # all, latest, first, none, or a value; kept in the address as var-source=VALUE
+                                # (latest and first: the first value its values, or the panel that sets it, offers:
+                                #  first for a list's first row, the one waiting longest)
   session: {values: none, default: none}       # set only by a panel's click
 ```
 

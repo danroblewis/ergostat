@@ -1,7 +1,8 @@
 # Story 3: why am I asked
 
-Status: draft for the owner's approval (2026-11-30). Nothing built. The four parts were agreed with the owner
-(2026-11-30); the mockup and its gaps are what is asked now.
+Status: approved and built (2026-11-30). The four parts were agreed with the owner; the mockup, its gaps and every
+open question were approved as recommended ("all as recommended, please do all of those"): the answers are under *Open
+questions*, as the owner's decisions, and in NOTES.md. Seen on the fixture with `scripts/story1_serve.py --held`.
 
 **Who:** the owner, running ergostat at work on a small job system, opening the Inbox (a decision waits) or a
 goal that is stuck.
@@ -209,7 +210,19 @@ says how it is kept without reading the record.
 - `sessions` after a run's object (round 7) and the Transcript (C18).
 - Dashboard variables set by a click (B2), the shared axis (B5), the brush (B4), `quiet`, `says`.
 
-## Open questions (with a recommendation each)
+## Open questions, answered (the owner, 2026-11-30: "all as recommended, please do all of those")
+
+Each was decided as recommended:
+
+1. **Yes**: the Blocks diagram shows where the loop stops in red with its word, on that one part only (`mark: {stops:
+   off}`), a quiet step in amber; everything else stays ink.
+2. **The entry's own page** (`/ergostat.inbox/KIND/KEY`), and a goal's page leads with the same four parts.
+3. **The one waiting longest**: part 4 lists the unfinished items the goal's stock counts, the longest waiting first,
+   and the first is chosen (a variable's default `first`).
+4. **As now**, with the answer on top (by whom, when, the note).
+5. **Yes**: each Inbox entry in the list gets a "why" line from its goal's root (C12 `why: root`).
+
+The questions as they were asked:
 
 1. **May the Blocks diagram (C10) show the stop in red with its word?** The Bible keeps C10 monochrome; invariant 13
    allows red only with its word, for off. *Recommend yes*: only the one part where the loop stops, only with its

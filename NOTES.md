@@ -13,6 +13,11 @@ Every page and diagram looks as a professional system dynamics, control or proce
 textbook: the rules of `docs/DESIGN.md` §8.1 (flat, greyscale, hue only for off and warnings, the accent for
 interaction only, chart lines in ink, no chips, pills, badges, cards or shadows). It was written only in DESIGN.md
 and never reached CLAUDE.md, so later work brought colour back; the owner made it an invariant.
+- **The one part where a stuck loop stops may be red, with its word** (2026-11-30, the owner's decision on Story 3:
+  "all as recommended, please do all of those"). The Blocks diagram's `mark: {stops: off}` draws only that part's word
+  for what stopped in red ("stops here: failed"; failed, never ran, capped), a quiet step's in amber ("waiting for
+  you", "nothing produced"); the same rule says a loop's part's cell in red (a table column's `off:`). Everything else
+  on the drawing stays ink.
 - **A rung in a diagram is greyscale** (2026-11-29, the owner: "if they were pillboxes then they are still okay as
   pillboxes if they are grayscale"). Checked: every diagram says a rung in grey words (`--muted`, `--ink` in both
   themes); the unused `.badge` rules, a letter in the paper's colour on a filled badge, are gone.
@@ -175,6 +180,14 @@ a disturbance is added to the model.
   query language in a query box, as the others are, not a form of boxes and drop-downs. Why the 2026-11-25 rule was
   two: *"at the time, I was trying to get some basic dashboard components for an actual dashboard."* The shortcuts
   without a grammar of their own (item fields, moves, states, series) stay generators of PromQL or SQL.
+- **Why am I asked** (2026-11-30, the owner's decisions on Story 3, docs/stories/03-why-am-i-asked.md: "all as
+  recommended, please do all of those"). The investigation is the Inbox entry's own page (`/ergostat.inbox/KIND/KEY`),
+  since the answer and its note belong to the entry and an entry may be about no goal; a goal's page leads with the
+  same four parts (what's off, what it is connected to, the likely cause, its items' runs, logs and transcripts). The
+  item chosen by default is the one waiting longest (a variable's default `first`: the first row the panel that sets
+  it offers). After an answer the page shows things as they are now, with the answer on top (who, when, the note);
+  pinning a page to its moment is a later step, if asked. Each Inbox entry in the list says why it is asked in a line,
+  from what holds the goal it is about (its root, `ergostat held-up`'s fold).
 - **The Query page replaces the Events page** (2026-11-30, the owner's decision; docs/stories/02-query-page.md). One
   panel built without its dashboard, like an explorer: a source (model, SQL, PromQL, events), its query, the kind that
   draws the answer and how, everything in the address (source=, q=, kind=, draw=) so a link reproduces it and Back

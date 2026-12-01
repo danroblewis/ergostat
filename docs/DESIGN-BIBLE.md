@@ -642,9 +642,13 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each
   signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone), `live` (a block working now
   drawn heavier), `mark` (the current step of a stuck or correcting loop, heavier with its word: `true`, where its
-  steps say, or `{part, says}`), `notes: stuck` (one line under the loop: where it is stuck or what it is doing);
-  `compact` draws the sums, actuators and stock alone. A goal nothing acts for has a dashed controller, "nothing acts
-  for it"; a process that is not a stock is "P, not identified". Status by weight and words, never colour. The word
+  steps say, `{part, says}`, or `{stops: off}`), `notes: stuck` (one line under the loop: where it is stuck or what it
+  is doing); `compact` draws the sums, actuators and stock alone. A goal nothing acts for has a dashed controller,
+  "nothing acts for it"; a process that is not a stock is "P, not identified". Status by weight and words, never
+  colour, with one exception the owner allowed (2026-11-30, Story 3's question 1): with `mark: {stops: off}` the one
+  part where a stuck loop stops says its word for what stopped in red ("stops here: failed"; failed, never ran,
+  capped, not run), a quiet step's in amber ("waiting for you", "nothing produced", "sent back"), always with its
+  word; everything else on the drawing stays ink. The word
   inside each block's box is its `function:` (the model's, one short verb: "draft", "test", "review", "write"; owner,
   2026-11-29), else a built-in's law, else guessed from its name; the row says which (`fn_class`: literal or
   computed).
@@ -680,7 +684,9 @@ and by whom: the first two shown, the rest a click away), **from** (who or what 
 buttons** (the row's `verbs`, answered as *Actions are not queries* below says).
 
 - **Built** (panel `decisions`, preset `inbox-decisions`): `answer` (the action set: `inbox`, the one in
-  spec/dashboards.py `ANSWERS`), `empty`; a decision a row, flat between hairlines (no card): type, subject, the change
+  spec/dashboards.py `ANSWERS`), `empty`, `why` (a column of the row said under the title, "why: ...": the `inbox`
+  step's `root`, what holds the goal the entry is about; the owner, 2026-11-30), `link: entry` (the title opens the
+  entry's own page, `/ergostat.inbox/KIND/KEY`: Story 3); a decision a row, flat between hairlines (no card): type, subject, the change
   with its diff (drawn as C8's `diff`), the evidence, who asks with its rung, its age, and buttons naming their
   object; alike requests folded with Deny all; the list holds still while read. Repeating is the panel's `repeat:
   row` (B9), no longer a `draw:` option (3543c595f).
