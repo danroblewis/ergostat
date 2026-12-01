@@ -95,6 +95,9 @@ class Names:
             else:
                 self.metric[n] = word(n)
                 self.clashes.append((n, word(n), parts[n][0]))
+        # every metric name the model's own data takes: a sensor's free samples never take one (freemetrics.py)
+        self.taken: set[str] = taken | set(self.metric.values()) | {f"{word(k)}_{s}_{x}" for k in kinds for s in (
+            "time_in_state_seconds", "lead_seconds") for x in ("bucket", "sum", "count")}
         set_ = {n for n in parts if n in (getattr(spec, "auxiliaries", None) or {}) and spec.setter_of(n) is not None}
         self.several = {n for n, xs in parts.items()
                         if len({s for x in xs for s in (getattr(x, "sensors", None) or {})} | ({"set"} if n in set_ else set())) > 1}

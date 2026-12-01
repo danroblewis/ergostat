@@ -73,7 +73,7 @@ from .load import SINGULAR, Document, Map, Problem, Where
 COMMON = {"system", "description"}
 SQL_SOURCE = "sql"          # a sensor's query of this project's own item views (SPEC §4e), never declared: one number
 SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
-               "unit", "description", "averages", "runs-on"}
+               "unit", "description", "averages", "runs-on", "metrics"}
 ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum"}
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
 ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
@@ -115,7 +115,7 @@ AI_TIMEOUT = 3600.0    # an ai block's timeout when none is written: a real sess
 MACHINE_COMMON = {"agent", "max", "min", "timeout", "every", "cron", "mode", "takes", "pool", "lease", "on", "runs-on"}
 LAW_KEYS = {"gain", "integral-time", "deadband", "resolution", "limits"}   # a machine block's law, when it says it (its params)
 TYPE_KEYS = {
-    "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "parse", "goal", "until", "review", "workspace", "actions",
+    "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
                                             "read-only", "network"},
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
                                        "workdir", "workspace", "read", "tools", "actions", "read-only", "network"},
@@ -219,6 +219,23 @@ class Compiler:
             self.err(f"{what}.{key}: a number" + (" above 0" if positive else ""), m.at(key), "bad-number")
             return None
         return float(v)
+
+    def metrics(self, m: Map, what: str) -> dict | None:
+        """``metrics:`` on a sensor or a program block: true, or ``{series: N, rate: N}`` (its caps): the metric samples
+        it prints written as free series (SPEC §6, *Metric samples*)."""
+        from ..freemetrics import conf
+        raw = m.get("metrics")
+        if isinstance(raw, Map) or isinstance(raw, dict):
+            bad = [k for k in raw if k not in ("series", "rate")]
+            ok = not bad and all(isinstance(raw.get(k, 1), int | float) and not isinstance(raw.get(k, 1), bool)
+                                 and raw.get(k, 1) > 0 for k in ("series", "rate"))
+            if ok:
+                return conf(dict(raw))
+        elif raw in (True, False, None):
+            return conf(raw)
+        self.err(f"{what}.metrics: true, or a map of series: (live series at most, default 2000) and rate: (samples a "
+                 f"second at most, default 1000)", m.at("metrics") or m.where, "bad-metrics")
+        return None
 
     def duration(self, m: Map, key: str, what: str, default=None):
         v = m.get(key)
@@ -657,6 +674,13 @@ class Compiler:
                              f"with over:", s.at("averages"), "bad-averages")
                 else:
                     averages = self.duration(s, "averages", sw, 0.0)
+            metrics = None
+            if "metrics" in s:                          # its metric samples, free series (SPEC §6, *Metric samples*)
+                metrics = self.metrics(s, sw)
+                if metrics and (not (s.get("run") or s.get("daemon")) or measure):
+                    self.err(f"{sw}.metrics: on a run: or daemon: sensor, whose program prints them", s.at("metrics"),
+                             "bad-metrics")
+                    metrics = None
             run = s.get("run") and str(s["run"])
             if measure:                                 # read by ergostat itself, in a process of its own
                 run = f"{shlex.quote(sys.executable)} -m ergostat -C . measure {shlex.quote(measure)}"
@@ -669,7 +693,7 @@ class Compiler:
                                     timeout=self.duration(s, "timeout", sw, 120.0 if measure else 30.0),
                                     parse=str(parse) if parse is not None else None, unit=self.text(s, "unit"),
                                     description=self.text(s, "description"), where=s.where,
-                                    daemon=s.get("daemon"), push=s.get("push") is True, journal=journal,
+                                    daemon=s.get("daemon"), push=s.get("push") is True, journal=journal, metrics=metrics,
                                     run_in=runs.OWNER if measure else runs.verdict(self.doc.uses, s.where, of, str(name)))
         return out
 
@@ -2183,6 +2207,8 @@ class Compiler:
             self.err(f"{what}.pick: min, max or first", m.at("pick"), "bad-pick")
         if t == "budget":
             self.budget_block(m, what, params)
+        if t == "program" and "metrics" in m:            # a collector's metric samples (SPEC §6, *Metric samples*)
+            params["metrics"] = self.metrics(m, what)
         if t == "expr" and m.get("expr") is not None:
             from .blocks import ExprError, compile_expr
             try:

@@ -1184,7 +1184,12 @@ ergostat no longer reads it, and `ergostat reset` removes it.
 **Names and labels in PromQL** (`ergostat/promnames.py`). What the model declares is a metric named for itself, and
 only the engine's own internals keep the `ergostat_` prefix. A name is the model's with dashes as underscores. Each
 label's value is a part, sensor, block or measure the model declares, so the labels are bounded by the model; nothing
-with a generated id (an item, a run) is ever a label, which stays in the event log.
+with a generated id (an item, a run) is ever a label, which stays in the event log. **Except a sensor's own metric
+samples** (section 6, *Metric samples*; NOTES.md, 2026-12-01): free series under the names and labels its program
+printed, with `project` and `ergostat_sensor` (who wrote them), never a `series` label (so never one of the model's
+series). Their labels are not the model's, so they are bounded where they are written: a valid name, never
+`ergostat_` nor a name the model's own metrics take, at most 30 labels of at most 256 characters, finite values, and a
+rate and a live-series cap per sensor.
 
 | Series | Metric and labels |
 |---|---|
@@ -4428,6 +4433,7 @@ flows:
 | `timeout` | duration | `30s` | |
 | `parse` | regex with one group | | Takes the number from a line of text |
 | `unit` | string | the stock's | Must equal the stock's (or the flow's rate unit) |
+| `metrics` | `true`, or `{series: N, rate: N}` | none | On a `run` or `daemon` sensor: the metric samples its program prints are written as free series (below, *Metric samples*); `series` caps its live series (default 2,000), `rate` its samples a second (default 1,000) |
 
 On a flow, a sensor's reading is a rate per hour; on a `two-way` flow it may be negative (it ran
 back).
@@ -4545,6 +4551,44 @@ the items like any other. An observation records what was seen, never a command:
 item (an id with a `/`), may not use ergostat's own types, and a sensor has no outputs. A measured
 value is shown as measured by its sensor; an auxiliary a block sets is shown as set by that block.
 A sensor read by a daemon may print the same lines tagged with `"sensor": "STOCK.SENSOR"` (section 9.7).
+
+**Metric samples** (`ergostat/freemetrics.py`; the owner, 2026-12-01: "a way to emit metrics from a sensor block.
+These should look like prometheus metrics, with labels and everything"). A sensor with `metrics:` may print, beside
+its number, metric samples of its own, in either form:
+
+```text
+# HELP rds_read_latency_seconds A query's read time.       (# HELP, # TYPE and any # line: accepted, passed over)
+# TYPE rds_read_latency_seconds gauge
+rds_read_latency_seconds{instance="orders-db",az="a"} 0.004 1764590400000      (name{label="value",...} value [ms])
+{"metric": "http_server_queued_requests", "labels": {"service": "api"}, "value": 7, "at": 1764590400}
+```
+
+Prometheus's text exposition format, so a program that already speaks it runs unchanged (escapes `\\`, `\"` and
+`\n` in a label's value; the timestamp optional, in milliseconds), and the JSON line, for symmetry with ergostat's
+other lines (`labels` and `at`, epoch seconds, optional). A sample without a time is taken at the moment it is read.
+Each is written to the metrics store under its own name and labels, with `project` and `ergostat_sensor`, who wrote it
+(`STOCK.SENSOR`, or a collector's block name): every PromQL panel, the Query page and its suggestions
+(`/api/query/suggest`: metrics, labels, values) read it; `ergostat reset` deletes it with the rest. It is not one of the
+model's series (no `series` label): no part reads it, and the engine's own reads never see it.
+
+*Who prints them.* A `run` sensor (its samples among its output, its number the last bare number or `{"value": n}` as
+always; a sample's value is never taken for the reading), a daemon-read sensor (a JSON sample tagged `"sensor":
+"STOCK.SENSOR"`), and **a collector with `metrics:`**: a program block (`run:` or `daemon:`) whose output is samples
+instead of a number, the sensor with no part. Chosen so (2026-12-01): a collector already prints a stream's events
+untagged, a line of the exposition format cannot carry a tag, and a stream's metrics measure no part of the model,
+so the plainest home for them is the collector that prints them, with no part made up to hang them on. A daemon's
+untagged sample lines go to the program block naming it that has `metrics:` (the first by name), else to its one
+sensor with `metrics:`, else they are dropped and said in its log.
+
+*Bounded*, since the labels are no longer the model's (section 4b): a name of letters, digits, `_` and `:` (at most 200,
+not starting with a digit), never `ergostat_` (the engine's own) nor a name the model's own metrics take (a part's, a
+projection's; `ergostat check` says `metric-clash` for a free series already written under a name the model takes
+now); at most 30 labels, each value at most 256 characters, never `project`, `series`, `ergostat_sensor` or `__...`;
+a finite value (`NaN` and `±Inf` refused); a time at most a minute ahead; at most `rate` samples a second and `series`
+live series (each written in the last hour) per sensor. Past the series cap a new series is dropped, and the engine's
+fault `metrics/WHO` says so (section 6, *The engine's own faults*), cleared once its live series are under the cap
+again. Every sample refused is said: a `sensor.refused` about the sensor, at most once a minute, with how many, why
+and an example. Nothing is dropped silently.
 
 **Journals.** A `journal: FOLDER` sensor watches a work daemon ergostat never starts, through the
 JSON-lines files it writes. Each engine follows the journal sensors it owns (all of them, unsharded;
@@ -6361,6 +6405,7 @@ Out, on its standard output, every line tagged with what it is for:
 | `{"event": T, "item": I, "data": {...}, "sensor": "STOCK.SENSOR"}`, `{"message": {...}, "sensor": "STOCK.SENSOR"}` | What one of its sensors observed (section 6), or a message it relays: checked and recorded as a `run` sensor's are, from that sensor (a refused one is a `sensor.refused`). No `reading` beside it |
 | `{"event": T, "item": I?, "data": {...}}`, tagged with no run, request or sensor | An event of its own: a collector that runs forever, recorded from the daemon (its name the source; `item` or `key` optional), checked as a block's printed event is (a refused one is an `agent.refused` of the daemon's), every one however fast it comes: a collector's events are the record. A daemon starts when a sensor or a block names it: a collector is a program block with `daemon:` |
 | `{"heartbeat": true}` | It lives (any line says so) |
+| a metric sample: `name{label="v"} value [ms]`, a `#` line, or `{"metric": ..., "value": ...}` (tagged `"sensor"` or not) | Written as a free series of whoever of it has `metrics:` (section 6, *Metric samples*): the sensor it is tagged with, else the collector naming this daemon, else its one sensor with `metrics:`; dropped and said in its log when none has |
 
 A line that is not a JSON object, tags nothing, or names a run or request the daemon does not hold, is written to its
 log and dropped: never taken as another run's. So is an observation that also carries a `reading`, that names a

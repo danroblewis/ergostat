@@ -38,6 +38,30 @@ def calibration(path: Path) -> list:
         return []
 
 
+def metric_clashes(path: Path, spec) -> list:
+    """``metric-clash``: a free series a sensor wrote (its metric samples, SPEC §6) under a name the model's own metrics
+    take now (a part, a projection's), when there is a record and its metrics store answers."""
+    from .. import model as mdl
+    from ..store import Project, state_dir
+    try:
+        m = mdl.load(path.parent)
+        if not state_dir(m.name, path.parent, make=False).is_dir():
+            return []
+        return clashes(Project(m).measurements.free(), spec)
+    except Exception:                             # a store away says nothing here (the writes refuse such a name)
+        return []
+
+
+def clashes(free: list[dict], spec) -> list:
+    from ..promnames import names_for
+    from ..spec.load import Problem
+    taken = names_for(spec).taken
+    return [Problem("error", f"metric {x['name']}: {x['sensor']} writes it as its own metric samples, and the model's own "
+                             f"metrics take that name: rename the part (or put it in a system), or have the program "
+                             f"print another name", None, "metric-clash")
+            for x in free if x["name"] in taken or x["name"].startswith("ergostat_")]
+
+
 def coherence_of(args, spec, findings) -> dict | None:
     """The coherence check (``coherence.py``) over the project's record, unless asked to leave it out."""
     if getattr(args, "no_coherence", False):
@@ -157,6 +181,8 @@ def check_yaml(args, path: Path) -> int:
     from ..spec.findings import late
     with fresh():                                 # references into remotes checked against what each serves now
         spec, problems = read(path, extremes=False)
+    if not any(p.level == "error" for p in problems):
+        problems += metric_clashes(path, spec)    # a sensor's free series under a name the model now takes
     errors = [p for p in problems if p.level == "error"]
     if not errors:                                # calibration on the record; the extremes kept, a few seconds for the rest
         problems += calibration(path) + order_unset(path, spec) + item_pages_gone(path, spec) + late(spec, wait=CHECK_WAIT)

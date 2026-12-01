@@ -163,6 +163,9 @@ class Hands:
         under another), or once ergostat's stop has said the drops."""
         if sensor is None:                              # an event line of the daemon's own (a collector's)
             return self._own_event(daemon, obj, now)
+        from .proc import METRIC
+        if sensor == METRIC:                            # a metric sample line (SPEC §6, *Metric samples*)
+            return self._metric(daemon, obj["line"])
         with self.lock:
             s = self.observers.get((daemon, sensor)) if isinstance(sensor, str) else None
         if s is None:
@@ -179,6 +182,45 @@ class Hands:
         if ok:
             self.e._observer(sensor)(seen, refused)
         return True
+
+    def _metric(self, daemon: str, text: str) -> bool:
+        """A daemon's metric sample line, taken by whoever of it has ``metrics:``: the sensor a JSON sample's
+        ``sensor`` names (one this daemon serves); else the collector, a program block naming this daemon (the first by
+        name); else its one sensor with metrics. False (dropped, said in its log) when none takes it."""
+        from ..freemetrics import Refused, parse_line
+        who = None
+        if text.startswith("{"):
+            tag = json.loads(text).get("sensor")
+            if tag is not None:
+                with self.lock:
+                    s = self.observers.get((daemon, tag)) if isinstance(tag, str) else None
+                if s is None or not s.metrics:
+                    return False
+                who = (tag, s.metrics)
+        if who is None:
+            who = self._metric_owner(daemon)
+        if who is None:
+            return False
+        sink = self.e.metric_sink(*who)
+        try:
+            got = parse_line(text)
+            if got is not None:
+                sink.take([got])
+        except Refused as err:
+            sink.take([], [(text[:200], str(err))])
+        return True
+
+    def _metric_owner(self, daemon: str):
+        """Who takes a daemon's untagged samples: ``(name, metrics)``, or None. Worked out once per model."""
+        spec = self.e.spec
+        kept = spec.lookups().kept
+        key = f"daemons.metrics.{daemon}"
+        if key not in kept:
+            blocks = sorted((b.name, b.params["metrics"]) for b in spec.blocks.values()
+                            if b.params.get("daemon") == daemon and b.params.get("metrics"))
+            sensors = [(f"{s.of.name}.{s.name}", s.metrics) for s in spec.sensors() if s.daemon == daemon and s.metrics]
+            kept[key] = blocks[0] if blocks else sensors[0] if len(sensors) == 1 else None
+        return kept[key]
 
     def _own_event(self, daemon: str, obj: dict, now: float | None) -> bool:
         """A daemon's event line tagged with no run or sensor: what a collector that runs forever saw, recorded as a

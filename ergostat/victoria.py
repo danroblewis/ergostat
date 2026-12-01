@@ -33,6 +33,7 @@ from .promnames import Names, item_labels, names_for
 
 OLD_METRIC = "ergostat_reading"   # every series' one name before its labels (still read: ``_sel``)
 FOREVER = "100y"                  # (every reading: VictoriaMetrics keeps at most 100 years)
+FREE_HELD = 200_000                # free samples held while the server is away, at most (the oldest let go)
 EPS = 0.001                       # a bucket is (start, end]: queried a millisecond early, so it is [start, end)
 
 
@@ -96,6 +97,7 @@ class Victoria:
         self.dir = directory
         self.project = project or directory.name
         self._pending: list[tuple[str, float, float]] = []    # written here, not yet sent: sent within FLUSH
+        self._pending_free: list[tuple[dict, float, float]] = []   # free samples (freemetrics.py), sent the same way
         self._lock = threading.Lock()
         self._sending = threading.Lock()                     # held while readings taken from _pending are sent
         self._flusher: threading.Thread | None = None
@@ -120,6 +122,15 @@ class Victoria:
         with self._sending:
             with self._lock:
                 rows, self._pending = self._pending, []
+                free, self._pending_free = self._pending_free, []
+            if free:
+                try:
+                    self._import_free(free)
+                except VictoriaError:
+                    with self._lock:
+                        self._pending_free[:0] = free[-FREE_HELD:]
+                        self._pending[:0] = rows
+                    raise
             if rows:
                 try:
                     self._import(rows)
@@ -127,6 +138,48 @@ class Victoria:
                     with self._lock:                   # the server away: kept, and sent with the next
                         self._pending[:0] = rows
                     raise
+
+    def add_free(self, rows: list[tuple[dict, float, float]]) -> None:
+        """Free samples (``freemetrics.py``: a sensor's own metrics), each ``(labels with __name__, time, value)``,
+        written under their own name and labels with ``project``, sent within ``FLUSH`` with the readings. They have no
+        ``series`` label: never one of the model's series (``series()``, ``newest()``), read by PromQL."""
+        with self._lock:
+            self._pending_free.extend(rows)
+            if len(self._pending_free) > FREE_HELD:        # (a server long away: the oldest let go, never unbounded)
+                del self._pending_free[:len(self._pending_free) - FREE_HELD]
+            if self._flusher is None:
+                self._flusher = threading.Thread(target=self._later, name="ergostat-victoria-flush", daemon=True)
+                self._flusher.start()
+                _WAITING.add(self)
+
+    def _import_free(self, rows: list[tuple[dict, float, float]]) -> None:
+        groups: dict[tuple, dict] = {}
+        for labels, t, v in rows:
+            g = groups.setdefault(tuple(sorted(labels.items())), {"metric": {**labels, "project": self.project},
+                                                                    "values": [], "timestamps": []})
+            g["values"].append(float(v))
+            g["timestamps"].append(round(float(t) * 1000))
+        got = list(groups.values())
+        for i in range(0, len(got), 2000):
+            self._req("/api/v1/import", body="".join(json.dumps(g) + "\n" for g in got[i:i + 2000]).encode())
+        self._req("/internal/force_flush")
+        self._writes += 1
+
+    def free(self, who: str | None = None) -> list[dict]:
+        """The free series written (``freemetrics.MARK``), by name and who wrote them: ``[{name, sensor, series}]``,
+        ``series`` how many."""
+        from .freemetrics import MARK
+        self._sync_reads()
+        sel = "{" + f'project={_q(self.project)},{MARK}' + (f"={_q(who)}" if who else '!=""') + "}"
+        got = self._query(f"count by (__name__, {MARK}) (last_over_time({sel}[{FOREVER}]))", time.time() + 86400)
+        return sorted(({"name": m.get("__name__", ""), "sensor": m.get(MARK, ""), "series": int(v)} for m, v in got),
+                      key=lambda x: (x["name"], x["sensor"]))
+
+    def forget_free(self, who: str) -> None:
+        """Every free series one sensor wrote, deleted."""
+        from .freemetrics import MARK
+        self._sync_reads()
+        self._delete("{" + f'__name__=~".+",project={_q(self.project)},{MARK}={_q(who)}' + "}")
 
     def _later(self) -> None:
         """Sends what is pending every ``FLUSH``, and ends once nothing is (the next ``add`` starts another): a store
@@ -138,7 +191,7 @@ class Victoria:
             except VictoriaError:
                 pass                                       # kept (flush put them back) for the next try
             with self._lock:
-                if not self._pending:
+                if not self._pending and not self._pending_free:
                     self._flusher = None
                     return
 
@@ -283,7 +336,7 @@ class Victoria:
     def _sync_reads(self) -> None:
         """What this process wrote to this project, sent before it is read (by any of its stores here)."""
         for v in self._peers():
-            if v._pending or v._sending.locked():    # (one being sent by the flushing thread: waited for)
+            if v._pending or v._pending_free or v._sending.locked():    # (one being sent: waited for)
                 v.flush()
 
     def add(self, series: str, value: float, at: float | None = None) -> None:

@@ -182,6 +182,8 @@ class Engine:
         self.faults = Faults(project, say)            # its own faults, recorded on change (SPEC §9.1)
         from ..alarms import Alarms
         self.alarms = Alarms(project)                 # the alarm blocks' raisings, recorded on change (SPEC §9.2)
+        self.sinks: dict = {}                         # each sensor's (or collector's) metric samples (freemetrics.py)
+        self.sinks_lock = threading.Lock()
         self.compute = None                           # the sessions with the pools' nodes, once a model has pools (§12s.4)
         # the loop (``_schedule``): readings asked for, taken a batch at a time; commands and queries read by a fixed
         # pool, counts of items from what the fold keeps (counts.py); then one pass over what changed (scale.md #1, #4)
@@ -1630,11 +1632,39 @@ class Engine:
             self.say(f"sensor {s.of.name}.{s.name}: measurable now")
         self.unmeasured[name] = None
 
+    def metric_sink(self, who: str, conf: dict):
+        """The sink of ``who``'s metric samples (a sensor's ``STOCK.SENSOR``, or a collector block's name), made once per
+        setting: its live series and its rate carried across readings (SPEC §6, *Metric samples*)."""
+        from ..freemetrics import Sink
+        from ..promnames import names_for
+        with self.sinks_lock:
+            got = self.sinks.get(who)
+            if got is None or got.conf != conf:
+                got = self.sinks[who] = Sink(self.p, who, conf, taken=lambda: names_for(self.spec).taken,
+                                             fault=self._metric_fault, said=self._metric_said)
+            return got
+
+    def _metric_fault(self, who: str, why: str | None) -> None:
+        if why:
+            self.faults.failed(f"metrics/{who}", why, f"metric samples of {who}")
+        else:
+            self.faults.ok(f"metrics/{who}")
+
+    def _metric_said(self, who: str, why: str, n: int) -> None:
+        self.p.events.add("sensor.refused", item=who, source=SOURCE, data={"why": why, "dropped": n})
+        self.say(f"{who}: {why}")
+
+    def metrics_of(self, s: Sensor):
+        """A sensor's ``take(samples, refused)`` when it has ``metrics:``, else None (``read_sensor``'s ``metrics``)."""
+        if not s.metrics:
+            return None
+        return self.metric_sink(sensor_name(s.of.name, s.name), s.metrics).take
+
     def _read(self, s: Sensor) -> None:
         """One reading on a thread of its own, then a pass: for an engine whose loop is not running."""
         try:
             v, why = read_sensor(self.spec, s, self.p.events, self._observer(sensor_name(s.of.name, s.name)), self.p.measurements,
-                                   env=callback_env(self.spec, self.p.dir, self.socket))
+                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s))
             if v is None and isinstance(why, Unmeasurable):
                 self.unmeasurable(s, why)
             elif v is None:
@@ -1672,7 +1702,7 @@ class Engine:
                 out[s.series] = (*out[s.series][:2], time.monotonic())
         try:
             v, why = read_sensor(self.spec, s, self.p.events, self._observer(sensor_name(s.of.name, s.name)), self.p.measurements,
-                                   env=callback_env(self.spec, self.p.dir, self.socket))
+                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s))
             got = (s, v, why, time.time(), None)
         except Exception as e:
             got = (s, None, "", time.time(), e)
@@ -2408,6 +2438,17 @@ class Said:
         raw = raw.strip()
         if not raw:
             return
+        if self.b.params.get("metrics"):              # a collector's metric samples (SPEC §6, *Metric samples*)
+            from ..freemetrics import Refused, is_sample, parse_line
+            if is_sample(raw):
+                sink = self.e.metric_sink(self.b.name, self.b.params["metrics"])
+                try:
+                    got = parse_line(raw)
+                    if got is not None:
+                        sink.take([got])
+                except Refused as err:
+                    sink.take([], [(raw[:200], str(err))])
+                return
         if raw.startswith("{"):
             try:
                 obj = json.loads(raw)
@@ -2743,8 +2784,20 @@ class Unmeasurable(str):
 UNMEASURABLE = 3       # cli/numbers.py's: a built-in measure with no value yet
 
 
+def samples_out(text: str, s: Sensor, metrics) -> str:
+    """A ``metrics:`` sensor's output: its metric samples handed to ``metrics`` (``Sink.take``), the rest returned, where
+    its number and its observations are read (a sample's ``value`` is never taken for the reading)."""
+    if not s.metrics:
+        return text
+    from ..freemetrics import parse
+    got, refused, rest = parse(text)
+    if metrics is not None and (got or refused):
+        metrics(got, refused)
+    return "\n".join(rest)
+
+
 def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=None, counts=None,
-                env: dict[str, str] | None = None) -> tuple[float | None, str]:
+                env: dict[str, str] | None = None, metrics=None) -> tuple[float | None, str]:
     """One reading: the number, or None and why not. Counting items needs the record (or ``counts``, what the
     engine keeps of it as it folds: counts.py), and a flow read from its stock's changes the measurements. A
     command's observations (event lines about items) go to ``observe``, when given, even with no number. A command
@@ -2790,6 +2843,7 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
         out, why = runs.read(spec, s, env.get("ERGOSTAT_STATE_DIR") or state_dir(spec.name, spec.root))
         if out is None:
             return None, why
+        out = samples_out(out, s, metrics)
         if observe is not None:
             seen, refused = observations(out)
             said = [o for o in seen if "message" in o]
@@ -2807,9 +2861,10 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
         return None, Unmeasurable(re.sub(r"^\S+: no value yet: ", "", said[-1] if said else "")[:300] or "no value yet")
     if p.returncode != 0:
         return None, f"exited {p.returncode}: {(p.stderr or p.stdout).strip()[:200]}"
+    out = samples_out(p.stdout, s, metrics)
     if observe is not None:
-        observe(*observations(p.stdout))
-    return number_in(p.stdout, s.parse)
+        observe(*observations(out))
+    return number_in(out, s.parse)
 
 
 def changed(spec: Spec, s: Sensor, measurements, now: float | None = None) -> tuple[float | None, str]:

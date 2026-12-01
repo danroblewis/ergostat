@@ -211,6 +211,15 @@ a disturbance is added to the model.
   is the only metrics store and is required: the SQLite readings store, its roll-up tiers and `ergostat migrate` are
   gone. With none answering, ergostat says how to start one and does not run; it never keeps readings anywhere else.
   The events and the item index stay in the state directory.
+- **A sensor emits metrics of its own, with labels** (2026-12-01, the owner: "ergostat is supposed to have a way to emit
+  metrics from a sensor block. These should look like prometheus metrics, with labels and everything."). A sensor with
+  `metrics:` (a `run` or daemon-read one on a part), or a collector (a program block with `metrics:`, the sensor with no
+  part), may print samples in Prometheus's text exposition format or as `{"metric", "labels", "value", "at"}` lines;
+  each is written under its own name and labels, with `project` and `ergostat_sensor` (who wrote it). This changes
+  SPEC §4b's "labels are bounded by the model": a sensor's free series have labels the model never declared, so they
+  are bounded where they are written instead (a valid name, never `ergostat_` nor a name the model's own metrics take,
+  at most 30 labels of 256 characters, finite values, a rate and a live-series cap per sensor, a fault past the cap,
+  every refusal said).
 - **Two data sources: `promql` and `sql`** (2026-11-25, the owner's decision). ergostat has exactly two: `promql`, every
   metric, recorded in VictoriaMetrics, and `sql`, all item data, projected into SQLite (the item views). "All things
   that are not external systems are stored in promql or sql." The built-in shortcuts (item fields, item moves, items

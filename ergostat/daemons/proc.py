@@ -18,7 +18,10 @@ import threading
 import time
 
 from ..costs.sampler import Measured
+from ..freemetrics import is_sample
 from . import lines, observe, usage
+
+METRIC = "#metric"            # on_observe's sensor for a metric sample line: no sensor's name starts with #
 
 QUEUE = 1000                 # lines waiting for its standard input, at most
 CHUNK = 65536                # bytes read from its standard output at once
@@ -236,6 +239,10 @@ class Process:
     def line(self, text: str) -> None:
         if not text:
             return
+        if is_sample(text) and not (text.startswith("{") and "run" in json.loads(text)):   # a metric sample (§6), no run's
+            if self.on_observe(METRIC, {"line": text}, self.read_at):
+                return None
+            return self.stray(text, "a metric sample, and no sensor or collector of this daemon has metrics:", False)
         try:
             obj = json.loads(text)
         except ValueError:
