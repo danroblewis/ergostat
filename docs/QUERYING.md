@@ -338,6 +338,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
 | `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
 | `made` | item its runs made: one an event of its runs landed on | `projection`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
+| `compared` | comparison on its move down the ladder: the incumbent's run beside its candidate's (a candidate's: the role it shadows), newest first | `time`, `item`, `incumbent`, `candidate`, `agreed`, `differed`, `incumbent run`, `candidate run`, `role`, `by`, `phase` | `all \| where kind = block and name = $agent \| compared \| where agreed = disagreed` |
 
 `made` is what an agent produced, not what it did: a page drafter's questions, each with its state (asked, drafted,
 kept, dropped), not its runs. It reads each block's newest 200 runs (as the item index keeps them) and follows what
