@@ -1522,6 +1522,8 @@ class Engine:
         begun = ev.add("agent.started", item=b.name, source=SOURCE, data={"trigger": "schedule", "model": version, **(
             {"reserve": 0.0, "pid": os.getpid()} if spec.budget else {})})   # (its calls reserve, SPEC §9.9)
         started, within = time.time(), budget.WITHIN.set((begun["id"], True))   # (its end sums its calls' costs)
+        from ..store import RUN
+        caused = RUN.set(begun["id"])                  # (what it writes: caused by its run)
         try:
             got = jd.run(self.p, spec, by=b.name) if b.judge_mode == "intent" else jd.run(self.p, by=b.name)
             if b.judge_mode != "intent" and getattr(spec.improve, "everything", False):
@@ -1541,6 +1543,7 @@ class Engine:
             self.say(f"{b.name}: {type(e).__name__}: {e}")
             return
         finally:
+            RUN.reset(caused)
             budget.WITHIN.reset(within)
             with self.lock:
                 self.running.discard(b.name)

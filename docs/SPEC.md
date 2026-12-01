@@ -5531,6 +5531,15 @@ runs are an id range of the index (`block` is the id's first part), so a list of
 (`/api/items?projection=ergostat.run&where=block:NAME&n=25&offset=...`) is counted and paged there, reading only the
 page's rows.
 
+**Everything a run makes is caused by it** (the owner, 2026-12-01: "what I actually want to see is the artifacts that
+it's produced"). Every event a block's run records, by any path, names the run (`causedby`) unless it names a cause of
+its own: a program's lines and `$ERGOSTAT_CMD event` as before; anything recorded by the run's process or what it calls
+(`$ERGOSTAT_RUN`, when that run's start is in this record: one lookup, kept); and ergostat's own in-process runs (the
+page drafter and its rungs, the query drafter, the judge and `accept: all`'s answers) recorded inside their run
+(`store.within`). So what a block made is found from its runs by what they caused (the model query's `made`), never
+by a scan. What the owner does to such an item (a question's Save, an answer) is the owner's, caused by no run. Events
+recorded before 2026-12-01 are not changed: a draft from before then names no run.
+
 Where it shows: an agent's page lists its runs (newest first, a page at a time: when, item, outcome, how long, what it
 moved, its outward actions, cost, CPU, memory, what it said), each linking to its run's page (its fields, its said, its
 log while kept, its sessions, its events); the Agents list's "last run" links to the run; a goal stuck on a block whose

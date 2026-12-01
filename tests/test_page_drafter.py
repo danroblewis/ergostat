@@ -353,3 +353,44 @@ def test_start_from_this_page_passes_its_panels_and_a_query_s_hint_otherwise_onl
     n = len(prompts(f))
     pd.answer(live, p, {"question": "a page about that", "hint": {"source": "nope", "query": COUNT}})
     assert "A query the owner started from" not in prompts(f)[n]
+
+
+def test_each_draft_is_caused_by_the_run_that_drafted_it_and_its_session_too(tmp_path, monkeypatch):
+    """What a block's run makes says which run made it (causedby), so an agent's page can list what it made: the page
+    drafter's draft of a question, its session, and nothing it wrote outside a run (the owner's ask, kept, dropped)."""
+    p = project(tmp_path)
+    live = Live(p)
+    scripted(tmp_path, monkeypatch, [dashboard({"title": "How many", "source": "sql", "query": COUNT, "kind": "stat"},
+                                               {"title": "Which", "source": "sql", "query": GOOD, "kind": "table"})])
+    got = pd.answer(live, p, {"question": "how many prs"})
+    run = p.events.query(n=None, item="page-drafter", type="agent.started")[-1]["id"]
+    by = {e["type"]: e.get("causedby") for e in p.events.query(n=None, item=got["of"])}
+    assert by[f"{pd.PROJECTION}.drafted"] == run and by[f"{pd.PROJECTION}.asked"] is None
+    assert {e["item"] for e in p.events.caused_by(run)} >= {got["of"], got["session"], "page-drafter"}
+    pd.post(live, "page/kept", json.dumps({"of": got["of"], "level": "new", "rung": "ai",
+                                           "panels": got["panels"]}).encode(), 3600)
+    kept = p.events.query(n=None, item=got["of"], type=f"{pd.PROJECTION}.kept")
+    assert kept and kept[-1].get("causedby") is None           # (the owner's Save: no run's)
+    # the program rung: its offer caused by its own run
+    keep(p, live, "which prs are open", "dashboard:prs", PAGE, level="new")
+    found = pd.answer(live, p, {"question": "which prs are open now?", "place": "dashboard:prs"})
+    assert found["rung"] == "program"
+    fr = p.events.query(n=None, item="page-finder", type="agent.started")[-1]["id"]
+    assert [e["type"] for e in p.events.caused_by(fr) if e["item"] == found["of"]] == [f"{pd.PROJECTION}.drafted"]
+
+
+def test_an_event_recorded_inside_a_run_is_caused_by_it_by_any_path(tmp_path, monkeypatch):
+    """Inside a run (in process, ``within``; or a block's program, ``$ERGOSTAT_RUN``) an event that names no cause is
+    caused by the run; one naming its own keeps it; a run not in this record (another project's) marks nothing."""
+    from ergostat.store import within
+    p = project(tmp_path, ai=False)
+    run = p.events.add("agent.started", item="maker", source="ergostat")["id"]
+    with within(run):
+        a = p.events.add("pr.opened", item="pr/9")
+        b = p.events.add("pr.closed", item="pr/9", causedby=a["id"])
+    assert a["causedby"] == run and b["causedby"] == a["id"]
+    assert p.events.add("pr.opened", item="pr/10")["causedby"] is None
+    monkeypatch.setenv("ERGOSTAT_RUN", run)
+    assert p.events.add("pr.opened", item="pr/11")["causedby"] == run
+    monkeypatch.setenv("ERGOSTAT_RUN", "not-a-run-here")
+    assert p.events.add("pr.opened", item="pr/12")["causedby"] is None

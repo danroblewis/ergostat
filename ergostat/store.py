@@ -196,6 +196,42 @@ def _skipping(skip: tuple[str, ...], where: list[str], args: list) -> None:
 LINE: contextvars.ContextVar[list | None] = contextvars.ContextVar("ergostat_journal_line", default=None)
 
 
+RUN: contextvars.ContextVar[str | None] = contextvars.ContextVar("ergostat_run", default=None)
+
+
+@contextmanager
+def within(run: str | None):
+    """Every event recorded inside (this thread's context) is caused by ``run`` unless it names its own cause: how
+    ergostat's own in-process runs (the page drafter, the judge, ...) say which run made what they write, as a
+    program's lines and ``$ERGOSTAT_CMD event`` do (``run_cause``)."""
+    token = RUN.set(run or None)
+    try:
+        yield
+    finally:
+        RUN.reset(token)
+
+
+def run_cause(events) -> str | None:
+    """The run an event recorded now is caused by when it names no cause: the in-process run this context is inside
+    (``within``), else the run this process is (``$ERGOSTAT_RUN``, a block's program and everything it calls), but only
+    when that run's start is in this record (one lookup by id, kept per store): a process started inside another
+    project's run never marks this record's events with a run it does not hold."""
+    run = RUN.get()
+    if run:
+        return run
+    run = os.environ.get("ERGOSTAT_RUN") or None
+    if not run:
+        return None
+    seen = events.__dict__.setdefault("_runs_here", {})
+    if run not in seen:
+        try:
+            got = events.get(run)
+        except Exception:                            # noqa: BLE001  (no cause rather than no event)
+            got = None
+        seen[run] = bool(got and got.get("type") == "agent.started")
+    return run if seen[run] else None
+
+
 def line_id() -> str | None:
     """The next id of an event made by the journal line being taken (SPEC §9.1, *Runs taken up again*): from the run,
     the line's place in its journal and the count of events it made so far, so a line taken again (an engine killed
@@ -296,6 +332,8 @@ class Events:
         change = changeset(data, patch, set)
         if change and (not isinstance(item, str) or "/" not in item):
             raise ChangesetError("a patch or a set changes an item: name it (an id with a /, ticket/12)")
+        if causedby is None:                       # (inside a run: caused by it)
+            causedby = run_cause(self)
         ev = {"id": id or line_id() or uuid.uuid4().hex, "time": at if at is not None else time.time(), "type": type,
               "item": item, "source": source, "causedby": causedby, "data": data or {}}
         if patch is not None:
