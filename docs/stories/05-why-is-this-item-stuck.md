@@ -1,0 +1,97 @@
+# Story 5: why is this item stuck
+
+Status: **mockup, for the owner's approval** (2026-12-01).
+
+**Who:** the owner, at work, with a goal stuck.
+**When:** they open one item from a stuck goal (its Inbox entry, the goal's page, a table of items) to see where and why
+it stopped.
+**In their words (2026-12-01):** "When I open an item show page, it's usually because a goal is stuck. I want to see the
+current values of the fields for that item, I want to see its progress through a process, and I definitely want to see
+a timeline of the events and changes for it and the associated things that cause the stuck goals to be stuck ... Most
+importantly I want to see a timeline, as in a time chart, a chart of the events and objects over time so that I can
+clearly see where and why it is getting stuck. If the time chart could have some way of showing extra information,
+like when something reaches a bad or unrecoverable state or when something bad happens that we can define in a query,
+that would be good."
+
+**Done when:** an item's page answers, in this order, without scrolling past the first screen for the first three:
+which stuck goals it is part of; where it is in its process; and, on one time axis, its states, its related items'
+states, each stuck goal's value against its setpoint, and the bad things, so the moment it stopped and what happened
+around it are seen at a glance. Its fields now are beside, not at the bottom.
+
+| # | I do | I expect to see | The question it answers |
+|---|---|---|---|
+| 1 | open an item | its name, state and for how long; the stuck goals it is part of, each a link | Which stuck goal brought me here? |
+| 2 | look right | its fields as they are now | What is it, exactly? |
+| 3 | read on | its projection's process with its own path drawn in ink and where it is now | Where is it in the process? |
+| 4 | read on | the timeline: its states and its related items' as lanes, each stuck goal's value and setpoint below on the same axis, bad states and bad events marked | When did it stop, and what happened around then? |
+| 5 | hover a moment | the same time on every lane and chart | What else was going on at that minute? |
+| 6 | read on | its work log, as Story 4 built it | What was done on it? |
+
+## The mockup
+
+Every box is a component of the Design Bible and a model query; the page is configuration (`current`'s `item` page,
+every design's). One shared time axis (`axis: share`) for 4a–4c. *Gap* names what does not exist yet.
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────────┐
+│ task/2a08…  ·  running for 3h 12m                                                    [Edit]   │  1 Document
+│ Part of 2 stuck goals:  tasks-running-held (stuck at keep-tasks-running-held)  ·  model-fits   │  1b Document
+├──────────────────────────────────────────────────────────┬────────────────────────────────────┤
+│ 3  WHERE IT IS                                           │ 2  ITS FIELDS NOW                  │
+│  start → provisioning → pending → activating ━━▶ RUNNING │   cluster        prod              │
+│                                    ╲                     │   group          service:api       │
+│                                     → stopping → stopped │   launch_type    FARGATE           │
+│  (its path in ink, the rest light; counts on edges)      │   cpu / memory   256 / 512         │
+│                                                          │   requested_by   deploy-bot        │
+├──────────────────────────────────────────────────────────┴────────────────────────────────────┤
+│ 4  TIMELINE                                     its own life ▾  (range: series | window)      │
+│ 4a lanes        09:00        10:00        11:00        12:00                                  │
+│  this task      ▕prov▏pend▕activ▏━━━━━━━━━━━ running ━━━━━━━━━━━━━━━━━━━━━━━━━━▶ now          │  C5 Spans
+│  session 7f3…            ▕━━━━ running ━━━━▏✕ failed                                          │  (gap G2)
+│  ci-run 812                       ▕ queued ▏━ running ━▏ success                              │
+│                                                                                               │
+│ 4b tasks-running-held  (r ≤ 4, y = 9)          ┊           ┊ OOMKilled        ┊               │  C3 Time chart
+│   9 ─                                   ┌──────┊───────────┊──────────────────┊─────          │  repeat by stuck
+│   4 ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─│─ ─ ─ ┊ ─ ─ ─ ─ ─ ┊ setpoint ─ ─ ─ ─ ┊ ─ ─          │  goal, band = r,
+│   0 ───────────────────────────────────┘      ┊ running    ┊                  ┊               │  marks = its moves
+│                                         (marks: its moves, and bad events by a query)        │  + bad events
+│ 4c its events   ▁ ▂ ▁ ▁ ▅ ▃ ▁ ▁ ▁ ▇ ▂ ▁ (by kind, bars)                                       │  C3 bars
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 5  WHY ISN'T THIS DONE?   waiting on stopper (failing: exited 1) · next: …  · evidence …      │  Document (today's)
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 6  ITS WORK LOG   (Story 4's, unchanged: events, sessions, runs; filter above)                │  C7 Log
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ▸ More about it   (how it compares · its fields among its peers' · its numbers over time)     │  rows, folded
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Box | Component | Query | Exists? |
+|---|---|---|---|
+| 1 | Document | `all \| item $item \| items \| show id, projection, name, state, entered \| as document` | yes (today's head) |
+| 1b | Document | `all \| item $item \| counted \| where kind = goal and state = stuck \| show name, stuck at, link \| as document` | `counted` yes; `stuck at` on its rows: **check** |
+| 2 | Document | `all \| item $item \| items \| fields \| as document` (moved up from "More") | yes |
+| 3 | Process map | `all \| item $item \| as process`, its own path in ink, where it is now ringed | map yes; **gap G1**: the item's path |
+| 4a | Spans, `axis: share`, `emphasis: bad` | the item's and its related items' spans, a lane an item, label its state, `bad` its state lost | **gap G2**: one query for both; **gap G3**: `bad` |
+| 4b | Time chart, `repeat: {by: stuck goals}`, `band`, `marks` | `goal $row \| show r, y \| as series`; marks: its moves (`item $item \| items \| spans`) and bad events (an events query the page says) | yes, with `repeat` by a model query; **check** marks from a model query |
+| 4c | Time chart, bars | `all \| item $item \| items \| buckets \| as series` | yes (moved up) |
+| 5 | Document | today's "Why isn't this done?" | yes |
+| 6 | Log | Story 4's work log | yes |
+
+### The gaps
+- **G1 — the item's path on its process map.** `item $item | as process` answers the projection's map; its answer
+  gains the item's own moves (nodes and edges it took, and where it is now), and the Process map draws them in ink, the
+  rest in the lighter tone (the path is data in the answer, never a new component).
+- **G2 — the spans of an item and its related items, a lane each.** An expand step after one item's row, e.g.
+  `item $item | items | with relations | spans`, each row a span with `item` (the lane), `state` (the label), `start`,
+  `end`; or `relations | spans`. Read from each item's fold, never the record.
+- **G3 — what is bad.** A span's `bad` column: true while in one of its projection's `lost:` states (declared:
+  unrecoverable), so Spans' existing `emphasis` draws it in full ink and the rest lighter. Bad *events* need nothing new:
+  the time chart's `marks` take any query; the item page says one by default (its events whose type names a failure,
+  e.g. `failed`, `error`, `OOMKilled`, `Evicted`, `rolled_back`), and a projection's own item page may say its own.
+
+### Questions for the owner
+1. **Bad events:** the default query above, and a projection's own item page saying its own? Or a field on the
+   projection (`bad: <an events query>`) so every page and the diagram can use it?
+2. **4b when nothing is stuck:** draw the goals it is part of anyway (met ones too), or only the stuck ones and say
+   "no stuck goal counts this item"?
+3. **4a's range:** its own life (first event to now) by default, or the page's window?

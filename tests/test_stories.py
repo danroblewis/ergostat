@@ -1,0 +1,56 @@
+"""The owner's stories (docs/stories) as reference documents for the agents that model and draft pages: shipped with
+ergostat (help/stories in a wheel), listed and shown by ``ergostat help stories [N]`` and the MCP tool ``stories``."""
+
+from __future__ import annotations
+
+import io
+import json
+import tomllib
+from pathlib import Path
+
+from ergostat import helpdocs
+from ergostat.cli import main
+
+ROOT = Path(__file__).resolve().parent.parent
+DIR = ROOT / "docs" / "stories"
+
+
+def test_the_stories_are_shipped_from_their_one_source():
+    built = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["hatch"]["build"]["targets"]["wheel"]
+    assert built["force-include"]["docs/stories"] == "ergostat/help/stories"
+    assert helpdocs.stories_dir() == DIR                     # a clone reads docs/ (an install, help/stories)
+    assert [s["file"] for s in helpdocs.stories()] == sorted(p.name for p in DIR.glob("[0-9][0-9]-*.md"))
+
+
+def test_each_story_says_who_and_its_status_and_its_questions():
+    for s in helpdocs.stories():
+        assert s["title"] and s["who"] and s["status"], s["file"]
+        assert s["state"] in ("built", "mockup", "draft", "approved"), s["file"]
+        assert len(s["questions"]) >= 3, s["file"]               # its table: I do, I expect, the question
+
+
+def test_help_lists_the_stories_and_shows_one_whole(capsys):
+    assert main(["help"]) == 0 and "ergostat help stories" in capsys.readouterr().out
+    assert main(["help", "stories"]) == 0
+    out = capsys.readouterr().out
+    for s in helpdocs.stories():
+        assert f"{s['n']}. {s['title']} ({s['status']})" in out
+    assert "done when:" in out
+    assert main(["help", "stories", "4"]) == 0
+    assert capsys.readouterr().out.startswith("# Story 4: an item's work log")
+    assert main(["help", "stories", "99"]) == 2
+
+
+def _mcp(tmp_path, name, args):
+    from ergostat.mcp import serve
+    out = io.StringIO()
+    serve(tmp_path, io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": name, "arguments": args}}) + "\n"), out)
+    return json.loads(out.getvalue().splitlines()[0])["result"]["content"][0]["text"]
+
+
+def test_an_agent_reads_them_over_mcp(tmp_path):
+    listed = _mcp(tmp_path, "stories", {})
+    assert listed == helpdocs.stories_text() and "3. why am I asked" in listed
+    assert _mcp(tmp_path, "stories", {"n": 3}).startswith("# Story 3: why am I asked")
+    assert _mcp(tmp_path, "stories", {"n": 99}).startswith("no story 99")

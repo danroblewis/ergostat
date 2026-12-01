@@ -78,6 +78,12 @@ TOOLS = [
      "improve-model skill, then the guidelines it applies (docs/MODELLING.md). Read it when asked to review or improve "
      "the model, or when check reports structure findings. It proposes edits; the owner approves each.",
      "inputSchema": _obj()},
+    {"name": "stories", "description": "The owner's stories (docs/stories), the reference for what the model and its "
+     "pages must keep possible: each one's who, when and done when, its status (built, mockup, draft), and what it asks "
+     "of a model. n: one story whole (its table of what the person does, expects and asks; its mockup; its section "
+     "'What this asks of a model'). Read it before a structural change (never make a built story impossible: e.g. "
+     "story 4 needs sessions related to their items) and before drafting a page for a question a story asks.",
+     "inputSchema": _obj({"n": {"type": "integer"}})},
     {"name": "residuals", "description": "What each stock's readings did over the window against what its known flows "
      "explain: changed, explained, unexplained, and whether the unexplained part is significant (evidence of a flow or "
      "stock the model is missing, or of a sensor reading wrongly). since: the window, like 6h (default 1h).",
@@ -353,6 +359,12 @@ class Server:
             return self.remotes(a)
         if name == "library_update":
             return self.library_update(a)
+        if name == "stories":
+            from . import helpdocs
+            if a.get("n") is not None:
+                return _text(helpdocs.story(a["n"]) or f"no story {a['n']}; "
+                             + ", ".join(str(s["n"]) for s in helpdocs.stories()))
+            return _text(helpdocs.stories_text())
         if name == "improve_model":
             from . import helpdocs
             skill, guide = helpdocs.read("improve-model"), helpdocs.read("modelling")

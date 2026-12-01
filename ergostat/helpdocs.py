@@ -7,11 +7,14 @@ templates (``adding``, docs/ADDING.md), the guide for an agent modelling someone
 docs/AGENT-GUIDE.md), the craft that makes each diagram look as a professional would draw it
 (``modelling-well``, docs/MODELLING-WELL.md), making sensible dashboards and panels (``dashboards``,
 docs/DASHBOARDS.md), writing a query in any of the four sources (``querying``, docs/QUERYING.md), and the skills for AI agents (``skills/NAME/SKILL.md``, and
-docs/skills/NAME/SKILL.md). An
-installed ergostat has the three documents copied into ``help/``; a clone reads them from ``docs/``."""
+docs/skills/NAME/SKILL.md), and the owner's stories (``stories``, docs/stories: who, when, their words, done when, the
+questions each page answers, and what each asks of a model), the reference a modelling agent reads so that a change it
+makes keeps each story possible. An installed ergostat has the documents copied into ``help/`` (the stories into
+``help/stories/``); a clone reads them from ``docs/``."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -30,9 +33,80 @@ def guides() -> dict[str, Path]:
         out[p.parent.name] = p
     for p in sorted((HERE.parent / "docs" / "skills").glob("*/SKILL.md")):    # a clone's (an install has them in skills/)
         out.setdefault(p.parent.name, p)
+    out[STORIES] = stories_dir()
     return dict(sorted(out.items()))
 
 
 def read(name: str) -> str | None:
+    if name == STORIES:
+        return stories_text()
     p = guides().get(name)
     return p.read_text(encoding="utf-8") if p is not None and p.is_file() else None
+
+
+# ---- the owner's stories (docs/stories/NN-NAME.md): reference documents for the agents that model and draft pages
+
+STORIES = "stories"
+ASKS = "What this asks of a model"           # each story's section for agents
+
+
+def stories_dir() -> Path:
+    here = HERE / "help" / STORIES
+    return here if here.is_dir() else HERE.parent / "docs" / STORIES
+
+
+def _line(text: str, label: str) -> str:
+    """A story's ``**Label:**`` paragraph (or ``Label:`` line), on one line, its emphasis taken out."""
+    m = re.search(rf"^(?:\*\*{label}:\*\*|{label}:)(.*(?:\n(?!\s*\n|\*\*|\||#).*)*)", text, re.M)
+    return " ".join(m.group(1).replace("**", "").split()) if m else ""
+
+
+def _section(text: str, title: str) -> str:
+    m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def stories() -> list[dict]:
+    """Each story, in order: its number, file, title, status (its ``Status:`` line's first sentence, and ``state``:
+    built, mockup, draft or approved), who, when, done when, the questions its table answers, the tests that keep it
+    possible (its ``Tests:`` line: none, or test files and ids) and what it asks of a model (its section)."""
+    out = []
+    for p in sorted(stories_dir().glob("[0-9][0-9]-*.md")):
+        text = p.read_text(encoding="utf-8")
+        head = re.search(r"^# Story \d+: (.*)$", text, re.M)
+        status = _line(text, "Status")
+        status = re.split(r"\.\s|\.$", status, maxsplit=1)[0]          # its first sentence
+        state = ("built" if re.search(r"\bbuilt\b", status) else "mockup" if "mockup" in status
+                 else "draft" if "draft" in status else "approved")
+        tests = _line(text, "Tests")
+        out.append({"n": int(p.name[:2]), "file": p.name, "title": head.group(1).strip() if head else p.stem,
+                    "status": status, "state": state,
+                    "who": _line(text, "Who"), "when": _line(text, "When") or _line(text, "Start"),
+                    "done": _line(text, "Done when"),
+                    "questions": re.findall(r"^\| *\d+ *\|.*\| *([^|]+?) *\|$", text, re.M),
+                    "tests": [] if not tests or tests.startswith("none") else [t.strip() for t in tests.split(",")
+                                                                               if t.strip()],
+                    "asks": _section(text, ASKS), "path": p})
+    return out
+
+
+def story(n: int | str) -> str | None:
+    """Story ``n`` whole (its number, or its file's name), or None."""
+    for s in stories():
+        if str(n).lstrip("0") == str(s["n"]) or str(n) in (s["file"], s["path"].stem):
+            return s["path"].read_text(encoding="utf-8")
+    return None
+
+
+def stories_text() -> str:
+    """The stories, a few lines each: who, when, done when; and how to read one whole."""
+    out = ["The owner's stories (docs/stories): each says what a person does on the page, what they expect to see, the "
+           "question it answers, and what it asks of a model. A change to the model must not make a built story "
+           "impossible; a page drafted for one of their questions answers it as the story says. One whole: "
+           "`ergostat help stories N` (MCP: stories with n).", ""]
+    for s in stories():
+        out.append(f"{s['n']}. {s['title']} ({s['status']})")
+        for k, w in (("who", "who"), ("when", "when"), ("done", "done when")):
+            if s[k]:
+                out.append(f"   {w}: {s[k]}")
+    return "\n".join(out)

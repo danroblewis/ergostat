@@ -363,13 +363,15 @@ def build() -> argparse.ArgumentParser:
     rs.add_argument("--yes", action="store_true", help="do it (without it, says what it would forget)")
     mc = sub.add_parser("mcp", parents=[common], help="Serve ergostat to an AI agent over MCP (stdio)",
                         description="An MCP server on stdin/stdout: check, explain, status, findings, residuals, fit, events, "
-                                    "spec, improve_model, try_change, measures, report_done, read_sensor, items, "
+                                    "spec, improve_model, stories, try_change, measures, report_done, read_sensor, items, "
                                     "record_event, report_upstream. "
                                     "Add it to Claude Code: claude mcp add ergostat -- ergostat -C DIR mcp")
     mc.set_defaults(fn=cmd_mcp)
     hp = sub.add_parser("help", help="Guides: blocks (writing their programs), ai-agents, spec (the format), modelling "
-                                     "(improving a model), improve-model (the skill for an AI agent reviewing one)")
+                                     "(improving a model), improve-model (the skill for an AI agent reviewing one), "
+                                     "stories (the owner's stories; stories N: one whole)")
     hp.add_argument("name", nargs="?")
+    hp.add_argument("which", nargs="?", help="with stories: the story's number")
     hp.set_defaults(fn=cmd_help)
     w = topic("web", cmd_web, "Serve the web page only", named=False)
     w.add_argument("--port", type=int, help="the web page's port (default 8781, or the next free one)")
@@ -414,6 +416,14 @@ def cmd_help(args) -> int:
     if not args.name:
         print(HELP)
         print("guides: " + ", ".join(f"ergostat help {g}" for g in guides))
+        return 0
+    if args.name == helpdocs.STORIES and getattr(args, "which", None):
+        text = helpdocs.story(args.which)
+        if text is None:
+            print(f"no story {args.which!r}; stories: {', '.join(str(s['n']) for s in helpdocs.stories())}",
+                  file=sys.stderr)
+            return 2
+        print(text)
         return 0
     text = helpdocs.read(args.name)
     if text is None:
