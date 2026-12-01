@@ -604,6 +604,12 @@ goals:
     hold: "<= 0"
     tolerance: 0
     description: every event the blocks emit taken by a projection (or ignored by the owner)
+  questions-answered:
+    if: ${pages} != off
+    stock: questions-open
+    hold: "<= 0"
+    tolerance: 0
+    description: every question asked for a page is answered with one (none left asked and not drafted)
   pages-converge:
     if: ${pages} != off
     auxiliary: regenerations-per-kept
@@ -795,5 +801,6 @@ blocks:
     prompt: ${folder}/page-drafter.md
     run: ${lib} modelling page --rung ai --model ${pages-model} --daily ${ai-daily}   # (no schedule: asked on the page)
     model: ${pages-model}
+    goal: questions-answered
     out: flow.pages-drafted
 
