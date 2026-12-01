@@ -302,3 +302,22 @@ def test_a_question_asked_on_the_overview_replaces_its_panels_with_the_drafted_p
     assert titles == ["Today's date"]
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_draft_asked_from_a_tab_older_than_the_server_s_run_still_drafts(browser, site):
+    """The owner (2026-12-01): the AI drafter kept saying "only the page may ask": a tab loaded before ergostat started
+    again holds the last run's token. The write refused for it reads this run's token from the page and is sent again."""
+    p, url, script = site
+    script.write_text(json.dumps([FIRST, CONFIRM]))
+    pg = opened(browser, url + "/diagrams")
+    pg.wait_for_selector("#nav a", timeout=WAIT)
+    pg.evaluate("document.querySelector('meta[name=\"ergostat-token\"]').content = 'the-last-run-s-token'")
+    pg.locator("#nav").hover()
+    pg.get_by_role("button", name="New dashboard").click()
+    box = pg.get_by_test_id("page-draft")
+    box.get_by_label("The question this page should answer").fill("which of my goals are stuck?")
+    box.get_by_role("button", name="Draft", exact=True).click()
+    panel(pg, "How many goals are stuck").wait_for(timeout=WAIT)
+    assert pg.evaluate("document.querySelector('meta[name=\"ergostat-token\"]').content") != "the-last-run-s-token"
+    assert "only the page may ask" not in pg.inner_text("body")
+    pg.close()
