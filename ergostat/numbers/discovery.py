@@ -1,0 +1,439 @@
+"""Structure discovery (SPEC §12e, *Discovery*): what the stocks' readings say the model lacks, found by the structure
+finder (sdlab's kalman_lna, vendored as a program of its own: ``library/templates/modelling/discover/``) and kept as
+items of the modelling template's projection ``discovery``. Every one is **inferred** (invariant 11): a hint from the
+data, worth checking, never part of the model. It reaches the model only as any change does: the improver proposes it
+(citing ``discovery:<item id>``), ergostat checks it, the judge replays it, and ``accept`` (or the owner) writes it.
+
+The request (``request``): the model's own measured stocks (none a template made: modelling's bookkeeping is not the
+world), at most ``most`` of them, those the model explains worst first (their one-step residuals against their
+changes, ``residuals.py``); their levels on a grid of ``points`` steps at the slowest of their sensors' intervals,
+ending now (a bounded window, never the whole record); the model's **boundary** declared (each stock's outside sides,
+where the model has a flow from or to outside it or a stock not searched), so kalman_lna puts an outside flow only
+where the model has one and what it finds between the stocks is what the model lacks; and up to ``free`` **free
+series**: this project's metric series that no part of the model reads (a program's own metric lines, a collector's),
+chosen from the newest ``LOOKED`` by how much each moves with the searched stocks' residuals (the largest |r| of a
+residual with the series a step before, past ``Z / √n``, the noise band). They go to kalman_lna as ``inputs``, never as
+stocks: a free series is a latency, a share or a load, nothing conserved that flows could move in or out of, so it may
+only drive a rate (an outside flow of a searched stock reading it, on a side the model declares: such a side may then
+be "measured" too).
+
+Too little to learn from: fewer than ``MIN_POINTS`` steps where every searched stock has a reading (kalman_lna's own
+filter needs 12, the base strategy it falls back to 20, its output-error refit 50), or no stock read in ``COVERED`` of
+the steps: no search, said why.
+
+What is found (``findings``), each one item, the same item when found again (its id a hash of what it relates):
+
+| what | it says | about |
+|---|---|---|
+| ``flow`` | a flow from one searched stock to another, which the model lacks | both stocks |
+| ``driver`` | a stock's outside flow moving with a free series | the stock (and the series by name) |
+| ``hidden`` | a stock nobody measures between two that are | both |
+| ``drift`` | a stock's persistent unexplained change, with the flows found | the stock |
+
+Each carries its evidence: the log-likelihood the flow gains (``gain``: the one-step changes of its stocks with and
+without it, ``run.py``), its rate (``rate``: form and numbers, per step and per hour), the reporting lag and the
+search's likelihood, the window, and the run that found it. ``record`` moves them: ``discovery.found`` (new, or found
+again after it had gone), ``discovery.still-found`` (found by this run too: its evidence restated, ``runs`` one more),
+``discovery.gone`` (a completed search over its stocks did not find it). A search that failed or was cut off moves
+nothing."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+PROJECTION = "discovery"         # the modelling template's projection of the findings
+BLOCK = "structure-finder"       # the template's block that runs the search
+STANDING = ("found", "still-found")
+MIN_POINTS = 50                  # steps with every searched stock read: kalman_lna's output-error refit needs 50
+COVERED = 0.8                    # the share of the steps a stock must be read in to be searched
+LOOKED = 64                      # free series looked at, at most (the newest read)
+Z = 2.576                        # a free series is kept past Z / √n (|r| beyond the noise band at 1%)
+SEARCH = Path(__file__).resolve().parents[1] / "library" / "templates" / "modelling" / "discover" / "run.py"
+GRACE = 30.0                     # seconds past the search's budget before its process is stopped
+
+
+def search_command() -> list[str]:
+    """The vendored search, run by uv (which provides numpy, scipy and numba from its pins); [] when uv is not here."""
+    uv = shutil.which("uv")
+    return [uv, "run", "--quiet", "--script", str(SEARCH)] if uv else []
+
+
+def is_ours(spec, kind) -> bool:
+    from ..spec.ir import template_made
+    return kind is not None and template_made(kind)
+
+
+def on(spec) -> bool:
+    """Whether the model has the structure finder (``use: modelling`` with ``discover: true``)."""
+    return is_ours(spec, spec.items.get(PROJECTION)) and BLOCK in spec.blocks
+
+
+# ---- what is searched
+
+def stocks_of(spec) -> list[str]:
+    """The model's own measured stocks: read by a sensor on a schedule, and not made by a template."""
+    from ..spec.ir import template_made
+    return [n for n, st in spec.stocks.items()
+            if not template_made(st) and any(read_on(s) for s in st.sensors.values())]
+
+
+def width(spec, names: list[str]) -> float:
+    """A step: the slowest of the stocks' sensors' intervals (each reading then falls in a step of its own), at least
+    the record's ten seconds."""
+    from .observe import MIN_BUCKET
+    every = [s.every or 60.0 for n in names for s in spec.stocks[n].sensors.values() if read_on(s)]
+    return max([MIN_BUCKET, *every])
+
+
+def new_readings(p, spec, points: int, since: float | None, now: float | None = None) -> float:
+    """The readings of the searched stocks since the last search (``since``; never further back than the window the
+    search reads), on average a stock: what there is new to learn from."""
+    now = now or time.time()
+    names = stocks_of(spec)
+    if not names:
+        return 0.0
+    start = max(since or 0.0, now - points * width(spec, names))
+    counts = [sum(p.measurements.count(s.series, start, now) for s in spec.stocks[n].sensors.values() if read_on(s))
+              for n in names]
+    return round(min(float(points), sum(counts) / len(counts)), 3)
+
+
+def _corr(xs: list[float | None], ys: list[float | None]) -> tuple[float, int]:
+    pts = [(x, y) for x, y in zip(xs, ys, strict=False) if x is not None and y is not None]
+    n = len(pts)
+    if n < 3:
+        return 0.0, n
+    mx, my = sum(x for x, _ in pts) / n, sum(y for _, y in pts) / n
+    sxy = sum((x - mx) * (y - my) for x, y in pts)
+    sxx, syy = sum((x - mx) ** 2 for x, _ in pts), sum((y - my) ** 2 for _, y in pts)
+    return (sxy / math.sqrt(sxx * syy) if sxx > 0 and syy > 0 else 0.0), n
+
+
+def _held(vals: list[float | None]) -> list[float | None]:
+    out, last = [], None
+    for v in vals:
+        last = v if v is not None else last
+        out.append(last)
+    return out
+
+
+def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) -> list[dict]:
+    """Up to ``most`` metrics that are not stocks, by how much each moves with the residuals (each ``{series, name, r,
+    with, points}``), strongest first; none past the noise band. Two sources: the model's own measured auxiliaries
+    (a load, a latency: named ``auxiliary.NAME``), and this project's series no part of the model reads (a program's
+    or a collector's own metric lines: named by the series)."""
+    from ..spec.ir import template_made
+    if most <= 0 or not resid:
+        return []
+    own = {s.series for s in spec.sensors()}
+    aux = [{"series": s.series, "name": f"auxiliary.{n}"} for n, a in spec.auxiliaries.items() if not template_made(a)
+           for s in a.sensors.values() if read_on(s)]
+    try:
+        listed = p.measurements.series()
+    except Exception:                                   # (a store that cannot list: the auxiliaries alone)
+        listed = []
+    free = [x for x in listed if x["series"] not in own and (x.get("last") or 0) >= grid.since]
+    seen = aux + [{"series": x["series"], "name": x["series"]}
+                  for x in sorted(free, key=lambda x: -(x.get("last") or 0))[:LOOKED]]
+    out = []
+    for x in seen:
+        vals: list[float | None] = [None] * grid.n
+        for b, mean, _t, _v in p.measurements.bucketed(x["series"], grid.since, grid.until, grid.n):
+            vals[b] = mean
+        if sum(v is not None for v in vals) < COVERED * grid.n:
+            continue
+        u = _held(vals)
+        best = max(((abs(r), r, k, n) for k, e in resid.items() for r, n in [_corr(e[1:], u[:-1])]), default=None)
+        if best is None or best[3] < MIN_POINTS or best[0] < Z / math.sqrt(best[3]):
+            continue
+        out.append({**x, "r": round(best[1], 3), "with": best[2], "points": best[3], "values": u})
+    return sorted(out, key=lambda x: -abs(x["r"]))[:most]
+
+
+def read_on(s) -> bool:
+    """A sensor whose readings come in by themselves: on a schedule (a command, a query, a count) or pushed by its
+    daemon; not by hand."""
+    return bool(s.measured or (s.daemon and s.push))
+
+
+def request(p, points: int = 240, most: int = 8, free: int = 4, budget: float = 100.0,
+            now: float | None = None) -> tuple[dict | None, dict]:
+    """The search's request and what it was made of (``info``: the stocks, the window, the free series by their
+    aliases); ``(None, {"why": ...})`` when there is too little to learn from."""
+    from . import observe as ob
+    from . import residuals as rs
+    spec = p.model.spec
+    now = now or time.time()
+    names = stocks_of(spec)
+    if not names:
+        return None, {"why": "the model has no measured stock of its own to search"}
+    w = width(spec, names)
+    g = ob.Grid(now - points * w, now, points)
+    data = ob.measured(p, g, spec)
+    read = [n for n in names if sum(v is not None for v in data.values.get(f"stock.{n}") or []) >= COVERED * points]
+    if not read:
+        return None, {"why": f"no stock of the model's own is read in {COVERED:.0%} of the last {points} steps of "
+                             f"{w:g} s"}
+    try:
+        run = rs.residual_run(spec, data)
+        resid = {n: rs.residuals(spec, data, run, n) for n in read}
+    except Exception:                                    # a model that cannot replay: every stock alike, by name
+        resid = {}
+    for n in read:                                       # a stock whose flows the model cannot say (none measured, no
+        if sum(x is not None for x in resid.get(n) or []) < MIN_POINTS:   # equation): all its change is unexplained
+            y = data.values[f"stock.{n}"]
+            resid[n] = [None] + [b - a if a is not None and b is not None else None for a, b in zip(y, y[1:], strict=False)]
+
+    def unexplained(n: str) -> float:
+        e = [abs(x) for x in resid.get(n) or [] if x is not None]
+        y = [v for v in data.values[f"stock.{n}"] if v is not None]
+        moved = sum(abs(b - a) for a, b in zip(y, y[1:], strict=False))
+        return sum(e) / moved if moved > 0 else 0.0
+    chosen = sorted(read, key=lambda n: (-unexplained(n), n))[:most]
+    levels = {n: data.values[f"stock.{n}"] for n in chosen}
+    full = sum(all(levels[n][i] is not None for n in chosen) for i in range(points))
+    if full < MIN_POINTS:
+        return None, {"why": f"{full} of the last {points} steps have a reading of every stock searched; the search "
+                             f"needs {MIN_POINTS}"}
+    frees = free_series(p, spec, g, {n: resid[n] for n in chosen if n in resid}, free)
+    alias = {f"free{i + 1}": x["series"] for i, x in enumerate(frees)}
+    kinds = ["estimate", "measured"] if frees else ["estimate"]
+    boundary = {}
+    for n in chosen:
+        sides = {}
+        for f in spec.flows_of(n):
+            if f.target == n and (f.source is None or f.source not in chosen):
+                sides["in"] = kinds
+            if f.source == n and (f.target is None or f.target not in chosen):
+                sides["out"] = kinds
+        if sides:
+            boundary[n] = sides
+    req = {"stocks": [{"id": n, "unit": spec.stocks[n].unit or ""} for n in chosen],
+           "run": {"t": list(range(points)), "levels": levels, "boundary": boundary},
+           "budget": budget}
+    if frees:
+        req["inputs"] = {a: x["values"] for a, x in zip(alias, frees, strict=True)}
+    info = {"stocks": chosen, "width": w, "since": g.since, "until": g.until, "points": points, "steps": full,
+            "free": {a: {k: v for k, v in x.items() if k != "values"} for a, x in zip(alias, frees, strict=True)},
+            "boundary": boundary}
+    return req, info
+
+
+def search(req: dict, command: list[str] | None = None, timeout: float | None = None) -> dict:
+    """The search run as a program of its own (``command``: the vendored one by default), the request on its standard
+    input, stopped at ``timeout`` (the budget and a grace); its answer, or ``{"error": ...}``."""
+    cmd = command or search_command()
+    if not cmd:
+        return {"error": "uv is not on the PATH: the search needs uv run --script to provide numpy, scipy and numba"}
+    limit = timeout if timeout is not None else float(req.get("budget") or 100.0) + GRACE
+    try:
+        got = subprocess.run(cmd, input=json.dumps(req), capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return {"error": f"the search did not end within {limit:g} s: stopped"}
+    except OSError as e:
+        return {"error": f"the search could not start: {e}"}
+    line = next((x for x in reversed(got.stdout.splitlines()) if x.strip().startswith("{")), "")
+    try:
+        out = json.loads(line) if line else {}
+    except ValueError:
+        out = {}
+    if not isinstance(out, dict) or not out:
+        return {"error": f"the search printed no answer (exit {got.returncode}): {got.stderr.strip()[-400:]}"}
+    return out
+
+
+# ---- what it found
+
+def item_of(identity: str) -> str:
+    return f"{PROJECTION}/{hashlib.sha256(identity.encode()).hexdigest()[:10]}"
+
+
+def _has_flow(spec, a: str, b: str) -> bool:
+    return any(f.source == a and f.target == b for f in spec.flows.values())
+
+
+def _rate(f: dict, w: float) -> dict:
+    """A found rate as the search wrote it (per step), with its numbers per hour too."""
+    r = dict(f.get("rate") or {})
+    per = 3600.0 / w
+    out = {"form": r.get("form"), "per_step": {k: v for k, v in r.items() if k != "form"}}
+    if r.get("form") == "proportional" and r.get("k") is not None:
+        out["per_hour"] = round(float(r["k"]) * per, 6)
+    elif r.get("form") == "constant" and r.get("value") is not None:
+        out["per_hour"] = round(float(r["value"]) * per, 6)
+    return out
+
+
+def findings(answer: dict, info: dict, spec) -> list[dict]:
+    """The answer read against the model: each relationship the model lacks, with its evidence (the module's table)."""
+    w, chosen, alias = float(info["width"]), set(info["stocks"]), info.get("free") or {}
+    gains = {(g.get("from"), g.get("to"), tuple(g.get("reads") or ())): g for g in answer.get("gains") or []}
+    common = {"inferred": True, "strategy": answer.get("strategy") or "kalman_lna", "nll": answer.get("nll"),
+              "lag": answer.get("lag"), "window": {k: info[k] for k in ("since", "until", "points", "width", "steps")}}
+    out = []
+    hidden = set(answer.get("hidden") or [])
+    for f in answer.get("flows") or []:
+        a, b = f.get("from"), f.get("to")
+        if a in hidden or b in hidden:
+            continue
+        reads = sorted({x for x in _reads(f) if x in alias})
+        g = gains.get((a, b, tuple(reads)), {})
+        if a in chosen and b in chosen and not _has_flow(spec, a, b):
+            out.append({**common, "identity": f"flow:{a}->{b}", "what": "flow", "about": [f"stock.{a}", f"stock.{b}"],
+                        "title": f"{a} → {b}", "gain": g.get("gain"), "rate": _rate(f, w),
+                        "says": f"a flow from {a} to {b} the model lacks: {b} gains about what {a} loses"
+                                + (f" ({_rate(f, w).get('per_hour'):.4g} of {a} an hour)" if _rate(f, w).get("per_hour")
+                                   is not None else "")})
+        elif reads and (a in chosen or b in chosen):
+            st, side = (a, "outflow") if a in chosen else (b, "inflow")
+            names = [alias[x]["name"] for x in reads]
+            out.append({**common, "identity": f"driver:{st}:{side}:{','.join(names)}", "what": "driver",
+                        "about": [f"stock.{st}", *(x for x in names if x.startswith("auxiliary."))], "series": names, "title": f"{st} {side} ← {', '.join(names)}",
+                        "gain": g.get("gain"), "rate": _rate(f, w),
+                        "says": f"{st}'s {side} moves with {', '.join(names)}, which none of its flows reads"
+                                + ("" if all(x.startswith("auxiliary.") for x in names) else
+                                   " (a series no part of the model reads: a sensor for it first)")})
+    for h in sorted(hidden):
+        a, _, b = str(h).partition("~")
+        if a not in chosen or b not in chosen:
+            continue
+        leave = next((f for f in answer.get("flows") or [] if f.get("from") == h), None)
+        k = float(((leave or {}).get("rate") or {}).get("k") or 0)
+        gain = next((float(m.group(1)) for t in (answer.get("kalman") or {}).get("trace") or answer.get("trace") or []
+                     for m in [re.search(rf"hidden {re.escape(h)} .*BIC gain (-?[0-9.]+)", str(t))] if m), None)
+        out.append({**common, "identity": f"hidden:{a}~{b}", "what": "hidden", "about": [f"stock.{a}", f"stock.{b}"],
+                    "title": f"{a} → ? → {b}", "gain": gain / 2 if gain is not None else None,
+                    "delay_s": round(w / k, 3) if k > 0 else None,
+                    "says": f"a stock nobody measures between {a} and {b}" + (f", holding what passes for about "
+                                                                              f"{w / k / 60:.3g} min" if k > 0 else "")})
+    for n, u in sorted((answer.get("unexplained") or {}).items()):
+        if n in chosen and u and u.get("persistent"):
+            hr = float(u["drift"]) * 3600.0 / w
+            out.append({**common, "identity": f"drift:{n}", "what": "drift", "about": [f"stock.{n}"], "title": f"{n} drifts",
+                        "drift_per_hour": round(hr, 6), "wobble": u.get("wobble"),
+                        "says": f"{n} changes by {hr:+.4g} an hour that neither the model's flows nor those found explain"})
+    return out
+
+
+def _reads(f: dict) -> list[str]:
+    out = []
+    for r in [f.get("rate") or {}, *(f.get("rates") or [])]:
+        out += [r.get("stock")] + [x.get("stock") for x in r.get("terms") or []]
+    return [x for x in out if x]
+
+
+def standing(p, spec=None) -> list:
+    """The findings standing now (found, or found again by the newest search), strongest first."""
+    from ..spec import items as its
+    spec = spec or p.model.spec
+    if PROJECTION not in spec.items:
+        return []
+    got = [i for i in its.project(p.events, spec, PROJECTION) if i.state in STANDING]
+    return sorted(got, key=lambda i: (-(i.fields.get("gain") or 0.0), i.id))
+
+
+def record(p, found: list[dict], info: dict, run: str | None = None, source: str = BLOCK,
+           now: float | None = None) -> dict:
+    """Each finding moved as the search says (the module's docstring): ``{found, still, gone}`` counts."""
+    from ..spec import items as its
+    spec = p.model.spec
+    now = now or time.time()
+    have = {i.id: i for i in its.project(p.events, spec, PROJECTION)} if PROJECTION in spec.items else {}
+    searched = {f"stock.{n}" for n in info.get("stocks") or []}
+    moved = {"found": 0, "still": 0, "gone": 0}
+    ids = set()
+    for x in found:
+        iid = item_of(x["identity"])
+        ids.add(iid)
+        was = have.get(iid)
+        data = {**{k: v for k, v in x.items() if k != "identity"}, "identity": x["identity"], "run": run, "seen": now}
+        if was is None or was.state not in STANDING:
+            p.events.add(f"{PROJECTION}.found", item=iid, source=source, causedby=run, at=now,
+                         data={**data, "first_run": run, "first_seen": now, "runs": 1})
+            moved["found"] += 1
+        else:
+            p.events.add(f"{PROJECTION}.still-found", item=iid, source=source, causedby=run, at=now,
+                         data={**data, "runs": int(was.fields.get("runs") or 1) + 1})
+            moved["still"] += 1
+    for iid, it in have.items():
+        about = {a for a in it.fields.get("about") or [] if a.startswith("stock.")}
+        if iid in ids or it.state not in STANDING or not about or not about <= searched:
+            continue
+        p.events.add(f"{PROJECTION}.gone", item=iid, source=source, causedby=run, at=now,
+                     data={"run": run, "gone_at": now, "why": "the newest search over its stocks did not find it"})
+        moved["gone"] += 1
+    return moved
+
+
+def for_improver(p, spec=None, most: int = 12) -> list[dict]:
+    """What the improver's input carries (``discovery``): the standing findings, strongest first, each with its id
+    (to cite as ``discovery:<id>``) and its evidence."""
+    keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "drift_per_hour", "runs", "lag", "window",
+            "first_seen", "seen")
+    return [{"id": i.id, "state": i.state, **{k: i.fields[k] for k in keep if i.fields.get(k) is not None},
+             "inferred": True} for i in standing(p, spec)[:most]]
+
+
+def cited(p, iid: str, spec=None):
+    """The standing finding ``iid`` (``discovery/<hash>``, or the hash alone), or None."""
+    from ..spec import items as its
+    spec = spec or p.model.spec
+    if PROJECTION not in spec.items:
+        return None
+    iid = iid if iid.startswith(f"{PROJECTION}/") else f"{PROJECTION}/{iid}"
+    it = its.one(p.events, spec, iid, PROJECTION)
+    return it if it is not None and it.state in STANDING else None
+
+
+# ---- what the program-rung improver may propose from one
+
+def strong(x: dict) -> bool:
+    """Strong: a flow between two model stocks whose log-likelihood gain is at least 4 ln n (n the search's steps):
+    eight times what BIC asks of the one number the flow adds (ln n / 2 of log-likelihood a number). Stable: found by
+    at least ``STABLE`` searches in a row (each one ``discover-every`` apart at least)."""
+    n = int(((x.get("window") or {}).get("steps")) or 0)
+    return (x.get("what") == "flow" and n > 1 and x.get("gain") is not None
+            and float(x["gain"]) >= 4 * math.log(n) and int(x.get("runs") or 0) >= STABLE)
+
+
+STABLE = 3
+
+
+def proposal(x: dict, spec) -> dict | None:
+    """A strong, stable flow finding as a structure change: the flow, its equation a share of its source an hour, and
+    the share a parameter to estimate (started from the search's number); None when the model has the flow now."""
+    a, b = (s.removeprefix("stock.") for s in x["about"])
+    if a not in spec.stocks or b not in spec.stocks or _has_flow(spec, a, b):
+        return None
+    per_hour = (x.get("rate") or {}).get("per_hour")
+    if per_hour is None:
+        return None
+    name, par = f"{a}-to-{b}", f"share-{a}-to-{b}"
+    if name in spec.flows or par in spec.parameters:
+        return None
+    w = getattr(spec.stocks[a], "where", None)
+    file = os.path.relpath(str(w.file), str(spec.root)) if w is not None and getattr(w, "file", None) else None
+    at = {"file": file} if file else {}
+    return {"kind": "structure", "parts": [f"stock.{a}", f"stock.{b}"], "title": f"a flow from {a} to {b}",
+            "edit": [{"add": "flows", "name": name, **at,
+                      "set": {"from": a, "to": b, "equation": f"stock.{a} * {par}",
+                              "description": f"what {b} gains from {a}, found in the readings by the structure finder"}},
+                     {"add": "parameters", "name": par, **at,
+                      "set": {"value": round(per_hour, 6), "unit": "1/h", "estimate": True,
+                              "description": f"the share of {a} that moves to {b} an hour"}}],
+            "reasons": [{"says": x.get("says") or f"a flow from {a} to {b}", "evidence": f"discovery:{x['id']}"}],
+            "confidence": 0.5}
+
+
+def command_of(text: str) -> list[str]:
+    """``--search``'s words as a command: empty is the vendored search."""
+    return shlex.split(text) if text.strip() else []

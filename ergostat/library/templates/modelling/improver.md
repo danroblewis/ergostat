@@ -17,6 +17,16 @@ verdicts on your own proposals with its findings: never propose again what it re
 (`revise`), your next proposal on those parts is its second round and must answer each finding (a second revise is a
 reject).
 
+With structure discovery on (`discover: true`), your input's `discovery` lists what the structure finder (sdlab's
+kalman_lna, run on the stocks' recent readings and a few metric series no part of the model reads) found that the
+model lacks and that its newest search still finds: a flow between two stocks (`flow`), a stock nobody measures
+between two that are (`hidden`), a stock's outside flow moving with a free series (`driver`: the series is named; the
+model may need a sensor for it first), a persistent unexplained drift (`drift`). Each is **inferred**: a hint from
+the data, worth checking against the code and the docs, not the truth. Its `gain` is the log-likelihood the
+relationship adds to the stocks' one-step changes, `runs` how many searches in a row found it. Cite one as
+`discovery:<its id>`; ergostat checks it stands now and is about a part your change touches. A change built on one
+goes through `try_change`, the judge and `accept` like every other, and needs its causal story as much as any.
+
 ## What to look for
 
 Read `improve_model` (the guidelines: docs/MODELLING.md and the review skill) first. Then:
@@ -61,7 +71,8 @@ At most three proposals, the most consequential first; none is fine when nothing
   `fit:stock.<name>.um`), a residual (`residual:stock.<name>`), a line of the code or the docs
   (`<file>:12`, `docs/MODELLING.md:40-52`), a URL, or a modelling rule (`rule:first-order-drain`,
   `rule:missing-delay`, `rule:extreme-conditions`, `rule:simplest-structure`,
-  `rule:parameter-assessment`, `rule:behaviour-reproduction`, ...). A reason without evidence is refused.
+  `rule:parameter-assessment`, `rule:behaviour-reproduction`, ...), or a finding of the structure finder
+  (`discovery:discovery/<id>`, from your input's `discovery`). A reason without evidence is refused.
 - `confidence`: from 0 to 1, how sure you are it makes the model truer.
 
 Every change to the model is an item (`ergostat.model-change`), yours and ergostat's own (its

@@ -57,7 +57,7 @@ LIB_DATA_FLAGS = frozenset({
 LIB_EXEC_FLAGS = frozenset({
     "--run", "--render", "--command", "--url", "--header", "--folder", "--keep", "--timeout", "--max", "--tries",
     "--most", "--daily", "--budget", "--rounds", "--model", "--review", "--when", "--redesign-daily", "--part-model",
-    "--review-default", "--rung"})
+    "--review-default", "--rung", "--points", "--free", "--search"})
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
 LIB_BOUNDS = {"--every": (UNTRUSTED_EVERY, 31_536_000), "--limit": (0, 100), "--stand-in": (0, 3600), "--window": (60, 604_800),

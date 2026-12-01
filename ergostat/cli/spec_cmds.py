@@ -127,6 +127,29 @@ def accept_line(spec) -> str | None:
     return f"yours is accept: {theirs}, pages: {pages}. {ACCEPT_LEFT} {PAGES_LEFT}"
 
 
+def discovery_line(spec) -> str | None:
+    """The one line ``check`` says about structure discovery (``numbers/discovery.py``), when modelling is used: on, how
+    often and on what, and that what it finds is inferred; or off, and how to turn it on."""
+    if not any(b.type == "judge" for b in spec.blocks.values()):
+        return None
+    from ..numbers import discovery as dv
+    if not dv.on(spec):
+        return "structure discovery: off (discover: true searches the stocks' readings for what the model lacks)."
+    import shlex
+    b, words = spec.blocks[dv.BLOCK], {}
+    args = shlex.split(str(b.params.get("run") or ""))
+    for i, a in enumerate(args[:-1]):
+        if a.startswith("--") and a != "--search":
+            words[a[2:]] = args[i + 1]
+    g = spec.goals.get("structure-searched")
+    after = f"{g.hold.value:g}" if g is not None else "?"
+    every = f"{(b.every or 0) / 60:g} min" if b.every else "its schedule"
+    return (f"structure discovery: on: the structure finder searches at most {words.get('most', '?')} of the model's "
+            f"stocks and {words.get('free', '?')} free series over the last {words.get('points', '?')} steps, after "
+            f"{after} new readings a stock and at most every {every}; what it finds is inferred (the projection "
+            f"discovery), a hint for the improver, never written but through a judged change.")
+
+
 def check_yaml(args, path: Path) -> int:
     from ..remote.compose import fresh
     from ..spec import read
@@ -194,7 +217,9 @@ def check_yaml(args, path: Path) -> int:
     print(c(f"{len(closed)} of {n(len(loops), 'goal')} closed by a loop ergostat can see", "dim"))
     if (left := accept_line(spec)) is not None:     # what the judge's policy leaves for the owner (owner, 2026-11-30)
         print(c(left, "dim"))
-    if spec.systems:                              # what each system contains, from the graph (SPEC §4a): a note
+    if (said_d := discovery_line(spec)) is not None:   # structure discovery: on or off, and that it is inferred
+        print(c(said_d, "dim"))
+    if spec.systems:                             # what each system contains, from the graph (SPEC §4a): a note
         from ..spec.scope import scope, where
         said_ = []
         for name, got in scope(spec).items():

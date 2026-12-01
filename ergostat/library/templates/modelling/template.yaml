@@ -1,7 +1,7 @@
 template: modelling
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, and ergostat's judge that tests each change and writes what the policy allows.
+description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, and ergostat's judge that tests each change and writes what the policy allows.
 reading: |
   System dynamics: the model's error is a stock (model-error, read by ergostat's built-in measure
   ergostat.model.fit, the Fit page's total), drained as changes are written (model-mended) and moved either way by
@@ -40,6 +40,14 @@ reading: |
   the kinds an existing one lacks, and proposes it; the judge passes it only when the events it targets become
   explained and it adds no event with no key, no refusal, contradiction, split or finding; it waits for the owner,
   who may open it in the workbench and edit it first. Written, it takes the events (events-taken).
+  With discover: true, a fourth (off by default, no AI, no money): the model's own stocks' readings since the last
+  search are a stock, new-readings, held at or under discover-after by the goal structure-searched; while it is off,
+  at most every discover-every, the structure finder (a program running sdlab's kalman_lna, vendored, by uv) searches
+  the stocks' last discover-points steps and up to discover-free free series (metric series no part of the model
+  reads) for what the model lacks: a flow between two stocks, a stock nobody measures, a stock's outside flow moving
+  with a free series, a persistent drift. Each is an item of the projection discovery (found, still-found, gone),
+  inferred: the improver reads the standing ones in its input and may cite one (discovery:ID), and what it proposes
+  is judged like any change; nothing the finder finds is written of itself.
   It is used once a model, and its parts keep the names written here (model-error, model-fits, improver, fixer,
   modeller, drafter, reviewer, judge),
   in a system named for the use (modelling, by convention).
@@ -77,7 +85,7 @@ params:
   run:
     type: command
     default: ${lib} standin improver
-    stand-in: an improver that proposes nothing of its own, and asks ergostat's own finders to look again
+    stand-in: an improver that proposes nothing of its own (with discover on, only the structure finder's strong, stable flows), and asks ergostat's own finders to look again
     description: 'the improver''s command: for ai, a wrapper given the prompt on standard input (empty, "", gives it to claude -p); for program, the program, which prints propose lines'
   ask:
     default: The model has drifted from the record. Review it and propose changes with their evidence (ergostat improve; the Fit page's review queue).
@@ -217,6 +225,70 @@ params:
   pages-model:
     default: sonnet
     description: "the model the page drafter (the AI rung that drafts a whole page) is called with: sonnet unless set (the owner, 2026-11-30: a page needs more than haiku)"
+  discover:
+    type: bool
+    default: false
+    description: "structure discovery (off by default): the structure finder, a program (sdlab's kalman_lna, vendored, run by uv run --script, which provides numpy, scipy and numba; no AI, no money), searches the model's own stocks' readings and up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures between two that are, a stock's outside flow moving with a free series, a persistent unexplained drift. Each is an item of the projection discovery, inferred, a hint for the improver (its input's discovery), never part of the model until a change built on it is judged and accepted. It runs when there are discover-after new readings since its last search, at most every discover-every"
+  discover-every:
+    type: duration
+    default: 1h
+    description: the least time between the structure finder's searches
+  discover-after:
+    type: number
+    default: 60
+    min: 1
+    description: "the new readings (of each searched stock, on average, since the last search) that call for a search: the goal structure-searched holds new-readings at or under it. Below 50 steps where every searched stock is read, the search does not run (kalman_lna's refit needs 50) and says so"
+  discover-points:
+    type: integer
+    default: 240
+    min: 50
+    max: 5000
+    description: the steps of the window a search reads, each the slowest of the searched stocks' sensors' intervals, ending now (never the whole record)
+  discover-most:
+    type: integer
+    default: 8
+    min: 1
+    max: 32
+    description: the stocks one search reads, at most (those the model explains worst first)
+  discover-free:
+    type: integer
+    default: 4
+    min: 0
+    max: 16
+    description: "the free series one search is given, at most: metric series no part of the model reads, of the newest 64, those that move most with the searched stocks' residuals (past the noise band); given as inputs that may drive a stock's outside flow, never as stocks (a latency or a share is not conserved)"
+  discover-budget:
+    type: duration
+    default: 100s
+    description: "how long one search may take (kalman_lna's own budget: past it the search stops and records nothing); its process is stopped 30 s after. Keep it under timeout"
+  discover-search:
+    type: command
+    default: ""
+    description: "the search's command, given the request on standard input, printing its answer: empty (the default) is the vendored kalman_lna by uv run --script (a test gives a stand-in)"
+projections:
+  discovery:
+    if: ${discover}
+    query: key.startswith('discovery/')
+    description: "a relationship the structure finder inferred from the stocks' readings (sdlab's kalman_lna): a flow the model lacks, a stock nobody measures, a free series driving a stock, a persistent drift. Inferred, a hint worth checking, never part of the model: a change built on it (citing discovery:ID) is judged and accepted like any other"
+    fields:
+      state:
+        values: [found, still-found, gone]
+      runs: integer
+      gain: number
+    events:
+      found:
+        when: type == 'discovery.found'
+        '...': data
+        state: set('found')
+      still-found:
+        when: type == 'discovery.still-found'
+        '...': data
+        state: set('still-found')
+      gone:
+        when: type == 'discovery.gone'
+        '...': data
+        state: set('gone')
+    show: [what, title, gain, runs, says]
+    about: about
 stocks:
   model-error:
     unit: "1"
@@ -296,6 +368,14 @@ stocks:
       projection: ergostat.question
       state: drafted
       every: ${count-every}
+  new-readings:
+    if: ${discover}
+    unit: readings
+    description: readings of the model's own stocks since the structure finder last searched them, on average a stock (never more than discover-points)
+    sensor:
+      run: ${lib} modelling discover-readings --points ${discover-points}
+      every: 1m
+      description: the stocks' readings since the last search, counted in the metrics store
 auxiliaries:                          # the readings of "answer a question with a page" (pages: ask)
   questions-without-ai:
     if: ${pages} != off
@@ -572,8 +652,25 @@ flows:
       projection: ergostat.question
       entering: dropped
       over: ${over}
+  readings-arrived:
+    if: ${discover}
+    to: new-readings
+    description: the stocks' new readings, as they are taken
+    sensor:
+      changes: rises
+      over: ${over}
+      every: 1m
+  readings-searched:
+    if: ${discover}
+    from: new-readings
+    description: the readings a search took in (the count starts again after each)
+    driven-by: +stock.new-readings
+    sensor:
+      changes: falls
+      over: ${over}
+      every: 1m
 loops:
-  rework:                             # a draft the reviewer sends back is drafted again, and comes round to it again
+  rework:                            # a draft the reviewer sends back is drafted again, and comes round to it again
     if: ${ai}
     unless: ${review.when|auto} == off
     through: [flow.changes-sent-back, flow.changes-made-by-drafter]
@@ -615,6 +712,11 @@ goals:
     auxiliary: regenerations-per-kept
     hold: "<= 3"
     description: a page the owner keeps takes at most 3 regenerations on average (the drafts converge on what answers)
+  structure-searched:
+    if: ${discover}
+    stock: new-readings
+    hold: "<= ${discover-after}"
+    description: the structure finder has searched the readings there are (no more than discover-after new ones a stock wait)
   model-fits:
     stock: model-error
     hold: "<= ${fit}"
@@ -721,6 +823,17 @@ blocks:
     timeout: ${timeout}
     in: +stock.passed-changes
     out: flow.changes-sent-back
+  structure-finder:
+    if: ${discover}
+    type: program
+    function: discover
+    description: searches the stocks' readings (and free series) for what the model lacks, by sdlab's kalman_lna; what it finds is an inferred hint for the improver, recorded as items of discovery
+    goal: structure-searched
+    run: ${lib} modelling discover --points ${discover-points} --most ${discover-most} --free ${discover-free} --budget ${discover-budget:seconds} --search ${discover-search}
+    every: ${discover-every}
+    timeout: ${timeout}
+    in: +stock.new-readings
+    out: flow.readings-searched
   judge:
     type: judge                       # ergostat's judge (SPEC §12e): each change replayed on the record after it
     function: test

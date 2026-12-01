@@ -107,11 +107,40 @@ def alert(argv: list[str]) -> int:
     return 0
 
 
+def _from_discovery(text: str) -> int:
+    """The structure finder's strong, stable flows (``discovery.strong``: a gain of at least 4 ln n, found by 3 searches
+    in a row), each printed as a propose line citing it: the flow and its share to estimate, judged as any change is.
+    Reads the block's input (the JSON after the prompt, its ``discovery``), never the record."""
+    got = {}
+    for body in (text, text.strip().rsplit("\n", 1)[-1] if text.strip() else ""):
+        try:
+            got = json.loads(body) if body.strip() else {}
+            break
+        except ValueError:
+            continue
+    standing = got.get("discovery") if isinstance(got, dict) else None
+    if not standing:
+        return 0
+    from ...numbers import discovery as dv
+    from .common import project
+    spec, n = project().model.spec, 0
+    for x in standing:
+        if dv.strong(x) and (raw := dv.proposal(x, spec)) is not None:
+            print(json.dumps({"propose": raw}), flush=True)
+            n += 1
+    if n:
+        print(f"stand-in improver: proposed {n} flow{'s' if n != 1 else ''} the structure finder found strong and stable",
+              file=sys.stderr)
+    return n
+
+
 def improver(argv: list[str]) -> int:
-    """The modelling template's improver when none is given: it proposes nothing of its own, and asks ergostat's own
-    finders to look again (the calibration of the parameters marked to estimate, the structure from check's
-    findings), whose changes are items the judge tests as they are."""
-    sys.stdin.read()                                   # the prompt and the block's input: a stand-in reads neither
+    """The modelling template's improver when none is given: it asks ergostat's own finders to look again (the
+    calibration of the parameters marked to estimate, the structure from check's findings), whose changes are items
+    the judge tests as they are; and, with structure discovery on, proposes each flow the structure finder found
+    strong and stable (``_from_discovery``), citing it."""
+    text = sys.stdin.read()                            # the prompt and the block's input: only its discovery is read
+    _from_discovery(text)
     cmd = os.environ.get("ERGOSTAT_CMD")
     base = shlex.split(cmd) if cmd else [sys.executable, "-m", "ergostat", "-C", str(Path.cwd())]
     try:

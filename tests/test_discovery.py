@@ -1,0 +1,270 @@
+"""Structure discovery, ergostat's side (SPEC §12e, *Discovery*; ``numbers/discovery.py``), with a stand-in for the
+search (no numpy, no AI: the vendored search itself is ``test_discovery_search.py``): the template's parts when
+``discover: true`` and none without; the stock of new readings; the request (the stocks, the window, the model's
+boundary, the free series chosen by how they move with the residuals); the block firing at the threshold and never
+more often than its floor; what is found folded into the projection, found again as the same item, and gone; the
+improver's input carrying the standing findings; ``discovery:`` evidence checked; the stand-in improver proposing a
+strong, stable flow."""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import random
+import sys
+import textwrap
+import time
+from pathlib import Path
+
+import pytest
+
+from ergostat import model as mdl
+from ergostat.numbers import discovery as dv
+from ergostat.store import Project
+
+FAKE = r'''
+import json, sys
+req = json.load(sys.stdin)
+with open(sys.argv[1], "w") as f:
+    json.dump(req, f)
+answer = json.load(open(sys.argv[2]))
+print(json.dumps(answer))
+'''
+
+MODEL = """
+name: disc
+stocks:
+  a:
+    unit: items
+    sensor:
+      run: echo 1
+      every: 10s
+  b:
+    unit: items
+    sensor:
+      run: echo 1
+      every: 10s
+flows:
+  fill:
+    to: a
+  drain:
+    from: b
+uses:
+  modelling:
+    use: modelling
+    with:
+      discover: {on}
+      discover-after: 30
+      discover-points: 120
+      discover-search: {python} {fake} {seen} {answer}
+"""
+
+N, W = 120, 10.0
+
+
+def project(d: Path, on: bool = True) -> Project:
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "fake.py").write_text(FAKE)
+    (d / "answer.json").write_text(json.dumps(ANSWER))
+    (d / "ergostat.yaml").write_text(textwrap.dedent(MODEL.format(
+        on=str(on).lower(), python=sys.executable, fake=d / "fake.py", seen=d / "seen.json", answer=d / "answer.json")))
+    m = mdl.load(d)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    return Project(m)
+
+
+def readings(p: Project, now: float, n: int = N) -> None:
+    """a fills at 3 a step and passes 0.1 of itself to b, which drains at 0.2 of itself (the model lacks a → b);
+    lat/x moves b's residual (b drains faster while it is high); lat/noise moves nothing."""
+    rng, a, b, rows = random.Random(3), 20.0, 10.0, []
+    for i in range(n):
+        t = now - (n - i) * W + 1
+        x = 4 + 3 * math.sin(i / 9.0)
+        rows += [("sensor/a.main", t, a), ("sensor/b.main", t, b), ("lat/x", t, x), ("lat/noise", t, rng.gauss(10, 1))]
+        moved = 0.1 * a + rng.gauss(0, 0.5)
+        a += 3 - moved + rng.gauss(0, 0.5)
+        b += moved - 0.2 * b - 0.6 * x + rng.gauss(0, 0.3)
+    p.measurements.add_many(rows)
+
+
+ANSWER = {"strategy": "kalman_lna", "nll": 300.0, "lag": 0, "hidden": [],
+          "flows": [{"from": None, "to": "a", "rate": {"form": "constant", "value": 3.0}},
+                    {"from": "a", "to": "b", "rate": {"form": "proportional", "stock": "a", "k": 0.1}},
+                    {"from": "b", "to": None, "rate": {"form": "linear", "c": 0, "terms": [{"stock": "free1", "k": 0.6}]}},
+                    {"from": "b", "to": None, "rate": {"form": "proportional", "stock": "b", "k": 0.2}}],
+          "gains": [{"from": "a", "to": "b", "reads": [], "gain": 120.0, "points": 119},
+                    {"from": "b", "to": None, "reads": ["free1"], "gain": 40.0, "points": 119}],
+          "unexplained": {"a": {"drift": 0.0, "wobble": 1.0, "persistent": False},
+                          "b": {"drift": 0.5, "wobble": 0.2, "persistent": True}}}
+
+
+def run_program(p: Project, monkeypatch, *args: str) -> int:
+    from ergostat.library.run import modelling
+    d = Path(p.model.path).parent
+    monkeypatch.chdir(d)
+    monkeypatch.setenv("ERGOSTAT_STATE_DIR", str(p.dir))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    blk = p.model.spec.blocks["structure-finder"]
+    argv = __import__("shlex").split(blk.params["run"])
+    return modelling.main(argv[argv.index("modelling") + 1:] if not args else list(args))
+
+
+def test_off_by_default_and_its_parts_when_on(tmp_path):
+    off = project(tmp_path / "off", on=False).model.spec
+    assert "discovery" not in off.items and "structure-finder" not in off.blocks and "new-readings" not in off.stocks
+    spec = project(tmp_path / "on").model.spec
+    assert dv.on(spec)
+    assert str(spec.goals["structure-searched"].of) == "stock.new-readings" and spec.goals["structure-searched"].hold.value == 30
+    b = spec.blocks["structure-finder"]
+    assert b.type == "program" and b.every == 3600 and "--search" in b.params["run"] and "fake.py" in b.params["run"]
+    assert set(spec.items["discovery"].states) == {"found", "still-found", "gone"}
+    assert {"readings-arrived", "readings-searched"} <= set(spec.flows)
+    assert dv.stocks_of(spec) == ["a", "b"]                 # modelling's own stocks are not searched
+    from ergostat.cli.spec_cmds import discovery_line
+    assert discovery_line(off).startswith("structure discovery: off")
+    said = discovery_line(spec)
+    assert "at most 8 of the model's stocks and 4 free series over the last 120 steps, after 30 new readings" in said
+    assert "inferred" in said
+
+
+def test_the_new_readings_since_the_last_search(tmp_path):
+    p = project(tmp_path)
+    now = time.time()
+    readings(p, now)
+    assert dv.new_readings(p, p.model.spec, 120, None, now) == 120          # never further back than the window
+    assert 25 <= dv.new_readings(p, p.model.spec, 120, now - 300, now) <= 31   # 5 minutes at 10 s
+    assert dv.new_readings(p, p.model.spec, 120, now, now) == 0
+
+
+def test_the_request_the_stocks_the_boundary_and_the_free_series(tmp_path):
+    p = project(tmp_path)
+    now = time.time()
+    req, info = dv.request(p, points=40, now=now)
+    assert req is None and "read in" in info["why"]          # nothing read yet: said, not searched
+    readings(p, now)
+    req, info = dv.request(p, points=N, now=now)
+    assert info["stocks"] == ["b", "a"] or info["stocks"] == ["a", "b"]
+    assert set(req["run"]["levels"]) == {"a", "b"} and len(req["run"]["t"]) == N
+    both = ["estimate", "measured"]
+    assert req["run"]["boundary"] == {"a": {"in": both}, "b": {"out": both}}   # only where the model has outside flows
+    assert [x["series"] for x in info["free"].values()] == ["lat/x"]           # the noise is past no band
+    assert set(req["inputs"]) == {"free1"} and len(req["inputs"]["free1"]) == N
+    req2, info2 = dv.request(p, points=N, free=0, now=now)
+    assert "inputs" not in req2 and req2["run"]["boundary"]["a"] == {"in": ["estimate"]}
+
+
+def test_a_measured_auxiliary_is_offered_as_a_driver_too(tmp_path):
+    """The model's own measured auxiliary (a load, a latency) is no stock: it is offered as an input, by its part's name."""
+    p = project(tmp_path)
+    (tmp_path / "ergostat.yaml").write_text((tmp_path / "ergostat.yaml").read_text().replace(
+        "flows:", "auxiliaries:\n  latency:\n    unit: ms\n    sensor:\n      run: echo 1\n      every: 10s\nflows:", 1))
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    readings(p, now)
+    rows = [("sensor/latency.main", t, v) for t, v in p.measurements.range("lat/x", 0, now + 1)]
+    p.measurements.add_many(rows)
+    req, info = dv.request(p, points=N, now=now)
+    assert {x["name"] for x in info["free"].values()} == {"auxiliary.latency", "lat/x"}
+    found = dv.findings({**ANSWER, "flows": [{"from": "b", "to": None, "rate": {"form": "linear", "terms": [
+        {"stock": a, "k": 0.6}]}} for a, x in info["free"].items() if x["name"] == "auxiliary.latency"]},
+        info, p.model.spec)
+    assert [(x["what"], x["about"]) for x in found if x["what"] == "driver"] == [("driver", ["stock.b", "auxiliary.latency"])]
+
+
+def test_found_again_is_the_same_item_and_gone_when_not(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    readings(p, time.time())
+    assert run_program(p, monkeypatch) == 0
+    sent = json.loads((tmp_path / "seen.json").read_text())
+    assert sent["inputs"] and sent["run"]["boundary"]
+    items = {i.fields["what"]: i for i in dv.standing(p)}
+    assert set(items) == {"flow", "driver", "drift"}          # a → b, b's outflow with lat/x, b's drift
+    flow = items["flow"]
+    assert flow.state == "found" and flow.fields["inferred"] is True and flow.fields["about"] == ["stock.a", "stock.b"]
+    assert flow.fields["gain"] == 120.0 and flow.fields["rate"]["per_hour"] == pytest.approx(0.1 * 360)
+    assert items["driver"].fields["series"] == ["lat/x"]
+    assert run_program(p, monkeypatch) == 0                   # found again: the same items, still found
+    again = {i.fields["what"]: i for i in dv.standing(p)}
+    assert again["flow"].id == flow.id and again["flow"].state == "still-found" and again["flow"].fields["runs"] == 2
+    (tmp_path / "answer.json").write_text(json.dumps({**ANSWER, "flows": ANSWER["flows"][:1], "gains": [],
+                                                      "unexplained": {}}))
+    assert run_program(p, monkeypatch) == 0                   # not found by a search over its stocks: gone
+    assert dv.standing(p) == []
+    from ergostat.spec import items as its
+    gone = its.one(p.events, p.model.spec, flow.id, "discovery")
+    assert gone.state == "gone"
+
+
+def test_a_failed_search_records_nothing(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    readings(p, time.time())
+    (tmp_path / "answer.json").write_text(json.dumps({"error": "the search ran past its budget of 1 s"}))
+    assert run_program(p, monkeypatch) == 1
+    assert dv.standing(p) == [] and not p.events.query(n=None, type="discovery.*")
+
+
+def test_the_block_fires_at_the_threshold_and_never_more_often_than_its_floor(tmp_path):
+    from ergostat.spec.engine import Engine
+    p = project(tmp_path)
+    e = Engine(p, say=lambda s: None)
+    started: list[str] = []
+    e.start = lambda b, why, *a, **k: started.append(b.name) or True    # (what the engine would start, not started)
+    name = "structure-finder"
+    series = p.model.spec.stocks["new-readings"].sensors["main"].series
+    try:
+        p.measurements.add(series, 10.0)
+        e.measure()
+        e.evaluate(full=True)
+        assert name not in started and e.status["structure-searched"] != "off"   # under discover-after: nothing new
+        p.measurements.add(series, 45.0)
+        e.began[name] = time.time() - 600                    # searched ten minutes ago: discover-every holds it
+        e.measure()
+        e.evaluate(full=True)
+        assert e.status["structure-searched"] == "off" and name not in started
+        e.began[name] = time.time() - 3601                   # past the floor: it runs
+        e.evaluate(full=True)
+        assert started.count(name) == 1
+    finally:
+        e.close()
+
+
+def test_the_improvers_input_carries_them_and_discovery_evidence_is_checked(tmp_path, monkeypatch):
+    from ergostat.numbers import improve as im
+    from ergostat.spec.engine import Engine
+    p = project(tmp_path)
+    readings(p, time.time())
+    assert run_program(p, monkeypatch) == 0
+    e = Engine(p, say=lambda s: None)
+    try:
+        ctx = e.context(p.model.spec.blocks["improver"], "test")
+    finally:
+        e.close()
+    got = {x["what"]: x for x in ctx["discovery"]}
+    assert got["flow"]["id"].startswith("discovery/") and got["flow"]["inferred"] is True
+    assert [x["what"] for x in ctx["discovery"]][0] == "flow"   # strongest first
+    ev = im.Evidence(p, p.model.spec)
+    said = ev.check(f"discovery:{got['flow']['id']}")
+    assert "inferred by the structure finder" in said and "a flow from a to b" in said
+    assert ev.check({"discovery": got["flow"]["id"]}) == said
+    with pytest.raises(im.ProposeError, match="no finding of the structure finder stands"):
+        ev.check("discovery:discovery/0000000000")
+    assert ev.supports(f"discovery:{got['flow']['id']}", {"stock.a"}, set(), None) is None
+    assert "does not touch" in ev.supports(f"discovery:{got['flow']['id']}", {"stock.zzz"}, set(), None)
+
+
+def test_the_stand_in_improver_proposes_a_strong_stable_flow(tmp_path, monkeypatch, capsys):
+    from ergostat.library.run import standin
+    p = project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    x = {"id": "discovery/abc", "what": "flow", "about": ["stock.a", "stock.b"], "gain": 120.0, "runs": 3,
+         "window": {"steps": 120}, "rate": {"per_hour": 36.0}, "says": "a flow from a to b the model lacks"}
+    assert dv.strong(x) and not dv.strong({**x, "runs": 2}) and not dv.strong({**x, "gain": 4 * math.log(120) - 1})
+    assert standin._from_discovery("review the model\n" + json.dumps({"discovery": [x, {**x, "runs": 1}]})) == 1
+    line = json.loads(capsys.readouterr().out.strip())["propose"]
+    assert line["kind"] == "structure" and line["reasons"][0]["evidence"] == "discovery:discovery/abc"
+    assert line["edit"][0] == {"add": "flows", "name": "a-to-b", "file": "ergostat.yaml",
+                               "set": {"from": "a", "to": "b", "equation": "stock.a * share-a-to-b",
+                                       "description": line["edit"][0]["set"]["description"]}}
+    assert line["edit"][1]["set"]["value"] == 36.0 and line["edit"][1]["set"]["estimate"] is True
+    assert dv.proposal({**x, "about": ["stock.a", "stock.b"]}, p.model.spec) is not None

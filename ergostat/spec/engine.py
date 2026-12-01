@@ -81,7 +81,7 @@ the JSON below. Answer with JSON lines only, one per output, for example:
 {"decision": "what you decided", "why": "the reason"}
 {"propose": {"kind": "parameter|equation|structure", "parts": ["stock.<name>"], "edit": {...},
              "reasons": [{"says": "...", "evidence": "finding:CODE@PART | fit:total.nmse | residual:stock.<name> |
-             path:LINE | URL | rule:NAME"}], "confidence": 0.6}}     a change to the model (SPEC §12e)
+             path:LINE | URL | rule:NAME | discovery:ID"}], "confidence": 0.6}}     a change to the model (SPEC §12e)
 {"claim": {"says": "tests pass", "about": "<an item id, stock.<name>, a file, a commit>",
            "check": "tests | changed | state | exit | level"}}   what you did, said plainly: ergostat checks it (SPEC §12g)
 {"answer": {"message": "ergostat.message/<id>", "says": "..."}}   your answer to a message the owner sent (SPEC §12h)
@@ -983,7 +983,14 @@ class Engine:
             from ..numbers import reviewer as rv
             if said := rv.memory(self.p, b.name):
                 out["reviewer"] = said
-        law = {k: b.params[k] for k in ("gain", "integral-time", "deadband", "resolution", "limits") if b.params.get(k) is not None}
+        if b.function == "improve" and "discovery" in self.spec.items:   # the structure finder's standing findings
+            from ..numbers import discovery as dv
+            if dv.on(self.spec):
+                try:
+                    out["discovery"] = dv.for_improver(self.p, self.spec)
+                except Exception as e:                    # (said in the input, never failing the run)
+                    out["discovery_error"] = f"{type(e).__name__}: {e}"[:300]
+        law ={k: b.params[k] for k in ("gain", "integral-time", "deadband", "resolution", "limits") if b.params.get(k) is not None}
         if law:
             out["params"] = law                                   # its control law's constants, as the model writes them
         test = self.testing.get(b.name)

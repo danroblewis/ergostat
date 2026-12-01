@@ -350,6 +350,14 @@ a disturbance is added to the model.
 - **Discovery comes later**: inferring a control system from metrics alone (system dynamics, Kalman
   filters, LNA). Until then, the design toes the line between what is defined and what is inferred
   from data, so that discovery can be added.
+- **Discovery arrives, as a hint** (2026-12-01, the owner's request: "let the modelling improver use the sdlab code
+  to suggest relationships ... the modelling agent reads the current kalman-lna filter results instead of calling
+  them itself"; and "it should see other metrics too"). `use: modelling` with `discover: true` (off by default) runs
+  sdlab's kalman_lna, vendored as a program of its own (numpy by `uv run --script`, never imported by ergostat), on
+  the stocks' recent readings and a few metric series no part of the model reads, when enough new readings have come.
+  What it finds is **inferred** and stays an item of the projection `discovery`, never part of the model: it enters
+  the model only through a change the improver proposes (citing `discovery:ID`), the judge passes and `accept` (or the
+  owner) writes, as every change does (invariant 11).
 - **The first use case is AI agents** as a general solution to every role.
 - **Ergostat adds nothing of its own accord**: no built-in agents, no built-in units of work.
 

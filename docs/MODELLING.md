@@ -494,9 +494,22 @@ law), a converting auxiliary, a sign flipped, a guard, an auxiliary marked exoge
 effect taken out with its link when ergostat inferred the link, and SD Lab's simplifications kept to structure
 with no declared reason that the record shows to be redundant (an inferred flow that explains nothing, two flows
 merged, a twin or lone stock removed), each waiting for the owner. A part the model declares is never proposed for
-removal because the record has not moved it (§9: quiet is not absent). What it does not yet do is find a
+removal because the record has not moved it (§9: quiet is not absent). Its own finders do not find a
 stock, a delay or a cause the model lacks from the pattern in the residuals, or replace a part by
-another form: a residual and a poor fit say where to look, and the guidelines above say what to write. A `driven-by` the equation leaves out is drawn with its sign and flagged
+another form: a residual and a poor fit say where to look, and the guidelines above say what to write.
+
+**Structure discovery** (`use: modelling` with `discover: true`; SPEC §12e, *Discovery*) is where the record says
+what the model lacks. A program, the structure finder, runs sdlab's kalman_lna on the model's own stocks' recent
+readings (a bounded window, `discover-points` steps) with the model's boundary declared (outside flows only where
+the model has them) and a few **free series** (metric series no part of the model reads, chosen by how much they move
+with the stocks' residuals), given as drivers, never as stocks. The stocks are hidden states moved by flows, with
+counting noise; their readings are observations, with measurement error and lag; the flows are chosen by BIC, and an
+unmeasured stock between two measured ones is tried as one more state. It finds a flow between two stocks the model
+lacks, a stock nobody measures, a stock's outside flow moving with a free series, a persistent drift. Read each as
+evidence, not truth: it is inferred from correlation over a window, inside closed loops, by a search that prices
+structure by BIC; two structures that fit alike are both possible. So each is an item (the projection `discovery`)
+with its evidence (the log-likelihood it adds, its rate, the searches that found it), a hint for the improver, who
+checks it against the code and cites it (`discovery:ID`) in a proposal the judge replays like any other. A `driven-by` the equation leaves out is drawn with its sign and flagged
 **size-unknown**: its size is not known.
 
 Write an equation in the model's own terms first (Sterman ch. 13: every parameter should mean

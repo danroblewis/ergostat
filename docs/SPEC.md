@@ -8919,6 +8919,63 @@ version that was written, that the prediction check later flagged for revert, §
 sent back from the passed changes. The template's parameter: `review: {when: auto|off, model: M, kinds: structure
 redesign, most: 3}`, `model` an optional override of the template's one `model` (else haiku) (and `review-every`, 2m).
 
+### Discovery: what the readings say the model lacks
+
+Structure discovery (2026-12-01, the owner's: "let the modelling improver use the sdlab code to suggest relationships
+... the modelling agent reads the current kalman-lna filter results instead of calling them itself") is the
+discovery NOTES.md's design stance kept room for. It is part of `use: modelling`, **off** unless `discover: true`
+(invariant 12), and costs no AI: the **structure finder** (the template's block `structure-finder`, a program,
+`ergostat/numbers/discovery.py`) runs sdlab's `kalman_lna` search, vendored as a program of its own
+(`library/templates/modelling/discover/run.py`, its VENDORED.md; run by `uv run --script`, which provides numpy, scipy
+and numba from its pins: ergostat never imports it, and nothing else under `ergostat/` imports numpy).
+
+**When.** The model's own stocks' readings since the last search, on average a stock (counted in the metrics store,
+never further back than the window a search reads), are a stock, `new-readings`, read every minute by `modelling
+discover-readings`; the goal `structure-searched` holds it at or under `discover-after` (60). While it is off the
+structure finder runs, at most every `discover-every` (1h); its flow `readings-searched` is what a search took in.
+New readings rather than the record's growth: the search learns from the stocks' levels, and events no stock counts
+add nothing to learn from. Too little: fewer than 50 steps where every searched stock is read (kalman_lna's filter
+needs 12, its base strategy 20, its output-error refit 50), or no stock read in 80% of the steps; then nothing is
+searched, and the block's log says why.
+
+**The request.** At most `discover-most` (8) of the model's measured stocks (none a template made), those the model
+explains worst first (their one-step residuals against their change; a stock whose flows the model cannot say, all of
+its change); their levels on `discover-points` (240) steps at the slowest of their sensors' intervals, ending now; the
+model's **boundary** declared (each stock's outside sides: where the model has a flow from or to outside it, or a stock
+not searched), so kalman_lna puts an outside flow only where the model has one and what it finds between the stocks is
+what the model lacks; and up to `discover-free` (4) **free series**, metrics that are not stocks: the model's own
+measured auxiliaries (named `auxiliary.NAME`) and this project's metric series that no part of the model reads (of
+these, the 64 read most recently; named by the series), those whose value a step before moves most with a searched
+stock's residual (|r| past 2.576/√n). A free series goes as an `input` (a driver a rate may read, on a side the model declares, which
+may then be "measured" as well as "estimate"), never as a stock: a latency, a share or a load is nothing conserved
+that flows move. The search's budget is `discover-budget` (100s; its process stopped 30 s after).
+
+**What it finds** is kept as items of the template's projection `discovery` (`discovery/<hash of what it relates>`,
+the same item each time it is found), every one `inferred: true`:
+
+| `what` | It says | `about` |
+|---|---|---|
+| `flow` | a flow from one searched stock to another that the model lacks | both stocks |
+| `hidden` | a stock nobody measures between two that are (kalman_lna's hidden state), with its delay | both stocks |
+| `driver` | a stock's outside flow moving with a free series (`series` names it; a series no part reads needs a sensor before a flow can read it) | the stock, and the auxiliary when it is one |
+| `drift` | a persistent change of a stock that neither the model's flows nor those found explain | the stock |
+
+with its evidence: `gain` (the log-likelihood the relationship adds to its stocks' one-step changes, every flow found
+against every flow but it), `rate` (form and numbers, per step and per hour), the search's `nll` and `lag`, the
+`window`, and `run` (the run that found it; `first_run`, `runs`). Its states: `found` (`discovery.found`: new, or found
+again after it had gone), `still-found` (`discovery.still-found`: found by this search too, its evidence restated,
+`runs` one more), `gone` (`discovery.gone`: a completed search over its stocks did not find it). A failed search, or one
+past its budget, moves nothing. The projection's page, list and items are ordinary configuration (§4f).
+
+**Read, never acted on.** The improver's input carries the standing findings (found or still found, strongest gain
+first, at most 12) as `discovery`; it never runs the search. It may cite one as evidence, `discovery:discovery/<id>`:
+ergostat checks that it stands now, and that it is about a stock the change touches or one next to it. A change built
+on one is checked, judged and accepted (or not) exactly as any other, and the parts it adds are marked `inferred:` as
+any change's are. The stand-in improver (the program rung) proposes a flow finding when it is **strong** (a gain of at
+least 4 ln n, n the search's steps: eight times what BIC asks of the one number a flow adds) and **stable** (found by
+3 searches in a row): the flow, its equation a share of its source an hour, the share a parameter to estimate started
+from the search's number. `check` says whether discovery is on and on what.
+
 ### The loop, in the model
 
 One line, `uses: {modelling: {use: modelling}}` (the built-in template `modelling`, section 2a; `docs/ADDING.md`

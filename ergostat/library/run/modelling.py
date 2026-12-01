@@ -33,6 +33,13 @@
     modelling design-pages [--daily D] [--most N]
         the page designer unasked (pages: auto, query/pagedesigner.py): pages drafted where there are none, investigations,
         questions asked again; saved by policy under accept: all, else proposed; prints how many it drafted
+    modelling discover-readings [--points N]
+        the structure finder's sensor: the readings of the model's own stocks since the last search, on average a stock
+        (discovery.py: never further back than the window a search reads); prints it
+    modelling discover [--points N] [--most N] [--free N] [--budget S] [--search COMMAND ...]
+        the structure finder (discovery.py): the stocks' readings and the free series sent to the vendored search
+        (sdlab's kalman_lna, discover/run.py, by uv), what it finds recorded as items of the projection discovery,
+        each inferred; --search, last, names another command (a test's stand-in)
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
 the ai tier's and the redesigner's result lines, and the redesigner's report lines)."""
@@ -477,10 +484,57 @@ def design_pages(argv: list[str]) -> int:
     return 0
 
 
+def discover_readings(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling discover-readings")
+    ap.add_argument("--points", type=_between(int, 12, 5000), default=240)
+    a = ap.parse_args(argv)
+    from ...numbers import discovery as dv
+    p = project()
+    with kept("modelling", "discovery") as mem:
+        since = mem.get("at")
+    print(dv.new_readings(p, p.model.spec, a.points, since, now()))
+    return 0
+
+
+def discover(argv: list[str]) -> int:
+    import os
+    ap = argparse.ArgumentParser(prog="modelling discover")
+    ap.add_argument("--points", type=_between(int, 12, 5000), default=240, help="the steps of the window searched")
+    ap.add_argument("--most", type=_between(int, 1, 32), default=8, help="the stocks searched, at most")
+    ap.add_argument("--free", type=_between(int, 0, 16), default=4, help="the free series given, at most")
+    ap.add_argument("--budget", type=_between(float, 1, 3600), default=100.0, help="the search's seconds")
+    ap.add_argument("--search", nargs=argparse.REMAINDER, default=[], help="the search's command (last; else the vendored one)")
+    a = ap.parse_args(argv)
+    sys.stdin.read()
+    from ...numbers import discovery as dv
+    p = project()
+    req, info = dv.request(p, a.points, a.most, a.free, a.budget, now=now())
+    if req is None:
+        note(f"structure finder: nothing searched: {info['why']}")
+        return 0
+    began = now()
+    answer = dv.search(req, [x for x in a.search if x] or None)
+    took = round(now() - began, 1)
+    if answer.get("error"):
+        note(f"structure finder: the search failed after {took} s ({len(info['stocks'])} stocks, "
+             f"{len(info['free'])} free series): {answer['error']}"[:600])
+        return 1
+    found = dv.findings(answer, info, p.model.spec)
+    run = os.environ.get("ERGOSTAT_RUN") or None
+    moved = dv.record(p, found, info, run=run, source=os.environ.get("ERGOSTAT_BLOCK") or dv.BLOCK, now=now())
+    with kept("modelling", "discovery") as mem:          # the sensor counts the readings since this search's window
+        mem.update(at=info["until"], run=run, took=took, stocks=info["stocks"],
+                   free=sorted(x["name"] for x in info["free"].values()))
+    note(f"structure finder: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}), {len(info['free'])} free "
+         f"series, {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} found "
+         f"({moved['found']} new, {moved['still']} again, {moved['gone']} gone)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
             "draft": draft, "query": query, "page": page, "promote-pages": promote_pages,
-            "design-pages": design_pages}
+            "design-pages": design_pages, "discover": discover, "discover-readings": discover_readings}
     if not argv or argv[0] not in subs:
         print(f"usage: ... modelling {{{','.join(subs)}}} ...", file=sys.stderr)
         return 2

@@ -74,18 +74,26 @@ def discover(request: dict) -> dict:
     return api.jsonable(out)
 
 
+def _reads(f: dict) -> list[str]:
+    """The names a flow's rate reads (stocks or inputs)."""
+    out = []
+    for r in [f.get("rate") or {}, *(f.get("rates") or [])]:
+        out += [r.get("stock")] + [x.get("stock") for x in r.get("terms") or []]
+    return [x for x in out if x]
+
+
 def gains(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None) -> list[dict]:
-    """Each flow between two measured stocks, with what it gains in log-likelihood: the one-step changes of the two
-    stocks it moves, Gaussian with one variance a stock, with every flow found against with every flow but it
-    (``(n/2) log(SSE without / SSE with)`` summed over its two stocks). None where a flow reads a stock nobody
-    measures (a hidden one): its levels are the filter's, not the record's."""
+    """Each flow between two measured stocks, and each outside flow whose rate reads an input (a free series), with
+    what it gains in log-likelihood: the one-step changes of the measured stocks it moves, Gaussian with one variance
+    a stock, with every flow found against with every flow but it (``(n/2) log(SSE without / SSE with)`` summed over
+    them). None at all when a flow reads a stock nobody measures (a hidden one): its levels are the filter's, not the
+    record's."""
     import math
 
     import numpy as np
     from sdlab.discovery.simulate import Model, levels_array
 
     ids = [s["id"] for s in stocks]
-    named = set(ids) | set(inputs or {})
     if not flows or any(f.get(k) not in (None, *ids) for f in flows for k in ("from", "to")):
         return []
     A = levels_array(run["levels"], ids)
@@ -99,11 +107,13 @@ def gains(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None)
         full, n = sse(flows)
         out = []
         for i, f in enumerate(flows):
-            if f.get("from") is None or f.get("to") is None or not {f["from"], f["to"]} <= named:
-                continue
+            reads = sorted(set(_reads(f)) & set(inputs or {}))
+            if not (f.get("from") and f.get("to")) and not reads:
+                continue                                     # (an outside flow reading no input: the model's own side)
+            ends = {x for x in (f.get("from"), f.get("to")) if x in ids}
             less, _ = sse(flows[:i] + flows[i + 1:])
-            g = sum(0.5 * n * math.log(max(less[k], 1e-12) / max(full[k], 1e-12)) for k in {ids.index(f["from"]), ids.index(f["to"])})
-            out.append({"from": f["from"], "to": f["to"], "gain": round(g, 3), "points": n})
+            g = sum(0.5 * n * math.log(max(less[k], 1e-12) / max(full[k], 1e-12)) for k in {ids.index(x) for x in ends})
+            out.append({"from": f.get("from"), "to": f.get("to"), "reads": reads, "gain": round(g, 3), "points": n})
         return out
     except (ValueError, KeyError, IndexError, FloatingPointError, np.linalg.LinAlgError):
         return []

@@ -70,6 +70,32 @@ def test_the_search_finds_the_flow_the_model_lacks():
 
 
 @pytest.mark.slow
+def test_a_free_series_found_driving_a_stock():
+    """b drains at 0.6 of a series no model part names (x: a latency, say); a second free series is noise. Given both
+    as inputs and b's outflow side as estimate or measured, the search finds b's outflow reading x, not the noise."""
+    rng, a, b, A, B, X, Y = random.Random(1), 20.0, 10.0, [], [], [], []
+    for i in range(240):
+        x = 4.0 + 3.0 * math.sin(i / 15.0) + rng.gauss(0, 0.3)
+        A.append(a)
+        B.append(b)
+        X.append(x)
+        Y.append(10 + rng.gauss(0, 1))
+        moved = min(a, _poisson(rng, 0.1 * a))
+        out = min(b, _poisson(rng, 0.6 * x))
+        a += _poisson(rng, 3.0) - moved
+        b += moved - out
+    both = ["estimate", "measured"]
+    got = search({"stocks": [{"id": "a", "unit": "items"}, {"id": "b", "unit": "items"}],
+                  "run": {"t": list(range(240)), "levels": {"a": A, "b": B},
+                          "boundary": {"a": {"in": both}, "b": {"out": both}}},
+                  "inputs": {"x": X, "noise": Y}, "budget": 60})
+    assert "error" not in got, got.get("error")
+    reading = [g for g in got["gains"] if g["reads"]]
+    assert [(g["from"], g["to"], g["reads"]) for g in reading] == [("b", None, ["x"])]
+    assert reading[0]["gain"] > 20
+
+
+@pytest.mark.slow
 def test_too_little_record_is_said_not_guessed():
     got = search({**case(n=8), "budget": 20})
     assert "error" in got or not [f for f in got.get("flows") or [] if f.get("from") and f.get("to")]

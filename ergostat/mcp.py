@@ -94,7 +94,8 @@ TOOLS = [
      "edit: {files: [{file, hunks: [{line, old: [lines], new: [lines]}]}]} or {file, replace: 'the lines now', with: 'the "
      "lines after'}, a file named from the model's folder. evidence: finding:CODE@PART (a finding check reports; its id), "
      "fit:total.nmse or fit:stock.NAME.r2|mape|um|us|uc, residual:stock.NAME, a document or code line (docs/MODELLING.md:120, "
-     "bin/x.py:10-14) or a URL, or rule:NAME (a modelling rule). Says whether it would be proposed, and why not.",
+     "bin/x.py:10-14) or a URL, rule:NAME (a modelling rule), or discovery:ID (a standing finding of the structure "
+     "finder). Says whether it would be proposed, and why not.",
      "inputSchema": _obj({"propose": {"type": "object"}}, ["propose"])},
     {"name": "measures", "description": "The model's own quality now: fit (the scaled error of its replay), unexplained "
      "(the share of the stocks' change their flows leave unexplained), loops-unidentified (closed loops whose process the "

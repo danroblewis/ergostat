@@ -315,7 +315,7 @@ class Evidence:
         """What the evidence says, checked; or ``ProposeError`` with why it is not evidence."""
         if isinstance(ev, dict) and len(ev) == 1:
             (k, v), = ev.items()
-            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request") else str(v)
+            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery") else str(v)
         if not isinstance(ev, str) or not ev.strip():
             raise ProposeError("no evidence")
         ev = ev.strip()
@@ -358,6 +358,16 @@ class Evidence:
             if what not in RULES:
                 raise ProposeError(f"{ev}: no such modelling rule (rule:{', rule:'.join(sorted(RULES))})")
             return RULES[what]
+        if kind == "discovery":                          # the structure finder's (discovery.py): inferred, standing now
+            from . import discovery as dv
+            it = dv.cited(self.p, what, self.spec)
+            if it is None:
+                raise ProposeError(f"{ev}: no finding of the structure finder stands by that id (found or found again "
+                                   f"by its newest search)")
+            f = it.fields
+            return (f"inferred by the structure finder ({f.get('strategy') or 'kalman_lna'}): {f.get('says')}"
+                    + (f"; log-likelihood gain {f['gain']:.3g}" if isinstance(f.get("gain"), int | float) else "")
+                    + f"; found by {int(f.get('runs') or 1)} search(es)")
         if URL.match(ev):
             return f"a reference: {ev}"
         m = PATH_LINE.match(ev)
@@ -366,7 +376,7 @@ class Evidence:
         raise ProposeError(f"{ev}: not evidence ergostat can check: a finding (finding:CODE@PART), a coherence mismatch "
                            f"(coherence:CODE@PART), a fit statistic "
                            f"(fit:total.nmse), a residual (residual:stock.NAME), a document or code line (path:LINE), a URL, "
-                           f"or a modelling rule (rule:NAME)")
+                           f"a modelling rule (rule:NAME), or a finding of the structure finder (discovery:ID)")
 
     def supports(self, ev, near: set[str], answered: set[str], fit_after: dict | None) -> str | None:
         """Whether checked evidence supports the change, not only exists: None when it does, else why not. A finding
@@ -377,10 +387,16 @@ class Evidence:
         only: they say where a reason comes from, never that it holds here."""
         if isinstance(ev, dict) and len(ev) == 1:
             (k, v), = ev.items()
-            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request") else str(v)
+            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery") else str(v)
         ev = str(ev).strip()
         kind, _, what = ev.partition(":")
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
+        if kind == "discovery":                          # about a stock the change touches, or one next to it
+            from . import discovery as dv
+            it = dv.cited(self.p, what, self.spec)
+            about = set((it.fields.get("about") if it is not None else None) or [])
+            return None if about & near else f"{ev}: about {', '.join(sorted(about)) or 'nothing'}, which the change does " \
+                                             f"not touch (it touches {where})"
         if kind == "request":
             from . import requests as rq
             x = rq.stored(self.p).get(what.removeprefix(f"{rq.MODELLING_REQUEST}/")) or {}
