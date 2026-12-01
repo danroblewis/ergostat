@@ -33,12 +33,13 @@ from datetime import datetime, timezone
 FINAL = {"terminated", "deleted", "failed", "STOPPED", "closed", "unused", "success", "rolled_back", "Complete",
          "Aborted", "resolved"}
 NOT_MADE = {"rds dbiResourceId", "helpdesk ticket's organization",     # an identity's other name, not its creation
-            "k8s pod name", "k8s node name", "k8s object name", "lb target"}
-WORLD = {"load.minute", "k8s.watch", "lb.target", "lb.metrics", "lb.access", "ci.run", "cd.rollout",
-         "alerts.webhook", "paging.webhook", "incident.update"}
+            "k8s pod name", "k8s node name", "k8s object name", "lb target", "ebs volume's instance"}
+WORLD = {"load.minute", "app.metrics", "k8s.watch", "k8s.metrics", "lb.target", "lb.metrics", "lb.access", "ci.run",
+         "cd.rollout", "alerts.webhook", "paging.webhook", "incident.update", "aws.metricstream", "helpdesk.views"}
 END = {"k8s pod": {"deleted"}, "k8s node": {"deleted"}, "lb target": {"unused"},
        "ci run": {"success", "failed", "rolled_back"}, "rollout": {"Complete", "Aborted"}, "alert": {"resolved"},
-       "page": {"resolved"}, "incident": {"closed"}}
+       "page": {"resolved"}, "incident": {"closed"}, "ec2": {"terminated"}, "ebs": {"deleted"},
+       "ecs": {"STOPPED"}}
 
 
 def stamp():
@@ -63,6 +64,9 @@ def read(paths):
                     line = json.loads(raw)
                     if line.get("event") in WORLD:
                         d = line["data"]
+                        if line["event"] == "aws.metricstream":       # (its time is the minute it is of)
+                            d = {**d, "time": datetime.fromtimestamp(d["timestamp"] // 1000, timezone.utc)
+                                 .strftime("%Y-%m-%dT%H:%M:%SZ")}
                         yield recv, {"_event": line["event"], "_id": world_id(line["event"], d), **d}
                     else:
                         yield recv, line["data"]
@@ -88,7 +92,37 @@ def world_id(ev, d):
         return f"{ev}:{d['alerts'][0]['fingerprint']}:{d['status']}"
     if ev == "incident.update":
         return f"{ev}:{d['id']}:{d['action']}:{d['time']}"
+    if ev == "aws.metricstream":            # a series' minute: a second record of it is a second delivery
+        return f"{ev}:{d['namespace']}:{d['metric_name']}:{json.dumps(d['dimensions'], sort_keys=True)}:{d['time']}"
+    if ev == "app.metrics":
+        return f"{ev}:{d['job']}:{d['time']}"
+    if ev == "k8s.metrics":
+        return f"{ev}:{d['object']['metadata']['name']}:{d['time']}"
+    if ev == "helpdesk.views":
+        return d["id"]
     return f"{ev}:{d.get('service')}:{d['time']}"
+
+
+LB_SERIES = ["RequestCount", "HTTPCode_Target_2XX_Count", "HTTPCode_Target_4XX_Count", "HTTPCode_Target_5XX_Count",
+             "HTTPCode_ELB_5XX_Count", "HealthyHostCount", "UnHealthyHostCount"]
+
+
+def series(e):
+    """The metric series a line holds a point of, each (its stream's event, name, labels): what a metrics store would
+    keep of it."""
+    ev = e.get("_event")
+    if ev == "aws.metricstream":
+        return [(ev, e["metric_name"], json.dumps(e["dimensions"], sort_keys=True))]
+    if ev == "app.metrics":
+        return [(ev, s["name"], json.dumps(s["labels"], sort_keys=True)) for s in e["samples"]]
+    if ev == "k8s.metrics":
+        return [(ev, f"container_{k}", e["object"]["metadata"]["name"]) for k in ("cpu", "memory")]
+    if ev == "lb.metrics":
+        return ([(ev, k, e["targetGroup"]) for k in LB_SERIES] +
+                [(ev, f"TargetResponseTime_{q}", e["targetGroup"]) for q in e["TargetResponseTime"]])
+    if ev == "helpdesk.views":
+        return [(ev, "view_count", v["title"]) for v in e["views"]]
+    return []
 
 
 def world(e):
@@ -172,13 +206,16 @@ def observe(e):
     if dt == "EBS Volume Notification":
         vol = e["resources"][0].rsplit("/", 1)[1]
         state = {"attached": "in-use", "detached": "available"}.get(d["result"], d["result"])
-        return ("ebs", vol, state), []
+        ids = [("ebs volume's instance", vol, e["resources"][1].rsplit("/", 1)[1])] if len(e["resources"]) > 1 else []
+        return ("ebs", vol, state), ids                    # (a volume attached to one instance, never a second)
     if dt == "ECS Task State Change":
         return ("ecs", d["taskArn"], d["lastStatus"]), []
     if dt == "RDS DB Instance Event":
-        state = {"RDS-EVENT-0087": "stopped", "RDS-EVENT-0003": "deleted", "RDS-EVENT-0012": None}.get(
-            d["EventID"], "available")
+        state = {"RDS-EVENT-0087": "stopped", "RDS-EVENT-0003": "deleted", "RDS-EVENT-0012": None,
+                 "RDS-EVENT-0001": "backing-up"}.get(d["EventID"], "available")
         return (("rds", d["SourceIdentifier"], state) if state else None), []
+    if dt == "CloudWatch Alarm State Change":
+        return ("cloudwatch alarm", d["alarmName"], d["state"]["value"]), []
     return None, []
 
 
@@ -247,6 +284,8 @@ def main(paths):
     states = defaultdict(list)          # (feed, key) -> [(time, n, state)]
     n = 0
     tickets = Tickets()
+    points = Counter()                  # each metric series' points
+    nodes, launched = set(), set()      # the instances the cluster's nodes are, and those launched
     for recv, e in read(paths):
         key = e.get("_id") or e["id"]
         if recv is not None and seconds(e["time"]) > recv:
@@ -267,6 +306,14 @@ def main(paths):
                 made[(kind, x)] += 1
         if obs and obs[2]:
             states[obs[:2]].append((e["time"], n, obs[2]))
+        for s in series(e):
+            points[s] += 1
+        if e.get("_event") == "k8s.watch" and e["object"]["kind"] == "Node":
+            nodes.add(e["object"]["spec"]["providerID"].rsplit("/", 1)[1])
+        if e.get("detail", {}).get("eventName") == "RunInstances":
+            launched.update(i["instanceId"] for i in e["detail"]["responseElements"]["instancesSet"]["items"])
+    if nodes:                           # one world: every instance launched is a node of the cluster
+        faults += [f"ec2 instance {i} launched, and no Kubernetes node is it" for i in sorted(launched - nodes)]
     for (kind, x), who in owners.items():
         if len(who) > 1:
             faults.append(f"{kind} {x} belongs to {len(who)}: {sorted(who)}")
@@ -292,6 +339,10 @@ def main(paths):
         print(f"  {feed}: {objs} objects; completions: " + ", ".join(f"{s} {c}" for s, c in done[feed].most_common()))
     if tickets.tally:
         print("  helpdesk: " + ", ".join(f"{k} {v}" for k, v in tickets.tally.items()))
+    if points:
+        by = Counter(s[0] for s in points)
+        print(f"  metrics: {len(points)} series, {sum(points.values())} points (" +
+              ", ".join(f"{k} {v}" for k, v in sorted(by.items())) + " series)")
     for f in faults[:20]:
         print("FAULT", f)
     print(f"{len(faults)} faults")

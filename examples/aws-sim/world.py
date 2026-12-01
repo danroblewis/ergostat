@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The shared world: one company running one product (a shop: web, api, checkout, search on Kubernetes behind a load
-balancer), minute by minute, and the load on it. The fast and medium streams (k8s_stream.py, lb_stream.py,
-deploy_stream.py, paging_stream.py) each run a copy of this world and print their own view of it; this file's own
-stream prints the load and writes world.jsonl, which the slow streams (helpdesk_stream.py) read.
+balancer; api and checkout on an orders database), minute by minute, and the load on it. The fast and medium streams
+(k8s_stream.py, lb_stream.py, deploy_stream.py, paging_stream.py, and the AWS account's: ec2_stream.py, ebs_stream.py,
+ecs_stream.py, rds_stream.py) each run a copy of this world and print their own view of it; this file's own stream
+prints the load and the services' own metrics, and writes world.jsonl, which the slow streams (helpdesk_stream.py)
+read.
 
 The world is a small queueing model, not random noise:
 - the load: each service's offered requests a second follow a diurnal curve (lowest at 03:00 UTC, highest at 15:00),
@@ -15,7 +17,17 @@ The world is a small queueing model, not random noise:
 - monitoring: alert rules on the minute's numbers, a page to the on-call person, an incident declared, a responder
   who rolls back a bad version or raises the HPA's ceiling, a postmortem days later;
 - deploys: a few a day per service, in working hours (weekdays 13:00 to 22:00 UTC): build, tests (some fail), a
-  rollout; a canary check rolls back web and checkout by itself when errors rise.
+  rollout; a canary check rolls back web and checkout by itself when errors rise;
+- the orders database (an RDS instance): the api's and checkout's queries and the batch jobs' are its load, a query's
+  time 1 / (1 - u) of its own; each api and checkout pod holds a pool of connections, and when they are all in use
+  queries wait for one (a stock, kept in db["wait"] and printed by no stream: the hidden quantity, README.md) and give
+  up after 2 s, failing their requests; a request's database time adds to its latency and a little to its worker's;
+- the machines: each node an EC2 instance with an EBS root volume, its CPU and disk work its pods'; the batch jobs
+  (ECS tasks) a schedule starts, which load the database at night.
+
+Lines of this file's own stream: load.minute (a service's offered load and its parts) and app.metrics (a service's
+own metrics as a metrics agent ships them: requests in flight and queued; for api and checkout, the pools'
+connections used, idle and their size), each a line per service per minute.
 
 Faults (--scenario NAME[:TARGET][@WHEN], repeatable; WHEN a duration after the world was made, negative for the
 history before it; without @, 10 minutes after; batch: after --start, default 2 h):
@@ -23,7 +35,7 @@ history before it; without @, 10 minutes after; batch: after --start, default 2 
   memory-leak        a version whose pods grow until OOMKilled, faster under load (default search), until a fix
   node-failure       a node stops answering (NotReady); its pods are evicted after 5 minutes, it is replaced
   traffic-spike      the offered load rises threefold for 30 to 60 minutes (default web and api)
-  dependency-outage  the orders database is slow (api and checkout wait on it) for 20 to 75 minutes
+  dependency-outage  the orders database is slow (every query 40 to 140 ms slower) for 20 to 75 minutes
   random             faults at random under --seed, about one every 12 simulated hours (the default)
   none               no random faults (only the named ones)
 
@@ -90,6 +102,36 @@ DEFAULT_TARGET = {"bad-deploy": "api", "memory-leak": "search", "traffic-spike":
 POD_CHARS = "bcdfghjklmnpqrstvwxz2456789"   # what Kubernetes draws a pod's suffix from
 QUANT = {"p50": 0.8, "p95": 2.0, "p99": 3.2}  # a request's own time at each percentile, times its mean
 
+# The orders database: an RDS instance the api and checkout query (and the batch jobs, at night). Its queries take
+# their own time, longer as its CPU fills (an M/M/1's 1 / (1 - u)); a dependency-outage adds to every query.
+DB = "orders-db"
+DB_CLASS = "db.r6g.xlarge"
+DB_QPS = 4000.0             # the queries a second it answers at full CPU
+DB_READ_MS, DB_WRITE_MS = 1.2, 2.6                   # a read's and a write's own time on an idle database
+DB_ALLOC_GB, DB_USED_GB = 500, 212.0                 # its storage, and what the world starts with used
+ROW_BYTES = 60              # what a write adds to the storage used, on average (rows, indexes, WAL kept)
+QUERIES = {"api": (2.5, 0.25), "checkout": (6.0, 0.4)}   # a request's queries, and the share that writes
+POOL = {"api": 8, "checkout": 6}  # each pod's connection pool, opened when its container starts (min idle = max)
+POOL_TIMEOUT = 2.0          # seconds a query waits for a connection before its request fails
+HOLD = 0.03                 # the share of a request's database time that holds its worker (a slow database holds
+                            # the api's workers, so their utilisation rises)
+# The batch jobs (ECS Fargate tasks, started by a schedule): each task holds two connections and queries the database
+# while it runs.
+JOBS = {"orders-export": {"minute": 5, "tasks": 1, "mins": (3, 8), "qps": 60, "cpu": "512", "memory": "1024"},
+        "reports-nightly": {"hour": 2, "tasks": 3, "mins": (25, 60), "qps": 140, "cpu": "1024", "memory": "4096"}}
+TASK_FLOW = ["PROVISIONING", "PENDING", "ACTIVATING", "RUNNING", "DEACTIVATING", "STOPPING", "DEPROVISIONING",
+             "STOPPED"]
+# The nodes' EBS volumes (gp3, a root volume each): the disk operations a request makes on its pod's node
+IO = {"web": 0.05, "api": 0.3, "checkout": 0.6, "search": 1.2}
+VOL_IOPS = 3000.0           # gp3's baseline
+INSTANCE_TYPE = "m6i.xlarge"
+AMI = "ami-0f3a9c2b7d4e61a58"                        # the nodes' image (an EKS-optimized one)
+
+
+def hexid(*parts, n=17) -> str:
+    """A stable hex id from parts (an instance's, a volume's)."""
+    return hashlib.sha256(":".join(map(str, parts)).encode()).hexdigest()[:n]
+
 
 def h(*parts, n=10) -> str:
     """A stable name from parts (a replica set's hash, an object's uid)."""
@@ -146,6 +188,10 @@ class World:
         self.oncall = 0
         self.next_random = None
         self.last: dict[str, dict] = {}                      # each service's last minute
+        # the orders database: storage used, each pool's queries waiting for a connection (a stock no stream prints),
+        # a backup under way; and the batch jobs' tasks
+        self.db = {"used_gb": DB_USED_GB, "wait": {s: 0.0 for s in POOL}, "backup": None}
+        self.tasks: dict[str, dict] = {}
         self._out: list = []
         self._acc: dict = {}
         rng = random.Random(f"world:{seed}:init")
@@ -167,6 +213,12 @@ class World:
         w = cls.__new__(cls)
         vars(w).update(d)
         w._out, w._acc = [], {}
+        if "db" not in d:                                    # (a world saved before the database and the jobs)
+            w.db = {"used_gb": DB_USED_GB, "wait": {s: 0.0 for s in POOL}, "backup": None}
+            w.tasks = {}
+            for n in w.nodes.values():
+                n.setdefault("instance", f"i-{hexid('i', w.seed, n['name'])}")
+                n.setdefault("volume", f"vol-{hexid('vol', w.seed, n['name'])}")
         return w
 
     # ---- time
@@ -215,7 +267,8 @@ class World:
         name = f"ip-10-1-{k // 250 + 16}-{k % 250 + 4}.ec2.internal"
         n = {"name": name, "uid": huid("node", self.seed, k), "state": "Ready" if ready else "NotReady",
              "created": t, "since": t, "low_since": None, "cordoned": False, "ip": f"10.1.{k // 250 + 16}.{k % 250 + 4}",
-             "zone": ["a", "b", "c"][k % 3]}
+             "zone": ["a", "b", "c"][k % 3], "instance": f"i-{hexid('i', self.seed, name)}",
+             "volume": f"vol-{hexid('vol', self.seed, name)}"}
         self.nodes[name] = n
         if not ready:
             self.emit(t, "node", "added", node=dict(n))
@@ -493,7 +546,7 @@ class World:
         if kind == "traffic-spike":
             f.update({"until": at + rng.uniform(30, 60) * MIN, "mult": rng.uniform(2.6, 3.4)})
         elif kind == "dependency-outage":
-            f.update({"until": at + rng.uniform(20, 75) * MIN, "dep_ms": rng.uniform(250, 700)})
+            f.update({"until": at + rng.uniform(20, 75) * MIN, "dep_ms": rng.uniform(40, 140)})   # each query slower
         elif kind == "burst":
             f.update({"until": at + rng.uniform(10, 30) * MIN, "mult": rng.uniform(1.25, 1.7)})
         self.n["fault"] = self.n.get("fault", 0) + 1
@@ -610,6 +663,56 @@ class World:
         if back is None:
             return None
         return self.pipeline(rng, t, svc, "rollback", version=back, why=why)
+
+    # ---- the batch jobs (ECS tasks) and the database's own doings
+    def run_task(self, rng, t: float, job: str, shard: int) -> None:
+        self.n["task"] = self.n.get("task", 0) + 1
+        tid = hexid("task", self.seed, self.n["task"], n=32)
+        j = JOBS[job]
+        tk = {"id": tid, "job": job, "shard": shard, "state": None, "created": t, "started": None, "stopping": None,
+              "failed": rng.random() < 0.03, "runs": rng.uniform(*j["mins"]) * MIN, "version": 1,
+              "zone": "abc"[rng.randrange(3)], "revision": 7 + len(job) % 5, "code": "", "reason": "", "exit": 0,
+              "step": 0}
+        self.tasks[tid] = tk
+        self.emit(t, "task", "run", task=dict(tk))
+        self.at(t + rng.uniform(0.5, 2), "task", tid)
+
+    def task_step(self, rng, t: float, tid: str) -> None:
+        tk = self.tasks.get(tid)
+        if tk is None:
+            return
+        i = tk["step"]
+        state = TASK_FLOW[i]
+        tk["state"] = state
+        if state == "RUNNING":
+            tk["started"] = t
+        if tk["failed"] and state == "PENDING":                  # never runs: straight on to stopped
+            tk.update({"reason": "CannotPullContainerError: pull image manifest has been retried 5 time(s): "
+                                 "image not found", "code": "TaskFailedToStart", "exit": 1, "stopping": t})
+            self.emit(t, "task", state, task=dict(tk))
+            tk["version"] += 1
+            tk["step"] = TASK_FLOW.index("DEPROVISIONING")
+            self.at(t + rng.uniform(5, 30), "task", tid)
+            return
+        if state == "DEACTIVATING" and not tk["stopping"]:
+            tk.update({"reason": "Essential container in task exited", "code": "EssentialContainerExited",
+                       "exit": 0, "stopping": t})
+        self.emit(t, "task", state, task=dict(tk))
+        tk["version"] += 1
+        if state == "STOPPED":
+            del self.tasks[tid]
+            return
+        tk["step"] = i + 1
+        self.at(t + (tk["runs"] if state == "RUNNING" else rng.uniform(2, 30)), "task", tid)
+
+    def db_step(self, rng, t: float, what: str) -> None:
+        if what == "backup" and not self.db["backup"]:
+            self.db["backup"] = t
+            self.emit(t, "db", "backup-started")
+            self.at(t + rng.uniform(15, 35) * MIN, "db", "backed-up")
+        elif what == "backed-up" and self.db["backup"]:
+            self.db["backup"] = None
+            self.emit(t, "db", "backup-done")
 
     # ---- monitoring, pages, incidents
     def rules(self, svc: str, row: dict, t: float) -> dict[str, str | None]:
@@ -793,25 +896,83 @@ class World:
                 return i["id"]
         return None
 
+    def database(self, rng, t0: float, lams: dict) -> dict:
+        """The orders database's minute: its load (the api's and checkout's queries, the batch jobs'), how long a
+        query takes, and what its CloudWatch metrics would say. A dependency-outage (its storage degraded) adds to
+        every query, ramping up over four minutes: the database is slow first, and the services follow."""
+        mid = t0 + 30
+        dep = sum(f["dep_ms"] * max(0.0, min(1.0, (mid - f["at"]) / (4 * MIN), (f["until"] - mid) / (2 * MIN)))
+                  for f in self.active(mid) if f["kind"] == "dependency-outage" and f["target"] == DB)
+        jobs = [tk for tk in self.tasks.values() if tk["state"] == "RUNNING"]
+        q_svc = {s: lams[s] * QUERIES[s][0] for s in QUERIES}
+        q_jobs = sum(JOBS[tk["job"]]["qps"] for tk in jobs)
+        q = sum(q_svc.values()) + q_jobs
+        writes = sum(q_svc[s] * QUERIES[s][1] for s in QUERIES) + 0.05 * q_jobs
+        u = min(0.95, q / DB_QPS)
+        backup = self.db["backup"] is not None
+        jitter = math.exp(rng.gauss(0, 0.05))
+        read_ms = (DB_READ_MS / (1 - u) + dep) * jitter
+        write_ms = (DB_WRITE_MS / (1 - u) + 1.3 * dep) * jitter
+        read_iops = (q - writes) * 0.12 + (900 if backup else 0) + 20
+        write_iops = writes * 1.1 + 15
+        io_ms = 0.6 + 0.8 * dep / 10                                # the storage's own latency: up in an outage
+        self.db["used_gb"] += writes * MIN * ROW_BYTES / 1e9
+        open_ = sum(POOL[p["svc"]] for p in self.pods.values() if p["svc"] in POOL and p["state"] == "running")
+        return {"t0": t0, "dep": dep, "read_ms": read_ms, "write_ms": write_ms, "queries": q, "writes": writes,
+                "q_svc": q_svc, "cpu": min(100.0, (4 + 88 * u + (6 if backup else 0)) * math.exp(rng.gauss(0, 0.04))),
+                "connections": open_ + 2 * len(jobs) + 3, "read_iops": read_iops, "write_iops": write_iops,
+                "queue_depth": (read_iops + write_iops) * io_ms / 1000, "free_bytes":
+                    (DB_ALLOC_GB - self.db["used_gb"]) * 1e9, "jobs": len(jobs), "backup": backup}
+
+    def pool(self, svc: str, db: dict, ready: int) -> dict:
+        """A service's connection pools this minute, second by second: queries come at its rate, a connection serves
+        one for a query's time, and when every connection is busy they wait (a queue, held across minutes: a stock),
+        each giving up after POOL_TIMEOUT, failing its request."""
+        n = POOL[svc] * ready
+        wr = QUERIES[svc][1]
+        lat = ((1 - wr) * db["read_ms"] + wr * db["write_ms"]) / 1000
+        a = db["q_svc"][svc]
+        w = self.db["wait"][svc]
+        cap = n / lat if n else 0.0                                  # queries a second the pools can serve
+        used = waited = gave_up = 0.0
+        for _ in range(60):
+            if w <= 0 and a <= cap:
+                w, busy = 0.0, a * lat
+            else:
+                busy = n
+                out = w / POOL_TIMEOUT
+                gave_up += out
+                w = max(0.0, w + a - cap - out)
+            used += busy
+            waited += w
+        self.db["wait"][svc] = w
+        wait_s = min(POOL_TIMEOUT, waited / 60 / a) if a else 0.0  # (Little's law: a query's mean wait)
+        return {"max": n, "used": used / 60, "waiting": waited / 60, "gave_up": gave_up / 60, "query_s": lat,
+                "wait_s": wait_s}
+
     # ---- a minute's numbers
     def measure(self, rng, t0: float, t: float) -> None:
         span = t - t0
         rows = {}
+        offered = {name: self.offered(name, t0 + 30, rng) for name in SERVICES}
+        db = self.database(rng, t0, {k: v[0] for k, v in offered.items()})
+        work: dict[str, dict] = {}                                   # what each pod did: its CPU and disk
         for name, c in SERVICES.items():
             s = self.svc[name]
             pods = [p for p in self.pods.values() if p["svc"] == name]
             ready_s = self._acc.get(name, 0.0) + sum(t - p["rf"] for p in pods if p["ready"] and p.get("rf") is not None)
             cpods = ready_s / span
             readyp = [p for p in pods if p["ready"]]
-            lam, parts = self.offered(name, t0 + 30, rng)
-            dep = sum(f["dep_ms"] for f in self.active(t0 + 30) if f["kind"] == "dependency-outage"
-                      and f["target"] in c["deps"])
+            lam, parts = offered[name]
             s_cpu = c["s_ms"] / 1000
-            sv = s_cpu + 0.1 * dep / 1000                            # (a worker waits on the database: async, mostly)
+            pl = self.pool(name, db, len(readyp)) if name in POOL else None
+            d_s = QUERIES[name][0] * (pl["query_s"] + pl["wait_s"]) if pl else 0.0   # a request's database time
+            sv = s_cpu + HOLD * d_s                                  # a worker's time per request
             servers = int(cpods * c["k"] + 0.5)
-            base_err = 0.0008 * math.exp(rng.gauss(0, 0.4)) + (0.03 * dep / 500 if dep else 0.0)
+            base_err = 0.0008 * math.exp(rng.gauss(0, 0.4))
             bad = (sum(s["versions"].get(p["version"], {}).get("bad", 0) for p in readyp) / len(readyp)
                    if readyp else 0.0)
+            queued = 0.0
             if servers == 0:
                 served, shed, elb5, lat = 0.0, 0.0, lam, {"p50": None, "p95": None, "p99": None}
                 cpu = None
@@ -820,23 +981,28 @@ class World:
                 if a >= 0.97 * servers:
                     served = 0.97 * servers / sv
                     shed = lam - served
-                    lat = {"p50": sv * 1000 + 1500, "p95": 6000.0, "p99": 10000.0}
+                    queued = 4.0 * servers                           # the accept queue, full: the rest are shed
+                    lat = {"p50": (s_cpu + d_s) * 1000 + 1500, "p95": 6000.0, "p99": 10000.0}
                 else:
                     served, shed = lam, 0.0
                     cw = erlang_c(servers, a)
+                    rho = a / servers
+                    queued = cw * rho / (1 - rho)                    # Erlang C: the mean number waiting
                     gap = servers / sv - lam
-                    lat = {q: (sv * f + (math.log(cw / (1 - pq)) / gap if cw > 1 - pq else 0.0)) * 1000 + dep * f
+                    lat = {q: ((s_cpu + d_s) * f + (math.log(cw / (1 - pq)) / gap if cw > 1 - pq else 0.0)) * 1000
                            for (q, f), pq in zip(QUANT.items(), (0.5, 0.95, 0.99))}
                 elb5 = 0.0
                 cpu = min(1.0, served * s_cpu / (cpods * c["k"]))
                 lat = {q: round(v * math.exp(rng.gauss(0, 0.03)), 1) for q, v in lat.items()}
-            err5 = served * min(1.0, base_err + bad) + shed
+            timeouts = min(served, pl["gave_up"]) if pl else 0.0     # a query that gave up fails its request
+            err5 = min(served, served * min(1.0, base_err + bad) + timeouts) + shed
             total = lam
             rate = (err5 + elb5) / total if total else 0.0
             s["cpu"] = cpu
             # memory: a leaking version's pods grow with what they serve, until OOMKilled
             per_pod = served / max(len(readyp), 1)
             for p in readyp:
+                work[p["name"]] = {"cpu_m": per_pod * s_cpu * 1000, "io": per_pod * IO[name]}
                 leak = s["versions"].get(p["version"], {}).get("leak", 0)
                 if not leak:
                     continue
@@ -851,7 +1017,9 @@ class World:
                    "error_rate": round(rate, 5), "p50_ms": lat["p50"], "p95_ms": lat["p95"], "p99_ms": lat["p99"],
                    "pods_ready": round(cpods, 2), "pods": len(pods), "replicas": s["replicas"],
                    "cpu": round(cpu, 3) if cpu is not None else None, "version": s["version"],
-                   "targets": sorted(p["ip"] for p in readyp), "dep_ms": round(dep), "max": s["max"]}
+                   "targets": sorted(p["ip"] for p in readyp), "dep_ms": round(db["dep"]) if pl else 0,
+                   "max": s["max"], "in_flight": round(served * (s_cpu + d_s), 2), "queued": round(queued, 2),
+                   "pool": {k: round(v, 4) for k, v in pl.items()} if pl else None}
             rows[name] = row
             # a canary check: a rollout that raises errors is rolled back by the delivery pipeline itself
             ro = s["rollout"]
@@ -883,6 +1051,32 @@ class World:
                 inc.update({"state": "monitoring", "mitigated": t})
                 self.emit(t, "inc", "mitigated", inc=dict(inc))
                 self.at(t + rng.uniform(15, 60) * MIN, "inc", [inc["id"], "resolve"])
+        # the machines under it: each node's CPU and its volume's disk work (its pods' requests), each pod's usage
+        nodes, pods = {}, []
+        for p in sorted(self.pods.values(), key=lambda p: p["name"]):
+            if p["node"] is None or p["state"] not in ("running", "terminating") or p.get("since") is None:
+                continue
+            wk = work.get(p["name"], {"cpu_m": 0.0, "io": 0.0})
+            cpu_m = (wk["cpu_m"] + 8) * math.exp(rng.gauss(0, 0.05))
+            mem = p["mem"] + wk["cpu_m"] * 0.08                  # (its working set: a little more under load)
+            pods.append({"name": p["name"], "svc": p["svc"], "node": p["node"], "cpu_m": round(cpu_m, 1),
+                         "mem_mi": round(mem, 1)})
+            n = nodes.setdefault(p["node"], {"cpu_m": 0.0, "io": 0.0})
+            n["cpu_m"] += cpu_m
+            n["io"] += wk["io"]
+        machines = []
+        for n in sorted(self.nodes.values(), key=lambda n: n["name"]):
+            x = nodes.get(n["name"], {"cpu_m": 0.0, "io": 0.0})
+            failed = bool(n.get("failed"))
+            iops = 0.0 if failed else (x["io"] + 6) * math.exp(rng.gauss(0, 0.05))
+            lat_ms = 0.5 / max(0.05, 1 - iops / VOL_IOPS)
+            machines.append({"name": n["name"], "instance": n["instance"], "volume": n["volume"], "zone": n["zone"],
+                             "cpu": None if failed else round(min(100.0, 3 + 100 * x["cpu_m"] / NODE_M), 2),
+                             "status_failed": failed, "read_ops": round(iops * 0.35 * MIN),
+                             "write_ops": round(iops * 0.65 * MIN), "queue": round(iops * lat_ms / 1000, 4)})
+        self.emit(t, "infra", "minute", start=t0, db={k: (round(v, 4) if isinstance(v, float) else v)
+                                                       for k, v in db.items() if k != "q_svc"},
+                  machines=machines, pods=pods)
         for name, row in rows.items():
             row["incident"] = self.incident_of(name)
             self.emit(t, "minute", name, row=row, start=t0)
@@ -915,6 +1109,12 @@ class World:
                                            for p in self.pipes.values()) or self.incident_of(name)
                 if not busy and rng.random() < 2.0 / (9 * 60):
                     self.pipeline(rng, t0 + rng.uniform(0, 55), name, "deploy")
+        for job, j in JOBS.items():                               # the batch jobs' schedules (UTC)
+            if d.minute == j.get("minute", 0) and d.hour == j.get("hour", d.hour):
+                for shard in range(j["tasks"]):
+                    self.run_task(rng, t0 + rng.uniform(0, 20), job, shard)
+        if d.hour == 3 and d.minute == 10 and not self.db["backup"]:   # the database's automated backup window
+            self.at(t0 + rng.uniform(0, 30), "db", "backup")
         while self.agenda and self.agenda[0][0] < t1:
             t, _, action, arg = heapq.heappop(self.agenda)
             if action == "pod":
@@ -937,6 +1137,10 @@ class World:
                 self.page_step(rng, t, arg)
             elif action == "inc":
                 self.inc_step(rng, t, arg)
+            elif action == "task":
+                self.task_step(rng, t, arg)
+            elif action == "db":
+                self.db_step(rng, t, arg)
             elif action == "fix":
                 svc, bad = arg
                 if self.svc[svc]["flaw"]:
@@ -1232,6 +1436,25 @@ def run(cls, a) -> None:
             time.sleep(a.every)
 
 
+def app_metrics(w: World, svc: str, row: dict, at: float) -> dict:
+    """A service's own metrics for a minute, as a metrics agent scrapes its pods and ships them (one line a service a
+    minute, its samples summed over the pods): requests in flight and queued for a worker; and for the services on
+    the orders database, their connection pools' connections in use and idle and the pools' size. The pools' waiting
+    queries (OpenTelemetry's db.client.connections.pending_requests) are not shipped: the one quantity the world keeps
+    hidden on purpose (README.md, *The hidden quantity*)."""
+    base = {"service": svc, "namespace": NAMESPACE, "cluster": CLUSTER}
+    s = [{"name": "http_server_active_requests", "labels": base, "value": row["in_flight"]},
+         {"name": "http_server_queued_requests", "labels": base, "value": row["queued"]}]
+    pl = row.get("pool")
+    if pl:
+        db = {**base, "pool": f"{svc}-{DB}"}
+        s += [{"name": "db_client_connections_usage", "labels": {**db, "state": "used"}, "value": round(pl["used"], 2)},
+              {"name": "db_client_connections_usage", "labels": {**db, "state": "idle"},
+               "value": round(pl["max"] - pl["used"], 2)},
+              {"name": "db_client_connections_max", "labels": db, "value": pl["max"]}]
+    return {"time": iso(at), "interval": 60, "job": svc, "samples": s}
+
+
 # ---- this file's own stream: the load, and world.jsonl
 
 class Load(View):
@@ -1264,6 +1487,8 @@ class Load(View):
             out.append([w.real(x["t"]) + rng.uniform(0, 2), at,
                         {"event": "load.minute", "data": {"time": iso(at), "service": x["e"],
                                                           "offered_rps": row["rps"], **row["offered"]}}])
+            out.append([w.real(x["t"]) + rng.uniform(2, 15), at, {"event": "app.metrics",
+                                                                  "data": app_metrics(w, x["e"], row, at)}])
 
     def done(self):
         if self.buf:

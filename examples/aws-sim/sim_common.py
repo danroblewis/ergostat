@@ -62,6 +62,68 @@ def when(s: str) -> float:
         raise argparse.ArgumentTypeError(f"{s!r}: a UTC time like 2026-11-20T08:00:00Z") from None
 
 
+def eventbridge(rng, detail_type, at, account, region, detail, resources=(), source="aws.x") -> dict:
+    """An EventBridge event stamped at real time ``at``."""
+    return {"version": "0", "id": str(uuid.UUID(int=rng.getrandbits(128), version=4)), "detail-type": detail_type,
+            "source": source, "account": account, "time": iso(at), "region": region, "resources": list(resources),
+            "detail": detail}
+
+
+def iam_user(rng, account, user) -> dict:
+    return {"type": "IAMUser", "principalId": f"AIDA{Sim.base32(rng, 17)}",
+            "arn": f"arn:aws:iam::{account}:user/{user}", "accountId": account, "userName": user}
+
+
+def assumed_role(account, role, session, invoked_by=None) -> dict:
+    """A CloudTrail userIdentity for a role's session (a service's, or a controller's in the cluster)."""
+    d = {"type": "AssumedRole", "principalId": f"AROA{role.upper()[:12]}:{session}",
+         "arn": f"arn:aws:sts::{account}:assumed-role/{role}/{session}", "accountId": account,
+         "sessionContext": {"sessionIssuer": {"type": "Role", "arn": f"arn:aws:iam::{account}:role/{role}",
+                                              "accountId": account, "userName": role}}}
+    if invoked_by:
+        d["invokedBy"] = invoked_by
+    return d
+
+
+def cloudtrail(rng, at, account, region, service, name, request, response=None, user=None, identity=None,
+               source=None) -> dict:
+    """A CloudTrail record of an API call at real time ``at``, as EventBridge delivers it: by an IAM user (``user``)
+    or by whoever ``identity`` says (an assumed role)."""
+    detail = {"eventVersion": "1.09", "eventSource": f"{service}.amazonaws.com", "eventName": name,
+              "awsRegion": region, "eventTime": iso(at), "eventType": "AwsApiCall",
+              "eventID": str(uuid.UUID(int=rng.getrandbits(128), version=4)),
+              "requestID": str(uuid.UUID(int=rng.getrandbits(128), version=4)),
+              "userIdentity": identity or iam_user(rng, account, user),
+              "sourceIPAddress": (identity or {}).get("invokedBy") or f"203.0.113.{rng.randint(1, 254)}",
+              "userAgent": (identity or {}).get("invokedBy") or "aws-cli/2.17.0",
+              "requestParameters": request, "responseElements": response,
+              "readOnly": False, "managementEvent": True, "recipientAccountId": account}
+    return eventbridge(rng, TRAIL, at, account, region, detail, source=source or f"aws.{service}")
+
+
+def deliveries(rng, e) -> list[float]:
+    """When EventBridge delivers an event, in seconds after its time: a service's own event 0-10 s after, a
+    CloudTrail record 5-120 s, about 1% of either 2-15 min; about 2% a second time (the same id) up to 10 min
+    later (at-least-once)."""
+    if rng.random() < 0.01:
+        lag = rng.uniform(120, 900)
+    elif e["detail-type"] == TRAIL:
+        lag = rng.uniform(5, 120)
+    else:
+        lag = rng.uniform(0, 10)
+    return [lag] + ([lag + rng.uniform(1, 600)] if rng.random() < 0.02 else [])
+
+
+def metric(namespace, name, dims, at, value, unit, account=ACCOUNTS[0], region=REGIONS[0], stream="shop-metrics",
+           count=1) -> dict:
+    """A CloudWatch metric stream's record (its JSON output format): one metric's minute, starting at real time
+    ``at``, as Firehose delivers it."""
+    v = round(float(value), 6)
+    return {"metric_stream_name": stream, "account_id": account, "region": region, "namespace": namespace,
+            "metric_name": name, "dimensions": dims, "timestamp": int(at) * 1000,
+            "value": {"max": v, "min": v, "sum": round(v * count, 6), "count": count}, "unit": unit}
+
+
 class Sim:
     source = "aws.x"
     name = "x"                  # the default state file is .NAME-sim.json

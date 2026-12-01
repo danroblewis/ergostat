@@ -30,7 +30,7 @@ Each service's ready pods are in its Deployment's status.readyReplicas, a MODIFI
 --scenario: world.py.
 """
 
-from world import CLUSTER, MIN, NAMESPACE, NODE_M, REGISTRY, SERVICES, HPA_TARGET, View, h, huid, iso, main
+from world import CLUSTER, MIN, NAMESPACE, NODE_M, REGISTRY, SERVICES, HPA_TARGET, INSTANCE_TYPE, View, h, huid, iso, main
 
 
 class K8s(View):
@@ -168,10 +168,10 @@ class K8s(View):
         o = {"apiVersion": "v1", "kind": "Node",
              "metadata": self.meta(w, "Node", n["name"], n["uid"], n["created"],
                                    {"kubernetes.io/hostname": n["name"],
-                                    "node.kubernetes.io/instance-type": "m6i.xlarge",
+                                    "node.kubernetes.io/instance-type": INSTANCE_TYPE,
                                     "topology.kubernetes.io/zone": f"us-east-1{n['zone']}",
                                     "nodegroup": f"{CLUSTER}-general"}, ns=None),
-             "spec": {"providerID": f"aws:///us-east-1{n['zone']}/i-{h('i', w.seed, n['name'], n=17)}"},
+             "spec": {"providerID": f"aws:///us-east-1{n['zone']}/{n['instance']}"},
              "status": {"allocatable": {"cpu": f"{NODE_M}m", "memory": "15Gi", "pods": "58"},
                         "addresses": [{"type": "InternalIP", "address": n["ip"]},
                                       {"type": "Hostname", "address": n["name"]}],
@@ -342,6 +342,16 @@ class K8s(View):
                     at = w.real(t)
                     out.append([at + 0.5, at, {"reading": round(row["pods_ready"], 2),
                                                "sensor": f"{svc}-pods.main"}])
+            elif k == "infra":                            # each running pod's usage, as the metrics API has it
+                at = w.real(t)
+                for p in x["pods"]:
+                    out.append([at + 1.0, at, {"event": "k8s.metrics", "data": {"time": iso(at), "object": {
+                        "apiVersion": "metrics.k8s.io/v1beta1", "kind": "PodMetrics",
+                        "metadata": {"name": p["name"], "namespace": NAMESPACE, "creationTimestamp": iso(at),
+                                     "labels": {"app": p["svc"]}},
+                        "timestamp": iso(at - 15), "window": "30s",
+                        "containers": [{"name": p["svc"], "usage": {"cpu": f"{max(1, round(p['cpu_m']))}m",
+                                                                    "memory": f"{round(p['mem_mi'] * 1024)}Ki"}}]}}}])
 
 
 if __name__ == "__main__":

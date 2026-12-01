@@ -3,10 +3,12 @@
 # line it prints. Modelling (uses: modelling, with AI on) then drafts the model from the record: projections, stocks,
 # flows, chains and goals; nothing here declares them. reference.yaml is what a good modeller would draft, kept to
 # compare modelling's drafts with; it is never loaded.
-# The AWS feeds' first tick prints their --backfill (6 h of history) at once, then about every 10 s what EventBridge
-# has delivered since. The world's feeds (world, k8s, lb, deploy, paging) share one simulated company (world.py,
-# defined once in .world.json by the first to start) at real speed: their first tick prints an hour of history
-# (deploy and paging: a day), then each minute as it ends. The helpdesk reads the world's minutes.
+# Every feed but the helpdesk is a view of one simulated company (world.py, defined once in .world.json by the first
+# to start), at real speed: the load, its Kubernetes cluster, load balancer, deploys and pages, and its AWS account
+# (the nodes as EC2 instances, their EBS volumes, its batch jobs on ECS, its orders database on RDS). Their first tick
+# prints an hour of history (deploy and paging: a day), then each minute as it ends. The helpdesk reads the world's
+# minutes. Their numbers (CloudWatch's, the pods' usage, the services' own) are events here: ergostat has no way yet
+# to record a stream's free metric series (README.md, *Metrics*).
 name: chirp
 
 uses:                        # all AI on: modelling drafts, judges, accepts and designs pages (asked and unasked),
@@ -15,17 +17,17 @@ uses:                        # all AI on: modelling drafts, judges, accepts and 
 
 daemons:                     # each a collector: started once, its events recorded as it prints them
   ec2-feed:
-    run: python3 ec2_stream.py live --state .ec2-sim.json --speed 60 --every 10 --backfill 6h --seed 1
-    description: a simulated EC2 fleet
+    run: python3 ec2_stream.py live --state .ec2-sim.json --every 10 --seed 6
+    description: the shop's EC2 instances, its cluster's nodes (simulated)
   ebs-feed:
-    run: python3 ebs_stream.py live --state .ebs-sim.json --speed 60 --every 10 --backfill 6h --seed 2 --ec2 .ec2-sim.json
-    description: simulated EBS volumes, on the EC2 fleet's instances
+    run: python3 ebs_stream.py live --state .ebs-sim.json --every 10 --seed 6
+    description: the nodes' EBS volumes (simulated)
   ecs-feed:
-    run: python3 ecs_stream.py live --state .ecs-sim.json --speed 60 --every 10 --backfill 6h --seed 3
-    description: simulated ECS tasks
+    run: python3 ecs_stream.py live --state .ecs-sim.json --every 10 --seed 6
+    description: the shop's batch jobs, ECS tasks (simulated)
   rds-feed:
-    run: python3 rds_stream.py live --state .rds-sim.json --speed 60 --every 10 --backfill 6h --seed 4
-    description: simulated RDS DB instances
+    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6
+    description: the shop's orders database, an RDS instance (simulated)
   world-feed:                # the load on the shop, and world.jsonl, which the helpdesk reads
     run: python3 world.py live --state .world-sim.json --world .world.jsonl --every 10 --seed 6
     description: the simulated shop's load (requests offered to each service), and its world
