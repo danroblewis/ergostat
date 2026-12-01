@@ -29,10 +29,10 @@
         printed as JSON. The page asks it in the web server's process (POST /api/page/draft); no schedule runs it
     modelling promote-pages
         the page promoter: a page kept for one item and re-asked at its place proposed for every such page (a display
-        change waiting in the Inbox); prints how many it proposed
+        change waiting in the Inbox); its log says what it proposed
     modelling design-pages [--daily D] [--most N]
         the page designer unasked (pages: auto, query/pagedesigner.py): pages drafted where there are none, investigations,
-        questions asked again; saved by policy under accept: all, else proposed; prints how many it drafted
+        questions asked again; saved by policy under accept: all, else proposed; its log says what it drafted
     modelling draft-roles --daily D [--ai] [--model haiku] [--programs ask|owner] [--most 1]
         the role drafter (ladder: draft; ladder/draft/run.py): for each AI role the owner wrote with enough runs kept, a
         rule distilled with no AI, else (with --ai, for a decision-like role) a program written by the AI tier, each
@@ -496,7 +496,7 @@ def page(argv: list[str]) -> int:
 
 def promote_pages(argv: list[str]) -> int:
     """The page promoter (query/pagedrafter.py ``promote``): a page kept for one item, re-asked for alike questions at
-    its place, proposed for every such page; prints how many it proposed."""
+    its place, proposed for every such page; its log says what it proposed (a program block's lines are events)."""
     argparse.ArgumentParser(prog="modelling promote-pages").parse_args(argv)
     from ...query import pagedrafter as pd
     from ...web.server import Live
@@ -504,13 +504,12 @@ def promote_pages(argv: list[str]) -> int:
     got = pd.promote(Live(p), p)
     for x in got["said"]:
         note(x)
-    print(len(got["proposed"]))
     return 0
 
 
 def design_pages(argv: list[str]) -> int:
     """The page designer unasked (``pages: auto``, query/pagedesigner.py ``design``): what is due drafted down the ladder,
-    at most ``--most`` a day, saved by policy under accept: all or proposed; prints how many it drafted."""
+    at most ``--most`` a day, saved by policy under accept: all or proposed; its log says what it drafted."""
     ap = argparse.ArgumentParser(prog="modelling design-pages")
     ap.add_argument("--daily", type=_between(float, 0, 1000), default=None)
     ap.add_argument("--most", type=_between(int, 0, 1000), default=10)
@@ -525,7 +524,6 @@ def design_pages(argv: list[str]) -> int:
         note(f"{x['trigger']}: {x['of']} ({x.get('rung')})" + (f", saved at /{x['at']}" if x.get("saved") else
              f", proposed ({x['id']})" if x.get("proposed") else f", not saved: {x['not_saved']}" if x.get("not_saved")
              else ""))
-    print(len(got["drafted"]))
     return 0
 
 
