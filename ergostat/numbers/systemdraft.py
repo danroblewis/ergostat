@@ -499,9 +499,15 @@ def _set(spec: Spec, ref: str, key: str, value: str) -> list[ye.Edit]:
         return []
     old = ye.lines_of(path)[at - 1]
     m = re.match(r"^(\s*[^\s:]+\s*:\s*\{)(.*)$", old)
-    if m is None or re.search(rf"[{{,]\s*{re.escape(key)}\s*:", "{" + m.group(2).split("{", 1)[0]):
+    if m is None:
         return []
-    return [ye.Edit(str(path), [ye.Hunk(at, [old], [f"{m.group(1)}{key}: {value}, {m.group(2).lstrip()}"])])]
+    head, rest = m.group(1), m.group(2)
+    top = rest.split("{", 1)[0]                     # its own keys, before any map nested in it
+    had = re.search(rf"(^|,)(\s*){re.escape(key)}\s*:\s*[^,{{}}]*", top)
+    if had:                                         # (a folded system's part: its system: written over)
+        new = top[:had.start()] + f"{had.group(1)}{had.group(2)}{key}: {value}" + top[had.end():] + rest[len(top):]
+        return [ye.Edit(str(path), [ye.Hunk(at, [old], [f"{head}{new}"])])] if new != rest else []
+    return [ye.Edit(str(path), [ye.Hunk(at, [old], [f"{head}{key}: {value}, {rest.lstrip()}"])])]
 
 
 def _entry_key(spec: Spec, system: str, key: str, value: str) -> list[ye.Edit]:
@@ -578,7 +584,8 @@ def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, re
     by: dict[str, list[ye.Edit]] = {}
     for e in edits:
         by.setdefault(e.file, []).append(e)
-    files = [ye.merge(xs).as_dict() for xs in by.values()]
+    files = [ye.coalesced(ye.merge(xs)).as_dict() for xs in by.values()]   # (a key put on one system's entry where
+    #                                                                           a folded one's is taken away: one hunk)
     home = {k: s["name"] for s in systems for k in s["projections"]}
     reasons = []
     for k in g["new"]:

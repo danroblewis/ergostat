@@ -512,3 +512,36 @@ def test_a_count_or_a_value_in_common_by_chance_is_no_key(tmp_path):
     got = sd.links(p, p.model.spec, ["instance", "volume", "database"], known)
     assert [(x["a"], x["b"], x["how"]) for x in got] == [("instance", "volume", "key")]
     assert "volume's attached_to names instance's items (2 of them" in got[0]["says"]
+
+
+def test_a_reused_systems_key_and_the_next_systems_entry_folded_are_one_edit(tmp_path):
+    """Found on a fixture shaped like the owner's (aws-sim's projections, their chains drafted first, then grouped):
+    k8s's leaf pods (pod's chain system, reused) got within: k8s at the end of its entry, the line where the next
+    entry, replica-sets (replica-set's chain system, folded into the other leaf), was taken away: two hunks at one
+    line, so the change could never be made ("ergostat.yaml:N is changed by two of them")."""
+    k8s = {k: SHAPES[k] for k in ("pod", "replica-set", "deployment", "hpa")}
+    chains = textwrap.dedent("""\
+        systems:
+          pods:
+            description: the pods of projection pod, as stocks and flows
+          replica-sets:
+            description: the replica-sets of projection replica-set, as stocks and flows
+        stocks:
+          pods-running: {unit: pods, system: pods, sensor: {projection: pod, state: running}}
+          replica-sets-active: {unit: replica-sets, system: replica-sets, sensor: {projection: replica-set, state: active}}
+        """)
+    p = project(tmp_path / "m", model(k8s, more=chains))
+    spec = p.model.spec
+    assert sd.chain_system(spec, "pod") == "pods" and sd.chain_system(spec, "replica-set") == "replica-sets"
+    lf1 = {"members": ["pod", "hpa"], "new": ["pod", "hpa"], "hub": "pod", "links": [], "system": "pods",
+           "reused": "pods", "named": "pod's chain"}
+    lf2 = {"members": ["deployment", "replica-set"], "new": ["deployment", "replica-set"], "hub": "deployment",
+           "links": [], "system": "deployments", "reused": None, "named": "its items"}
+    g = {"members": [*lf1["members"], *lf2["members"]], "new": [*lf1["new"], *lf2["new"]], "hub": "deployment",
+         "links": [], "leaves": [lf1, lf2]}
+    raw = sd.change(p, spec, g, "k8s", None, "test", {})
+    assert raw["grouping"]["folded"] == ["replica-sets"]
+    p = written(p, raw)
+    spec = p.model.spec
+    assert spec.within["pods"] == spec.within["deployments"] == "k8s" and "replica-sets" not in spec.systems
+    assert spec.stocks["replica-sets-active"].system == "deployments"

@@ -210,6 +210,23 @@ def merge(edits: list[Edit]) -> Edit:
     return Edit(edits[0].file, [h for e in edits for h in e.hunks])
 
 
+def coalesced(edit: Edit) -> Edit:
+    """Lines put in at a line another hunk of the same edit replaces from (a key added at the end of one entry, the
+    next entry taken away) made one hunk: what is put in, then the replacement, so the two never clash
+    (``apply_together``). Two hunks replacing from one line are left as they are (they clash)."""
+    at: dict[int, list[Hunk]] = {}
+    for h in edit.hunks:
+        at.setdefault(h.line, []).append(h)
+    out = []
+    for line, hs in at.items():
+        repl = [h for h in hs if h.old]
+        if len(repl) == 1 and len(hs) > 1:
+            out.append(Hunk(line, list(repl[0].old), [x for h in hs if not h.old for x in h.new] + list(repl[0].new)))
+        else:
+            out += hs
+    return Edit(edit.file, out)
+
+
 def apply(edit: Edit) -> str:
     """The file's new text, every hunk checked against what is there now; the last hunks first, so
     each line number still means what it meant."""
