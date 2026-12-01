@@ -63,7 +63,8 @@ def record(p, spec, role: str, rung: str, text: str, replay: dict, how: str, hol
 
 def tried(p, role: str, rung: str, why: str, replay: dict | None = None, by: str = DRAFTER) -> dict:
     """A draft that did not agree well enough (or could not be made): recorded, so it is tried again only later."""
-    return core._add(p, "tried", role, {"rung": rung, "why": why,
+    from ..inputs import count
+    return core._add(p, "tried", role, {"rung": rung, "why": why, "kept": count(p, role),
                                         **({"replay": {k: replay.get(k) for k in ("agreed", "n", "said")}}
                                            if replay else {})}, by=by)
 

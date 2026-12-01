@@ -158,3 +158,15 @@ def test_accept_all_answers_a_drafted_rule_by_policy(tmp_path):
     assert p.model.spec.blocks["triage"].moving.to == "triage-rule"
     moved = p.events.query(n=None, type="ladder.moved")[-1]
     assert moved["data"]["to"] == {"rung": "ai", "phase": "shadow", "candidate": "triage-rule"}
+
+
+def test_an_event_about_an_item_an_input_field_names_is_reproduced_for_each_input():
+    ks = [{"run": str(i), "input": {"event": {"item": None, "data": {"ticket": {"id": 100 + i, "category": c}}}},
+           "made": {"outs": {}, "verdict": None, "events": [{"type": "ticket.routed", "item": f"ticket/{100 + i}",
+                                                            "data": {"queue": {"bug": "Eng"}.get(c, "Support")}}]}}
+          for i, c in enumerate(["bug", "howto", "bug", "billing"] * 6)]
+    r = rule.distill(ks)
+    assert r["fields"] == ["event.data.ticket.category"] and r["reproduced"] == [24, 24]
+    ctx = {"event": {"data": {"ticket": {"id": 7, "category": "bug"}}}}
+    assert rule.lines(rule.decide(r, ctx), None, rule.fields(ctx)) == \
+        [{"event": "ticket.routed", "item": "ticket/7", "data": {"queue": "Eng"}}]

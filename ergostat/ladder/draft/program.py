@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import boxed, replay
-from .rule import item_of, lines, outcome
+from .rule import fields, item_of, lines, outcome
 
 SHARE = 0.9                   # the share of kept runs a program must agree on to be offered
 TRIES = 3                     # calls, at most, for one role in one run of the drafter
@@ -27,7 +27,7 @@ CODE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
 def decision_like(kept: list[dict]) -> str | None:
     """Why a role is not decision-like (None when it is): a run drafted or asked for an action, or its outcomes do not
     repeat (free text, which a program cannot reproduce from its input)."""
-    outs = [outcome(k.get("made") or {}, item_of(k.get("input") or {})) for k in kept]
+    outs = [outcome(k.get("made") or {}, item_of(k.get("input") or {}), fields(k.get("input") or {})) for k in kept]
     if any(o is None for o in outs):
         return "its runs draft changes or ask for actions: not a decision a program can make"
     if len(set(outs)) > max(10, len(outs) // 4):
@@ -54,8 +54,9 @@ def brief(spec, b, kept: list[dict], misses: list[dict] | None = None) -> str:
     shown = []
     for k in pairs:
         ctx = k.get("input") or {}
-        o = json.loads(outcome(k.get("made") or {}, item_of(ctx)) or "{}")
-        shown.append(json.dumps({"input": _shown(ctx), "printed": lines(o, item_of(ctx))}, default=str)[:3000])
+        fs = fields(ctx)
+        o = json.loads(outcome(k.get("made") or {}, item_of(ctx), fs) or "{}")
+        shown.append(json.dumps({"input": _shown(ctx), "printed": lines(o, item_of(ctx), fs)}, default=str)[:3000])
     out = [
         f"You are writing a program to replace the AI block `{b.name}` of an ergostat model, for the work it does.",
         "It reads one JSON object on standard input (the input below) and prints JSON lines on standard output, "

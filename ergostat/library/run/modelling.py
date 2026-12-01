@@ -36,7 +36,7 @@
     modelling draft-roles --daily D [--ai] [--model haiku] [--programs ask|owner] [--most 1]
         the role drafter (ladder: draft; ladder/draft/run.py): for each AI role the owner wrote with enough runs kept, a
         rule distilled with no AI, else (with --ai, for a decision-like role) a program written by the AI tier, each
-        replayed on the kept runs before it is offered in the Inbox; prints how many it drafted
+        replayed on the kept runs before it is offered in the Inbox; its log says what it drafted
     modelling discover-readings [--points N]
         the structure finder's sensor: the readings of the model's own stocks since the last search, on average a stock
         (discovery.py: never further back than the window a search reads); prints it
@@ -550,8 +550,7 @@ def draft_roles(argv: list[str]) -> int:
         note(f"role-drafter: {x['role']}: not drafted: {x['why']}")
     for x in got["said"]:
         note(f"role-drafter: {x}")
-    print(len(got["drafted"]))
-    return 0
+    return 0                                       # (no output: what it drafts is in the record and the Inbox)
 
 
 def discover_readings(argv: list[str]) -> int:

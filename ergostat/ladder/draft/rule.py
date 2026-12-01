@@ -57,22 +57,45 @@ def item_of(ctx: dict) -> str | None:
     return ev.get("item") if isinstance(ev, dict) and isinstance(ev.get("item"), str) else None
 
 
-def outcome(made: dict, item: str | None) -> str | None:
-    """What a run made, as one comparable word (JSON); None when it drafted or asked for an action."""
+def _named(it, fs: dict | None) -> str | None:
+    """An event's item said by the input field that names it: ``ticket/{event.data.ticket.id}`` for ``ticket/812``
+    when the input's ``event.data.ticket.id`` is 812 (a field ending in ``id`` first, then by name)."""
+    if not fs or not isinstance(it, str) or "/" not in it:
+        return None
+    head, _, tail = it.rpartition("/")
+    hits = sorted((f for f, v in fs.items() if v is not None and not isinstance(v, bool) and str(v) == tail and tail),
+                  key=lambda f: (not f.lower().endswith("id"), f))
+    return f"{head}/{{{hits[0]}}}" if hits else None
+
+
+def outcome(made: dict, item: str | None, fs: dict | None = None) -> str | None:
+    """What a run made, as one comparable word (JSON); None when it drafted or asked for an action. An event about the
+    run's own item is about ``$item``; one about an item an input field names, about that field (``_named``)."""
     if made.get("drafts") or made.get("actions"):
         return None
-    evs = [{**{k: v for k, v in e.items() if k != "item"}, "item": "$item" if item and e.get("item") == item
-            else e.get("item")} for e in made.get("events") or []]
+    evs = [{**{k: v for k, v in e.items() if k != "item"},
+            "item": "$item" if item and e.get("item") == item else _named(e.get("item"), fs) or e.get("item")}
+           for e in made.get("events") or []]
     return json.dumps({"outs": made.get("outs") or {}, "verdict": made.get("verdict"), "events": evs}, sort_keys=True)
 
 
-def lines(out: dict, item: str | None) -> list[dict]:
-    """An outcome as the role's output lines."""
+def _item(it, item: str | None, fs: dict | None):
+    if it == "$item":
+        return item
+    if isinstance(it, str) and "{" in it and fs is not None:
+        head, _, tail = it.rpartition("/")
+        if tail.startswith("{") and tail.endswith("}") and fs.get(tail[1:-1]) is not None:
+            return f"{head}/{fs[tail[1:-1]]}"
+    return it
+
+
+def lines(out: dict, item: str | None, fs: dict | None = None) -> list[dict]:
+    """An outcome as the role's output lines (``fs``: the input's fields, for an item an input field names)."""
     got = [{"decision": out["verdict"]}] if out.get("verdict") else []
     for k, v in (out.get("outs") or {}).items():
         got.append({"out": k, "moved": v} if k.startswith("flow.") else {"out": k, "value": v})
     for e in out.get("events") or []:
-        got.append({"event": e["type"], "item": item if e.get("item") == "$item" else e.get("item"),
+        got.append({"event": e["type"], "item": _item(e.get("item"), item, fs),
                     "data": e.get("data") or {}, **{k: e[k] for k in ("patch", "set") if k in e}})
     return got
 
@@ -116,10 +139,11 @@ def distill(kept: list[dict]) -> dict | None:
     rows = []
     for k in kept:
         ctx = k.get("input") or {}
-        o = outcome(k.get("made") or {}, item_of(ctx))
+        fs = fields(ctx)
+        o = outcome(k.get("made") or {}, item_of(ctx), fs)
         if o is None:
             return None
-        rows.append((fields(ctx), o))
+        rows.append((fs, o))
     n = len(rows)
     if not n:
         return None
@@ -197,7 +221,7 @@ def main(argv: list[str]) -> int:
     except ValueError:
         ctx = {}
     ctx = ctx if isinstance(ctx, dict) else {}
-    for x in lines(decide(rule, ctx), item_of(ctx)):
+    for x in lines(decide(rule, ctx), item_of(ctx), fields(ctx)):
         print(json.dumps(x))
     return 0
 

@@ -2,7 +2,7 @@
 
 Each run, for each role a candidate may be drafted for (``inputs.eligible``: an AI block the owner wrote, standing
 alone) with at least ``MIN_KEPT`` runs kept, no draft waiting, none dismissed in the last week and none tried in the
-last ``RETRY``:
+last ``RETRY`` (unless ``MIN_KEPT`` more runs were kept since):
 
 1. **a rule** (no AI, no money): distilled from the kept runs (``rule.py``); offered when it reproduces at least 95%;
 2. else, for a **decision-like** role (``program.decision_like``) and with AI on, **a program** written by the AI
@@ -36,9 +36,9 @@ def due(p, spec, role: str, now: float) -> str | None:
         return "a draft waits for an answer"
     if s.get("draft_dismissed") and now - s["draft_dismissed"] < offer.AGAIN:
         return "its last draft was dismissed this week"
-    if s.get("tried") and now - s["tried"]["time"] < RETRY:
-        return "tried within the day"
     n = inputs.count(p, role)
+    if s.get("tried") and now - s["tried"]["time"] < RETRY and n < int(s["tried"].get("kept") or 0) + MIN_KEPT:
+        return "tried within the day"                         # (again sooner once as many new runs are kept)
     if n < MIN_KEPT:
         return f"{n} runs kept of the {MIN_KEPT} a draft needs"
     return None
@@ -62,7 +62,7 @@ def run(p, ai: bool = False, model: str = "haiku", daily: float = 10.0, programs
         r = rule.distill(kept)
         if r is not None and r["reproduced"][1] and r["reproduced"][0] / r["reproduced"][1] >= rule.SHARE:
             from .replay import replay
-            rp = replay(b, kept, lambda ctx, r=r: rule.lines(rule.decide(r, ctx), rule.item_of(ctx)))
+            rp = replay(b, kept, lambda ctx, r=r: rule.lines(rule.decide(r, ctx), rule.item_of(ctx), rule.fields(ctx)))
             if rp["share"] is not None and rp["share"] >= rule.SHARE:
                 text = json.dumps({k: v for k, v in r.items() if k != "reproduced"}, indent=1, sort_keys=True) + "\n"
                 d = offer.record(p, spec, role, "rule", text, rp, rule.said(r), by=by)
