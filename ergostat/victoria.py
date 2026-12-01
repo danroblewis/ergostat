@@ -539,6 +539,24 @@ class Victoria:
         mid = [(t, mean) for _, mean, t, _ in self.bucketed(series, since, until, points) if first[0] < t < last[0]]
         return [first, *mid, last]
 
+    def labelled(self, since: float, until: float, most: int, skip=lambda labels: False,
+                 marker: str | None = None) -> list[tuple[dict, list[tuple[float, float]]]]:
+        """This project's samples written under names and labels of their own (no ``series`` label; with ``marker``,
+        only those carrying that label), read in ``[since, until]``: at most ``most`` series, those written last,
+        ``skip`` passed over (each ``(labels, readings)``). Listed by one instant query of each series' last time, then
+        each read alone: never the whole store."""
+        self._sync_reads()
+        sel = self._sel()[:-1] + ',series=""' + (f",{marker}!=\"\"" if marker else "") + "}"
+        span = f"{max(1.0, until - since) + EPS:.3f}s"
+        got = [(m, t) for m, t in self._query(f"tlast_over_time({sel}[{span}]) keep_metric_names", until)
+               if not skip(m)]
+        out = []
+        for m, _ in sorted(got, key=lambda x: -x[1])[:most]:
+            exact = "{" + ",".join(f"{k}={_q(v)}" for k, v in sorted(m.items())) + "}"
+            pts = sorted(p for _, ps in self._rows(exact, since, until) for p in ps)
+            out.append(({k: v for k, v in m.items() if k != "project"}, pts))
+        return out
+
     def first(self, series: str, since: float, until: float) -> tuple[float, float] | None:
         self._sync_reads()
         since, until = _ms(since), _ms(until)

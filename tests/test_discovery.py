@@ -76,17 +76,27 @@ def project(d: Path, on: bool = True) -> Project:
 
 def readings(p: Project, now: float, n: int = N, free: bool = True) -> None:
     """a fills at 3 a step and passes 0.1 of itself to b, which drains at 0.2 of itself (the model lacks a → b);
-    lat/x moves b's residual (b drains faster while it is high); lat/noise moves nothing."""
-    rng, a, b, rows = random.Random(3), 20.0, 10.0, []
+    LATENCY (a sensor's free sample, under a name and labels of its own) moves b's residual (b drains faster while it
+    is high); NOISE moves nothing. Returns the latency's readings."""
+    rng, a, b, rows, free_rows, xs = random.Random(3), 20.0, 10.0, [], [], []
     for i in range(n):
         t = now - (n - i) * W + 1
         x = 4 + 3 * math.sin(i / 9.0)
+        xs.append((t, x))
         rows += [("sensor/a.main", t, a), ("sensor/b.main", t, b)]
-        rows += [("lat/x", t, x), ("lat/noise", t, rng.gauss(10, 1))] if free else []
+        free_rows += [(LATENCY_LABELS, t, x), (NOISE_LABELS, t, rng.gauss(10, 1))]
         moved = 0.1 * a + rng.gauss(0, 0.5)
         a += 3 - moved + rng.gauss(0, 0.5)
         b += moved - 0.2 * b - 0.6 * x + rng.gauss(0, 0.3)
     p.measurements.add_many(rows)
+    if free:
+        p.measurements.put(free_rows)
+    return xs
+
+
+LATENCY_LABELS = {"__name__": "rds_read_latency_ms", "db": "orders"}
+NOISE_LABELS = {"__name__": "cache_noise", "node": "n1"}
+LATENCY = 'rds_read_latency_ms{db="orders"}'
 
 
 ANSWER = {"strategy": "kalman_lna", "nll": 300.0, "lag": 0, "hidden": [],
@@ -144,28 +154,31 @@ def test_the_request_the_stocks_the_boundary_and_the_free_series(tmp_path):
     req, info = dv.request(p, points=40, now=now)
     assert req is None and "read in" in info["why"]          # nothing read yet: said, not searched
     readings(p, now)
+    p.measurements.put([({"__name__": "ergostat_events_total", "type": "x"}, now - 10 * i, float(i)) for i in range(N)])
+    p.measurements.put([({"__name__": "ergostat_items", "kind": "ticket", "state": "open"}, now - 10 * i, 3.0)
+                        for i in range(N)])   # (ergostat's own and an item metric: no free series)
     req, info = dv.request(p, points=N, now=now)
     assert info["stocks"] == ["b", "a"] or info["stocks"] == ["a", "b"]
     assert set(req["run"]["levels"]) == {"a", "b"} and len(req["run"]["t"]) == N
     both = ["estimate", "measured"]
     assert req["run"]["boundary"] == {"a": {"in": both}, "b": {"out": both}}   # only where the model has outside flows
-    assert [x["series"] for x in info["free"].values()] == ["lat/x"]           # the noise is past no band
+    assert [x["series"] for x in info["free"].values()] == [LATENCY]           # the noise is past no band
     assert set(req["inputs"]) == {"free1"} and len(req["inputs"]["free1"]) == N
-    assert info["free_said"].startswith("1 of 0 measured auxiliaries and 2 series no part of the model reads")
+    assert info["free_said"].startswith("1 of 0 measured auxiliaries and 2 series no model part declares")
     req2, info2 = dv.request(p, points=N, free=0, now=now)
     assert "inputs" not in req2 and req2["run"]["boundary"]["a"] == {"in": ["estimate"]}
 
 
 def test_with_no_free_series_it_searches_and_says_so_plainly(tmp_path, monkeypatch, capsys):
-    """No measured auxiliary and nothing in the metrics store beyond the model's own sensors (a collector's own metric
-    lines have no way in yet): the stocks are searched alone, and the block's log says there were none, and why."""
+    """No measured auxiliary and nothing in the metrics store beyond what the model declares (no sensor writes
+    samples of its own): the stocks are searched alone, and the block's log says there were none, and why."""
     p = project(tmp_path)
     now = time.time()
     readings(p, now, free=False)
     req, info = dv.request(p, points=N, now=now)
     assert req is not None and "inputs" not in req and req["run"]["boundary"]["a"] == {"in": ["estimate"]}
     assert info["free_said"].startswith("none: the model has no measured auxiliary, and the metrics store holds no "
-                                        "series beyond the model's own sensors")
+                                        "series beyond what the model declares")
     assert run_program(p, monkeypatch) == 0
     assert "free series: none: the model has no measured auxiliary" in capsys.readouterr().err
 
@@ -177,11 +190,11 @@ def test_a_measured_auxiliary_is_offered_as_a_driver_too(tmp_path):
         "flows:", "auxiliaries:\n  latency:\n    unit: ms\n    sensor:\n      run: echo 1\n      every: 10s\nflows:", 1))
     p = Project(mdl.load(tmp_path))
     now = time.time()
-    readings(p, now)
-    rows = [("sensor/latency.main", t, v) for t, v in p.measurements.range("lat/x", 0, now + 1)]
+    xs = readings(p, now)
+    rows = [("sensor/latency.main", t, v) for t, v in xs]
     p.measurements.add_many(rows)
     req, info = dv.request(p, points=N, now=now)
-    assert {x["name"] for x in info["free"].values()} == {"auxiliary.latency", "lat/x"}
+    assert {x["name"] for x in info["free"].values()} == {"auxiliary.latency", LATENCY}
     found = dv.findings({**ANSWER, "flows": [{"from": "b", "to": None, "rate": {"form": "linear", "terms": [
         {"stock": a, "k": 0.6}]}} for a, x in info["free"].items() if x["name"] == "auxiliary.latency"]},
         info, p.model.spec)
@@ -195,11 +208,11 @@ def test_found_again_is_the_same_item_and_gone_when_not(tmp_path, monkeypatch):
     sent = json.loads((tmp_path / "seen.json").read_text())
     assert sent["inputs"] and sent["run"]["boundary"]
     items = {i.fields["what"]: i for i in dv.standing(p)}
-    assert set(items) == {"flow", "driver", "drift"}          # a → b, b's outflow with lat/x, b's drift
+    assert set(items) == {"flow", "driver", "drift"}          # a → b, b's outflow with the latency, b's drift
     flow = items["flow"]
     assert flow.state == "found" and flow.fields["inferred"] is True and flow.fields["about"] == ["stock.a", "stock.b"]
     assert flow.fields["gain"] == 120.0 and flow.fields["rate"]["per_hour"] == pytest.approx(0.1 * 360)
-    assert items["driver"].fields["series"] == ["lat/x"]
+    assert items["driver"].fields["series"] == [LATENCY]
     assert run_program(p, monkeypatch) == 0                   # found again: the same items, still found
     again = {i.fields["what"]: i for i in dv.standing(p)}
     assert again["flow"].id == flow.id and again["flow"].state == "still-found" and again["flow"].fields["runs"] == 2

@@ -123,29 +123,68 @@ def _held(vals: list[float | None]) -> list[float | None]:
     return out
 
 
+FREE_MARKER: str | None = None   # the label a sensor's free samples carry (the owner's decision, 2026-12-01; its name
+#                                  once it lands): with it, only those; until then every sample under a name of its own
+
+
+def _not_free(spec):
+    """Which labelled samples are no free series: ergostat's own (``ergostat_*``) and the projections' item metrics
+    (``KIND_items`` and the rest, ``promnames.item_labels``), by their names: the model's projections' own, and any
+    name ending as an item metric does that carries an item metric's labels (a projection since taken out)."""
+    from ..promnames import _SUFFIXES, ENGINE, ITEM, word
+    sfx = {*_SUFFIXES, *ITEM.values()}
+    taken = {f"{word(k)}_{s}" for k in spec.items for s in sfx}
+    ends = tuple(f"_{s}" for s in sfx)
+
+    def skip(m: dict) -> bool:
+        name = str(m.get("__name__", ""))
+        return (name.startswith(ENGINE) or name in taken
+                or (name.endswith(ends) and bool({"state", "from", "to", "field", "le"} & set(m))))
+    return skip
+
+
+def _named(m: dict) -> str:
+    """A sample's series as PromQL writes it: ``name{label="v",...}``."""
+    rest = ",".join(f'{k}="{v}"' for k, v in sorted(m.items()) if k != "__name__")
+    return f"{m.get('__name__', '')}{{{rest}}}" if rest else str(m.get("__name__", ""))
+
+
+def _bucketed(pts: list[tuple[float, float]], grid) -> list[float | None]:
+    """Readings as each bucket's mean, None where a bucket has none."""
+    sums, counts, w = [0.0] * grid.n, [0] * grid.n, grid.width
+    for t, v in pts:
+        b = min(grid.n - 1, int((t - grid.since) // w)) if w > 0 else 0
+        if 0 <= b < grid.n:
+            sums[b] += v
+            counts[b] += 1
+    return [sums[i] / counts[i] if counts[i] else None for i in range(grid.n)]
+
+
 def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) -> tuple[list[dict], str]:
     """Up to ``most`` metrics that are not stocks, by how much each moves with the residuals (each ``{series, name, r,
     with, points}``), strongest first; none past the noise band. Two sources: the model's own measured auxiliaries
-    (a load, a latency: named ``auxiliary.NAME``), and this project's series no part of the model reads (a program's
-    or a collector's own metric lines: named by the series). With them, what was looked at said plainly (``said``), above all when there is none."""
+    (a load, a latency: named ``auxiliary.NAME``), and the series in the metrics store that no model part declares
+    (a sensor's samples written under names and labels of their own: named as PromQL writes them), the ``LOOKED``
+    written last, read through the store (``Victoria.labelled``). With them, what was looked at said plainly
+    (``said``), above all when there is none."""
     from ..spec.ir import template_made
     if most <= 0 or not resid:
         return [], "none asked for" if most <= 0 else "none: no stock to relate one to"
-    own = {s.series for s in spec.sensors()}
     aux = [{"series": s.series, "name": f"auxiliary.{n}"} for n, a in spec.auxiliaries.items() if not template_made(a)
            for s in a.sensors.values() if read_on(s)]
-    try:
-        listed = p.measurements.series()
-    except Exception:                                   # (a store that cannot list: the auxiliaries alone)
-        listed = []
-    free = [x for x in listed if x["series"] not in own and (x.get("last") or 0) >= grid.since]
-    seen = aux + [{"series": x["series"], "name": x["series"]}
-                  for x in sorted(free, key=lambda x: -(x.get("last") or 0))[:LOOKED]]
-    out = []
-    for x in seen:
+    seen = []
+    for x in aux:
         vals: list[float | None] = [None] * grid.n
         for b, mean, _t, _v in p.measurements.bucketed(x["series"], grid.since, grid.until, grid.n):
             vals[b] = mean
+        seen.append((x, vals))
+    try:
+        labelled = p.measurements.labelled(grid.since, grid.until, LOOKED, _not_free(spec), FREE_MARKER)
+    except Exception:                                   # (a store that cannot list them: the auxiliaries alone)
+        labelled = []
+    seen += [({"series": _named(m), "name": _named(m), "labels": m}, _bucketed(pts, grid)) for m, pts in labelled]
+    out = []
+    for x, vals in seen:
         if sum(v is not None for v in vals) < COVERED * grid.n:
             continue
         u = _held(vals)
@@ -153,13 +192,13 @@ def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) 
         if best is None or best[3] < MIN_POINTS or best[0] < Z / math.sqrt(best[3]):
             continue
         out.append({**x, "r": round(best[1], 3), "with": best[2], "points": best[3], "values": u})
-    said = (f"{len(out[:most])} of {len(aux)} measured auxiliaries and {len(free)} series no part of the model reads "
-            f"(the newest {min(len(free), LOOKED)} looked at)" + ("" if out else ": none moved with the residuals past the noise band")
-            + ("" if free else "; no series beyond the model's own sensors is in the metrics store (a collector's own metric "
-                                "lines have no way into it yet)"))
+    said = (f"{len(out[:most])} of {len(aux)} measured auxiliaries and {len(labelled)} series no model part declares"
+            + ("" if out else ": none moved with the residuals past the noise band"))
+    if not labelled:
+        said += "; the metrics store holds no series beyond what the model declares"
     if not seen:
-        said = ("none: the model has no measured auxiliary, and the metrics store holds no series beyond the model's own "
-                "sensors (a collector's own metric lines have no way into it yet)")
+        said = ("none: the model has no measured auxiliary, and the metrics store holds no series beyond what the model "
+                "declares")
     return sorted(out, key=lambda x: -abs(x["r"]))[:most], said
 
 

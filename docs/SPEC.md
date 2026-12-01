@@ -8944,8 +8944,8 @@ its change); their levels on `discover-points` (240) steps at the slowest of the
 model's **boundary** declared (each stock's outside sides: where the model has a flow from or to outside it, or a stock
 not searched), so kalman_lna puts an outside flow only where the model has one and what it finds between the stocks is
 what the model lacks; and up to `discover-free` (4) **free series**, metrics that are not stocks: the model's own
-measured auxiliaries (named `auxiliary.NAME`) and this project's metric series that no part of the model reads (of
-these, the 64 read most recently; named by the series; a collector's own metric lines have no way into the store yet, so for now these are what a program writes there by other means, and the block's log says plainly when there are none), those whose value a step before moves most with a searched
+measured auxiliaries (named `auxiliary.NAME`) and the series in the metrics store that no model part declares (samples a
+sensor writes under names and labels of their own, the owner's decision of 2026-12-01; ergostat's own `ergostat_*` and the projections' item metrics left out; listed by one PromQL query of each series' last time over the window, the 64 written last read, named as PromQL writes them, `name{label="v"}`; the block's log says plainly what it looked at, and when there are none), those whose value a step before moves most with a searched
 stock's residual (|r| past 2.576/√n). A free series goes as an `input` (a driver a rate may read, on a side the model declares, which
 may then be "measured" as well as "estimate"), never as a stock: a latency, a share or a load is nothing conserved
 that flows move. The search's budget is `discover-budget` (100s; its process stopped 30 s after).
