@@ -36,8 +36,11 @@ def kind():
     on = {f"{FAULT}.started": "open", f"{FAULT}.changed": "open", f"{FAULT}.cleared": "cleared"}
     return ItemKind(FAULT, f"{FAULT}/*", list(STATES), on, ["what", "why", "since", "lasted"], {}, None,
                     "each part of the engine's own loop that failed: open while it fails, cleared when it next "
-                    "succeeds, with why, since when and how long it lasted; its history each time it failed (built in, "
-                    "SPEC §9.1)", sealed=True, finished=["cleared"])
+                    "succeeds, with what, why, since when and how long it lasted; its history each time it failed. "
+                    "Ergostat counts the open ones in the page's header (N engine faults, a link to them) and in the "
+                    "overview's Health panel; none asks for an answer: it clears itself when its part next succeeds, "
+                    "and one that stays open is a part of the engine's work not being done (built in, SPEC §9.1)",
+                    sealed=True, finished=["cleared"])
 
 
 def item_of(part: str) -> str:

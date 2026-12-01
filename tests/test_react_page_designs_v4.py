@@ -117,3 +117,21 @@ def test_v4_inbox(browser, site):
     present(pg, "Each decision", "Written for you by policy")
     assert settled(pg) == []
     pg.close()
+
+
+def test_v4_one_of_ergostats_own_projections_says_what_ergostat_does_with_it(browser, site):
+    """The owner, 2026-12-01: an engine fault's list said "Nothing in the model reads it yet". Ergostat's own projection
+    says what ergostat keeps it for (its description) in that place; the stocks and flows built on it are left out
+    while there are none."""
+    pg = opened(browser, site + "/ergostat.fault?design=v4")
+    level(pg, "3")
+    present(pg, "What ergostat does with it")
+    panel(pg, "What ergostat does with it").get_by_text("engine faults", exact=False).wait_for(timeout=WAIT)
+    assert panel(pg, "What the model built on it").count() == 0
+    assert pg.get_by_text("Nothing in the model reads it yet").count() == 0
+    assert settled(pg) == []
+    pg.close()
+    pg = opened(browser, site + "/task?design=v4")                     # (the model's own: no such panel)
+    present(pg, "What the model built on it")
+    assert panel(pg, "What ergostat does with it").count() == 0
+    pg.close()

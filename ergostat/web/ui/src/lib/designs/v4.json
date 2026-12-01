@@ -874,7 +874,7 @@
      "title": "What the model built on it",
      "size": "m",
      "fit": true,
-     "note": "the stocks and flows that count its objects",
+     "note": "the stocks and flows that count its objects; left out while nothing does",
      "query": {
       "model": "all | projection $projection | where kind != projection | show name, kind, system, level, rate | sort kind, name | as table"
      },
@@ -901,6 +901,28 @@
        }
       ],
       "empty": "Nothing in the model reads it yet."
+     },
+     "quiet": true
+    },
+    {
+     "panel": "document",
+     "id": "does",
+     "title": "What ergostat does with it",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "one of ergostat's own projections: what it keeps it for",
+     "query": {
+      "sql": "select description as does from model_projections where projection = :projection and substr(projection, 1, 9) = 'ergostat.'"
+     },
+     "draw": {
+      "format": "fields",
+      "columns": [
+       {
+        "name": "does",
+        "title": ""
+       }
+      ]
      }
     },
     {
