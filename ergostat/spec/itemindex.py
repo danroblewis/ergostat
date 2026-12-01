@@ -90,7 +90,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 20                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 21                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -101,7 +101,8 @@ VERSION = 20                # of the index's layout: a different one is rebuilt 
 #                             its events' own time, time:, times its moves by it, a state delivered late placed;
 #                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
 #                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
-#                             recorded, about an item or not; 20: run_links, a run's item kept past the cap)
+#                             recorded, about an item or not; 20: run_links, a run's item kept past the cap; 21: stays, each
+#                             state's entries and closed stays in log-spaced buckets, folded as moves are)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -142,6 +143,7 @@ create table if not exists kind_events (kind integer, ev integer, at real, n int
 create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
 create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
 create table if not exists run_links (item text, run text, t real, primary key (item, run)) without rowid;
+create table if not exists stays (kind integer, state integer, b integer, n integer, primary key (kind, state, b)) without rowid;
 create index if not exists run_links_t on run_links(t);
 """
 UNPROJECTED = "unprojected"    # the table of the ids no projection matches
@@ -180,6 +182,43 @@ def _steps_from_moves(c: sqlite3.Connection) -> None:
     c.executemany("insert into steps(kind, frm, dst, n) values (?,?,?,?)", [(*k, n) for k, n in got.items()])
     c.execute("insert into meta(key, value) values ('steps', 1) on conflict(key) do update set value = excluded.value")
     c.execute("commit")
+
+
+STAY_LO, STAY_STEP = 0.1, 1.1   # stays' buckets: under 0.1 s, then each 10% longer than the one before (to ~centuries)
+
+
+def stay_bucket(d: float) -> int:
+    """The bucket of a stay of ``d`` seconds: 0 under ``STAY_LO``; else 1 + floor(log(d / STAY_LO) / log(STAY_STEP))."""
+    return 0 if d < STAY_LO else 1 + int(math.log(d / STAY_LO) / math.log(STAY_STEP))
+
+
+def bucket_value(b: int) -> float:
+    """A bucket's stay, said as the middle of its bounds (geometric): within 5% of any stay in it."""
+    return STAY_LO / 2 if b <= 0 else STAY_LO * STAY_STEP ** (b - 1) * math.sqrt(STAY_STEP)
+
+
+def quantile(buckets: dict[int, int], extra: list[float], q: float) -> float | None:
+    """The ``q`` quantile (0 to 1) of the stays the buckets hold and the ``extra`` ones (open stays, to now), each said as
+    its bucket's middle: within 5% of the exact one."""
+    xs = dict(buckets)
+    for d in extra:
+        b = stay_bucket(max(0.0, d))
+        xs[b] = xs.get(b, 0) + 1
+    n = sum(xs.values())
+    if not n:
+        return None
+    order = sorted(xs)
+
+    def nth(i: int) -> float:                       # the i-th stay, smallest first (0-based), as its bucket says it
+        seen = 0
+        for b in order:
+            seen += xs[b]
+            if seen > i:
+                return bucket_value(b)
+        return bucket_value(order[-1])
+    at = q * (n - 1)                                # between the two nearest, as the exact median and percentile are
+    lo = int(at)
+    return nth(lo) + (at - lo) * (nth(min(lo + 1, n - 1)) - nth(lo))
 
 
 def table_of(kind: str | None) -> str:
@@ -844,6 +883,9 @@ class Index:
             if it.moves:
                 kn = self.nid(it.kind)
                 self._count_moves(rid, kn, [(self.nid(m["from"]), self.nid(m["to"])) for m in it.moves])
+                prev = self.db.execute("select t, dst from moves where rid = ? order by rowid desc limit 1", (rid,)).fetchone()
+                self._count_stays(kn, ([prev] if prev else []) + [(m["time"], self.nid(m["to"])) for m in it.moves],
+                                  1, entries_from=1 if prev else 0)
                 self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type, source) values (?,?,?,?,?,?,?,?)",
                                     [(rid, kn, m["time"], self.nid(m["from"]), self.nid(m["to"]), m["event"], self.nid(m["type"]),
                                       self.nid(m.get("source"))) for m in it.moves])
@@ -934,17 +976,51 @@ class Index:
                                 [(kn, f, d, n) for (f, d), n in got.items()])
 
     def _unstep(self, rids: list[int]) -> None:
-        """Their moves taken out of ``steps`` (before the moves are deleted)."""
+        """Their moves taken out of ``steps`` and ``stays`` (before the moves are deleted)."""
         by: dict[int, tuple] = {}
         for i in range(0, len(rids), 500):
             part = rids[i:i + 500]
-            for rid, kn, f, d in self.db.execute(f"select rid, kind, frm, dst from moves where rid in "
-                                                 f"({','.join('?' * len(part))}) order by rid, rowid", part):
-                by.setdefault(rid, (kn, []))[1].append((f, d))
-        for rid, (kn, pairs) in by.items():
+            for rid, kn, f, d, t in self.db.execute(f"select rid, kind, frm, dst, t from moves where rid in "
+                                                    f"({','.join('?' * len(part))}) order by rid, rowid", part):
+                by.setdefault(rid, (kn, [], []))[1].append((f, d))
+                by[rid][2].append((t, d))
+        for rid, (kn, pairs, timed) in by.items():
             self._count_moves(rid, kn, pairs, -1, None)
+            self._count_stays(kn, timed, -1)
         if by:
             self.db.execute("delete from steps where n <= 0")
+            self.db.execute("delete from stays where n <= 0")
+
+    def _count_stays(self, kn: int | None, moves: list[tuple], sign: int, entries_from: int = 0) -> None:
+        """Each state's entries (``b`` -1) and closed stays (each in its log-spaced bucket, ``stay_bucket``) from one
+        item's moves in order, (time, state) each: a stay ends where the next move begins, as ``item_spans`` says (never
+        less than 0). ``entries_from``: the first move that is new (the one before it was counted already)."""
+        got: dict[tuple, int] = {}
+        for i, (t, d) in enumerate(moves):
+            if i >= entries_from:
+                got[(d, -1)] = got.get((d, -1), 0) + sign
+            if i + 1 < len(moves):
+                b = stay_bucket(max(moves[i + 1][0], t) - t)
+                got[(d, b)] = got.get((d, b), 0) + sign
+        if got:
+            self.db.executemany("insert into stays(kind, state, b, n) values (?,?,?,?) "
+                                "on conflict(kind, state, b) do update set n = n + excluded.n",
+                                [(kn, d, b, n) for (d, b), n in got.items()])
+
+    @_healing
+    def stay_stats(self, kind: str) -> dict[str, dict]:
+        """Each state of a kind: its entries, and its closed stays as {bucket: n} (``stay_bucket``), as folded."""
+        k = self.known(kind)
+        if k == -1:
+            return {}
+        out: dict[str, dict] = {}
+        for st, b, n in self.db.execute("select state, b, n from stays where kind = ? and n > 0", (k,)):
+            x = out.setdefault(self.name(st), {"entries": 0, "buckets": {}})
+            if b == -1:
+                x["entries"] = n
+            else:
+                x["buckets"][b] = n
+        return out
 
     def _keep_numbers(self, rid: int, it: Item, rows: list[tuple], restored: bool) -> None:
         """An item's changes of its numeric fields written (``restored``: a snapshot's history in place of what was

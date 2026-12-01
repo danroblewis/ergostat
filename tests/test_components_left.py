@@ -52,3 +52,48 @@ def test_the_left_options_are_declared_and_checked():
     assert {"group", "totals", "join", "answer"} <= set(sd.DRAW["table"])
     for f in ("sparkline", "actions", "indicator"):
         assert f in sd.DRAW["table"]["columns"][1]
+
+
+def test_since_start_reads_each_state_s_folded_stays_never_every_stay(tmp_path, monkeypatch):
+    """Over the whole record ("Since start"), past STAYS_EXACT_MOST stays, a projection's states (its process map, its
+    moves graph) are read from the stays the item index folds as each move comes (entries counted, closed stays in
+    10%-wide buckets) and the items in each state now: what a poll reads stays the same however long the record is
+    (every stay read grew with the record and slowed a long run's pages). The answer agrees with the exact one: the
+    same items, entries and oldest; median and p90 within 10%. The index layout is 21."""
+    import shutil
+    import time as _t
+
+    from ergostat import model as mdl
+    from ergostat.modelquery import rows
+    from ergostat.modelquery.ask import Asker
+    from ergostat.spec import itemindex
+    from ergostat.store import Project
+    from ergostat.web.server import Live
+    from tests.test_model_query import ROOT
+    assert itemindex.VERSION == 21
+    d = tmp_path / "chirp"
+    shutil.copytree(ROOT / "fixtures" / "model-query", d)
+    p = Project(mdl.load(d))
+    now = _t.time()
+    for n in range(60):
+        for j, s in enumerate(("arrived", "started", "stopped")[: 1 + n % 3]):
+            p.events.add(f"task.{s}", item=f"task/{n}", at=now - 5000 + 50 * n + (7 + n) * j * 3)
+    sql = []
+
+    def states(most):
+        monkeypatch.setattr(rows, "STAYS_EXACT_MOST", most)
+        a = Asker(Live(p), p, now - 86400, now, 60, _t.monotonic() + 10, False)
+        real = a.sql
+        a.sql = lambda text, params: sql.append(text) or real(text, params)
+        return {x["state"]: x for x in rows.process_states(a, "task")}
+    exact = states(10**9)
+    assert any("item_spans" in t for t in sql)
+    sql.clear()
+    folded = states(0)
+    assert sql and not any("item_spans" in t for t in sql)
+    for s, x in exact.items():
+        y = folded[s]
+        assert (y["now"], y["ids"], y["entered"], y["finished"]) == (x["now"], x["ids"], x["entered"], x["finished"]), s
+        assert (x["oldest"] is None and y["oldest"] is None) or y["oldest"] == pytest.approx(x["oldest"]), s
+        for q in ("median", "p90"):
+            assert (x[q] is None) == (y[q] is None) and (x[q] is None or y[q] == pytest.approx(x[q], rel=0.1)), (s, q, x, y)

@@ -2450,6 +2450,9 @@ def process_states(a: Asker, k: str) -> list[dict]:
     stay over the window (``median``, ``p90``; a stay still open counts to now), how long the longest there now has
     waited (``oldest``), how many times any item ever entered it (``entered``: none, not reached) and whether it is
     finished. Compiled SQL over ``item_list`` and ``item_spans``, ``:projection`` bound."""
+    folded = None if a.dry else _folded_stays(a, k)
+    if folded is not None:
+        return _named_fields(a, k, folded)
     span = ('from item_spans sp where sp.projection = :projection and sp.state = st.state '
             'and (sp."left" is null or sp."left" >= :since)')
     sql = ('select st.state as state, '
@@ -2474,6 +2477,50 @@ def process_states(a: Asker, k: str) -> list[dict]:
         out.append({"state": s, "now": int(now or 0), "ids": ids, "median": med, "p90": p90,
                     "oldest": None if s in done or not now else oldest, "entered": int(entered or 0),
                     "finished": s in done})
+    return _named_fields(a, k, out)
+
+
+STAYS_EXACT_MOST = 5_000    # closed stays a window over the whole record reads exactly; past them, the folded buckets
+
+
+def _folded_stays(a: Asker, k: str) -> list[dict] | None:
+    """``process_states`` from the stays the item index folds as moves come (``itemindex.stay_stats``: each state's
+    entries and its closed stays in buckets within 5%), when the window holds the whole record ("Since start") and the
+    stays are past ``STAYS_EXACT_MOST``: what a poll reads is each state's buckets and the items in it now, never every
+    stay the record has made (which grew with the record and slowed a long run's pages). None: the exact reading."""
+    from ..spec import itemindex as ii
+    from ..spec.projections import index_of
+    if a.p is None or (start := ii.record_start(a.p)) is None or a.since > start:
+        return None
+    ix = index_of(a.p)
+    if ix is None:
+        return None
+    stats = ix.stay_stats(k)
+    if sum(n for x in stats.values() for n in x["buckets"].values()) < STAYS_EXACT_MOST:
+        return None
+    got = a.sql("select st.state, l.id, :until - l.entered from model_states st left join item_list l on "
+                "l.projection = :projection and l.state = st.state where st.projection = :projection "
+                "order by st.ord, l.entered, l.id", {"projection": k})
+    if got is None:
+        return None
+    done = finished_of(a, k)
+    states: dict[str, list] = {}
+    for st, i, open_for in got[1]:
+        x = states.setdefault(st, [])
+        if i is not None:
+            x.append((str(i), open_for))
+    out = []
+    for st, its in states.items():
+        f = stats.get(st, {"entries": 0, "buckets": {}})
+        stays = [d for _, d in its if d is not None]
+        out.append({"state": st, "now": len(its), "ids": [i for i, _ in its[:TOKENS_MOST]],
+                    "median": ii.quantile(f["buckets"], stays, 0.5), "p90": ii.quantile(f["buckets"], stays, 0.9),
+                    "oldest": None if st in done or not its else max(stays, default=None), "entered": f["entries"],
+                    "finished": st in done})
+    return out
+
+
+def _named_fields(a: Asker, k: str, out: list[dict]) -> list[dict]:
     # (the named items' short text fields, for a token's words: node.tokens "{source} · {type}")
     named = sorted({i for x in out for i in x["ids"]})
     if named:
