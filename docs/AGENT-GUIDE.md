@@ -596,6 +596,30 @@ An agent whose last run failed, that never ran on its schedule, or that ran unde
 over the window's record ("behind: 10 of ~120") is marked in red with its reason under the row, and counted on the
 page's top line.
 
+When the person wants an alert or a monitor on a number they found by querying ("tell me when more than 20 requests
+wait"), it is a goal on what a sensor reads. The Query page's **Make a goal…** writes it from the query on the page
+(they give the direction, level and unit, see the YAML, and Save it as their own); by hand it is one of:
+
+```yaml
+goals:
+  waiting-few:                     # a model query of one part: the goal on that part, read by its own sensors
+    stock: requests-awaiting
+    hold: "<= 20"
+  arrivals-bounded:                # PromQL of one series (sum(...), a label matcher), every 15 s
+    query: "sum(increase(ergostat_events_total{type=\"request.arrived\"}[1h]))"
+    hold: "<= 50"
+    unit: requests
+  few-open:                        # SQL answering one number, over the item views, every minute
+    query: "SELECT count(*) FROM item_list WHERE projection = 'request' AND state = 'awaiting-approval'"
+    source: sql
+    hold: "<= 20"
+    unit: requests
+```
+
+A query that answers several series is not a goal's yet: choose one, or reduce them (`sum`, `count`, `max`). An
+events-language query is counted in SQL over the `events` view (`SELECT sum(n) FROM events WHERE type = '...' AND
+at > :since`). A sensor has no page, so a query reading the page's words (`:projection`, `$system`) says them itself.
+
 When the person wants a limit ("no more than $5 a day on AI"), make it a goal, read from a built-in measure, and gate
 the AI blocks on it, so the loop that does the work also stops when the money is spent:
 

@@ -626,6 +626,36 @@ def save(live, body: bytes, window: float, reset: bool = False) -> tuple[int, di
     return 200, got
 
 
+def goal(live, path: str, body: bytes, window: float) -> tuple[int, dict]:
+    """``POST /api/goals/draft`` and ``/api/goals/save`` with ``{source, text, direction, level, unit, name?, system?,
+    params?, expect?}``: the goal a query and the owner's setpoint make (numbers/goalfrom.py), as the YAML it adds,
+    and, on Save, written as the owner's own change and accepted at once, as a dashboard's Save is (``save``)."""
+    p = live.get()
+    if spec_of(p) is None:
+        return 400, {"error": "the model is an ergostat.toml: goals are declared in ergostat.yaml"}
+    from ..numbers import goalfrom
+    try:
+        ask = json.loads(body or b"null")
+    except (ValueError, RecursionError):
+        return 400, {"error": "the goal is not JSON"}
+    if not isinstance(ask, dict):
+        return 400, {"error": "the goal is {source, text, direction, level, unit}"}
+    if path == "goals/draft":
+        try:
+            got = goalfrom.draft(live, p, ask)
+        except goalfrom.GoalError as e:
+            return 409, {"error": str(e)}
+        return 200, {k: v for k, v in got.items() if k != "edit"}
+    oldest = min((t for t in (p.events.first_time(), p.measurements.first_time()) if t), default=None)
+    snap = {"at": time.time(), "window": window, "starts": oldest}
+    try:
+        got = goalfrom.save(live, p, ask, snap, by=who())
+    except pr.ProposalError as e:
+        return 409, {"error": str(e)}
+    live.reloaded()
+    return 200, {"goal": got["goal"], "yaml": got["yaml"], "file": got["file"], "id": got.get("id")}
+
+
 def post(live, path: str, window: float, q: dict | None = None) -> tuple[int, dict]:
     """``POST /api/estimate?calibrate=parts|systems|whole`` (calibrate, and make the proposals),
     ``/api/propose?whatif=NAME:V,NAME:V`` (the owner's what-if, every value tried made one proposal; or

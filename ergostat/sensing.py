@@ -75,7 +75,7 @@ def what(spec: Spec, x: Sensor) -> str:
     if x.query:
         src = spec.sources.get(x.query.get("source") or "")
         head = src.type if src is not None and src.type not in ("command",) else (x.query.get("source") or "query")
-        body = x.query.get("promql") or ", ".join(f"{k} {v}" for k, v in x.query.items() if k != "source")
+        body = x.query.get("promql") or x.query.get("sql") or ", ".join(f"{k} {v}" for k, v in x.query.items() if k != "source")
         return f"{head}: {body}"
     if x.changes:
         c = x.changes

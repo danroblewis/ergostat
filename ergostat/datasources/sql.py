@@ -169,6 +169,67 @@ def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = Fa
         raise _refusal(e, why, seconds) from None
 
 
+READING_WINDOW = 3600.0     # what a sensor's SQL query binds :since to: an hour before the reading (:until, now)
+READING_STEP = 60.0
+
+
+def one_number(cols: list[str], rows: list[tuple]) -> tuple[float | None, str]:
+    """The one number a sensor reads from a SQL answer, or None and why not: one row holding one number (``SELECT
+    count(*) ...``), or a series (a first column ``time``) of one line, its latest value."""
+    if cols and cols[0] == "time" and len(cols) > 1:
+        f = _frame(cols, rows)
+        if f["shape"] == "series":
+            if len(f["series"]) != 1:
+                return None, (f"it answers {len(f['series'])} series, and a sensor reads one: choose one (where ...) "
+                              "or reduce them to one (sum, count, max)")
+            got = [v for v in f["series"][0]["values"] if v is not None]
+            return (float(got[-1]), "") if got else (None, "its series has no value in the window")
+    if len(rows) != 1:
+        return None, (f"it answers {len(rows)} rows, and a sensor reads one number: reduce them to one row (count, sum, "
+                      "max) or choose one (where ...)")
+    nums = [v for v in rows[0] if isinstance(v, int | float) and not isinstance(v, bool)]
+    if not nums:
+        return None, "its row holds no number"
+    if len(nums) > 1:
+        return None, f"its row holds {len(nums)} numbers ({', '.join(cols)}), and a sensor reads one: select only it"
+    return float(nums[0]), ""
+
+
+def unreadable(text: str) -> str | None:
+    """Why a sensor cannot read this SQL text, which a page could: it reads one of the page's words (a sensor has no
+    page), or the forecast's views (worked out for the page). None when it can."""
+    from ..query.parse import ADDRESS
+    from ._interpolate import sql_unbound
+    if (got := sql_unbound(text, ADDRESS, set())) is not None:
+        return (f":{got[0]} (line {got[1]} of the SQL) reads the page's word {got[0]}, and a sensor has no page: write "
+                f"the {got[0]} it is about into the query")
+    if {x.lower() for x in _WORD.findall(text)} & {*_itemviews.FORECAST, *_itemviews.GROUP_FUNCTIONS}:
+        return "a sensor does not read the forecast's views: they are worked out for the page"
+    return None
+
+
+def reading(spec, events, text: str, seconds: float, now: float | None = None) -> tuple[float | None, str]:
+    """A sensor's reading of a SQL query (``query: {source: sql, sql: ...}``) over this project's item views, as any
+    SQL query is asked (checked, bounded): ``:since`` an hour before now, ``:until`` now, ``:step`` a minute, the page's
+    words null (a sensor has no page); the number ``one_number`` reads from it, or None and why not."""
+    why = unreadable(text)
+    if why:
+        return None, why
+    from ..query.parse import PARAMS
+    now = time.time() if now is None else now
+
+    class _Asking:                               # what rows() reads of a project: its record (the item index's)
+        pass
+    p = _Asking()
+    p.events = events
+    params = {**dict.fromkeys(PARAMS), "since": now - READING_WINDOW, "until": now, "step": READING_STEP}
+    try:
+        cols, got = rows(p, spec, text, params, max(0.5, min(seconds, 10.0)))
+    except SourceError as e:
+        return None, f"sql: {e}"
+    return one_number(cols, got)
+
+
 def _bound_vars(chosen: dict) -> dict:
     """A dashboard's variables as SQL binds them: ``:NAME`` the one value chosen, or null when none is (all, or not
     set: the query says what null means, ``:source is null or source = :source``); several chosen are refused (SQL

@@ -2732,6 +2732,11 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
             from ..store import state_dir
             return prometheus(metrics_url(getattr(spec, "storage", None)), str(s.query.get("promql", "")), s.timeout,
                               extra_label=f"project={metrics_project(state_dir(spec.name, spec.root))}")
+        if src is None and s.query["source"] == "sql":       # this project's item views (SPEC §4e): one number
+            if events is None:
+                return None, "a SQL query reads the project's item index, and there is no record here"
+            from ..datasources.sql import reading
+            return reading(spec, events, str(s.query.get("sql", "")), s.timeout)
         if src.type == "prometheus":
             return prometheus(src.url, str(s.query.get("promql", "")), s.timeout)
         if src.type == "ergostat":                           # a remote ergostat's reading (SPEC §4c)

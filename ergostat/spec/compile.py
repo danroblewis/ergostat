@@ -71,6 +71,7 @@ from .handlers import key_glob, one_literal, when_type
 from .load import SINGULAR, Document, Map, Problem, Where
 
 COMMON = {"system", "description"}
+SQL_SOURCE = "sql"          # a sensor's query of this project's own item views (SPEC §4e), never declared: one number
 SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
                "unit", "description", "averages", "runs-on"}
 ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum"}
@@ -541,8 +542,9 @@ class Compiler:
     # ---- sections
 
     def goal_query(self, name: str, m: Map, what: str, spec) -> Ref | None:
-        """A goal on a query (``query:``, PromQL, read through ``source:``, the built-in ``ergostat`` by default): its
-        process variable made a part of the model, an auxiliary named for the goal, read every ``every:`` (15s), so it
+        """A goal on a query (``query:``, PromQL, read through ``source:``, the built-in ``ergostat`` by default; or
+        ``source: sql``, one SELECT over this project's item views answering one number: SPEC §8): its process variable
+        made a part of the model, an auxiliary named for the goal, read every ``every:`` (15s; a SQL query's 1m), so it
         is drawn and can be read by blocks and projections like any other. Promote it to its own auxiliary when another
         part reads it too."""
         if name in spec.auxiliaries or name in spec.stocks or name in spec.flows:
@@ -550,8 +552,10 @@ class Compiler:
                      m.at("query"), "defined-twice", f"auxiliary.{name}")
             return None
         where = m.at("query")
-        q = Map({"source": str(m.get("source") or "ergostat"), "promql": str(m["query"])})
-        s = Map({"query": q, "every": m.get("every") or "15s"})
+        source = str(m.get("source") or "ergostat")
+        sql = source == SQL_SOURCE and source not in spec.sources
+        q = Map({"source": source, "sql" if sql else "promql": str(m["query"])})
+        s = Map({"query": q, "every": m.get("every") or ("1m" if sql else "15s")})
         owner = Map({"sensor": s})
         for x in (q, s, owner):
             x.where = where
@@ -2368,6 +2372,10 @@ class Compiler:
             own = s.query and s.query.get("source") in ("ergostat", "promql") and s.query["source"] not in spec.sources
             if own:
                 pass                                     # the built-in source: this project's readings (SPEC §4b)
+            elif s.query and s.query.get("source") == SQL_SOURCE and SQL_SOURCE not in spec.sources:
+                if not str(s.query.get("sql") or "").strip():   # this project's item views (SPEC §4e): one number
+                    self.err(f"sensor {s.of.name}.{s.name}: a sql query needs sql: (one SELECT answering one number)",
+                             s.where, "missing-key")
             elif s.query and s.query.get("source") not in spec.sources:
                 self.err(f"sensor {s.of.name}.{s.name}: source {s.query.get('source')!r} is not under sources:", s.where,
                          "unknown-ref")

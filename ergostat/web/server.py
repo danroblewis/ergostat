@@ -1708,6 +1708,9 @@ def handler(project):
                 elif u.path in ("/api/dashboards/save", "/api/dashboards/reset"):   # edited in place: written now
                     from .numbers_api import save
                     code, data = save(live, body, _window(q), reset=u.path.endswith("/reset"))
+                elif u.path in ("/api/goals/draft", "/api/goals/save"):   # a goal made from a query (Query page)
+                    from .numbers_api import goal
+                    code, data = goal(live, u.path.removeprefix("/api/"), body, _window(q))
                 elif u.path in ("/api/projections/try", "/api/projections/save", "/api/projections/review",
                                 "/api/projections/fold", "/api/events/query", "/api/events/kinds"):   # the projection workbench (SPEC §5a)
                     from .projection_api import BODY_MOST

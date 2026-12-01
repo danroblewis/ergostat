@@ -93,6 +93,14 @@ a disturbance is added to the model.
 - **A stock is projection-backed or measured from outside.** Projection-backed: its sensor counts a projection's
   items, the projection its unit (a SQL query over the item views). Measured from outside: a program, PromQL, a
   builtin measure or a person reads it, unmodelled. Both are stocks; neither is an auxiliary.
+- **A goal is made from a query** (2026-11-30, the owner's decision on the Query page: "Make a goal from this"; an
+  alert or a monitor, in ergostat's words, is a goal: a setpoint on what a sensor reads). The owner gives the
+  direction, level and unit; the page shows the YAML it adds and Save writes it as the owner's own declared goal
+  (accepted at once, never `inferred:`), refused when `check` fails. A model query of one part's series makes the
+  goal on that part; PromQL of one series a `query:` goal; SQL answering one number a `query:` goal with
+  `source: sql` (a sensor may now read this project's item views: one row's number, or one series' latest, `:since`
+  an hour back, every minute). Several series are refused, saying to choose one or reduce them; an events query is
+  refused, saying to count it in SQL over the `events` view.
 
 ## Agents
 
