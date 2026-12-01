@@ -12,6 +12,7 @@ import { answeredOf, QueryEditor } from "../../components/query";
 import { useApi } from "../../hooks/useApi";
 import { apiGet, apiSend } from "../../lib/api";
 import { makes, useDraft } from "../../lib/draft";
+import { recordRan } from "../../lib/use";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 
@@ -134,8 +135,23 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     recentKeep({ source: got.source, q: got.text, kind: got.kind });
     setRecent(recentRead());
   });
+  // a query the owner ran, recorded once its answer comes (with record-use: true; lib/use.ts): only Run, never a link
+  // opened or the page asking again
+  const ranNow = useRef<{ source: Src; text: string; before: unknown } | null>(null);
+  useEffect(() => {
+    const r = ranNow.current;
+    if (r && r.source === source && r.text === text && result && result !== r.before && !answers.loading) {
+      ranNow.current = null;
+      recordRan(source, text, result);
+    }
+  }, [result, answers.loading, source, text]);
   const run = (t = typed) => {
     if (drafter.start(t)) return;
+    if (t.trim()) {
+      if (t === text && result && !log) recordRan(source, t, result);   // the same query again: its answer is here
+      else if (!log) ranNow.current = { source, text: t, before: result };
+      else recordRan(source, t);                                        // (the events log asks its own answer)
+    }
     change({ q: t.trim() ? t : null }, true);
     if (t.trim()) {
       recentKeep({ source, q: t, kind: params.get("kind") || undefined });

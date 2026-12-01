@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useTime } from "../state/time";
 import { apiSend } from "./api";
+import { recordRan } from "./use";
 
 /* The query drafter (the owner, 2026-11-30; ergostat/query/drafter.py): a `# ... !!make` comment line in a query box,
    run (Run, or ⌘↵ in the box), is drafted by an AI agent instead of run: it tries queries, drafts one, and ergostat runs
@@ -43,6 +44,7 @@ export function useDraft(ask: { source: Src; kind?: string; system?: string }, o
     if (!makes(text)) return false;
     if (going.current) return true;
     going.current = true;
+    recordRan("make", text);                                  // a question said in words (record-use: lib/use.ts)
     setBusy(true);
     setSaid(null);
     setFailed(false);

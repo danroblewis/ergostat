@@ -10,6 +10,7 @@ import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
+import { useRecordViews } from "../lib/use";
 import { nameAt, PAGED, resolve, type RouteTable } from "../lib/systemRoutes";
 import { useAddress, useDashboards, type DashboardListed } from "../state/dashboards";
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
@@ -42,7 +43,8 @@ export function Shell({ children }: { children: ReactNode }) {
   // ergostat's other built-in projections, as the model compiled them: the top level's every one, a system's its own
   const others = (projections || []).filter((p) => builtIn(p) && !PAGED_PROJECTIONS.includes(p.name)
     && (!scope || !s || s.has("projections", p.name)));
-  const making = isNewDashboard(useLocation().search);      // (a new dashboard is drawn at its own address: no tab is it)
+  const making = isNewDashboard(useLocation().search);
+  useRecordViews();                                          // each page shown, with record-use: true (lib/use.ts)      // (a new dashboard is drawn at its own address: no tab is it)
   const link = ([d, label]: [string, string]) => (
     <NavLink key={d} to={scopeHref(scope, d) + carried} className={({ isActive }) => (!making && (isActive || ownPage(d)) ? "on" : undefined)}>
       {label}{d === "inbox" && <InboxCount />}</NavLink>
