@@ -155,11 +155,13 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
           {row.lines.map((l) => (l.kind === "arrive" ? (
             <text key={l.id} x={-pad + 2} y={l.ly} className="pm-grid-count" data-move="^">{l.label}</text>
           ) : (
-            <g key={l.id} className={`pm-grid-move pm-grid-${l.kind}${l.path ? ` pm-path-${l.path}` : ""}`} data-move={`${l.from}>${l.to}`} data-path={l.path}>
-              <title>{`${l.from} → ${l.to}: ${l.count} move${l.count === 1 ? "" : "s"}${l.median != null ? `; median ${stay(l.median)} in ${l.from}` : ""}${l.p90 != null ? `, p90 ${stay(l.p90)}` : ""}${l.path === "on" ? "; this item made it" : ""}`}</title>
-              <path d={l.d} fill="none" stroke={l.path === "on" ? "var(--ink)" : l.path === "off" ? "var(--ink-2-line)" : "var(--ink-2)"}
-                strokeWidth={l.path === "on" ? 2.5 : l.path === "off" ? 1 : 1.5} strokeDasharray={l.dashed ? "6 5" : undefined}
-                markerEnd={`url(#${l.path === "off" ? ARROW_LIGHT : ARROW})`} />
+            <g key={l.id} className={`pm-grid-move pm-grid-${l.kind}${l.path ? ` pm-path-${l.path}` : ""}${l.known ? " pm-grid-known" : ""}`} data-move={`${l.from}>${l.to}`} data-path={l.path}
+              data-known={l.known ? l.known.how : undefined}>
+              <title>{l.known ? `${l.from} → ${l.to}: none in the window; ${l.known.how === "declared" ? "its declared states' order (no move recorded yet)" : `${l.known.n} move${l.known.n === 1 ? "" : "s"} in all its record`}`
+                : `${l.from} → ${l.to}: ${l.count} move${l.count === 1 ? "" : "s"}${l.median != null ? `; median ${stay(l.median)} in ${l.from}` : ""}${l.p90 != null ? `, p90 ${stay(l.p90)}` : ""}${l.path === "on" ? "; this item made it" : ""}`}</title>
+              <path d={l.d} fill="none" stroke={l.path === "on" ? "var(--ink)" : l.path === "off" || l.known ? "var(--ink-2-line)" : "var(--ink-2)"}
+                strokeWidth={l.path === "on" ? 2.5 : l.path === "off" || l.known ? 1 : 1.5} strokeDasharray={l.dashed ? "6 5" : undefined}
+                markerEnd={`url(#${l.path === "off" || l.known ? ARROW_LIGHT : ARROW})`} />
               {l.label && <text x={l.lx} y={l.ly} textAnchor="middle" className="pm-grid-count">{l.label}</text>}
               {l.time && (l.tx != null ? <text x={l.tx} y={l.ty} textAnchor="middle" className="pm-grid-time">{l.time}</text>
                 : <text x={l.lx} y={l.ly + (l.kind === "bypass" ? -11 : 11)} textAnchor="middle" className="pm-grid-time">{l.time}</text>)}

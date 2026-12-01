@@ -1870,7 +1870,7 @@ def _internal_dropped(got: dict, spec) -> dict:
     ids = {n.get("id") for n in nodes}
     edges = [e for e in got.get("edges") or [] if e.get("source") in ids and e.get("target") in ids]
     return {**got, "projections": [k for k in got.get("projections") or [] if keep(k.get("name"))],
-            "nodes": nodes, "edges": edges}
+            "nodes": nodes, "edges": edges, "known": [m for m in got.get("known") or [] if keep(m.get("projection"))]}
 
 
 NO_SOURCE = "(none)"       # the moves made by events that say no source

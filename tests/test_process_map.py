@@ -78,6 +78,28 @@ def test_a_kept_projection_is_drawn(pl):
     assert {k["name"] for k in got["projections"]} == {UX, "task"} and set(got["states"]) == {UX, "task"}
 
 
+def test_known_moves_are_carried_whatever_the_window(pl):
+    """A window with no move in it still says the moves the projection is known to make (the owner, 2026-12-01: a
+    fault's open and cleared drawn with nothing between them): all time from the item index, counted."""
+    p, live = pl
+    got = answer(live, p, "modelling | projection ergostat.unexplained | as process", {"system": "modelling"},
+                 NOW - 120, NOW - 60, 60, time.monotonic() + 10)
+    assert not [e for e in got["edges"] if e.get("kind") == "follows" and e["from"] != "^"]   # (none in that window)
+    known = {(m["from"], m["to"]): m for m in got["known"] if m["projection"] == UX}
+    assert known[("unexplained", "judging")]["n"] == 2 and known[("unexplained", "judging")]["how"] == "record"
+    assert ("reviewing", "explained") in known and ("reviewing", "sent-back") in known
+
+
+def test_a_projection_with_no_move_recorded_is_known_by_its_declared_order(tmp_path):
+    from ergostat.process import known_moves
+    d = tmp_path / "plain"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text("name: plain\n")
+    p = Project(mdl.load(d))
+    got = [(m["from"], m["to"], m["how"]) for m in known_moves(p.events, p.model.spec, "ergostat.fault")]
+    assert got == [("open", "cleared", "declared")]
+
+
 @pytest.mark.parametrize("draw, says", [
     ("{node: {wip: true, median: true, tokens: true}, tokens_most: 5, counts: true, times: median, "
      "hide_unreached: true, grid: 152}", None),

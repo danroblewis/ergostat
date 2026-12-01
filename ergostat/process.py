@@ -580,7 +580,10 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         info.append({"name": k, "states": list(ki.states), "drawn": k in present,
                      "by": by if (by == "events" or stated(ki)) else "events",
                      "items": sum(1 for id in w.steps if w.kind_of.get(id) == k), "returns": returns.get(k, 0)})
+    known = [m for k in kinds if k != SCHEDULE and by == "states" and stated(spec.items[k])
+             for m in known_moves(events, spec, k)]
     out = {"kind": "process", "by": by, "paths": paths, "projections": info, "nodes": out_nodes, "edges": out_edges,
+           "known": known,
            "since": since, "until": until, "events": len(w.evs), "capped": {k: v for k, v in capped.items() if v},
            "total": total, "hidden": hidden, "most": {"nodes": MOST_NODES, "edges": MOST_EDGES, "events": MOST_EVENTS},
            "remote_links": remote_links}
@@ -588,6 +591,35 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         out["at"] = {i: {"projection": w.kind_of[i], "activity": w.steps[i][-1][1]} for i in at if i in w.steps}
     return out
 
+
+
+def known_moves(events, spec, kind: str) -> list[dict]:
+    """The moves ``kind``'s items are known to make, whatever the window: each ``{projection, from, to, n, how}``,
+    ``how`` ``record`` when the item index has counted it (``n`` times, all time: ``steps``, a lease's hold folded out),
+    else ``declared`` from its states' order when the index knows no move of it yet (each unfinished state to the next,
+    the last unfinished one to each finished one; ``n`` 0). A map whose window holds no move draws these faint, so a
+    projection whose states are related is never drawn as boxes with nothing between them (the owner, 2026-12-01)."""
+    from .spec import items as its
+    from .spec.finished import ends_of
+    k = spec.items.get(kind)
+    if k is None:
+        return []
+    got: list[dict] = []
+    ix = its._index(events, spec, False)
+    if ix is not None:
+        with ix.lock:
+            steps = ix.steps(kind)
+        got = [{"projection": kind, "from": m["from"], "to": m["to"], "n": m["n"], "how": "record"}
+               for m in steps or () if m["from"] and m["to"] and LEASED not in (m["from"], m["to"])
+               and m["from"] != m["to"]]
+    if got or len(k.states) < 2:
+        return got
+    done = set(ends_of(spec, kind, set()))
+    open_ = [s for s in k.states if s not in done]
+    pairs = list(zip(open_, open_[1:], strict=False))
+    if open_:
+        pairs += [(open_[-1], s) for s in k.states if s in done]
+    return [{"projection": kind, "from": a, "to": b, "n": 0, "how": "declared"} for a, b in pairs]
 
 
 def items_through(events, spec, kind: str, since: float, until: float, by: str | None = None, through: str | None = None,

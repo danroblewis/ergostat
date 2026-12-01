@@ -130,6 +130,9 @@ export interface GridLine {
   lx: number; ly: number; tx?: number; ty?: number; dashed: boolean;
   /** with an item's path: whether it made this move (ink) or not (lighter) */
   path?: "on" | "off";
+  /** a move the projection is known to make that the window has none of (the answer's `known`): drawn faint, never
+   *  counted; `n` its moves all time (`how` record), or none yet, read from its declared states' order (declared) */
+  known?: { n: number; how: "record" | "declared" };
 }
 export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number;
   /** the item whose path this row draws, when it draws one */
@@ -189,7 +192,13 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const took = (e: any) => !!path && path.moves.some(([a, b]) => a === e.from && b === e.to);
     const { drawn: common, rarer: notDrawn } = exceptionsOf(inside.filter((e: any) => !main.includes(e)), items, d);
     const rarer = notDrawn.filter((e: any) => !took(e));                // (a move the item made is always drawn)
-    const real = [...main, ...common, ...notDrawn.filter(took)];
+    // (the moves it is known to make, all time or from its declared states' order (the answer's `known`), that the
+    // window has none of: drawn faint and dashed, never counted, so related states are never drawn unconnected)
+    const counted = new Set(edges.map((e: any) => `${e.from}>${e.to}`));
+    const known = (g.known || []).filter((e: any) => e.projection === k.name && e.from in at && e.to in at
+      && e.from !== e.to && !counted.has(`${e.from}>${e.to}`))
+      .map((e: any) => ({ ...e, id: `k:${k.name}:${e.from}>${e.to}`, kind: "follows", count: 0, median: null, p90: null, known: true }));
+    const real = [...main, ...common, ...notDrawn.filter(took), ...known];
     const span = (e: any) => Math.abs(at[e.to] - at[e.from]);             // (the shortest nearest the row)
     const ups = real.filter((e: any) => at[e.to] > at[e.from] + 1).sort((a: any, b: any) => span(a) - span(b));
     const downs = real.filter((e: any) => at[e.to] <= at[e.from]).sort((a: any, b: any) => span(a) - span(b));
@@ -217,22 +226,24 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const named = (e: any) => `${d.counts ? `${e.count ?? ""} ` : ""}${shortName(e.from, k.name)} → ${shortName(e.to, k.name)}`;
     for (const e of real) {
       const a = at[e.from], b = at[e.to];
-      const base = { id: e.id, from: e.from, to: e.to, count: e.count, median: e.median, p90: e.p90 ?? null, label: label(e), time: t(e),
-                     dashed: !e.count, ...(path ? { path: took(e) ? "on" as const : "off" as const } : {}) };
+      const base = { id: e.id, from: e.from, to: e.to, count: e.count, median: e.median, p90: e.p90 ?? null,
+                     label: e.known ? "" : label(e), time: e.known ? "" : t(e), dashed: !e.count,
+                     ...(e.known ? { known: { n: e.n || 0, how: e.how === "declared" ? "declared" as const : "record" as const } } : {}),
+                     ...(path ? { path: took(e) ? "on" as const : "off" as const } : {}) };
       if (b === a + 1) {
         lines.push({ ...base, kind: "next", d: `M${x1(a)},${mid} L${x0(b) - 2},${mid}`, lx: (x1(a) + x0(b)) / 2, ly: mid - 6,
                      tx: (x1(a) + x0(b)) / 2, ty: mid + 14 });
       } else if (b > a + 1) {
         const lane = ups.indexOf(e), ly = top - 10 - lane * LANE, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
         lines.push({ ...base, kind: "bypass", d: `M${xa},${top} L${xa},${ly} L${xb},${ly} L${xb},${top - 2}`,
-                     label: named(e), lx: (xa + xb) / 2, ly: ly - 4 });
+                     label: e.known ? "" : named(e), lx: (xa + xb) / 2, ly: ly - 4 });
       } else {
         const lane = downs.indexOf(e), ly = bottom + 14 + lane * LANE, xa = x0(a) + w * 0.62, xb = x0(b) + w * 0.38;
         const self = a === b;
         lines.push({ ...base, kind: self ? "self" : "return",
                      d: self ? `M${xa},${bottom} L${xa},${ly} L${xb - 10},${ly} L${xb - 10},${bottom + 2}`
                        : `M${xa},${bottom} L${xa},${ly} L${xb},${ly} L${xb},${bottom + 2}`,
-                     label: `↺ ${named(e)}`, lx: (xa + xb) / 2, ly: ly + 12 });
+                     label: e.known ? "" : `↺ ${named(e)}`, lx: (xa + xb) / 2, ly: ly + 12 });
       }
     }
     const arrive = (g.edges || []).find((e: any) => e.kind === "follows" && e.projection === k.name && e.from === "^" && e.to in at);

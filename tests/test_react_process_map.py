@@ -47,6 +47,10 @@ dashboards:
         query: {model: "chirp | projection task | as process"}
         draw: {counts: true, exceptions: {share: 0.5, most: 3}}
       - panel: diagram
+        title: Engine faults
+        query: {model: "all | keep projection.ergostat.fault | as process"}
+        draw: {counts: true}
+      - panel: diagram
         title: Modelling's value stream
         size: full
         fit: true
@@ -79,6 +83,9 @@ def board(tmp_path_factory):
             p.events.add(f"task.{s}", item=f"task/{n}", data={"cost": n}, at=now - 600 + 60 * n + 10 * j)
     p.events.add("task.arrived", item="task/4", at=now - 300)          # a bypass: pending straight to stopped
     p.events.add("task.stopped", item="task/4", at=now - 200)
+    for step, ago in (("started", 3 * 86400), ("cleared", 3 * 86400 - 60)):     # (a fault's move, days before the window)
+        p.events.add(f"ergostat.fault.{step}", item="ergostat.fault/emit", source="ergostat",
+                     data={"part": "emit", "why": "x", "since": now - 3 * 86400}, at=now - ago)
     groups = ((1, ("unexplained", "judging", "reviewing", "explained")), (2, ("unexplained",)),
               (3, ("unexplained", "judging", "reviewing", "sent-back", "judging")))
     for n, states in groups:
@@ -127,5 +134,10 @@ def test_the_process_map_s_options_draw_and_a_state_sets_the_variable(browser, b
     assert "pending → stopped" in tasks.locator(".pm-grid-bypass").text_content()  # a common exception, in words
     assert common.locator(".pm-grid-bypass").count() == 0
     assert "and 1 rarer move, 1 item" in common.locator("[data-rarer]").text_content()
+    faults = pg.locator(".pm-grid[aria-label*='ergostat.fault']").first      # (no move in the window: its known one,
+    faults.locator(".pm-grid-state[data-state=cleared]").wait_for(timeout=WAIT)   # faint, never boxes unconnected)
+    known = faults.locator(".pm-grid-known[data-move='open>cleared']")
+    assert known.count() == 1 and known.get_attribute("data-known") == "record"
+    assert "1 move in all its record" in known.locator("title").text_content()
     assert settled(pg) == []
     pg.close()
