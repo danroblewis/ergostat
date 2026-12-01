@@ -828,6 +828,30 @@ one, `person-gate`) (SPEC §9.5, *Dispatch*):
   raising its threshold, denying a channel or dropping a gate without automating what it guarded is recorded as
   **suppression**: it never lowers the measure, and the request stays open until the guard is back or the work is
   automated. Never change a gate yourself without the owner.
+- **Start the move with help: put the person's role in assist.** The first step down the ladder costs the person
+  nothing and helps them now. Declare the candidate as an ordinary block of a lower rung (an `ai` block whose `prompt`
+  says the role as the person does it, no `out:` of its own) and write on the person's block
+  `moving: {to: CANDIDATE, phase: assist}`:
+
+  ```yaml
+  blocks:
+    reviewer:
+      type: person
+      ask: Look at the tasks that stopped with an error, and say how many you closed
+      out: flow.tasks-reviewed
+      moving: {to: reviewer-ai, phase: assist}
+    reviewer-ai:
+      type: ai
+      prompt: Review the tasks that stopped with an error, as the reviewer would, and say how many to close.
+  ```
+
+  Each time the person opens one of the role's Inbox entries, the candidate is asked once: *Questions you might have*
+  (three to five, each opening a page drafted to answer it with `pages: ask`, else the Query page drafting it) and
+  *What I'd decide*, recorded at once (`ladder.decided`) and shown only after they answer; their answer records
+  `ladder.compared`. The role's agent page says its phase ("person, AI assisting") and its agreement over the last N
+  (`all | where kind = block and phase | show phase, agreement`). It needs modelling's `ai: true` (each call counts
+  against `ai-daily`); with AI off nothing runs and the entry says so. The engine never runs the candidate. Moving on
+  to approval is the owner's decision, from the agreement.
 - **Work the person does by hand, on purpose.** When they describe their own to-dos (done on a bastion, on a VPN, by
   hand), add `uses: {todo: {use: todo}}` rather than modelling each one: each to-do is an item with its `where`,
   `instructions` (`[{do, run, check}]`), `requester`, `due` and `waits_on`. Record one they tell you about in one

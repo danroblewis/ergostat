@@ -1586,6 +1586,37 @@
     },
     {
      "panel": "document",
+     "id": "move",
+     "title": "Its move down the ladder",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "the role on the move (moving:): its phase, its candidate, and how often the candidate decided as it did",
+     "query": {
+      "model": "all | where kind = block and name = $agent and phase | show phase, moving to, agreement | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "columns": [
+       {
+        "name": "phase",
+        "title": "now"
+       },
+       {
+        "name": "moving to",
+        "title": "candidate",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "agreement",
+        "none": "nothing compared yet"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "document",
      "id": "summary",
      "title": "Summary",
      "size": "m",

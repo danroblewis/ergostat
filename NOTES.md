@@ -142,7 +142,7 @@ a disturbance is added to the model.
   **pending the owner's review**). (1) Invariant 3, words added: a role has one agent that acts; during a move it may
   have a second, assisting, shadowing or approving, that never acts on its own. (2) A person's role in
   `moving: {to: CANDIDATE, phase: assist}`: on each Inbox entry it is asked to answer, its candidate's questions are
-  shown at once ("Questions you might have", each opening the Query page drafting it), its own decision only after the
+  shown at once ("Questions you might have", each opening a page drafted for it, with `pages: ask`, else the Query page drafting it), its own decision only after the
   person answers ("What I'd decide": `ladder.decided` recorded when the entry is opened, `ladder.compared` when the
   person answers, about the role's object `ergostat.ladder/ROLE`). (3) Assisting spends AI only when the person opens
   such an entry, once an entry, only for the roles the owner put in `assist`, each call within `ai-daily`; with AI off

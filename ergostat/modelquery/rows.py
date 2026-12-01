@@ -1098,6 +1098,15 @@ def _control_loop(a: Asker, n: Node) -> list[dict] | None:
     return [{"text": f"{', '.join(cl['controllers']) or n.name} (Blocks)", "to": to}]
 
 
+def _assist():
+    from .. import assist
+    return assist
+
+
+def _moving(a: Asker, n: Node) -> bool:
+    return a.spec is not None and getattr(a.spec.blocks.get(n.name), "moving", None) is not None
+
+
 READINGS: dict[str, dict[str, tuple]] = {
     "stock": {"level": (COMPUTED, "number", lambda a, n: (a.snap["stocks"].get(n.name) or {}).get("value")),
               "unit": (LITERAL, "text", lambda a, n: n.props.get("unit") or "")},
@@ -1222,7 +1231,16 @@ READINGS: dict[str, dict[str, tuple]] = {
               "cpu in window": (COMPUTED, "duration", lambda a, n: _use(a, n).get("cpu")),
               "peak memory": (COMPUTED, "number", lambda a, n: _mb(_use(a, n).get("memory_peak"))),
               "prompt": (LITERAL, "text", _prompt),
-              "log": (COMPUTED, "text", _log)},
+              "log": (COMPUTED, "text", _log),
+              # a move down the ladder (moving:): its phase in words, its candidate, and agreement over the last N
+              # compared, said with N (assist.py: one indexed read of the role's ladder.compared)
+              "phase": (LITERAL, "text", lambda a, n: _assist().phase_words(a.spec, a.spec.blocks.get(n.name))
+                        if a.spec is not None and n.name in a.spec.blocks else None),
+              "moving to": (LITERAL, "text", lambda a, n: getattr(getattr(a.spec.blocks.get(n.name), "moving", None), "to",
+                                                                  None) if a.spec is not None else None),
+              "agreement": (COMPUTED, "text", lambda a, n: _assist().agreement_words(a.p, n.name) if _moving(a, n) else None),
+              "agreed": (COMPUTED, "number", lambda a, n: _assist().agreement(a.p, n.name)[0] if _moving(a, n) else None),
+              "compared": (COMPUTED, "number", lambda a, n: _assist().agreement(a.p, n.name)[1] if _moving(a, n) else None)},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},
@@ -3434,11 +3452,12 @@ def assist_rows(a: Asker, item: str) -> Rows:
 
 def question_rows(a: Asker, item: str) -> Rows:
     """The questions an Inbox entry's role's candidate proposes (assist.py): each with the Query page's address that
-    drafts it (a ``# ... !!make`` line). Shown at once, before the person answers."""
+    drafts it (a ``# ... !!make`` line), or with ``pages: ask`` the entry's page drafted for it. Shown at once."""
     from .. import assist
     x = assist.rows(a.p, a.spec, item)
     system = (a.page or {}).get("system") or ""
-    rows = [{"question": q, "link": assist.question_link(q, system), "by": x["candidate"]}
+    pages = assist.pages_on(a.spec)
+    rows = [{"question": q, "link": assist.question_link(q, system, x["about"], x["candidate"], pages), "by": x["candidate"]}
             for q in (x or {}).get("questions") or []]
     return Rows("questions", [col("question", cls=COMPUTED), col("link", cls=COMPUTED), col("by", cls=COMPUTED)], rows)
 

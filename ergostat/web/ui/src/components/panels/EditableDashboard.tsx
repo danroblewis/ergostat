@@ -210,6 +210,16 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     if (draft == null) begin();
     apply(await asker.ask(w, how));
   };
+  // a question its role's candidate proposed about this entry (ergostat/assist.py: ?ask=QUESTION&from=CANDIDATE),
+  // opened: its page drafted at once, as Investigate with AI drafts one, unsaved
+  const [params] = useSearchParams();
+  const proposed = investigate ? params.get("ask") : null;
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!proposed || !editable || askedFor.current === proposed) return;
+    askedFor.current = proposed;
+    askPage("new", { investigate, question: proposed, suggested: params.get("from") || undefined });
+  }, [proposed, editable]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (f: (ps: PanelDef[]) => PanelDef[]) => setDraft((ps) => (ps ? f(ps) : ps));
   const one = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => {
     const i = ps.findIndex((x) => x.id === id);

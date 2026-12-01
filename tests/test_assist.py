@@ -34,11 +34,11 @@ SAID = {"questions": ["How many tickets came in today?", "Which tickets waited l
         "decision": {"done": 3, "why": "three tickets are new and none is urgent"}}
 
 
-def project(tmp_path, ai: bool = True, more: str = "") -> Project:
+def project(tmp_path, ai: bool = True, more: str = "", pages: bool = False) -> Project:
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "ergostat.yaml").write_text(
         "name: t\n" + ROLE + more + f"uses:\n  modelling:\n    use: modelling\n    with:\n      ai: {str(ai).lower()}\n"
-        "      ai-daily: 5\n")
+        "      ai-daily: 5\n" + ("      pages: ask\n" if pages else ""))
     return Project(mdl.load(tmp_path))
 
 
@@ -128,3 +128,37 @@ def test_the_model_query_reads_it(tmp_path, monkeypatch):
     assert len(got["rows"]) == 3
     got = run_query(Live(p), p, "model", "all | item $item | assist | as table", "", 3600, {"item": item})
     assert not got.get("error"), got and len(got["rows"]) == 1
+
+
+def test_the_roles_phase_and_agreement_are_readings(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    scripted(tmp_path, monkeypatch, [SAID])
+    for n in (3, 1):
+        item = ask(p)
+        assist.run(Live(p), p, item)
+        ia.answer(p, p.model.spec, item.split("/", 1)[1], "done", n=n)
+    from ergostat.query.drafter import run_query
+    q = "all | where kind = block and phase | show name, phase, moving to, agreement, agreed, compared | as table"
+    got = run_query(Live(p), p, "model", q, "", 3600, {})
+    assert not got.get("error"), got
+    assert got["rows"] == [["block.triage", "triage", "person, AI assisting", "triage-ai", "matched 1 of the last 2", 1, 2]]
+
+
+def test_with_pages_on_a_question_opens_its_page_drafted_and_is_recorded_as_suggested(tmp_path, monkeypatch):
+    from ergostat.query import pagedrafter as pd
+    from ergostat.spec import items as its
+    p = project(tmp_path, pages=True)
+    page = {"dashboard": {"title": "New tickets", "panels": [
+        {"title": "Its role's blocks", "source": "model", "kind": "table", "query": "all | where kind = block | show name | as table"},
+        {"title": "How many blocks", "source": "model", "kind": "stat", "query": "all | where kind = block | show name | as table"}]}}
+    f = scripted(tmp_path, monkeypatch, [SAID, page])
+    item = ask(p)
+    assist.run(Live(p), p, item)
+    x = assist.rows(p, p.model.spec, item)
+    link = assist.question_link(x["questions"][0], "", x["about"], x["candidate"], assist.pages_on(p.model.spec))
+    assert link == f"/{item}?ask=How%20many%20tickets%20came%20in%20today%3F&from=triage-ai"
+    got = pd.answer(Live(p), p, {"investigate": item, "question": SAID["questions"][0], "suggested": "triage-ai"})
+    assert got["ok"] and got["question"] == SAID["questions"][0] and len(got["panels"]) == 2
+    assert "How many tickets came in today?" in prompts(f)[1] and "triage" in prompts(f)[1]
+    q = its.one(p.events, p.model.spec, got["of"])
+    assert q.fields.get("investigated") == item and q.fields.get("suggested") == "triage-ai"

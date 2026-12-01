@@ -29,14 +29,36 @@ SAID = {"questions": ["Which tasks stopped with an error in the last hour?", "Ho
         "decision": {"done": 2, "why": "two of the stopped tasks have a known cause and can be closed"}}
 
 
-@pytest.fixture
-def site(tmp_path, monkeypatch):
+PAGE = {"dashboard": {"title": "Stopped tasks", "panels": [
+    {"title": "Tasks by state", "source": "model", "kind": "table", "size": "m",
+     "query": "all | projection task | states | as table"},
+    {"title": "The reviewer and its candidate", "source": "model", "kind": "table", "size": "m",
+     "query": "all | where kind = block and phase | show name, phase, agreement | as table"}]}}
+
+
+def serve(tmp_path, monkeypatch, answers, pages=False):
     script = tmp_path / "answers.json"
-    script.write_text(json.dumps([SAID]))
+    script.write_text(json.dumps(answers))
     monkeypatch.setenv("ERGOSTAT_AI", str(ROOT / "fake_ai.py"))
     monkeypatch.setenv("ERGOSTAT_FAKE_AI", str(script))
-    p = story1.build(tmp_path / "chirp", time.time(), held=True, assist=True)
+    p = story1.build(tmp_path / "chirp", time.time(), held=True, assist=True, pages=pages)
     server, url = web.serve(p, 0)
+    return p, url, server
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    p, url, server = serve(tmp_path, monkeypatch, [SAID])
+    try:
+        yield p, url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.fixture
+def paged(tmp_path, monkeypatch):
+    p, url, server = serve(tmp_path, monkeypatch, [SAID, PAGE], pages=True)
     try:
         yield p, url
     finally:
@@ -72,3 +94,17 @@ def test_an_entry_in_assist_shows_questions_then_what_it_would_decide(browser, s
     qs.get_by_role("link", name=SAID["questions"][1]).click()
     pg.wait_for_url("**/query?**", timeout=WAIT)
     pg.get_by_test_id("query-drafts").wait_for(timeout=WAIT)
+
+
+def test_with_pages_on_a_question_opens_the_entry_drafted_for_it(browser, paged):
+    p, url = paged
+    entry = next(e for e in p.events.query(n=None, type="person.asked"))
+    item = f"ergostat.inbox/person/reviewer@{entry['seq']}"
+    pg = opened(browser, f"{url}/{item}")
+    qs = panel(pg, "Questions you might have")
+    qs.get_by_role("link", name=SAID["questions"][2]).click()
+    panel(pg, "Tasks by state").wait_for(timeout=WAIT)
+    panel(pg, "The reviewer and its candidate").wait_for(timeout=WAIT)
+    pg.get_by_test_id("page-draft").get_by_text("Shown unsaved").wait_for(timeout=WAIT)
+    asked = [e["data"] for e in p.events.query(n=None, type="ergostat.question.asked")]
+    assert asked == [{**asked[0], "question": SAID["questions"][2], "investigated": item, "suggested": "reviewer-ai"}]

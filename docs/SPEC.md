@@ -6843,6 +6843,26 @@ What an agent is for:
 
 Which blocks an agent runs is looked up from the blocks' `agent:`.
 
+**A role on the move, and a person assisted.** A role keeps one agent that acts; while it moves down the ladder (its
+block's `moving:`, section 9) it may have a second, its candidate, a declared block of a lower rung that assists,
+shadows or approves and never acts on its own (NOTES.md, pending the owner's review). The first move is **assist**, for
+a person's block only (`moving: {to: CANDIDATE, phase: assist}`; `ergostat/assist.py`). When the person opens one of
+the role's Inbox entries (`person/BLOCK@SEQ`; the page asks `POST /api/ladder/assist {item}`), the candidate is asked
+once about that ask, with the entry, why it is asked and what it is about: it gives three to five questions the person
+might have, shown on the entry's page at once (*Questions you might have*: each opens the entry's page drafted for it
+by the page designer, with modelling's `pages: ask`, recorded as an `ergostat.question` with `investigated` and
+`suggested`; else the Query page with it as a `# ... !!make` line), and its own decision (`done N`, with why), recorded
+at once as `ladder.decided` (`{role, by, rung, phase, about, decision, run, session, questions, cost}`, about the role's
+object `ergostat.ladder/ROLE`, its id the entry's) and shown only after the person answers (*What I'd decide*). Their
+answer, from the page, `ergostat block NAME --done N` or the MCP, records `ladder.compared` (`{role, about, agree,
+decision, incumbent: {decision, by}}`; two amounts agree within the move's `within`). The candidate's run is recorded as
+any block's (`agent.started` with `trigger: assist`, its session, `agent.ran` with its cost); each call is within
+modelling's `ai-daily`, and with AI off (no modelling with `ai: true`) nothing runs and the entry says so. The engine
+never starts a candidate in assist. The model query reads it: `item $item | assist` (one row: `state` deciding,
+decided, revealed or off, `said`, and once answered `decision`, `why`, `agree`), `item $item | questions`, and a
+block's readings `phase` ("person, AI assisting"), `moving to`, `agreement` ("matched 4 of the last 5", over the last
+50 compared), `agreed` and `compared`, shown on its agent page.
+
 ## 11. Sources
 
 The external systems a sensor reads. Read only. These are sensors' connections, never a dashboard's data sources:

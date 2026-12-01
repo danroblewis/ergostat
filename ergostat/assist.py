@@ -5,8 +5,10 @@ A role whose block is a person and whose YAML says ``moving: {to: CANDIDATE, pha
 Inbox entry it is asked to answer (``person/BLOCK@SEQ``), when the owner opens it, the candidate (a declared block of a
 lower rung: never a built-in agent, invariant 12) is asked once, and gives
 
-- **questions you might have**: three to five questions about the entry, shown at once, each opening the Query page
-  with it as a ``# ... !!make`` line (the query drafter drafts it when run);
+- **questions you might have**: three to five questions about the entry, shown at once, each opening a page drafted
+  to answer it (with the modelling template's ``pages: ask``: the entry's own page, the question asked of the page
+  designer, recorded as an ``ergostat.question`` naming who suggested it), else the Query page with it as a
+  ``# ... !!make`` line (the query drafter drafts it when run);
 - **what it would decide**: its decision and reasons, recorded at once as ``ladder.decided`` (about the role's object
   ``ergostat.ladder/ROLE``), and shown only after the person answers. Their answer (``ergostat block NAME --done N``,
   the Inbox, the MCP) records ``ladder.compared``: whether the two agree.
@@ -304,7 +306,17 @@ def answered(p, about: str) -> dict | None:
     return last[0] if last and not last[0]["type"].endswith(".asked") else None
 
 
-def question_link(q: str, system: str = "") -> str:
+def pages_on(spec) -> bool:
+    """Whether a question is answered with a page here (the modelling template's ``pages: ask``: its page-drafter)."""
+    return "page-drafter" in (getattr(spec, "blocks", None) or {})
+
+
+def question_link(q: str, system: str = "", about: str | None = None, by: str | None = None, pages: bool = False) -> str:
+    """Where a proposed question opens: with pages on, the entry's own page, its page for the question drafted there
+    (``?ask=``: the page designer, query/pagedrafter.py, unsaved); else the Query page with it as a ``# ... !!make`` line
+    (the query drafter drafts it when run)."""
+    if pages and about:
+        return f"/{about}?ask=" + quote(q, safe="") + (f"&from={quote(by)}" if by else "")
     text = f"# {q} !!make"
     return "/query?source=model&q=" + quote(text, safe="") + (f"&system={quote(system)}" if system else "")
 
@@ -319,7 +331,7 @@ def rows(p, spec, about: str) -> dict | None:
     _, _, seq = _entry(about)
     about = about_of(block.name, seq)
     rung = rung_of(spec, cand.name)
-    out = {"role": block.name, "candidate": cand.name, "rung": rung, "phase": phase_words(spec, block),
+    out = {"about": about, "role": block.name, "candidate": cand.name, "rung": rung, "phase": phase_words(spec, block),
            "agreement": agreement_words(p, block.name), "questions": []}
     d = decided(p, block.name, about)
     if d is None:

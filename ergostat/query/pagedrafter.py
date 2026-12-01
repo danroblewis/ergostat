@@ -245,12 +245,12 @@ def _ended(p, block: str, run: str, ok: bool, began: float, why: str | None, ai:
         **({"ai": ai} if ai else {})})
 
 
-def asked(p, question: str, where: str, place: str, investigated: str, by: str) -> str:
+def asked(p, question: str, where: str, place: str, investigated: str, by: str, suggested: str | None = None) -> str:
     """A question asked: a new ``ergostat.question`` item; its id."""
     qid = f"{PROJECTION}/{uuid.uuid4().hex[:12]}"
     p.events.add(f"{PROJECTION}.asked", item=qid, source="ergostat", data={
         "question": question, "where": where[:300] or None, "place": place or None, "investigated": investigated or None,
-        "by": by})
+        "by": by, **({"suggested": suggested} if suggested else {})})
     return qid
 
 
@@ -407,7 +407,7 @@ def kept_at(live, p, a: dict) -> list[dict]:
         kept = next((e["data"] for e in reversed(evs) if e["type"].endswith(".kept")), None)
         if not kept or not isinstance(kept.get("kept"), list) or not kept["kept"]:
             continue
-        same = 1.0 if a["investigated"] and ask.get("investigated") else alike(a["question"], str(ask.get("question") or ""))
+        same = 1.0 if a["investigated"] and ask.get("investigated") and not a.get("own") else alike(a["question"], str(ask.get("question") or ""))
         out.append({"of": of, "question": str(ask.get("question") or ""), "level": kept.get("level"), "panels": kept["kept"],
                     "investigated": ask.get("investigated"), "alike": round(same, 3)})
     return sorted(out, key=lambda x: -x["alike"])
@@ -527,6 +527,8 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         if item.startswith("ergostat.goal/"):
             bind["goal"] = item.split("/", 1)[1]
         question, about = investigation(live, p, item, bind, system, window)
+        if str(ask.get("question") or "").strip():     # a question of its own about it (one its role's candidate
+            question = question_of(str(ask["question"]))   # proposed: assist.py), answered with what it is about
     else:
         question = question_of(str(ask.get("question") or ""))
     if not question:
@@ -550,7 +552,8 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     else:
         tried = ladder
     if not of:
-        of = asked(p, question, str(ask.get("where") or ""), place, item, by)
+        suggested = str(ask.get("suggested") or "")[:80] or None
+        of = asked(p, question, str(ask.get("where") or ""), place, item, by, suggested)
     start = [x for x in (as_asked(d) for d in ask["start"][:START_MOST] if isinstance(d, dict)) if x] \
         if isinstance(ask.get("start"), list) else []
     h = ask.get("hint")
@@ -563,7 +566,8 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
                 before = e["data"]["plan"]
                 break
     a = {"question": question, "system": system, "bind": bind, "window": window, "about": about, "by": by,
-         "place": place, "of": of, "investigated": item, "start": start, "hint": hint, "before": before}
+         "place": place, "of": of, "investigated": item, "start": start, "hint": hint, "before": before,
+         "own": bool(item and str(ask.get("question") or "").strip())}
     got, rung, block, passed = None, None, None, []
     for r, b in tried:
         try:

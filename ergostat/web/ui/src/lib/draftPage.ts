@@ -24,7 +24,9 @@ export interface PageAnswer {
   session?: string | null; turns?: number; cost_usd?: number; error?: string;
 }
 
-export type Asking = { question?: string; investigate?: string;
+/** A question, or an Inbox entry or a goal investigated (its own question, or `question` of it: one its role's
+ *  candidate proposed, `suggested` naming it: ergostat/assist.py). */
+export type Asking = { question?: string; investigate?: string; suggested?: string;
   /** "Start from this page": the page's panels as saved, given the drafter as a starting point */
   start?: PanelDef[];
   /** a query the owner started from (the Query page's Make a dashboard of this…) */
@@ -79,7 +81,8 @@ export function usePageDraft(where: string, place: string, system: string, bind:
     const again = how !== "new" && last ? { of: last.of, after: last.rung } : {};
     try {
       const got = await apiSend<PageAnswer>("page/draft", {
-        ...(what.investigate ? { investigate: what.investigate } : { question: what.question }),
+        ...(what.investigate ? { investigate: what.investigate, ...(what.question ? { question: what.question } : {}),
+          ...(what.suggested ? { suggested: what.suggested } : {}) } : { question: what.question }),
         ...again, ...(how === "fresh" ? { fresh: true } : {}),
         ...(what.start?.length ? { start: what.start } : {}), ...(what.hint ? { hint: what.hint } : {}),
         system: system || undefined, bind, where, place,
