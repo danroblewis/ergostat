@@ -66,6 +66,12 @@ def _section(text: str, title: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def _questions(text: str) -> list[str]:
+    """The last column of the story's table (I do, I expect to see, the question it answers), in order."""
+    m = re.search(r"^\|.*question it answers.*\|\n\|[-| ]+\|\n((?:\|.*\|\n?)+)", text, re.M | re.I)
+    return [r.rstrip().rstrip("|").rsplit("|", 1)[-1].strip() for r in m.group(1).splitlines()] if m else []
+
+
 def stories() -> list[dict]:
     """Each story, in order: its number, file, title, status (its ``Status:`` line's first sentence, and ``state``:
     built, mockup, draft or approved), who, when, done when, the questions its table answers, the tests that keep it
@@ -83,7 +89,7 @@ def stories() -> list[dict]:
                     "status": status, "state": state,
                     "who": _line(text, "Who"), "when": _line(text, "When") or _line(text, "Start"),
                     "done": _line(text, "Done when"),
-                    "questions": re.findall(r"^\| *\d+ *\|.*\| *([^|]+?) *\|$", text, re.M),
+                    "questions": _questions(text),
                     "tests": [] if not tests or tests.startswith("none") else [t.strip() for t in tests.split(",")
                                                                                if t.strip()],
                     "asks": _section(text, ASKS), "path": p})
@@ -109,4 +115,28 @@ def stories_text() -> str:
         for k, w in (("who", "who"), ("when", "when"), ("done", "done when")):
             if s[k]:
                 out.append(f"   {w}: {s[k]}")
+    return "\n".join(out)
+
+
+def asks_text() -> str:
+    """For an agent that changes the model's structure and has no tools to read them (the redesigner, the architecture
+    review): each story's *What this asks of a model*, under one heading."""
+    out = ["## The owner's stories: what each asks of a model", "",
+           "Each is something the owner does on the page (docs/stories). A change must not make a built story "
+           "impossible on this model: keep what it asks (never drop or rename away the relation story 4 needs, the "
+           "`goal:`, `out:` and sensor story 3 follows); a mockup's asks are what it will need.", ""]
+    for s in stories():
+        out += [f"### Story {s['n']}: {s['title']} ({s['state']})", "", s["asks"].split("\n", 2)[-1].strip()
+                if s["asks"].startswith("For modelling agents") else s["asks"], ""]
+    return "\n".join(out).strip()
+
+
+def questions_text() -> str:
+    """For an agent that drafts a page: each story's page and the questions it answers, in order."""
+    out = ["## The owner's stories: the questions their pages answer", "",
+           "When the owner's question is one of these, the page answers it as the story does, in its order (the whole "
+           "story: `ergostat help stories N`).", ""]
+    for s in stories():
+        when = f", when {s['when'].rstrip('.')}" if s["when"] else ""
+        out.append(f"- Story {s['n']}, {s['title']} ({s['state']}){when}: " + " · ".join(s["questions"]))
     return "\n".join(out)

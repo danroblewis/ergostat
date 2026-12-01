@@ -54,7 +54,8 @@ def guides() -> str:
     from .. import helpdocs  # an installed ergostat has it in help/, a clone in docs/
     text = helpdocs.read("modelling-well")
     well = _sections(text, WELL_SECTIONS) if text else ""
-    return "\n\n".join(x for x in (GUIDE.read_text(encoding="utf-8"), craft, "## From docs/MODELLING-WELL.md\n\n" + well) if x)
+    return "\n\n".join(x for x in (GUIDE.read_text(encoding="utf-8"), craft, "## From docs/MODELLING-WELL.md\n\n" + well,
+                                     helpdocs.asks_text()) if x)
 
 
 def _files(s: cs.Scratch, spec: Spec, system: str) -> list[str]:

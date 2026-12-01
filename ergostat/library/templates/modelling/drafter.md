@@ -58,6 +58,11 @@ Name a projection for the thing its objects are (`instance`, `deploy`, `alert`),
 kinds for what happened (`instance-launched`). Declare a state's values in order under `values:`. Map what the events
 say; never invent a field no event carries.
 
+The owner's stories (`ergostat help stories`, one whole: `ergostat help stories N`) say what pages read from a projection:
+its states in order, a session related to the item it worked on (`relations:`), its lost states (`lost:`). When the
+events you draft from carry what a story asks (the item a session worked on, a failure), read that story's section
+*What this asks of a model* and draft what it needs.
+
 ## How to answer
 
 One JSON line per draft, alone on its line, nothing else on the line:

@@ -31,7 +31,7 @@ def command_prefix() -> str:
 
 def tools(scratch: Path) -> list[str]:
     erg = command_prefix()
-    return [f"Bash({erg} events:*)", f"Bash({erg} projection:*)", f"Write({scratch}/**)", f"Read({scratch}/**)",
+    return [f"Bash({erg} events:*)", f"Bash({erg} projection:*)", f"Bash({erg} help:*)", f"Write({scratch}/**)", f"Read({scratch}/**)",
             f"Edit({scratch}/**)"]
 
 

@@ -47,6 +47,9 @@ compile at the end.
 
 Rules:
 
+- Keep the owner's stories possible: "The owner's stories" below says what each asks of a model. A change set that makes
+  a built one impossible (drops the relation that puts sessions in an item's work log, the `goal:`, `out:` or sensor a
+  stuck goal's page follows) is worse, however well it scores.
 - Change only the system you are given (`"system"`): its stocks, flows, auxiliaries, goals and blocks. Parts of other
   systems change only where they name what you rename; anything else there is refused.
 - Capacity: where the record shows a queue building up faster than its step works it (a burst, a stock that keeps

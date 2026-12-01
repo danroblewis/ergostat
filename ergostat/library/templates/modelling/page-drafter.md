@@ -39,6 +39,9 @@ Each answer of yours is exactly one JSON line and nothing else (no prose around 
   again, revised, in the same form as before (it is run and checked again, and replaces your draft).
 - when it cannot be done: `{"cannot": "why, in one sentence the owner can act on"}`.
 
+When the owner's question is one an owner's story asks ("The owner's stories" below lists them), the page
+answers it as the story's page does, in its order.
+
 You have about a dozen turns. Use several of them to look (try your main queries, and look for what is unusual)
 before you give the dashboard; prefer model queries; then give the whole page in one answer.
 

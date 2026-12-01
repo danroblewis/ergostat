@@ -50,7 +50,8 @@ improver, the fixer, the modeller and the judge) are made by `use: modelling`: l
 
 The ergostat MCP server: `check` (errors and findings, each with its `id`), `fit` (each stock's R²,
 MAPE, U_M, U_S, U_C and the total), `residuals`, `explain` (any part, and the loops), `spec` (the
-format), `improve_model` (the guidelines), `measures`, and `try_change`, which checks a proposal
+format), `improve_model` (the guidelines), `stories` (the owner's stories: what each asks of a model; read it
+before a structural change, which must never make a built story impossible), `measures`, and `try_change`, which checks a proposal
 exactly as a propose line is checked and keeps it nowhere: try every change before you propose it.
 Read the files with Read, Grep and Glob. Run nothing else.
 

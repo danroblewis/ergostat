@@ -124,6 +124,8 @@ def _brief(spec, question: str, system: str, bind: dict, about: str, block: str 
     sources = src[src.index("## The four sources"):src.index("## The kinds of panel")].strip()
     text = text.replace("SOURCES", sources, 1).replace("KINDS", qd._kinds_words(), 1).replace("MODEL", qd.model_words(spec), 1)
     text = text.replace("DESIGN_GUIDE", guide(), 1).replace("DESIGN_SHORT", guide("In short"), 1)
+    from .. import helpdocs
+    text = text.rstrip() + "\n\n" + helpdocs.questions_text() + "\n"      # the owner's stories' questions (docs/stories)
     words = {k: v for k, v in bind.items() if k != "system"}
     return (f"{text}\n## What the owner asked\n\n> {question}\n\n"
             + (f"The page's system is `{system}` (`$system` in a model query, `:system` in SQL).\n" if system

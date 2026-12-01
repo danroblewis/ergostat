@@ -207,7 +207,9 @@ def prompt(p, spec: Spec, x: dict) -> str:
     change["judged"] = (x.get("verdict") or {}).get("why")
     if x.get("redesign"):
         change["edits"] = [{"edit": e.get("said") or e.get("edit"), "why": e.get("why")} for e in x["redesign"].get("edits") or []]
-    lines = [guide(bool(names), bool(x.get("chain"))), "", checklists(bool(names)), "", "## The change", "",
+    from .. import helpdocs
+    lines = [guide(bool(names), bool(x.get("chain"))), "", checklists(bool(names)), "",
+             *([helpdocs.asks_text(), ""] if not x.get("chain") else []), "## The change", "",
              json.dumps(change, ensure_ascii=False, default=str),
              "", "## Its diff", "", "```diff", str((x.get("edit") or {}).get("diff") or "")[:8000], "```", ""]
     if x.get("chain"):

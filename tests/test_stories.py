@@ -60,3 +60,31 @@ def test_each_story_says_what_it_asks_of_a_model_citing_how():
     for s in helpdocs.stories():
         assert s["asks"].startswith(f"For modelling agents (`ergostat help stories {s['n']}`)"), s["file"]
         assert "docs/MODELLING-WELL.md" in s["asks"] or s["n"] == 2 and "docs/QUERYING.md" in s["asks"], s["file"]
+
+
+# ---- the agents told: those that change structure read what each story asks; those that draft pages, their questions
+
+TEMPLATE = ROOT / "ergostat" / "library" / "templates" / "modelling"
+
+
+def test_the_agents_that_change_structure_are_given_what_each_story_asks():
+    from ergostat.numbers import drafter, redesigner
+    asks = helpdocs.asks_text()
+    assert "### Story 4: an item's work log (built)" in asks and "inverse: sessions" in asks
+    assert "For modelling agents" not in asks                          # each section's lead-in left out
+    assert redesigner.guides().endswith(asks)                          # the redesigner has no tools: in its brief
+    assert "Keep the owner's stories possible" in (TEMPLATE / "redesigner.md").read_text()
+    assert "`stories`" in (TEMPLATE / "improver.md").read_text()      # the improver reads it over MCP
+    assert any(t.endswith(" help:*)") for t in drafter.tools(Path("/x")))   # the drafter: `ergostat help stories`
+    assert "ergostat help stories" in (TEMPLATE / "drafter.md").read_text()
+
+
+def test_the_page_drafter_is_given_the_stories_questions(tmp_path):
+    from ergostat import model as mdl
+    from ergostat.query import pagedrafter as pd
+    (tmp_path / "ergostat.yaml").write_text("name: x\n")
+    spec = mdl.load(tmp_path).spec
+    brief = pd._brief(spec, "why is job/812 stuck?", "", {}, "")
+    assert helpdocs.questions_text() in brief and "One whole" not in brief
+    assert "What did the blocks actually do with it?" in brief           # story 3's fifth question
+    assert brief.index("## The owner's stories") < brief.index("## What the owner asked")
