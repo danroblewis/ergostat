@@ -68,8 +68,9 @@ SERIES = {
 def packed(data: bytes, window: int = FAR) -> int:
     if len(data) > FAR:
         raise ValueError(f"{len(data)} bytes is over the {FAR}-byte window: raise FAR (a VERSION bump)")
-    fitted = min(window, 1 << max(12, (len(data) - 1).bit_length()))    # (no match reaches past the input: the
-    return len(lzma.compress(data, format=lzma.FORMAT_RAW, filters=[FILTER | {"dict_size": fitted}]))  # same bytes)
+    fitted = min(window, 1 << max(12, (len(data) - 1).bit_length()))    # (no match reaches past the input: the full
+    return len(lzma.compress(data, format=lzma.FORMAT_RAW, filters=[FILTER | {"dict_size": fitted}]))  # window's size
+    #                                                       within a thousandth; liblzma's hash follows the dictionary
 
 
 @functools.cache
