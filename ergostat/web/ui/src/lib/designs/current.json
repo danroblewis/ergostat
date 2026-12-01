@@ -3471,6 +3471,72 @@
      ]
     },
     {
+     "panel": "table",
+     "id": "questions",
+     "title": "Questions you might have",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "live": true,
+     "note": "proposed by the role's candidate (it is learning the role): each opens the Query page, drafting it",
+     "query": {
+      "model": "all | item $item | questions | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "link",
+        "title": "question",
+        "format": "link",
+        "to": "path",
+        "text": "{question}"
+       },
+       {
+        "name": "by",
+        "title": "asked by",
+        "format": "link",
+        "to": "agent"
+       }
+      ],
+      "flex": "link"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "decide",
+     "title": "What I'd decide",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "live": true,
+     "note": "the candidate's own decision, recorded when the entry was opened, shown only after you answer",
+     "query": {
+      "model": "all | item $item | assist | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "said",
+        "title": ""
+       },
+       {
+        "name": "why",
+        "title": "its reasons",
+        "none": ""
+       },
+       {
+        "name": "phase",
+        "title": "the role"
+       },
+       {
+        "name": "agreement",
+        "none": "nothing compared yet"
+       }
+      ],
+      "flex": "said"
+     }
+    },
+    {
      "panel": "time-chart",
      "id": "off",
      "title": "1  What's off",

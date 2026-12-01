@@ -137,6 +137,17 @@ a disturbance is added to the model.
   `ai-daily` only above a reserve kept for real work (`ladder-reserve`, 20% by default); below it a shadow is skipped
   and counted as skipped, never queued. Agreement is said over the sampled N. The rest of the ladder-moves proposal
   (its thresholds, the retired check, the `check` phase and `within:`) is the coordinator's, **pending the owner's review**.
+- **A person helped by an AI: the first move** (2026-11-30, the owner: "The first steps, human + AI assistance, has
+  obvious value ... because I will use it and it will help me"; the ladder's contract, decided by the coordinator,
+  **pending the owner's review**). (1) Invariant 3, words added: a role has one agent that acts; during a move it may
+  have a second, assisting, shadowing or approving, that never acts on its own. (2) A person's role in
+  `moving: {to: CANDIDATE, phase: assist}`: on each Inbox entry it is asked to answer, its candidate's questions are
+  shown at once ("Questions you might have", each opening the Query page drafting it), its own decision only after the
+  person answers ("What I'd decide": `ladder.decided` recorded when the entry is opened, `ladder.compared` when the
+  person answers, about the role's object `ergostat.ladder/ROLE`). (3) Assisting spends AI only when the person opens
+  such an entry, once an entry, only for the roles the owner put in `assist`, each call within `ai-daily`; with AI off
+  nothing runs and the entry says so. The candidate is a declared block, shown with its rung, never a built-in agent,
+  and the engine never starts it. ergostat/assist.py.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
 

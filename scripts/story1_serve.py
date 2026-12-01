@@ -28,6 +28,7 @@ ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("--port", type=int, default=8931)
 ap.add_argument("--held", action="store_true", help="add Story 3's goal stuck on a failing block (build(held=True))")
 ap.add_argument("--pages", action="store_true", help="modelling's pages: ask (a question answered with a page)")
+ap.add_argument("--assist", action="store_true", help="a person role helped by an AI candidate (moving: phase: assist)")
 ap.add_argument("--dir", type=Path, help="where to build the project (emptied first; default a new temporary one)")
 a = ap.parse_args()
 with socket.socket() as s:                    # the port asked for, or none: another one would be someone else's page
@@ -37,7 +38,7 @@ with socket.socket() as s:                    # the port asked for, or none: ano
         sys.exit(f"story1: port {a.port} is in use (another server there?): give a free one with --port")
 d = a.dir or Path(tempfile.mkdtemp(prefix="story1-")) / "chirp"
 t = time.time()
-p = story1.build(d, t, held=a.held, pages=a.pages)
+p = story1.build(d, t, held=a.held, pages=a.pages, assist=a.assist)
 print(f"story1: {p.events.count() if hasattr(p.events, 'count') else ''} events in {d} ({time.time() - t:.1f} s)", flush=True)
 server, url = web.serve(p, a.port)
 if server.server_address[1] != a.port:        # (taken between the check and the bind)

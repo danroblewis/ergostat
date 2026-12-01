@@ -872,6 +872,9 @@ class Engine:
             b = self.spec.blocks.get(b.name)                    # a new run starts under the model as it is now
             if b is None or not b.machine:                      # (removed, or no longer a machine: no more runs)
                 return False
+            if any(getattr(x.moving, "to", None) == b.name and x.moving.phase == "assist"
+                   for x in self.spec.blocks.values() if x.moving is not None):
+                return False                                    # assisting a person: asked when an entry is opened, never run
             if not self.own(f"block.{b.name}"):                 # another shard's block: never run here (SPEC §9.8)
                 self.say(f"{b.name}: not started here, it is shard {self.plan.of(f'block.{b.name}')}'s")
                 return False

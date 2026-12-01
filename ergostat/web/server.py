@@ -1729,6 +1729,9 @@ def handler(project):
                 elif u.path in ("/api/page/draft", "/api/page/kept", "/api/page/dropped"):   # a question answered with a page
                     from ..query.pagedrafter import post as page_draft
                     code, data = page_draft(live, u.path.removeprefix("/api/"), body, _window(q))
+                elif u.path == "/api/ladder/assist":   # an Inbox entry of a role in assist opened: its candidate asked
+                    from ..assist import post as assist
+                    code, data = assist(live, body)
                 elif u.path in ("/api/projections/try", "/api/projections/save", "/api/projections/review",
                                 "/api/projections/fold", "/api/events/query", "/api/events/kinds"):   # the projection workbench (SPEC §5a)
                     from .projection_api import BODY_MOST

@@ -31,7 +31,8 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
             say("missing-feedback", f"goal {name}{' (critical)' if g.critical else ''}: missing feedback: {why}", g.where,
                 f"goal.{name}")
     for name, b in spec.blocks.items():
-        if not b.outputs and not collector(b):              # a collector's effect is the events it prints
+        if not b.outputs and not collector(b) and not candidate_of(spec, name):   # (a collector's effect is the events
+            # it prints; a move's candidate's, its decisions, and in approval the incumbent's output it acts through)
             say("no-visible-effect", f"block {name}: no output, so it has no visible effect: either it does nothing worth "
                 f"modelling, or the flow it changes is missing (out: flow.<name>)", b.where, f"block.{name}")
         if b.type == "external":
@@ -156,13 +157,20 @@ def cost_gated(spec: Spec, b) -> bool:
     return False
 
 
+def candidate_of(spec: Spec, name: str):
+    """The move (``moving:``) whose candidate the block ``name`` is, or None."""
+    return next((b.moving for b in spec.blocks.values() if getattr(b, "moving", None) is not None and b.moving.to == name),
+                None)
+
+
 def unbounded(spec: Spec, say) -> None:
     """``ai-unbounded``: an ``ai`` block nothing bounds by money (no ``budget:``, no gate on a spend goal, not ergostat's
     own capped program): its sessions run uncapped and nothing would say so (factory-lessons.md, lesson 16)."""
     if getattr(spec, "budget", None) is not None:
         return
     for name, b in spec.blocks.items():
-        if b.type == "ai" and not own_capped(b) and not cost_gated(spec, b):
+        if b.type == "ai" and not own_capped(b) and not cost_gated(spec, b) and \
+                (getattr(candidate_of(spec, name), "phase", None) not in ("assist", "shadow")):   # (each call in ai-daily)
             say("ai-unbounded", f"block {name}: an AI block with nothing bounding what it spends: its sessions run "
                 f"uncapped. Add budget: {{daily: 5, max-cost: 0.5}} to the model (a day's money, each run's reserve "
                 f"and cap), or gate it on a goal on ergostat.cost.usd (docs/AGENT-GUIDE.md §3b)", b.where,

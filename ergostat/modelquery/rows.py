@@ -3419,6 +3419,30 @@ def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
                 doc={"format": "yaml", "text": "\n\n".join(r["text"] or "" for r in out)})
 
 
+ASSIST = ("role", "candidate", "rung", "phase", "state", "said", "decision", "why", "agree", "agreement")
+
+
+def assist_rows(a: Asker, item: str) -> Rows:
+    """An Inbox entry's role in assist (``moving: {phase: assist}``): one row, its candidate's state and, once the person
+    answered, what it would have decided and whether they agreed (assist.py); none for an entry of no role in assist.
+    Read by the entry's decision's id and its role's last comparisons, never the record."""
+    from .. import assist
+    x = assist.rows(a.p, a.spec, item)
+    cols = [col(c, "bool" if c == "agree" else "text", cls=COMPUTED) for c in ASSIST]
+    return Rows("assist", cols, [{c: x.get(c) for c in ASSIST}] if x else [])
+
+
+def question_rows(a: Asker, item: str) -> Rows:
+    """The questions an Inbox entry's role's candidate proposes (assist.py): each with the Query page's address that
+    drafts it (a ``# ... !!make`` line). Shown at once, before the person answers."""
+    from .. import assist
+    x = assist.rows(a.p, a.spec, item)
+    system = (a.page or {}).get("system") or ""
+    rows = [{"question": q, "link": assist.question_link(q, system), "by": x["candidate"]}
+            for q in (x or {}).get("questions") or []]
+    return Rows("questions", [col("question", cls=COMPUTED), col("link", cls=COMPUTED), col("by", cls=COMPUTED)], rows)
+
+
 def inbox(a: Asker, state: str | None, ids: list[str] | None = None) -> Rows:
     """The Inbox's entries (``ergostat.inbox``'s items), newest first: id, state, type, subject (its summary), from,
     age, verbs; and the card each is drawn from (``fields``: its fields as one object, as C12 Decisions reads them;

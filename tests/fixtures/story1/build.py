@@ -176,7 +176,37 @@ blocks:
 """
 
 
-def build(dest: Path, now: float | None = None, held: bool = False, pages: bool = False) -> Project:
+ASSIST = """\
+# The ladder's first move (tests/fixtures/story1/build.py, assist=True): a person's role, reviewing the tasks that
+# stopped, helped by an AI candidate learning it (moving: phase: assist); one ask of it waits in the Inbox
+stocks:
+  tasks-to-review:
+    unit: tasks
+    system: tasks
+    description: tasks that stopped with an error, waiting for a person to look at them
+flows:
+  tasks-reviewed:
+    from: tasks-to-review
+    unit: tasks
+    system: tasks
+    description: tasks a person looked at and closed
+blocks:
+  reviewer:
+    type: person
+    system: tasks
+    ask: Look at the tasks that stopped with an error since your last review, and say how many you closed
+    out: flow.tasks-reviewed
+    moving: {to: reviewer-ai, phase: assist}
+    description: a person reviews the tasks that stopped
+  reviewer-ai:
+    type: ai
+    system: tasks
+    prompt: Review the tasks that stopped with an error, as the person reviewing them would, and say how many to close.
+    description: learning the reviewer's role (assisting it)
+"""
+
+
+def build(dest: Path, now: float | None = None, held: bool = False, pages: bool = False, assist: bool = False) -> Project:
     """The fixture's project in dest (emptied first), its record written at ``now`` (default: the present); with
     ``held``, Story 3's goal stuck on a failing block (``HELD``, ``_held``); with ``pages``, modelling's ``pages: ask``
     (a question answered with a page: query/pagedrafter.py)."""
@@ -200,10 +230,14 @@ def build(dest: Path, now: float | None = None, held: bool = False, pages: bool 
     if pages:
         y = dest / "ergostat.yaml"
         y.write_text(y.read_text().replace("      accept: all\n", "      accept: all\n      pages: ask\n", 1))
-    if held:
-        (dest / "held.yaml").write_text(HELD)
+    if held or assist:
+        names = [*(["held.yaml"] if held else []), *(["assist.yaml"] if assist else [])]
+        if held:
+            (dest / "held.yaml").write_text(HELD)
+        if assist:
+            (dest / "assist.yaml").write_text(ASSIST)
         with open(dest / "ergostat.yaml", "a") as fh:
-            fh.write("\ninclude: [held.yaml]\n")
+            fh.write(f"\ninclude: [{', '.join(names)}]\n")
     events = _simulate(dest, now)
     p = Project(mdl.load(dest))
     drop = getattr(p.measurements, "drop", None)    # (and its readings: a VictoriaMetrics keeps them by its place)
@@ -321,6 +355,10 @@ def build(dest: Path, now: float | None = None, held: bool = False, pages: bool 
     _decision(p, at(13))
     if held:
         _held(p, at, now)
+    if assist:                     # the reviewer asked, as the engine asks a person block: one entry waiting
+        p.events.add("person.asked", item="reviewer", source="ergostat", at=at(14), data={
+            "command": 1, "ask": "Look at the tasks that stopped with an error since your last review, and say how many "
+            "you closed", "how": "ergostat block reviewer --done N"})
     entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
 

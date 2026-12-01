@@ -17,9 +17,13 @@ class AnswerError(ValueError):
     pass
 
 
-def person_done(p, spec, b, n: float, note: str | None = None, ask: int | None = None) -> str:
-    """A person block's report: they moved ``n`` along its flow (``ergostat block NAME --done N``)."""
+def person_done(p, spec, b, n: float, note: str | None = None, ask: int | None = None, by: str = "owner") -> str:
+    """A person block's report: they moved ``n`` along its flow (``ergostat block NAME --done N``). A role in a move
+    (``moving:``) whose candidate decided about this ask has the two compared (``ladder.compared``), first."""
     from ..spec.legacy import valve_name
+    if getattr(b, "moving", None) is not None:
+        from .. import assist
+        assist.compare(p, spec, b, ask, float(n), by=by)
     flows = [t.name for t in b.targets() if t.kind == "flow"]
     run = p.events.add("agent.ran", item=b.name, source="person", data={"done": n, "note": note or "", **({"ask": ask} if ask else {})})
     if flows and n > 0:
@@ -54,7 +58,7 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
         elif kind == "person":
             if n is None:
                 raise AnswerError("--done N: how much they moved")
-            said = person_done(p, spec, spec.blocks[e["block"]], float(n), note, ask=e["seq"])
+            said = person_done(p, spec, spec.blocks[e["block"]], float(n), note, ask=e["seq"], by=by)
         elif kind == "advise":                            # exactly the ask shown: a newer one is another entry
             p.events.add("block.approved" if yes else "block.denied", item=e["block"], source=by,
                          data={"note": note or "", "ask": e["seq"]})

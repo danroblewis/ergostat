@@ -2,7 +2,9 @@ import { Page } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
 import { SharedAnswers } from "../../components/panels/shared";
 import { usePanelApi } from "../../components/panels/usePanelApi";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { apiSend } from "../../lib/api";
+import { useStatus } from "../../state/status";
 import { headed } from "../../lib/designs";
 import { keyOf } from "../../lib/routes";
 import { usePage } from "../../state/design";
@@ -27,6 +29,11 @@ export default function ItemPage({ id, projection, system = "" }: { id: string; 
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, system, ...(projection ? { projection } : {}) }, level,
     investigate: projection === "ergostat.inbox" ? id : undefined });       // (Investigate with AI: only when clicked)
+  const { refresh } = useStatus();
+  useEffect(() => {          // an entry of a role in assist, opened: its candidate is asked once (ergostat/assist.py)
+    if (projection !== "ergostat.inbox" || !id.includes("person/")) return;
+    apiSend("ladder/assist", { item: id }).then(() => refresh()).catch(() => { /* its panels say what came of it */ });
+  }, [projection, id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Page title={headed(base.panels) ? null : item.data?.name || id}>
       {item.data?.name && !headed(base.panels) && <p className="muted small item-key" data-testid="item-key">{id}</p>}
