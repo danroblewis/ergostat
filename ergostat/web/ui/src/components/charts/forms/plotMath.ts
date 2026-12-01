@@ -183,11 +183,17 @@ export function timeTicks(lo: number, hi: number, px: number, gap = 56): { major
   const stepped = linearTicks(lo, hi, n, TIME_STEPS);
   const fine = stepped.length < 2 && span > 0;
   const major = fine ? linearTicks(lo, hi, n) : stepped;
+  const step = major.length > 1 ? major[1] - major[0] : span;
+  // (its words as fine as its step, whatever the span: 2.5 s at half-second ticks says thousandths, three days at
+  //  twelve-hour ticks says the hour beside the day: never 23:54:50 or Dec 2 twice)
   const text = (t: number) => {
     const d = new Date(t * 1000);
-    if (span > 172800) return d.toLocaleDateString([], { month: "short", day: "numeric" });
-    if (span >= 120) return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
-    const ms = span < 2 ? "." + pad(Math.round((t - Math.floor(t)) * 1000) % 1000, 3) : "";
+    const day = d.toLocaleDateString([], { month: "short", day: "numeric" });
+    if (span > 172800 && step >= 86400 - 1e-6) return day;
+    const hm = d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+    if (span > 172800) return `${day} ${hm}`;
+    if (span >= 120 && step >= 60 - 1e-6) return hm;
+    const ms = span < 2 || step < 1 - 1e-9 ? "." + pad(Math.round((t - Math.floor(t)) * 1000) % 1000, 3) : "";
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${ms}`;
   };
   return { major, words: major.map((t, i) => (fine && i ? `+${Math.round((t - major[0]) * 1e6) / 1e3} ms` : text(t))) };
