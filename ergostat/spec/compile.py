@@ -1580,6 +1580,8 @@ class Compiler:
         spec.items[INBOX] = inbox_kind()                     # built in: each thing the inbox asked of a person (SPEC §12o)
         from .ir import QUESTION, question_kind
         spec.items[QUESTION] = question_kind()               # built in: each question the owner asked for a page
+        from .ir import LADDER, ladder_kind
+        spec.items[LADDER] = ladder_kind()                   # built in: each role's moves down the ladder
         from .ir import STEPTEST, steptest_kind
         spec.items[STEPTEST] = steptest_kind()               # built in: each step test of a loop (SPEC §12d)
         from .ir import FIT, PARAMETER, fit_kind, parameter_kind

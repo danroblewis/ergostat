@@ -17,7 +17,7 @@ import time
 
 from ..spec.ir import MODELLING_REQUEST
 
-KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker")
+KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder")
 _CACHE: dict = {}
 
 
@@ -459,6 +459,12 @@ def _request_link(r: dict) -> str:
     return f"/item/{MODELLING_REQUEST}/{r['id']}"
 
 
+def _ladder(p, spec, now: float) -> list[dict]:
+    """A role's move or return proposed, and the actions held for its incumbent (ladder/inbox.py)."""
+    from ..ladder import inbox as ladder
+    return ladder.entries(p, spec, now)
+
+
 def entries(p, spec=None, now: float | None = None) -> list[dict]:
     """Everything waiting on a person, oldest first, each with its age. Worked out again when the record changes."""
     spec = spec if spec is not None else getattr(p.model, "spec", None)
@@ -470,7 +476,7 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
     got = _CACHE.get(key)
     if got is None:
         got = []
-        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers):
+        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder):
             try:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others

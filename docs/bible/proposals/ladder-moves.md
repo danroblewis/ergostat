@@ -52,6 +52,7 @@ The events (append-only, about the role's object `ergostat.ladder/ROLE`, a built
 | `ladder.compared` | `role, about, agree, incumbent: {decision, by}` | once the incumbent's own decision is known |
 | `ladder.skipped` | `role, about, phase, why, sampled` | a decision the sample or the budget left out (the owner's decision, section 3) |
 | `ladder.approved` / `ladder.corrected` | `role, about, action` (a correction: the incumbent's `action` instead) | approval phase |
+| `ladder.dismissed` | `role, to, why` | the owner said no to a proposed move: not asked again for the next N compared |
 | `ladder.moved` / `ladder.returned` | `role, from: {rung, phase}, to: {rung, phase}, why` | the owner accepted a move, or a return |
 
 No block may print a `ladder.` event: they are ergostat's own (as `loop.` and `valve.` are).
@@ -102,8 +103,8 @@ probably always worth doing the shadow, or do shadowing in a sampling way, choos
   random**. Each choice is recorded (`ladder.decided`'s `sampled: {draw, share}`, and a skipped one as
   `ladder.skipped` with its draw), so the sample is honest: anyone can see which were chosen and why.
 - **A shadow spends only what is left.** It yields to the agents that act: a shadow run of an AI or narrow AI draws on
-  `ai-daily` only while more than a reserve of it is left for real work (`ladder-reserve`, 20% by default, a
-  parameter of the modelling template's budget); below it, and whenever the day's budget is tight, the shadow is
+  the day's AI budget (`budget: daily`, SPEC §9.9) only while more than a reserve of it is left for real work (20%
+  by default: `ladder/engine.py` RESERVE, to become a key when the owner wants it set); below it, and whenever the day's budget is tight, the shadow is
   **skipped and counted as skipped** (`ladder.skipped`, `why: budget`), never queued.
 - Agreement is always said over the **sampled N**: "matched 47 of the 50 sampled".
 
@@ -187,7 +188,22 @@ records `ladder.moved` / `ladder.returned`.
 
 ## 9. What is built (2026-11-30) and what is left
 
-Built: `moving:` checked by `check`; the `ergostat.ladder` projection and its events; deciding without acting
-(program, AI, rule), shadow and approval in the engine; sampling; the retired check; the readings and moves as Inbox
-decisions; accepted moves written as model changes; a simulation (`scripts/ladder_sim.py`, `tests/test_ladder_sim.py`).
-Left: drafting candidates (section 7); the pages beyond the readings' table.
+Built (`ergostat/ladder/`): `moving:` checked by `check` (`spec.py`); the `ergostat.ladder` projection and its events
+(`core.py`); deciding without acting, shadow, approval and the retired check in the engine (`engine.py`: a candidate
+never runs on its own; its runs are recorded and charged; a shadow is sampled at random and yields below the budget's
+reserve); the readings, folded from the role's own events (`readings.py`) and read as the model query's block readings
+(`ladder`, `agreement`, `agreement said`, `sampled`, `skipped`, `held`, `ladder phase`, `moving to`, `decision cost`,
+`ladder outcomes`, `moves`); the moves and returns as Inbox decisions (kind `ladder`) and held actions answered there
+(`moves.py`, `inbox.py`); each accepted move written as the owner's model change; the agents' ladder and an agent's
+"Its place" show the role mid-move; and a simulation of a whole walk (`scripts/ladder_sim.py`,
+`tests/test_ladder_sim.py`), with the engine's own path tested in `tests/test_ladder_engine.py`.
+
+Left:
+- **assist** at run time is the other builder's (the first move); this side reads its events like any other.
+- **drafting candidates** (section 7): nothing drafts a rule from the decisions yet.
+- an action held for a person and answered in the Inbox is taken there for a flow or an auxiliary; a command to a block
+  or a goal's setpoint held that way is refused (it needs the running engine to take it).
+- an item-taking role's decision is its output lines; the state it moves its item to is not compared yet.
+- **alone** has no comparison, so no return proposed from it; outcomes are read, not yet acted on.
+- the role's ladder over time as its own chart (agreement by day) on its page: its object's page
+  (`/item/ergostat.ladder/ROLE`) has its history; a time series of `ladder.compared` is the next panel.

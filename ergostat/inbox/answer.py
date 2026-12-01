@@ -63,6 +63,13 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
             p.events.add("block.approved" if yes else "block.denied", item=e["block"], source=by,
                          data={"note": note or "", "ask": e["seq"]})
             said = "approved: it runs with its latest command" if yes else "denied: its command is not run"
+        elif kind == "ladder":                           # a move down the ladder, or an action held (ladder/inbox.py)
+            from ..ladder import inbox as ladder
+            from ..ladder.moves import MoveError
+            try:
+                said = ladder.answer(p, spec, e, verb, n, note, by=by)
+            except MoveError as x:
+                raise AnswerError(str(x)) from None
         elif kind == "breaker":                          # a block started by events, reset (SPEC §9.3)
             p.events.add("trigger.reset", item=e["block"], source=by, data={"note": note or "", "tripped": e["seq"]})
             said = "reset: its events start it again"

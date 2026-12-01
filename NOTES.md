@@ -134,7 +134,8 @@ a disturbance is added to the model.
   choose a few instances to do randomly. Good idea."). A role moving down the ladder (`moving:`, docs/bible/proposals/
   ladder-moves.md) shadows a share of its incumbent's decisions (`sample:`), chosen at random, each draw recorded in
   `ladder.decided` or `ladder.skipped`, so the sample is honest. A shadow yields to the agents that act: it draws on
-  `ai-daily` only above a reserve kept for real work (`ladder-reserve`, 20% by default); below it a shadow is skipped
+  the day's AI budget (`budget: daily`, which every block's AI run draws from; modelling's own runs have `ai-daily`)
+  only above a reserve kept for real work (20%, `ladder/engine.py` RESERVE); below it a shadow is skipped
   and counted as skipped, never queued. Agreement is said over the sampled N. The rest of the ladder-moves proposal
   (its thresholds, the retired check, the `check` phase and `within:`) is the coordinator's, **pending the owner's review**.
 - **A person helped by an AI: the first move** (2026-11-30, the owner: "The first steps, human + AI assistance, has

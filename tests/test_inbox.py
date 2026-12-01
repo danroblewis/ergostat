@@ -713,7 +713,8 @@ def test_every_inbox_entry_kind_has_a_verb(tmp_path):
     (tmp_path / "b").mkdir()
     q, _, _ = held_request(tmp_path / "b")
     es = entries.entries(p) + entries.entries(q)
-    assert {e["kind"] for e in es} == set(entries.KINDS)                 # every kind the inbox can list
+    assert {e["kind"] for e in es} == set(entries.KINDS) - {"ladder"}    # every kind the inbox can list (the
+    #                                               ladder's: tests/test_ladder_sim.py, test_ladder_engine.py)
     for e in es:
         assert e["verbs"], e["id"]
         wrong = next(v for v in ("approve", "deny", "done") if v not in e["verbs"])

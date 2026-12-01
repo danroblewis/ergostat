@@ -517,6 +517,22 @@ def question_kind() -> ItemKind:
                     fold={"drafts": "sum", "regenerations": "sum", "cost_usd": "sum"})
 
 
+LADDER = "ergostat.ladder"          # the built-in projection: each role's moves down the ladder (the ladder package)
+LADDER_STATES = ["moving", "moved", "returned"]
+
+
+def ladder_kind() -> ItemKind:
+    """One role's moves down the ladder (the ladder package, docs/bible/proposals/ladder-moves.md): its key the role's
+    block. Its candidate's decisions (``ladder.decided``, or ``ladder.skipped`` by the sample or the budget), each
+    compared with the incumbent's (``ladder.compared``), approved or corrected in approval, and each move the owner
+    accepted (``ladder.moved``) or return (``ladder.returned``). Only ergostat and the owner write one."""
+    return ItemKind(LADDER, f"{LADDER}/*", list(LADDER_STATES),
+                    {"ladder.moved": "moved", "ladder.returned": "returned"},
+                    ["role", "phase", "by", "about", "agree", "to"], {}, None,
+                    "each role moving down the ladder: its candidate's decisions beside the incumbent's, compared, "
+                    "approved or corrected, and each move or return the owner accepted (built in)")
+
+
 STEPTEST = "ergostat.steptest"      # the built-in projection: one step test of a loop, offered to its end (SPEC §12d)
 STEPTEST_STATES = ["offered", "approved", "dismissed", "started", "stepped", "finished", "abandoned"]
 
