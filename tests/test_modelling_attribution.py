@@ -20,8 +20,8 @@ def quiet(d: Path) -> Project:
     """The example installed with AI off: its stream collectors and modelling alone (a model with nothing of the
     owner's own yet; reference.yaml, the hand-written answer, is never loaded)."""
     shutil.copytree(ROOT / "examples" / "aws-sim", d)
-    text = (d / "ergostat.example.yaml").read_text().replace("ai: true", "ai: false")
-    assert "stocks:" not in text and "systems:" not in text, "the example declares collectors only"
+    text = (d / "ergostat.example.yaml").read_text().replace("ai: true", "ai: false").split("\n  route-ticket:")[0]
+    assert "stocks:" not in text and "systems:" not in text, "the example declares collectors only (its router left out)"
     (d / "ergostat.yaml").write_text(text)
     return Project(mdl.load(d))
 

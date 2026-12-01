@@ -859,7 +859,7 @@ $state` filters nothing (section 5).
      cp examples/aws-sim/*.py $D/
      sed 's/ai: true/ai: false/' examples/aws-sim/ergostat.example.yaml > $D/ergostat.yaml
      ERGOSTAT_HOME=$H uv run ergostat check -C $D
-     ERGOSTAT_HOME=$H uv run ergostat run -C $D --port 8823
+     ERGOSTAT_AI="python3 route_ticket.py" ERGOSTAT_HOME=$H uv run ergostat run -C $D --port 8823   # (the router's free stand-in)
      # ... look (below) ...
      ERGOSTAT_HOME=$H uv run ergostat run -C $D --stop           # always, when done
      ```

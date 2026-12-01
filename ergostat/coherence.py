@@ -497,11 +497,11 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                 code, words = "rework-without-flow", (f"rework: {n} {ts} in the window items of {k} went back from {p} to "
                                                       f"{s}, but no flow carries them back from {a} to {b}")
             elif fwd:
-                via = _via(spec, a, b, ch.stocks)
+                steps = _via(spec, a, b, ch.stocks)
                 code, words = "chain-skipped", (f"{n} {ts} in the window items of {k} went from {p} straight to {s}, but "
                                                 f"the chain carries them from {a} to {b} only through "
-                                                f"{', '.join(via) or 'other stocks'}: the record skips "
-                                                f"{'that step' if len(via) == 1 else 'those steps'}")
+                                                f"{', '.join(steps) or 'other stocks'}: the record skips "
+                                                f"{'that step' if len(steps) == 1 else 'those steps'}")
             elif rev:
                 code, words = "order-contradicted", (f"{n} {ts} in the window items of {k} went from {p} to {s}, but the "
                                                      f"chain's flows run the other way, from {b} to {a}: the model's "

@@ -59,3 +59,59 @@ blocks:                      # a program block naming a daemon, with no schedule
   deploy-feed: {type: program, daemon: deploy-feed, description: "CI runs and rollouts (simulated)"}
   paging-feed: {type: program, daemon: paging-feed, description: "alerts, pages and incidents (simulated)"}
   helpdesk-feed: {type: program, daemon: helpdesk-feed, metrics: true, description: "helpdesk tickets and customers (simulated)"}
+  route-ticket:              # the ladder's example (README, "The ladder's example"): an AI role of the example's own, a
+                             # decision; with ladder: draft, modelling drafts a cheaper replacement for it. With AI off,
+                             # ERGOSTAT_AI="python3 route_ticket.py" runs its free stand-in in the AI's place
+    type: ai
+    model: haiku
+    description: routes each new helpdesk ticket to a team's queue (billing, engineering or support)
+    on: {event: helpdesk.webhook, where: {type: ticket.created}, emits: [ticket.routed]}
+    in: block.router-gate      # (runs only while its day's AI spend is under a dollar)
+    out: flow.tickets-routed
+    prompt: |
+      You triage a shop's support tickets. The input's event.data.ticket is a ticket a customer just opened: its
+      subject, category, priority and tags. Route it to the one team that should answer it:
+      billing (invoices, charges, plans, refunds), engineering (bugs, errors, outages, slowness) or support
+      (how-to questions, account access, feature requests). Print exactly three JSON lines, nothing else:
+      {"decision": "TEAM", "why": "a few words"}
+      {"event": "ticket.routed", "item": "ticket/ID", "data": {"queue": "TEAM"}}
+      {"out": "flow.tickets-routed", "moved": 1}
+      where TEAM is billing, engineering or support and ID is the ticket's id.
+  router-gate:               # the router works only while its AI spend today is under its budget
+    type: expr
+    description: lets the router work while its AI spend today is under a dollar
+    in: {over: goal.router-budget.off}
+    expr: 1 - over
+    out: block.route-ticket
+
+stocks:
+  routed-tickets:
+    unit: tickets
+    cumulative: true
+    description: the tickets the router has routed, kept as its decisions (a running total)
+    sensor: {projection: routed-ticket, every: 1m, description: the routed tickets counted}
+flows:
+  tickets-routed: {to: routed-tickets, unit: tickets, description: the new tickets the router sent to a team's queue}
+auxiliaries:
+  router-spend:
+    unit: USD
+    description: what the router's AI cost over the last day
+    driven-by: [+flow.tickets-routed]
+    sensor: {builtin: ergostat.cost.usd@route-ticket, every: 5m, description: the router's AI spend today}
+goals:
+  router-budget:             # a dollar a day for the router's AI (a haiku call a ticket is a fraction of a cent)
+    description: the router's AI spends at most a dollar a day
+    auxiliary: router-spend
+    hold: "<= 1"
+
+projections:                 # the router's decision, folded: each ticket's queue
+  routed-ticket:
+    description: each helpdesk ticket the router routed, and the team's queue it sent it to
+    query: type == 'ticket.routed'
+    name: key
+    fields:
+      queue: {values: [billing, engineering, support], description: "the team's queue the router sent it to"}
+    events:
+      routed:
+        when: type == 'ticket.routed'
+        queue: data.queue

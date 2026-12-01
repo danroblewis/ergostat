@@ -93,7 +93,7 @@ goals:
 
 
 def text() -> str:
-    base = EXAMPLE.read_text().replace("ai: true", "ai: false")
+    base = EXAMPLE.read_text().replace("ai: true", "ai: false").split("\n  route-ticket:")[0] + "\n"   # (its router left out)
     return base + MORE
 
 

@@ -251,9 +251,10 @@ def test_the_reader_follows_world_jsonl_as_it_grows(tmp_path):
 
 def test_the_example_is_collectors_only_and_the_reference_answer_is_a_valid_model(tmp_path):
     from ergostat.spec import read
-    example = (SIM / "ergostat.example.yaml").read_text()
+    example, router = (SIM / "ergostat.example.yaml").read_text().split("\n  route-ticket:", 1)
     for key in ("systems:", "stocks:", "flows:", "auxiliaries:", "type: person", "type: ai", "--sensor"):
         assert key not in example, key                          # modelling drafts the model; nothing declares it
+    assert "type: person" not in router and router.count("type: ai") == 1   # but the ladder's example, the router
     (tmp_path / "ergostat.yaml").write_text((SIM / "reference.yaml").read_text())
     _, problems = read(tmp_path / "ergostat.yaml")
     assert not [x for x in problems if x.level == "error"], problems

@@ -165,7 +165,7 @@ def test_the_start_of_every_system_is_what_it_contains_and_a_box_for_each_child(
         d = tmp_path / "example"
         d.mkdir()
         (d / "ergostat.yaml").write_text((ROOT / "examples" / "aws-sim" / "ergostat.example.yaml").read_text()
-                                         .replace("ai: true", "ai: false"))
+                                         .replace("ai: true", "ai: false").split("\n  route-ticket:")[0] + "\n")
     p = Project(mdl.load(d))
     spec = p.model.spec
     for system in ("", *spec.systems):

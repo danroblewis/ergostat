@@ -9,9 +9,9 @@ The AWS streams are shaped as EventBridge and a CloudWatch metric stream deliver
 balancer, a CI server, an alert manager, a paging service and a helpdesk would. This folder is not a system of its own
 (it has no `ergostat.yaml`): copy the programs beside a model and add the blocks of `ergostat.example.yaml` to it.
 
-**You run the collectors; modelling drafts the model.** `ergostat.example.yaml` declares nothing but the streams (a
-daemon and a program block naming it, for each) and `uses: modelling` with `ai: true`: no systems, stocks, flows,
-auxiliaries or roles. ergostat records the streams' events, and modelling drafts the model from them: projections for
+**You run the collectors; modelling drafts the model.** `ergostat.example.yaml` declares the streams (a daemon and a
+program block naming it, for each), `uses: modelling` with `ai: true`, and one role of its own, the ticket router (the
+ladder's example, below): no systems, and no stocks, flows, auxiliaries or goals but the router's own. ergostat records the streams' events, and modelling drafts the model from them: projections for
 the events no projection takes, then the stocks, flows, chains and goals that count those projections' objects. Its
 drafter runs as soon as events wait unexplained, then at most every 10 minutes (`draft-every`) while some still do,
 within `ai-daily`; the first projections usually appear within minutes of the first tick (the feeds print their
@@ -55,7 +55,8 @@ loaded.
 | `helpdesk_stream.py` | slow | Customers (organizations on a plan, with seats, and their people) and their support tickets, in their own words, from a helpdesk's webhooks (`helpdesk.webhook`); the counts of its views every ten minutes (`helpdesk.views`: the work escalated to engineering by status, the unsolved tickets by status); reads the world's minutes (`--world`) |
 | `sim_common.py` | | What they share: AWS's shapes (an EventBridge event, a CloudTrail record, a metric stream's record), EventBridge's delivery, and the clock and modes the helpdesk runs on |
 | `check_streams.py` | | Checks the streams: identities, times, each lifecycle state's completions, the metric series |
-| `ergostat.example.yaml` | | Every stream as a collector (a daemon and a program block naming it), and `uses: modelling` with `ai: true`: nothing else |
+| `ergostat.example.yaml` | | Every stream as a collector (a daemon and a program block naming it), `uses: modelling` with `ai: true`, and the ticket router (the ladder's example) |
+| `route_ticket.py` | | The ticket router's free stand-in: what it decides with no AI (`ERGOSTAT_AI="python3 route_ticket.py"`) |
 | `reference.yaml` | | The model a good modeller would draft from the streams, and the world's true structure (the hidden quantity too), to compare modelling's drafts with; never loaded |
 
 Standard library only, Python 3.10 or later. The shapes are written from memory of the real systems': close, but not
@@ -276,6 +277,29 @@ two series end with it). Over that week: 716 pods, 104 nodes (the autoscaler add
 instance and a volume), 189 batch tasks, 49 CI runs (2 failed their tests, 2 rolled back), 20 alerts and pages, 7
 backups. A batch of a week takes about 12 s for the load balancer (its access log), 2 s for each of the rest, and
 a fresh tick (a day of world) 0.2 s; a stream's state file is 16 to 31 kB (lb: 170 kB, its access log's five minutes held).
+
+## The ladder's example: the ticket router
+
+`ergostat.example.yaml` has one role of its own, so that modelling's `ladder: draft` has an AI role to draft a cheaper
+replacement for: **`route-ticket`**, an AI block (`type: ai`, haiku) started by each new ticket (`helpdesk.webhook`
+whose `type` is `ticket.created`). It reads the ticket's subject and category and routes it to one team's queue,
+billing, engineering or support. Its decision is an event, `ticket.routed` about `ticket/ID` with `{"queue": TEAM}`,
+which the projection `routed-ticket` folds into each ticket's `queue`; it also moves `flow.tickets-routed` into the
+running total `routed-tickets`. It is a decision (its outcomes repeat: three queues), so once 20 of its runs are kept
+the role drafter tries a rule first (a lookup on the ticket's category, with no AI), else a program the AI tier writes;
+what it drafts is offered in the Inbox (answered by policy under `accept: all`), then shadows the router, compared run
+by run on what each makes (the agent page's *Its comparisons*), and moves down the ladder from there.
+
+**What it spends.** A haiku call a new ticket, a fraction of a cent; bounded to a dollar a day by its own goal
+(`router-budget`, on `ergostat.cost.usd@route-ticket`), whose gate (`router-gate`) stops it once the day's spend is
+over. `ai: false` turns off modelling's AI, not the router's: **with AI off, run its free stand-in** in the AI's
+place, `ERGOSTAT_AI="python3 route_ticket.py" ergostat run`: it routes by the ticket's category as a first-line
+triager would, costs nothing, and gives the role drafter the same kind of runs to draft from.
+
+**Its breaker.** The helpdesk prints its backfill at once (a few hundred tickets), so with the stand-in the router runs
+more than 60 times in a minute and its breaker trips. Under `accept: all` it is reset by policy after a cool-down (a
+minute, doubled each time, at most 6 times in 24 hours), each reset in the Inbox's answered history; without it, the
+Inbox asks you to reset it.
 
 ## The helpdesk: customers and their tickets
 
