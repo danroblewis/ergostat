@@ -838,6 +838,8 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     items' histogram.
   - `goal NAME` keeps its loop wherever a loop is asked (drawn, listed, expanded); `as document`, one row, is the
     goal's own row (answer._goal_itself), and the editor offers it so.
+  - `sort` orders by any reading the rows carry, shown or not: parts' readings are read for the sort when no `show`
+    asked them (and a later `show` may name them); items' fields were already read for it.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

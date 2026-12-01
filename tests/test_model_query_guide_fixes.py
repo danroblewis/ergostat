@@ -127,3 +127,28 @@ def test_the_editor_offers_goal_as_document(seeded):
     assert doc["ok"] is True and "goal's own row" in doc["hint"]
     doc = next(x for x in follows(seeded[0].model, "chirp | where kind = stock")["shapes"] if x["name"] == "document")
     assert doc["ok"] is False
+
+
+# ---- 4. sort by any reading the rows carry
+def test_parts_sort_by_a_reading_not_shown(seeded):
+    got = ask(seeded, "chirp | where kind = stock | sort -level | show unit | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "unit"]
+    levels = ask(seeded, "chirp | where kind = stock | show level | as table")
+    by = dict(zip(col(levels, "id"), col(levels, "level"), strict=True))
+    order = [by[i] for i in col(got, "id")]
+    assert order == sorted(order, key=lambda x: (x is None, -(x or 0)))
+    got = ask(seeded, "chirp | where kind = stock | sort -level | first 2 | show name, level | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "name", "level"] and col(got, "level") == order[:2]
+
+
+def test_rows_sort_by_a_column_not_shown(seeded):
+    got = ask(seeded, "chirp | projection task | items | show state | sort -events | first 5 | as table")
+    assert [c["name"] for c in got["columns"]] == ["id", "state"]
+    got = ask(seeded, "all | where kind = block | runs | show block | sort -took | as table")
+    assert got["rows"]
+
+
+def test_sort_by_what_no_part_holds_says_so(seeded):
+    with pytest.raises(QueryError) as e:
+        ask(seeded, "chirp | where kind = stock | sort -nope | as table")
+    assert e.value.reason.startswith("nope is not a reading of these parts")

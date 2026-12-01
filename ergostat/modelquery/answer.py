@@ -862,6 +862,7 @@ def _show(st: State, s: Step) -> None:
     if s.args.get("its") and st.rows.kind == "items" and st.rows.rows:    # (its fields: one repeating its id left out)
         cols = [c for c in cols if c not in s.args["its"]
                 or not all(r.get(c) is not None and str(r.get(c)) == str(r.get("id")) for r in st.rows.rows)]
+    _more_readings(st, cols, at, True)
     names = st.rows.names()
     # the row's own name (its category, its id) kept first; a field's rows are its elements: as shown
     keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" else []
@@ -874,13 +875,33 @@ def _show(st: State, s: Step) -> None:
     st.shown = cols
 
 
+def _more_readings(st: State, cols: list[str], at: dict, columns: bool) -> None:
+    """Readings the parts' rows do not carry yet, read for them (a ``sort`` or a ``show`` after the rows were made: any
+    reading of the parts, never only the columns shown); with ``columns``, each a column too. One no part here holds is
+    an error at its place, as a ``show`` says it."""
+    rows = st.rows
+    have = set(rows.names()) | (set() if columns else {k for r in rows.rows for k in r})
+    want = [c for c in cols if c not in have and R.ALIASES.get(c, c) not in have and _over(c) is None]
+    if rows.kind != "parts" or not want:
+        return
+    got = R.part_rows(st.a, st.g, [str(r["id"]) for r in rows.rows], want, at)
+    by = {r["id"]: r for r in got.rows}
+    for r in rows.rows:
+        for c in want:
+            r[R.ALIASES.get(c, c)] = by.get(r["id"], {}).get(R.ALIASES.get(c, c))
+    if columns:
+        rows.columns += [x for x in got.columns if x["name"] in {R.ALIASES.get(c, c) for c in want}]
+
+
 def _sort(st: State, s: Step) -> None:
     if st.rows is None:
         st.rows = _parts_rows(st)
     if not st.rows.rows:                            # (nothing to sort: none there yet)
         return
+    _more_readings(st, [c for c, _d, _at in s.args["columns"]], {c: at for c, _d, at in s.args["columns"]}, False)
     names = set(st.rows.names()) | {k for r in st.rows.rows for k in r}
     for c, down, at in reversed(s.args["columns"]):
+        c = c if c in names else R.ALIASES.get(c, c)
         if c not in names:
             raise QueryError(f"{c} is not a column of these rows ({', '.join(st.rows.names())})", at)
         st.rows.rows.sort(key=lambda r, c=c: (r.get(c) is None, r.get(c) if not isinstance(r.get(c), list) else str(r.get(c))),

@@ -369,12 +369,13 @@ correcting).
 |---|---|---|
 | `where TEST` | keeps the rows that pass (before an expand step: the parts) | `where outcome = failed` |
 | `show A, B, ...` | the columns (or readings) to keep, in this order | `show state, cluster` |
-| `sort A, -B` | orders by A, then by B descending; empty values last | `sort -cost` |
+| `sort A, -B` | orders by A, then by B descending; empty values last; any reading or column the rows carry, shown or not | `sort -cost` |
 | `first N` | the first N rows (at most 5000) | `first 20` |
 
 After an expand step, `where` tests the rows' columns: `where outcome = failed`, `where state in (running, pending)`.
 A column name may have spaces: `show items now, median stay`. A row's first column (its id, or its state) is always
-kept.
+kept. `sort` orders by any reading the rows carry, whether or not a `show` names it:
+`chirp | where kind = stock | sort -level | show name | as table`.
 
 ### `as`: the shapes, and the panels that draw them
 
