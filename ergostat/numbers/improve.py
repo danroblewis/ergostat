@@ -403,6 +403,8 @@ class Evidence:
             about = x.get("about")
             if x.get("source") == "events":            # events no projection takes: the judge counts them before and
                 return None                            # after (unexplained.judged); only a projection change answers it
+            if x.get("source") == rq.SYSTEMS:          # a projection at the top level: the judge holds the grouping
+                return None                            # to what it groups (systemdraft.judged)
             return None if about in (None, "model") or about in near else \
                 f"{ev}: about {about}, which the change does not touch (it touches {where})"
         if kind in ("finding", "coherence"):
@@ -619,7 +621,10 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
     after_f = {finding_id(x.code, x.about) for x in problems if x.level != "error"}
     notes = {finding_id(x.code, x.about) for x in problems if rq.as_note(x)} | ev.notes()   # the craft: not findings
     kind = kind_of(spec, after, said_kind)
-    if "display" in (said_kind, kind):                    # dashboards: alone, said so, and nothing beside them
+    if isinstance(raw.get("grouping"), dict) and kind in ("description", "parameter"):
+        kind = "structure"                               # projections grouped into systems: where the parts are, the
+    #                                                      model's structure (judged on what it groups: systemdraft.judged)
+    if "display" in (said_kind, kind):                   # dashboards: alone, said so, and nothing beside them
         bad = dp.beside(texts)
         if bad or said_kind != kind:
             raise ProposeError(f"not a display change: it changes {', '.join(bad)}" if bad else
@@ -734,7 +739,8 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal"):                          # what a drafted chain or goal rests on (chaindraft.py)
+    for k in ("chain", "goal", "grouping"):              # what a drafted chain, goal or grouping rests on (chaindraft.py,
+        #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]
     x["key"] = mem.key(x)

@@ -1,0 +1,791 @@
+"""Projections grouped into systems (SPEC §12e, *Projections grouped into systems*): the rule tier's answer to
+``projection-top-level``, a program (invariant 5: the lowest rung that does the job), the AI tier's brief when its
+evidence is weak, the judge's rule for a grouping, and where a newly drafted projection is placed.
+
+**The request.** A projection the owner's model defines at the top level, while the model has more than one projection
+of its own (one alone needs no system), is a request (``requests.gather``, source ``systems``), its tier the rule.
+
+**The evidence** that two projections belong together, strongest first (``links``):
+
+1. a declared relation between them (``relations:``: one names the other's items);
+2. a key field they share by name and value (``instance_id`` on an instance and on its volume), or a field of one
+   whose values name the other's items; *followed* when the items of one first appear after the other's of the same
+   value (the events about one followed by events about the other for the same key). Read from the item index, the
+   newest ``SAMPLE`` items of each, never the record;
+3. the same source (the collector, ``source == 'k8s-feed'``) in their queries.
+
+**The rule** (``group``): links are taken strongest first, two groups joined while they hold at most ``MOST``
+projections together; a projection already in a system is never moved, and one linked to it joins its system (while
+it holds fewer than ``MOST``); the projections sharing a source join only when all of them fit in one group. A projection
+with no link is a system of its own, named for its items. One linked only by a source too many share (several
+candidate groupings, nothing shared to choose by) is **weak**: with the AI tier on it is handed to it (``brief``,
+``ask``), else it is a system of its own.
+
+**Names**, in the model's words (``name_of``): the system a member's chain made (chaindraft's, named for its items)
+is reused; else the collector's name when the group is all of its projections (``k8s-feed`` → ``k8s``); else the
+items of the projection the others link to most (``instances``). Never "group" or "feed".
+
+**One change per system** (``change``): its ``systems:`` entry (a description in words: what it holds and why these
+belong together), each projection's ``system:``, and the parts about them that sit at the top level (their chains'
+stocks, flows, auxiliaries, parameters and goals) moved with them; a member's own chain system (one holding only that
+member's chain) is folded into the group's, its entry taken out.
+
+**Judged** (``judged``) on what it is: the model it leaves compiles, check finds nothing new, its dynamics are the same
+part for part (moving a part between systems changes no equation, flow or sensor: the replay and the fit are the
+same), and no system it makes or fills crosses more than it holds (the redesigner's own scoring, ``scorecard.systems``,
+over the edges of *What a system contains*, projections included)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from ..spec.ir import Spec, template_made
+from . import yamledit as ye
+
+CODE = "projection-top-level"
+SOURCE = "systems"
+MOST = 5                   # projections in one system, at most
+SAMPLE = 400               # items read of each projection for the shared keys (the newest)
+STRENGTH = {"relation": 4, "key": 3, "source": 1}
+GENERIC = {"state", "status", "name", "title", "description", "type", "kind", "time", "created", "updated", "at",
+           "reason", "message", "text", "body", "summary", "region", "account", "source", "detail", "count", "n",
+           "phase", "result", "priority", "severity", "level", "version", "image", "plan", "namespace", "cluster",
+           "zone", "availability_zone", "az", "url", "comment", "tags", "labels", "subject", "channel", "duration"}
+SUFFIXES = ("-feed", "-collector", "-stream", "-webhook", "-events", "-feeds", "_feed", "-collect")
+NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+
+
+class NoGrouping(Exception):
+    """Nothing the rule tier is sure of: why."""
+
+
+# ---- the projections
+
+def mine(spec: Spec) -> list[str]:
+    """The owner's own projections, in the model's order: not ergostat's, nor a template's."""
+    return [k for k, kd in spec.items.items() if not k.startswith("ergostat.") and kd.where is not None
+            and not template_made(kd.where)]
+
+
+def top_level(spec: Spec) -> list[str]:
+    """The projections defined at the top level while the model has more than one of its own: each a request."""
+    ks = mine(spec)
+    return [k for k in ks if not spec.items[k].system] if len(ks) > 1 else []
+
+
+def sources(kd) -> list[str]:
+    """The sources (collectors) its query names: ``source == 'k8s-feed'``, ``source in ['a', 'b']``."""
+    text = str(getattr(kd.query, "text", "") or "")
+    out = re.findall(r"""\bsource\s*==\s*['"]([^'"]+)['"]""", text)
+    for m in re.finditer(r"""\bsource\s+in\s*[\[(]([^\])]*)[\])]""", text):
+        out += re.findall(r"""['"]([^'"]+)['"]""", m.group(1))
+    return list(dict.fromkeys(out))
+
+
+def _ident(v) -> str | None:
+    """A value that may identify something (a string with a digit, a dash, a colon or a slash, three characters or
+    more; or a number past 9): never a word every item has."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int):
+        return str(v) if v > 9 else None
+    if isinstance(v, str) and 3 <= len(v) <= 200 and re.search(r"[0-9:/_-]", v) and not re.search(r"\s", v):
+        return v
+    return None
+
+
+def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict]:
+    """What the item index holds of each projection, its newest ``most`` items: each field's identifying values (and
+    when each first appeared), its items' ids and their last segment. Never a read of the record."""
+    out = {k: {"fields": {}, "first": {}, "ids": {}} for k in names}
+    try:
+        from ..spec.itemindex import index_for
+        ix = index_for(p.events, spec, False)
+    except Exception:                                 # no index to read: nothing shared is known
+        ix = None
+    if ix is None:
+        return out
+    for k in names:
+        try:
+            with ix.lock:
+                items = ix.items(k, n=most, moves=False)
+        except Exception:
+            continue
+        f, first, ids = out[k]["fields"], out[k]["first"], out[k]["ids"]
+        for it in items:
+            t = float(it.first or 0.0)
+            ids[it.id] = t
+            ids[it.id.rsplit("/", 1)[-1]] = t
+            for name, v in (it.fields or {}).items():
+                if name in GENERIC or name.startswith("_"):
+                    continue
+                for x in (v if isinstance(v, list) else [v]):
+                    s = _ident(x)
+                    if s is None:
+                        continue
+                    f.setdefault(name, set()).add(s)
+                    key = (name, s)
+                    first[key] = min(first.get(key, t), t)
+    return out
+
+
+def links(p, spec: Spec, names: list[str], known: dict | None = None) -> list[dict]:
+    """The evidence between these projections, each ``{a, b, how, strength, n, says}``, strongest first."""
+    known = known if known is not None else facts(p, spec, names)
+    out: dict[tuple, dict] = {}
+
+    def put(a: str, b: str, how: str, n: int, says: str) -> None:
+        key = (*sorted((a, b)), how)
+        if key not in out or n > out[key]["n"]:
+            out[key] = {"a": a, "b": b, "how": how, "strength": STRENGTH[how], "n": n, "says": says}
+    named = set(names)
+    for k in names:
+        for rel in spec.items[k].relations.values():
+            for q in rel.kinds:
+                if q != k and q in named:
+                    put(k, q, "relation", 1, f"projection {k}'s relation {rel.name} names {q}'s items")
+    for i, a in enumerate(names):
+        fa = known.get(a, {})
+        for b in names[i + 1:]:
+            fb = known.get(b, {})
+            best = None
+            for name in set(fa.get("fields", {})) & set(fb.get("fields", {})):
+                shared = fa["fields"][name] & fb["fields"][name]
+                if shared and (best is None or len(shared) > best[0]):
+                    ta = min(fa["first"][(name, v)] for v in shared)
+                    tb = min(fb["first"][(name, v)] for v in shared)
+                    first, then = (a, b) if ta <= tb else (b, a)
+                    best = (len(shared), f"{a} and {b} share {name} ({len(shared)} value{'s' * (len(shared) != 1)}"
+                            f" in common, e.g. {sorted(shared)[0]}), {first}'s events first and {then}'s after")
+            for x, y in ((a, b), (b, a)):                # a field of x whose values name y's items
+                fx, iy = known.get(x, {}).get("fields", {}), known.get(y, {}).get("ids", {})
+                for name, vals in fx.items():
+                    hit = vals & set(iy)
+                    if hit and (best is None or len(hit) >= best[0]):
+                        best = (len(hit), f"{x}'s {name} names {y}'s items ({len(hit)} of them, e.g. {sorted(hit)[0]})")
+            if best is not None:
+                put(a, b, "key", best[0], best[1])
+    by: dict[str, list[str]] = {}
+    for k in names:
+        for s in sources(spec.items[k]):
+            by.setdefault(s, []).append(k)
+    for s, ks in by.items():
+        for i, a in enumerate(ks):
+            for b in ks[i + 1:]:
+                put(a, b, "source", len(ks), f"{a} and {b} both read the events of {s}")
+    order = {k: i for i, k in enumerate(names)}
+    return sorted(out.values(), key=lambda x: (-x["strength"], -x["n"] if x["how"] != "source" else 0,
+                                               order[x["a"]], order[x["b"]]))
+
+
+# ---- the grouping
+
+def chain_parts(spec: Spec, k: str) -> dict[str, list[str]]:
+    """The parts about projection ``k``: the stocks, flows and auxiliaries whose sensors count it, the flows between
+    those stocks, the parameters only their equations name, and the goals holding any of them. ``{"stocks": [...]}``."""
+    def counts(x) -> bool:
+        return any((s.items or {}).get("kind") == k for s in x.sensors.values())
+    stocks = [n for n, x in spec.stocks.items() if counts(x)]
+    flows = [n for n, f in spec.flows.items() if counts(f) or (f.source in stocks) or (f.target in stocks)]
+    aux = [n for n, a in spec.auxiliaries.items() if counts(a)]
+    mine_ = {f"flow.{n}" for n in flows} | {f"auxiliary.{n}" for n in aux}
+    from .proposals import users_of
+    params = [n for n in spec.parameters if (u := users_of(spec, n)) and set(u) <= mine_]
+    held = {f"stock.{n}" for n in stocks} | mine_
+    goals = [n for n, g in spec.goals.items() if f"{g.of.kind}.{g.of.name}" in held]
+    return {"stocks": stocks, "flows": flows, "auxiliaries": aux, "parameters": params, "goals": goals}
+
+
+TABLES = (("stock", "stocks"), ("flow", "flows"), ("auxiliary", "auxiliaries"), ("parameter", "parameters"),
+          ("goal", "goals"))
+
+
+def _defined_in(spec: Spec, system: str) -> list[str]:
+    out = [f"{k}.{n}" for k, t in TABLES for n, x in getattr(spec, t).items() if getattr(x, "system", None) == system]
+    out += [f"block.{n}" for n, b in spec.blocks.items() if getattr(b, "system", None) == system and not b.implied]
+    out += [f"items.{n}" for n, kd in spec.items.items() if kd.system == system]
+    return out
+
+
+def chain_system(spec: Spec, k: str) -> str | None:
+    """The system a projection's chain made (chaindraft's, named for its items): one that holds that projection's
+    parts and nothing else. None when there is none."""
+    parts = chain_parts(spec, k)
+    homes = {getattr(getattr(spec, t)[n], "system", None) for _, t in TABLES for n in parts[t]}
+    for s in sorted(h for h in homes if h):
+        inside = _defined_in(spec, s)
+        about = {f"{kind}.{n}" for kind, t in TABLES for n in parts[t]}
+        if inside and set(inside) <= about and not spec.within.get(s) and not spec.subsystems(s):
+            return s
+    return None
+
+
+def group(p, spec: Spec, ai: bool = False, known: dict | None = None) -> dict:
+    """The rule's groups of the top-level projections: ``{"groups": [{members, joins, system, reused, hub, links,
+    weak}], "weak": [projection, ...]}``. ``joins``: the existing system they join (its projections never moved);
+    ``weak``: those whose only evidence is a source too many share (the AI tier's, when ``ai``)."""
+    top = top_level(spec)
+    if not top:
+        return {"groups": [], "weak": []}
+    ks = mine(spec)
+    every = links(p, spec, ks, known)
+    comp = {k: k for k in ks}
+    fixed: dict[str, str] = {}                        # a component's root → the system it already is
+    for k in ks:
+        if spec.items[k].system:
+            s = spec.items[k].system
+            other = next((x for x in ks if spec.items[x].system == s and comp[x] == x and x != k), None)
+            if other is not None and other in fixed:
+                comp[k] = other
+            else:
+                fixed[k] = s
+
+    def root(x: str) -> str:
+        while comp[x] != x:
+            comp[x] = comp[comp[x]]
+            x = comp[x]
+        return x
+
+    def size(r: str) -> int:
+        return sum(1 for k in ks if root(k) == r)
+
+    def join(a: str, b: str) -> bool:
+        ra, rb = root(a), root(b)
+        if ra == rb:
+            return True
+        if ra in fixed and rb in fixed:               # two systems the model has: never merged here
+            return False
+        if size(ra) + size(rb) > MOST:
+            return False
+        if rb in fixed:
+            ra, rb = rb, ra
+        comp[rb] = ra
+        return True
+    strong: set[str] = set()
+    for x in every:
+        if x["how"] == "source":
+            continue
+        if join(x["a"], x["b"]):
+            strong |= {x["a"], x["b"]}
+    weak: list[str] = []
+    by: dict[str, list[str]] = {}
+    for k in ks:
+        for s in sources(spec.items[k]):
+            by.setdefault(s, []).append(k)
+    for s, members in by.items():
+        roots = list(dict.fromkeys(root(k) for k in members))
+        if len(roots) < 2:
+            continue
+        if sum(size(r) for r in roots) <= MOST and sum(1 for r in roots if r in fixed) <= 1:
+            for r in roots[1:]:
+                join(roots[0], r)
+            strong |= set(members)
+        else:                                         # several candidate groupings, nothing shared to choose by
+            weak += [k for k in members if k in top and size(root(k)) == 1 and k not in strong and root(k) not in fixed]
+    weak = list(dict.fromkeys(weak))
+    groups = []
+    seen: set[str] = set()
+    for k in ks:
+        r = root(k)
+        if r in seen:
+            continue
+        seen.add(r)
+        members = [x for x in ks if root(x) == r]
+        new = [x for x in members if x in top]
+        if not new:
+            continue
+        if ai and len(members) == 1 and members[0] in weak:
+            continue
+        inner = [x for x in every if x["how"] != "source" and {x["a"], x["b"]} <= set(members)]
+        inner += [x for x in every if x["how"] == "source" and {x["a"], x["b"]} <= set(members)
+                  and not any({y["a"], y["b"]} == {x["a"], x["b"]} for y in inner)]
+        weight = {x: sum(y["strength"] for y in inner if x in (y["a"], y["b"])) for x in members}
+        hub = max(members, key=lambda x: (weight[x], -ks.index(x)))
+        groups.append({"members": members, "new": new, "joins": fixed.get(r), "hub": hub, "links": inner,
+                       "weak": len(members) == 1 and members[0] in weak})
+    return {"groups": groups, "weak": [k for k in weak if ai]}
+
+
+def _taken(spec: Spec) -> set[str]:
+    from ..spec.routes import DEFAULTS, RESERVED
+    return set(spec.items) | set(spec.systems) | set(spec.dashboards or {}) | set(DEFAULTS) | set(RESERVED) | \
+        {"events", "query", "inbox"}
+
+
+def word_of(source: str) -> str | None:
+    """A collector's name as a system's: its ``-feed`` (or ``-collector``, ``-stream``, ...) taken off."""
+    w = source.lower()
+    for s in SUFFIXES:
+        if w.endswith(s) and len(w) > len(s):
+            w = w[: -len(s)]
+            break
+    w = re.sub(r"[^a-z0-9-]+", "-", w).strip("-")
+    return w if NAME.match(w) and w not in ("feed", "group", "events") else None
+
+
+def name_of(spec: Spec, g: dict, taken: set[str]) -> tuple[str, str | None, str]:
+    """The system for a group: ``(name, reused, why)``: an existing one it joins, a member's chain system (reused),
+    the collector's word, else its hub's items."""
+    from .chaindraft import _free, items_word
+    if g.get("joins"):
+        return g["joins"], g["joins"], f"it joins system {g['joins']}, where {', '.join(x for x in g['members'] if x not in g['new'])} already are"
+    chains = {k: s for k in g["members"] if (s := chain_system(spec, k))}
+    pick = chains.get(g["hub"]) or next((chains[k] for k in g["members"] if k in chains), None)
+    if pick:
+        return pick, pick, f"system {pick} holds {next(k for k, s in chains.items() if s == pick)}'s chain already"
+    srcs = [set(sources(spec.items[k])) for k in g["members"]]
+    common = set.intersection(*srcs) if srcs and all(srcs) else set()
+    if len(g["members"]) > 1 and len(common) == 1:
+        s = next(iter(common))
+        every = [k for k in mine(spec) if s in sources(spec.items[k])]
+        w = word_of(s)
+        if w and set(every) <= set(g["members"]) and w not in taken:
+            taken.add(w)
+            return w, None, f"named for the collector they all come from ({s})"
+    w = _free(items_word(g["hub"]), taken)
+    return w, None, f"named for the items of {g['hub']}" + (", the projection the others are linked to" if len(g["members"]) > 1 else "")
+
+
+# ---- the change
+
+def _system_line(spec: Spec, name: str) -> tuple[Path, int] | None:
+    """Where a system's ``systems:`` entry is written: its file and the line its name is on."""
+    for f in spec.files:
+        path = Path(f)
+        try:
+            ls = ye.lines_of(path)
+        except OSError:
+            continue
+        start = next((i for i, s in enumerate(ls) if re.match(r"^systems\s*:\s*(#.*)?$", s)), None)
+        if start is None:
+            continue
+        for i in range(start + 1, len(ls)):
+            s = ls[i]
+            if s.strip() and not s.startswith((" ", "#")):
+                break
+            if re.match(rf"^\s+{re.escape(name)}\s*:", s):
+                return path, i + 1
+    return None
+
+
+def describe(spec: Spec, g: dict, system: str) -> str:
+    """The system's description, in words: what it holds and why these belong together."""
+    from .chaindraft import items_word
+    ms = g["members"]
+    words = [items_word(k) for k in ms]
+    what = (words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1])
+    held = f"the {what}: projection{'s' * (len(ms) != 1)} " + (ms[0] if len(ms) == 1 else ", ".join(ms[:-1]) + " and " + ms[-1])
+    held += ", and the stocks and flows that count them"
+    if len(ms) == 1:
+        return held + "; linked to no other projection by a relation, a shared key or a collector"
+    why = "; ".join(x["says"] for x in g["links"][:3])
+    return f"{held}; together because {why}"
+
+
+def _set(spec: Spec, ref: str, key: str, value: str) -> list[ye.Edit]:
+    """``key: value`` set on a part where it is written (a map written on one line too, maps nested in it or not);
+    nothing when it cannot be (a template's part, or written so it cannot be found)."""
+    from .improve import ProposeError, _part
+    from .improve import _set as set_
+    try:
+        return set_(spec, {"part": ref, "set": {key: value}})
+    except (ProposeError, ye.EditError):
+        pass
+    try:
+        _, path, at = _part(spec, ref)
+    except (ProposeError, ye.EditError):
+        return []
+    old = ye.lines_of(path)[at - 1]
+    m = re.match(r"^(\s*[^\s:]+\s*:\s*\{)(.*)$", old)
+    if m is None or re.search(rf"[{{,]\s*{re.escape(key)}\s*:", "{" + m.group(2).split("{", 1)[0]):
+        return []
+    return [ye.Edit(str(path), [ye.Hunk(at, [old], [f"{m.group(1)}{key}: {value}, {m.group(2).lstrip()}"])])]
+
+
+def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, requests: dict[str, dict]) -> dict:
+    """One system's change (``improve.submit``'s form, with ``grouping``: what it rests on): its entry, each member's
+    ``system:``, and the parts about them at the top level (or in a member's own chain system, folded in)."""
+    from .chaindraft import _file, _section_edits
+    from .requests import evidence_of
+    edits: list[ye.Edit] = []
+    new = system not in spec.systems
+    desc = describe(spec, g, system)
+    path = _file(spec, spec.items[g["hub"]])
+    if new:
+        edits += _section_edits(path, {"systems": [[f"  {system}:", f"    description: {desc}"]]})
+    elif reused and len(g["members"]) > 1 and not g.get("joins"):
+        at = _system_line(spec, system)
+        if at is not None:
+            ls = ye.lines_of(at[0])
+            if re.search(r":\s*\{", ls[at[1] - 1]):
+                edits.append(ye.set_inline(at[0], at[1], "description", ye.scalar(desc)))
+            else:
+                edits.append(ye.set_key(at[0], at[1], "description", ye.scalar(desc)))
+    moved: list[str] = []
+    folded: list[str] = []
+    for k in g["new"]:
+        e = _set(spec, f"items.{k}", "system", system)
+        if not e:
+            raise NoGrouping(f"projection {k}: its system cannot be written where it is defined")
+        edits += e
+        moved.append(f"items.{k}")
+    for k in g["members"]:
+        own = chain_system(spec, k)
+        fold = own if own and own != system else None
+        parts = chain_parts(spec, k)
+        for kind, t in TABLES:
+            for n in parts[t]:
+                x = getattr(spec, t)[n]
+                home = getattr(x, "system", None)
+                if template_made(getattr(x, "where", None)) or not (home is None or home == fold):
+                    continue
+                ref = f"{kind}.{n}"
+                if ref in moved:
+                    continue
+                e = _set(spec, ref, "system", system)
+                if e:
+                    edits += e
+                    moved.append(ref)
+        if fold and fold not in folded:
+            folded.append(fold)
+            at = _system_line(spec, fold)
+            if at is not None:
+                edits.append(ye.remove_entry(at[0], at[1]))
+    by: dict[str, list[ye.Edit]] = {}
+    for e in edits:
+        by.setdefault(e.file, []).append(e)
+    files = [ye.merge(xs).as_dict() for xs in by.values()]
+    reasons = []
+    for k in g["new"]:
+        r = requests.get(k)
+        says = (f"projection {k} is defined at the top level; it belongs in system {system}" +
+                (f" with {', '.join(x for x in g['members'] if x != k)}" if len(g["members"]) > 1 else "") +
+                (": " + "; ".join(x["says"] for x in g["links"] if k in (x["a"], x["b"]))[:400]
+                 if len(g["members"]) > 1 else ": nothing links it to another projection, so it is a system of its own"))
+        reasons.append({"says": says, **({"evidence": evidence_of(r)} if r else {})})
+    others = [ref for ref in moved if not ref.startswith("items.")]
+    title = (f"System {system}: " + ", ".join(g["members"]) + (f", and {len(others)} part{'s' * (len(others) != 1)} about them"
+                                                                if others else ""))
+    return {"kind": "structure", "title": title[:200], "parts": moved, "edit": {"files": files}, "confidence": 0.8,
+            "reasons": reasons,
+            "grouping": {"system": system, "new": new, "reused": reused, "named": why, "description": desc,
+                         "projections": g["members"], "moved": g["new"], "parts": others, "folded": folded,
+                         "links": g["links"], "weak": bool(g.get("weak")), "by": g.get("by", "rule")}}
+
+
+def rule(p, spec: Spec, reqs: list[dict], ai: bool = False, most: int = 8) -> tuple[list[tuple[dict, dict]], list[tuple[dict, str]]]:
+    """The rule tier on the ``projection-top-level`` requests: each group whose projections' requests are all among
+    them (open, cited by no change) a change, at most ``most``; the rest ``(request, why)``: weak (the AI tier's), or
+    waiting for a change of their group."""
+    by = {str(r["about"]).removeprefix("projections."): r for r in reqs}
+    got = group(p, spec, ai)
+    made, none, taken = [], [], _taken(spec)
+    for k in got["weak"]:
+        if k in by:
+            s = ", ".join(sources(spec.items[k]))
+            none.append(({**by[k], "weak": True}, f"projection {k} shares only its collector ({s}) with more projections than one system "
+                                f"holds ({MOST}), and no relation or key with any: several groupings are possible, and "
+                                f"nothing recorded chooses between them"))
+    done: set[str] = set(got["weak"])
+    for g in got["groups"]:
+        if not all(k in by for k in g["new"]):
+            for k in g["new"]:
+                if k in by:
+                    none.append(({**by[k], "wait": True},
+                                 f"its group ({', '.join(g['members'])}) waits for a change of the others"))
+                done.add(k)
+            continue
+        if len(made) >= most:
+            break
+        system, reused, why = name_of(spec, g, taken)
+        try:
+            raw = change(p, spec, g, system, reused, why, by)
+        except NoGrouping as e:
+            for k in g["new"]:
+                none.append((by[k], str(e)))
+            continue
+        made.append((by[g["new"][0]], raw))
+        done |= set(g["new"])
+    return made, none
+
+
+# ---- the AI tier: the same evidence, its grouping held to the same checks
+
+def brief(p, spec: Spec, names: list[str], known: dict | None = None) -> str:
+    """What the AI tier is asked: the projections to group (and those already in systems), each with its fields,
+    states, sources and description, and the evidence between them; how to answer."""
+    ks = mine(spec)
+    every = links(p, spec, ks, known)
+    lines = ["You group a model's projections into systems, as a senior system dynamics modeller would: a system holds",
+             f"the projections that describe one part of the world (one to {MOST}), named in the model's own words (a",
+             "plural noun or the part of the world: instances, kubernetes, delivery, paging; never 'group', 'feed' or",
+             "'misc'). Evidence that projections belong together, strongest first: a declared relation, a key field they",
+             "share by value, the same collector. Every projection named below under 'To place' goes in exactly one",
+             "system: an existing one (by its name) or a new one. Never move a projection already in a system.", "",
+             "Answer only lines of JSON, one a system:",
+             '{"system": {"name": "NAME", "description": "what it holds and why these belong together", '
+             '"projections": ["P", ...]}}', "", "## To place", ""]
+    for k in names:
+        kd = spec.items[k]
+        lines.append(json.dumps({"projection": k, "description": kd.description or "", "states": kd.states,
+                                 "fields": sorted(kd.declared or {}), "key": kd.key, "sources": sources(kd)},
+                                ensure_ascii=False))
+    there = [k for k in ks if spec.items[k].system]
+    if there:
+        lines += ["", "## Already in systems", ""]
+        lines += [json.dumps({"projection": k, "system": spec.items[k].system,
+                              "description": spec.items[k].description or ""}, ensure_ascii=False) for k in there]
+    if spec.systems:
+        lines += ["", "## The systems the model has", ""]
+        lines += [f"- {s}: {d or '(no description)'}" for s, d in spec.systems.items()]
+    near = [x for x in every if x["a"] in names or x["b"] in names]
+    lines += ["", "## The evidence", ""] + ([f"- {x['how']}: {x['says']}" for x in near[:60]] or ["- none"])
+    return "\n".join(lines)
+
+
+def parse(text: str) -> list[dict]:
+    """The systems an answer names: ``{name, description, projections}``."""
+    out = []
+    for line in str(text or "").splitlines():
+        line = line.strip().strip("`").strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        s = obj.get("system") if isinstance(obj, dict) else None
+        if isinstance(s, dict) and isinstance(s.get("projections"), list):
+            out.append({"name": str(s.get("name") or "").strip(), "description": str(s.get("description") or "").strip(),
+                        "projections": [str(x) for x in s["projections"]]})
+    return out
+
+
+def checked(p, spec: Spec, answer: list[dict], names: list[str], reqs: dict[str, dict]) -> tuple[list[dict], list[str]]:
+    """The AI tier's systems held to the rule's checks: each a valid free name (or an existing system), one to
+    ``MOST`` projections, each of them to place (never one already in a system), each placed once. The changes made
+    (``change``'s, ``by: ai``) and what was turned away, with why."""
+    out, said, placed = [], [], set()
+    taken = _taken(spec)
+    every = links(p, spec, mine(spec))
+    for s in answer:
+        name, ps = s["name"], [x for x in dict.fromkeys(s["projections"])]
+        moved = [x for x in ps if x in names and x not in placed]
+        stay = [x for x in ps if x in spec.items and spec.items[x].system]
+        bad = [x for x in ps if x not in names and x not in stay]
+        if not NAME.match(name) or name in ("group", "feed", "misc", "other", "others"):
+            said.append(f"{name or '(no name)'}: not a name in the model's words")
+            continue
+        if bad:
+            said.append(f"{name}: {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not among the projections to place")
+            continue
+        if any(spec.items[x].system != name for x in stay):
+            said.append(f"{name}: a projection already in a system is never moved ({', '.join(stay)})")
+            continue
+        if not moved:
+            said.append(f"{name}: no projection to place")
+            continue
+        exists = name in spec.systems
+        total = len(moved) + (sum(1 for k in mine(spec) if spec.items[k].system == name) if exists else 0)
+        if total > MOST:
+            said.append(f"{name}: {total} projections, more than a system holds ({MOST})")
+            continue
+        if not exists and name in taken:
+            said.append(f"{name}: the name is taken (a projection, a dashboard, a page or a system)")
+            continue
+        members = ([k for k in mine(spec) if spec.items[k].system == name] if exists else []) + moved
+        g = {"members": members, "new": moved, "joins": name if exists else None, "hub": moved[0], "weak": True,
+             "by": "ai", "links": [x for x in every if {x["a"], x["b"]} <= set(members)]}
+        try:
+            raw = change(p, spec, g, name, name if exists else None, "named by the AI tier", reqs)
+        except NoGrouping as e:
+            said.append(f"{name}: {e}")
+            continue
+        if s["description"] and not exists:
+            raw = _described(raw, name, s["description"])
+            raw["grouping"]["description"] = s["description"]
+        placed |= set(moved)
+        taken.add(name)
+        out.append(raw)
+    return out, said
+
+
+def _described(raw: dict, name: str, text: str) -> dict:
+    """The change with its new system's description as the AI tier wrote it."""
+    for f in raw["edit"]["files"]:
+        for h in f["hunks"]:
+            for i, line in enumerate(h["new"]):
+                if line.strip() == f"{name}:" and i + 1 < len(h["new"]) and h["new"][i + 1].strip().startswith("description:"):
+                    pad = h["new"][i + 1][: len(h["new"][i + 1]) - len(h["new"][i + 1].lstrip())]
+                    h["new"][i + 1] = f"{pad}description: {ye.scalar(text)}"
+        f["diff"] = ye.Edit.from_dict({k: v for k, v in f.items() if k != "diff"}).diff()
+    return raw
+
+
+def ask(p, reqs: list[dict], model: str, timeout: float = 600.0, within=None) -> dict:
+    """The AI tier on weak ``projection-top-level`` requests: one call with the brief, its systems checked (``checked``).
+    ``{"proposals", "cannot", "cost"}``, as ``modeller.answer`` says them."""
+    import contextlib
+
+    from . import modeller as md
+    from .modeller_spend import Capped
+    spec = p.model.spec
+    names = [str(r["about"]).removeprefix("projections.") for r in reqs]
+    names = [k for k in names if k in spec.items and not spec.items[k].system]
+    by = {str(r["about"]).removeprefix("projections."): r for r in reqs}
+    cost = {"usd": 0.0, "tokens_in": 0, "tokens_out": 0, "calls": 0, "seconds": 0.0, "model": model}
+    if not names:
+        return {"proposals": [], "cannot": [], "cost": cost}
+    text = brief(p, spec, names)
+
+    def capped(text, model, timeout):
+        with (within(text) if within else contextlib.nullcontext([])) as box:
+            box.append(got := md.call(text, model, timeout))
+        return got
+    try:
+        got = md.asked(p, text, model, timeout, capped)
+    except Capped as e:
+        cost["capped"] = str(e)
+        return {"proposals": [], "cannot": [], "cost": cost}
+    cost["calls"] = 1
+    for k in ("usd", "tokens_in", "tokens_out", "seconds"):
+        cost[k] = round(cost[k] + got.get(k, 0), 6)
+    if got.get("error"):
+        cost["error"] = got["error"]
+        return {"proposals": [], "cannot": [], "cost": cost}
+    made, said = checked(p, spec, parse(got["result"]), names, by)
+    placed = {k for raw in made for k in raw["grouping"]["moved"]}
+    why = "; ".join(said)[:400] or "it placed it in no system"
+    cannot = [{"cannot": by[k]["id"], "why": f"the AI tier's answer did not place it: {why}"} for k in names if k not in placed]
+    return {"proposals": made, "cannot": cannot, "cost": cost}
+
+
+# ---- judged
+
+class _Edges:
+    """The edges of *What a system contains* (scope.py), recorded rather than placed: each the things it joins."""
+
+    def __init__(self, spec: Spec):
+        from ..spec.scope import _Scope
+
+        class Rec(_Scope):
+            def __init__(self, spec):
+                super().__init__(spec)
+                self.all: list[tuple] = []
+
+            def edge(self, nodes, why):
+                nodes = [n for n in dict.fromkeys(nodes) if n is not None]
+                if len(nodes) >= 2:
+                    self.all.append(tuple(nodes))
+        self.s = Rec(spec)
+        self.s.edges()
+
+    def held(self, spec: Spec, system: str) -> dict[str, int]:
+        """The edges with every end in the system (at any depth: ``inside``) or some in it and some not (``crossing``);
+        ergostat's own projections are in none and left out."""
+        out = {"inside": 0, "crossing": 0}
+        for nodes in self.s.all:
+            homes = [self.s.homes.get(n) for n in nodes]
+            homes = [h for h in homes if h is not None]
+            ins = [system in spec.chain(h) if h else False for h in homes]
+            if len(ins) >= 2 and any(ins):
+                out["inside" if all(ins) else "crossing"] += 1
+        return out
+
+
+def _dynamics(spec: Spec) -> dict:
+    """What the replay reads of a model, part for part: never where a part is defined."""
+    def eq(x):
+        e = getattr(x, "equation", None)
+        return None if e is None else str(getattr(e, "text", e))
+
+    def sensors(x):
+        return sorted(json.dumps({"items": s.items, "series": getattr(s, "series", None)}, sort_keys=True, default=str)
+                      for s in x.sensors.values())
+    return {"stocks": {n: sensors(x) for n, x in spec.stocks.items()},
+            "flows": {n: [f.source, f.target, eq(f), sorted(map(str, f.driven_by)), sensors(f)] for n, f in spec.flows.items()},
+            "auxiliaries": {n: [eq(a), sorted(map(str, a.driven_by)), sensors(a)] for n, a in spec.auxiliaries.items()},
+            "parameters": {n: str(q.value) for n, q in spec.parameters.items()},
+            "goals": {n: [str(g.of), str(getattr(g, "hold", ""))] for n, g in spec.goals.items()},
+            "projections": sorted(spec.items)}
+
+
+def judged(p, x: dict, spec: Spec) -> tuple[str, str, dict]:
+    """A grouping judged on what it is: it compiles, check finds nothing new, its dynamics are the model's part for
+    part, and no system it makes or fills crosses more than it holds (``scorecard.systems`` over the parts, and the
+    edges of *What a system contains* with the projections). ``(verdict, why, evidence)``."""
+    from . import scorecard as sc
+    from . import trial as tr
+    after = tr.spec_after(p, tr.edits_of(x))
+    gr = x.get("grouping") or {}
+    new = list((x.get("findings") or {}).get("new") or [])
+    ev: dict = {"new_findings": new, "fit_before": (x.get("fit_before") or {}).get("total"),
+                "fit_after": (x.get("fit_after") or {}).get("total")}
+    if new:
+        return "failed", f"check finds what it did not before: {', '.join(new[:4])}", ev
+    if _dynamics(spec) != _dynamics(after):
+        return "failed", "it changes what the replay reads (an equation, a flow, a sensor or a part), not only where parts are", ev
+    edges = _Edges(after)
+    systems = [gr.get("system")] if gr.get("system") else []
+    held = {s: edges.held(after, s) for s in systems if s in after.systems or any(
+        getattr(kd, "system", None) == s for kd in after.items.values())}
+    parts = sc.systems(spec, after, {})
+    ev.update({"systems": held, "parts": parts})
+    worse = [s for s, v in held.items() if v["crossing"] > v["inside"]] + list((parts or {}).get("worse") or [])
+    if worse:
+        return "failed", ("crosses more than it holds: " + "; ".join(
+            f"{s}: {held[s]['inside']} inside, {held[s]['crossing']} across" if s in held else f"{s} (its parts)"
+            for s in dict.fromkeys(worse))), ev
+    said = "; ".join(f"system {s} holds {v['inside']} link{'s' * (v['inside'] != 1)} and {v['crossing']} cross{'es' if v['crossing'] != 1 else 'es'}"
+                     .replace("0 crosses", "nothing crosses") if v["inside"] or v["crossing"] else f"system {s}: nothing links its parts yet, and nothing crosses it"
+                     for s, v in held.items())
+    return "passed", (f"it compiles, check finds nothing new, its dynamics are the model's part for part (the replay and "
+                      f"the fit are the same), and {said or 'nothing crosses it'}"), ev
+
+
+# ---- a projection drafted: placed in a system
+
+def place(p, spec: Spec, name: str, body: str) -> dict | None:
+    """Where a newly drafted projection goes (SPEC §12e): an existing system the evidence links it to (a relation it
+    declares, a key field it shares by name with a projection there, or the same collector), while that system holds
+    fewer than ``MOST`` projections; else a new system of its own, named for its items. ``{system, new, why}``; None
+    when the model has no other projection of its own (one alone needs no system) or the body names its system."""
+    import yaml
+    try:
+        data = yaml.safe_load(body) if body and body.strip() else {}
+    except yaml.YAMLError:
+        return None
+    if not isinstance(data, dict) or data.get("system") or not mine(spec) or name in spec.items:
+        return None
+    rel: set[str] = set()
+    for r in (data.get("relations") or {}).values() if isinstance(data.get("relations"), dict) else ():
+        r = r.get("projection") if isinstance(r, dict) else r       # a projection, a list of them, or {projection:}
+        rel |= {str(q) for q in (r if isinstance(r, list) else [r]) if q}
+    fields = {str(f) for f in (data.get("fields") or {}) if str(f) not in GENERIC}
+    keys = {str(f) for f in (data.get("key") or [])} if isinstance(data.get("key"), list) else set()
+    q = str(data.get("query") or "")
+    srcs = set(re.findall(r"""\bsource\s*==\s*['"]([^'"]+)['"]""", q))
+    best = None
+    for k in mine(spec):
+        kd = spec.items[k]
+        s = kd.system
+        if not s or sum(1 for x in mine(spec) if spec.items[x].system == s) >= MOST:
+            continue
+        shared = sorted((fields | keys) & set(kd.declared or {}) - GENERIC)
+        ids = [f for f in shared if re.search(r"(^id$|_id$|-id$|arn$|_name$)", f) or f in (kd.key or [])]
+        score, why = 0, ""
+        if k in rel:
+            score, why = 4, f"its relation names {k}'s items"
+        elif ids:
+            score, why = 3, f"it shares the key field {ids[0]} with {k}"
+        elif srcs & set(sources(kd)):
+            score, why = 1, f"it reads the same collector as {k} ({sorted(srcs & set(sources(kd)))[0]})"
+        if score and (best is None or score > best[0]):
+            best = (score, s, why)
+    if best is not None:
+        return {"system": best[1], "new": False, "why": f"{best[2]}, in system {best[1]}"}
+    from .chaindraft import _free, items_word
+    w = _free(items_word(name), _taken(spec))
+    return {"system": w, "new": True, "why": f"nothing links it to a projection in a system: a system of its own, named for its items"}

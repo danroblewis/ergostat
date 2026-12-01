@@ -703,8 +703,25 @@ def proposal_of(p, spec, d: dict) -> dict:
     says = str(d.get("says") or f"a projection {name} takes events no projection explains")
     if rv:
         says += " (its review: " + ", ".join(f"{k} {v}" for k, v in list(rv.items())[:8]) + ")"
+    from . import systemdraft as sd                 # a new projection drafted into a system (SPEC §12e)
+    try:
+        placed = sd.place(p, spec, name, body)
+    except Exception:                               # a body that cannot be read here: placed by the rule tier later
+        placed = None
+    if placed is not None:
+        body = body.rstrip("\n") + f"\nsystem: {placed['system']}\n"
+        says += f"; placed in {'a new ' if placed['new'] else ''}system {placed['system']}: {placed['why']}"
+    edit = draft_edit(p, spec, name, body)
+    if placed is not None and placed["new"]:
+        from . import yamledit as ye
+        from .chaindraft import _section_edits, items_word
+        f = edit["files"][0]
+        mine = ye.Edit.from_dict({k: v for k, v in f.items() if k != "diff"})
+        entry = [[f"  {placed['system']}:", f"    description: the {items_word(name)} of projection {name}, drafted "
+                  f"for events no projection took; linked to no projection in a system yet"]]
+        edit = {"files": [ye.merge([*_section_edits(Path(mine.file), {"systems": entry}), mine]).as_dict()]}
     return {"kind": "structure", "parts": [f"items.{name}"] if name in (spec.items or {}) else [],
             "title": str(d.get("title") or (f"projection {name}" + (" changed" if name in (spec.items or {}) else " drafted"))),
-            "edit": draft_edit(p, spec, name, body), "drafted": {name: body},
+            "edit": edit, "drafted": {name: body},
             "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}],
             "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.6}

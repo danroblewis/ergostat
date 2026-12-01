@@ -42,7 +42,7 @@ from . import findingobjects as fo
 from . import proposals as pr
 from . import version as ver
 
-RULE = {"no-unit", "projection-not-chained", "chain-without-goal"}   # what the rule tier answers (else the ai tier)
+RULE = {"no-unit", "projection-not-chained", "chain-without-goal", "projection-top-level"}   # the rule tier's (else ai)
 RULE_OWN = {"projection-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
 ON_DRAFTED = {"arrival-not-modelled"}   # a coherence mismatch on a chain modelling drafted: the rule tier's alone too
 AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a chain, its goals) is looked at again after this
@@ -68,8 +68,9 @@ OPEN = ("open", "proposed", "held")
 LIVE = pr.OPEN                 # a change waiting: checked, testing or passed
 ENDED = ("refused", "failed", "rejected", "dismissed", "inconclusive")
 DISMISSAL = ("note", "dismissed_by", "dismissed", "part", "approved_by")   # cleared when it is raised again
-TAKEN_UP = {"check", "craft", "coherence", "fit"}   # the sources the tiers take up (gather's): never a redesign's
+TAKEN_UP = {"check", "craft", "coherence", "fit", "systems"}   # the sources the tiers take up (gather's): never a redesign's
 CHAIN = "chain"                # a chain modelling drafted, written with no goal yet: the rule tier suggests them
+SYSTEMS = "systems"            # a projection at the top level beside others: the rule tier groups them (systemdraft.py)
 TIERS = {"rule", "ai"}
 DRAFTED = ("modelling", "draft")                    # the drafter's run: it takes up the events' requests (unexplained.py)
 
@@ -110,7 +111,7 @@ def item_of(x: str) -> str:
 
 def evidence_of(r: dict) -> str:
     """How a change cites a request: its finding (``finding:CODE@ABOUT``) or its mismatch (``coherence:CODE@ABOUT``)."""
-    if r.get("source") in ("fit", "events", CHAIN):   # (an event request: its group, by its id)
+    if r.get("source") in ("fit", "events", CHAIN, SYSTEMS):   # (an event request: its group, by its id)
         return f"request:{r['id']}"
     fid = f"{r['code']}@{r['about']}" if r.get("about") else r["code"]
     return f"{'coherence' if r.get('source') == 'coherence' else 'finding'}:{fid}"
@@ -182,6 +183,15 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True, problem
                               f"goals with setpoints from the record, each waiting for the owner"}
     except Exception:                               # a record that cannot be read now raises nothing
         pass
+    from . import systemdraft as sd                 # a projection at the top level beside others: grouped into systems
+    ks = sd.mine(spec)
+    for k in sd.top_level(spec):
+        x = rid(SYSTEMS, sd.CODE, f"projections.{k}")
+        out[x] = {"id": x, "source": SYSTEMS, "code": sd.CODE, "about": f"projections.{k}", "level": "note",
+                  "where": _where(getattr(spec.items[k], "where", None)), "tier": "rule",
+                  "says": f"projection {k} is defined at the top level, beside {len(ks) - 1} other projection"
+                          f"{'s' * (len(ks) != 2)} of the model's: it belongs in a system, with the projections it is "
+                          f"linked to (a relation, a key they share, the same collector), or alone, named for its items"}
     return list(out.values())
 
 

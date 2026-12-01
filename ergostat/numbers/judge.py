@@ -544,6 +544,23 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 out[verdict] += 1
                 out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
                 continue
+            if x.get("grouping") and x["state"] in ("checked", "testing"):   # projections grouped into a system: judged
+                from . import systemdraft as sd                            # on what it is (systemdraft.judged)
+                try:
+                    verdict, why, ev = sd.judged(p, x, spec)
+                except tr.TrialError as e:
+                    pr.event(p, x["id"], "superseded", {"why": f"its edit no longer applies ({e})"})
+                    out["verdicts"].append({"id": x["id"], "verdict": "superseded", "why": str(e)})
+                    continue
+                if x["state"] == "checked":
+                    pr.event(p, x["id"], "testing", {"testing": now, "judged_by": by})
+                    out["testing"] += 1
+                pr.event(p, x["id"], verdict, {"verdict": {"verdict": verdict, "why": why, "at": now, "by": by,
+                                                           "on": "systems", "evidence": ev}})
+                _review_next(p, spec, x, verdict)
+                out[verdict] += 1
+                out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
+                continue
             if (x.get("chain") or x.get("goal")) and x["state"] in ("checked", "testing"):   # drafted from a projection's
                 from . import chaindraft as cd                                               # record: judged on what
                 try:                                                                         # it is (chaindraft.judged)
@@ -822,7 +839,7 @@ def drafted(x: dict) -> bool:
     """A change drafted by modelling from the record, of a kind auto may write once passed: a projection
     (``unexplained.proposal_of``) or a chain (``chaindraft.draft``), structure; a goal suggested on a chain
     (``chaindraft.goals``), control."""
-    return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain"))) or \
+    return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain") or x.get("grouping"))) or \
         (x.get("kind") == "control" and bool(x.get("goal")))
 
 

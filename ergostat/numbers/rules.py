@@ -14,7 +14,11 @@ block's (checked on a scratch copy, judged, written as the judge's policy allows
   items whose first event moved them on at once, the path the sensors count them on (``arrival``);
 - **the goals on a chain it drafted** (``chain-without-goal``, once the chain is written): a few goals worth holding,
   each its own change with its setpoint suggested from the record (``chaindraft.goals``), the owner's to accept, edit
-  or deny (a goal is control).
+  or deny (a goal is control);
+- **the projections at the top level, grouped into systems** (``projection-top-level``, raised for each projection
+  of the owner's at the top level while the model has more than one): one change a system, from the evidence that
+  links them (a relation, a key they share, the same collector), the parts about them moved with them
+  (``systemdraft.rule``); one whose evidence is weak goes to the AI tier, when it is on.
 
 A queue's goal with a tolerance and a process nobody identified are control: held for the owner (``requests.OWNER``).
 
@@ -206,6 +210,17 @@ def propose(p, requests: list[dict], most: int = 8) -> tuple[list[tuple[dict, di
              "chain-without-goal": lambda s, r: goals(p, s, r),
              "arrival-not-modelled": lambda s, r: arrival(p, s, r)}
     made, none, covered = [], [], set()
+    from . import systemdraft as sd                 # the projections at the top level: grouped all at once, one change
+    tops = [r for r in requests if r.get("code") == sd.CODE]   # a system (systemdraft.rule)
+    if tops:
+        from .requests import ai_tier
+        try:
+            got, left = sd.rule(p, spec, tops, ai=ai_tier(spec), most=most)
+        except Exception as e:                      # a grouping that cannot be worked out here says why
+            got, left = [], [(r, f"{type(e).__name__}: {e}") for r in tops]
+        made += got
+        none += left
+        covered |= {r["id"] for r in tops}
     for r in sorted(requests, key=lambda r: r.get("raised") or 0.0):
         if r["id"] in covered:
             continue

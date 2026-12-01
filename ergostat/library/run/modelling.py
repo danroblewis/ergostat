@@ -115,7 +115,9 @@ def rules(argv: list[str]) -> int:
         return 0
     made, none = ru.propose(p, mine, most=a.most)
     for r, why in none:
-        if rq.rule_own(r):                                # the chain and its goals: the rule tier's, again with more record
+        if r.get("wait"):                                 # a projection whose group's change is waiting: open still
+            continue
+        if rq.rule_own(r):                               # the chain and its goals: the rule tier's, again with more record
             rq.mark(p, r, "held", f"the rule tier has no change for it yet: {why}", tier="rule", held_at=now())
         elif not r.get("check"):                         # a check finding with no change sure: check goes on saying it
             rq.mark(p, r, "held", f"the rule tier has no certain change for it: {why}", tier="ai")
@@ -152,6 +154,13 @@ def ai(argv: list[str]) -> int:
     def fails(r) -> int:                          # its failed calls: counted apart from its tries, and bounded
         return int((r.get("failed") or {}).get("ai") or 0)
     mine = [r for r in rq.for_ai(p, a.tries) if fails(r) < md.FAILS]
+    from ...numbers import systemdraft as sd
+    tops = [r for r in mine if r.get("code") == sd.CODE]
+    if tops:                                      # projections the rule could not group surely: one call, the brief
+        grouped(p, tops[:16], a)                  # and the evidence, its answer held to the rule's checks
+        mine = [r for r in mine if r.get("code") != sd.CODE]
+        if not mine:
+            return 0
     if not mine:
         note("modeller: no request waiting for the ai tier")
         return 0
@@ -193,6 +202,38 @@ def ai(argv: list[str]) -> int:
          f"${c['usd']:.4f}, {c['tokens_in']} tokens in, {c['tokens_out']} out, {c['calls']} call(s)"
          + (f"; {c['error']}" if c.get("error") else "") + said)
     return 0
+
+
+def grouped(p, reqs: list[dict], a) -> None:
+    """The AI tier on projections at the top level whose evidence was weak (systemdraft.ask): one call, its systems
+    checked as the rule's are, each proposed; each request's try and its share of the cost recorded, one it did not
+    place held with why (back to it while tries are left, then the owner's)."""
+    from ...numbers import modeller as md
+    from ...numbers import modeller_spend as sp
+    from ...numbers import requests as rq
+    from ...numbers import systemdraft as sd
+    got = sd.ask(p, reqs, a.model, timeout=md.per_call(a.timeout, 1),
+                 within=lambda text: sp.held(p, md.unsaid(text, a.model)["usd"], a.daily))
+    c = got["cost"]
+    if not c.get("calls"):
+        note(f"modeller ({a.model}): no call to group {len(reqs)} projections" + (f"; {c['capped']}" if c.get("capped") else ""))
+        return
+    _said(c)
+    share = round(c["usd"] / max(len(reqs), 1), 6)
+    cannot = {x["cannot"]: x["why"] for x in got["cannot"]}
+    for r in reqs:
+        tried = {**(r.get("tried") or {}), "ai": int((r.get("tried") or {}).get("ai") or 0) + 1}
+        cost = round(float(r.get("cost_usd") or 0) + share, 6)
+        if c.get("error"):
+            rq.mark(p, r, r["state"], f"the ai tier's call failed: {c['error']}"[:500], error=c["error"][:500], cost_usd=cost,
+                    failed={**(r.get("failed") or {}), "ai": int((r.get("failed") or {}).get("ai") or 0) + 1})
+        elif r["id"] in cannot:
+            rq.mark(p, r, "held", f"the ai tier ({a.model}): {cannot[r['id']]}"[:500], tried=tried, cost_usd=cost)
+        else:
+            rq.mark(p, r, r["state"], tried=tried, cost_usd=cost, error=None)
+    n = submitted(p, got["proposals"], "modeller")
+    note(f"modeller ({a.model}): {n} systems proposed for {len(reqs)} projections, {len(cannot)} not placed; "
+         f"${c['usd']:.4f}" + (f"; {c['error']}" if c.get("error") else ""))
 
 
 def _between(kind, lo, hi):

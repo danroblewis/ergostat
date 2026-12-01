@@ -55,20 +55,26 @@ def review_of(x: dict) -> dict | None:
     return r if r and r.get("read") == seen(x) else None
 
 
+def reviewed(spec: Spec, x: dict) -> bool:
+    """A change of a kind the reviewer reads: not a grouping of projections into systems (systemdraft.py), which moves
+    no equation, flow or sensor and is judged on what it groups alone."""
+    return x.get("kind") in kinds(spec) and not x.get("grouping")
+
+
 def awaiting(spec: Spec, x: dict) -> bool:
     """A change of a reviewed kind the reviewer has not passed: the judge's policy does not write it."""
-    return x.get("kind") in kinds(spec) and (review_of(x) or {}).get("verdict") != "pass"
+    return reviewed(spec, x) and (review_of(x) or {}).get("verdict") != "pass"
 
 
 def unread(spec: Spec, x: dict) -> bool:
     """A change of a reviewed kind the reviewer has not read yet: the inbox does not offer it. One it read (sent back
     with no author to take it, or it could not decide) is the owner's, its findings beside it."""
-    return x.get("kind") in kinds(spec) and review_of(x) is None
+    return reviewed(spec, x) and review_of(x) is None
 
 
 def read_for_owner(spec: Spec, x: dict) -> bool:
     """Read, and left to the owner (sent back with no author to take it, or undecided): the judge never writes it."""
-    return x.get("kind") in kinds(spec) and (review_of(x) or {}).get("verdict") in ("revise", UNDECIDED)
+    return reviewed(spec, x) and (review_of(x) or {}).get("verdict") in ("revise", UNDECIDED)
 
 
 def due(p, spec: Spec) -> list[dict]:
@@ -80,7 +86,7 @@ def queue(p, spec: Spec, x: dict, kept: bool = False) -> bool:
     """A change the judge just passed, of a reviewed kind and with no review of it as it stands (``kept``: its review
     carried by a rescore), moved on to ``reviewing``: under review, not yet passed for the owner or the judge's policy.
     Whether it was moved."""
-    if kept or x.get("kind") not in kinds(spec):
+    if kept or not reviewed(spec, x):
         return False
     pr.event(p, x["id"], "reviewing", {})
     return True
