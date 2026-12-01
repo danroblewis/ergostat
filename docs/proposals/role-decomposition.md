@@ -11,6 +11,32 @@ It builds on the ladder moves (`docs/bible/proposals/ladder-moves.md`, built in 
 refactor path: *"start with the universal agent, the AI agent, filling every role, then decompose and move each role
 down the ladder."* The first half of that sentence is built. Decomposition is not.
 
+## The owner's decisions (2026-12-01)
+
+The owner answered section 6:
+
+- **Modelling drafts replacements on its own: yes.** *"yes, absolutely. It should draft a replacement for AI by itself,
+  and it should shadow."* Off for a new model (invariant 12: the modelling template's `ladder: draft`, off by default),
+  on in `examples/aws-sim`.
+- **Q1, a draft agrees when it passes the same checks as well: yes.** For events and actions: the same result on each
+  item.
+- **Q2, ergostat may add an AI-written Python program and run it as a block: yes, with human approval by default.**
+  *"yes, with a configuration for human approval, default to human approval, `accept: all` removes human approval."*
+  A drafted program is held for the owner's approval before it is added: an Inbox decision showing the program, its
+  replay results and its sandbox. Under `accept: all` that decision is answered by policy (recorded as by policy,
+  undoable as any answer). The setting is explicit in the modelling template: `drafted-programs: ask` (the default: held
+  for you; `accept: all` answers it) or `owner` (held for you whatever `accept` says).
+- **Q3, `accept: all` may write a split into several blocks: yes** (the parts shadow first).
+- **Q4, how much work the AI does: not decided.** The owner: *"it should not be based on AI dollars, it should be
+  measured in outputs, but the real question is how much work the AI does. It could be a combination of AI spend and
+  CPU and mem and disk, but an AI block might be doing most of its work with RPC calls to other systems, so it's not
+  easy to measure. If it affects several projection items, that's a hint; the amount of change might be different
+  because of the external systems ... or it might be a high value change that is just one field. I think the only way
+  to determine this is analyzing the context that it's used in."* **Open question:** a measure of the work a block
+  does, read from the context it is used in (what its outputs feed, which goals they serve, what its calls to other
+  systems change), not from dollars, items changed or fields alone. Phase 6 (the AI's share held by a goal) waits for a
+  design of that measure; nothing of it is built.
+
 ## 1. The problem
 
 **What is built.** A role (a block) moves down the ladder by naming one candidate (`moving: {to: B, phase: shadow}`).

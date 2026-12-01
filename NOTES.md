@@ -192,6 +192,16 @@ a disturbance is added to the model.
   such an entry, once an entry, only for the roles the owner put in `assist`, each call within `ai-daily`; with AI off
   nothing runs and the entry says so. The candidate is a declared block, shown with its rung, never a built-in agent,
   and the engine never starts it. ergostat/assist.py.
+- **Replacing an AI: drafted, replayed, shadowed** (2026-12-01, the owner's answers to docs/proposals/
+  role-decomposition.md: "yes, absolutely. It should draft a replacement for AI by itself, and it should shadow").
+  Modelling drafts a cheaper candidate for an AI role on its own once the owner turns it on (`ladder: draft`, off by
+  default: invariant 12; on in examples/aws-sim). A run is compared by what it makes: events by the same result on each
+  item, field by field; actions by name and arguments; a draft (a projection, a model change) agrees when it passes the
+  same checks as well. ergostat may add an AI-written Python program as a block, held for the owner's approval first
+  (`drafted-programs: ask`, the default; `accept: all` answers it by policy, recorded and undoable; `owner` keeps it
+  the owner's whatever `accept` says). `accept: all` may write a split into several blocks (the parts shadow first).
+  How much work an AI does is **not decided**: not AI dollars, "the only way to determine this is analyzing the
+  context that it's used in"; the AI's share as a goal (the proposal's phase 6) waits for that measure.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
 
