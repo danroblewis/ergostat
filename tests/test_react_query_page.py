@@ -196,3 +196,24 @@ def test_an_answer_the_kind_cannot_draw_moves_to_the_next_kind_that_can(browser,
     assert asked(pg)["q"] == SQL and box(pg) == SQL
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_diagram_answer_moves_to_the_diagram_and_every_kind_says_what_draws_it(browser, site):
+    """The owner, 2026-11-30: `$system` with Spans chosen drew nothing, only Diagram was choosable, and once on Diagram
+    every kind looked choosable. Its answer is a diagram's view: the kind moves to Diagram, the others stay greyed
+    there, and the answer line says what draws it."""
+    url, _ = site
+    pg = opened(browser, url + "/query?kind=spans&q=" + quote("$system"))
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'diagram'", timeout=WAIT)
+    pg.locator("[data-testid='query-drawn-by']", has_text="Drawn by: Diagram").wait_for(timeout=WAIT)
+    off = pg.locator("select[aria-label='Kind of panel'] option").evaluate_all(
+        "os => os.filter(o => o.disabled).map(o => o.value)")
+    assert "table" in off and "spans" in off and "diagram" not in off
+    # a table's answer: the diagram is greyed, the table drawn
+    pg.goto(url + "/query?kind=diagram&q=" + quote("all | where kind = goal | as table"))
+    pg.locator(".query-drawn .panel-kind-table").wait_for(timeout=WAIT)
+    assert pg.get_by_label("Kind of panel").input_value() == "table"
+    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Kind of panel'] option[value='diagram']\")"
+                         "?.disabled === true", timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()

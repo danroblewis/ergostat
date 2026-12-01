@@ -5,7 +5,7 @@ import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../component
 import { viewOfQuery } from "../../components/diagram/model";
 import { PanelBox, type PanelDef } from "../../components/panels";
 import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFrame, KindHead, kindChanged, PLACEHOLDER, SOURCES,
-  fittingKind, isComponent, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
+  drawnBy, fittingKind, isComponent, whyNot, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
 import { answeredOf, QueryEditor } from "../../components/query";
@@ -154,7 +154,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   };
   // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
   useEffect(() => {
-    const k = fittingKind(kind, answers.results, draw);
+    const k = fittingKind(kind, answers.results, draw, panel.query);
     if (k !== kind) onKind(k);
   }, [answers.results]); // eslint-disable-line react-hooks/exhaustive-deps
   const setDraw = (k: string, v: unknown) => {
@@ -170,6 +170,9 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     }
   };
   const yaml = stringify(panel);
+  // what this answer is drawn by, and why the kind chosen cannot draw it (said where it would be drawn)
+  const by = drawnBy(answers.results, panel.query);
+  const cant = log ? null : whyNot(kind, answers.results, draw, panel.query);
   const empty = !text.trim() && !log;
 
   return (
@@ -210,9 +213,13 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
             : log ? <span className="muted small">The record's events, the latest first{text.trim() ? ", those the query matches: how it was read is said over them" : ""}.</span>
             : result?.error && source === "model" ? null           // (said under the box, where it is)
             : <AnswerLine src={source} result={result} />}
+          {!empty && !log && !result?.error && answers.results && (
+            <p className="muted small query-drawn-by" data-testid="query-drawn-by">
+              {by.length ? <>Drawn by: {by.join(", ")}</> : "No kind of panel draws this answer: end it with | as a shape (table, series, graph...)."}
+            </p>)}
           <ErrorNote error={answers.error} />
         </div>
-        <KindHead kind={kind} schema={schema} onKind={onKind} results={isComponent(kind) ? answers.results : undefined}
+        <KindHead kind={kind} schema={schema} onKind={onKind} results={answers.results}
           draw={draw} query={panel.query} />
       </div>
       {schema?.draw && (
@@ -225,7 +232,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       )}
 
       <section className="query-drawn" aria-label="The answer drawn">
-        {empty || result?.error ? null : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
+        {empty || result?.error ? null : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
       </section>
 
       <div className="query-folds">

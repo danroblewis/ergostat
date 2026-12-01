@@ -91,17 +91,37 @@ export function kindGroups(known: string[]): [string, string[]][] {
   return [...groups, [OLD_KINDS, known.filter((k) => !named.has(k))] as [string, string[]]].filter(([, ks]) => ks.length);
 }
 
+/** A diagram draws one model query whose view is a diagram's (dynamics, control or process; none said: dynamics). */
+function diagramFits(query: unknown): boolean {
+  const qs: any[] = Array.isArray(query) ? query : query && typeof query === "object" ? [query] : [];
+  return qs.length === 1 && qs[0].model != null && !notADiagram(query);
+}
+
+/** Why kind `k` cannot draw this answer (one sentence), or null when it can, or when that is not known yet. */
+export function whyNot(k: string, results: Result[] | undefined, draw: Record<string, unknown> | undefined, query: unknown): string | null {
+  if (k === "diagram") return diagramFits(query) ? null : (notADiagram(query) || "A diagram needs one model query drawn as dynamics, control or process.");
+  if (!results || !isComponent(k)) return null;
+  return cannot(k, KINDS[k]?.label || k, results, draw || {});
+}
+
 /** The kind to draw `results` with (the owner, 2026-11-30): `kind` itself while it can, else the next kind in the
- *  select's order (wrapping round) whose component draws them; `kind` when none does, or it is no component's. */
-export function fittingKind(kind: string, results: Result[] | undefined, draw?: Record<string, unknown>): string {
-  if (!results || !isComponent(kind) || !cannot(kind, KINDS[kind]?.label || kind, results, draw || {})) return kind;
+ *  select's order (wrapping round, the diagram among them) that draws them; `kind` when none does. */
+export function fittingKind(kind: string, results: Result[] | undefined, draw: Record<string, unknown> | undefined, query: unknown): string {
+  if (!results || !whyNot(kind, results, draw, query)) return kind;
   const order = kindGroups(Object.keys(KINDS)).flatMap(([, ks]) => ks);
   const at = order.indexOf(kind);
   for (let i = 1; i < order.length; i++) {
     const k = order[(at + i) % order.length];
-    if (isComponent(k) && !cannot(k, KINDS[k].label, results, {})) return k;
+    if ((k === "diagram" || isComponent(k)) && !whyNot(k, results, {}, query)) return k;
   }
   return kind;
+}
+
+/** The kinds that draw this answer, by label (the answer line's "Drawn by"). */
+export function drawnBy(results: Result[] | undefined, query: unknown): string[] {
+  if (!results) return [];
+  return kindGroups(Object.keys(KINDS)).flatMap(([, ks]) => ks)
+    .filter((k) => (k === "diagram" || isComponent(k)) && !whyNot(k, results, {}, query)).map((k) => KINDS[k].label);
 }
 
 /** The kind's head: its name, a select of every kind (each by its label, under its heading), and what it shows. A
@@ -110,12 +130,12 @@ export function fittingKind(kind: string, results: Result[] | undefined, draw?: 
 export function KindHead({ kind, schema, onKind, results, draw, query }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
   results?: Result[]; draw?: Record<string, unknown>; query?: unknown }) {
   const known = Object.keys(KINDS);
-  const why = (k: string) => (k === "diagram" && k !== kind ? notADiagram(query)
-    : results && isComponent(k) && k !== kind ? cannot(k, KINDS[k].label, results, k === kind ? draw : {}) : null);
+  const why = (k: string) => (k === "diagram" || results ? whyNot(k, results, k === kind ? draw : {}, query) : null);
   const needs = (w: string) => /needs (.*?);/.exec(w)?.[1] || "another answer";
   const one = (k: string) => {
     const w = why(k);
-    return { value: k, label: w ? `${KINDS[k].label} (needs ${needs(w)})` : KINDS[k].label, disabled: !!w, title: w || undefined };
+    // the kind chosen stays choosable, said plainly when it cannot draw this answer
+    return { value: k, label: w ? `${KINDS[k].label} (needs ${needs(w)})` : KINDS[k].label, disabled: !!w && k !== kind, title: w || undefined };
   };
   return (
     <div className="pe-kind" data-kind={kind}>
@@ -612,10 +632,10 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   const [results, setResults] = useState<Result[] | undefined>(undefined);
   // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
   useEffect(() => {
-    const k = fittingKind(d.panel, results, d.draw as Record<string, unknown> | undefined);
+    const k = fittingKind(d.panel, results, d.draw as Record<string, unknown> | undefined, d.query);
     if (k !== d.panel) onKind(k);
   }, [results]); // eslint-disable-line react-hooks/exhaustive-deps
-  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={isComponent(d.panel) ? results : undefined} draw={d.draw}
+  const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={results} draw={d.draw}
     query={d.query} />;
   const notDiagram = d.panel === "diagram" ? notADiagram(d.query) : null;
   // a preset to start from (the Bible's 5.4 step 2): the panel filled from it, its kind its own (D5: nothing linked)
