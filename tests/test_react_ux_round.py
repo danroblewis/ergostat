@@ -49,6 +49,13 @@ def test_a_goals_short_address_leads_to_its_page_and_its_links_are_at_its_system
     att = panel(pg, "What needs attention")
     att.locator("a").first.wait_for(timeout=WAIT)
     hrefs = [a.get_attribute("href") for a in att.locator("a").all()]
+    assert hrefs and all(h.startswith("/chirp/") for h in hrefs), hrefs        # each at its system
+    pg.close()
+    # modelling's stuck goal stays on modelling's pages (hierarchical views, the owner's decision 4), linked there
+    pg = opened(browser, site + "/modelling/goals?design=current")
+    att = panel(pg, "What needs attention")
+    att.locator("a").first.wait_for(timeout=WAIT)
+    hrefs = [a.get_attribute("href") for a in att.locator("a").all()]
     assert "/modelling/goals/events-explained" in hrefs and "/goals/events-explained" not in hrefs
 
 

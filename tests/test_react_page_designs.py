@@ -94,20 +94,24 @@ def test_v2_overview(browser, site):
     ai = panel(pg, "AI today")
     ai.locator("[data-layout='row']").wait_for(timeout=WAIT)
     assert "budget." not in ai.inner_text()
-    loops = panel(pg, "Its loops")
-    loops.locator("td[data-col='keeps']", has_text="unanswered-requests at 0").wait_for(timeout=WAIT)
-    assert "stock." not in loops.inner_text()
     unexplained = panel(pg, "Events no projection takes")                 # not measurable here: said, never failing
     unexplained.get_by_text("not measurable yet").first.wait_for(timeout=WAIT)
     assert unexplained.locator("[role=alert], .lvl-error").count() == 0
     panel(pg, "What modelling has made of them").locator("td[data-col='source']", has_text="ec2-feed").wait_for(timeout=WAIT)
-    panel(pg, "Its loops").locator("a", has_text="events-explained").wait_for(timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+    # modelling's loops are on modelling's own pages, not the top level's (hierarchical views, the owner's decision 4)
+    pg = opened(browser, site + "/modelling/overview?design=v2")
+    loops = panel(pg, "Its loops")
+    loops.locator("td[data-col='keeps']", has_text="unanswered-requests at 0").wait_for(timeout=WAIT)
+    assert "stock." not in loops.inner_text()
+    loops.locator("a", has_text="events-explained").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
 
 def test_v2_goals_is_one_row_a_goal_its_loop_beside_its_response(browser, site):
-    pg = opened(browser, site + "/goals?design=v2")
+    pg = opened(browser, site + "/modelling/goals?design=v2")   # (modelling's goals: on its own pages)
     for g in ("events-explained", "model-fits", "requests-handled"):
         row = pg.locator(f"section.dash-row[aria-label='Goal: {g}']")             # a row a goal, titled by its name
         row.locator("h2.dash-row-title").wait_for(timeout=WAIT)
@@ -121,17 +125,17 @@ def test_v2_goals_is_one_row_a_goal_its_loop_beside_its_response(browser, site):
                                  "return {x: b.x, y: b.y, width: b.width}; })")
         assert abs(loop["y"] - box["y"]) < 4 and box["x"] > loop["x"] + loop["width"] / 2      # beside it, not below
     titles = pg.locator("section.dash-row h2.dash-row-title").all_inner_texts()
-    assert len(titles) == 4 and all(t.startswith("Goal: ") and "goal." not in t for t in titles)   # (never the part's id)
+    assert len(titles) == 3 and all(t.startswith("Goal: ") and "goal." not in t for t in titles)   # (never the part's id)
     # the panels in order: each goal's loop then its response, not every loop first
     labels = pg.locator("section.dash-row article.panel").evaluate_all("xs => xs.map(x => x.getAttribute('aria-label'))")
-    assert labels == ["The loop", "Its response"] * 4
+    assert labels == ["The loop", "Its response"] * 3
     present(pg, "How to read a loop")
     assert settled(pg) == []
     pg.close()
 
 
 def test_a_row_folds_by_its_title_and_the_fold_is_remembered(browser, site):
-    pg = opened(browser, site + "/goals?design=v2")
+    pg = opened(browser, site + "/modelling/goals?design=v2")   # (modelling's goals: on its own pages)
     row = pg.locator("section.dash-row[aria-label='Goal: model-fits']")
     fold = row.locator("button.dash-row-fold")
     row.locator("article.panel[aria-label='The loop']").wait_for(timeout=WAIT)

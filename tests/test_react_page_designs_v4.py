@@ -51,6 +51,10 @@ def test_v4_overview(browser, site):
     present(pg, "Events in, by source", "Goals, against their setpoints", "Modelling's progress",
             "The loop that drafts projections", "AI today", "Stocks and flows")
     panel(pg, "Events in, by source").locator("svg.cell-spark").first.wait_for(timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+    # modelling's goals are on modelling's own pages, not the top level's (hierarchical views, the owner's decision 4)
+    pg = opened(browser, site + "/modelling/overview?design=v4")
     goals = panel(pg, "Goals, against their setpoints")               # each goal on its scale, or "not measurable yet"
     goals.locator("th", has_text="where it is").wait_for(timeout=WAIT)
     goals.locator("td", has_text="events-explained").wait_for(timeout=WAIT)
