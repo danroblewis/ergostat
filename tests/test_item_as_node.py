@@ -191,3 +191,70 @@ def test_each_step_follows_one_item_s_row(desk):
             ask(desk, f"all | projection ticket | {s}")
         with pytest.raises(QueryError, match="follows one item"):
             ask(desk, f"all | projection ticket | items | {s}")
+
+
+# ---- story 6, built with it: representative fields (declared or inferred), link pairs, the list's order, the fault
+
+def test_a_list_says_its_representative_fields_and_puts_the_oldest_open_first(desk):
+    got = rows(ask(desk, "all | projection ticket | items | where state = $state | show id, name, state, its fields "
+                         "| as table", {"state": "open"}))
+    assert [r["id"] for r in got] == ["ticket/3", "ticket/9"]      # (open: the oldest still open first)
+    assert "subject" not in got[0] and "queue" in got[0]          # (its name is its subject: not again)
+    assert got[0]["name"] == "help 3"
+    newest = rows(ask(desk, "all | projection ticket | items | show id | as table"))
+    assert newest[0]["id"] == "ticket/9"                           # (no state chosen: the newest first)
+
+
+def test_representative_fields_are_inferred_when_none_is_declared_and_said_so(tmp_path):
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
+        projections:
+          job:
+            query: key.startswith('job/')
+        """))
+    p = Project(mdl.load(tmp_path))
+    for n in range(10):
+        p.events.add("job.seen", item=f"job/{n}", at=NOW - 100 + n,
+                     data={"what": f"backup of disk {n}", "kind": "nightly", "hash": f"{n:040x}"})
+    got = ask(p, "all | projection job | items | show id, its fields | as table")
+    names = [c["name"] for c in got["columns"]]
+    assert "what" in names and "kind" not in names and "hash" not in names      # (varies, reads as words)
+    assert any("inferred" in n for n in got.get("notes") or [])
+    assert next(c for c in got["columns"] if c["name"] == "what").get("inferred") is True
+
+
+def test_an_items_other_fields_leave_out_its_representative_ones(desk):
+    one = rows(ask(desk, "all | item $item | items | fields | show its fields | as document", {"item": "ticket/9"}))
+    other = rows(ask(desk, "all | item $item | items | fields | show its other fields | as document",
+                     {"item": "ticket/9"}))
+    assert set(one[0]) == {"subject", "queue"} and "subject" not in other[0] and "requester" in other[0]
+    assert other[0]["requester"] == [{"text": "user/7", "to": "/item/user/7"}]   # (an object it names: a link pair)
+
+
+def test_a_fault_is_named_by_what_failed_and_says_what_to_do():
+    from ergostat import faults
+    k = faults.kind()
+    assert k.display is not None and "do" in k.show
+    assert faults.do_of("accept-all/request/1", {"entry": "ergostat.inbox/request/1"}) == \
+        {"text": "Answer it in the Inbox", "to": "/item/ergostat.inbox/request/1"}
+    assert faults.do_of("block/router/costs", {})["to"] == "/agents/router"
+    assert faults.do_of("emit", {"projection": "deploy"})["to"] == "/deploy"
+    assert faults.do_of("schedules", {}) is None                  # (nothing to do but wait: it clears itself)
+
+
+def test_a_row_folds_while_the_address_chooses_a_variable(tmp_path):
+    from ergostat.spec import read
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
+        dashboards:
+          d:
+            variables: {state: {values: [a, b], default: none}}
+            panels:
+              - row: About
+                collapsed: $state
+                panels: [{panel: text, text: hi}]
+              - row: Bad
+                collapsed: $nope
+                panels: [{panel: text, text: hi}]
+        """))
+    _spec, problems = read(tmp_path / "ergostat.yaml")
+    errs = [str(x) for x in problems if x.level == "error" and "collapsed" in str(x)]
+    assert len(errs) == 1 and "collapsed" in errs[0] and "$VARIABLE" in errs[0]

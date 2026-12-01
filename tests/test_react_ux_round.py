@@ -103,7 +103,7 @@ def test_the_navs_plus_buttons_say_what_they_make_and_the_menu_says_what_is_not_
 
 def test_a_preset_panel_opens_as_its_query_and_items_come_before_the_schema(browser, site):
     pg = opened(browser, site + "/modelling/ergostat.modelling-request?design=current")
-    items = panel(pg, "Items")
+    items = panel(pg, "Its objects")
     items.wait_for(timeout=WAIT)
     schema = panel(pg, "Its schema")
     assert items.bounding_box()["y"] < schema.bounding_box()["y"]

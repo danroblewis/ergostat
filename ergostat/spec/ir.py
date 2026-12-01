@@ -447,17 +447,26 @@ def unexplained_kind() -> ItemKind:
                     relations={"change": Relation("change", [MODEL_CHANGE], inverse="change_of")})
 
 
+def _words_name(field_: str):
+    """A built-in's ``name:``: one of its fields in words (a finding's ``says``, a message's ``text``), so its page's
+    heading and a list's first column say what it is, never its key (story 6's G3); its key while it holds none."""
+    from .handlers import compile_value
+    return compile_value(field_, {}, (field_, "key"))
+
+
 def discovery_kind() -> ItemKind:
     """A relationship the structure finder inferred from the stocks' readings (``numbers/discovery.py``): a flow the
     model lacks, a stock nobody measures, a free series driving a stock, a persistent drift; found, found again by the
     newest search, or gone. Inferred, never part of the model; only ergostat writes one."""
     on = {f"{DISCOVERY}.{s}": s for s in DISCOVERY_STATES}
-    return ItemKind(DISCOVERY, f"{DISCOVERY}/*", list(DISCOVERY_STATES), on, ["what", "title", "gain", "runs", "says"], {},
+    k = ItemKind(DISCOVERY, f"{DISCOVERY}/*", list(DISCOVERY_STATES), on, ["what", "title", "gain", "runs", "says"], {},
                     None, "a relationship the structure finder (sdlab's kalman_lna) inferred from the stocks' readings: "
                     "a flow the model lacks, a stock nobody measures, a free series driving a stock, a persistent "
                     "drift. Inferred, a hint for the improver, never part of the model: a change built on it (citing "
                     "discovery:ID) is judged and accepted like any other (built in, under use: modelling with "
                     "discover: true)", sealed=True, finished=["gone"])
+    k.display = _words_name('title')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 def finding_kind() -> ItemKind:
@@ -466,35 +475,43 @@ def finding_kind() -> ItemKind:
     found, resolved when it is not, dismissed while the owner has dismissed its modelling request. Written on a change
     alone (opened, changed: its words or place, resolved, dismissed); only ergostat writes one."""
     on = {f"{FINDING}.opened": "open", f"{FINDING}.resolved": "resolved", f"{FINDING}.dismissed": "dismissed"}
-    return ItemKind(FINDING, f"{FINDING}/*", list(FINDING_STATES), on, ["code", "about", "level", "says", "where"], {},
+    k = ItemKind(FINDING, f"{FINDING}/*", list(FINDING_STATES), on, ["code", "about", "level", "says", "where"], {},
                     None, "each thing check finds about the model (a finding, a craft note), or a model measure counts "
                     "(a goal whose loop has no process, a stock with a significant residual): what it is about, what it "
                     "says, where; open while found, resolved when not, dismissed while its request is (built in)", sealed=True, finished=["resolved", "dismissed"])
+    k.display = _words_name('says')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 def model_change_kind() -> ItemKind:
     on = {f"{MODEL_CHANGE}.{s}": s for s in MODEL_CHANGE_STATES if s != "made"}
     on[f"{MODEL_CHANGE}.made"] = "made"
-    return ItemKind(MODEL_CHANGE, f"{MODEL_CHANGE}/*", list(MODEL_CHANGE_STATES), on,
+    k = ItemKind(MODEL_CHANGE, f"{MODEL_CHANGE}/*", list(MODEL_CHANGE_STATES), on,
                     ["title", "kind", "made_by", "confidence", "verdict"], {}, None,
                     "every change to the model: made by a block, ergostat's own finders or the owner; checked, judged, "
                     "reviewed (passed, sent back to its author, or rejected) and accepted or not (built in)",
                     finished=list(MODEL_CHANGE_FINISHED))
+    k.display = _words_name('title')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 def claim_kind() -> ItemKind:
     on = {f"{CLAIM}.{s}": s for s in CLAIM_STATES}
-    return ItemKind(CLAIM, f"{CLAIM}/*", list(CLAIM_STATES), on, ["says", "about", "block", "kind", "why"], {}, None,
+    k = ItemKind(CLAIM, f"{CLAIM}/*", list(CLAIM_STATES), on, ["says", "about", "block", "kind", "why"], {}, None,
                     "what a block said it did (a claim line), checked by ergostat against the record and the world: "
                     "verified, contradicted, or unchecked (built in)")
+    k.display = _words_name('says')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 def message_kind() -> ItemKind:
     on = {f"{MESSAGE}.{s}": s for s in MESSAGE_STATES}
-    return ItemKind(MESSAGE, f"{MESSAGE}/*", list(MESSAGE_STATES), on, ["text", "by", "matched", "outcome"], {},
+    k = ItemKind(MESSAGE, f"{MESSAGE}/*", list(MESSAGE_STATES), on, ["text", "by", "matched", "outcome"], {},
                     None, "the owner's messages: received, routed to the work in flight they concern, and delivered to it "
                     "(a running session's next turn, a run's context, a follow-up on finished work), or unrouted "
                     "(built in)", fold={"deliveries": "append", "answers": "append"})
+    k.display = _words_name('text')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 def action_kind() -> ItemKind:
@@ -537,10 +554,12 @@ def inbox_kind() -> ItemKind:
     on = {f"{INBOX}.{s}": s for s in INBOX_STATES if s != "waiting"}
     on[f"{INBOX}.asked"] = "waiting"
     on[f"{INBOX}.tried"] = "waiting"   # accept: all answering it by policy, each try (inbox/policy.py)
-    return ItemKind(INBOX, f"{INBOX}/*", list(INBOX_STATES), on, ["summary", "class", "by", "answered", "note"], {},
+    k = ItemKind(INBOX, f"{INBOX}/*", list(INBOX_STATES), on, ["summary", "class", "by", "answered", "note"], {},
                     None, "each thing the inbox asked of a person: what was asked and why, when, and how it was "
                     "answered (approved, denied, done), by whom and with what note, or superseded: it stopped being "
                     "asked unanswered (built in)", sealed=True, finished=INBOX_STATES[1:])
+    k.display = _words_name('summary')     # (its name: its words, never its key: story 6's G3)
+    return k
 
 
 QUESTION = "ergostat.question"      # the built-in projection: each question the owner asked for a page (query/pagedrafter.py)
@@ -1522,7 +1541,7 @@ class Row:
     title: str                     # a template of the repeat's columns ("Goal: {name}"), else its words
     at: int = 0                    # where it begins among the dashboard's panels (those before it: not in it)
     repeat: object = None          # $VARIABLE or {by: QUERY}, as written
-    collapsed: bool = False        # folded until a viewer opens it
+    collapsed: bool | str = False  # folded until a viewer opens it; "$NAME": while the address chooses NAME
     where: Where | None = None
 
 

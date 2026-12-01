@@ -197,140 +197,160 @@
      }
     },
     {
-     "panel": "stat",
-     "id": "takes",
-     "title": "Did it understand my data?",
-     "size": "full",
-     "fit": true,
-     "note": "What it takes: the events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
-     "query": {
-      "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since"
-     },
-     "draw": {
-      "value": "value",
-      "label": "label",
-      "format": "number",
-      "of": "{says}"
-     },
-     "says": {
-      "row": "last",
-      "text": [
-       "{value|number} of the events it reads no kind of event takes (its remainder).",
-       "Not measurable yet: it has read no event in this window."
-      ]
-     }
-    },
-    {
      "panel": "table",
-     "id": "schema",
-     "title": "Its schema",
-     "size": "full",
-     "fit": true,
-     "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many have none, how they spread, and its commonest",
-     "query": [
-      {
-       "id": "rows",
-       "model": "all | projection $projection | as schema"
-      },
-      {
-       "id": "head",
-       "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
-      }
-     ],
-     "draw": {
-      "rows": "rows",
-      "key": "key",
-      "emphasis": "key",
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "type"
-       },
-       {
-        "name": "distinct",
-        "format": "number"
-       },
-       {
-        "name": "empty",
-        "format": "number"
-       },
-       {
-        "name": "spread",
-        "format": "histogram"
-       },
-       {
-        "name": "commonest",
-        "title": "values"
-       }
-      ],
-      "flex": "commonest",
-      "empty": "Nothing is folded into its objects yet."
-     }
-    },
-    {
-     "panel": "diagram",
-     "id": "states",
-     "title": "Its states",
-     "size": "full",
-     "fit": true,
-     "note": "a box a state, with its objects in it now and their median time there; an arrow the moves along its main path, with their count, the moves off it said under it; double-ruled: finished",
-     "query": {
-      "model": "all | projection $projection | as process"
-     },
-     "draw": {
-      "node": {
-       "wip": true,
-       "median": true
-      },
-      "counts": true,
-      "empty": "No object has entered a state yet.",
-      "exceptions": {
-       "most": 0
-      }
-     }
-    },
-    {
-     "panel": "table",
-     "id": "objects",
+     "id": "items",
      "title": "Its objects",
      "size": "full",
      "fit": true,
-     "says": [
-      "{#rows} newest, newest first"
-     ],
+     "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | items | show id, state, first, last | sort -last | first 8 | as table"
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, last | as table"
      },
      "draw": {
       "columns": [
        {
         "name": "id",
-        "title": "object",
+        "title": "item",
         "format": "link",
-        "to": "item"
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ],
+        "aside": "{id}"
        },
+       "state",
+       "...",
        {
-        "name": "state"
-       },
-       {
-        "name": "first",
-        "title": "first event",
+        "name": "entered",
+        "title": "since",
         "format": "ago"
        },
        {
         "name": "last",
-        "title": "last event",
+        "title": "last",
         "format": "ago"
        }
       ],
-      "empty": "No object here yet."
-     },
-     "live": true
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true,
+      "empty": "None of its objects is in this state."
+     }
+    },
+    {
+     "row": "About this kind of item",
+     "collapsed": "$state",
+     "panels": [
+      {
+       "panel": "stat",
+       "id": "takes",
+       "title": "Did it understand my data?",
+       "size": "full",
+       "fit": true,
+       "note": "What it takes: the events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
+       "query": {
+        "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since"
+       },
+       "draw": {
+        "value": "value",
+        "label": "label",
+        "format": "number",
+        "of": "{says}"
+       },
+       "says": {
+        "row": "last",
+        "text": [
+         "{value|number} of the events it reads no kind of event takes (its remainder).",
+         "Not measurable yet: it has read no event in this window."
+        ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "schema",
+       "title": "Its schema",
+       "size": "full",
+       "fit": true,
+       "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many have none, how they spread, and its commonest",
+       "query": [
+        {
+         "id": "rows",
+         "model": "all | projection $projection | as schema"
+        },
+        {
+         "id": "head",
+         "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+        }
+       ],
+       "draw": {
+        "rows": "rows",
+        "key": "key",
+        "emphasis": "key",
+        "columns": [
+         {
+          "name": "field",
+          "format": "code"
+         },
+         {
+          "name": "type"
+         },
+         {
+          "name": "distinct",
+          "format": "number"
+         },
+         {
+          "name": "empty",
+          "format": "number"
+         },
+         {
+          "name": "spread",
+          "format": "histogram"
+         },
+         {
+          "name": "commonest",
+          "title": "values"
+         }
+        ],
+        "flex": "commonest",
+        "empty": "Nothing is folded into its objects yet."
+       }
+      },
+      {
+       "panel": "diagram",
+       "id": "states",
+       "title": "Its states",
+       "size": "full",
+       "fit": true,
+       "note": "a box a state, with its objects in it now and their median time there; an arrow the moves along its main path, with their count, the moves off it said under it; double-ruled: finished",
+       "query": {
+        "model": "all | projection $projection | as process"
+       },
+       "draw": {
+        "node": {
+         "wip": true,
+         "median": true
+        },
+        "counts": true,
+        "empty": "No object has entered a state yet.",
+        "exceptions": {
+         "most": 0
+        }
+       }
+      }
+     ]
     }
-   ]
+   ],
+   "variables": {
+    "state": {
+     "values": null,
+     "default": "none"
+    }
+   }
   },
   "inbox": {
    "title": "Inbox",

@@ -65,7 +65,8 @@ waiting to be asked when the case comes.
   line up and the cursor, shared across the page, reads both at one moment.
 - **Refresh** no faster than the panels change: 1m or 5m for most work; 10s only while watching a change go out.
 - **Rows** group panels under a title that folds (each viewer's fold remembered in their browser; `collapsed: true`
-  folded until opened). Rows don't nest; at most 12, and their panels count toward the dashboard's panels. A row's
+  folded until opened; `collapsed: $VARIABLE` folded while the address chooses that variable, as a projection's list
+  folds *About this kind of item* while filtered to a state). Rows don't nest; at most 12, and their panels count toward the dashboard's panels. A row's
   `repeat:` draws the whole row once per value of a variable (`$VARIABLE`) or row of a query (`{by: QUERY}`), each
   copy's panels reading `$row` (the first column) and, in SQL, the row's other columns by name (`:name`); its title is a template of
   them. Repeat a row when several panels are about one thing, so each thing's panels stay together:

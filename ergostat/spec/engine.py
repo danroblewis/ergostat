@@ -1956,7 +1956,8 @@ class Engine:
                     self.faults.ok(part)                         # triggers: blocks started by an event
                 except Exception as e:
                     names = getattr(e, "projections", None)
-                    self.faults.failed(part, e, f"emit for projection {', '.join(names)}" if names else part)
+                    self.faults.failed(part, e, f"emit for projection {', '.join(names)}" if names else part,
+                                       {"projection": names[0]} if part == "emit" and names and len(names) == 1 else None)
             tick = mono - last_eval >= TICK                      # the clock moves schedules, timers, delays
             if tick:
                 last_eval = mono

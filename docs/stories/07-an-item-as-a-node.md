@@ -1,10 +1,11 @@
 # Story 7: an item as a node
 
-Status: approved by the owner (2026-12-01: "yes, and do those things"); under way. The direction (the four graphs,
-the page's seven parts in order, story 6's questions answered as recommended) was proposed to the owner and accepted
-in one answer; the mockup below is its configuration, every gap named.
+Status: **built** (2026-12-01). The direction (the four graphs, the page's seven parts in order, story 6's questions
+answered as recommended) was proposed to the owner and accepted in one answer ("yes, and do those things"); the
+mockup's six gaps are built (*What was built*, below) and the page is configuration: `current`'s `item` page (every
+design's item page), seen on a copy of examples/aws-sim with AI off.
 
-Tests: none yet (under way)
+Tests: tests/test_item_as_node.py, tests/test_react_item_as_node.py
 
 **Who:** the owner, at work, looking at one item of their own (a ticket, a task, a fault) rather than at the system as a
 whole.
@@ -216,3 +217,26 @@ first; the *About* row is folded only when the address chooses a state.
 - Story 4's work log, `with`, `follow`, `run_links`; `made`'s walk of `causedby` (four steps, bounded lookups).
 - `counted` and the model's footprint of a projection (spec/footprint.py), `relations`, `placed`, `compare`.
 - The forecast's `expected done` and `expected by` (built).
+
+## What was built
+
+- Gaps 1 to 6: the model query's `next`, `lineage`, `writers`, `readers`, `causes`, `caused` and `neighbours`, and `as
+  graph` of an item's neighbours (ergostat/modelquery/node.py; docs/QUERYING.md, *An item as a node*). `lineage` also
+  answers `declared by`, its kinds of event alone, the table's short words for `declared`.
+- The page, in the mockup's order, its sections dashboard rows (*Its life*, *Who shapes it*, *Who depends on it*, *Its
+  neighbours*, *Over time*), the work log after them and *More about it* folded last. *Part of a stuck goal* and the
+  goal charts read `readers`: only the goals on what counts the item now (a running task no longer draws the chart of
+  a goal on its provisioning stock).
+- An item's `purpose` (its projection's description), a computed column of `items`, for 1c.
+- The two rough edges: a goal chart ranged to the item's life (`range: {query: life}`) took its scale from the
+  window's readings before that life too, so its axis read up to 122 while the goal said now 19; it now scales to the
+  values inside its span (C3). An open loop's stuck goal said no *stuck at*: the model query's `stuck at` now says the
+  goal page's words, "nothing acts for it".
+- Measured on a record of 1,183,500 events (200,000 tickets): each step 5 to 23 ms on a typical item and 29 to 48 ms on
+  one of 3,000 events, as on one of 121,500 events: what a step costs does not grow with the record. A projection's
+  `writers` 62 ms, `readers` 3 ms.
+
+Screenshots at 1280 wide, light and dark: `story7-item-light.png`, `story7-item-dark.png` (a ticket routed by
+route-ticket on a copy of examples/aws-sim with a `ticket`, `user` and `organization` projection added). Differences from
+the mockup: the head is today's (its id, then its name under it); the neighbours table's item column is cut short at
+1280 beside the graph; the writers' lanes draw a writer whose events all fell in one second as a tick.

@@ -150,7 +150,7 @@ export function flatten(list: unknown[]): PanelDef[] {
       let id = typeof x.id === "string" && x.id ? x.id : `row-${rows}`;
       while (out.some((y) => y.id === id)) id = `${id}-${rows}`;
       out.push({ panel: "row", id, title: String(x.row ?? ""), ...(x.repeat != null ? { repeat: x.repeat } : {}),
-        ...(x.collapsed ? { collapsed: true } : {}) });
+        ...(x.collapsed ? { collapsed: typeof x.collapsed === "string" ? x.collapsed : true } : {}) });
       for (const y of Array.isArray(x.panels) ? x.panels : []) push(y, id);
     } else push(x, x?.inRow);
   }
@@ -165,7 +165,7 @@ export function nest(list: PanelDef[], plain: (d: PanelDef) => PanelDef = (d) =>
   for (const d of list) {
     if (isRow(d)) {
       const r = { row: d.title || "", ...(d.repeat != null ? { repeat: d.repeat } : {}),
-        ...(d.collapsed ? { collapsed: true } : {}), panels: [] as unknown[] };
+        ...(d.collapsed ? { collapsed: typeof d.collapsed === "string" ? d.collapsed : true } : {}), panels: [] as unknown[] };
       rows.set(d.id || "", r);
       out.push(r);
       continue;

@@ -1288,7 +1288,10 @@ export function TimeChartView(given: ChartProps) {
     // the values drawn: a missing one as zero (nulls: zero)
     const drawnValues = (sr: TSeries) => (p.nulls === "zero" ? sr.values.map((v) => v ?? 0) : sr.values);
     const barSeries = own.filter((sr) => styleOf(sr) === "bars" && !under.has(sr));
-    const vals = numbers(own.flatMap((sr) => drawnValues(sr)));
+    // (its scale from the values drawn: those inside the chart's span alone, so a chart ranged to an item's life never
+    //  scales to the window's readings before it: an axis to 122 under a goal that says now 19)
+    const inSpan = (sr: TSeries) => drawnValues(sr).filter((_v, i) => sr.times[i] == null || (sr.times[i] >= t0 && sr.times[i] <= t1));
+    const vals = numbers(own.flatMap(inSpan));
     const first = own[0];
     // XmR limits of its first series, its excluded points left out
     const ex = first && p.limits === "xmr" ? excludedOf(first.times, first.values, p.exclude) : new Set<number>();

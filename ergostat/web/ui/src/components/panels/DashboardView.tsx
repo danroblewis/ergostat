@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { sayFirst } from "../../lib/says";
-import { RowScope } from "../../state/variables";
+import { RowScope, useScope } from "../../state/variables";
 import { isRow } from "./normalize";
 import { isRepeat, PanelBox, useCopies } from "./PanelBox";
 import type { PanelDef } from "./types";
@@ -127,15 +127,16 @@ function readFolds(): Record<string, boolean> {
 /** Whether a row is folded for this viewer (`key`: its page, its row and its copy), else its `collapsed:`; and the
  *  fold, remembered. */
 function useFold(key: string, first: boolean): [boolean, () => void] {
-  const [shut, setShut] = useState<boolean>(() => readFolds()[key] ?? first);
-  const flip = () => setShut((s) => {
+  const [held, setHeld] = useState<{ key: string; shut: boolean }>(() => ({ key, shut: readFolds()[key] ?? first }));
+  const shut = held.key === key ? held.shut : (readFolds()[key] ?? first);    // (its key changed: that fold's, afresh)
+  const flip = () => {
     try {
       const all = readFolds();
-      all[key] = !s;
+      all[key] = !shut;
       localStorage.setItem(FOLDS, JSON.stringify(all));
     } catch { /* (a private window: the fold is this page's alone) */ }
-    return !s;
-  });
+    setHeld({ key, shut: !shut });
+  };
   return [shut, flip];
 }
 
@@ -143,8 +144,13 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
   mark: PanelDef; members: PanelDef[]; grid: (ps: PanelDef[]) => ReactNode; row?: RowEditing; title: string; copy: string;
 }) {
   const { pathname } = useLocation();
-  const [viewerShut, flip] = useFold(`${pathname}|${mark.id}|${mark.title}|${copy}`, !!mark.collapsed);
-  const shut = row ? !!mark.collapsed : viewerShut;
+  const { chosen } = useScope();
+  // (`collapsed: $VARIABLE`: folded while the address chooses it, a list filtered to a state; a fold of each remembered)
+  const byVar = typeof mark.collapsed === "string" && mark.collapsed.startsWith("$") ? mark.collapsed.slice(1) : null;
+  const first = byVar ? chosen(byVar) != null : !!mark.collapsed;
+  const [viewerShut, flip] = useFold(`${pathname}|${mark.id}|${mark.title}|${copy}${byVar ? `|${first ? "chosen" : "not"}` : ""}`,
+    first);
+  const shut = row ? (byVar ? first : !!mark.collapsed) : viewerShut;
   const toggle = () => (row ? row.fold(mark.id!) : flip());
   const n = members.length;
   return (

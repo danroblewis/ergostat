@@ -87,7 +87,7 @@ def test_v4_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v4")
     level(pg, "3")
     present(pg, "Its schema", "Its states: how many now, and how long in each", "What the model built on it",
-            "Its newest objects")
+            "Its objects")
     # (its state variable is set only by a click, values: none: no choice drawn, and never "None" above the head)
     assert pg.locator(".dash-vars").count() == 0 and pg.get_by_text("None", exact=True).count() == 0
     assert settled(pg) == []

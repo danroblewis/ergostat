@@ -2854,7 +2854,9 @@ ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's na
                  # (its work, read through its relations: how many sessions and runs, and what they cost: _work)
                  "sessions n": col("sessions n", "number", "measure", COMPUTED),
                  "runs n": col("runs n", "number", "measure", COMPUTED),
-                 "cost": col("cost", "number", "measure", COMPUTED, unit="usd")}
+                 "cost": col("cost", "number", "measure", COMPUTED, unit="usd"),
+                 # (what one of its kind is for: its projection's description, the model's words: story 7's 1c)
+                 "purpose": col("purpose", cls=LITERAL)}
 WORK = ("sessions n", "runs n", "cost")
 NOTED = ("projection", "notes", "belongs to", "on the diagrams", "examples")
 MOST_EXAMPLES = 5       # a group of unexplained events' newest events, read whole (each by its id)
@@ -2887,13 +2889,15 @@ def field_sql(name_param: str) -> str:
 
 def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str | None = None, params: dict | None = None,
           order: str | None = None, types: dict[str, str | None] | None = None, named: list[str] | None = None,
-          cut: tuple[int, int] | None = None) -> Rows:
+          cut: tuple[int, int] | None = None, linked: list[str] | None = None) -> Rows:
     """A projection's items: ``id``, ``state``, ``first`` and ``last``, and the ``fields`` named after it (its fields,
     ``entered``, ``events``: each its SQL), each a column when it is ``shown``; ``where`` and ``order`` the SQL the
     steps after it were compiled to (``params`` their words, and the fields' names, bound), so the source answers them
     before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``; the computed
     columns ``named`` (why it is not done, its estimate: ``ITEM_COMPUTED``) added to the rows read. ``cut``: a table's
-    page of them (rows, offset: B8's :n and :offset), asked of the source."""
+    page of them (rows, offset: B8's :n and :offset), asked of the source. ``linked``: the fields (its representative
+    ones) whose value naming another object of the model is a link pair to it (story 6's G2), as an item's own fields
+    are."""
     params = {"projection": k, **(params or {})}
     types = types or {}
     sel = [f"{expr} as {_quoted(n)}" for n, (expr, _) in ITEM_COLUMNS.items()]
@@ -2923,6 +2927,12 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
         if n in shown:
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None,
                             unit="s" if n == "took" and n not in item_fields(a.spec, k)[0] else ""))
+    if linked and rows:                              # (a value naming another object: a link pair to it)
+        known = known_ids(a, [r.get(n) for n in linked for r in rows])
+        for n in linked:
+            for r in rows:
+                if n in r and r["id"] != r[n]:
+                    r[n] = _linked(r[n], known)
     if k == AGENT and "state" in shown:              # (an agent with a run open: "running for 11m" in its state's place)
         _agents_running(a, rows)
     if k == RUN and "log" in shown:                  # (a run's log: its file's end, while kept; else what it said)
@@ -3235,10 +3245,42 @@ def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
         if built_in and f not in shown:
             c["apart"] = "ergostat's bookkeeping"
         cols.append(c)
-    from ..spec.items import projections_of
-    known = (lambda v: isinstance(v, str) and v != i and re.fullmatch(r"[^\s/]+/\S+", v) is not None
-             and bool(projections_of(a.spec, v)))
+    held = known_ids(a, _strings(list(fields.values())))
+    known = (lambda v: v != i and held(v))
     return Rows("fields", cols, [{f: _linked(fields[f], known) for f in order}], projection=k)
+
+
+ID_LIKE = re.compile(r"[^\s/]+/\S+")
+KNOWN_MOST = 500          # the values a list's or an item's fields are looked up as objects, at most
+
+
+def _strings(v, depth: int = 0) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    if depth > 4:
+        return []
+    if isinstance(v, list):
+        return [x for y in v for x in _strings(y, depth + 1)]
+    if isinstance(v, dict):
+        return [x for y in v.values() for x in _strings(y, depth + 1)]
+    return []
+
+
+def known_ids(a: Asker, values) -> "callable":
+    """Whether a value names an object of the model: an id its projections' id patterns tell (``ticket/12``), or one the
+    item index holds (an object a projection keys by its data's fields: ``user/70072``), looked up for these values
+    alone (at most ``KNOWN_MOST``), never the projection's every item."""
+    from ..spec.items import projections_of
+    cand = list(dict.fromkeys(v for v in values if isinstance(v, str) and ID_LIKE.fullmatch(v)))[:KNOWN_MOST]
+    by_pattern = {v for v in cand if projections_of(a.spec, v)}
+    rest = [v for v in cand if v not in by_pattern]
+    held: set[str] = set()
+    if rest:
+        got = a.sql("select id from item_list where id in (" + ", ".join(f":kn{j}" for j in range(len(rest))) + ")",
+                    {f"kn{j}": x for j, x in enumerate(rest)})
+        held = {str(r[0]) for r in (got[1] if got else [])}
+    ok = by_pattern | held
+    return lambda v: isinstance(v, str) and v in ok
 
 
 def _number_or_text(v) -> bool:
@@ -3308,6 +3350,10 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
     the completion estimate (one forecast for them all)."""
     if "name" in names:
         _names(a, k, rows)
+    if "purpose" in names:
+        said = getattr((getattr(a.spec, "items", None) or {}).get(k), "description", None) or None
+        for r in rows:
+            r["purpose"] = said
     if any(n in WORK for n in names):
         _work(a, rows)
     if any(n in NOTED for n in names):

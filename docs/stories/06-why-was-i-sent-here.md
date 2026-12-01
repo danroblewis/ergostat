@@ -1,12 +1,13 @@
 # Story 6: why was I sent here
 
-Status: mockup (2026-12-01), for the owner's approval. Written from the owner's report of an engine fault
+Status: **built** (2026-12-01), with story 7, its questions answered as recommended (the owner: "yes, and do those
+things"; story 7, *Story 6, built with it*). The mockup was written from the owner's report of an engine fault
 on their work instance. Four bugs it found were fixed first, outside this mockup (2026-12-01): a time field said as a
 raw epoch (`since: 1,796,155,303`), the process map's states drawn with no line between them when the window held no
 move, "Nothing in the model reads it yet" on ergostat's own projections, and an accept: all fault that named a request
 without linking it or saying what it asked.
 
-Tests: none yet (a mockup)
+Tests: tests/test_item_as_node.py, tests/test_react_item_as_node.py
 
 **Who:** the owner, at work, with ergostat running beside a job system.
 **When:** the header says something urgent (*8 engine faults*, a goal stuck, *3 for you*), or any page links to a
@@ -39,8 +40,8 @@ list and item page can lead with them.
 
 ## What this asks of a model
 
-For modelling agents (`ergostat help stories 6`). A mockup, not built: what it will ask once built, and what a
-structural change should already not take away:
+For modelling agents (`ergostat help stories 6`). Built: what it asks, and what a structural change should not take
+away:
 
 - **A projection's `show:` lists the fields that say what an object is and why it matters**, the most telling first
   (a fault's: what, why, about, since), never its id, its state or ergostat's bookkeeping: they are its representative
@@ -174,3 +175,25 @@ Today's *Part of a stuck goal* (story 5) stays between 1 and 2, quiet as now: a 
    otherwise.
 3. **The folded About row:** folded by default on every list, or only when a state is chosen (a plain `/PROJECTION`
    visit is often to learn what it is)? Recommended: folded only when the address chooses a state.
+
+## What was built (2026-12-01, with story 7)
+
+- **G1**: a projection's representative fields are its `show:`; with none, inferred from its newest 200 items' fields
+  (held by 80%, varying in half, read as words, a time or a link; at most four; never its name's field, its key or an
+  id), said as inferred in the answer's notes and on its columns (modelquery/node.py `representative`).
+- **G2**: `items | show its fields` answers a field naming another object as a link pair (an id its projections'
+  patterns tell, or one the item index holds), as an item's own fields do.
+- **G3**: ergostat's own projections named by their words: a fault by its `what`, a finding and a claim by `says`, a
+  message by `text`, a discovery and a model change by `title`, an Inbox entry by `summary`.
+- **G4**: a fault's `do`, a link pair set by the part that failed: accept: all's answer, "Answer it in the Inbox" to
+  its entry; a block's step, its page; an emit for one projection, that projection's page; none when it clears itself.
+- **G5**: `item I | items | fields | show its other fields` (and `show its fields`).
+- The list page in every design: its head, then *Its objects* (their name, state, representative fields, since, last),
+  then the rest under *About this kind of item*, folded while the address chooses a state (`collapsed: $state`, a
+  row's new form: folded while that variable is chosen). Filtered to an unfinished state, the oldest still open first.
+- The Health panel's *faults* tile links the faults list filtered to open (`href: /ergostat.fault?var-state=open`: a
+  tile's href takes a path), as the header's count does.
+
+Screenshots at 1280 wide: `story6-list-open-light.png`, `story6-list-open-dark.png`, `story6-list-light.png`,
+`story6-faults-light.png`.
+

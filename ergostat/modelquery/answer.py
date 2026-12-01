@@ -319,23 +319,36 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
 
 
 ITS_FIELDS = "its fields"      # (a show's column after items: the fields its projection's show: lists, in its order)
+ITS_OTHER = "its other fields"  # (a show's column after an item's fields: every field but those)
 
 
 def _its_fields(a: Asker, k: str, s: Step) -> Step:
-    """A ``show`` after ``items`` with ``its fields`` in its place: the fields the projection shows (its ``show:``, as
-    its list page drew them), each once, none named elsewhere in the same show, never its state or a lease; one whose
-    every row holds the item's own id is left out once read (``its``: _show)."""
-    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    """A ``show`` after ``items`` with ``its fields`` in its place: its representative fields (its ``show:``, as its
+    list page drew them; with none, inferred from its newest items: node.representative, story 6's G1, and said so in
+    the answer's notes), each once, none named elsewhere in the same show, never its state or a lease; one whose every
+    row holds the item's own id is left out once read (``its``: _show)."""
+    from .node import INFERRED_WORDS, representative
     cols = s.args["columns"]
     named = {c for c, _ in cols if c != ITS_FIELDS}
+    rep, inferred = representative(a, k)
+    if inferred:
+        types, open_ = R.item_fields(a.spec, k)
+        rep = [f for f in rep if open_ or f in types]
+        if rep:
+            a.note(f"its fields: {INFERRED_WORDS}")
+    if "name" in named:                              # (its name shown: the one field its name is, not again)
+        kind = (getattr(a.spec, "items", None) or {}).get(k)
+        said = str(getattr(getattr(kind, "display", None), "text", "") or "").strip()
+        rep = [f for f in rep if f != said]
     out: list = []
     for c, at in cols:
         if c != ITS_FIELDS:
             out.append((c, at))
             continue
-        out += [(str(f), at) for f in (getattr(kind, "show", None) or ())
+        out += [(str(f), at) for f in rep
                 if str(f) not in named and str(f) not in ("state", "lease") and all(str(f) != x for x, _ in out)]
-    return Step(s.name, s.at, {**s.args, "columns": out, "its": [c for c, _ in out if c not in named]})
+    return Step(s.name, s.at, {**s.args, "columns": out, "its": [c for c, _ in out if c not in named],
+                               "inferred": inferred})
 
 
 def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None,
@@ -427,11 +440,34 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         listed = _listed(st, k, expr, types, params, wheres, fields, stated)
         if listed["order"]:
             order = listed["order"]
+    if order is None and item is None and within is None:      # (a list filtered to one unfinished state: the oldest
+        chosen = _state_chosen(later[:took], b)                #  still open first, story 6; else the newest first)
+        if chosen is not None and chosen not in R.finished_of(a, k):
+            order = "l.entered asc"
+    its = [c for x in later if x.name == "show" for c in (x.args.get("its") or ())]
     got = R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
-                  computed, listed["cut"] if listed else None)
+                  computed, listed["cut"] if listed else None, linked=its)
+    if any(x.args.get("inferred") for x in later if x.name == "show"):
+        for c in got.columns:                        # (said as inferred: invariant 11)
+            if c["name"] in its:
+                c["inferred"] = True
     if listed and listed["doc"]:
         got.doc = listed["doc"]
     return got, took
+
+
+def _state_chosen(wheres: list[Step], b: Binding) -> str | None:
+    """The one state a list's ``where state = X`` (taken by the source) chooses, its variable bound; None for none, or
+    a variable with no value."""
+    for x in wheres:
+        c = x.args["where"]
+        if c.op == "cmp" and c.prop == "state" and c.value[0] == "=":
+            try:
+                v = b.text(c.value[1])
+            except Exception:                       # (a variable with no value: no state chosen)
+                return None
+            return v if isinstance(v, str) and v else None
+    return None
 
 
 def _with_stocks(st: State, parts: set[str]) -> set[str]:
@@ -958,6 +994,9 @@ def _show(st: State, s: Step) -> None:
         st.rows.columns = [R.col(c) for c in cols]
         st.shown = cols
         return
+    if st.rows.kind == "fields" and st.rows.rows and any(c in (ITS_FIELDS, ITS_OTHER) for c in cols):
+        _own_fields_shown(st, cols)                  # (an item's fields: its representative ones, or the others)
+        return
     if s.args.get("its") and st.rows.kind == "items" and st.rows.rows:    # (its fields: one repeating its id left out)
         cols = [c for c in cols if c not in s.args["its"]
                 or not all(r.get(c) is not None and str(r.get(c)) == str(r.get("id")) for r in st.rows.rows)]
@@ -972,6 +1011,27 @@ def _show(st: State, s: Step) -> None:
     want = keep_first + [c if c in names else R.ALIASES[c] for c in cols]
     st.rows.columns = [next(x for x in st.rows.columns if x["name"] == n) for n in want]
     st.shown = cols
+
+
+def _own_fields_shown(st: State, cols: list[str]) -> None:
+    """``item I | items | fields | show its fields`` (its representative fields, node.representative) or ``show its
+    other fields`` (every field it holds but those: story 6's G5, so a page's second box does not repeat its first),
+    with any field named beside them; a field it does not hold is left out, never an error."""
+    from .node import representative
+    rep, _inferred = representative(st.a, st.rows.projection)
+    names = st.rows.names()
+    out: list[str] = []
+    for c in cols:
+        if c == ITS_FIELDS:
+            out += [n for n in rep if n in names]
+        elif c == ITS_OTHER:
+            out += [n for n in names if n not in rep and n not in cols]
+        elif c in names:
+            out.append(c)
+    out = list(dict.fromkeys(out))
+    st.rows.columns = [next(x for x in st.rows.columns if x["name"] == n) for n in out]
+    st.rows.rows = [{n: r.get(n) for n in out} for r in st.rows.rows] if out else []
+    st.shown = out
 
 
 def _more_readings(st: State, cols: list[str], at: dict, columns: bool) -> None:

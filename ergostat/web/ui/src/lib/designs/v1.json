@@ -611,176 +611,13 @@
     },
     {
      "panel": "table",
-     "id": "schema",
-     "title": "Its schema",
-     "size": "full",
-     "fit": true,
-     "query": [
-      {
-       "id": "rows",
-       "model": "all | projection $projection | as schema"
-      },
-      {
-       "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
-      }
-     ],
-     "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
-     "draw": {
-      "rows": "rows",
-      "key": "key",
-      "caption": "{objects} objects, id {id}",
-      "emphasis": "key",
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "type"
-       },
-       {
-        "name": "values",
-        "format": "list",
-        "none": ""
-       },
-       {
-        "name": "distinct",
-        "format": "number"
-       },
-       {
-        "name": "empty",
-        "title": "nulls",
-        "format": "number"
-       },
-       {
-        "name": "spread",
-        "format": "histogram"
-       },
-       {
-        "name": "commonest"
-       }
-      ],
-      "empty": "Nothing is folded into its objects yet.",
-      "flex": "commonest"
-     }
-    },
-    {
-     "panel": "document",
-     "id": "rules",
-     "title": "Its fold rules",
-     "size": "full",
-     "fit": true,
-     "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
-     "query": {
-      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "layout": "row"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "kinds",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | kinds | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "kind",
-        "format": "code"
-       },
-       {
-        "name": "when",
-        "format": "code",
-        "none": ""
-       },
-       {
-        "name": "moves to",
-        "none": ""
-       },
-       {
-        "name": "events",
-        "format": "number",
-        "title": "taken in the window, once an object"
-       },
-       {
-        "name": "writes",
-        "format": "code",
-        "lines": true,
-        "none": ""
-       }
-      ],
-      "flex": "when",
-      "empty": "It reads no kind of event."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "rules-yaml",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | definition | as document"
-     },
-     "draw": {
-      "format": "yaml",
-      "fold": "As the model defines it"
-     }
-    },
-    {
-     "panel": "bars",
-     "id": "states",
-     "says": [
-      "{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"
-     ],
-     "title": "Its objects in each state",
-     "size": "m",
-     "fit": true,
-     "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
-     "query": {
-      "model": "all | projection $projection | states | as table"
-     },
-     "draw": {
-      "category": "state",
-      "value": "median stay",
-      "range": [
-       "median stay",
-       "p90 stay"
-      ],
-      "format": "duration",
-      "columns": [
-       {
-        "name": "items now",
-        "title": "now",
-        "format": "number"
-       },
-       {
-        "name": "median stay",
-        "title": "median",
-        "format": "duration"
-       },
-       {
-        "name": "p90 stay",
-        "title": "90th",
-        "format": "duration"
-       }
-      ],
-      "empty": "It has no states."
-     }
-    },
-    {
-     "panel": "table",
      "id": "items",
-     "title": "Its newest objects",
+     "title": "Its objects",
      "size": "full",
      "fit": true,
+     "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, last | as table"
      },
      "draw": {
       "columns": [
@@ -799,13 +636,12 @@
        "...",
        {
         "name": "entered",
-        "title": "entered its state",
+        "title": "since",
         "format": "ago"
        },
-       "events",
-       "latest",
        {
         "name": "last",
+        "title": "last",
         "format": "ago"
        }
       ],
@@ -815,10 +651,187 @@
       "sortable": true,
       "search": true,
       "finished": "hide",
-      "address": true
+      "address": true,
+      "empty": "None of its objects is in this state."
      }
+    },
+    {
+     "row": "About this kind of item",
+     "collapsed": "$state",
+     "panels": [
+      {
+       "panel": "table",
+       "id": "schema",
+       "title": "Its schema",
+       "size": "full",
+       "fit": true,
+       "query": [
+        {
+         "id": "rows",
+         "model": "all | projection $projection | as schema"
+        },
+        {
+         "id": "head",
+         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+        }
+       ],
+       "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
+       "draw": {
+        "rows": "rows",
+        "key": "key",
+        "caption": "{objects} objects, id {id}",
+        "emphasis": "key",
+        "columns": [
+         {
+          "name": "field",
+          "format": "code"
+         },
+         {
+          "name": "type"
+         },
+         {
+          "name": "values",
+          "format": "list",
+          "none": ""
+         },
+         {
+          "name": "distinct",
+          "format": "number"
+         },
+         {
+          "name": "empty",
+          "title": "nulls",
+          "format": "number"
+         },
+         {
+          "name": "spread",
+          "format": "histogram"
+         },
+         {
+          "name": "commonest"
+         }
+        ],
+        "empty": "Nothing is folded into its objects yet.",
+        "flex": "commonest"
+       }
+      },
+      {
+       "panel": "document",
+       "id": "rules",
+       "title": "Its fold rules",
+       "size": "full",
+       "fit": true,
+       "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+       "query": {
+        "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "layout": "row"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "kinds",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | kinds | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "kind",
+          "format": "code"
+         },
+         {
+          "name": "when",
+          "format": "code",
+          "none": ""
+         },
+         {
+          "name": "moves to",
+          "none": ""
+         },
+         {
+          "name": "events",
+          "format": "number",
+          "title": "taken in the window, once an object"
+         },
+         {
+          "name": "writes",
+          "format": "code",
+          "lines": true,
+          "none": ""
+         }
+        ],
+        "flex": "when",
+        "empty": "It reads no kind of event."
+       }
+      },
+      {
+       "panel": "document",
+       "id": "rules-yaml",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | definition | as document"
+       },
+       "draw": {
+        "format": "yaml",
+        "fold": "As the model defines it"
+       }
+      },
+      {
+       "panel": "bars",
+       "id": "states",
+       "says": [
+        "{sum(items now)|number} objects in its {#rows} states now; the stocks and flows are on Diagrams"
+       ],
+       "title": "Its objects in each state",
+       "size": "m",
+       "fit": true,
+       "note": "its objects there now, and each state's stay: the median dark, the 90th percentile light; the stocks and flows are on Diagrams",
+       "query": {
+        "model": "all | projection $projection | states | as table"
+       },
+       "draw": {
+        "category": "state",
+        "value": "median stay",
+        "range": [
+         "median stay",
+         "p90 stay"
+        ],
+        "format": "duration",
+        "columns": [
+         {
+          "name": "items now",
+          "title": "now",
+          "format": "number"
+         },
+         {
+          "name": "median stay",
+          "title": "median",
+          "format": "duration"
+         },
+         {
+          "name": "p90 stay",
+          "title": "90th",
+          "format": "duration"
+         }
+        ],
+        "empty": "It has no states."
+       }
+      }
+     ]
     }
-   ]
+   ],
+   "variables": {
+    "state": {
+     "values": null,
+     "default": "none"
+    }
+   }
   },
   "inbox": {
    "title": "Inbox",

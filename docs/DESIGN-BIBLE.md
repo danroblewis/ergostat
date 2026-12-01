@@ -1059,7 +1059,8 @@ offered to the editor by `GET /api/panel-kinds`.
   entry of a dashboard's `panels:` may be a row, `{row: TITLE, repeat, collapsed, panels: [...]}`, a titled group of
   ordinary panels (rows don't nest; at most 12; its panels count toward the dashboard's 24). Its title is a heading in
   the textbook look (17/600, a hairline above, a small fold marker: no box, no fill); it folds and unfolds by its
-  title, each viewer's fold remembered in their browser, else `collapsed:`. `repeat:` at the row (`$VARIABLE` or
+  title, each viewer's fold remembered in their browser, else `collapsed:` (`true`, or `$VARIABLE`: folded while the
+  address chooses it; added 2026-12-01 for story 6's list). `repeat:` at the row (`$VARIABLE` or
   `{by: QUERY}`, any source) draws the whole row once per value or row of the answer, through the same binding a
   repeated panel has: each copy binds `$row` (the first column), the answer's other columns by their names (or the
   variable's value), and for a model query's parts `name` and the part's kind (`goal: events-explained`); its title is

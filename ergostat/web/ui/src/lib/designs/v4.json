@@ -767,195 +767,215 @@
     },
     {
      "panel": "table",
-     "id": "schema",
+     "id": "items",
+     "title": "Its objects",
      "size": "full",
      "fit": true,
-     "title": "Its schema",
-     "note": "each field as declared, beside what its objects hold: distinct values, nulls, how they spread",
-     "query": [
-      {
-       "id": "rows",
-       "model": "all | projection $projection | as schema"
-      },
-      {
-       "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
-      }
-     ],
-     "draw": {
-      "rows": "rows",
-      "key": "key",
-      "caption": "id {id} · {objects} objects",
-      "emphasis": "key",
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "type"
-       },
-       {
-        "name": "values",
-        "title": "declared values",
-        "format": "list",
-        "none": "any"
-       },
-       {
-        "name": "distinct",
-        "format": "number"
-       },
-       {
-        "name": "empty",
-        "title": "nulls",
-        "format": "number"
-       },
-       {
-        "name": "spread",
-        "format": "histogram"
-       },
-       {
-        "name": "commonest"
-       }
-      ],
-      "flex": "commonest",
-      "empty": "Nothing is folded into its objects yet."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "definition",
-     "size": "full",
-     "fit": true,
+     "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | definition | as document"
-     },
-     "draw": {
-      "format": "yaml",
-      "fold": "As the model defines it"
-     }
-    },
-    {
-     "panel": "bars",
-     "id": "states",
-     "title": "Its states: how many now, and how long in each",
-     "size": "m",
-     "fit": true,
-     "note": "median dark, 90th percentile light; a click lists its objects",
-     "query": {
-      "model": "all | projection $projection | states | show items now, median stay, p90 stay | as table"
-     },
-     "draw": {
-      "category": "state",
-      "range": [
-       "median stay",
-       "p90 stay"
-      ],
-      "format": "duration",
-      "columns": [
-       {
-        "name": "items now",
-        "title": "now",
-        "format": "number"
-       }
-      ],
-      "empty": "No object has entered a state yet."
-     },
-     "on": {
-      "click": {
-       "set": "state",
-       "from": "state"
-      }
-     }
-    },
-    {
-     "panel": "table",
-     "id": "built",
-     "title": "What the model built on it",
-     "size": "m",
-     "fit": true,
-     "note": "the stocks and flows that count its objects; left out while nothing does",
-     "query": {
-      "model": "all | projection $projection | where kind != projection | show name, kind, system, level, rate | sort kind, name | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "kind",
-        "title": "part"
-       },
-       {
-        "name": "name"
-       },
-       {
-        "name": "level",
-        "title": "now",
-        "format": "number"
-       },
-       {
-        "name": "rate",
-        "format": "number"
-       },
-       {
-        "name": "system"
-       }
-      ],
-      "empty": "Nothing in the model reads it yet."
-     },
-     "quiet": true
-    },
-    {
-     "panel": "document",
-     "id": "does",
-     "title": "What ergostat does with it",
-     "size": "m",
-     "fit": true,
-     "quiet": true,
-     "note": "one of ergostat's own projections: what it keeps it for",
-     "query": {
-      "sql": "select description as does from model_projections where projection = :projection and substr(projection, 1, 9) = 'ergostat.'"
-     },
-     "draw": {
-      "format": "fields",
-      "columns": [
-       {
-        "name": "does",
-        "title": ""
-       }
-      ]
-     }
-    },
-    {
-     "panel": "table",
-     "id": "objects",
-     "title": "Its newest objects",
-     "size": "full",
-     "fit": true,
-     "note": "newest first; a state clicked above lists only its objects",
-     "query": {
-      "model": "all | projection $projection | items | where state = $state | show id, state, last | sort -last | first 25 | as table"
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, last | as table"
      },
      "draw": {
       "columns": [
        {
         "name": "id",
-        "title": "object",
+        "title": "item",
         "format": "link",
-        "to": "item"
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ],
+        "aside": "{id}"
        },
+       "state",
+       "...",
        {
-        "name": "state"
+        "name": "entered",
+        "title": "since",
+        "format": "ago"
        },
        {
         "name": "last",
-        "title": "last moved",
+        "title": "last",
         "format": "ago"
        }
       ],
-      "empty": "No object here yet.",
-      "sortable": true
-     },
-     "live": true
+      "page": 25,
+      "sizes": true,
+      "flex": "id",
+      "sortable": true,
+      "search": true,
+      "finished": "hide",
+      "address": true,
+      "empty": "None of its objects is in this state."
+     }
+    },
+    {
+     "row": "About this kind of item",
+     "collapsed": "$state",
+     "panels": [
+      {
+       "panel": "table",
+       "id": "schema",
+       "size": "full",
+       "fit": true,
+       "title": "Its schema",
+       "note": "each field as declared, beside what its objects hold: distinct values, nulls, how they spread",
+       "query": [
+        {
+         "id": "rows",
+         "model": "all | projection $projection | as schema"
+        },
+        {
+         "id": "head",
+         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+        }
+       ],
+       "draw": {
+        "rows": "rows",
+        "key": "key",
+        "caption": "id {id} · {objects} objects",
+        "emphasis": "key",
+        "columns": [
+         {
+          "name": "field",
+          "format": "code"
+         },
+         {
+          "name": "type"
+         },
+         {
+          "name": "values",
+          "title": "declared values",
+          "format": "list",
+          "none": "any"
+         },
+         {
+          "name": "distinct",
+          "format": "number"
+         },
+         {
+          "name": "empty",
+          "title": "nulls",
+          "format": "number"
+         },
+         {
+          "name": "spread",
+          "format": "histogram"
+         },
+         {
+          "name": "commonest"
+         }
+        ],
+        "flex": "commonest",
+        "empty": "Nothing is folded into its objects yet."
+       }
+      },
+      {
+       "panel": "document",
+       "id": "definition",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | definition | as document"
+       },
+       "draw": {
+        "format": "yaml",
+        "fold": "As the model defines it"
+       }
+      },
+      {
+       "panel": "bars",
+       "id": "states",
+       "title": "Its states: how many now, and how long in each",
+       "size": "m",
+       "fit": true,
+       "note": "median dark, 90th percentile light; a click lists its objects",
+       "query": {
+        "model": "all | projection $projection | states | show items now, median stay, p90 stay | as table"
+       },
+       "draw": {
+        "category": "state",
+        "range": [
+         "median stay",
+         "p90 stay"
+        ],
+        "format": "duration",
+        "columns": [
+         {
+          "name": "items now",
+          "title": "now",
+          "format": "number"
+         }
+        ],
+        "empty": "No object has entered a state yet."
+       },
+       "on": {
+        "click": {
+         "set": "state",
+         "from": "state"
+        }
+       }
+      },
+      {
+       "panel": "table",
+       "id": "built",
+       "title": "What the model built on it",
+       "size": "m",
+       "fit": true,
+       "note": "the stocks and flows that count its objects; left out while nothing does",
+       "query": {
+        "model": "all | projection $projection | where kind != projection | show name, kind, system, level, rate | sort kind, name | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "kind",
+          "title": "part"
+         },
+         {
+          "name": "name"
+         },
+         {
+          "name": "level",
+          "title": "now",
+          "format": "number"
+         },
+         {
+          "name": "rate",
+          "format": "number"
+         },
+         {
+          "name": "system"
+         }
+        ],
+        "empty": "Nothing in the model reads it yet."
+       },
+       "quiet": true
+      },
+      {
+       "panel": "document",
+       "id": "does",
+       "title": "What ergostat does with it",
+       "size": "m",
+       "fit": true,
+       "quiet": true,
+       "note": "one of ergostat's own projections: what it keeps it for",
+       "query": {
+        "sql": "select description as does from model_projections where projection = :projection and substr(projection, 1, 9) = 'ergostat.'"
+       },
+       "draw": {
+        "format": "fields",
+        "columns": [
+         {
+          "name": "does",
+          "title": ""
+         }
+        ]
+       }
+      }
+     ]
     }
    ]
   },

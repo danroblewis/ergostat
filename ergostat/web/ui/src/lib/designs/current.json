@@ -278,7 +278,7 @@
       {
        "id": "faults",
        "name": "faults",
-       "href": "goals",
+       "href": "/ergostat.fault?var-state=open",
        "model": "all | projection ergostat.fault | items | where state = open | as table"
       },
       {
@@ -3041,200 +3041,51 @@
     },
     {
      "panel": "document",
-     "id": "stuck-goals",
-     "title": "Part of a stuck goal",
-     "size": "full",
+     "id": "what",
+     "title": "What it is",
+     "size": "l",
      "fit": true,
      "quiet": true,
-     "note": "a goal on what counts its items that is stuck, and where its loop stops",
+     "note": "its representative fields: its projection's show:, else the fields its objects differ in",
      "query": {
-      "model": "all | item $item | counted | where kind = goal and state = stuck | show name, stuck at | as table"
+      "model": "all | item $item | items | fields | show its fields | as document"
      },
-     "repeat": "row",
      "draw": {
       "format": "fields",
       "layout": "row",
-      "columns": [
-       {
-        "name": "name",
-        "title": "stuck goal",
-        "format": "link",
-        "to": "goal"
-       },
-       {
-        "name": "stuck at",
-        "title": "stuck at"
-       }
-      ]
-     }
-    },
-    {
-     "panel": "diagram",
-     "id": "where",
-     "title": "Where it is",
-     "size": "l",
-     "fit": true,
-     "note": "its projection's process: its own path in ink, where it is now ringed; the moves in the window counted",
-     "query": {
-      "model": "all | item $item | as process"
-     },
-     "draw": {
-      "node": {
-       "wip": true
-      },
-      "counts": true,
-      "hide_unreached": true,
-      "empty": "Its projection declares no states: no process to place it in."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "fields",
-     "title": "Its fields now",
-     "size": "s",
-     "fit": true,
-     "query": {
-      "model": "all | item $item | items | fields | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "empty": "No fields: its events carry no data."
-     }
-    },
-    {
-     "panel": "spans",
-     "id": "timeline",
-     "title": "Its timeline",
-     "size": "full",
-     "fit": true,
-     "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
-     "query": {
-      "model": "all | item $item | items | with relations | spans | as table"
-     },
-     "draw": {
-      "lane": {
-       "column": "item",
-       "link": true
-      },
-      "label": "state",
-      "start": "start",
-      "end": "end",
-      "emphasis": "bad",
-      "still_open": "outline",
-      "now": true,
-      "range": "spans",
-      "label_at": "auto",
-      "hover": "{via}: moved here {moved}",
-      "empty": "Nothing recorded about it yet."
-     },
-     "axis": "share"
-    },
-    {
-     "panel": "time-chart",
-     "id": "goal",
-     "title": "Goal",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "note": "each goal that counts its projection's items: its value against its setpoint over the item's life; its moves marked, and the bad events (an alarm raised, the goal missed past its on-delay) in ink",
-     "query": [
-      {
-       "id": "y",
-       "model": "all | goal $row | show r, y | as series"
-      },
-      {
-       "id": "moves",
-       "model": "all | item $item | items | spans | as table"
-      },
-      {
-       "id": "bad",
-       "model": "all | goal $row | alarms | as table"
-      },
-      {
-       "id": "life",
-       "model": "all | item $item | items | with relations | spans | as table"
-      }
-     ],
-     "repeat": {
-      "by": {
-       "model": "all | item $item | counted | where kind = goal | show name, state | as table"
-      }
-     },
-     "draw": {
-      "mode": "response",
-      "range": {
-       "query": "life"
-      },
-      "marks": {
-       "query": [
-        "moves",
-        "bad"
-       ],
-       "label": [
-        "alarm",
-        "state"
-       ],
-       "emphasis": "bad"
-      },
-      "empty": "Not measurable yet: the goal has no reading in this window."
+      "empty": "Its projection shows no fields, and none could be inferred."
      },
      "says": {
       "query": {
-       "model": "all | goal $row | where kind = goal | show state, keeps, value, stuck at | as table"
+       "model": "all | item $item | items | show purpose | as table"
       },
       "text": [
-       "{state}: it keeps {keeps}; now {value|number} · stuck at {stuck at}",
-       "{state}: it keeps {keeps}; now {value|number}",
-       "{state}: it keeps {keeps}"
+       "{purpose}"
       ]
-     },
-     "axis": "share",
-     "on": {
-      "drag": "window"
      }
     },
     {
-     "panel": "time-chart",
-     "id": "events-over-time",
-     "title": "Its events, by kind",
-     "size": "full",
+     "panel": "table",
+     "id": "stands-out",
+     "title": "What stands out",
+     "size": "s",
      "fit": true,
      "quiet": true,
-     "query": [
-      {
-       "id": "events",
-       "model": "all | item $item | items | buckets | as series"
-      },
-      {
-       "id": "life",
-       "model": "all | item $item | items | with relations | spans | as table"
-      }
-     ],
-     "draw": {
-      "stack": "stacked",
-      "range": {
-       "query": "life"
-      }
-     },
-     "says": {
-      "text": [
-       "{sum(sum)} events, a bar each {step|duration}"
-      ]
-     },
-     "axis": "share"
-    },
-    {
-     "panel": "document",
-     "id": "why",
-     "title": "Why isn't this done?",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
+     "note": "its fields furthest from its peers'",
      "query": {
-      "model": "all | item $item | items | show waiting, next, why, evidence | where waiting | as document"
+      "model": "all | item $item | items | placed | first 3 | as table"
      },
      "draw": {
-      "format": "fields"
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "placed",
+        "title": "where it stands"
+       }
+      ]
      }
     },
     {
@@ -3277,6 +3128,502 @@
       ]
      },
      "quiet": true
+    },
+    {
+     "row": "Its life",
+     "panels": [
+      {
+       "panel": "diagram",
+       "id": "where",
+       "title": "Where it is",
+       "size": "l",
+       "fit": true,
+       "note": "its lifecycle: its projection's states and known moves, its own path in ink, where it is now ringed, the moves it has not made faint",
+       "query": {
+        "model": "all | item $item | as process"
+       },
+       "draw": {
+        "node": {
+         "wip": true
+        },
+        "counts": true,
+        "hide_unreached": true,
+        "empty": "Its projection declares no states: no process to place it in."
+       }
+      },
+      {
+       "panel": "table",
+       "id": "next",
+       "title": "Likely next",
+       "size": "s",
+       "fit": true,
+       "note": "the states its items move to from the state it is in, all time, each with its share of those moves",
+       "query": {
+        "model": "all | item $item | items | next | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "state"
+         },
+         {
+          "name": "share",
+          "format": "share"
+         },
+         {
+          "name": "moves",
+          "format": "number"
+         },
+         {
+          "name": "finished",
+          "title": "",
+          "text": [
+           "finished"
+          ],
+          "none": ""
+         }
+        ],
+        "empty": "Nothing next: it is in a finished state, or its items have never moved on from this one."
+       },
+       "says": {
+        "query": {
+         "model": "all | item $item | items | show expected done, expected by, expected why | as table"
+        },
+        "text": [
+         "expected done {expected done|time} (90% by {expected by|time})",
+         "expected done {expected done|time}",
+         "not scheduled: {expected why}"
+        ]
+       }
+      },
+      {
+       "panel": "document",
+       "id": "why",
+       "title": "Why isn't this done?",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | items | show waiting, next, why, evidence | where waiting | as document"
+       },
+       "draw": {
+        "format": "fields"
+       }
+      },
+      {
+       "panel": "document",
+       "id": "fields",
+       "title": "Its other fields",
+       "size": "s",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | items | fields | show its other fields | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "empty": "No other fields."
+       }
+      }
+     ]
+    },
+    {
+     "row": "Who shapes it",
+     "panels": [
+      {
+       "panel": "table",
+       "id": "lineage",
+       "title": "Each field, and who set it",
+       "size": "full",
+       "fit": true,
+       "note": "a row per field: the block (and its rung) whose event last set it, from which event and run, when, and why that block does it; the kinds of event its projection declares to write it beside",
+       "query": {
+        "model": "all | item $item | items | lineage | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "field",
+          "format": "code"
+         },
+         {
+          "name": "value"
+         },
+         {
+          "name": "set by",
+          "format": "link",
+          "to": "agent",
+          "aside": "{kind}"
+         },
+         {
+          "name": "rung",
+          "format": "rung"
+         },
+         {
+          "name": "event",
+          "format": "code"
+         },
+         {
+          "name": "run",
+          "format": "link",
+          "to": "item",
+          "text": [
+           "run"
+          ],
+          "none": ""
+         },
+         {
+          "name": "when",
+          "format": "ago"
+         },
+         {
+          "name": "why"
+         },
+         {
+          "name": "declared by",
+          "title": "declared by",
+          "none": ""
+         }
+        ],
+        "flex": "why",
+        "empty": "Nothing has set a field of it yet."
+       }
+      },
+      {
+       "panel": "table",
+       "id": "writers",
+       "title": "Its writers",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "each block, collector or person whose events fold into it",
+       "query": {
+        "model": "all | item $item | items | writers | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "writer",
+          "format": "link",
+          "to": "agent",
+          "aside": "{kind}"
+         },
+         {
+          "name": "rung",
+          "format": "rung"
+         },
+         {
+          "name": "events",
+          "format": "number",
+          "none": ""
+         },
+         {
+          "name": "fields",
+          "format": "code",
+          "none": ""
+         },
+         {
+          "name": "runs",
+          "format": "number",
+          "none": ""
+         },
+         {
+          "name": "last",
+          "format": "ago",
+          "none": ""
+         },
+         {
+          "name": "why"
+         },
+         {
+          "name": "declared",
+          "title": "the model says",
+          "none": ""
+         }
+        ],
+        "flex": "why"
+       }
+      }
+     ]
+    },
+    {
+     "row": "Who depends on it",
+     "panels": [
+      {
+       "panel": "document",
+       "id": "stuck-goals",
+       "title": "Part of a stuck goal",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "a goal on what counts it now that is stuck, and where its loop stops",
+       "query": {
+        "model": "all | item $item | items | readers | where kind = goal and state = stuck | show name, stuck at | as table"
+       },
+       "repeat": "row",
+       "draw": {
+        "format": "fields",
+        "layout": "row",
+        "columns": [
+         {
+          "name": "name",
+          "title": "stuck goal",
+          "format": "link",
+          "to": "goal"
+         },
+         {
+          "name": "stuck at",
+          "title": "stuck at"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "readers",
+       "title": "What reads it now",
+       "size": "full",
+       "fit": true,
+       "note": "what in the model reads it now: the stocks that count it, the flows that counted its moves, the blocks that take or took it, the goals on those, the loops, the dashboards that ask of it",
+       "query": {
+        "model": "all | item $item | items | readers | as table"
+       },
+       "draw": {
+        "empty": "Nothing in the model counts it now.",
+        "group": [
+         "kind"
+        ],
+        "group_head": "{kind}",
+        "columns": [
+         {
+          "name": "link",
+          "title": "part",
+          "format": "link",
+          "to": "path",
+          "text": "{name}"
+         },
+         {
+          "name": "why",
+          "title": "why it is there"
+         },
+         {
+          "name": "state",
+          "title": "",
+          "none": ""
+         },
+         {
+          "name": "stuck at",
+          "none": ""
+         }
+        ]
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "goal",
+       "title": "Goal",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "each goal on what counts it now: its value against its setpoint over the item's life; its moves marked, and the bad events (an alarm raised, the goal missed past its on-delay) in ink",
+       "query": [
+        {
+         "id": "y",
+         "model": "all | goal $row | show r, y | as series"
+        },
+        {
+         "id": "moves",
+         "model": "all | item $item | items | spans | as table"
+        },
+        {
+         "id": "bad",
+         "model": "all | goal $row | alarms | as table"
+        },
+        {
+         "id": "life",
+         "model": "all | item $item | items | with relations | spans | as table"
+        }
+       ],
+       "repeat": {
+        "by": {
+         "model": "all | item $item | items | readers | where kind = goal | show name, state | as table"
+        }
+       },
+       "draw": {
+        "mode": "response",
+        "range": {
+         "query": "life"
+        },
+        "marks": {
+         "query": [
+          "moves",
+          "bad"
+         ],
+         "label": [
+          "alarm",
+          "state"
+         ],
+         "emphasis": "bad"
+        },
+        "empty": "Not measurable yet: the goal has no reading in this window."
+       },
+       "says": {
+        "query": {
+         "model": "all | goal $row | where kind = goal | show state, keeps, value, stuck at | as table"
+        },
+        "text": [
+         "{state}: it keeps {keeps}; now {value|number} · stuck at {stuck at}",
+         "{state}: it keeps {keeps}; now {value|number}",
+         "{state}: it keeps {keeps}"
+        ]
+       },
+       "axis": "share",
+       "on": {
+        "drag": "window"
+       }
+      }
+     ]
+    },
+    {
+     "row": "Its neighbours",
+     "panels": [
+      {
+       "panel": "graph",
+       "id": "neighbours-graph",
+       "title": "What it touched",
+       "size": "m",
+       "fit": true,
+       "note": "what it is related to, what caused its events and what they caused; it in the middle",
+       "query": {
+        "model": "all | item $item | items | neighbours | as graph"
+       },
+       "draw": {
+        "layout": "right",
+        "empty": "Nothing related to it, and nothing caused it or was caused by it."
+       }
+      },
+      {
+       "panel": "table",
+       "id": "neighbours",
+       "title": "Each neighbour",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "model": "all | item $item | items | neighbours | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "way"
+         },
+         {
+          "name": "how"
+         },
+         {
+          "name": "item",
+          "format": "link",
+          "to": "item",
+          "text": [
+           "{name}",
+           "{item}"
+          ]
+         },
+         {
+          "name": "state",
+          "none": ""
+         }
+        ],
+        "flex": "item",
+        "empty": "Nothing related to it, and nothing caused it or was caused by it."
+       }
+      }
+     ]
+    },
+    {
+     "row": "Over time",
+     "panels": [
+      {
+       "panel": "spans",
+       "id": "timeline",
+       "title": "Its timeline",
+       "size": "full",
+       "fit": true,
+       "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
+       "query": {
+        "model": "all | item $item | items | with relations | spans | as table"
+       },
+       "draw": {
+        "lane": {
+         "column": "item",
+         "link": true
+        },
+        "label": "state",
+        "start": "start",
+        "end": "end",
+        "emphasis": "bad",
+        "still_open": "outline",
+        "now": true,
+        "range": "spans",
+        "label_at": "auto",
+        "hover": "{via}: moved here {moved}",
+        "empty": "Nothing recorded about it yet."
+       },
+       "axis": "share"
+      },
+      {
+       "panel": "spans",
+       "id": "writers-acts",
+       "title": "Its writers, when each acted",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "each writer a lane, from its first event about it to its last",
+       "query": {
+        "model": "all | item $item | items | writers | where events > 0 | as table"
+       },
+       "draw": {
+        "lane": {
+         "column": "writer"
+        },
+        "start": "first",
+        "end": "last",
+        "label": "events",
+        "hover": "{writer}: {events} events, {fields}",
+        "now": true
+       },
+       "axis": "share"
+      },
+      {
+       "panel": "time-chart",
+       "id": "events-over-time",
+       "title": "Its events, by kind",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": [
+        {
+         "id": "events",
+         "model": "all | item $item | items | buckets | as series"
+        },
+        {
+         "id": "life",
+         "model": "all | item $item | items | with relations | spans | as table"
+        }
+       ],
+       "draw": {
+        "stack": "stacked",
+        "range": {
+         "query": "life"
+        }
+       },
+       "says": {
+        "text": [
+         "{sum(sum)} events, a bar each {step|duration}"
+        ]
+       },
+       "axis": "share"
+      }
+     ]
     },
     {
      "panel": "log",
@@ -3534,7 +3881,7 @@
     {
      "panel": "document",
      "id": "summary",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "query": {
       "model": "all | where kind = projection and name = $projection | show name, title, id pattern, objects, not finished, system, description | as table"
@@ -3578,37 +3925,14 @@
      }
     },
     {
-     "panel": "time-chart",
-     "id": "now",
-     "title": "Now",
-     "size": "m",
-     "fit": true,
-     "note": "its items by stage over the window, stacked: waiting, working, stopped, done",
-     "draw": {
-      "style": "stacked"
-     },
-     "query": {
-      "model": "all | projection $projection | states | show stage, items | as series"
-     },
-     "says": {
-      "query": {
-       "model": "all | where kind = projection and name = $projection | show finished, finished states, median took, process map | as table"
-      },
-      "text": [
-       "{finished} reached {finished states} in the window, the median took {median took|duration} · [process map]({process map})",
-       "None reached {finished states} in the window · [process map]({process map})",
-       "No state of it is finished: none is declared (finished:), and its items have left each one · [process map]({process map})"
-      ]
-     }
-    },
-    {
      "panel": "table",
      "id": "items",
-     "title": "Items",
+     "title": "Its objects",
      "size": "full",
      "fit": true,
+     "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, last | as table"
      },
      "draw": {
       "columns": [
@@ -3627,13 +3951,12 @@
        "...",
        {
         "name": "entered",
-        "title": "entered its state",
+        "title": "since",
         "format": "ago"
        },
-       "events",
-       "latest",
        {
         "name": "last",
+        "title": "last",
         "format": "ago"
        }
       ],
@@ -3643,174 +3966,205 @@
       "sortable": true,
       "search": true,
       "finished": "hide",
-      "address": true
+      "address": true,
+      "empty": "None of its objects is in this state."
      }
     },
     {
-     "panel": "table",
-     "id": "schema",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "preset": "projection-schema"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "model",
-     "title": "In the model",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | counted | as table"
-     },
-     "draw": {
-      "empty": "Nothing in the model counts these items.",
-      "group": [
-       "kind"
-      ],
-      "group_head": "{kind}",
-      "columns": [
-       {
-        "name": "link",
-        "title": "part",
-        "format": "link",
-        "to": "path",
-        "text": "{name}"
+     "row": "About this kind of item",
+     "collapsed": "$state",
+     "panels": [
+      {
+       "panel": "time-chart",
+       "id": "now",
+       "title": "Now",
+       "size": "m",
+       "fit": true,
+       "note": "its items by stage over the window, stacked: waiting, working, stopped, done",
+       "draw": {
+        "style": "stacked"
        },
-       {
-        "name": "why",
-        "title": "why it is there"
+       "query": {
+        "model": "all | projection $projection | states | show stage, items | as series"
        },
-       {
-        "name": "state",
-        "title": "",
-        "none": ""
+       "says": {
+        "query": {
+         "model": "all | where kind = projection and name = $projection | show finished, finished states, median took, process map | as table"
+        },
+        "text": [
+         "{finished} reached {finished states} in the window, the median took {median took|duration} · [process map]({process map})",
+         "None reached {finished states} in the window · [process map]({process map})",
+         "No state of it is finished: none is declared (finished:), and its items have left each one · [process map]({process map})"
+        ]
        }
-      ]
-     }
-    },
-    {
-     "panel": "graph",
-     "id": "states",
-     "title": "Its states",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | moves | as graph"
-     },
-     "draw": {
-      "select": {
-       "set": "state"
+      },
+      {
+       "panel": "table",
+       "id": "schema",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "preset": "projection-schema"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "model",
+       "title": "In the model",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | counted | as table"
+       },
+       "draw": {
+        "empty": "Nothing in the model counts these items.",
+        "group": [
+         "kind"
+        ],
+        "group_head": "{kind}",
+        "columns": [
+         {
+          "name": "link",
+          "title": "part",
+          "format": "link",
+          "to": "path",
+          "text": "{name}"
+         },
+         {
+          "name": "why",
+          "title": "why it is there"
+         },
+         {
+          "name": "state",
+          "title": "",
+          "none": ""
+         }
+        ]
+       }
+      },
+      {
+       "panel": "graph",
+       "id": "states",
+       "title": "Its states",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | moves | as graph"
+       },
+       "draw": {
+        "select": {
+         "set": "state"
+        }
+       }
+      },
+      {
+       "panel": "document",
+       "id": "rules",
+       "title": "Its fold rules",
+       "size": "full",
+       "fit": true,
+       "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
+       "query": {
+        "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "layout": "row"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "kinds",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | kinds | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "kind",
+          "format": "code"
+         },
+         {
+          "name": "when",
+          "format": "code",
+          "none": ""
+         },
+         {
+          "name": "moves to",
+          "none": ""
+         },
+         {
+          "name": "writes",
+          "format": "code",
+          "lines": true,
+          "none": ""
+         },
+         {
+          "title": "taken in the window, once an object",
+          "name": "events",
+          "format": "number"
+         }
+        ],
+        "flex": "when",
+        "empty": "It reads no kind of event."
+       }
+      },
+      {
+       "panel": "document",
+       "id": "rules-yaml",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | projection $projection | definition | as document"
+       },
+       "draw": {
+        "format": "yaml",
+        "fold": "As the model defines it"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "events",
+       "size": "m",
+       "query": {
+        "preset": "projection-events"
+       }
+      },
+      {
+       "panel": "bars",
+       "id": "stays",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "preset": "projection-stays"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "states-over-time",
+       "title": "Its items in each state over time",
+       "size": "m",
+       "fit": true,
+       "note": "each state not finished, stacked",
+       "draw": {
+        "style": "stacked",
+        "empty": "None of its items is in a state not finished, in the window."
+       },
+       "query": {
+        "model": "all | projection $projection | states | where not finished | show items | as series"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "arrivals",
+       "size": "m",
+       "query": {
+        "preset": "projection-arrivals"
+       }
       }
-     }
-    },
-    {
-     "panel": "document",
-     "id": "rules",
-     "title": "Its fold rules",
-     "size": "full",
-     "fit": true,
-     "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
-     "query": {
-      "model": "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "layout": "row"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "kinds",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | kinds | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "kind",
-        "format": "code"
-       },
-       {
-        "name": "when",
-        "format": "code",
-        "none": ""
-       },
-       {
-        "name": "moves to",
-        "none": ""
-       },
-       {
-        "name": "writes",
-        "format": "code",
-        "lines": true,
-        "none": ""
-       },
-       {
-        "title": "taken in the window, once an object",
-        "name": "events",
-        "format": "number"
-       }
-      ],
-      "flex": "when",
-      "empty": "It reads no kind of event."
-     }
-    },
-    {
-     "panel": "document",
-     "id": "rules-yaml",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | projection $projection | definition | as document"
-     },
-     "draw": {
-      "format": "yaml",
-      "fold": "As the model defines it"
-     }
-    },
-    {
-     "panel": "time-chart",
-     "id": "events",
-     "size": "m",
-     "query": {
-      "preset": "projection-events"
-     }
-    },
-    {
-     "panel": "bars",
-     "id": "stays",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "preset": "projection-stays"
-     }
-    },
-    {
-     "panel": "time-chart",
-     "id": "states-over-time",
-     "title": "Its items in each state over time",
-     "size": "m",
-     "fit": true,
-     "note": "each state not finished, stacked",
-     "draw": {
-      "style": "stacked",
-      "empty": "None of its items is in a state not finished, in the window."
-     },
-     "query": {
-      "model": "all | projection $projection | states | where not finished | show items | as series"
-     }
-    },
-    {
-     "panel": "time-chart",
-     "id": "arrivals",
-     "size": "m",
-     "query": {
-      "preset": "projection-arrivals"
-     }
+     ]
     }
    ],
    "variables": {

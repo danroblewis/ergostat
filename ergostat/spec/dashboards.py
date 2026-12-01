@@ -967,7 +967,8 @@ ROW_OPTIONS: dict[str, tuple[str, str]] = {
     "row": ("text", "its title: words, or a template of its repeat's columns ({name}, {column|FORMAT})"),
     "repeat": ("data", "drawn once per row of a query ({by: QUERY}: its first column each copy's $row, its columns "
                        "the title's and its panels' words) or per value of a variable ($VARIABLE)"),
-    "collapsed": ("flag", "folded until a viewer opens it (each viewer's fold is remembered in their browser)"),
+    "collapsed": ("flag", "folded until a viewer opens it (each viewer's fold is remembered in their browser): true, "
+                          "or $VARIABLE, folded while the address chooses that variable (a list filtered to a state)"),
     "panels": ("data", "its panels, each {panel: KIND, ...}; never a row (rows don't nest)"),
 }
 
@@ -1455,8 +1456,10 @@ def _row(c, spec, exists, x, what: str, near, binds: tuple, d: Dashboard, before
         c.err(f"{what}.row: its title, " + ("text" if why == "text" else f"a template of its repeat's columns: {why}")
               + " (like row: \"Goal: {name}\")", at("row"), "bad-dashboard")
         return None
-    if "collapsed" in x and not isinstance(x["collapsed"], bool):
-        c.err(f"{what}.collapsed: true or false (folded until a viewer opens it)", at("collapsed"), "bad-dashboard")
+    fold = x.get("collapsed", False)
+    if not isinstance(fold, bool) and not (isinstance(fold, str) and fold.startswith("$") and fold[1:] in d.variables):
+        c.err(f"{what}.collapsed: true or false (folded until a viewer opens it), or $VARIABLE, a variable of the "
+              "dashboard (folded while the address chooses it: story 6's About row)", at("collapsed"), "bad-dashboard")
         return None
     rep = x.get("repeat")
     if rep is not None and not _repeat(c, None, rep, at("repeat"), what, d.variables):
@@ -1481,7 +1484,7 @@ def _row(c, spec, exists, x, what: str, near, binds: tuple, d: Dashboard, before
         if p is not None:
             p.row = len(d.rows)
             got.append(p)
-    d.rows.append(Row(str(title), before, rep, bool(x.get("collapsed", False)), getattr(x, "where", None) or near))
+    d.rows.append(Row(str(title), before, rep, fold, getattr(x, "where", None) or near))
     return got
 
 
@@ -2169,7 +2172,7 @@ def plain_panel(p: Panel) -> dict:
 
 def plain_row(r: Row, panels: list) -> dict:
     return {"row": r.title, **({"repeat": r.repeat} if r.repeat is not None else {}),
-            **({"collapsed": True} if r.collapsed else {}), "panels": panels}
+            **({"collapsed": r.collapsed} if r.collapsed else {}), "panels": panels}
 
 
 def plain_panels(d: Dashboard) -> list:

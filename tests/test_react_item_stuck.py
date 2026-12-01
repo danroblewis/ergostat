@@ -53,13 +53,16 @@ def test_a_task_s_page_says_why_it_is_stuck_on_one_time_axis(browser, site):
     where.locator('[data-state="running"][data-now]').wait_for(timeout=WAIT)
     assert where.locator('[data-move="activating>running"][data-path="on"]').count() == 1
     assert where.locator('[data-state="stopped"][data-path="off"]').count() == 1
-    pg.locator('article.panel[aria-label="Its fields now"]').get_by_text("FARGATE").wait_for(timeout=WAIT)
+    # (its fields now: its representative ones under its name, the rest beside where it is: stories 6 and 7)
+    pg.locator('article.panel[aria-label="What it is"], article.panel[aria-label="Its other fields"]') \
+        .get_by_text("FARGATE").first.wait_for(timeout=WAIT)
     lanes = pg.locator('article.panel[aria-label="Its timeline"]')
     lanes.locator(f'[data-lane="{task}"]').wait_for(timeout=WAIT)
     assert lanes.locator(f'[data-lane="{story1.WORKED}"]').count() == 1
     goal = pg.locator('article.panel[aria-label="Goal: tasks-running-held"]')
     goal.locator("[data-mark][data-lit]").first.wait_for(state="attached", timeout=WAIT)   # the bad event, in ink
     assert "past its on-delay" in goal.inner_text()
-    assert pg.locator('article.panel[aria-label="Goal: tasks-provisioning-held"]').count() == 1   # (met: drawn too)
+    # (a goal on what counts it now, story 7's readers: the provisioning stock no longer counts a running task)
+    assert pg.locator('article.panel[aria-label="Goal: tasks-provisioning-held"]').count() == 0
     pg.locator('article.panel[aria-label="Its work log"]').wait_for(timeout=WAIT)
     assert not settled(pg)

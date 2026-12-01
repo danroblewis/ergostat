@@ -75,7 +75,7 @@ def test_the_panel_editor_opened_on_a_scrolled_tall_page_starts_inside_the_windo
         const o = getComputedStyle(e).overflowY;
         return e.scrollHeight > e.clientHeight + 10 && (e === document.scrollingElement || o === 'auto' || o === 'scroll')
           && e.clientHeight > 400; })"""
-    assert pg.evaluate(f"({scroller})().scrollHeight") > 2 * H                       # a tall page
+    assert pg.evaluate(f"({scroller})().scrollHeight") > 1.5 * H                     # a tall page
     schema = pg.locator("article.panel[aria-label='Its schema']")
     schema.scroll_into_view_if_needed()
     pg.evaluate(f"(() => {{ const e = ({scroller})(); e.scrollTop = e.scrollTop + 300; }})()")

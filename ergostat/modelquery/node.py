@@ -310,7 +310,7 @@ def _field(path) -> str:
 
 
 LINEAGE = ("field", "value", "set by", "kind", "rung", "event", "as", "run", "when", "changes", "why", "declared",
-           "seen", "link")
+           "seen", "link", "declared by")
 
 
 def lineage(a: Asker, prev: Rows, at) -> Rows:
@@ -325,7 +325,7 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
             col("kind", role="dim", cls=COMPUTED), col("rung", role="dim", cls=COMPUTED), col("event", role="dim"),
             col("as", role="dim", cls=COMPUTED), col("run", role="link", cls=COMPUTED), col("when", "time", cls=COMPUTED),
             col("changes", "number", "measure", COMPUTED), col("why", cls=LITERAL), col("declared", "list", cls=LITERAL),
-            col("seen", role="dim", cls=COMPUTED), col("link", cls=LITERAL)]
+            col("seen", role="dim", cls=COMPUTED), col("link", cls=LITERAL), col("declared by", cls=LITERAL)]
     item = _one(a, prev, "lineage", at)
     if item is None:
         return Rows("lineage", cols, [])
@@ -365,6 +365,8 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
                      "changes": n.get(f, 0), "why": who["why"],
                      "declared": declared.get(f, []) + [x for x in declared.get("*", []) if f != "state"],
                      "seen": "observed" if c else "declared", "link": who["link"]})
+    for r in rows:                                   # (the kinds of event alone, a table's short words for declared)
+        r["declared by"] = ", ".join(dict.fromkeys(x.split(":", 1)[0] for x in r["declared"])) or None
     return Rows("lineage", cols, rows, projection=k)
 
 
@@ -771,3 +773,77 @@ def neighbours_graph(rows: Rows) -> dict:
             "semantics": {"paths_real": True}, "time": {"mode": "snapshot"},
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     return panel(_graph(full), {})
+
+
+# ---- what it is: a projection's representative fields (story 6, G1)
+
+INFER_SAMPLE = 200        # a projection's newest items its representative fields are inferred from
+INFER_MOST = 4            # the representative fields inferred, at most
+HOLD_SHARE = 0.8          # of its items a field must hold to be one
+VARY_SHARE = 0.5          # its values distinct in at least this share of those that hold it
+WORDS_MOST = 120          # a value read as words is at most this long, typically
+_INFERRED: dict = {}      # (projection, its newest item's last, the model) → its inferred fields
+_IDLIKE = re.compile(r"^(?:[0-9a-f]{12,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$", re.I)
+INFERRED_WORDS = "inferred: the fields its objects differ in; declare show: to choose"
+
+
+def representative(a: Asker, k: str | None) -> tuple[list[str], bool]:
+    """The fields that say what one of ``k``'s objects is and why it matters, most telling first, and whether they were
+    inferred: its ``show:`` as declared (its state and a lease left out); with none, inferred (invariant 11: said so)
+    from its newest ``INFER_SAMPLE`` items' fields (``item_fields`` for those ids alone, never the projection's every
+    item): those at least ``HOLD_SHARE`` of them hold, whose values vary (distinct in at least ``VARY_SHARE`` of them),
+    and that read as words (text, not an id, a hash or a path, ``WORDS_MOST`` characters typically), a time, or a link
+    to another object; never its name's field, its key or an id; at most ``INFER_MOST``, in their declared order, else
+    by name."""
+    kind = (getattr(a.spec, "items", None) or {}).get(k) if k else None
+    if kind is None:
+        return [], False
+    shown = [str(f) for f in (getattr(kind, "show", None) or ()) if str(f) not in ("state", "lease")]
+    if shown:
+        return shown, False
+    got = a.sql(f"select id, last from item_list where projection = :projection order by last desc limit {INFER_SAMPLE}",
+                {"projection": k})
+    ids = [str(r[0]) for r in (got[1] if got else [])]
+    if not ids:
+        return [], True
+    key = (k, got[1][0][1], id(a.spec))
+    if key in _INFERRED:
+        return _INFERRED[key], True
+    ps = {"projection": k, **{f"r{j}": x for j, x in enumerate(ids)}}
+    got = a.sql(f"select id, field, value from item_fields where projection = :projection and id in "
+                f"({', '.join(f':r{j}' for j in range(len(ids)))})", ps)
+    by: dict[str, list] = {}
+    for _i, f, v in (got[1] if got else []):
+        if f not in ("state", "lease") and v not in (None, ""):
+            by.setdefault(str(f), []).append(v)
+    declared = getattr(kind, "declared", None) or {}
+    types = {f: getattr(getattr(d, "type", None), "base", None) for f, d in declared.items()}
+    from ..spec.ir import own_type
+    from ..spec.items import projections_of
+    name_field = str(getattr(getattr(kind, "display", None), "text", "") or "").strip()
+    out = []
+    for f in [*[x for x in declared if x in by], *sorted(x for x in by if x not in declared)]:
+        vs = by[f]
+        if f == name_field or f == "id" or f.endswith("_id") or f in (kind.key or ()):
+            continue                                 # (its name is its heading; its key and ids say nothing more)
+        if len(vs) < HOLD_SHARE * len(ids):
+            continue
+        timed = types.get(f) == "time" or own_type(k, f, vs[:50]) == "time"
+        texts = [v for v in vs if isinstance(v, str)]
+        linked = len(texts) == len(vs) and all("/" in v and " " not in v and projections_of(a.spec, v) for v in texts[:20])
+        words = len(texts) == len(vs) and not any(_IDLIKE.match(v) or ("/" in v and " " not in v) or v[:1] in "[{"
+                                                  for v in texts[:50])
+        if words:
+            lens = sorted(len(v) for v in texts)
+            words = lens[len(lens) // 2] <= WORDS_MOST
+        if not (timed or linked or words):
+            continue
+        if not (linked or timed) and len({str(v) for v in vs}) < VARY_SHARE * len(vs):
+            continue
+        out.append(f)
+        if len(out) >= INFER_MOST:
+            break
+    if len(_INFERRED) > 256:
+        _INFERRED.clear()
+    _INFERRED[key] = out
+    return out, True

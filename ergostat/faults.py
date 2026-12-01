@@ -33,14 +33,37 @@ STATES = ["open", "cleared"]
 def kind():
     """``ergostat.fault``: one object per part of the engine's loop that faulted, open or cleared (SPEC §9.1)."""
     from .spec.ir import ItemKind
+    from .spec.handlers import compile_value
     on = {f"{FAULT}.started": "open", f"{FAULT}.changed": "open", f"{FAULT}.cleared": "cleared"}
-    return ItemKind(FAULT, f"{FAULT}/*", list(STATES), on, ["what", "why", "about", "asked", "waits", "since", "lasted"], {}, None,
-                    "each part of the engine's own loop that failed: open while it fails, cleared when it next "
+    k = ItemKind(FAULT, f"{FAULT}/*", list(STATES), on,
+                 ["what", "why", "about", "asked", "waits", "do", "since", "lasted"], {}, None,
+                 "each part of the engine's own loop that failed: open while it fails, cleared when it next "
                     "succeeds, with what, why, since when and how long it lasted; its history each time it failed. "
                     "Ergostat counts the open ones in the page's header (N engine faults, a link to them) and in the "
                     "overview's Health panel; none asks for an answer: it clears itself when its part next succeeds, "
                     "and one that stays open is a part of the engine's work not being done (built in, SPEC §9.1)",
                     sealed=True, finished=["cleared"])
+    # its name is what failed, in words (its page's heading, a list's first column: story 6's G3), never its part's id
+    k.display = compile_value("what", {}, ("what", "key"))
+    return k
+
+
+def do_of(part: str, about: dict | None) -> dict | None:
+    """What the owner can do about a fault (story 6's G4), as a link pair with its words, set by the part that failed:
+    accept: all's answer that gave up, answered in the Inbox (its entry); a block's step, the block's page (its runs);
+    an emit for a projection, the projection's page; none when nothing can be done but wait (it clears itself when its
+    part next succeeds)."""
+    from urllib.parse import quote
+    about = about or {}
+    if part.startswith("accept-all/") and about.get("entry"):
+        return {"text": "Answer it in the Inbox", "to": f"/item/{quote(str(about['entry']), safe='/')}"}
+    if part.startswith("block/"):
+        block = part.split("/")[1]
+        return {"text": f"Its runs: {block}", "to": f"/agents/{quote(block, safe='')}"}
+    if part == "emit" and about.get("projection"):
+        proj = str(about["projection"])
+        return {"text": f"Its projection: {proj}", "to": f"/{quote(proj, safe='.')}"}
+    return None
 
 
 def item_of(part: str) -> str:
@@ -78,8 +101,10 @@ class Faults:
             was = self.open.get(part)
             if was is not None and was.get("why") == why:
                 return False
+            do = do_of(part, about)
             x = {"part": part, "what": what or part, "why": why, "since": (was or {}).get("since") or now,
-                 **{k: v for k, v in (about or {}).items() if v not in (None, "") and k not in ("part", "why", "since")}}
+                 **{k: v for k, v in (about or {}).items() if v not in (None, "") and k not in ("part", "why", "since")},
+                 **({"do": do} if do else {})}
             self.open[part] = x
             self._write()
         self.say(f"{what or part}: {why}")

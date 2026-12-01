@@ -110,6 +110,8 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
     g.locator(".stbox[data-state=working]").click()
     pg.wait_for_url("**/ticket?var-state=working", timeout=WAIT)   # read as its page's variable, chosen
     pg.locator(".panel[data-panel=items] table tbody tr").first.wait_for(timeout=WAIT)
+    about = pg.locator("section.dash-row[aria-label='About this kind of item']")   # (a state chosen: the rest folded,
+    about.locator(".dash-row-fold").click()                                          #  story 6; opened to see it)
     pg.locator(".panel-kind-graph .stbox.on[data-state=working]").wait_for(timeout=WAIT)   # chosen on its own page
     assert pg.locator(".panel[data-panel=items] tbody tr").count() == pg.locator(
         ".panel[data-panel=items] tbody tr", has_text="working").count()                  # and its list filtered
@@ -190,7 +192,7 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
     assert heading(pg).split()[-1] == ITEM              # (its kind word, then its id: the head of its page)
     pg.locator("[data-panel=work-log]").first.wait_for(timeout=WAIT)  # (its work log leads: Story 4)
     pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (the rest, folded under it)
-    for panel in ("summary", "fields"):                                 # (documents of the model query)
+    for panel in ("summary", "lineage"):                                # (a document and a table of the model query)
         pg.locator(f"[data-panel={panel}]").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far

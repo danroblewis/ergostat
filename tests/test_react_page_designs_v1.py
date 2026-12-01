@@ -196,7 +196,7 @@ def test_v1_a_session_is_its_own_page_with_its_transcript(browser, site):
 def test_v1_a_projection(browser, site):
     pg = opened(browser, site + "/task?design=v1")
     assert crumbs(pg)[-2:] == ["projection", "task"]
-    present(pg, "Its schema", "Its fold rules", "Its objects in each state", "Its newest objects")
+    present(pg, "Its schema", "Its fold rules", "Its objects in each state", "Its objects")
     fold_rules(pg)
     schema_evidence(pg)
     states = panel(pg, "Its objects in each state")      # now, the median and the 90th beside each bar
