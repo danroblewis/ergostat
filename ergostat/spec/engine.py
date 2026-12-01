@@ -36,6 +36,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from .. import aihold, mirror, store
+from ..ladder import engine as ladder_engine
 from .. import runner as old
 from ..compute.worker import keeper
 from ..costs import ai as costs_ai
@@ -505,6 +506,8 @@ class Engine:
                 continue
             done.add(i)
             name = names[i]
+            if ladder_engine.candidate(self.spec, name):    # a role's candidate: stepped only for its move (ladder/)
+                continue
             blk, key = self.builtins[name], f"block.{name}"
             before = self.signals.get(key)
             get, mode = self.get, self.stale_mode(blk.b)
@@ -872,9 +875,8 @@ class Engine:
             b = self.spec.blocks.get(b.name)                    # a new run starts under the model as it is now
             if b is None or not b.machine:                      # (removed, or no longer a machine: no more runs)
                 return False
-            if any(getattr(x.moving, "to", None) == b.name and x.moving.phase == "assist"
-                   for x in self.spec.blocks.values() if x.moving is not None):
-                return False                                    # assisting a person: asked when an entry is opened, never run
+            if ladder_engine.candidate(self.spec, b.name):      # a role's candidate runs only for its move (ladder/; assist: assist.py)
+                return False
             if not self.own(f"block.{b.name}"):                 # another shard's block: never run here (SPEC §9.8)
                 self.say(f"{b.name}: not started here, it is shard {self.plan.of(f'block.{b.name}')}'s")
                 return False
@@ -1035,9 +1037,13 @@ class Engine:
         meanwhile. ``item``, ``fence``: the item it holds a lease on (SPEC §9.5), and the lease's fencing number;
         ``run_id``, the run's id, named by the lease before it starts; ``cause``, what started it; ``outcome`` is filled
         with how it ended (exit, note, nack)."""
+        if ladder_engine.candidate(spec or self.spec, b.name):   # a role's candidate never runs on its own (ladder/)
+            return []
         if b.takes and item is None:                             # a block that takes items runs on one, leased (SPEC §9.5)
             return self.dispatch.once(b, why, outcome)
         spec, version = spec or self.spec, version or self.version
+        if b.moving is not None and b.moving.phase in ("approval", "check"):   # the candidate acts, or nothing runs
+            return ladder_engine.instead(self, b, why, spec, version, item)
         if aihold.rung_held(spec, b) and (h := aihold.held(self.p.dir)):   # the provider's usage limit: no AI run
             words = aihold.words(h)                                          # till its reset (aihold.py)
             if outcome is not None:
@@ -1361,6 +1367,8 @@ class Engine:
         except Exception as e:
             self.faults.failed(f"block/{b.name}/costs", e, f"{b.name}'s run costs")
         self.after_end(b, spec, begun, data, said, failed, given, stdin, tail, unread, logged=rl is not None)
+        if b.moving is not None and b.moving.phase == "shadow" and not failed:   # its candidate decides beside it
+            ladder_engine.shadow(self, b, spec, begun, said, {**ctx, **({'item': item} if item else {})}, data)
         if kept_end:                                             # (its end's steps done: not again by the next engine)
             adopt.settled(kept_end[0])
             if not (item and outcome is not None):
@@ -2311,6 +2319,8 @@ class Said:
         self.proposals: list[dict] = []          # what it proposed for the model, and what became of each
         self.claims: list[dict] = []             # what it said it did, recorded, to be checked after the run
         self.moved: dict[str, float] = {}
+        self.outs: dict[str, float] = {}         # what it commanded on each output, its decision as the ladder reads it
+        self.verdict: str | None = None          # the word it decided (a decision line)
         self.refused: list[str] = []
         self.bare: float | None = None
         self.json_lines = 0
@@ -2462,6 +2472,7 @@ class Said:
                 ev.add("controller.decided", item=g, source=self.b.name, causedby=self.run_id, at=self.at,
                        data={"decision": str(obj["decision"]), **({"why": str(obj["why"])} if "why" in obj else {})})
             self.counts["decisions"] += 1
+            self.verdict = str(obj["decision"])
             return
         if "propose" in obj:                          # a change to the model, from any block: validated, then queued
             from ..numbers import improve
@@ -2587,10 +2598,13 @@ class Said:
             self.refuse(obj, "an output needs a number: moved, command, or value")
             return
         amount = float(amount)
+        if r.kind != "flow":                                # (its decision, as the ladder reads it; a flow's below)
+            self.outs[str(r)] = amount
         if r.kind == "flow":
             if amount < 0 and not self.spec.flows[r.name].two_way:
                 self.refuse(obj, f"moved must be 0 or more: flow {r.name} runs one way (two-way: true lets it run back)")
                 return
+            self.outs[str(r)] = self.outs.get(str(r), 0.0) + amount
             self.moved[r.name] = self.moved.get(r.name, 0.0) + amount
             if amount:
                 ev.add("valve.opened", item=valve_name(self.spec, self.b.name, r.name), source=self.b.name,

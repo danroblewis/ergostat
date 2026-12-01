@@ -195,6 +195,7 @@ ALLOWED = {
     "supervisor.py:chat": "the owner's own chat",
     "spec/engine.py": "an ai block's run started: the run's own permit",
     "repair/fix.py": "inside repair-fix's run: the run's permit covers it (and T1 its cap)",
+    "ladder/engine.py:decide": "a candidate deciding beside its role: its own run's permit, and the reserve kept",
 }
 SPAWNS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput", "system", "popen",
           "spawnv", "spawnvp", "spawnl", "spawnlp", "execv", "execvp", "execvpe", "execl", "execlp", "posix_spawn",
