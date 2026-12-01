@@ -80,6 +80,8 @@ def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, br
     assert box["verified"]["x"] >= box["refused"]["x"]                                                # an end: the last column
     g.locator(".stbox[data-state=superseded]").click()                                              # a chip filters the list
     pg.wait_for_url("**var-state=superseded**", timeout=WAIT)
+    about = pg.locator("section.dash-row[aria-label='About this kind of item']")                    # a state chosen: its
+    about.locator(".dash-row-fold").click()                                                          # About folds (story 06)
     g.locator(".stbox.on[data-state=superseded]").wait_for(timeout=WAIT)                            # chosen, and drawn so
     assert settled(pg) == []
     pg.close()
