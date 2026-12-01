@@ -316,6 +316,8 @@ An expand step follows a link the model holds, and turns what you have into rows
 `items` reads any field the projection declares, and these besides, each only when you name it:
 
 - `entered` (when it entered its state), `events` (how many events it took), `latest` (its latest event's type);
+- `took`: how long it took, from its arrival to when it entered the finished state it is in, or to now while it is
+  open (a duration, in seconds; kept by the item index as it folds, so asked of every item at once);
 - `why`, `waiting`, `next`, `evidence`: why it is not done, as `ergostat why` says it (the first 20 rows);
 - `expected done`, `expected by`, `expected why`: the forecast's p50, p90 and why;
 - `projection`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
@@ -561,14 +563,29 @@ $system | projection task | states | show items now, median stay, p90 stay, arri
 
 Bars, or Table.
 
+**A histogram of how long items took.**
+
+```query
+$system | projection task | items | where state = stopped | show took | as distribution
+```
+
+Distribution. `took` is from arrival to finishing; leave the `where` out to spread the open ones too (to now).
+
+**The items that took longer than an hour.**
+
+```query
+$system | projection task | items | where took > 1h | show state, took | sort -took | as table
+```
+
+Table.
+
 **A histogram of how long runs took.**
 
 ```query
 all | where kind = block | runs | show took | as distribution
 ```
 
-Distribution. Items have no single "took" column yet: use `states`' `median stay` and `p90 stay`, or an item's
-`compare`.
+Distribution.
 
 **How many events items took, spread.**
 
@@ -762,7 +779,7 @@ another source when the model query cannot say it, and say why in the panel's no
 ### SQL
 
 SQL over the items, read-only, in SQLite. Reach for it to join, group or count in a way no expand step does: a
-duration per item, a count by a field, an exact median of anything.
+count by a field, an exact median of anything.
 
 `:system`, `:since` and `:until` are the page's (Unix seconds; `:step` too). Its views:
 
@@ -781,11 +798,11 @@ duration per item, a count by a field, an exact median of anything.
 And the stages and forecast views (`item_stages`, `forecast_items`, ...), listed in docs/SPEC.md, *The SQL source*.
 `median(x)` and `percentile(x, p)` are exact.
 
-How long each stopped task took, which the model query cannot yet say:
+How many tasks each cluster holds, a count by a field, which no expand step makes:
 
 ```sql
-select id, max(coalesce("left", entered)) - min(entered) as took
-from item_spans where projection = 'task' and reason is not null group by id
+select value as cluster, count(*) as n from item_fields
+where projection = 'task' and field = 'cluster' group by value order by n desc
 ```
 
 Events per source in the window:

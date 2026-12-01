@@ -307,7 +307,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     a, b = st.a, st.b
     types, open_ = R.item_fields(a.spec, k)
     stepped = R.step_names(a.spec, k)                # (its steps, as the model names them: a step column)
-    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step", "counted"}
+    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step", "counted", "took"}
     # a field of its own called latest or name (declared or shown) is that field; name, else its projection's name:
     fielded = {n for n in R.OWN_OR_FIELD if n in types} | (set() if R.names_by(a.spec, k) else {"name"})
     named: list[str] = []
@@ -333,7 +333,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             if c in known or open_:
                 named.append(c)
             elif x.name != "where":
-                raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, step"
+                raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, took, step"
                                  + "".join(f", {f}" for f in types) + ")", at)
     computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED and n not in fielded))
     fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in computed))
@@ -353,6 +353,15 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             expr[f] = ("(case when l.state in (" + ", ".join(f":{_bound(params, 'cnt', x)}" for x in states)
                        + ") then 1 else 0 end)") if states else "0"
             types["counted"] = "bool"
+        elif f == "took" and "took" not in R.item_fields(a.spec, k)[0]:
+            # (how long it took: from its arrival to when it entered the finished state it is in, or to the page's
+            #  moment while it is open; the item index's own columns, kept as it folds, its finished states bound)
+            done = sorted(R.finished_of(a, k))
+            end = ("(case when l.state in (" + ", ".join(f":{_bound(params, 'fin', x)}" for x in done)
+                   + f") then l.entered else :{_bound(params, 'now', a.until)} end)") if done \
+                else f":{_bound(params, 'now', a.until)}"
+            expr[f] = f"({end} - l.arrived)"
+            types["took"] = "duration"
         elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []

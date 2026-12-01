@@ -2626,7 +2626,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
             vals = [r[n] for r in rows if r.get(n) is not None]
             ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
         if n in shown:
-            cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None))
+            cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None,
+                            unit="s" if n == "took" and n not in item_fields(a.spec, k)[0] else ""))
     if k == AGENT and "state" in shown:              # (an agent with a run open: "running for 11m" in its state's place)
         _agents_running(a, rows)
     if k == RUN and "log" in shown:                  # (a run's log: its file's end, while kept; else what it said)

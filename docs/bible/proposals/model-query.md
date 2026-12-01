@@ -832,6 +832,10 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   - `where` compares numbers and durations: `<`, `>`, `<=`, `>=`, a value a number or a duration (`30s`, `5m`, `2h`,
     `1d`, `1w`: seconds); a row with none passes none, a text is an error; after `items` compiled to SQL (a number's
     value alone).
+  - `items`' `took`: from its arrival to when it entered the finished state it is in, or to the page's moment while
+    open; compiled SQL over `item_list`'s `arrived`, `entered` and `state`, kept by the item index as it folds (no
+    new column, the layout as it was), the projection's finished states bound. `show took | as distribution` is the
+    items' histogram.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

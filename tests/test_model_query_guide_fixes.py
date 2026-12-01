@@ -74,3 +74,33 @@ def test_a_comparison_of_text_is_refused(seeded):
     with pytest.raises(QueryError) as e:
         ask(seeded, "chirp | projection task | items | where events > soon | as table")
     assert "compare a number or a duration" in e.value.reason
+
+
+# ---- 2. an item's took
+def test_items_took_is_arrival_to_finished_or_to_now(seeded):
+    p, live, now = seeded
+    from ergostat.datasources import sql as source
+    got = ask(seeded, "chirp | projection task | items | show state, took | as table")
+    assert next(c for c in got["columns"] if c["name"] == "took")["type"] == "duration"
+    took = dict(zip(col(got, "id"), col(got, "took"), strict=True))
+    states = dict(zip(col(got, "id"), col(got, "state"), strict=True))
+    done = {r[0] for r in source.rows(p, p.model.spec, "select state from model_states where projection = 'task' "
+                                         "and finished = 1", {}, 10)[1]}
+    held = {r[0]: r[1:] for r in source.rows(p, p.model.spec, "select id, arrived, entered from item_list where "
+                                             "projection = 'task'", {}, 10)[1]}
+    assert done and any(s in done for s in states.values()) and any(s not in done for s in states.values())
+    for i, t in took.items():
+        arrived, entered = held[i]
+        if states[i] in done:
+            assert t == pytest.approx(entered - arrived)
+        else:
+            assert now - arrived - 5 <= t <= time.time() - arrived + 5
+
+
+def test_took_draws_as_a_histogram_and_is_asked_of_the_index(seeded):
+    got = ask(seeded, "chirp | projection task | items | where state = stopped | show took | as distribution")
+    assert got["shape"] == "distribution" and got["of"] == "took" and got["n"] > 0 and got["unit"] == "s"
+    got = ask(seeded, "chirp | projection task | items | where took > 1h | show took | sort -took | as table")
+    sql = [c["text"] for c in got["compiled"] if "item_list" in c["text"]][0]
+    assert "l.arrived" in sql and "item_spans" not in sql and "transitions" not in sql
+    assert all(t > 3600 for t in col(got, "took"))
