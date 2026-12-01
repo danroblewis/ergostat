@@ -66,6 +66,8 @@ class Sim:
     source = "aws.x"
     name = "x"                  # the default state file is .NAME-sim.json
     size = 15                   # the live count it keeps near (--size)
+    speed = 60                  # the default --speed of tick, live and serve
+    backfill = "6h"             # the default --backfill
 
     def __init__(self, seed: int, size: int, r0: float, speed: float):
         self.seed, self.size, self.ticks = seed, size, 0
@@ -226,6 +228,15 @@ class Sim:
         due, self.held = [e for _, e in self.held[:n]], self.held[n:]
         return due
 
+    def line(self, e: dict) -> dict:
+        """The line ergostat records for one delivered event (a stream that is not EventBridge's says its own)."""
+        return line(e)
+
+    def readings(self) -> list[dict]:
+        """Lines a tick prints after its events, such as a push sensor's ``{"reading": V, "sensor": "STOCK.SENSOR"}``
+        (live, tick and serve; none by default)."""
+        return []
+
     def prune(self, now: float) -> None:
         """Forget the resources gone more than KEEP ago (their ids stay used)."""
         self.res = {k: r for k, r in self.res.items() if r["next"] is not None or r.get("ended", now) > now - KEEP}
@@ -257,12 +268,12 @@ def main(cls, doc, add_args=None):
     b.add_argument("--events", default="events.jsonl")
     b.add_argument("--state", help="also write the final state here (what ebs_stream.py --ec2 reads)")
     for p in (t, lv, sv):
-        p.add_argument("--speed", type=float, default=60,
+        p.add_argument("--speed", type=float, default=cls.speed,
                        help="lifecycles this many times faster than AWS; events are never stamped in the future "
-                            "(default 60)")
-        p.add_argument("--backfill", type=duration, default=duration("6h"),
+                            f"(default {cls.speed:g})")
+        p.add_argument("--backfill", type=duration, default=duration(cls.backfill),
                        help="on a first start, the real time of history to print at once, stamped in the past "
-                            "(default 6h)")
+                            f"(default {cls.backfill})")
         p.add_argument("--catch-up", type=duration, default=duration("12h"),
                        help="after a stop longer than this, only this much of the gap is simulated (default 12h)")
         p.add_argument("--state", default=f".{cls.name}-sim.json", help="where the fleet is kept between ticks")
@@ -307,14 +318,17 @@ def main(cls, doc, add_args=None):
         made = f.advance(f.sim(a.start + a.days * 86400))
         delivered = f.deliver(made, float("inf"))
         with open(a.events, "w") as out:
-            out.writelines(json.dumps(line(e)) + "\n" for e in delivered)
+            out.writelines(json.dumps(f.line(e)) + "\n" for e in delivered)
         write_expected(f)
         if a.state:
             f.save(a.state)
         print(f"{len(delivered)} lines ({len(made)} events) for {len(f.res)} resources: {a.events}", file=sys.stderr)
     elif a.mode == "tick":
-        for e in tick(fleet()):
-            print(json.dumps(line(e)))
+        f = fleet()
+        for e in tick(f):
+            print(json.dumps(f.line(e)))
+        for x in f.readings():
+            print(json.dumps(x))
     elif a.mode == "serve":         # the daemon protocol: {"op": "item", "run": ID} in; the run's lines out, tagged
         f = fleet()                 # with it, then {"done": 0, "run": ID}; {"op": "stop"} ends it
         for raw in sys.stdin:
@@ -327,12 +341,16 @@ def main(cls, doc, add_args=None):
             if op.get("op") == "item":
                 run = op.get("run")
                 for e in tick(f):
-                    sys.stdout.write(json.dumps({**line(e), "run": run}) + "\n")
+                    sys.stdout.write(json.dumps({**f.line(e), "run": run}) + "\n")
+                for x in f.readings():
+                    sys.stdout.write(json.dumps(x) + "\n")
                 print(json.dumps({"done": 0, "run": run}), flush=True)
     else:
         f = fleet()
         while True:
             for e in tick(f):
-                print(json.dumps(line(e)), flush=True)
+                print(json.dumps(f.line(e)), flush=True)
+            for x in f.readings():
+                print(json.dumps(x), flush=True)
             sys.stdout.flush()
             time.sleep(a.every)

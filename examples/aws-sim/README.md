@@ -11,6 +11,7 @@ copy the programs beside a model and add the blocks of `ergostat.example.yaml` t
 | `ebs_stream.py` | EBS volumes: CreateVolume, CreateTags, Attach/Detach/DeleteVolume; EBS volume notifications. Attaches to the EC2 fleet's running instances (`--ec2`) |
 | `ecs_stream.py` | ECS Fargate tasks: RunTask, StopTask; task state changes PROVISIONING to STOPPED |
 | `rds_stream.py` | RDS DB instances: Create/Modify/Reboot/Stop/Start/DeleteDBInstance; RDS DB instance events |
+| `helpdesk_stream.py` | The slow stream: customers (organizations on a plan, with seats, and their people) and their support tickets, in their own words, from a helpdesk's webhooks; reads the world's minutes (`--world`) |
 | `sim_common.py` | What they share: the clock, ids, AWS's envelopes, delivery, the modes |
 | `check_streams.py` | Checks a stream: identities, times, each lifecycle state's completions |
 | `ergostat.example.yaml` | The four as daemon program blocks, in a model with `uses: modelling` and `ai: true` |
@@ -70,6 +71,59 @@ same), `--expected FILE` (each resource's true state, rewritten every tick; batc
 | `--every S` | live | 10 | Seconds between ticks |
 | `--start`, `--days`, `--events` | batch | 2026-11-20T08:00:00Z, 3, `events.jsonl` | When the stream starts, how long it lasts, where it goes |
 | `--ec2 FILE` | ebs | none | The EC2 fleet's state file, to attach volumes to its instances |
+
+## The helpdesk: customers and their tickets
+
+`helpdesk_stream.py` is the world's slow stream (hours to days): a company's customers and the tickets they write to
+its helpdesk, each line `{"event": "helpdesk.webhook", "data": EVENT}`, EVENT a vendor-neutral helpdesk's webhook:
+`organization.created` / `.updated` (plan, seats, churn), `user.created`, and for tickets `ticket.created`,
+`ticket.updated` (with `changes: {field: [from, to]}`), `ticket.comment_added`, `ticket.sla_breached` and
+`ticket.satisfaction_rated`, each carrying the ticket as it is after the change (status, priority, assignee, group,
+tags, the incident it is linked to, its SLA due times). The file's docstring has every field.
+
+- **Customers**: `--size` organizations at the start (default 120), on free, team, business or enterprise plans with
+  1 to 5,000 seats; a few sign up, change plan or seats, or leave each simulated day.
+- **Tickets in their own words**: subjects and bodies put together from templates of many parts (an observation, when,
+  what they tried, the impact, the ask, a greeting and sign-off in one of five voices: polite, terse, frustrated,
+  technical, rambling). Never AI. The ordinary ones (how-to, billing, account access, bugs, feature requests, and "is
+  it slow for anyone else?" when nothing is wrong) come from the customers' plans and seats, in business hours (UTC),
+  fewer at weekends: the disturbances no valve controls.
+- **What the world did**: each minute of `world.jsonl` where a service's error rate or p95 is up brings tickets about
+  that service, a few simulated minutes later, naming what they saw: *"Checkout keeps throwing a 502 around 14:02"*,
+  *"spinner forever on the search results"*.
+- **The team**: six people on shifts (and three engineers) pick up new tickets, slower the more are waiting; they
+  answer, ask for details, escalate to engineering, link a ticket to the world's incident (its id, as world.jsonl
+  names it) and tell the customer when it is resolved. Customers reply, chase, confirm and sometimes reopen; about a
+  third rate the ticket. Each ticket has an SLA policy (premium for business and enterprise): its first reply and
+  next reply due, and a `ticket.sla_breached` when one is missed.
+- Lifecycle: new → open → (pending → open)* → solved → closed (four days after solved), a solved ticket reopened now
+  and then.
+
+Options besides the common ones: `--world FILE` (default `.world.jsonl` beside `--state`; a world line's `t` is the
+real time the world stamped it, epoch seconds or ISO, so the two line up on a dashboard whatever their speeds; missing,
+a quiet baseline), `--scenario price-change|launch[@WHEN]` (its own disturbances: billing questions after a price
+change, how-to questions and requests after a launch; without it, one now and then at random under the seed),
+`--sensor STOCK.SENSOR` (after each tick, the unsolved tickets as a push sensor's reading: the support system's
+`unsolved-tickets` stock in `ergostat.example.yaml`). Its defaults are faster than the AWS feeds': `--speed 48` (two
+simulated days an hour) and `--backfill 3.5h` (a simulated week). `--speed 1 --backfill 7d` gives a real week.
+
+Measured (seed 7, defaults): a fresh start prints one simulated week at once, 1,872 lines in 0.24 s (139
+organizations, about 340 people, 191 tickets, 378 comments, 29 SLA breaches); then about 540 lines a real hour (about 55
+tickets). Its state file is about 200 kB: tickets closed an hour ago (real) are forgotten. With a bad deploy in the
+world (checkout's errors at 25% for 40 minutes, its incident opened 6 minutes in), 34 customers wrote in about checkout
+within the hour; every one was linked to the incident, and once it was resolved they were told: 32 solved, 2 waiting for the customer to confirm.
+
+The support system in `ergostat.example.yaml` has the stock it pushes, a flow out of it, and a person's role,
+`answer-tickets`, asked every 4 hours, with `moving: {to: answer-tickets-ai, phase: assist}`: when the owner opens
+the Inbox entry, the AI candidate drafts its own answer, shown after the owner's and compared
+(docs/bible/proposals/ladder-moves.md). It never acts.
+
+### Dashboard purposes to try
+
+- **A support lead's queue and SLA**: unsolved tickets by status and by group, the oldest waiting, first-reply
+  breaches today by plan, satisfaction this week.
+- **Why are customers writing in today**: tickets created by category and by service, beside the world's error rate
+  and the incidents (a ticket's `incident`), so an outage's tickets stand apart from the ordinary ones.
 
 ## Time
 

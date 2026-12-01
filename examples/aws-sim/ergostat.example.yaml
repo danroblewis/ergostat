@@ -1,4 +1,4 @@
-# The four AWS simulators as daemon program blocks, for a model whose modelling drafts projections from their
+# The AWS simulators and the helpdesk as daemon program blocks, for a model whose modelling drafts projections from their
 # events. Copy the *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example).
 # Each daemon is a collector: ergostat starts it once and records every event line it prints. The first tick
 # prints the --backfill (6 h of history) at once, then about every 10 s what EventBridge has delivered since.
@@ -23,9 +23,41 @@ daemons:                     # each a collector: started once, its events record
   rds-feed:
     run: python3 rds_stream.py live --state .rds-sim.json --speed 60 --every 10 --backfill 6h --seed 4
     description: simulated RDS DB instances
+  helpdesk-feed:             # the slow stream: customers and their tickets; reads the world's minutes (world.py)
+    run: python3 helpdesk_stream.py live --state .helpdesk-sim.json --world .world.jsonl --speed 48 --every 10 --backfill 3.5h --seed 5 --sensor unsolved-tickets.helpdesk
+    description: a simulated helpdesk, its customers and their tickets
+
+systems:
+  support:
+    description: customers' questions and problems, answered
+
+stocks:
+  unsolved-tickets:          # pushed by the helpdesk feed after each tick: its tickets not yet solved
+    unit: tickets
+    system: support
+    description: the helpdesk's tickets not solved yet (new, open or pending)
+    sensors:
+      helpdesk: {daemon: helpdesk-feed, push: true}
+
+flows:
+  tickets-answered: {from: unsolved-tickets, unit: tickets, system: support, description: tickets answered and solved}
 
 blocks:                      # a program block naming a daemon, with no schedule: the daemon's collector
   ec2-feed: {type: program, daemon: ec2-feed, description: "EC2 instance events (simulated)"}
   ebs-feed: {type: program, daemon: ebs-feed, description: "EBS volume events (simulated)"}
   ecs-feed: {type: program, daemon: ecs-feed, description: "ECS task events (simulated)"}
   rds-feed: {type: program, daemon: rds-feed, description: "RDS DB instance events (simulated)"}
+  helpdesk-feed: {type: program, daemon: helpdesk-feed, system: support, description: "helpdesk tickets and customers (simulated)"}
+  answer-tickets:            # the owner answers tickets; an AI beside them drafts its own answer (the ladder's assist)
+    type: person
+    system: support
+    description: a person answering the customers' tickets
+    ask: Answer the tickets waiting on support, and say how many you answered
+    every: 4h
+    out: flow.tickets-answered
+    moving: {to: answer-tickets-ai, phase: assist}
+  answer-tickets-ai:         # the candidate: never acts; its answer is shown after yours, and compared
+    type: ai
+    system: support
+    description: an AI drafting the answers beside the person, not acting
+    prompt: Answer the tickets waiting on support as the person would, and say how many you would answer.
