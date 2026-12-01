@@ -129,6 +129,14 @@ a disturbance is added to the model.
   decompose and move each role down the ladder. A good factory removes the need for the work where
   it can. Rung 6 is the goal, not a failure. There is a deprecation path as well as a refactor path.
 - People are agents: they fill several roles and are sometimes disturbances.
+- **Shadowing is sampled, and spends only what is left** (2026-11-30, the owner: "the shadowing seems pretty safe, as
+  long as we have AI budget available it's probably always worth doing the shadow, or do shadowing in a sampling way,
+  choose a few instances to do randomly. Good idea."). A role moving down the ladder (`moving:`, docs/bible/proposals/
+  ladder-moves.md) shadows a share of its incumbent's decisions (`sample:`), chosen at random, each draw recorded in
+  `ladder.decided` or `ladder.skipped`, so the sample is honest. A shadow yields to the agents that act: it draws on
+  `ai-daily` only above a reserve kept for real work (`ladder-reserve`, 20% by default); below it a shadow is skipped
+  and counted as skipped, never queued. Agreement is said over the sampled N. The rest of the ladder-moves proposal
+  (its thresholds, the retired check, the `check` phase and `within:`) is the coordinator's, **pending the owner's review**.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
 
