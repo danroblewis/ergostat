@@ -405,7 +405,8 @@ The workhorse: most kinds become a table.
   beside), which replaces `open`. Since c65dd0fd0: the formats `sparkline` (a series cell: the model query's
   `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break), `actions` (the
   row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
-  `group_head` (rows under a heading per value, folding). Since 48cf3d214: `lines` (a list cell a value a line) and
+  `group_head` (rows under a heading per value, folding; since 2026-12-01 `folded: true`, each heading folded at
+  first, saying how many rows it holds: a count by the group's columns, an agent's What it made, by projection). Since 48cf3d214: `lines` (a list cell a value a line) and
   `none`. Since round 4 of phase 6 (2026-11-30): `finished: hide` (the finished items left out until shown, "N
   finished (their states) not shown · show": the query asked with `:finished`) and `address: true` (its sort, search,
   page and finished kept in the page's address, `sort=`, `q=`, `page=`, `finished=show`, so a link or a reload draws

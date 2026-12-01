@@ -3299,6 +3299,7 @@ MADE_HOPS = 4             # through events about no item, as the process map's c
 MADE_LOOKS = 2000         # lookups of what an event caused, in all (each one indexed: the record's causedby index)
 RUN_ENDS = ("agent.started", "agent.ran", "agent.failed", "agent.refused")   # (never followed: another run, or its end)
 TITLED = ("title", "name", "question", "summary")   # an item's words, the first of its fields it has
+ABOUT = ("question", "summary", "description")      # what it is about in its own words (a question's), beside its title
 
 
 def made(a: Asker, blocks: list[str]) -> Rows:
@@ -3307,7 +3308,7 @@ def made(a: Asker, blocks: list[str]) -> Rows:
     The runs are each block's newest ``MADE_RUNS`` in the item index; each is followed by what it caused, one indexed
     lookup each (the record's causedby index, never a scan), ``MADE_LOOKS`` in all. A run's start and end are never
     followed (another block's run it started made its own). Columns: ``projection``, ``item`` (its link), ``name``,
-    ``title`` (its first of ``TITLED``), ``state``, ``events`` (how many of its runs' events), ``first`` and ``last``
+    ``title`` (its first of ``TITLED``), ``about`` (its first of ``ABOUT``, when not its title), ``state``, ``events`` (how many of its runs' events), ``first`` and ``last``
     (of them), ``run`` (the latest run that made it: its link), ``block`` and ``n`` (1: ``show projection, n | as
     pivot`` counts them)."""
     from ..spec.runitems import run_of
@@ -3359,7 +3360,7 @@ def made(a: Asker, blocks: list[str]) -> Rows:
         part = ids[j:j + 400]
         ps = {f"m{k}": x for k, x in enumerate(part)}
         inside = ", ".join(f":m{k}" for k in range(len(part)))
-        names = ", ".join(f"'{t}'" for t in TITLED)
+        names = ", ".join(f"'{t}'" for t in dict.fromkeys((*TITLED, *ABOUT)))
         got = a.sql(f"select l.projection, l.id, l.state, f.field, f.value from item_list l left join item_fields f "
                     f"on f.projection = l.projection and f.id = l.id and f.field in ({names}) "
                     f"where l.id in ({inside})", ps)
@@ -3371,14 +3372,16 @@ def made(a: Asker, blocks: list[str]) -> Rows:
         found = {i for _, i in by}
         for (k, i), r in by.items():
             f = r.pop("fields")
-            rows.append({**r, "name": f.get("name"), "title": next((str(f[t]) for t in TITLED if f.get(t)), None)})
-        rows += [{"projection": None, "item": i, "state": None, "name": None, "title": None} for i in part
+            title = next((str(f[t]) for t in TITLED if f.get(t)), None)
+            about = next((str(f[t]) for t in ABOUT if f.get(t)), None)
+            rows.append({**r, "name": f.get("name"), "title": title, "about": about if about != title else None})
+        rows += [{"projection": None, "item": i, "state": None, "name": None, "title": None, "about": None} for i in part
                  if i not in found]                  # (an item no projection holds: still what it made)
     for r in rows:
         x = on[r["item"]]
         r.update(events=x["events"], first=x["first"], last=x["last"], run=x["run"], block=x["block"], n=1)
     rows.sort(key=lambda r: -(r["last"] or 0))
-    cols = [col("projection", role="dim"), col("item", role="link"), col("name"), col("title"),
+    cols = [col("projection", role="dim"), col("item", role="link"), col("name"), col("title"), col("about"),
             col("state", role="dim"), col("events", "number", "measure", cls=COMPUTED),
             col("first", "time", "start", cls=COMPUTED), col("last", "time", "end", cls=COMPUTED),
             col("run", role="link", cls=COMPUTED), col("block", role="lane", cls=COMPUTED),

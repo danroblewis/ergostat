@@ -39,6 +39,11 @@ def crew(tmp_path_factory):
     p.model.path.write_text(p.model.path.read_text() + BOARD)
     p = Project(mdl.load(p.model.path.parent))
     p.events.add("agent.ran", item="worker", data={"seconds": 1, "note": "5 handled"}, at=time.time() - 60)
+    run = p.events.add("agent.started", item="worker", source="ergostat", at=time.time() - 50,   # a run that made one:
+                       data={"trigger": "schedule"})["id"]                                     # ticket 2, working
+    p.events.add("ticket.working", item="ticket/2", source="worker", causedby=run, at=time.time() - 49,
+                 data={"state": "working", "title": "ticket 2"})
+    p.events.add("agent.ran", item="worker", source="ergostat", causedby=run, at=time.time() - 48, data={"seconds": 2})
     from ergostat.runner import log_path
     root = str(p.model.spec.root)
     log_path(p, "worker").write_text("".join(f"handled {i} in {root}/inbox\n" for i in range(60)))   # (its log)
@@ -92,6 +97,13 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
         pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
     runs = pg.locator("[data-panel=its-runs]")
     runs.locator("tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
+    made = pg.locator("[data-panel=what-it-made]")                  # what it made, above its runs: a row an item
+    made.locator("tbody tr", has_text="ticket 2").wait_for(timeout=WAIT)
+    assert made.locator("tbody tr").count() == 1 and "working" in made.inner_text() and "ticket" in made.inner_text()
+    assert "ticket/2" in (made.locator("tbody tr a").first.get_attribute("href") or "")
+    ids = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('data-panel'))")
+    assert ids.index("what-it-made") < ids.index("its-runs")
+    pg.locator("[data-panel=what-it-made-by-projection] .group-head", has_text="ticket").wait_for(timeout=WAIT)
     head = pg.locator("[data-panel=agent]")
     head.locator(".general-fields").wait_for(timeout=WAIT)
     assert "rung" in head.inner_text() and "program" in head.inner_text()     # its rung, always (invariant 4)

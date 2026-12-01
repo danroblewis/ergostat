@@ -321,3 +321,37 @@ def test_a_draft_asked_from_a_tab_older_than_the_server_s_run_still_drafts(brows
     assert pg.evaluate("document.querySelector('meta[name=\"ergostat-token\"]').content") != "the-last-run-s-token"
     assert "only the page may ask" not in pg.inner_text("body")
     pg.close()
+
+
+def test_the_page_drafter_s_page_lists_the_questions_it_drafted_each_opening_its_drafts(browser, site):
+    """questions-answered (the owner, 2026-12-01: "what I actually want to see is the artifacts that it's produced ...
+    the page drafts"): the agent page of page-drafter has What it made above Its runs, a row a question it drafted with
+    its state, linking to the question's page, which shows its drafts (each one's panels) and the one kept."""
+    from ergostat.query import pagedrafter as pd
+    from ergostat.web.server import Live
+    p, url, script = site
+    script.write_text(json.dumps([FIRST, CONFIRM, SECOND, CONFIRM]))
+    live = Live(p)
+    one = pd.answer(live, p, {"question": "which of my goals are stuck?"})
+    two = pd.answer(live, p, {"question": "what is each goal reading now?"})
+    assert one["ok"] and two["ok"]
+    pd.kept(p, {"of": one["of"], "level": "new", "rung": "ai", "panels": one["panels"]})
+    pg = opened(browser, url + "/agents/page-drafter")
+    made = pg.locator("[data-panel=what-it-made]")
+    made.locator("tbody tr").nth(1).wait_for(timeout=WAIT)
+    ids = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('data-panel'))")
+    assert ids.index("what-it-made") < ids.index("its-runs")
+    rows = made.locator("tbody tr")
+    assert rows.count() == 2
+    text = made.inner_text()
+    assert "Goals now" in text and "kept" in text and "drafted" in text and "ergostat.question" in text
+    assert "which of my goals are stuck?" in made.locator("tbody tr", has_text="kept").inner_text()   # (its words)
+    link = made.locator("tbody tr", has_text="kept").locator("a").first
+    assert one["of"].split("/", 1)[1] in (link.get_attribute("href") or "")
+    assert settled(pg) == []
+    link.click()
+    pg.wait_for_url(f"**/{one['of'].split('/', 1)[1]}*", timeout=WAIT)
+    pg.locator("#main", has_text="How many goals are stuck").first.wait_for(timeout=WAIT)   # its draft's panels
+    pg.locator("#main", has_text="kept").first.wait_for(timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()

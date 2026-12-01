@@ -410,7 +410,7 @@ const pickedClass = (p: Pick | undefined, r: Row) => (p ? (p.picked(r) ? "is-pic
 
 /** The pivot's hierarchy (S3) as C1 draws it: rows grouped by `by` (outermost first), each group headed by its value
  *  (`head`, a template filled from its first row; none: `COLUMN: VALUE`) with `totals` summed in their columns. */
-export interface Grouping { by: string[]; totals?: string[] | boolean; head?: string }
+export interface Grouping { by: string[]; totals?: string[] | boolean; head?: string; folded?: boolean }
 
 /** The room a table's cut-short column has (C1 `flex`): its box's width less every other column's, set on the box as
  *  `--cell-flex-room` whenever the table would be wider than its box, so the table fits its panel and only that column
@@ -457,6 +457,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   flex?: string | null; group?: Grouping; ctx?: CellContext;
 }) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());     // (group.folded: the headings opened)
   const wrap = useFlexRoom();
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
   const by = group?.by.filter(Boolean) || [];
@@ -489,9 +490,9 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
     const at = new Map<string, Row[]>();
     for (const r of rs) { const k = r[by[level]] == null ? "–" : textOf(r[by[level]]); if (!at.has(k)) at.set(k, []); at.get(k)!.push(r); }
     return [...at.entries()].flatMap(([k, inside]) => {
-      const key = `${path}/${k}`, shut = folded.has(key);
+      const key = `${path}/${k}`, shut = group?.folded ? !opened.has(key) : folded.has(key);
       const words = group?.head && level === by.length - 1 ? filledIn(group.head, inside[0]) : `${by[level]}: ${k}`;
-      const fold = () => setFolded((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+      const fold = () => (group?.folded ? setOpened : setFolded)((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n; });
       return [
         <tr key={`g${key}`} className="group-head" data-group={k} data-level={level} style={{ ["--level" as any]: level }}>
           <th scope="rowgroup" colSpan={span}>

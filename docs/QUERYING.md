@@ -337,7 +337,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `runs` | run | `id`, `block`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
 | `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
 | `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
-| `made` | item its runs made: one an event of its runs landed on | `projection`, `item`, `name`, `title`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
+| `made` | item its runs made: one an event of its runs landed on | `projection`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
 
 `made` is what an agent produced, not what it did: a page drafter's questions, each with its state (asked, drafted,
 kept, dropped), not its runs. It reads each block's newest 200 runs (as the item index keeps them) and follows what
@@ -345,7 +345,7 @@ each one caused (`causedby`, the record's index, never a scan), through events a
 to four steps, as the Process map's caused edges do; a run's start and end are never followed, so a run it started
 made its own. A row is an item, newest first: `events` how many of its runs' events landed on it, `first` and `last`
 when, `run` the latest run that made it (a link), `state` and `title` the item's now (its `title`, else `name`,
-`question` or `summary`). `n` is 1, so `show projection, n | as pivot` counts them by projection. An AI block's
+`question` or `summary`; `about` its question, summary or description beside it). `n` is 1, so `show projection, n | as pivot` counts them by projection. An AI block's
 sessions are what its runs made too: `where projection != session` leaves them out. Only events recorded since
 2026-12-01 say which run made them everywhere; a draft from before then is not listed.
 

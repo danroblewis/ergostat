@@ -54,6 +54,7 @@ def test_made_lists_each_item_a_block_s_runs_made_newest_first_with_its_projecti
     assert by["pr/1"]["events"] == 1 and by["pr/1"]["state"] == "closed"     # (its state now, whoever moved it)
     assert by["pr/2"]["events"] == 1 and by["pr/2"]["first"] >= now - 100   # (through an event about no item)
     assert all(r["block"] == "nudge" and r["n"] == 1 for r in got)
+    assert by["pr/0"]["about"] is None
     # grouped by projection, and filtered
     piv = ask(p, "all | where kind = block and name = nudge | made | show projection, n | as pivot")
     assert piv["shape"] == "pivot"
@@ -80,6 +81,7 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     by = {r["item"]: r for r in got}
     assert set(by) == {a["of"], b["of"]}
     assert by[a["of"]]["state"] == "kept" and by[b["of"]]["state"] == "drafted"
+    assert by[a["of"]]["about"] == "how many prs are open"
     assert by[a["of"]]["title"] == "Open prs" and by[a["of"]]["run"].startswith("ergostat.run/page-drafter/")
     # and its sessions, made by the same runs, are kept apart by projection
     allof = rows(ask(p, "all | where kind = block and name = page-drafter | made | as table"))

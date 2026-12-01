@@ -266,7 +266,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
         const key = c.draw.key ? h[c.draw.key] : undefined;
         const keyList = typeof key === "string" ? (() => { try { return JSON.parse(key); } catch { return [key]; } })() : key;
         const by = Array.isArray(c.draw.group) ? c.draw.group.map(String) : typeof c.draw.group === "string" ? c.draw.group.split(",").map((x: string) => x.trim()) : [];
-        const grouping = by.length ? { by, head: c.draw.group_head, totals: c.draw.totals === true ? true
+        const grouping = by.length ? { by, head: c.draw.group_head, folded: c.draw.folded === true, totals: c.draw.totals === true ? true
           : Array.isArray(c.draw.totals) ? c.draw.totals.map(String) : typeof c.draw.totals === "string" ? c.draw.totals.split(",").map((x: string) => x.trim()) : undefined } : undefined;
         return (
           <>

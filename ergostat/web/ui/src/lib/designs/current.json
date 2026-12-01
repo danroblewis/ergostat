@@ -1832,6 +1832,101 @@
     },
     {
      "panel": "table",
+     "id": "what-it-made",
+     "title": "What it made",
+     "says": [
+      "{#rows} items its runs made; the newest {last|ago}",
+      "{#rows} items its runs made"
+     ],
+     "size": "full",
+     "fit": true,
+     "note": "the items its runs' events landed on, newest first (a page drafter's questions, each with its state): what it produced, where its runs below are what it did",
+     "query": {
+      "model": "all | where kind = block and name = $agent | made | where projection != session | show item, title, name, about, projection, state, events, first, last, run | as table"
+     },
+     "draw": {
+      "page": 10,
+      "empty": "Nothing it made is on the record: no event of its runs landed on an item (events before 2026-12-01 name no run).",
+      "flex": "about",
+      "columns": [
+       {
+        "name": "item",
+        "title": "what",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{title}",
+         "{name}",
+         "{item}"
+        ]
+       },
+       {
+        "name": "about",
+        "none": ""
+       },
+       {
+        "name": "projection",
+        "format": "link",
+        "to": "projection",
+        "none": "no projection"
+       },
+       {
+        "name": "state",
+        "none": ""
+       },
+       {
+        "name": "events",
+        "title": "its runs' events",
+        "format": "number"
+       },
+       {
+        "name": "last",
+        "format": "ago"
+       },
+       {
+        "name": "run",
+        "title": "by",
+        "format": "link",
+        "to": "item",
+        "text": "its run {last|ago}"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "table",
+     "id": "what-it-made-by-projection",
+     "title": "What it made, by projection",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "how many items of each projection its runs made; a heading opens its items",
+     "query": {
+      "model": "all | where kind = block and name = $agent | made | where projection != session | show projection, item, title, name | as table"
+     },
+     "draw": {
+      "group": [
+       "projection"
+      ],
+      "group_head": "{projection}",
+      "folded": true,
+      "columns": [
+       {
+        "name": "item",
+        "title": "what",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{title}",
+         "{name}",
+         "{item}"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "panel": "table",
      "id": "its-runs",
      "title": "Its runs",
      "size": "full",

@@ -142,6 +142,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "group": ("list", "the pivot's hierarchy: rows headed by these columns' values (source: ec2-feed), outermost "
                           "first, each heading folding its rows when clicked"),
         "totals": ("list", "with group: the columns summed in each heading (none: no totals)"),
+        "folded": ("flag", "with group: each heading folded at first, saying how many rows it holds; a click opens it (a "
+                           "count by the group's columns: an agent's What it made, by projection)"),
         "group_head": ("text", "with group: a heading's words, filled from its first row: {column}s (none: COLUMN: "
                                "VALUE)"),
         "join": ("text", "the column a cell's from: query is matched on (a series named by its value)"),
