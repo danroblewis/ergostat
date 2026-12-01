@@ -349,8 +349,11 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted_each_opening_its
     link = made.locator("tbody tr", has_text="kept").locator("a").first
     assert one["of"].split("/", 1)[1] in (link.get_attribute("href") or "")
     assert settled(pg) == []
+    assert link.inner_text() == "which of my goals are stuck?"           # (its words, never its hash)
     link.click()
     pg.wait_for_url(f"**/{one['of'].split('/', 1)[1]}*", timeout=WAIT)
+    pg.wait_for_function("() => document.querySelector('#main [data-under]')?.textContent === 'which of my goals are stuck?'",
+                         timeout=WAIT)                                    # its page's head says the question, under its key
     pg.locator("#main", has_text="How many goals are stuck").first.wait_for(timeout=WAIT)   # its draft's panels
     pg.locator("#main", has_text="kept").first.wait_for(timeout=WAIT)
     assert settled(pg) == []

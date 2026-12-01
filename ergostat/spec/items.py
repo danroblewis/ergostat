@@ -858,6 +858,10 @@ def display_name(k, it: "Item") -> str | None:
     if isinstance(got, bool) or not isinstance(got, (str, int, float)):
         return None
     got = str(got).strip()
+    most = getattr(k, "display_most", 0)
+    if most and len(got := " ".join(got.split())) > most:   # (its own most: cut at a word, said cut, a question's words)
+        cut = got[:most - 1]
+        got = (cut.rsplit(" ", 1)[0] if " " in cut[most // 2:] else cut).rstrip(" ,;:.") + "…"
     return got[:NAME_MOST] or None
 
 

@@ -3308,7 +3308,8 @@ def made(a: Asker, blocks: list[str]) -> Rows:
     The runs are each block's newest ``MADE_RUNS`` in the item index; each is followed by what it caused, one indexed
     lookup each (the record's causedby index, never a scan), ``MADE_LOOKS`` in all. A run's start and end are never
     followed (another block's run it started made its own). Columns: ``projection``, ``item`` (its link), ``name``,
-    ``title`` (its first of ``TITLED``), ``about`` (its first of ``ABOUT``, when not its title), ``state``, ``events`` (how many of its runs' events), ``first`` and ``last``
+    ``name`` (its projection's ``name:``, else its name field), ``title`` (its first of ``TITLED``), ``about`` (its
+    other words: its title when it has a name, else its first of ``ABOUT`` when not its title), ``state``, ``events`` (how many of its runs' events), ``first`` and ``last``
     (of them), ``run`` (the latest run that made it: its link), ``block`` and ``n`` (1: ``show projection, n | as
     pivot`` counts them)."""
     from ..spec.runitems import run_of
@@ -3377,6 +3378,14 @@ def made(a: Asker, blocks: list[str]) -> Rows:
             rows.append({**r, "name": f.get("name"), "title": title, "about": about if about != title else None})
         rows += [{"projection": None, "item": i, "state": None, "name": None, "title": None, "about": None} for i in part
                  if i not in found]                  # (an item no projection holds: still what it made)
+    for k in {r["projection"] for r in rows if r["projection"] and names_by(a.spec, r["projection"])}:
+        named = [{"id": r["item"]} for r in rows if r["projection"] == k]   # (its name: name: over its fields, _names)
+        _names(a, k, named)
+        said = {x["id"]: x["name"] for x in named if x.get("name")}
+        for r in rows:
+            if r["projection"] == k and r["item"] in said:   # (named: its title is its other words, a draft's)
+                r["name"] = said[r["item"]]
+                r["about"] = r["title"] if r["title"] and r["title"] != r["name"] else None
     for r in rows:
         x = on[r["item"]]
         r.update(events=x["events"], first=x["first"], last=x["last"], run=x["run"], block=x["block"], n=1)

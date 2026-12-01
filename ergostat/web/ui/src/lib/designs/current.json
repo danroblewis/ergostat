@@ -1855,8 +1855,8 @@
         "format": "link",
         "to": "item",
         "text": [
-         "{title}",
          "{name}",
+         "{title}",
          "{item}"
         ]
        },
@@ -1917,8 +1917,8 @@
         "format": "link",
         "to": "item",
         "text": [
-         "{title}",
          "{name}",
+         "{title}",
          "{item}"
         ]
        }

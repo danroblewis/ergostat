@@ -523,14 +523,22 @@ def question_kind() -> ItemKind:
     (``ergostat.question.asked``: its words, where it was asked and its place), drafted (each answer and regeneration:
     the rung that answered, its panels, its cost), then kept (the owner saved it, at which level, and its panels) or
     dropped (left unsaved). Only ergostat writes one."""
-    return ItemKind(QUESTION, f"{QUESTION}/*", list(QUESTION_STATES),
-                    {f"{QUESTION}.{s}": s for s in QUESTION_STATES},
-                    ["question", "where", "place", "investigated", "suggested", "asked_by", "rung", "drafts",
-                     "regenerations", "cost_usd", "level"], {}, None,
-                    "each question the owner asked for a page: where, the rung that answered it, its drafts and "
-                    "regenerations and their cost, and whether the owner kept the page (at which level) or dropped it "
-                    "(built in)", sealed=True, finished=["kept", "dropped"], lost=["dropped"],
-                    fold={"drafts": "sum", "regenerations": "sum", "cost_usd": "sum"})
+    from .handlers import compile_value
+    k = ItemKind(QUESTION, f"{QUESTION}/*", list(QUESTION_STATES),
+                 {f"{QUESTION}.{s}": s for s in QUESTION_STATES},
+                 ["question", "where", "place", "investigated", "suggested", "asked_by", "rung", "drafts",
+                  "regenerations", "cost_usd", "level"], {}, None,
+                 "each question the owner asked for a page: where, the rung that answered it, its drafts and "
+                 "regenerations and their cost, and whether the owner kept the page (at which level) or dropped it "
+                 "(built in)", sealed=True, finished=["kept", "dropped"], lost=["dropped"],
+                 fold={"drafts": "sum", "regenerations": "sum", "cost_usd": "sum"})
+    # its name, never its hash: the question's words, shortened (its page's head, a link to it, What it made)
+    k.display = compile_value("question", {}, ("question", "key"))
+    k.display_most = QUESTION_NAME_MOST
+    return k
+
+
+QUESTION_NAME_MOST = 80             # a question's words in its name, at most
 
 
 VISIT = "ergostat.visit"            # the built-in projections of the owner's use of the page, with modelling's
@@ -1287,6 +1295,8 @@ class ItemKind:
     # its display name (``name:``, a handlers.Value over the folded object's fields): shown, never its identity or
     # address, never folded; None: the key is shown
     display: object = field(default=None, compare=False, metadata={"unset": None})
+    # the most characters its display name says (0: items.NAME_MOST), cut at a word with an ellipsis (a question's words)
+    display_most: int = field(default=0, compare=False, metadata={"unset": 0})
     # the field the first part of an id after the kind's own holds (``ergostat.run/<block>/<run>``: ``block``): a
     # set of its items with ``where`` on it alone is an id range of the index, never every item read (runitems.py)
     prefix: str | None = None

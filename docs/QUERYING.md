@@ -345,7 +345,7 @@ each one caused (`causedby`, the record's index, never a scan), through events a
 to four steps, as the Process map's caused edges do; a run's start and end are never followed, so a run it started
 made its own. A row is an item, newest first: `events` how many of its runs' events landed on it, `first` and `last`
 when, `run` the latest run that made it (a link), `state` and `title` the item's now (its `title`, else `name`,
-`question` or `summary`; `about` its question, summary or description beside it). `n` is 1, so `show projection, n | as pivot` counts them by projection. An AI block's
+`question` or `summary`; `name` its name, as its page says it: a question's words; `about` its other words, a named item's title, else its question, summary or description). `n` is 1, so `show projection, n | as pivot` counts them by projection. An AI block's
 sessions are what its runs made too: `where projection != session` leaves them out. Only events recorded since
 2026-12-01 say which run made them everywhere; a draft from before then is not listed.
 

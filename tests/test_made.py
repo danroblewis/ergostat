@@ -81,7 +81,7 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     by = {r["item"]: r for r in got}
     assert set(by) == {a["of"], b["of"]}
     assert by[a["of"]]["state"] == "kept" and by[b["of"]]["state"] == "drafted"
-    assert by[a["of"]]["about"] == "how many prs are open"
+    assert by[a["of"]]["name"] == "how many prs are open" and by[a["of"]]["about"] == "Open prs"   # (its words; its draft's)
     assert by[a["of"]]["title"] == "Open prs" and by[a["of"]]["run"].startswith("ergostat.run/page-drafter/")
     # and its sessions, made by the same runs, are kept apart by projection
     allof = rows(ask(p, "all | where kind = block and name = page-drafter | made | as table"))
@@ -90,3 +90,17 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     ev = ask(p, "all | where kind = block and name = page-drafter | made | where projection = ergostat.question "
                 "| events | as log")
     assert ev["shape"] == "log"
+
+
+def test_a_question_is_named_by_its_words_shortened(tmp_path):
+    """A question's item says its words, never its hash: its page's head, a link to it, What it made."""
+    from ergostat.spec import items as its
+    p = project(tmp_path, ai=False)
+    short = pd.asked(p, "which of my goals are stuck?", "", "", "", "owner")
+    long = pd.asked(p, "why " + "is the queue of open pull requests growing " * 4 + "today", "", "", "", "owner")
+    kinds = p.model.spec.items
+    assert its.display_name(kinds[pd.PROJECTION], its.one(p.events, p.model.spec, short)) == "which of my goals are stuck?"
+    got = its.display_name(kinds[pd.PROJECTION], its.one(p.events, p.model.spec, long))
+    assert got.endswith("…") and len(got) <= 80 and got.startswith("why is the queue") and not got[:-1].endswith(" ")
+    rows_ = rows(ask(p, f"all | item {short} | items | show name | as table"))
+    assert rows_[0]["name"] == "which of my goals are stuck?"
