@@ -101,7 +101,7 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
-BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function"}
+BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving"}
 FUNCTION_WORD = re.compile(r"^[a-z][a-z/-]{0,11}$")   # a block's function: one short word, lower case (on/off, re-run)
 def spend_fails_closed(part) -> str | None:
     """A goal on what the AI spends (a part read from a built-in ``ergostat.cost.*`` measure) with no ``on-stale:``
@@ -2242,6 +2242,7 @@ class Compiler:
                       "lease": leases.terms(self, m, "lease", what), "on": triggers.compile_on(self, m, what)} \
             if t in MACHINE else {}
         from ..compute import compile as compute
+        from ..ladder import spec as ladder_spec
         if t in MACHINE and (on := compute.runs_on(self, name, m, what, t)) is not None:
             lease_keys["runs_on"] = on                       # set only when a pool is named: local is no field set
         return Block(name, t, inputs, outs, params, signs=signs, agent=m.get("agent") and str(m["agent"]), role=role,
@@ -2250,7 +2251,8 @@ class Compiler:
                      every=self.duration(m, "every", what), cron=self.cron(m, "cron", what),
                      timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
-                     on_stale=self.on_stale(m, what), law=known, function=self.function(m, what))
+                     on_stale=self.on_stale(m, what), law=known, function=self.function(m, what),
+                     moving=ladder_spec.parse(self, m, what))
 
     def references(self, spec: Spec) -> None:
         """Every reference resolves, to the right kind of thing; one actuator per flow; no algebraic
@@ -2302,6 +2304,8 @@ class Compiler:
                         self.err(f"{kind} {f.name}.driven-by: {why}", f.where, "unknown-ref", str(r))
                     elif r == Ref(kind, f.name):
                         self.err(f"{kind} {f.name}.driven-by: it does not drive itself", f.where, "bad-ref")
+        from ..ladder import spec as ladder_spec
+        ladder_spec.check(self, spec)                        # moves down the ladder (docs/bible/proposals/ladder-moves.md)
         setters: dict[str, str] = {}
         for b in spec.blocks.values():
             what = f"block {b.name}"
@@ -2324,14 +2328,14 @@ class Compiler:
                 if r.kind == "flow":
                     if r.port:
                         self.err(f"{what}.out: a block moves a flow, not its sensor ({r})", w, "wrong-kind")
-                    if r.name in setters and setters[r.name] != b.name:
+                    if r.name in setters and setters[r.name] != b.name and not ladder_spec.paired(spec, setters[r.name], b.name):
                         self.err(f"{what}.out: flow {r.name} is already set by block {setters[r.name]}; one block sets a "
                                  f"flow (put a select in front, or split the flow)", w, "two-actuators", str(r))
                     setters[r.name] = b.name
                 elif r.kind == "auxiliary":
                     if r.port:
                         self.err(f"{what}.out: a block sets an auxiliary, not its sensor ({r})", w, "wrong-kind")
-                    if r.name in setters and setters[r.name] != b.name:
+                    if r.name in setters and setters[r.name] != b.name and not ladder_spec.paired(spec, setters[r.name], b.name):
                         self.err(f"{what}.out: auxiliary {r.name} is already set by block {setters[r.name]}; one block sets "
                                  f"an auxiliary", w, "two-actuators", str(r))
                     setters[r.name] = b.name

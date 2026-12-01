@@ -954,6 +954,9 @@ class Block:
     # ``function: WORD``: the short verb the Blocks diagram writes inside its box ("draft", "test", "review"); None:
     # guessed from its name (modelquery/control.py verb). Left out of its plain form while None.
     function: str | None = field(default=None, metadata={"unset": None})
+    # ``moving:``: a move down the ladder under way (ladder/spec.py Moving); None: it stands alone. Left out of its
+    # plain form while None.
+    moving: object | None = field(default=None, metadata={"unset": None})
 
     @property
     def builtin(self) -> bool:
