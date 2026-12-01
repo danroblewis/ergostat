@@ -38,6 +38,7 @@ packages = ["ergostat"]
 [tool.ruff]
 line-length = 140
 target-version = "py312"
+extend-exclude = ["ergostat/library/templates/modelling/discover/sdlab"]   # vendored (its VENDORED.md): never reformatted
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

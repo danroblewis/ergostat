@@ -1,0 +1,75 @@
+"""The structure finder's vendored search (``library/templates/modelling/discover/run.py``, sdlab's kalman_lna) on a
+case whose answer is known: two measured stocks, an inflow into the first and an outflow from the second declared
+(the model's boundary), and a flow between them the model lacks. It runs only where ``uv`` can provide numpy, scipy
+and numba without the network (``uv run --offline``): the unit suite never downloads, and ergostat's runtime never
+needs them. Elsewhere it is skipped, saying why."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+RUN = Path(__file__).resolve().parents[1] / "ergostat" / "library" / "templates" / "modelling" / "discover" / "run.py"
+
+
+def _poisson(rng: random.Random, lam: float) -> int:
+    floor, k, p = math.exp(-lam), 0, 1.0
+    while True:
+        p *= rng.random()
+        if p <= floor:
+            return k
+        k += 1
+
+
+def case(n: int = 240, seed: int = 1) -> dict:
+    """a fills at 3 a step; a → b at 0.1 a step of a (the flow the model lacks); b drains at 0.2 a step of b."""
+    rng, a, b, A, B = random.Random(seed), 20.0, 10.0, [], []
+    for _ in range(n):
+        A.append(a)
+        B.append(b)
+        moved = min(a, _poisson(rng, 0.1 * a))
+        a += _poisson(rng, 3.0) - moved
+        b += moved - min(b, _poisson(rng, 0.2 * b))
+    return {"stocks": [{"id": "a", "unit": "items"}, {"id": "b", "unit": "items"}],
+            "run": {"t": list(range(n)), "levels": {"a": A, "b": B},
+                    "boundary": {"a": {"in": ["estimate"]}, "b": {"out": ["estimate"]}}},
+            "budget": 60}
+
+
+def search(request: dict) -> dict:
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is not on the PATH: the search needs uv run --script to provide numpy, scipy and numba")
+    got = subprocess.run([uv, "run", "--offline", "--quiet", "--script", str(RUN)], input=json.dumps(request),
+                         capture_output=True, text=True, timeout=300)
+    if got.returncode != 0 and not got.stdout.strip().startswith("{"):
+        pytest.skip(f"uv cannot provide numpy, scipy and numba here without the network: {got.stderr.strip()[-300:]}")
+    return json.loads(got.stdout)
+
+
+@pytest.mark.slow
+def test_the_search_finds_the_flow_the_model_lacks():
+    got = search(case())
+    assert "error" not in got, got.get("error")
+    between = [f for f in got["flows"] if f.get("from") and f.get("to")]
+    assert [(f["from"], f["to"]) for f in between] == [("a", "b")]
+    assert between[0]["rate"]["form"] == "proportional" and between[0]["rate"]["stock"] == "a"
+    assert 0.07 < between[0]["rate"]["k"] < 0.13                        # the truth is 0.1
+    outside = {(f.get("from"), f.get("to")) for f in got["flows"] if not (f.get("from") and f.get("to"))}
+    assert outside == {(None, "a"), ("b", None)}                         # only where the boundary says
+    assert got["hidden"] == []
+    gain = next(g for g in got["gains"] if (g["from"], g["to"]) == ("a", "b"))
+    assert gain["gain"] > 20                                             # far past a number's BIC price
+    assert not any(u["persistent"] for u in got["unexplained"].values())
+
+
+@pytest.mark.slow
+def test_too_little_record_is_said_not_guessed():
+    got = search({**case(n=8), "budget": 20})
+    assert "error" in got or not [f for f in got.get("flows") or [] if f.get("from") and f.get("to")]

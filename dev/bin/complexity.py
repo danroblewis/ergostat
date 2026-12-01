@@ -34,7 +34,8 @@ CODE = ("product", "factory", "scripts")
 AREAS = (("ergostat/", "product"), ("dev/bin/", "factory"), ("scripts/", "scripts"), ("tests/", "tests"),
          ("examples/", "examples"), ("docs/", "docs"))
 STATIC = "ergostat/web/static/"
-VENDORED = tuple(STATIC + p for p in ("elk.bundled.js", "highlight.min.js", "libavoid/", "uplot/", "marked.min.js"))
+VENDORED = (*(STATIC + p for p in ("elk.bundled.js", "highlight.min.js", "libavoid/", "uplot/", "marked.min.js")),
+            "ergostat/library/templates/modelling/discover/sdlab/")      # sdlab's kalman_lna (its VENDORED.md)
 LANGS = {".py": "python", ".js": "javascript", ".css": "css", ".html": "html", ".md": "markdown", ".yaml": "yaml",
          ".yml": "yaml", ".toml": "toml", ".sh": "shell", ".json": "json", ".txt": "text"}
 SHA = re.compile(r"[0-9a-f]{40}")
