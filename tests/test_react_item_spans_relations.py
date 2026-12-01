@@ -39,6 +39,7 @@ def site(tmp_path_factory):
 
 def test_an_items_relations_and_states_over_time(browser, site):  # noqa: F811
     pg = opened(browser, site + "/ticket/2")
+    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (Related: folded, Story 5)
     rel = pg.locator(".panel[data-panel=relations]")
     rel.locator("td[data-col=other] a").first.wait_for(timeout=WAIT)
     assert rel.locator("td[data-col=other] a").first.inner_text() == "ticket/1"
