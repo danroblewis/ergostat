@@ -6929,8 +6929,8 @@ any block's (`agent.started` with `trigger: assist`, its session, `agent.ran` wi
 modelling's `ai-daily`, and with AI off (no modelling with `ai: true`) nothing runs and the entry says so. The engine
 never starts a candidate in assist. The model query reads it: `item $item | assist` (one row: `state` deciding,
 decided, revealed or off, `said`, and once answered `decision`, `why`, `agree`), `item $item | questions`, and a
-block's readings `phase` ("person, AI assisting"), `moving to`, `agreement` ("matched 4 of the last 5", over the last
-50 compared), `agreed` and `compared`, shown on its agent page.
+block's ladder readings (`ladder phase`, `moving to`, `agreement said`: "matched 4 of the 5 sampled", over the
+last 50 compared; `agreement share`, `sampled`), shown on its agent page.
 
 ## 11. Sources
 

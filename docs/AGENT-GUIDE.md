@@ -848,9 +848,9 @@ one, `person-gate`) (SPEC §9.5, *Dispatch*):
   Each time the person opens one of the role's Inbox entries, the candidate is asked once: *Questions you might have*
   (three to five, each opening a page drafted to answer it with `pages: ask`, else the Query page drafting it) and
   *What I'd decide*, recorded at once (`ladder.decided`) and shown only after they answer; their answer records
-  `ladder.compared`. The role's agent page says its phase ("person, AI assisting") and its agreement over the last N
-  (`all | where kind = block and phase | show phase, agreement`). It needs modelling's `ai: true` (each call counts
-  against `ai-daily`); with AI off nothing runs and the entry says so. The engine never runs the candidate. Moving on
+  `ladder.compared`. The role's agent page says its phase and its agreement over the last N sampled, and draws that
+  agreement over time (`all | where kind = block and ladder | show ladder phase, agreement said`; `... | show
+  agreement share | as series`). It needs modelling's `ai: true` (each call counts against `ai-daily`); with AI off nothing runs and the entry says so. The engine never runs the candidate. Moving on
   to approval is the owner's decision, from the agreement.
 - **Work the person does by hand, on purpose.** When they describe their own to-dos (done on a bastion, on a VPN, by
   hand), add `uses: {todo: {use: todo}}` rather than modelling each one: each to-do is an item with its `where`,

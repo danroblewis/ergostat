@@ -33,7 +33,7 @@ PAGE = {"dashboard": {"title": "Stopped tasks", "panels": [
     {"title": "Tasks by state", "source": "model", "kind": "table", "size": "m",
      "query": "all | projection task | states | as table"},
     {"title": "The reviewer and its candidate", "source": "model", "kind": "table", "size": "m",
-     "query": "all | where kind = block and phase | show name, phase, agreement | as table"}]}}
+     "query": "all | where kind = block and ladder | show name, ladder phase, agreement said | as table"}]}}
 
 
 def serve(tmp_path, monkeypatch, answers, pages=False):

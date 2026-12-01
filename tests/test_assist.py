@@ -138,10 +138,14 @@ def test_the_roles_phase_and_agreement_are_readings(tmp_path, monkeypatch):
         assist.run(Live(p), p, item)
         ia.answer(p, p.model.spec, item.split("/", 1)[1], "done", n=n)
     from ergostat.query.drafter import run_query
-    q = "all | where kind = block and phase | show name, phase, moving to, agreement, agreed, compared | as table"
+    q = ("all | where kind = block and ladder | show name, ladder phase, moving to, agreement said, "
+         "agreement share, sampled | as table")
     got = run_query(Live(p), p, "model", q, "", 3600, {})
     assert not got.get("error"), got
-    assert got["rows"] == [["block.triage", "triage", "person, AI assisting", "triage-ai", "matched 1 of the last 2", 1, 2]]
+    assert got["rows"] == [["block.triage", "triage", "assist", "triage-ai", "matched 1 of the 2 sampled", 0.5, 2]]
+    for gone in ("phase", "agreement", "agreed", "compared"):       # assist's own, said once by the ladder's
+        got = run_query(Live(p), p, "model", f"all | where kind = block | show {gone} | as table", "", 3600, {})
+        assert got.get("error") and f"{gone} is not a reading of these parts" in str(got["error"]), (gone, got)
 
 
 def test_with_pages_on_a_question_opens_its_page_drafted_and_is_recorded_as_suggested(tmp_path, monkeypatch):

@@ -1596,31 +1596,28 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "the role on the move (moving:): its phase, its candidate, and how often the candidate decided as it did",
+     "note": "the role on the move (moving:), or standing alone since its last move: its phase, its candidate, and how often the candidate decided as it did, over the sampled",
      "query": {
-      "model": "all | where kind = block and name = $agent and phase | show phase, moving to, agreement, agreement said, skipped, held, ladder outcomes, decision cost | as document"
+      "model": "all | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document"
      },
      "draw": {
       "format": "fields",
       "columns": [
        {
-        "name": "phase",
+        "name": "ladder phase",
         "title": "now"
        },
        {
         "name": "moving to",
         "title": "candidate",
         "format": "link",
-        "to": "agent"
-       },
-       {
-        "name": "agreement",
-        "none": "nothing compared yet"
+        "to": "agent",
+        "none": ""
        },
        {
         "name": "agreement said",
-        "title": "sampled",
-        "none": ""
+        "title": "agreement",
+        "none": "nothing compared yet"
        },
        {
         "name": "skipped",

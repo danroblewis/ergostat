@@ -192,7 +192,7 @@ Built (`ergostat/ladder/`): `moving:` checked by `check` (`spec.py`); the `ergos
 (`core.py`); deciding without acting, shadow, approval and the retired check in the engine (`engine.py`: a candidate
 never runs on its own; its runs are recorded and charged; a shadow is sampled at random and yields below the budget's
 reserve); the readings, folded from the role's own events (`readings.py`) and read as the model query's block readings
-(`ladder`, `agreement`, `agreement said`, `sampled`, `skipped`, `held`, `ladder phase`, `moving to`, `decision cost`,
+(`ladder`, `agreement share`, `agreement said`, `sampled`, `skipped`, `held`, `ladder phase`, `moving to`, `decision cost`,
 `ladder outcomes`, `moves`); the moves and returns as Inbox decisions (kind `ladder`) and held actions answered there
 (`moves.py`, `inbox.py`); each accepted move written as the owner's model change; a candidate alone whose goals are met less of
 the time than in the same span before it stood alone (judged once it has stood a day; after a dismissal, a day later)
