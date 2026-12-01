@@ -62,4 +62,4 @@ def test_a_quiet_overview_says_what_is_empty_and_what_no_projection_takes(tmp_pa
     [doc] = [x for x in design["pages"]["overview"]["panels"] if x.get("id") == "no-projection"]
     _, rows = sql.rows(p, p.model.spec, doc["query"]["sql"], {"since": now - 3600, "until": now, "system": ""}, 20)
     assert rows == [("No projection is defined here yet, so none takes the 5 events ec2-feed recorded in the window: "
-                     "each is on the Events page, and a projection (the + in the nav bar) folds them into objects.",)]
+                     "each is on the Query page (its events source), and a projection (the + in the nav bar) folds them into objects.",)]
