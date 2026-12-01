@@ -21,6 +21,12 @@
     modelling review [--model haiku] [--most N] [--daily 10] [--redesign-daily D]
         the reviewer: each change the judge passed of a reviewed kind, read as a senior modeller would; its verdict
         (pass, revise, reject) recorded on the change (reviewer.py), within the same daily cap
+    modelling query --daily D [--model haiku] [--system S]
+        the query drafter (query/drafter.py): the `# ... !!make` text on standard input drafted, printed as JSON. The page
+        asks it in the web server's process (POST /api/query/draft); no schedule runs it
+    modelling page [--rung rule|program|narrow-ai|ai] [--daily D] [--model haiku] [--investigate ID]
+        a question answered with a page (query/pagedrafter.py), at that rung or the ladder's lowest that answers,
+        printed as JSON. The page asks it in the web server's process (POST /api/page/draft); no schedule runs it
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
 the ai tier's and the redesigner's result lines, and the redesigner's report lines)."""
@@ -382,9 +388,57 @@ def draft(argv: list[str]) -> int:
     return 0
 
 
+def query(argv: list[str]) -> int:
+    """The query drafter from the command line, as the page asks it (POST /api/query/draft): the text on standard input
+    (a ``# ... !!make`` line), its draft printed as JSON."""
+    ap = argparse.ArgumentParser(prog="modelling query")
+    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), required=True)
+    ap.add_argument("--system", default="")
+    a = ap.parse_args(argv)
+    import json
+
+    from ...query import drafter as qd
+    from ...web.server import Live
+    p = project()
+    try:
+        out = qd.draft(Live(p), p, {"text": sys.stdin.read(), "system": a.system}, by="cli")
+    except (qd.Off, qd.Refused) as e:
+        note(str(e))
+        return 1
+    print(json.dumps(out, default=str))
+    return 0 if out.get("ok") else 1
+
+
+def page(argv: list[str]) -> int:
+    """A question answered with a page from the command line, as the page asks it (POST /api/page/draft): the question
+    on standard input, answered by ``--rung``'s block alone (else the ladder, lowest first), printed as JSON."""
+    ap = argparse.ArgumentParser(prog="modelling page")
+    ap.add_argument("--rung", choices=("rule", "program", "narrow-ai", "ai"), default=None)
+    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), default=None)
+    ap.add_argument("--system", default="")
+    ap.add_argument("--investigate", default="")
+    a = ap.parse_args(argv)
+    import json
+
+    from ...query import drafter as qd
+    from ...query import pagedrafter as pd
+    from ...web.server import Live
+    p = project()
+    ask = {"investigate": a.investigate} if a.investigate else {"question": sys.stdin.read()}
+    try:
+        out = pd.answer(Live(p), p, {**ask, "system": a.system, "rung": a.rung, "place": "cli"}, by="cli")
+    except (qd.Off, qd.Refused) as e:
+        note(str(e))
+        return 1
+    print(json.dumps(out, default=str))
+    return 0 if out.get("ok") else 1
+
+
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
-            "draft": draft}
+            "draft": draft, "query": query, "page": page}
     if not argv or argv[0] not in subs:
         print(f"usage: ... modelling {{{','.join(subs)}}} ...", file=sys.stderr)
         return 2

@@ -11,6 +11,6 @@ export default function GoalPage({ name, system = "" }: { name: string; system?:
   const { def: page, level } = usePage("goal", GOAL, name);         // this goal's own first
   return (
     <ObjectPage id={`${GOAL}/${name}`} projection={GOAL} title={name} className="goal-page" panels={page.panels} variables={page.variables} level={level}
-      target={{ name: "goal", page: "goal" }} bind={{ goal: name, system }} />
+      target={{ name: "goal", page: "goal" }} bind={{ goal: name, system }} investigate />
   );
 }

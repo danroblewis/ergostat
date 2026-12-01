@@ -33,6 +33,8 @@ from pathlib import Path
 
 AGENT = "query-drafter"
 RUNG = "AI agent (rung 1)"
+RUNGS = {"rule": "rule (rung 5)", "program": "program (rung 4)", "narrow-ai": "narrow AI agent (rung 2)",
+         "ai": RUNG, "person": "person (rung 0)"}
 MAKE = re.compile(r"^[ \t]*#(.*?)!!make[ \t]*$", re.M)
 TURNS = 6                    # calls in one draft, at most
 DRAFTS = 3                   # drafts that fail their check before it gives up
@@ -74,17 +76,31 @@ def asked(text: str) -> tuple[str, str] | None:
     return words, ("# " + words) if words else "#"
 
 
-def ai_of(spec) -> tuple[str, float | None]:
-    """The model the drafter is called with (modelling's ``model:``, as its AI tier is), and ``ai-daily``; raises Off
-    with the words to say when the project has no AI."""
+def ai_of(spec, block: str = AGENT) -> tuple[str, float | None]:
+    """The model ``block`` (a block of the modelling template: ``query-drafter``, ``page-drafter``, ``page-adapter``) is
+    called with, and ``ai-daily``; raises Off with the words to say when the project has no such block (no AI, or for
+    the page rungs, ``pages:`` not ``ask``)."""
     blocks = getattr(spec, "blocks", None) or {}
-    b = blocks.get("modeller")
+    b = blocks.get(block)
     if b is None:
         if any(x.type == "judge" for x in blocks.values()):
+            if AGENT in blocks:
+                raise Off("Pages are off in this project: pages: ask turns them on (uses: modelling: with: {pages: ask})")
             raise Off("AI is off in this project: ai: false")
         raise Off("AI is off in this project: it has no modelling with ai: true (uses: modelling: with: {ai: true})")
-    m = re.search(r"--daily\s+([0-9.]+)", str(b.params.get("run") or ""))
+    m = re.search(r"--daily\s+([0-9.]+)", str(b.params.get("run") or "")) or \
+        re.search(r"--daily\s+([0-9.]+)", str((blocks.get("modeller").params.get("run") if blocks.get("modeller") else "") or ""))
     return str(b.params.get("model") or "haiku"), float(m.group(1)) if m else None
+
+
+TEMPLATE = Path(__file__).resolve().parent.parent / "library" / "templates" / "modelling"
+
+
+def brief_of(spec, block: str, file: str) -> str:
+    """The brief of ``block``: its ``prompt:`` (the modelling template's file), else the template's own ``file``."""
+    b = (getattr(spec, "blocks", None) or {}).get(block)
+    path = Path(str(b.params.get("prompt"))) if b is not None and b.params.get("prompt") else None
+    return (path if path is not None and path.is_file() else TEMPLATE / file).read_text(encoding="utf-8")
 
 
 # ---- what it is shown: the model's words, and an answer cut short
@@ -123,7 +139,7 @@ def _kinds_words() -> str:
 
 
 def brief(spec, request: str, system: str) -> str:
-    text = Path(__file__).with_name("drafter.md").read_text(encoding="utf-8")
+    text = brief_of(spec, AGENT, "query-drafter.md")
     text = text.replace("KINDS", _kinds_words(), 1).replace("MODEL", model_words(spec), 1)
     return (f"{text}\n## What the owner asked\n\n> {request}\n\n"
             + (f"The page's system is `{system}` (`$system` in a model query, `:system` in SQL).\n" if system
@@ -213,16 +229,18 @@ def draws(kind: str, r: dict) -> str | None:
 
 # ---- running a query, as the Query page asks it
 
-def run_query(live, p, source: str, text: str, system: str, window: float) -> dict:
+def run_query(live, p, source: str, text: str, system: str, window: float, params: dict | None = None) -> dict:
     """``text`` asked of ``source`` as the Query page asks it (``GET /api/query``): ergostat's read-only sources,
-    bounded in time and rows by the engine; the one answer, or its error."""
+    bounded in time and rows by the engine; the one answer, or its error. ``params``: the page's other words (``$item``,
+    ``$goal`` ...: query/parse.py PARAMS), bound as the page binds them."""
     from .engine import answer
     from .parse import BadQuery
     if source not in SOURCES:
         return {"error": f"source {source!r} is not one of {', '.join(SOURCES)}"}
     if not isinstance(text, str) or not text.strip():
         return {"error": "the query is empty"}
-    q = {"id": "q", "source": source, "text": text, **({"params": {"system": system}} if system and source != "promql" else {})}
+    words = {k: v for k, v in {**(params or {}), "system": system or (params or {}).get("system")}.items() if v}
+    q = {"id": "q", "source": source, "text": text, **({"params": words} if words and source != "promql" else {})}
     raw = base64.urlsafe_b64encode(json.dumps({"since": max(60, int(window)), "queries": [q]}).encode()).decode()
     try:
         return answer(live, p, raw)["results"][0]
@@ -256,10 +274,10 @@ class Kept:
     state directory (``sessions/``) in Claude Code's own lines, each recorded as the ``claude.*`` event the engine's
     transcript reader would make of it (the same id, so a later read records nothing new)."""
 
-    def __init__(self, p, run: str, model: str):
+    def __init__(self, p, run: str, model: str, agent: str = AGENT):
         from ..session import display_path
-        self.p, self.run, self.model = p, run, model
-        self.item = f"session/{AGENT}-{run[:8]}"
+        self.p, self.run, self.model, self.agent = p, run, model, agent
+        self.item = f"session/{agent}-{run[:8]}"
         self.file = Path(p.dir) / "sessions" / f"{self.item.split('/', 1)[1]}.jsonl"
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_text("")
@@ -267,9 +285,9 @@ class Kept:
         self.sid, self.n, self.last, self.seen, self.began = str(uuid.uuid4()), 0, None, set(), time.time()
 
     def started(self, request: str) -> None:
-        self.p.events.add("session.started", item=self.item, source=AGENT, causedby=self.run, data={
-            "role": AGENT, "model": self.model, "started": self.began, "session_id": self.sid, "transcript": self.shown,
-            "run": self.run, "block": AGENT, "rung": RUNG, "asked": request})
+        self.p.events.add("session.started", item=self.item, source=self.agent, causedby=self.run, data={
+            "role": self.agent, "model": self.model, "started": self.began, "session_id": self.sid, "transcript": self.shown,
+            "run": self.run, "block": self.agent, "rung": RUNG, "asked": request})
 
     def line(self, role: str, text: str, usage: dict | None = None) -> None:
         from ..transcripts import line_event
@@ -284,11 +302,11 @@ class Kept:
         self.n += 1
         self.last = uid
         ev = line_event(self.item, raw, self.n, self.shown[5:], self.seen, time.time())
-        self.p.events.add(ev["type"], item=self.item, source=AGENT, causedby=ev.get("causedby"), at=ev["at"],
+        self.p.events.add(ev["type"], item=self.item, source=self.agent, causedby=ev.get("causedby"), at=ev["at"],
                           id=ev["id"], data=ev["data"])
 
     def ended(self, ok: bool, usd: float, turns: int, words: str) -> None:
-        self.p.events.add("session.ran" if ok else "session.failed", item=self.item, source=AGENT, causedby=self.run, data={
+        self.p.events.add("session.ran" if ok else "session.failed", item=self.item, source=self.agent, causedby=self.run, data={
             "model": self.model, "turns": turns, "seconds": round(time.time() - self.began, 1), "cost_usd": round(usd, 6),
             "lines": self.n, "truncated": False, "error": not ok, "said": words[-1500:]})
 

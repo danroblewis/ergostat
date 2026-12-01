@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
 import { asDesign, levelWords, PAGE_WORDS } from "../../lib/designs";
+import { answerWords, usePageDraft, type Asking, type PageAnswer } from "../../lib/draftPage";
+import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
-import { Button, ErrorNote, Note, Select } from "../ui";
+import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
 import { filled, flatten, isRow, nest } from "./normalize";
@@ -97,6 +99,8 @@ export type Editing = {
   begin: () => void;
   /** its variables, chosen in its top row (state/variables.tsx) */
   variables?: Variables;
+  /** while editing, the Draft with AI box (a question answered with a page: lib/draftPage.ts) */
+  drafting: ReactNode;
   /** where the panels are drawn while they are arranged (the drop line is drawn in it), and that line */
   area: RefObject<HTMLDivElement>;
   arranging: ReactNode;
@@ -107,11 +111,13 @@ export type Editing = {
  *  `start`: editing from the first (a new dashboard); `onDone`: after a save or a reset, with the name it was saved
  *  under. With no `target` (or on a public, read-only name) nothing is editable. `before`: what Save writes first (a
  *  projection's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
-export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level }: {
+export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level, investigate }: {
   base: DashboardDef | null; target: SaveTarget | null; saved?: boolean; bind?: Record<string, string>; start?: boolean;
   onDone?: (name: string, reset: boolean) => void; onCancel?: () => void; before?: () => Promise<void>;
   /** a page drawn from a default: Save offers its two levels (PageLevel) */
   level?: PageLevel;
+  /** an Inbox entry's or a goal's id: Investigate with AI asks its question (only when clicked) */
+  investigate?: string;
 }): Editing {
   const { refresh, pages } = useDashboards();
   const { design, setDesign } = useDesign();
@@ -127,6 +133,17 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   const shown = editing ? draft! : withIds(flatten(base?.panels || []));
   const isNew = !!target && "name" in target && !!target.new;
 
+  // a question answered with a page (lib/draftPage.ts): its panels shown in the edit, unsaved, known by their ids
+  const location = useLocation();
+  const place = isNew ? "new" : level?.item ? `item:${level.item.projection}`
+    : target && "projection" in target ? `projection:${target.projection}` : target && "name" in target ? `dashboard:${target.name}`
+    : level ? `page:${level.page}` : "";
+  const asker = usePageDraft(location.pathname, place, bind?.system || "", bind || {});
+  const aiIds = useRef<Set<string>>(new Set());
+  const askedHere = useRef(false);
+  const lastAsk = useRef<Asking>({});
+  const [question, setQuestion] = useState("");
+
   const area = useRef<HTMLDivElement>(null);
   const latest = useRef<PanelDef[]>([]);
   latest.current = draft || [];
@@ -140,7 +157,30 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   }, [draft, focus]);
 
   const begin = () => { setDraft(withIds(flatten(base?.panels || []).map((d) => ({ ...d })))); setError(null); setCopied(""); };
-  const cancel = () => { setDraft(null); setOpen(null); setError(null); setDrop(null); setFocus(null); onCancel?.(); };
+  const cancel = () => {
+    if (askedHere.current) asker.dropped();             // a page proposed and left unsaved
+    askedHere.current = false;
+    aiIds.current = new Set();
+    setDraft(null); setOpen(null); setError(null); setDrop(null); setFocus(null); onCancel?.();
+  };
+  /** An answer's panels put in the edit in place of the last answer's (the owner's own stay), unsaved. */
+  const apply = (a: PageAnswer | null) => {
+    if (!a) return;
+    const ps = (a.panels || []).map((d, i) => ({ ...d, id: `ai-${a.of.slice(-6)}-${i + 1}` }));
+    const old = aiIds.current;
+    aiIds.current = new Set(ps.map((d) => d.id));
+    setDraft((prev) => [...(prev ?? withIds(flatten(base?.panels || [])).map((d) => ({ ...d }))).filter((x) => !old.has(x.id!)), ...ps]);
+    if (isNew && a.title) setName((n) => n || a.title!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64));
+    setQuestion(a.question);
+    askedHere.current = true;
+  };
+  const askPage = async (how: "new" | "regenerate" | "fresh", what?: Asking) => {
+    const w = what ?? (how === "new" ? { question } : lastAsk.current);
+    if (!w.investigate && !(w.question || "").trim()) return;
+    lastAsk.current = w;
+    if (draft == null) begin();
+    apply(await asker.ask(w, how));
+  };
   const change = (f: (ps: PanelDef[]) => PanelDef[]) => setDraft((ps) => (ps ? f(ps) : ps));
   const one = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => {
     const i = ps.findIndex((x) => x.id === id);
@@ -321,6 +361,14 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         }
       }
       const got = await apiSend<any>(`dashboards/${reset ? "reset" : "save"}`, body);
+      if (!reset && askedHere.current && asker.current) {       // the page for a question kept, at its level
+        const mine = (draft || []).filter((x) => aiIds.current.has(x.id!));
+        const same = JSON.stringify(mine.map(plainOf).map(({ inRow: _r, ...d }) => d)) === JSON.stringify(asker.current.panels || []);
+        asker.kept(item ? "item" : project ? "every" : isNew ? "new" : "one", savedOf(mine.length ? mine : draft || []) as PanelDef[],
+          mine.length && same ? asker.current.rung : "person");
+        askedHere.current = false;
+        aiIds.current = new Set();
+      }
       setDraft(null);
       refresh();
       if (!reset && (project || item)) setDesign("yours");     // the page just saved is drawn: the project's own
@@ -364,7 +412,11 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     : isNew && !name.trim() ? "Name it to save it: its address, /NAME."
     : isNew && !NAME.test(name) ? "A name starts with a letter, then letters, digits or dashes (at most 64)." : null;
   const bar = !editable ? null : !editing ? (
-    <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
+    <>
+      {investigate && <Button className="dash-investigate" onClick={() => askPage("new", { investigate })}
+        title="Ask for panels that explain this, below its parts: the lowest rung that can answer does (a page kept before, else AI); shown unsaved">Investigate with AI</Button>}
+      <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
+    </>
   ) : (
     <span className="dash-edit-bar" role="toolbar" aria-label="Editing this dashboard">
       <Button onClick={() => setOpen({ def: fresh(), adding: true })} disabled={panelCount >= 24}>Add panel</Button>
@@ -413,6 +465,35 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     );
   };
 
+  const cur = askedHere.current ? asker.current : null;
+  const drafting = editing && (
+    <div className="dash-draft" role="group" aria-label="Draft with AI" data-testid="page-draft">
+      <span className="dash-draft-ask">
+        <label className="small muted" htmlFor="dash-draft-q">Draft with AI</label>
+        <input id="dash-draft-q" aria-label="The question this page should answer" value={question} disabled={asker.busy}
+          placeholder="a question this page should answer (or # … !!make)" onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); askPage("new"); } }} />
+        <Button onClick={() => askPage("new")} disabled={asker.busy || !question.trim()}>Draft</Button>
+        {cur && <Button onClick={() => askPage("regenerate")} disabled={asker.busy}
+          title={cur.higher ? "A new answer to the same question, from the rung above" : "A new draft of the same question"}>Regenerate</Button>}
+        {cur && cur.rung !== "ai" && <Button onClick={() => askPage("fresh")} disabled={asker.busy}
+          title="Ask the AI agent for a new page, past the pages kept before">Draft new</Button>}
+        {cur && asker.answers.length > 1 && <>
+          <Button variant="ghost" aria-label="An earlier draft" disabled={asker.busy || asker.at <= 0} onClick={() => apply(asker.step(-1))}>‹</Button>
+          <span className="small muted" data-testid="draft-step">draft {asker.at + 1} of {asker.answers.length}</span>
+          <Button variant="ghost" aria-label="A later draft" disabled={asker.busy || asker.at >= asker.answers.length - 1} onClick={() => apply(asker.step(1))}>›</Button>
+        </>}
+      </span>
+      <p className="small dash-draft-said" role="status">
+        {asker.busy ? <span className="muted">Answering: the lowest rung that can answer first (a rule, a page kept before, then AI), each panel run and checked…</span>
+          : asker.error ? <span>{asker.error}</span>
+          : cur ? <span className="muted">{answerWords(cur)} Shown unsaved: Save keeps it, Cancel drops it.</span>
+          : <span className="muted">Ask a question: the panels that answer it are drafted here, unsaved.</span>}
+        {!asker.busy && cur?.session && <> <AppLink to={itemHref(cur.session)}>Its session</AppLink>.</>}
+      </p>
+    </div>
+  );
+
   const row: RowEditing = {
     fold: (id) => change((ps) => ps.map((x) => (x.id === id ? (x.collapsed ? (({ collapsed: _, ...r }) => r)(x) : { ...x, collapsed: true }) : x))),
     head: (mark) => {
@@ -445,6 +526,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       onCopy={(d) => change((ps) => [...ps, { ...d, id: fresh().id }])} />,   // a compiled query, a panel of its own
     begin,
     variables: base?.variables,
+    drafting,
     area,
     arranging: editing && <>
       {drop && <div className="dash-drop" style={drop} aria-hidden="true" />}
@@ -494,6 +576,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
     .map((d) => (decorate ? decorate(d) : d));
   return (
     <DashboardScope variables={ed.variables}>
+      {ed.drafting}
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
         <DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}

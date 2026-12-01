@@ -497,6 +497,25 @@ def inbox_kind() -> ItemKind:
                     "asked unanswered (built in)", sealed=True, finished=INBOX_STATES[1:])
 
 
+QUESTION = "ergostat.question"      # the built-in projection: each question the owner asked for a page (query/pagedrafter.py)
+QUESTION_STATES = ["asked", "drafted", "kept", "dropped"]
+
+
+def question_kind() -> ItemKind:
+    """One question the owner asked for a page (``query/pagedrafter.py``, the modelling template's ``pages: ask``): a
+    "Draft with AI" question in the dashboard editor, or an "Investigate with AI" on an Inbox entry or a goal. Asked
+    (``ergostat.question.asked``: its words, where it was asked and its place), drafted (each answer and regeneration:
+    the rung that answered, its panels, its cost), then kept (the owner saved it, at which level, and its panels) or
+    dropped (left unsaved). Only ergostat writes one."""
+    return ItemKind(QUESTION, f"{QUESTION}/*", list(QUESTION_STATES),
+                    {f"{QUESTION}.{s}": s for s in QUESTION_STATES},
+                    ["question", "where", "place", "rung", "drafts", "regenerations", "cost_usd", "level"], {}, None,
+                    "each question the owner asked for a page: where, the rung that answered it, its drafts and "
+                    "regenerations and their cost, and whether the owner kept the page (at which level) or dropped it "
+                    "(built in)", sealed=True, finished=["kept", "dropped"], lost=["dropped"],
+                    fold={"drafts": "sum", "regenerations": "sum", "cost_usd": "sum"})
+
+
 STEPTEST = "ergostat.steptest"      # the built-in projection: one step test of a loop, offered to its end (SPEC §12d)
 STEPTEST_STATES = ["offered", "approved", "dismissed", "started", "stepped", "finished", "abandoned"]
 

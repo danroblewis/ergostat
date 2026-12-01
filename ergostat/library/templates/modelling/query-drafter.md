@@ -61,7 +61,7 @@ number beside it draws over time.
 
 **promql**: PromQL over the metrics (VictoriaMetrics). `$window` is the page's window.
 
-**events**: an expression over each event of the record (`type == 'task.opened'`, `item == 'task/12'`,
+**events**: an expression over each event of the record (`type == 'task.opened'`, `key == 'task/12'`,
 `data.state == 'failed'`, plain words search for them); its answer is a log.
 
 ## The kinds of panel, and the shapes each draws

@@ -1,0 +1,117 @@
+import { useRef, useState } from "react";
+import type { PanelDef } from "../components/panels/types";
+import { useTime } from "../state/time";
+import { apiSend } from "./api";
+
+/* Answering a question with a page (the owner, 2026-11-30; ergostat/query/pagedrafter.py, the modelling template's
+   `pages: ask`): a question asked in the dashboard editor's Draft with AI box, or an Investigate with AI on an Inbox
+   entry or a goal, is answered by the lowest rung that can (a rule, a program, a narrow AI agent, the AI agent), its
+   panels shown unsaved in the edit. Regenerate asks the same question of the rung above; Draft new asks the AI agent.
+   The last few answers are kept in this browser, to step back through. The owner's Save records it kept (at its
+   level), Cancel dropped: nothing is written to the model but by the Save. */
+
+export interface PageAnswer {
+  ok: boolean; of: string; question: string; place: string; rung: string; rung_words: string; block: string;
+  higher: boolean; title?: string; panels?: PanelDef[]; dropped?: { title: string; why: string }[]; note?: string | null;
+  similar?: { of: string; question: string; at?: number; level?: string } | null; said?: string | null;
+  session?: string | null; turns?: number; cost_usd?: number; error?: string;
+}
+
+export type Asking = { question?: string; investigate?: string };
+
+const MOST = 5;
+const keyOf = (where: string) => `ergostat.page-drafts:${where}`;
+
+function remembered(where: string): PageAnswer[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(keyOf(where)) || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.of === "string").slice(-MOST) : [];
+  } catch { return []; }
+}
+function remember(where: string, all: PageAnswer[]) {
+  try { localStorage.setItem(keyOf(where), JSON.stringify(all.slice(-MOST))); } catch { /* a convenience only */ }
+}
+
+export interface PageDrafter {
+  busy: boolean;
+  /** why nothing was drafted (AI off, an error), or null */
+  error: string | null;
+  answers: PageAnswer[];
+  at: number;
+  current: PageAnswer | null;
+  /** asks: `how` new (a new question), regenerate (the same question, the rung above), fresh (the AI agent) */
+  ask: (what: Asking, how: "new" | "regenerate" | "fresh") => Promise<PageAnswer | null>;
+  /** steps back (-1) or on (+1) through the answers kept */
+  step: (d: number) => PageAnswer | null;
+  kept: (level: "item" | "one" | "every" | "new", panels: PanelDef[], rung: string) => void;
+  dropped: () => void;
+}
+
+/** The drafter of one page: `where` its address (the answers kept per address), `place` its words for the ladder
+ *  (`item:PROJECTION`, `dashboard:NAME`, `new`), `system` and `bind` the page's words. */
+export function usePageDraft(where: string, place: string, system: string, bind: Record<string, string>): PageDrafter {
+  const { since } = useTime();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<PageAnswer[]>(() => remembered(where));
+  const [at, setAt] = useState(() => answers.length - 1);
+  const going = useRef(false);
+  const settled = useRef<Set<string>>(new Set());
+  const current = at >= 0 && at < answers.length ? answers[at] : null;
+
+  const ask = async (what: Asking, how: "new" | "regenerate" | "fresh") => {
+    if (going.current) return null;
+    going.current = true;
+    setBusy(true);
+    setError(null);
+    const last = current;
+    const again = how !== "new" && last ? { of: last.of, after: last.rung } : {};
+    try {
+      const got = await apiSend<PageAnswer>("page/draft", {
+        ...(what.investigate ? { investigate: what.investigate } : { question: what.question }),
+        ...again, ...(how === "fresh" ? { fresh: true } : {}),
+        system: system || undefined, bind, where, place,
+      }, since ? { since } : {});
+      if (!got.ok) { setError(got.error || "Nothing was drafted."); return null; }
+      const all = [...answers, got].slice(-MOST);
+      setAnswers(all);
+      setAt(all.length - 1);
+      remember(where, all);
+      return got;
+    } catch (e) {
+      setError(String((e as Error).message || e));
+      return null;
+    } finally {
+      going.current = false;
+      setBusy(false);
+    }
+  };
+  const step = (d: number) => {
+    const n = Math.max(0, Math.min(answers.length - 1, at + d));
+    setAt(n);
+    return answers[n] || null;
+  };
+  const kept = (level: "item" | "one" | "every" | "new", panels: PanelDef[], rung: string) => {
+    if (!current || settled.current.has(current.of)) return;
+    settled.current.add(current.of);
+    apiSend("page/kept", { of: current.of, level, panels, rung, where }).catch(() => { /* the save stands */ });
+  };
+  const dropped = () => {
+    if (!current || settled.current.has(current.of)) return;
+    settled.current.add(current.of);
+    apiSend("page/dropped", { of: current.of }).catch(() => { /* nothing to undo */ });
+  };
+  return { busy, error, answers, at, current, ask, step, kept, dropped };
+}
+
+/** An answer in words: who answered (its rung), what it drafted, what it cost. */
+export function answerWords(a: PageAnswer): string {
+  const n = a.panels?.length || 0;
+  const by = a.rung === "rule" ? "Already answered by a rule" : a.rung === "program"
+    ? `A page you kept for a similar question${a.similar ? ` (“${a.similar.question}”)` : ""}`
+    : `Drafted by the ${a.block} (${a.rung_words})`;
+  const cost = a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : "";
+  const turns = a.turns ? ` in ${a.turns} turn${a.turns === 1 ? "" : "s"}` : "";
+  const drop = a.dropped?.length ? `; ${a.dropped.length} dropped (${a.dropped.map((x) => `${x.title}: ${x.why}`).join("; ")})` : "";
+  return `${by}: ${n} panel${n === 1 ? "" : "s"}${turns}${cost}${drop}.${a.said ? ` ${a.said}` : ""}`;
+}

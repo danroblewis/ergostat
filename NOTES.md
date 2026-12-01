@@ -210,6 +210,25 @@ a disturbance is added to the model.
   `ai-daily`); no tools and no valve: it reads only through queries ergostat runs on its read-only sources, shown
   20 rows, and never writes the model. It uses modelling's `ai:` and `model:`; with `ai: false` (or no modelling) it
   says "AI is off in this project: ai: false" and nothing runs. ergostat/query/drafter.py, lib/draft.ts.
+- **A question answered with a page** (2026-11-30, the owner: "I wonder if we could just have AI make a dashboard to
+  help answer questions ... Just click 'regenerate' a bunch of times until I find one that is good"; then: "I want
+  something that eventually converges on the dashboards that solve the problem without needing AI. Like our ladder".
+  The design below is the builder's and the coordinator's, **pending the owner's review**). It is a loop of the
+  modelling template, on with `pages: ask` (off by default). **The work is questions**: a Draft with AI question in
+  the dashboard editor, or an Investigate with AI click on an Inbox entry's or a goal's page (only when clicked), each
+  an item of the built-in projection `ergostat.question` (asked, drafted, kept or dropped: its words, where it was
+  asked, the rung that answered, its drafts, regenerations and cost, and the level it was kept at). Stocks
+  `questions-open` and `pages-proposed`; flows `questions-asked`, `pages-drafted` (the valve), `pages-kept`,
+  `pages-dropped`. **One role, "answer a question with a page"**: the valve proposes a page and never writes the model;
+  the owner's Save does (recorded as kept, at its level, and as `person` when they changed the panels by hand), Cancel
+  drops it. Its blocks fill it down the ladder, the lowest rung that can answer first; each answer is a recorded run of
+  its block and says its rung. The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
+  and checked as the query drafter checks one (one that fails is retried, then dropped), with the page's words
+  (`$item`, `$goal`, `$system`) so a saved draft is parametric; bounded (8 calls, 5 minutes, $0.40 a call, in
+  `ai-daily`), no tools, read-only. Regenerate asks the same question again (the rung above), the last five answers kept
+  in the browser to step back through. **The query drafter is a block of the template now** (`query-drafter`, with
+  `ai: true`): its engine is ergostat/query/drafter.py as before, its brief the template's `query-drafter.md`, its model
+  and cap its block's. ergostat/query/pagedrafter.py, lib/draftPage.ts.
 - **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
   projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
   beside the query, bound): its graph of states and its states over time draw the draft's states and moves.

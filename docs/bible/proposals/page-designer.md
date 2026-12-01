@@ -188,6 +188,20 @@ miss); its AI spend. The owner's accept rate is the designer's quality.
 6. **The fold**: is 1280×900 your screen, or is there another size the first screen should be judged at?
 7. **Designs**: may it propose a built-in design set (as *Copy as a design* does by hand), or only the project's pages?
 
+## 6a. Built first: a question answered with a page (2026-11-30)
+
+The owner's next step was smaller than this proposal and came from use, not from stories: *"just have AI make a
+dashboard to help answer questions ... Maybe we don't even need to find the user stories: we generate the UI as people
+use it and they save certain queries parametrically, and we learn what is worth having as a UI"*, and then *"something
+that eventually converges on the dashboards that solve the problem without needing AI"*. It is built as modelling's
+`pages: ask` loop (NOTES.md, *A question answered with a page*; pending the owner's review): each question asked on a
+page is an item of `ergostat.question`, answered by the lowest rung that can, and the owner's Save is the accept.
+
+**Question 1, *where the questions live*, is answered by use**, pending the owner: the questions are the ones asked on
+the pages, kept in the record (`ergostat.question`: the words, the place, what was drafted and at which rung, what was
+kept and at which level). That record is what this designer would later learn from: which questions recur, at which
+place, and which pages were kept for them. It is a record only for now; nothing in this proposal acts on it yet.
+
 ## 7. Review
 
 Not yet reviewed. Bible 4.4 asks for a reviewer who did not write it; this proposal adds no component or shape, so

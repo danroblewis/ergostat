@@ -1,0 +1,133 @@
+"""A question answered with a page, on the page (the owner, 2026-11-30; the modelling template's `pages: ask`,
+ergostat/query/pagedrafter.py, lib/draftPage.ts): the dashboard editor's Draft with AI box drafts panels into the edit,
+unsaved; Regenerate asks again and the drafts are stepped through; Save keeps it (recorded as kept, at its level). An
+Inbox entry's page has Investigate with AI, its panels drafted below the four parts, parametric on `$item`, saved for
+this entry only. Over the Story 1 fixture with Story 3's goal stuck (`--held`); no AI is spent: the agent is
+tests/fake_ai.py, scripted."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from ergostat import web
+from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401  (browser: the module's fixture)
+
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
+                                                   reason="the React page is not built")]
+
+_SPEC = importlib.util.spec_from_file_location("story1_build", Path(__file__).parent / "fixtures" / "story1" / "build.py")
+story1 = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(story1)
+
+ROOT = Path(__file__).resolve().parent
+GOALS = "all | where kind = goal | show name, state, keeps, value | as table"
+FIRST = {"dashboard": {"title": "Goals now", "panels": [
+    {"title": "How many goals are stuck", "source": "model", "kind": "stat", "size": "s",
+     "query": "all | where kind = goal and state = stuck | show name | as table"},
+    {"title": "Each goal as it reads now", "source": "model", "kind": "table", "size": "l", "query": GOALS}]}}
+SECOND = {"dashboard": {"title": "Goals now", "panels": [
+    {"title": "Which goals are stuck", "source": "model", "kind": "table", "size": "full",
+     "query": "all | where kind = goal and state = stuck | show name, why | as table"},
+    {"title": "Each goal as it reads now", "source": "model", "kind": "table", "size": "full", "query": GOALS}]}}
+INVESTIGATED = {"dashboard": {"title": "Why stopper", "panels": [
+    {"title": "Where its goal stands", "source": "model", "kind": "table", "size": "full",
+     "query": "all | about $item | where kind = goal | show name, state, stuck at, who acts | as table"},
+    {"title": "The parts it names", "source": "model", "kind": "table", "size": "m",
+     "query": "all | about $item | show kind, name | as table"}]}}
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    p = story1.build(tmp_path / "chirp", time.time(), held=True, pages=True)
+    script = tmp_path / "answers.json"
+    monkeypatch.setenv("ERGOSTAT_AI", str(ROOT / "fake_ai.py"))
+    monkeypatch.setenv("ERGOSTAT_FAKE_AI", str(script))
+    server, url = web.serve(p, 0)
+    try:
+        yield p, url, script
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def panel(pg, title: str):
+    return pg.locator(f'article.panel[aria-label="{title}"]')
+
+
+def questions(p, kind: str) -> list[dict]:
+    return [e["data"] for e in p.events.query(n=None, type=f"ergostat.question.{kind}")]
+
+
+def test_a_new_dashboard_is_drafted_from_a_question_regenerated_and_saved(browser, site):
+    p, url, script = site
+    script.write_text(json.dumps([FIRST, SECOND]))
+    pg = opened(browser, url + "/diagrams")
+    pg.wait_for_selector("#nav a", timeout=WAIT)
+    pg.locator("#nav").hover()
+    pg.get_by_role("button", name="New dashboard").click()
+    box = pg.get_by_test_id("page-draft")
+    box.get_by_label("The question this page should answer").fill("which of my goals are stuck?")
+    box.get_by_role("button", name="Draft", exact=True).click()
+    panel(pg, "How many goals are stuck").wait_for(timeout=WAIT)
+    panel(pg, "Each goal as it reads now").wait_for(timeout=WAIT)
+    said = box.get_by_role("status")
+    said.get_by_text(re.compile(r"Drafted by the page-drafter \(AI agent \(rung 1\)\): 2 panels")).wait_for(timeout=WAIT)
+    assert "page-drafter" in said.get_by_role("link", name="Its session").get_attribute("href")
+    assert pg.locator("input[aria-label='Its name']").input_value() == "goals-now"        # (from the draft's title)
+    box.get_by_role("button", name="Regenerate").click()
+    panel(pg, "Which goals are stuck").wait_for(timeout=WAIT)
+    assert panel(pg, "How many goals are stuck").count() == 0                          # (the last draft's replaced)
+    assert box.get_by_test_id("draft-step").inner_text() == "draft 2 of 2"
+    box.get_by_role("button", name="An earlier draft").click()
+    panel(pg, "How many goals are stuck").wait_for(timeout=WAIT)
+    box.get_by_role("button", name="A later draft").click()
+    panel(pg, "Which goals are stuck").wait_for(timeout=WAIT)
+    pg.locator("button[data-save=one]").click()
+    pg.wait_for_url("**/goals-now", timeout=WAIT)
+    got = yaml.safe_load(p.model.path.read_text())["dashboards"]["goals-now"]
+    assert [x["title"] for x in got["panels"]] == ["Which goals are stuck", "Each goal as it reads now"]
+    deadline = time.time() + WAIT / 1000
+    while not questions(p, "kept") and time.time() < deadline:
+        pg.wait_for_timeout(100)
+    (kept,) = questions(p, "kept")
+    assert kept["level"] == "new" and kept["rung"] == "ai" and len(kept["kept"]) == 2
+    asked = questions(p, "asked")
+    assert len(asked) == 1 and asked[0]["question"] == "which of my goals are stuck?" and asked[0]["place"] == "new"
+    assert [d["regenerated"] for d in questions(p, "drafted")] == [False, True]
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_investigate_with_ai_drafts_panels_below_an_inbox_entry_s_parts_saved_for_it_alone(browser, site):
+    p, url, script = site
+    script.write_text(json.dumps([INVESTIGATED]))
+    pg = opened(browser, url + "/ergostat.inbox/change/d4e8a7")
+    panel(pg, "3  Likely cause").wait_for(timeout=WAIT)
+    assert not questions(p, "asked")                                       # nothing asked until the owner clicks
+    pg.get_by_role("button", name="Investigate with AI").click()
+    panel(pg, "Where its goal stands").get_by_text("tasks-running-held").first.wait_for(timeout=WAIT)
+    panel(pg, "The parts it names").wait_for(timeout=WAIT)
+    box = pg.get_by_test_id("page-draft")
+    assert "Why was I asked" in box.get_by_label("The question this page should answer").input_value()
+    titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+    assert titles.index("Where its goal stands") > titles.index("3  Likely cause")        # below the four parts
+    pg.locator("button[data-save=item]").click()
+    pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
+    text = p.model.path.read_text() + "".join(f.read_text() for f in p.model.path.parent.glob("*.yaml"))
+    assert "all | about $item | where kind = goal" in text                 # parametric: $item, not the entry's id
+    deadline = time.time() + WAIT / 1000
+    while not questions(p, "kept") and time.time() < deadline:
+        pg.wait_for_timeout(100)
+    (kept,) = questions(p, "kept")
+    assert kept["level"] == "item" and kept["rung"] == "ai"
+    (asked,) = questions(p, "asked")
+    assert asked["place"] == "ergostat.inbox:change" and asked["investigated"] == "ergostat.inbox/change/d4e8a7"
+    assert settled(pg) == []
+    pg.close()

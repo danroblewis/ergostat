@@ -176,9 +176,10 @@ blocks:
 """
 
 
-def build(dest: Path, now: float | None = None, held: bool = False) -> Project:
+def build(dest: Path, now: float | None = None, held: bool = False, pages: bool = False) -> Project:
     """The fixture's project in dest (emptied first), its record written at ``now`` (default: the present); with
-    ``held``, Story 3's goal stuck on a failing block (``HELD``, ``_held``)."""
+    ``held``, Story 3's goal stuck on a failing block (``HELD``, ``_held``); with ``pages``, modelling's ``pages: ask``
+    (a question answered with a page: query/pagedrafter.py)."""
     now = time.time() if now is None else now
     t0 = now - RUN
 
@@ -196,6 +197,9 @@ def build(dest: Path, now: float | None = None, held: bool = False) -> Project:
         shutil.copy(f, dest)
     shutil.copy(HERE / "sim_common.py", dest)
     shutil.copy(HERE / "ergostat.yaml", dest)
+    if pages:
+        y = dest / "ergostat.yaml"
+        y.write_text(y.read_text().replace("      accept: all\n", "      accept: all\n      pages: ask\n", 1))
     if held:
         (dest / "held.yaml").write_text(HELD)
         with open(dest / "ergostat.yaml", "a") as fh:

@@ -25,7 +25,8 @@ export default function ItemPage({ id, projection, system = "" }: { id: string; 
     projection ? keyOf(projection, id) : undefined);                                            // (this item's own first)
   const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
-    bind: { item: id, system, ...(projection ? { projection } : {}) }, level });
+    bind: { item: id, system, ...(projection ? { projection } : {}) }, level,
+    investigate: projection === "ergostat.inbox" ? id : undefined });       // (Investigate with AI: only when clicked)
   return (
     <Page title={headed(base.panels) ? null : item.data?.name || id}>
       {item.data?.name && !headed(base.panels) && <p className="muted small item-key" data-testid="item-key">{id}</p>}

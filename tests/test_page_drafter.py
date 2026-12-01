@@ -1,0 +1,146 @@
+"""Answering a question with a page (the owner, 2026-11-30: "have AI make a dashboard to help answer questions ... just
+click 'regenerate' a bunch of times"; then: "something that eventually converges on the dashboards that solve the
+problem without needing AI"): the modelling template's `pages: ask` loop (ergostat/query/pagedrafter.py). Each question
+an ergostat.question item; its answer a recorded run of the block of the rung that answered; the AI rung's panels each
+tested, a failing one retried then dropped; counted in ai-daily; off, nothing runs. No test spends AI: tests/fake_ai.py
+answers as scripted."""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from ergostat import model as mdl
+from ergostat.query import pagedrafter as pd
+from ergostat.spec import items as its
+from ergostat.store import Project
+from ergostat.web.server import Live
+
+from .test_query_drafter import prompts, scripted
+from .test_series import MODEL
+
+GOOD = "select id, events from item_list where projection = 'pr'"
+COUNT = "select count(*) as n from item_list where projection = 'pr'"
+
+
+def project(tmp_path, ai: bool = True, pages: str | None = "ask") -> Project:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    w = {"ai": "true" if ai else "false", "ai-daily": "5", **({"pages": pages} if pages else {})}
+    text = MODEL + "uses:\n  modelling:\n    use: modelling\n    with:\n" + "".join(f"      {k}: {v}\n" for k, v in w.items())
+    (tmp_path / "ergostat.yaml").write_text(text)
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    for n in range(3):
+        p.events.add("pr.opened", item=f"pr/{n}", at=now - 600 + n)
+    return p
+
+
+def dashboard(*panels, title="Open prs"):
+    return {"dashboard": {"title": title, "panels": list(panels)}}
+
+
+def test_the_template_declares_the_loop_and_its_blocks(tmp_path):
+    spec = project(tmp_path).model.spec
+    assert {"query-drafter", "page-drafter"} <= set(spec.blocks)
+    assert spec.blocks["page-drafter"].type == "ai"
+    assert {"questions-open", "pages-proposed"} <= set(spec.stocks)
+    assert {"questions-asked", "pages-drafted", "pages-kept", "pages-dropped"} <= set(spec.flows)
+    assert pd.PROJECTION in spec.items
+    off = project(tmp_path / "off", pages=None).model.spec
+    assert "page-drafter" not in off.blocks and "pages-proposed" not in off.stocks and "query-drafter" in off.blocks
+
+
+def test_a_question_is_drafted_into_panels_each_tested_and_a_failing_one_dropped(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    bad = {"title": "Their states as a graph", "source": "sql", "query": "select id from item_list", "kind": "graph"}
+    second = dashboard({"title": "How many prs are open", "source": "sql", "query": COUNT, "kind": "stat", "size": "s",
+                        "says": ["{n} open", "{nope|bad} x"]},
+                       {"title": "Each pr's events", "source": "sql", "query": GOOD, "kind": "distribution",
+                        "note": "how spread their events are"}, bad)
+    f = scripted(tmp_path, monkeypatch, [
+        {"try": {"source": "model", "query": "all | projection pr | states | as table"}},
+        dashboard({"title": "How many prs are open", "source": "sql", "query": COUNT, "kind": "stat"},
+                  {"title": "Each pr's events", "source": "sql", "query": "select nonsense", "kind": "table"}, bad),
+        second, second])
+    got = pd.answer(Live(p), p, {"question": "# how are my prs doing !!make", "where": "/new", "place": "new"})
+    assert got["ok"] and got["question"] == "how are my prs doing" and got["title"] == "Open prs"
+    assert got["rung"] == "ai" and got["block"] == "page-drafter" and got["rung_words"] == pd.RUNG
+    stat, dist = got["panels"]
+    assert stat == {"panel": "stat", "title": "How many prs are open", "size": "s", "query": {"sql": COUNT}}  # (bad says out)
+    assert dist["panel"] == "distribution" and dist["query"] == {"sql": GOOD} and dist["note"]
+    assert [x["title"] for x in got["dropped"]] == ["Their states as a graph"] and "graph" in got["dropped"][0]["why"]
+    assert got["turns"] == 4 and got["cost_usd"] == pytest.approx(0.04)
+    said = prompts(f)
+    assert "how are my prs doing" in said[0] and "Answer the question first" in said[0] and "## The four sources" in said[0]
+    assert "ergostat ran it: shape table" in said[1]
+    assert "2. Each pr's events: does not pass" in said[2] and "Give the whole dashboard again" in said[2]
+    # recorded: a run of the page-drafter block (in the costs), its session, ai-daily, and the question
+    from ergostat.costs import record
+    from ergostat.numbers import modeller_spend
+    ran = p.events.query(n=None, item="page-drafter", type="agent.ran")
+    assert len(ran) == 1 and record.numbers(ran[0])["cost_usd"] == pytest.approx(0.04)
+    assert got["session"].startswith("session/page-drafter-")
+    assert modeller_spend.spent(p) == pytest.approx(0.04)
+    q = its.one(p.events, p.model.spec, got["of"])
+    assert q.kind == pd.PROJECTION and q.state == "drafted"
+    assert q.fields["question"] == "how are my prs doing" and q.fields["place"] == "new" and q.fields["rung"] == "ai"
+    assert q.fields["drafts"] == 1 and q.fields["cost_usd"] == pytest.approx(0.04)
+
+
+def test_the_page_s_words_are_bound_and_said_so_a_saved_draft_is_parametric(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    q = "select id, state from item_list where id = :item"
+    f = scripted(tmp_path, monkeypatch, [dashboard(
+        {"title": "This pr", "source": "sql", "query": q, "kind": "table", "size": "full"},
+        {"title": "Its events", "source": "events", "query": "key == 'pr/1'", "kind": "log"})])
+    got = pd.answer(Live(p), p, {"question": "what is this pr doing", "bind": {"item": "pr/1", "nope": "x"}})
+    assert got["ok"] and got["panels"][0]["query"] == {"sql": q}
+    assert got["panels"][1]["query"] == {"events": "key == 'pr/1'"}
+    assert "The page's `$item` is `pr/1`" in prompts(f)[0] and "nope" not in prompts(f)[0]
+
+
+def test_regenerate_drafts_the_same_question_again_and_kept_and_dropped_are_recorded(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    scripted(tmp_path, monkeypatch, [dashboard({"title": "How many", "source": "sql", "query": COUNT, "kind": "stat"},
+                                               {"title": "Which", "source": "sql", "query": GOOD, "kind": "table"})])
+    live = Live(p)
+    one = pd.answer(live, p, {"question": "how many prs"})
+    two = pd.answer(live, p, {"question": "how many prs", "of": one["of"], "after": "ai"})
+    assert one["of"] == two["of"] and two["rung"] == "ai"
+    code, said = pd.post(live, "page/kept", json.dumps({"of": two["of"], "level": "new", "rung": "ai",
+                                                        "panels": two["panels"]}).encode(), 3600)
+    assert code == 200
+    q = its.one(p.events, p.model.spec, one["of"])
+    assert q.state == "kept" and q.fields["drafts"] == 2 and q.fields["regenerations"] == 1
+    assert q.fields["level"] == "new" and q.fields["cost_usd"] == pytest.approx(0.02)
+    other = pd.answer(live, p, {"question": "which prs"})
+    assert pd.post(live, "page/dropped", json.dumps({"of": other["of"]}).encode(), 3600)[0] == 200
+    assert its.one(p.events, p.model.spec, other["of"]).state == "dropped"
+    assert pd.post(live, "page/kept", json.dumps({"of": "x", "level": "somewhere"}).encode(), 3600)[0] == 400
+
+
+def test_with_ai_off_or_pages_off_it_says_so_and_nothing_runs(tmp_path, monkeypatch):
+    for ai, pages, words in ((False, "ask", "AI is off in this project: ai: false"),
+                             (True, None, "Pages are off in this project: pages: ask")):
+        d = tmp_path / f"{ai}{pages}"
+        p = project(d, ai, pages)
+        f = scripted(d, monkeypatch, ["never asked"])
+        with pytest.raises(pd.qd.Off, match=words):
+            pd.answer(Live(p), p, {"question": "how many prs"})
+        assert prompts(f) == [] and not p.events.query(n=None, item="page-drafter")
+        assert not p.events.query(n=None, type="ergostat.question.*")
+        assert pd.post(Live(p), "page/draft", json.dumps({"question": "how many prs"}).encode(), 3600)[0] == 409
+
+
+def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    scripted(tmp_path, monkeypatch, [dashboard({"title": "A graph", "source": "sql", "query": GOOD, "kind": "graph"})])
+    got = pd.answer(Live(p), p, {"question": "how many prs"})
+    assert not got["ok"] and "no panel of its 3 dashboards passed" in got["error"] and got["turns"] == pd.ROUNDS
+    assert p.events.query(n=None, item="page-drafter", type="agent.failed")
+    assert p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")[0]["data"]["failed"]
+    with pytest.raises(pd.qd.Refused):
+        pd.answer(Live(p), p, {"question": "  # !!make"})
+    with pytest.raises(pd.qd.Refused):
+        pd.answer(Live(p), p, {"investigate": "pr/1"})

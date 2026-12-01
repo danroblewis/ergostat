@@ -738,6 +738,17 @@ all | keep block.ec2-feed | events | first 50 | as log
 
 Log.
 
+**The questions I asked, and which drafts I kept.**
+
+```query
+all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table
+```
+
+Table. Each question asked for a page (a Draft with AI question, an Investigate with AI click: modelling's
+`pages: ask`) is an item of the built-in projection `ergostat.question`: where it was asked (`place`: the page, or the
+Inbox entry's kind), the rung that answered it last, its drafts and regenerations and what they cost, and whether you
+kept the page (`state` kept, at `level`: item, one, every or new) or dropped it.
+
 **Blocks by rung, and how much each ran.**
 
 ```query

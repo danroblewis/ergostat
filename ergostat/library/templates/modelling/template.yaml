@@ -201,6 +201,9 @@ params:
   accept:
     type: any
     description: 'who writes a change the judge passed: owner, auto, all (every change the judge and the reviewer pass, written at once, removals, rewires, goals and redesigns too; each recorded as by policy, accept: all), or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the projections and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
+  pages:
+    default: "off"
+    description: 'answering a question with a page (off by default): ask turns it on. The work is questions (the built-in projection ergostat.question: a "Draft with AI" question in the dashboard editor, or "Investigate with AI" on an Inbox entry or a goal), each answered by the one role "answer a question with a page", a valve that proposes a page and never writes the model (the owner''s Save does), filled down the ladder: the lowest rung that can answer first. Its AI rungs (the page drafter, and the page adapter) need ai: true, and spend from ai-daily'
 stocks:
   model-error:
     unit: "1"
@@ -263,6 +266,22 @@ stocks:
     sensor:
       projection: ergostat.model-change
       state: accepted
+      every: ${count-every}
+  questions-open:
+    if: ${pages} == ask
+    unit: questions
+    description: questions asked for a page that no page answers yet (asked, not drafted)
+    sensor:
+      projection: ergostat.question
+      state: asked
+      every: ${count-every}
+  pages-proposed:
+    if: ${pages} == ask
+    unit: pages
+    description: pages proposed for a question and shown unsaved, waiting for the owner to keep or drop them
+    sensor:
+      projection: ergostat.question
+      state: drafted
       every: ${count-every}
 flows:
   model-drift:                        # the record moving on, and the world changing under the model: nothing in the model drives it
@@ -433,6 +452,41 @@ flows:
       projection: ergostat.model-change
       entering: accepted
       over: ${over}
+  questions-asked:
+    if: ${pages} == ask
+    to: questions-open
+    description: questions the owner asked for a page (a Draft with AI question, an Investigate with AI click)
+    sensor:
+      projection: ergostat.question
+      entering: asked
+      over: ${over}
+  pages-drafted:
+    if: ${pages} == ask
+    from: questions-open
+    to: pages-proposed
+    function: propose                 # (the valve: a page proposed, never written to the model)
+    description: pages proposed for the questions asked, by whichever rung answered (each answer says its rung)
+    driven-by: +stock.questions-open
+    sensor:
+      projection: ergostat.question
+      entering: drafted
+      over: ${over}
+  pages-kept:
+    if: ${pages} == ask
+    from: pages-proposed
+    description: pages the owner saved for a question, at the level they chose
+    sensor:
+      projection: ergostat.question
+      entering: kept
+      over: ${over}
+  pages-dropped:
+    if: ${pages} == ask
+    from: pages-proposed
+    description: pages the owner left unsaved (cancelled, or left the page)
+    sensor:
+      projection: ergostat.question
+      entering: dropped
+      over: ${over}
 loops:
   rework:                             # a draft the reviewer sends back is drafted again, and comes round to it again
     if: ${ai}
@@ -578,3 +632,22 @@ blocks:
       passed: flow.changes-passed
       failed: flow.changes-failed
       accepted: flow.changes-accepted
+  query-drafter:
+    if: ${ai}
+    type: ai
+    function: query
+    description: 'drafts one query when the owner runs a # ... !!make line in a query box: tries queries, has its draft run and checked against the kind it chose, and is shown it; asked only, never on its own; reads only through the read-only sources'
+    prompt: ${folder}/query-drafter.md
+    run: ${lib} modelling query --model ${ai-model} --daily ${ai-daily}   # (no schedule: the page asks it, in its own process)
+    model: ${ai-model}
+  page-drafter:
+    if: ${ai}
+    unless: ${pages} != ask
+    type: ai
+    function: draft
+    description: 'the AI rung of "answer a question with a page": drafts a whole dashboard (two to eight panels of the kinds that exist, each run and checked) when no lower rung answers, or the owner asks for a new draft; asked only, never on its own'
+    prompt: ${folder}/page-drafter.md
+    run: ${lib} modelling page --rung ai --model ${ai-model} --daily ${ai-daily}   # (no schedule: asked on the page)
+    model: ${ai-model}
+    out: flow.pages-drafted
+
