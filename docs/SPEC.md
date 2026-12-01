@@ -8945,12 +8945,12 @@ model's **boundary** declared (each stock's outside sides: where the model has a
 not searched), so kalman_lna puts an outside flow only where the model has one and what it finds between the stocks is
 what the model lacks; and up to `discover-free` (4) **free series**, metrics that are not stocks: the model's own
 measured auxiliaries (named `auxiliary.NAME`) and this project's metric series that no part of the model reads (of
-these, the 64 read most recently; named by the series), those whose value a step before moves most with a searched
+these, the 64 read most recently; named by the series; a collector's own metric lines have no way into the store yet, so for now these are what a program writes there by other means, and the block's log says plainly when there are none), those whose value a step before moves most with a searched
 stock's residual (|r| past 2.576/√n). A free series goes as an `input` (a driver a rate may read, on a side the model declares, which
 may then be "measured" as well as "estimate"), never as a stock: a latency, a share or a load is nothing conserved
 that flows move. The search's budget is `discover-budget` (100s; its process stopped 30 s after).
 
-**What it finds** is kept as items of the template's projection `discovery` (`discovery/<hash of what it relates>`,
+**What it finds** is kept as items of the built-in projection `ergostat.discovery` (`ergostat.discovery/<hash of what it relates>`,
 the same item each time it is found), every one `inferred: true`:
 
 | `what` | It says | `about` |
@@ -8965,10 +8965,10 @@ against every flow but it), `rate` (form and numbers, per step and per hour), th
 `window`, and `run` (the run that found it; `first_run`, `runs`). Its states: `found` (`discovery.found`: new, or found
 again after it had gone), `still-found` (`discovery.still-found`: found by this search too, its evidence restated,
 `runs` one more), `gone` (`discovery.gone`: a completed search over its stocks did not find it). A failed search, or one
-past its budget, moves nothing. The projection's page, list and items are ordinary configuration (§4f).
+past its budget, moves nothing. It is ergostat's own, named `ergostat.`, like the loop's other bookkeeping (present only with `discover: true`: invariant 12); its page, list and items are ordinary configuration (§4f).
 
 **Read, never acted on.** The improver's input carries the standing findings (found or still found, strongest gain
-first, at most 12) as `discovery`; it never runs the search. It may cite one as evidence, `discovery:discovery/<id>`:
+first, at most 12) as `discovery`; it never runs the search. It may cite one as evidence, `discovery:ergostat.discovery/<id>`:
 ergostat checks that it stands now, and that it is about a stock the change touches or one next to it. A change built
 on one is checked, judged and accepted (or not) exactly as any other, and the parts it adds are marked `inferred:` as
 any change's are. The stand-in improver (the program rung) proposes a flow finding when it is **strong** (a gain of at

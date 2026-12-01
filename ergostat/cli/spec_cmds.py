@@ -147,7 +147,7 @@ def discovery_line(spec) -> str | None:
     return (f"structure discovery: on: the structure finder searches at most {words.get('most', '?')} of the model's "
             f"stocks and {words.get('free', '?')} free series over the last {words.get('points', '?')} steps, after "
             f"{after} new readings a stock and at most every {every}; what it finds is inferred (the projection "
-            f"discovery), a hint for the improver, never written but through a judged change.")
+            f"ergostat.discovery), a hint for the improver, never written but through a judged change.")
 
 
 def check_yaml(args, path: Path) -> int:

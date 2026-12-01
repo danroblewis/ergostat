@@ -38,7 +38,7 @@
         (discovery.py: never further back than the window a search reads); prints it
     modelling discover [--points N] [--most N] [--free N] [--budget S] [--search COMMAND ...]
         the structure finder (discovery.py): the stocks' readings and the free series sent to the vendored search
-        (sdlab's kalman_lna, discover/run.py, by uv), what it finds recorded as items of the projection discovery,
+        (sdlab's kalman_lna, discover/run.py, by uv), what it finds recorded as items of the projection ergostat.discovery,
         each inferred; --search, last, names another command (a test's stand-in)
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
@@ -525,8 +525,8 @@ def discover(argv: list[str]) -> int:
     with kept("modelling", "discovery") as mem:          # the sensor counts the readings since this search's window
         mem.update(at=info["until"], run=run, took=took, stocks=info["stocks"],
                    free=sorted(x["name"] for x in info["free"].values()))
-    note(f"structure finder: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}), {len(info['free'])} free "
-         f"series, {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} found "
+    note(f"structure finder: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}); free series: {info['free_said']}"
+         f"; {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} found "
          f"({moved['found']} new, {moved['still']} again, {moved['gone']} gone)")
     return 0
 

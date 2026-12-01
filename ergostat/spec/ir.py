@@ -115,6 +115,8 @@ MODELLING_REQUEST_STATES = ["open", "proposed", "held", "answered", "dismissed"]
 UNEXPLAINED = "ergostat.unexplained"   # the built-in projection: each group of events no projection takes (SPEC §12e)
 UNEXPLAINED_STATES = ["unexplained", "judging", "reviewing", "sent-back", "waiting", "explained", "held", "ignored"]
 FINDING = "ergostat.finding"      # the built-in projection: each thing check (or a model measure) finds (SPEC §12e)
+DISCOVERY = "ergostat.discovery"  # the built-in projection, under use: modelling with discover: what the structure finder infers
+DISCOVERY_STATES = ["found", "still-found", "gone"]
 FINDING_STATES = ["open", "resolved", "dismissed"]
 # the built-in measures that count findings, and which of them each counts: a stock read by one lists them (its items)
 FINDING_MEASURES = {"ergostat.model.open-findings": {"source": ["check"], "level": ["finding"]},
@@ -413,6 +415,19 @@ def unexplained_kind() -> ItemKind:
                     sealed=True, finished=["explained", "ignored"],
                     # (its change: the model-change drafted for it, a link the item index keeps: follow change)
                     relations={"change": Relation("change", [MODEL_CHANGE], inverse="change_of")})
+
+
+def discovery_kind() -> ItemKind:
+    """A relationship the structure finder inferred from the stocks' readings (``numbers/discovery.py``): a flow the
+    model lacks, a stock nobody measures, a free series driving a stock, a persistent drift; found, found again by the
+    newest search, or gone. Inferred, never part of the model; only ergostat writes one."""
+    on = {f"{DISCOVERY}.{s}": s for s in DISCOVERY_STATES}
+    return ItemKind(DISCOVERY, f"{DISCOVERY}/*", list(DISCOVERY_STATES), on, ["what", "title", "gain", "runs", "says"], {},
+                    None, "a relationship the structure finder (sdlab's kalman_lna) inferred from the stocks' readings: "
+                    "a flow the model lacks, a stock nobody measures, a free series driving a stock, a persistent "
+                    "drift. Inferred, a hint for the improver, never part of the model: a change built on it (citing "
+                    "discovery:ID) is judged and accepted like any other (built in, under use: modelling with "
+                    "discover: true)", sealed=True, finished=["gone"])
 
 
 def finding_kind() -> ItemKind:

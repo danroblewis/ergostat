@@ -72,7 +72,7 @@ At most three proposals, the most consequential first; none is fine when nothing
   (`<file>:12`, `docs/MODELLING.md:40-52`), a URL, or a modelling rule (`rule:first-order-drain`,
   `rule:missing-delay`, `rule:extreme-conditions`, `rule:simplest-structure`,
   `rule:parameter-assessment`, `rule:behaviour-reproduction`, ...), or a finding of the structure finder
-  (`discovery:discovery/<id>`, from your input's `discovery`). A reason without evidence is refused.
+  (`discovery:ergostat.discovery/<id>`, from your input's `discovery`). A reason without evidence is refused.
 - `confidence`: from 0 to 1, how sure you are it makes the model truer.
 
 Every change to the model is an item (`ergostat.model-change`), yours and ergostat's own (its

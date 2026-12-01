@@ -355,7 +355,7 @@ a disturbance is added to the model.
   them itself"; and "it should see other metrics too"). `use: modelling` with `discover: true` (off by default) runs
   sdlab's kalman_lna, vendored as a program of its own (numpy by `uv run --script`, never imported by ergostat), on
   the stocks' recent readings and a few metric series no part of the model reads, when enough new readings have come.
-  What it finds is **inferred** and stays an item of the projection `discovery`, never part of the model: it enters
+  What it finds is **inferred** and stays an item of the built-in projection `ergostat.discovery`, never part of the model: it enters
   the model only through a change the improver proposes (citing `discovery:ID`), the judge passes and `accept` (or the
   owner) writes, as every change does (invariant 11).
 - **The first use case is AI agents** as a general solution to every role.

@@ -1,6 +1,6 @@
 """Structure discovery (SPEC §12e, *Discovery*): what the stocks' readings say the model lacks, found by the structure
 finder (sdlab's kalman_lna, vendored as a program of its own: ``library/templates/modelling/discover/``) and kept as
-items of the modelling template's projection ``discovery``. Every one is **inferred** (invariant 11): a hint from the
+items of the built-in projection ``ergostat.discovery`` (present with ``discover: true``). Every one is **inferred** (invariant 11): a hint from the
 data, worth checking, never part of the model. It reaches the model only as any change does: the improver proposes it
 (citing ``discovery:<item id>``), ergostat checks it, the judge replays it, and ``accept`` (or the owner) writes it.
 
@@ -32,9 +32,9 @@ What is found (``findings``), each one item, the same item when found again (its
 
 Each carries its evidence: the log-likelihood the flow gains (``gain``: the one-step changes of its stocks with and
 without it, ``run.py``), its rate (``rate``: form and numbers, per step and per hour), the reporting lag and the
-search's likelihood, the window, and the run that found it. ``record`` moves them: ``discovery.found`` (new, or found
-again after it had gone), ``discovery.still-found`` (found by this run too: its evidence restated, ``runs`` one more),
-``discovery.gone`` (a completed search over its stocks did not find it). A search that failed or was cut off moves
+search's likelihood, the window, and the run that found it. ``record`` moves them: ``ergostat.discovery.found`` (new, or found
+again after it had gone), ``ergostat.discovery.still-found`` (found by this run too: its evidence restated, ``runs`` one more),
+``ergostat.discovery.gone`` (a completed search over its stocks did not find it). A search that failed or was cut off moves
 nothing."""
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ import subprocess
 import time
 from pathlib import Path
 
-PROJECTION = "discovery"         # the modelling template's projection of the findings
+PROJECTION = "ergostat.discovery"  # the built-in projection of the findings (spec/ir.py: discovery_kind)
 BLOCK = "structure-finder"       # the template's block that runs the search
 STANDING = ("found", "still-found")
 MIN_POINTS = 50                  # steps with every searched stock read: kalman_lna's output-error refit needs 50
@@ -67,14 +67,11 @@ def search_command() -> list[str]:
     return [uv, "run", "--quiet", "--script", str(SEARCH)] if uv else []
 
 
-def is_ours(spec, kind) -> bool:
-    from ..spec.ir import template_made
-    return kind is not None and template_made(kind)
-
 
 def on(spec) -> bool:
     """Whether the model has the structure finder (``use: modelling`` with ``discover: true``)."""
-    return is_ours(spec, spec.items.get(PROJECTION)) and BLOCK in spec.blocks
+    from ..spec.ir import template_made
+    return PROJECTION in spec.items and BLOCK in spec.blocks and template_made(spec.blocks[BLOCK])
 
 
 # ---- what is searched
@@ -126,14 +123,14 @@ def _held(vals: list[float | None]) -> list[float | None]:
     return out
 
 
-def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) -> list[dict]:
+def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) -> tuple[list[dict], str]:
     """Up to ``most`` metrics that are not stocks, by how much each moves with the residuals (each ``{series, name, r,
     with, points}``), strongest first; none past the noise band. Two sources: the model's own measured auxiliaries
     (a load, a latency: named ``auxiliary.NAME``), and this project's series no part of the model reads (a program's
-    or a collector's own metric lines: named by the series)."""
+    or a collector's own metric lines: named by the series). With them, what was looked at said plainly (``said``), above all when there is none."""
     from ..spec.ir import template_made
     if most <= 0 or not resid:
-        return []
+        return [], "none asked for" if most <= 0 else "none: no stock to relate one to"
     own = {s.series for s in spec.sensors()}
     aux = [{"series": s.series, "name": f"auxiliary.{n}"} for n, a in spec.auxiliaries.items() if not template_made(a)
            for s in a.sensors.values() if read_on(s)]
@@ -156,7 +153,14 @@ def free_series(p, spec, grid, resid: dict[str, list[float | None]], most: int) 
         if best is None or best[3] < MIN_POINTS or best[0] < Z / math.sqrt(best[3]):
             continue
         out.append({**x, "r": round(best[1], 3), "with": best[2], "points": best[3], "values": u})
-    return sorted(out, key=lambda x: -abs(x["r"]))[:most]
+    said = (f"{len(out[:most])} of {len(aux)} measured auxiliaries and {len(free)} series no part of the model reads "
+            f"(the newest {min(len(free), LOOKED)} looked at)" + ("" if out else ": none moved with the residuals past the noise band")
+            + ("" if free else "; no series beyond the model's own sensors is in the metrics store (a collector's own metric "
+                                "lines have no way into it yet)"))
+    if not seen:
+        said = ("none: the model has no measured auxiliary, and the metrics store holds no series beyond the model's own "
+                "sensors (a collector's own metric lines have no way into it yet)")
+    return sorted(out, key=lambda x: -abs(x["r"]))[:most], said
 
 
 def read_on(s) -> bool:
@@ -204,7 +208,7 @@ def request(p, points: int = 240, most: int = 8, free: int = 4, budget: float = 
     if full < MIN_POINTS:
         return None, {"why": f"{full} of the last {points} steps have a reading of every stock searched; the search "
                              f"needs {MIN_POINTS}"}
-    frees = free_series(p, spec, g, {n: resid[n] for n in chosen if n in resid}, free)
+    frees, free_said = free_series(p, spec, g, {n: resid[n] for n in chosen if n in resid}, free)
     alias = {f"free{i + 1}": x["series"] for i, x in enumerate(frees)}
     kinds = ["estimate", "measured"] if frees else ["estimate"]
     boundary = {}
@@ -224,6 +228,7 @@ def request(p, points: int = 240, most: int = 8, free: int = 4, budget: float = 
         req["inputs"] = {a: x["values"] for a, x in zip(alias, frees, strict=True)}
     info = {"stocks": chosen, "width": w, "since": g.since, "until": g.until, "points": points, "steps": full,
             "free": {a: {k: v for k, v in x.items() if k != "values"} for a, x in zip(alias, frees, strict=True)},
+            "free_said": free_said,
             "boundary": boundary}
     return req, info
 
@@ -384,7 +389,7 @@ def for_improver(p, spec=None, most: int = 12) -> list[dict]:
 
 
 def cited(p, iid: str, spec=None):
-    """The standing finding ``iid`` (``discovery/<hash>``, or the hash alone), or None."""
+    """The standing finding ``iid`` (``ergostat.discovery/<hash>``, or the hash alone), or None."""
     from ..spec import items as its
     spec = spec or p.model.spec
     if PROJECTION not in spec.items:

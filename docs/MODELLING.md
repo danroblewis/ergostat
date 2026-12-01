@@ -507,7 +507,7 @@ counting noise; their readings are observations, with measurement error and lag;
 unmeasured stock between two measured ones is tried as one more state. It finds a flow between two stocks the model
 lacks, a stock nobody measures, a stock's outside flow moving with a free series, a persistent drift. Read each as
 evidence, not truth: it is inferred from correlation over a window, inside closed loops, by a search that prices
-structure by BIC; two structures that fit alike are both possible. So each is an item (the projection `discovery`)
+structure by BIC; two structures that fit alike are both possible. So each is an item (the built-in projection `ergostat.discovery`)
 with its evidence (the log-likelihood it adds, its rate, the searches that found it), a hint for the improver, who
 checks it against the code and cites it (`discovery:ID`) in a proposal the judge replays like any other. A `driven-by` the equation leaves out is drawn with its sign and flagged
 **size-unknown**: its size is not known.

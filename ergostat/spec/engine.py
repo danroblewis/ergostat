@@ -983,7 +983,7 @@ class Engine:
             from ..numbers import reviewer as rv
             if said := rv.memory(self.p, b.name):
                 out["reviewer"] = said
-        if b.function == "improve" and "discovery" in self.spec.items:   # the structure finder's standing findings
+        if b.function == "improve" and "ergostat.discovery" in self.spec.items:   # the structure finder's standing findings
             from ..numbers import discovery as dv
             if dv.on(self.spec):
                 try:

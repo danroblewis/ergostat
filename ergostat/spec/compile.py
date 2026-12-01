@@ -1609,6 +1609,9 @@ class Compiler:
         if any(u.get("template") == "modelling" for u in d.uses.values()):
             from .ir import UNEXPLAINED, unexplained_kind
             spec.items[UNEXPLAINED] = unexplained_kind()      # built in, under use: modelling: the unexplained events' groups
+            if "structure-finder" in self.doc.sections.get("blocks", {}):
+                from .ir import DISCOVERY, discovery_kind
+                spec.items[DISCOVERY] = discovery_kind()      # built in, with discover: true: what the structure finder infers
         if any(u.get("template") == "interventions" for u in d.uses.values()):
             from .ir import INTERVENTION_CLASS, intervention_class_kind
             spec.items[INTERVENTION_CLASS] = intervention_class_kind()  # built in, with the interventions loop (SPEC §12p)

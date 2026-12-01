@@ -74,14 +74,15 @@ def project(d: Path, on: bool = True) -> Project:
     return Project(m)
 
 
-def readings(p: Project, now: float, n: int = N) -> None:
+def readings(p: Project, now: float, n: int = N, free: bool = True) -> None:
     """a fills at 3 a step and passes 0.1 of itself to b, which drains at 0.2 of itself (the model lacks a → b);
     lat/x moves b's residual (b drains faster while it is high); lat/noise moves nothing."""
     rng, a, b, rows = random.Random(3), 20.0, 10.0, []
     for i in range(n):
         t = now - (n - i) * W + 1
         x = 4 + 3 * math.sin(i / 9.0)
-        rows += [("sensor/a.main", t, a), ("sensor/b.main", t, b), ("lat/x", t, x), ("lat/noise", t, rng.gauss(10, 1))]
+        rows += [("sensor/a.main", t, a), ("sensor/b.main", t, b)]
+        rows += [("lat/x", t, x), ("lat/noise", t, rng.gauss(10, 1))] if free else []
         moved = 0.1 * a + rng.gauss(0, 0.5)
         a += 3 - moved + rng.gauss(0, 0.5)
         b += moved - 0.2 * b - 0.6 * x + rng.gauss(0, 0.3)
@@ -112,13 +113,13 @@ def run_program(p: Project, monkeypatch, *args: str) -> int:
 
 def test_off_by_default_and_its_parts_when_on(tmp_path):
     off = project(tmp_path / "off", on=False).model.spec
-    assert "discovery" not in off.items and "structure-finder" not in off.blocks and "new-readings" not in off.stocks
+    assert "ergostat.discovery" not in off.items and "structure-finder" not in off.blocks and "new-readings" not in off.stocks
     spec = project(tmp_path / "on").model.spec
     assert dv.on(spec)
     assert str(spec.goals["structure-searched"].of) == "stock.new-readings" and spec.goals["structure-searched"].hold.value == 30
     b = spec.blocks["structure-finder"]
     assert b.type == "program" and b.every == 3600 and "--search" in b.params["run"] and "fake.py" in b.params["run"]
-    assert set(spec.items["discovery"].states) == {"found", "still-found", "gone"}
+    assert set(spec.items["ergostat.discovery"].states) == {"found", "still-found", "gone"}
     assert {"readings-arrived", "readings-searched"} <= set(spec.flows)
     assert dv.stocks_of(spec) == ["a", "b"]                 # modelling's own stocks are not searched
     from ergostat.cli.spec_cmds import discovery_line
@@ -150,8 +151,23 @@ def test_the_request_the_stocks_the_boundary_and_the_free_series(tmp_path):
     assert req["run"]["boundary"] == {"a": {"in": both}, "b": {"out": both}}   # only where the model has outside flows
     assert [x["series"] for x in info["free"].values()] == ["lat/x"]           # the noise is past no band
     assert set(req["inputs"]) == {"free1"} and len(req["inputs"]["free1"]) == N
+    assert info["free_said"].startswith("1 of 0 measured auxiliaries and 2 series no part of the model reads")
     req2, info2 = dv.request(p, points=N, free=0, now=now)
     assert "inputs" not in req2 and req2["run"]["boundary"]["a"] == {"in": ["estimate"]}
+
+
+def test_with_no_free_series_it_searches_and_says_so_plainly(tmp_path, monkeypatch, capsys):
+    """No measured auxiliary and nothing in the metrics store beyond the model's own sensors (a collector's own metric
+    lines have no way in yet): the stocks are searched alone, and the block's log says there were none, and why."""
+    p = project(tmp_path)
+    now = time.time()
+    readings(p, now, free=False)
+    req, info = dv.request(p, points=N, now=now)
+    assert req is not None and "inputs" not in req and req["run"]["boundary"]["a"] == {"in": ["estimate"]}
+    assert info["free_said"].startswith("none: the model has no measured auxiliary, and the metrics store holds no "
+                                        "series beyond the model's own sensors")
+    assert run_program(p, monkeypatch) == 0
+    assert "free series: none: the model has no measured auxiliary" in capsys.readouterr().err
 
 
 def test_a_measured_auxiliary_is_offered_as_a_driver_too(tmp_path):
@@ -192,7 +208,7 @@ def test_found_again_is_the_same_item_and_gone_when_not(tmp_path, monkeypatch):
     assert run_program(p, monkeypatch) == 0                   # not found by a search over its stocks: gone
     assert dv.standing(p) == []
     from ergostat.spec import items as its
-    gone = its.one(p.events, p.model.spec, flow.id, "discovery")
+    gone = its.one(p.events, p.model.spec, flow.id, "ergostat.discovery")
     assert gone.state == "gone"
 
 
@@ -241,14 +257,14 @@ def test_the_improvers_input_carries_them_and_discovery_evidence_is_checked(tmp_
     finally:
         e.close()
     got = {x["what"]: x for x in ctx["discovery"]}
-    assert got["flow"]["id"].startswith("discovery/") and got["flow"]["inferred"] is True
+    assert got["flow"]["id"].startswith("ergostat.discovery/") and got["flow"]["inferred"] is True
     assert [x["what"] for x in ctx["discovery"]][0] == "flow"   # strongest first
     ev = im.Evidence(p, p.model.spec)
     said = ev.check(f"discovery:{got['flow']['id']}")
     assert "inferred by the structure finder" in said and "a flow from a to b" in said
     assert ev.check({"discovery": got["flow"]["id"]}) == said
     with pytest.raises(im.ProposeError, match="no finding of the structure finder stands"):
-        ev.check("discovery:discovery/0000000000")
+        ev.check("discovery:ergostat.discovery/0000000000")
     assert ev.supports(f"discovery:{got['flow']['id']}", {"stock.a"}, set(), None) is None
     assert "does not touch" in ev.supports(f"discovery:{got['flow']['id']}", {"stock.zzz"}, set(), None)
 
@@ -257,12 +273,12 @@ def test_the_stand_in_improver_proposes_a_strong_stable_flow(tmp_path, monkeypat
     from ergostat.library.run import standin
     p = project(tmp_path)
     monkeypatch.chdir(tmp_path)
-    x = {"id": "discovery/abc", "what": "flow", "about": ["stock.a", "stock.b"], "gain": 120.0, "runs": 3,
+    x = {"id": "ergostat.discovery/abc", "what": "flow", "about": ["stock.a", "stock.b"], "gain": 120.0, "runs": 3,
          "window": {"steps": 120}, "rate": {"per_hour": 36.0}, "says": "a flow from a to b the model lacks"}
     assert dv.strong(x) and not dv.strong({**x, "runs": 2}) and not dv.strong({**x, "gain": 4 * math.log(120) - 1})
     assert standin._from_discovery("review the model\n" + json.dumps({"discovery": [x, {**x, "runs": 1}]})) == 1
     line = json.loads(capsys.readouterr().out.strip())["propose"]
-    assert line["kind"] == "structure" and line["reasons"][0]["evidence"] == "discovery:discovery/abc"
+    assert line["kind"] == "structure" and line["reasons"][0]["evidence"] == "discovery:ergostat.discovery/abc"
     assert line["edit"][0] == {"add": "flows", "name": "a-to-b", "file": "ergostat.yaml",
                                "set": {"from": "a", "to": "b", "equation": "stock.a * share-a-to-b",
                                        "description": line["edit"][0]["set"]["description"]}}
