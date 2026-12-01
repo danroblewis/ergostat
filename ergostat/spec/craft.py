@@ -141,6 +141,17 @@ def notes(spec: Spec, say) -> None:
                 f"the items {st.name} counts and run{'s' if len(takers) == 1 else ''} only while the goal is off, so with "
                 f"{why} items wait unseen before anyone looks. Hold a queue at \"<= 0\" with tolerance: 0; a tolerance "
                 f"belongs on a level", g.where, f"goal.{n}")
+    alike: dict[tuple, list[str]] = {}               # two projections that may be one: the redesigner's to judge
+    for n, k in spec.items.items():
+        if n.startswith("ergostat.") or _made(k) or not k.key or len(k.states) < 2:
+            continue
+        alike.setdefault((tuple(k.key), tuple(sorted(k.states)), tuple(sorted(k.declared or {}))), []).append(n)
+    for (key, states, _), ns in alike.items():               # (the same key, states and fields: one lifecycle)
+        for n in ns[1:]:
+            say("projections-alike", f"projection {n}: the same key ({', '.join(key)}) and the same states "
+                f"({', '.join(states)}) and fields as {ns[0]}: one thing's lifecycle, perhaps, seen as two projections. Merged, "
+                f"its chain and its system are one (modelling does not merge them: a redesign may)",
+                spec.items[n].where, f"projections.{n}")
 
 
 def _states_counted(st) -> dict[str, set[str]]:

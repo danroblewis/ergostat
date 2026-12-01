@@ -152,7 +152,17 @@ def test_the_groupings_of_a_shop_like_aws_sim(tmp_path):
     assert names[("database",)] == "databases" and names[("task",)] == "tasks"   # alone: named for its items
     assert names[("organization", "ticket", "user")] == "helpdesk"
     assert not any(n in ("group", "feed") or n.endswith("-feed") for n in names.values())
-    iv = next(g for g in got["groups"] if set(g["members"]) == {"instance", "volume"})
+    # a family larger than a leaf (2 projections, about 10 stocks) is a parent with subsystems, none left out
+    k8s = next(g for g in got["groups"] if "pod" in g["members"])
+    assert len(k8s["leaves"]) == 2 and all(1 <= len(lf["members"]) <= 2 for lf in k8s["leaves"])
+    assert sorted(m for lf in k8s["leaves"] for m in lf["members"]) == ["deployment", "hpa", "pod", "replica-set"]
+    assert all(lf["system"] not in ("k8s", "group") for lf in k8s["leaves"])
+    hd = next(g for g in got["groups"] if "ticket" in g["members"])
+    assert sorted(sorted(lf["members"]) for lf in hd["leaves"]) in ([["organization"], ["ticket", "user"]],
+                                                                    [["organization", "user"], ["ticket"]])
+    assert all(not g["leaves"] for g in got["groups"] if len(g["members"]) <= 2)   # a leaf needs no parent
+    assert sd.stocks_of(p.model.spec, "pod") == 3 and sd.stocks_of(p.model.spec, "instance") == 3   # expected: its
+    iv = next(g for g in got["groups"] if set(g["members"]) == {"instance", "volume"})                   # waiting states
     assert iv["hub"] == "instance" and any(x["how"] == "key" and "instance_id" in x["says"] for x in iv["links"])
 
 
@@ -180,6 +190,35 @@ def test_the_rule_tier_proposes_one_change_a_system_and_the_judge_passes_it(tmp_
     assert spec.items["instance"].system == spec.items["volume"].system == "instances"
     assert "instances" in spec.systems and "volume's instance_id names instance's items" in spec.systems["instances"]
     assert not {f"projections.{k}" for k in ("instance", "volume")} & {r["about"] for r in top_requests(p)}
+
+
+def test_a_family_larger_than_a_leaf_is_a_parent_with_subsystems_judged_at_each_level(tmp_path):
+    p = shop(tmp_path)
+    made, none = sd.rule(p, p.model.spec, top_requests(p), most=20)
+    raw = next(x for _, x in made if x["grouping"]["system"] == "k8s")
+    gr = raw["grouping"]
+    leaves = [s for s in gr["systems"] if not s.get("parent")]
+    assert [s["name"] for s in gr["systems"] if s.get("parent")] == ["k8s"] and len(leaves) == 2
+    assert all(s["within"] == "k8s" for s in leaves)
+    assert "subsystems" in gr["description"] and "k8s" in raw["title"]
+    got = im.submit(p, "fixer", raw)
+    assert got["status"] == "proposed", got
+    verdict, why, ev = sd.judged(p, pr.stored(p)[got["id"]], p.model.spec)
+    assert verdict == "passed", why
+    assert set(ev["systems"]) == {"k8s", *(s["name"] for s in leaves)}      # held at each level
+    p = written(p, raw)
+    spec = p.model.spec
+    assert spec.within[leaves[0]["name"]] == spec.within[leaves[1]["name"]] == "k8s"
+    assert {spec.items[k].system for k in ("pod", "replica-set", "deployment", "hpa")} == {s["name"] for s in leaves}
+    assert "k8s" not in {spec.items[k].system for k in spec.items}           # the parent holds subsystems, no projection
+
+
+def test_two_projections_alike_are_a_note_for_the_redesigner_never_merged(tmp_path):
+    shapes = {"instance": SHAPES["instance"], "machine": SHAPES["instance"], "database": SHAPES["database"]}
+    p = project(tmp_path / "m", model(shapes))
+    notes = [x for x in p.model.problems if x.code == "projections-alike"]
+    assert [x.about for x in notes] == ["projections.machine"] and "instance" in notes[0].message
+    assert not [r for r in rq.gather(p, p.model.spec, coherence=False, extremes=False) if r["code"] == "projections-alike"]
 
 
 def test_a_projection_already_in_a_system_is_never_moved_and_one_linked_to_it_joins(tmp_path):
@@ -293,14 +332,16 @@ WEAK = {f"thing-{c}": ("bus-feed", f"{c}_id", [], ["new", "done"]) for c in "abc
 
 def test_weak_evidence_is_a_system_each_with_ai_off_and_the_ai_tiers_with_it_on(tmp_path):
     p = shop(tmp_path, shapes=WEAK)
-    got = sd.group(p, p.model.spec, ai=False)
-    assert sorted(len(g["members"]) for g in got["groups"]) == [1] * 7 and got["weak"] == []
-    assert all(g["weak"] for g in got["groups"])
-    got = sd.group(p, p.model.spec, ai=True)
+    got = sd.group(p, p.model.spec, ai=False)                 # off: the collector's parent, a subsystem each
+    (g,) = got["groups"]
+    assert sorted(len(lf["members"]) for lf in g["leaves"]) == [1] * 7 and got["weak"] == []
+    assert all(lf["weak"] for lf in g["leaves"])
+    assert sd.name_of(p.model.spec, g, sd._taken(p.model.spec))[0] == "bus"
+    got = sd.group(p, p.model.spec, ai=True)                  # on: which subsystem each goes in is the AI tier's
     assert got["groups"] == [] and sorted(got["weak"]) == sorted(WEAK)
     made, none = sd.rule(p, p.model.spec, top_requests(p), ai=True)
     assert not made and len(none) == 7 and all(r.get("weak") for r, _ in none)
-    assert "several groupings are possible" in none[0][1]
+    assert "a guess nothing recorded settles" in none[0][1]
 
 
 def fake_ai(tmp_path: Path, answer: str) -> str:
@@ -313,26 +354,36 @@ def fake_ai(tmp_path: Path, answer: str) -> str:
 
 def test_the_ai_tier_names_and_groups_the_weak_ones_through_the_same_checks(tmp_path, monkeypatch):
     p = shop(tmp_path, shapes=WEAK)
+
+    def line(name, ps, within=None, desc=None):
+        return json.dumps({"system": {"name": name, "description": desc or f"{name}'s things", "projections": ps,
+                                      "within": within}})
     answer = "\n".join([
-        json.dumps({"system": {"name": "bus-north", "description": "the northern bus's things", "projections":
-                               ["thing-a", "thing-b", "thing-c"]}}),
-        json.dumps({"system": {"name": "group", "description": "x", "projections": ["thing-d"]}}),   # a word refused
-        json.dumps({"system": {"name": "bus-south", "description": "the rest", "projections":
-                               ["thing-d", "thing-e", "thing-f", "thing-g", "thing-a", "nope"]}}),   # not to place
-        json.dumps({"system": {"name": "bus-south", "description": "the southern bus's things", "projections":
-                               ["thing-d", "thing-e", "thing-f", "thing-g"]}})])
+        line("bus-north", ["thing-a", "thing-b"], "bus", "the northern bus's things"),
+        line("group", ["thing-c"], "bus"),                                       # a word refused
+        line("bus-big", ["thing-c", "thing-d", "thing-e"], "bus"),               # more than a leaf holds
+        line("bus-odd", ["thing-c", "nope"], "bus"),                              # not to place
+        line("bus-south", ["thing-c", "thing-d"], "bus", "the southern bus's things"),
+        line("bus-east", ["thing-e", "thing-f"], "group"),                        # a parent's name refused
+        line("bus-west", ["thing-e", "thing-f", ][:2])])                          # a leaf with no parent
     monkeypatch.setenv("ERGOSTAT_AI", fake_ai(tmp_path, answer))
     reqs = top_requests(p)
-    assert "## The evidence" in sd.brief(p, p.model.spec, sorted(WEAK)) and "bus-feed" in sd.brief(p, p.model.spec, sorted(WEAK))
+    text = sd.brief(p, p.model.spec, sorted(WEAK))
+    assert "## The evidence" in text and "bus-feed" in text and "within" in text
     got = sd.ask(p, reqs, "haiku", timeout=30)
-    assert got["cost"]["calls"] == 1 and not got["cannot"], got["cannot"]
+    assert got["cost"]["calls"] == 1
+    assert {c["cannot"] for c in got["cannot"]} == {r["id"] for r in reqs if r["about"] == "projections.thing-g"}
+    why = got["cannot"][0]["why"]
+    assert "not a name in the model's words" in why and "more than a system holds" in why and "not among" in why
     names = {x["grouping"]["system"]: x for x in got["proposals"]}
-    assert set(names) == {"bus-north", "bus-south"}
-    assert names["bus-north"]["grouping"]["by"] == "ai" and names["bus-north"]["grouping"]["description"] == \
-        "the northern bus's things"
-    text = "\n".join(x for f in names["bus-south"]["edit"]["files"] for h in f["hunks"] for x in h["new"])
-    assert "the southern bus's things" in text
-    sub = im.submit(p, "modeller", names["bus-north"])
+    assert set(names) == {"bus", "bus-west"}
+    gr = names["bus"]["grouping"]
+    assert gr["by"] == "ai" and {s["name"]: s.get("within") for s in gr["systems"]} == \
+        {"bus": None, "bus-north": "bus", "bus-south": "bus"}
+    assert next(s for s in gr["systems"] if s["name"] == "bus-north")["description"] == "the northern bus's things"
+    text = "\n".join(x for f in names["bus"]["edit"]["files"] for h in f["hunks"] for x in h["new"])
+    assert "the southern bus's things" in text and "within: bus" in text
+    sub = im.submit(p, "modeller", names["bus"])
     assert sub["status"] == "proposed", sub
     out = jd.run(p, "judge")
     assert next(v for v in out["verdicts"] if v["id"] == sub["id"])["verdict"] == "passed"
@@ -394,7 +445,7 @@ def test_the_drafter_places_a_new_projection_in_a_system(tmp_path):
     assert got["system"] == "instances" and not got["new"] and "instance_id" in got["why"]
     lone = body.replace("instance_id", "owner_ref")
     got = sd.place(p, spec, "volume", lone)
-    assert got == {"system": "volumes", "new": True, "why": got["why"]} and "of its own" in got["why"]
+    assert got == {"system": "volumes", "new": True, "within": None, "why": got["why"]} and "of its own" in got["why"]
     from ergostat.numbers import unexplained as ux
     raw = ux.proposal_of(p, spec, {"name": "volume", "yaml": body, "requests": []})
     assert "system: instances" in raw["drafted"]["volume"]
@@ -405,6 +456,18 @@ def test_the_drafter_places_a_new_projection_in_a_system(tmp_path):
     assert p.model.spec.items["volume"].system == "volumes" and "volumes" in p.model.spec.systems
     p2 = project(tmp_path / "solo", "name: solo\n")
     assert sd.place(p2, p2.model.spec, "volume", body) is None        # the model's first projection: no system yet
+    # its leaf full (two projections), within a parent: a new subsystem of that parent
+    shapes = {"instance": (*SHAPES["instance"], "machines"), "node": ("k8s-feed", "node", ["instance_id"],
+                                                                     ["ready", "gone"], "machines"),
+              "database": (*SHAPES["database"], "databases")}
+    p3 = project(tmp_path / "full", model(shapes, systems={"infra": "the infrastructure", "machines": "the machines",
+                                                           "databases": "the database"}).replace(
+        "  machines:\n    description: the machines\n", "  machines:\n    description: the machines\n    within: infra\n"))
+    got = sd.place(p3, p3.model.spec, "volume", body)
+    assert got["new"] and got["within"] == "infra" and got["system"] == "volumes" and "is full" in got["why"]
+    raw = ux.proposal_of(p3, p3.model.spec, {"name": "volume", "yaml": body, "requests": []})
+    p3 = written(p3, raw)
+    assert p3.model.spec.within["volumes"] == "infra" and p3.model.spec.items["volume"].system == "volumes"
 
 
 def test_the_rule_tier_hands_weak_ones_on_and_the_ai_tiers_run_groups_them(tmp_path, monkeypatch, capsys):
@@ -419,13 +482,15 @@ def test_the_rule_tier_hands_weak_ones_on_and_the_ai_tiers_run_groups_them(tmp_p
     assert ml.rules([]) == 0
     held = [r for r in rq.current(p) if r["code"] == sd.CODE]
     assert {(r["state"], r["tier"]) for r in held} == {("held", "ai")}, held
-    assert "several groupings are possible" in held[0]["why"]
-    answer = json.dumps({"system": {"name": "bus", "description": "the bus's things", "projections":
-                                    ["thing-a", "thing-b", "thing-c", "thing-d", "thing-e"]}})
+    assert "a guess nothing recorded settles" in held[0]["why"]
+    answer = "\n".join(json.dumps({"system": {"name": n, "description": f"{n}'s things", "projections": ps,
+                                                "within": "bus"}})
+                        for n, ps in (("bus-a", ["thing-a", "thing-b"]), ("bus-c", ["thing-c", "thing-d"]),
+                                      ("bus-e", ["thing-e"])))
     monkeypatch.setenv("ERGOSTAT_AI", fake_ai(tmp_path, answer))
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     assert ml.ai(["--daily", "5"]) == 0
-    assert "1 systems proposed for 7 projections, 2 not placed" in capsys.readouterr().err
+    assert "1 systems proposed for 7 projections, 2 not placed" in capsys.readouterr().err   # bus, its 3 within
     rq.sync(p, coherence=False, extremes=False)
     st = {r["about"].removeprefix("projections."): r for r in rq.stored(p).values() if r["code"] == sd.CODE}
     assert {k for k, r in st.items() if r["state"] == "proposed"} == {"thing-a", "thing-b", "thing-c", "thing-d", "thing-e"}

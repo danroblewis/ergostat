@@ -718,7 +718,8 @@ def proposal_of(p, spec, d: dict) -> dict:
         f = edit["files"][0]
         mine = ye.Edit.from_dict({k: v for k, v in f.items() if k != "diff"})
         entry = [[f"  {placed['system']}:", f"    description: the {items_word(name)} of projection {name}, drafted "
-                  f"for events no projection took; linked to no projection in a system yet"]]
+                  f"for events no projection took; " + placed["why"]] +
+                 ([f"    within: {placed['within']}"] if placed.get("within") else [])]
         edit = {"files": [ye.merge([*_section_edits(Path(mine.file), {"systems": entry}), mine]).as_dict()]}
     return {"kind": "structure", "parts": [f"items.{name}"] if name in (spec.items or {}) else [],
             "title": str(d.get("title") or (f"projection {name}" + (" changed" if name in (spec.items or {}) else " drafted"))),
