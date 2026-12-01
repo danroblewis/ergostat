@@ -1746,6 +1746,14 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
             if hide and not loops[name]["nodes"]:          # a goal of a system left out: not this drawing's
                 del loops[name]
     g["loops"] = loops
+    from .fold import inside_words
+    for n in g["nodes"]:                    # a closed system's goals in its own words, quietly (hierarchical views 3.3)
+        if n.get("role") == "subsystem" and n.get("system_name"):
+            by: dict[str, list[str]] = {}
+            for name, gl in spec.goals.items():
+                if gl.system and n["system_name"] in spec.chain(gl.system):
+                    by.setdefault(((snap or {}).get("loops", {}).get(name) or {}).get("word") or "unmeasured", []).append(name)
+            n["inside"] = inside_words(by)
     return g
 
 

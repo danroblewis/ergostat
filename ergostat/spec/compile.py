@@ -1570,7 +1570,8 @@ class Compiler:
             if m.get("within") is not None:
                 spec.within[name] = str(m["within"])
             if m.get("show") is not None:
-                spec.show[name] = [r for rs in self.refs(m, "show", what, ("stock", "flow", "auxiliary")).values() for r in rs]
+                spec.show[name] = [r for rs in self.refs(m, "show", what, ("stock", "flow", "auxiliary", "goal")).values()
+                                   for r in rs]
         for name, parent in list(spec.within.items()):
             w = self.doc.defined[("systems", name)]
             if parent not in spec.systems:
@@ -2340,6 +2341,12 @@ class Compiler:
             for r in refs:
                 if (why := exists(r)) is not None:
                     self.err(f"system {name}.show: {why}", self.doc.defined.get(("systems", name)), "unknown-ref", str(r))
+                elif r.kind == "goal" and name not in spec.chain(spec.goals[r.name].system):
+                    # (what a system says represents it is its own: a goal inside it, at any depth)
+                    self.err(f"system {name}.show: goal {r.name} is not inside {name} (it is "
+                             f"{'at the top level' if not spec.goals[r.name].system else 'in ' + spec.goals[r.name].system})"
+                             ": a system shows its own goals", self.doc.defined.get(("systems", name)), "show-outside",
+                             str(r))
         from .dashboards import check as dashboards
         dashboards(self, spec, exists)                       # dashboards:, checked as show: is (SPEC §4f)
         for lp in spec.named_loops.values():

@@ -143,8 +143,8 @@ instance's name) is taken as given. What a parameter brings in (a reference to a
 renamed, so an instance can name the model's other parts, and the model can name an instance's parts by their
 full names. A template written `once: true` is the exception: it may be used once a model, and its parts keep
 the names written in it (`modelling`'s `model-error`, `model-fits`, `improver`, `judge`), so prompts and the rest
-of the model name them plainly; a second use is an error (**used-twice**), and a system the model declares under
-the instance's name (to give it `show:` or `within:`) is the model's, in place of the one the use would make. The instance is a system of its own, and each part it makes is in it: drawn as one box, opened in
+of the model name them plainly; a second use is an error (**used-twice**). A system the model declares under
+any instance's name, `once` or not (to give it `show:` or `within:`), is the model's, in place of the one the use would make (write its `within:` there when it should stay inside another). The instance is a system of its own, and each part it makes is in it: drawn as one box, opened in
 place or drawn alone, in both views, like any system. Templates may use templates; an inner instance is named
 `INSTANCE-INNER` and is within the outer one.
 
@@ -867,7 +867,7 @@ systems:
 |---|---|---|---|
 | `description` | string | none | |
 | `within` | system name | the top level | The system it is part of. A system within itself, at any depth, is an error |
-| `show` | stock, flow or auxiliary references | its goals' | The measures its box shows when it is drawn as one part: its control panel |
+| `show` | stock, flow, auxiliary or goal references | its goals' | The measures its box shows when it is drawn as one part: its control panel. A goal (`goal.NAME`) shows what it holds with its setpoint and state; it must be inside the system (**show-outside**, an error), and it puts no row in the parent's goal table: what the system says represents it, not what the parent depends on |
 
 A system named by a part and not described here is a top-level system.
 
@@ -924,20 +924,11 @@ one caption under them, "no signals between these systems". The outlines and the
 rows' parts are when drawn, so they follow a system kept in place as it opens or closes, and a pin. When the upkeep is
 one of the rows, it is still set apart: the thin rule is drawn between the row above and its row, and its own r and y
 are part of it, not parts read ahead of it. A single such system is drawn as before. In the Dynamics view a closed system is a module: its name, what it is, its
-ports, and the first three of those measures (not a remote's, nor ergostat's own upkeep) each as its name, its value
-now and a sparkline of its behaviour over the page's window, on its own scale (its low–high written after it, so two
-never seem to share an axis). They sit in the free middle of the box's existing rows (its description's second line,
-its port rows), only those that fit there, and never move or size a box. They are drawn after the structure, from one
-answer for every box drawn (`GET /api/series?measured=1&refs=…`: sensor readings from the measurement store alone,
-never the event log and no snapshot; a flow no sensor reads is all gaps; at most 60 parts are read, the rest named in
-its `cut`), asked again on the page's interval; a bucket
-with no reading is a gap; a measure asked for and not answered (cut, or unknown to the server) draws nothing, never
-"no readings", so past 20 closed modules the later boxes may show fewer lines; while the line would be under 7 px high on the screen none is drawn. Stocks, flows and
+ports, then, under them, the first three of those measures (none for a remote, nor for ergostat's own upkeep unless the model writes its `show:`), each a line with its name, its value now and unit, and a sparkline of its points over the page's window on its own scale, in ink, from what the graph answer sends with the box (no request of its own); then its goals in its own words, quietly ("2 goals stuck inside: x, y", "3 goals met inside"; hierarchical views 3.3). The box grows to hold them. Its outline is heavy only when a goal inside it that the view depends on is stuck (one an edge brings into the system drawn, docs/proposals/hierarchical-views.md, the owner's decision of 2026-12-01); a goal stuck that nothing outside depends on is its quiet line, never the parent failing. The Blocks view's closed subsystem says the same quiet line under its box. Stocks, flows and
 auxiliaries draw none; the module's panel charts every measure in full. A box opens in place (its parts, laid out
 together inside its outline, its own systems still boxed), or is drawn alone: its parts, and
 what it reaches outside as terminals at its edge, each naming the system it is in. A system alone
-at its level starts open; the others start as boxes. A `once` library template's system (`use: modelling`) is not
-counted beside it: a model's one system and `modelling` start with the system open and `modelling` a box.
+in a system that defines nothing of its own starts open (a box with nothing beside it says nothing); beside the parent's own parts, or another system, it starts as a box. A `once` library template's system (`use: modelling`) is not counted beside it: a model's one system and `modelling`, with nothing else of its own, start with the system open and `modelling` a box.
 Its lines are drawn from a quick routing first and refined in the background, the careful lines taking their place
 only if nothing was dragged or laid out again meanwhile.
 

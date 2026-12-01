@@ -946,16 +946,8 @@ def system_state(a: Asker, name: str) -> str | None:
 def goals_inside(a: Asker, n: Node) -> str | None:
     """Its goals' state in its own words, quietly ("1 goal stuck inside: x"; "3 goals met"): what its box and row in its
     parent say, never the parent's state (docs/proposals/hierarchical-views.md 3.2)."""
-    got = _states_inside(a, n.name)
-    if not got:
-        return None
-    bad = [(w, got[w]) for w in ("stuck", "correcting") if got.get(w)]
-    if bad:
-        return "; ".join(f"{len(gs)} goal{'s' if len(gs) != 1 else ''} {w} inside: {', '.join(gs)}" for w, gs in bad)
-    n_all = sum(len(v) for v in got.values())
-    if got.get("met") and len(got["met"]) == n_all:
-        return f"{n_all} goal{'s' if n_all != 1 else ''} met"
-    return ", ".join(f"{len(got[w])} {w}" for w in ("met", "unmeasured") if got.get(w))
+    from ..fold import inside_words
+    return inside_words(_states_inside(a, n.name))
 
 
 def _inside(a: Asker, n: Node) -> str | None:

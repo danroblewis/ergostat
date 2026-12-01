@@ -216,3 +216,80 @@ dashboards:
       - {panel: table, query: {model: "review | where kind = stock | as table"}}
       - {panel: table, query: {model: "all | where kind = goal and in $system | as table"}}
 """
+
+
+# ---- phase 3: the box says how its system is doing
+
+def boxes(p, view="graph", q=None):
+    from ergostat.web.server import Live, api
+    g = api(Live(p), view, q or {})
+    return {n["label"]: n for n in g["nodes"] if n.get("kind") == "system" or n.get("role") == "subsystem"}
+
+
+def test_a_closed_box_says_its_measures_and_its_goals_quietly_never_the_parent_failing(sim):
+    from ergostat.web.server import Live, api
+    g = api(Live(sim), "graph", {"view": ["dynamics"]})
+    got = {n["label"]: n for n in g["nodes"] if n.get("kind") == "system"}
+    s = got["sessions"]
+    # (what its goals hold, its own first: the goals with a loop drawn; each with its value and its points)
+    assert [(m["label"], m["value"], m["goal"]) for m in s["measures"]] == [
+        ("sessions-running", "10", "sessions-running-held"), ("reviews-waiting", "5", "reviews-waiting-held")]
+    assert all(len(m["points"]) >= 2 for m in s["measures"])
+    assert s["inside"] == "2 goals stuck inside: reviews-waiting-held, sessions-running-held"
+    assert s["status"] is None                              # stuck inside, and nothing at the top level depends on it
+    m = got["modelling"]
+    assert m["upkeep"] and m["measures"] == [] and m["inside"] == "5 unmeasured inside"   # upkeep: no measures of itself
+
+
+def test_a_box_is_drawn_stuck_when_the_parent_depends_on_a_goal_stuck_inside(tmp_path):
+    from ergostat.web.server import Live, api
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    # a top-level block that reads sessions' goal: the top level's work depends on it, so an edge brings it in
+    y.write_text(y.read_text().replace("\nblocks:", "\nblocks:\n  escalate: {type: program, run: echo 1, every: 1h, "
+                                       "in: goal.sessions-running-held, description: pages the owner}", 1))
+    _, problems = read(y)
+    assert not [x for x in problems if x.level == "error"], problems
+    p = Project(mdl.load(d))
+    readings(p)
+    g = api(Live(p), "graph", {"view": ["dynamics"]})
+    s = next(n for n in g["nodes"] if n.get("kind") == "system" and n["label"] == "sessions")
+    assert s["status"] == "stuck"                  # the goal the top level depends on is stuck: its outline heavy
+    assert "sessions-running-held" in names(p, panel("overview", "goals"))       # and a row of the top level's goals
+    assert "reviews-waiting-held" not in names(p, panel("overview", "goals"))
+
+
+def test_show_names_a_goal_inside_and_a_goal_outside_is_an_error(tmp_path):
+    from ergostat.web.server import Live, api
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    text = y.read_text()
+    y.write_text(text.replace("  review:\n    within: sessions\n",
+                              "  review:\n    within: sessions\n    show: [goal.reviews-waiting-held]\n"))
+    spec, problems = read(y)
+    assert not [x for x in problems if x.level == "error"], problems
+    p = Project(mdl.load(d))
+    readings(p)
+    g = api(Live(p), "graph", {"view": ["dynamics"], "open": ["sessions"]})
+    r = next(n for n in g["nodes"] if n.get("kind") == "system" and n["label"] == "review")
+    assert [(m["label"], m["goal"], m["setpoint"]) for m in r["measures"]] == [("reviews-waiting", "reviews-waiting-held",
+                                                                                "<= 2")]
+    assert "reviews-waiting-held" not in names(p, panel("overview", "goals"), "sessions")   # (no row in the parent's table)
+    y.write_text(text.replace("  review:\n    within: sessions\n", "  review:\n    within: sessions\n"
+                              "    show: [goal.backlog-low]\n"))
+    _, problems = read(y)
+    bad = [x for x in problems if x.code == "show-outside"]
+    assert bad and bad[0].level == "error" and "goal backlog-low is not inside review" in bad[0].message
+
+
+def test_the_model_may_declare_a_template_instances_system_to_give_it_show(tmp_path):
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    y.write_text(y.read_text().replace("systems:\n  sessions:\n", "systems:\n  modelling:\n    description: mine\n"
+                                       "    show: [goal.model-fits]\n  sessions:\n", 1))
+    spec, problems = read(y)
+    assert not [x for x in problems if x.level == "error"], problems
+    assert [str(r) for r in spec.show["modelling"]] == ["goal.model-fits"] and spec.systems["modelling"] == "mine"

@@ -314,7 +314,7 @@
      "system": "$system",
      "compact": true,
      "query": {
-      "model": "$system | drop where internal | drop edges information | as dynamics"
+      "model": "$system | drop edges information | as dynamics"
      }
     },
     {
@@ -325,7 +325,7 @@
      "system": "$system",
      "compact": true,
      "query": {
-      "model": "$system | drop where internal | as control"
+      "model": "$system | as control"
      }
     },
     {

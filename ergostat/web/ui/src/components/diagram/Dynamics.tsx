@@ -7,14 +7,16 @@ import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWid
 import { fmt } from "../../lib/format";
 import { levelSpark, loopMarks, SPARK, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
 import { loopSpots } from "./chain";
-import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_ROW, SYS_TOP, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
+import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_LINE, SYS_ROW, SYS_SPARK, SYS_TOP, sysLines, sysLinesTop, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
 
 /* The Dynamics view: stocks, flows (pipes with their valves), clouds, auxiliaries, connectors, and closed systems as
    modules with their connection points (dynamics.js's SD_DRAW and sdEdgeContent). Class names are the old page's. */
 
 const MINUS = "−";
 const sign = (p: string | null) => (p === "+" ? "+" : p === "-" ? MINUS : null);
-const goalsOff = (n: any) => n.status === "stuck" || (n.loops?.stuck ?? 0) > 0;
+/* heavy outline: a goal inside it that the view depends on is stuck (the server's status: hierarchical views 3.4);
+   the rest of its goals are its quiet "inside" line, never the parent failing */
+const goalsOff = (n: any) => n.status === "stuck";
 
 export interface Acts {
   pick: (n: any) => void;
@@ -191,6 +193,16 @@ function System({ n, w, h, acts }: { n: any; w: number; h: number; acts: Acts })
       {n.upkeep && <text x={16} y={44 + said.length * 14} className="t-sub sys-upkeep">{UPKEEP}</text>}
       <SysBtn x={w - textWidth(into) - 24} label={into} title="Draw this system alone, with what it reaches outside at its edge" onClick={() => acts.drill(n.label)} />
       <SysBtn x={w - textWidth(into) - textWidth(open) - 46} label={open} title="Open it here: its parts in place of the box" onClick={() => acts.toggleSystem(n.label)} />
+      {sysLines(n).map((l, i) => {
+        const y = sysLinesTop(n) + i * SYS_LINE + 10;
+        const sp = l.points ? levelSpark(l.points, SYS_SPARK, 12) : null;
+        return (
+          <g key={`line-${i}`} className={l.quiet ? "sys-inside" : "sys-measure"} data-measure={l.measure?.part}>
+            <text x={16} y={y} className={"t-sub" + (l.quiet ? " sys-desc" : " live")}>{l.text}</text>
+            {sp && <path d={sp.d} transform={`translate(${w - SYS_SPARK - 16},${y - 10})`} className="sys-spark" fill="none" />}
+          </g>
+        );
+      })}
       {(n.ports || []).map((p: any) => {
         const side = portSide(p), left = side === "west";
         const y = SYS_TOP + at[side]++ * SYS_ROW;

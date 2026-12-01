@@ -62,6 +62,20 @@ def default_open(spec, focus: str | None) -> set[str]:
     return set(seen_through(spec, focus))
 
 
+def inside_words(goals: dict[str, list[str]]) -> str | None:
+    """A closed system's goals in its own words, quietly: "1 goal stuck inside: x", "2 goals met" (hierarchical views
+    3.2: the child's news, drawn in ink on its box)."""
+    if not goals:
+        return None
+    bad = [(w, goals[w]) for w in ("stuck", "correcting") if goals.get(w)]
+    if bad:
+        return "; ".join(f"{len(gs)} goal{'s' if len(gs) != 1 else ''} {w} inside: {', '.join(sorted(gs))}" for w, gs in bad)
+    n = sum(len(v) for v in goals.values())
+    if len(goals.get("met") or []) == n:
+        return f"{n} goal{'s' if n != 1 else ''} met inside"
+    return ", ".join(f"{len(goals[w])} {w}" for w in ("met", "unmeasured") if goals.get(w)) + " inside"
+
+
 def chain_of(spec, model, node_id: str) -> list[str]:
     """The node's systems, outermost first."""
     kind, _, rest = node_id.partition(":")
@@ -183,9 +197,20 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
     for b in boxes.values():                                 # the box as a control panel: the measures it shows
         name = b["label"]
         shown = remote_measures.refs(spec, name, loops)      # a remote's: its own rules (remote/measures.py)
+        named_goal: dict[str, str] = {}
         if shown is None:
-            shown = [f"{'flow' if r.kind == 'flow' else 'stock'}:{r.name}" for r in spec.show.get(name, [])]
-        if not shown and not b["remote"]:                    # by default its goals' measures, its own first
+            shown = []
+            for r in spec.show.get(name, []):
+                if r.kind == "goal":                          # show: goal.NAME: its part, with its setpoint and state
+                    of = spec.goals[r.name].of
+                    nid = f"{'flow' if of.kind == 'flow' else 'stock'}:{of.name}"
+                    named_goal[nid] = r.name
+                    shown.append(nid)
+                else:
+                    shown.append(f"{'flow' if r.kind == 'flow' else 'stock'}:{r.name}")
+        if not shown and b["upkeep"]:                        # ergostat's own upkeep: none unless the model writes its show:
+            shown = []
+        elif not shown and not b["remote"]:                  # by default its goals' measures, its own first
             mine = [(len(spec.chain(spec.goals[k].system)), k) for k in loops
                     if k in spec.goals and name in spec.chain(spec.goals[k].system)]
             shown = [f"stock:{spec.goals[k].of.name}" if spec.goals[k].of.kind != "flow" else f"flow:{spec.goals[k].of.name}"
@@ -194,15 +219,25 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
         for nid in dict.fromkeys(shown):
             n = nodes.get(nid, {})
             lname = nid.split(":", 1)[1]
-            goal = next((k for k, lp in loops.items() if lp.get("stock") == lname), None)
+            goal = named_goal.get(nid) or next((k for k, lp in loops.items() if lp.get("stock") == lname), None)
             lp = loops.get(goal, {}) if goal else {}
             b["measures"].append({"part": nid, "label": lname, "value": n.get("valueText") or n.get("rateText") or "?",
                                   "unit": n.get("unit", ""), "points": (n.get("points") or [])[-40:],
                                   "goal": goal, "setpoint": lp.get("setpoint"), "status": lp.get("status")})
         if b["remote"]:
             remote_measures.mark(spec, b, reads)
+    from .modelquery.select import scoped_in
+    here = focus or ""
+    for b in boxes.values():                                 # every goal inside it, at any depth, by its state
+        for k, lp in loops.items():
+            if k in spec.goals and b["label"] in spec.chain(spec.goals[k].system):
+                b.setdefault("goals_inside", {}).setdefault(lp.get("word") or "unmeasured", []).append(k)
     for b in boxes.values():
-        b["status"] = next((w for w in WORST if b["loops"].get(w)), None)
+        # its outline: the worst of the goals inside it that the view depends on (an edge brings them here: the
+        # owner's decision of 2026-12-01); every other goal's state is its quiet "inside" line, never the parent failing
+        held = {w: [k for k in ks if here in scoped_in(spec, "goal", k)] for w, ks in (b.get("goals_inside") or {}).items()}
+        b["status"] = next((w for w in WORST if held.get(w)), None)
+        b["inside"] = inside_words(b.get("goals_inside") or {})
         b["ports"].sort(key=lambda p: (p["side"], p["label"]))
     for e in edges:
         e["loops"] = [k for k, lp in (g.get("loops") or {}).items() if e["source"] in lp["nodes"] and e["target"] in lp["nodes"]]

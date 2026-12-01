@@ -193,7 +193,9 @@ def plan(doc, chain: Chain, inst: str, entry, w: Where | None, defaults: dict, d
         chain.checks += [(under, tw, tt, "systems", inst, system),
                          *((under, tw, tt, s, n, x) for s, entries in made.marked.items() for n, x in entries.items()),
                          *((under, tw, tt, "uses", n, x) for n, x in made.sections.get("uses", {}).items())]
-    if not (t.once and ("systems", inst) in doc.defined):     # a once template's system, when the model declares it, is the model's
+    # an instance's system, when the model declares it (to give it show: or within:), is the model's, once or not
+    # (docs/proposals/hierarchical-views.md 3.2)
+    if ("systems", inst) not in doc.defined:
         sw = own(via, *mine) if mine else via                  # a nested use's system: the outer instance's
         chain.steps.append(("put", "systems", inst, as_map(system, sw), sw))
         if t.once:

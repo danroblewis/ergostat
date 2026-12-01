@@ -84,7 +84,26 @@ export function systemSize(n: any): [number, number] {
   const lw = (ps: any[]) => Math.max(0, ...ps.map((p) => textWidth(p.label + (p.value ? "  " + p.value : ""))));
   const w = Math.max(240, textWidth(n.label) * 1.25 + 150, lw(side("west")) + lw(side("east")) + 60,
     n.remote ? textWidth(n.remote.says) + 40 : 0, n.upkeep ? textWidth(UPKEEP) + 40 : 0);
-  return [w, Math.max(96, SYS_TOP + Math.max(side("west").length, side("east").length) * SYS_ROW + 6 + (n.inner?.length ? 16 : 0))];
+  const extra = sysLines(n);
+  return [Math.max(w, ...extra.map((l) => textWidth(l.text) * 0.92 + (l.points ? SYS_SPARK + 44 : 32))),
+    Math.max(96, sysLinesTop(n) + extra.length * SYS_LINE + (extra.length ? 4 : 0))];
+}
+/** A closed module's lines under its ports (docs/proposals/hierarchical-views.md 3.3, SPEC §4a *Drawn as parts*): the
+ *  first three measures it shows (its show:, else what its goals hold; none for a remote or ergostat's upkeep), each
+ *  its name and value with a sparkline of its points on its own scale, then its goals in its own words, quietly. */
+export const SYS_LINE = 16, SYS_SPARK = 56;
+export interface SysLine { text: string; points?: unknown; measure?: any; quiet?: boolean }
+export function sysLines(n: any): SysLine[] {
+  const ms = n.remote ? [] : (n.measures || []).slice(0, 3);
+  const out: SysLine[] = ms.map((m: any) => ({
+    text: `${m.label} ${m.value ?? "?"}${m.unit ? " " + m.unit : ""}`, points: m.points, measure: m }));
+  if (n.inside) out.push({ text: n.inside, quiet: true });
+  return out;
+}
+export function sysLinesTop(n: any): number {
+  const ports = n.ports || [];
+  const rows = Math.max(ports.filter((p: any) => portSide(p) === "west").length, ports.filter((p: any) => portSide(p) === "east").length);
+  return SYS_TOP + rows * SYS_ROW + 6 + (n.inner?.length ? 16 : 0);
 }
 export function sdSize(n: any): [number, number] {
   if (n.kind === "stock") {
@@ -268,6 +287,7 @@ export function bdSize(n: any): [number, number] {
   else if (fn.expr) { w = Math.max(w, textWidth(fn.expr) + 24); h = 54; }
   if (n.role === "subsystem") { w += 18; h = Math.max(h, 54); }
   if (n.upkeep) { w = Math.max(w, textWidth(UPKEEP) * 0.9 + 20); h += 16; }
+  if (n.role === "subsystem" && n.inside) { w = Math.max(w, textWidth(n.inside) * 0.9 + 20); h += 16; }   // its goals, quietly
   const cap = bdCaption(n);
   if (cap) w = Math.max(w, textWidth(cap) * 0.9 + 12);
   return [Math.round(w), Math.max(h, (sideN + 1) * BD.PORT) + (cap ? BD.TIER : 0)];

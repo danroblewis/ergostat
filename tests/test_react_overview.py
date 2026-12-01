@@ -61,7 +61,8 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     pg.locator("[data-panel='health']").get_by_text("No alarm, fault, failing sensor or daemon down.").wait_for(timeout=WAIT)
     # what it costs, right after the goals: a row of AI spend, CPU and memory over the window, each its own chart (the
     # model query's costs, a line its own and one each internal subsystem), and what consumed the most
-    assert ids[2:5] == ["costs-spend", "costs-cpu", "costs-memory"], ids
+    # (after Inside: a row a subsystem, modelling's here; hierarchical views phase 2)
+    assert ids[2:6] == ["inside", "costs-spend", "costs-cpu", "costs-memory"], ids
     for x in ("costs-spend", "costs-cpu", "costs-memory"):
         pg.locator(f"[data-panel='{x}'] .time-chart, [data-panel='{x}'] .panel-body p").first.wait_for(timeout=WAIT)
     pg.locator("[data-panel='costs-top'] table, [data-panel='costs-top'] .panel-body p").first.wait_for(timeout=WAIT)

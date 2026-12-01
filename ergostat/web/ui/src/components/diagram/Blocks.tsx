@@ -59,7 +59,8 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
   if (n.kind === "port") {
     return <g><rect className="hit bd-line bd-fill" width={w} height={h} rx={h / 2} /><Sym fn={fn} x={w / 2} y={h / 2 + 4} size={12} /></g>;
   }
-  const cap = bdCaption(n), band = cap ? 12 : 0, bh = h - band - (n.upkeep ? 16 : 0);
+  const said = n.role === "subsystem" && n.inside ? 16 : 0;
+  const cap = bdCaption(n), band = cap ? 12 : 0, bh = h - band - (n.upkeep ? 16 : 0) - said;
   return (
     <g>
       <rect className="hit bd-line bd-fill" width={w} height={h} strokeDasharray={n.upkeep ? "6 4" : undefined} />
@@ -73,6 +74,7 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
               {n.role === "subsystem" && n.size && <text x={w / 2} y={bh / 2 + 18} className="bd-note" textAnchor="middle">{n.size}</text>}
             </>}
       </g>
+      {said > 0 && <text x={w / 2} y={h - 8 - (n.upkeep ? 16 : 0)} className="bd-note sys-inside" textAnchor="middle">{n.inside}</text>}
       {n.upkeep && <text x={w / 2} y={h - 8} className="bd-note sys-upkeep" textAnchor="middle">{UPKEEP}</text>}
       {(n.identified || n.declared) && <text x={w} y={-5} className="bd-note bd-ident" textAnchor="end">{n.identified ? "identified" : n.declared}</text>}
       {n.alarm && <AlarmMark n={n} />}

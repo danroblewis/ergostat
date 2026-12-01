@@ -312,6 +312,26 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
 - Tests: browser, on the aws-sim copy: `sessions`' box at the top level draws three measure lines with sparklines and
   its state; unit: a `goal.NAME` in `show:` is a row of the parent's goal table, ancillary, and a bad one is a finding.
 
+### As built (2026-12-01), where it differs from the plan above
+
+- **Phase 1:** attention and the goal tables follow decision 4 (the system's own and what crosses in; no `or state =
+  stuck`), so a goal stuck two levels down is in its own system's attention, not the middle one's.
+- **Phase 2:** the goal tables stay goal-only (a row's link goes to a goal); each child is a row of a new *Inside*
+  table under them (`$system | where kind = system | show name, goals inside, inside`), quiet when there is none. A
+  `system` part reads `goals inside`, `stuck`, `state`, `inside` and `shows`. `costs` was left as it was (it already
+  counts a system with everything inside it), and a `budget` is in every system above the blocks it covers. The Process
+  view draws the view's projections; a child's projections **as one step** was not built (a child's projections are
+  not drawn at its parent's level at all). On the aws-sim copy the built-in `session` projection is ergostat's own, in
+  no system's view until a part uses it, so the top level's map no longer draws it.
+- **Phase 3:** the measures come with the box in the graph answer (no request of the page's own) and grow the box; the
+  Dynamics view no longer moves them to the panel only. The outline is heavy only for a goal inside that the view
+  depends on (decision 4); every other goal's state is the box's quiet "inside" line, in the Blocks view too. **τ (how
+  fast a closed block answers) was not built**: no reading of it exists to show yet without inventing one; it belongs
+  with phase 4's inner-versus-outer check. `show: goal.NAME` draws that goal on the box and puts **no** row in the
+  parent's goal table (decision 4); a goal outside the system is an error, `show-outside`. The model may declare any
+  instance's system; its declaration takes the use's place whole (its `within:` too). `modelling` is one dashed box on
+  the top-level Overview's Dynamics and Blocks (no `drop where internal` there), with no measures unless its `show:`.
+
 ### Phase 4: honesty and suggestions (two to three days; can wait)
 
 - The residual on a box: an aggregate `show:` measure drifting from its parts, and an inner loop not clearly faster

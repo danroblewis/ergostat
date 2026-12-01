@@ -785,6 +785,8 @@ svg.sd .sd-cloud { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1
 svg.sd .sd-module { fill: var(--sd-paper); stroke: var(--frame-mark); stroke-width: 1.2; }
 svg.sd .sd-module.sys-off { stroke: var(--sd-ink); stroke-width: 2; }      /* a goal in it off */
 svg.sd .node .sd-port-name { fill: var(--sd-ink); }
+svg.sd .sys-spark { stroke: var(--sd-ink); stroke-width: 1; }          /* a module's measure: ink, its own scale */
+svg.sd .sys-measure text { fill: var(--sd-ink); }
 /* a closed module's sparklines (dynamics.js): each on its own scale, written after it; a gap where nothing was read */
 svg.sd .node .sd-spark-name { fill: var(--sd-ink); }
 svg.sd .node .sd-spark-value { fill: var(--sd-ink); font-variant-numeric: tabular-nums; }

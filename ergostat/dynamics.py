@@ -469,9 +469,8 @@ def finish(g: dict) -> dict:
             n["loopCount"] = counted(g.get("causalLoops") or [], n["label"])
             n["charted"] = [{"part": x["part"], "label": x["label"], **{k: x[k] for k in ("value", "stale", "missing",
                             "unchecked") if k in x}} for x in n.get("measures") or []]   # its panel charts them,
-            n["measures"] = []                         # its box draws three as sparklines (dynamics.js: sdSparks), no rows
-            n["status"] = None
-            n["loops"] = {}
+            n["measures"] = (n.get("measures") or [])[:3]   # its box draws three, each a line with its sparkline
+            n["loops"] = {}                            # (its status: the goals inside it the view depends on, fold.py)
     return g
 
 
