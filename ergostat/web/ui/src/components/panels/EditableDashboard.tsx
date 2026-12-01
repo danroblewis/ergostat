@@ -113,13 +113,18 @@ export type Editing = {
  *  `start`: editing from the first (a new dashboard); `onDone`: after a save or a reset, with the name it was saved
  *  under. With no `target` (or on a public, read-only name) nothing is editable. `before`: what Save writes first (a
  *  projection's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
-export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level, investigate }: {
+export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level, investigate,
+  hint, drafting: draftFirst = false }: {
   base: DashboardDef | null; target: SaveTarget | null; saved?: boolean; bind?: Record<string, string>; start?: boolean;
   onDone?: (name: string, reset: boolean) => void; onCancel?: () => void; before?: () => Promise<void>;
   /** a page drawn from a default: Save offers its two levels (PageLevel) */
   level?: PageLevel;
   /** an Inbox entry's or a goal's id: Investigate with AI asks its question (only when clicked) */
   investigate?: string;
+  /** a query the owner started from (the Query page's Make a dashboard of this…): given the drafter as a hint */
+  hint?: { source: string; query: string };
+  /** opened to draft: the Draft with AI box focused */
+  drafting?: boolean;
 }): Editing {
   const { refresh, pages } = useDashboards();
   const { design, setDesign } = useDesign();
@@ -145,6 +150,19 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   const askedHere = useRef(false);
   const lastAsk = useRef<Asking>({});
   const [question, setQuestion] = useState("");
+  const [fromPage, setFromPage] = useState(false);          // "Start from this page": its panels given the drafter
+  const [focusBox, setFocusBox] = useState(draftFirst);     // the box focused once it is drawn
+  const box = useRef<HTMLTextAreaElement>(null);
+  const grow = (el: HTMLTextAreaElement | null) => {       // the box grows with what is written in it, to a limit
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, 320)}px`;
+  };
+  useEffect(() => grow(box.current), [question]);
+  /** The page's own panels as saved (not the last answer's), each its title, query and kind. */
+  const ownPanels = () => (draft ?? withIds(flatten(base?.panels || [])))
+    .filter((x) => !isRow(x) && !aiIds.current.has(x.id!)).map((d) => { const { inRow: _r, ...x } = plainOf(d); return x as PanelDef; });
+  const pageHas = !isNew && flatten(base?.panels || []).some((x) => !isRow(x));
 
   const area = useRef<HTMLDivElement>(null);
   const latest = useRef<PanelDef[]>([]);
@@ -159,6 +177,12 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   }, [draft, focus]);
 
   const begin = () => { setDraft(withIds(flatten(base?.panels || []).map((d) => ({ ...d })))); setError(null); setCopied(""); };
+  useEffect(() => {                                   // Draft a page with AI…: the box focused once it is drawn
+    if (!focusBox || !editing || !box.current) return;
+    box.current.focus();
+    box.current.scrollIntoView?.({ block: "nearest" });
+    setFocusBox(false);
+  }, [focusBox, editing]);
   const cancel = () => {
     if (askedHere.current) asker.dropped();             // a page proposed and left unsaved
     askedHere.current = false;
@@ -171,13 +195,16 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     const ps = (a.panels || []).map((d, i) => ({ ...d, id: `ai-${a.of.slice(-6)}-${i + 1}` }));
     const old = aiIds.current;
     aiIds.current = new Set(ps.map((d) => d.id));
-    setDraft((prev) => [...(prev ?? withIds(flatten(base?.panels || [])).map((d) => ({ ...d }))).filter((x) => !old.has(x.id!)), ...ps]);
+    // started from this page: the draft is the whole page; else its panels follow the owner's own
+    setDraft((prev) => a.from_page ? ps
+      : [...(prev ?? withIds(flatten(base?.panels || [])).map((d) => ({ ...d }))).filter((x) => !old.has(x.id!)), ...ps]);
     if (isNew && a.title) setName((n) => n || a.title!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64));
     setQuestion(a.question);
     askedHere.current = true;
   };
   const askPage = async (how: "new" | "regenerate" | "fresh", what?: Asking) => {
-    const w = what ?? (how === "new" ? { question } : lastAsk.current);
+    const w = what ?? (how === "new"
+      ? { question, ...(fromPage && pageHas ? { start: ownPanels() } : {}), ...(hint ? { hint } : {}) } : lastAsk.current);
     if (!w.investigate && !(w.question || "").trim()) return;
     lastAsk.current = w;
     if (draft == null) begin();
@@ -421,6 +448,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       {investigate && <Button className="dash-investigate" onClick={() => askPage("new", { investigate })}
         title="Ask for panels that explain this, below its parts: the lowest rung that can answer does (a page kept before, else AI); shown unsaved">Investigate with AI</Button>}
       <Button className="dash-edit" onClick={begin} title="Change this dashboard where it is drawn; Save writes it to the model">Edit</Button>
+      <Button className="dash-draft-open" onClick={() => { begin(); setFocusBox(true); }}
+        title="Say what you are facing and what you want to know: a page is planned and drafted for it, shown unsaved (the editor, its box ready)">Draft a page with AI…</Button>
     </>
   ) : (
     <span className="dash-edit-bar" role="toolbar" aria-label="Editing this dashboard">
@@ -479,10 +508,14 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     <div className="dash-draft" role="group" aria-label="Draft with AI" data-testid="page-draft">
       <span className="dash-draft-ask">
         <label className="small muted" htmlFor="dash-draft-q">Draft with AI</label>
-        <input id="dash-draft-q" aria-label="The question this page should answer" value={question} disabled={asker.busy}
-          placeholder="a question this page should answer (or # … !!make)" onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); askPage("new"); } }} />
-        <Button onClick={() => askPage("new")} disabled={asker.busy || !question.trim()}>Draft</Button>
+        <textarea id="dash-draft-q" ref={box} rows={2} aria-label="The question this page should answer" value={question}
+          disabled={asker.busy} aria-keyshortcuts="Meta+Enter Control+Enter"
+          placeholder="What you are facing and what you want to know, in your own words: a sentence or a paragraph (⌘↵ drafts)"
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); askPage("new"); } }} />
+        <Button onClick={() => askPage("new")} disabled={asker.busy || !question.trim()} title="Plan and draft a page for it (⌘↵)">Draft</Button>
+        {pageHas && <label className="small dash-draft-from" title="Give the drafter this page's panels (their titles, queries and kinds) to start from; unchecked, it gets only the page's place and words, and draws a new idea">
+          <input type="checkbox" checked={fromPage} disabled={asker.busy} onChange={(e) => setFromPage(e.target.checked)} /> Start from this page</label>}
         {cur && <Button onClick={() => askPage("regenerate")} disabled={asker.busy}
           title={cur.higher ? "A new answer to the same question, from the rung above" : "A new draft of the same question"}>Regenerate</Button>}
         {cur && cur.rung !== "ai" && <Button onClick={() => askPage("fresh")} disabled={asker.busy}
@@ -497,9 +530,19 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         {asker.busy ? <span className="muted">Answering: the lowest rung that can answer first (a rule, a page kept before, then AI), each panel run and checked…</span>
           : asker.error ? <span>{asker.error}</span>
           : cur ? <span className="muted">{answerWords(cur)} Shown unsaved: Save keeps it, Cancel drops it.</span>
-          : <span className="muted">Ask a question: the panels that answer it are drafted here, unsaved.</span>}
+          : <span className="muted">Say what you are facing and what you want to know: a plan, then the panels that answer it, are drafted here, unsaved.</span>}
         {!asker.busy && cur?.session && <> <AppLink to={itemHref(cur.session)}>Its session</AppLink>.</>}
       </p>
+      {hint && !cur && <p className="small muted dash-draft-hint">From the query ({hint.source}): <code>{hint.query}</code></p>}
+      {!asker.busy && cur?.plan && (
+        <details open className="dash-draft-plan" data-testid="draft-plan">
+          <summary>The plan</summary>
+          {cur.plan.problem && <p>{cur.plan.problem}</p>}
+          {cur.plan.glance.length > 0 && <><p className="small muted">At a glance, in order</p>
+            <ol>{cur.plan.glance.map((t, i) => <li key={i}>{t}</li>)}</ol></>}
+          {cur.plan.panels.length > 0 && <><p className="small muted">The panels</p>
+            <ol>{cur.plan.panels.map((t, i) => <li key={i}>{t}</li>)}</ol></>}
+        </details>)}
     </div>
   );
 

@@ -91,8 +91,17 @@
 .dash-edit-bar .dash-drawn { flex-basis: 100%; }
 /* a question answered with a page (lib/draftPage.ts): the question's line, then who answered, in words */
 .dash-draft { margin: 0 0 var(--sp-3); padding-bottom: var(--sp-2); border-bottom: var(--hair) solid var(--line); }
-.dash-draft-ask { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
-.dash-draft-ask input { flex: 1 1 24rem; min-width: 12rem; }
+.dash-draft-ask { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-1); }
+.dash-draft-ask label { align-self: center; }
+.dash-draft-ask textarea { flex: 1 1 24rem; min-width: 12rem; min-height: 2.6em; max-height: 20rem; resize: vertical;
+  font: inherit; line-height: 1.4; color: var(--ink); background: var(--bg); border: var(--hair) solid var(--line-strong);
+  border-radius: var(--radius); padding: var(--sp-1) var(--sp-2); box-sizing: border-box; }                /* a paragraph: it grows with what is written (useEditing's grow) */
+/* the AI rung's plan, above its panels: a document in words, folded by its summary */
+.dash-draft-plan { margin: var(--sp-2) 0 0; max-width: 72ch; }
+.dash-draft-plan summary { cursor: pointer; font-weight: 600; }
+.dash-draft-plan p { margin: var(--sp-1) 0 0; }
+.dash-draft-plan ol { margin: var(--sp-0) 0 0; padding-left: 1.5em; }
+.dash-draft-hint code { white-space: pre-wrap; }
 .dash-draft-said { margin: var(--sp-1) 0 0; }      /* where the page is drawn from: a quiet line of its own */
 .dash-panel-tools { display: inline-flex; gap: var(--sp-0); }
 /* arranging while editing: a handle at the start of each panel's title row, its right and bottom edges to drag, and

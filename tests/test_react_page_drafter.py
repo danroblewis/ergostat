@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 import yaml
@@ -135,5 +137,120 @@ def test_investigate_with_ai_drafts_panels_below_an_inbox_entry_s_parts_saved_fo
     pg.get_by_test_id("page-draft").get_by_text(re.compile("Already answered by a rule: 0 panels")).wait_for(timeout=WAIT)
     assert pg.get_by_test_id("page-draft").get_by_text("drawn on this page already").count() == 1
     assert Path(str(script) + ".n").read_text() == calls
+    assert settled(pg) == []
+    pg.close()
+
+
+PLAN = {"plan": {
+    "problem": "Items of the projection task that entered running and never left it: the stock of tasks running, and "
+               "the items that stay in it.",
+    "glance": ["How many tasks are running now (the answer)", "Tasks by state: how running compares with stopped",
+               "Which tasks are running, the oldest first (where to look closer)"],
+    "panels": ["How many tasks are running now: a stat", "Tasks by state: bars", "The running tasks, oldest first: a table"]}}
+STUCK = {"dashboard": {"title": "Tasks stuck running", "panels": [
+    {"title": "How many tasks are running now", "source": "sql", "kind": "stat", "size": "s",
+     "query": "select count(*) as n from item_list where projection = :projection and state = 'running'"},
+    {"title": "Tasks by state", "source": "sql", "kind": "bars", "size": "l",
+     "query": "select state, count(*) as n from item_list where projection = :projection group by state order by n desc"},
+    {"title": "The running tasks, the oldest first", "source": "model", "kind": "table", "size": "full",
+     "query": "all | projection $projection | items | where state = running | show id, cluster, first | as table"}]}}
+PARAGRAPH = ("Every morning I open this list and I can't tell whether anything is wrong.\n"
+             "Some tasks seem to start and never stop, and I'd like to know how many, since when, and which ones, "
+             "so I know where to look first.\n"
+             "Mostly I want the answer at the top, and then the list.")
+
+
+def shots(pg, name: str, at=None):
+    """With DRAFT_SHOTS=DIR, the page at 1280 wide in light and dark, kept there to look at."""
+    d = os.environ.get("DRAFT_SHOTS")
+    if not d:
+        return
+    Path(d).mkdir(parents=True, exist_ok=True)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    for theme in ("light", "dark"):
+        pg.emulate_media(color_scheme=theme)
+        pg.mouse.move(0, 0)
+        if at is not None:
+            at.scroll_into_view_if_needed()
+        pg.wait_for_timeout(300)
+        pg.screenshot(path=str(Path(d) / f"draft-{name}-{theme}.png"), full_page=at is None)
+    pg.emulate_media(color_scheme="light")
+
+
+def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved(browser, site):
+    p, url, script = site
+    script.write_text(json.dumps([PLAN, STUCK, PLAN, STUCK]))
+    pg = opened(browser, url + "/task")
+    pg.locator("article.panel").first.wait_for(timeout=WAIT)
+    pg.get_by_role("button", name="Draft a page with AI…").click()
+    box = pg.get_by_test_id("page-draft")
+    ask = box.get_by_label("The question this page should answer")
+    pg.wait_for_function("document.activeElement && document.activeElement.id === 'dash-draft-q'", timeout=WAIT)
+    assert ask.evaluate("(e) => e.tagName") == "TEXTAREA"
+    h0 = ask.evaluate("(e) => e.getBoundingClientRect().height")
+    ask.fill(PARAGRAPH)
+    assert ask.evaluate("(e) => e.getBoundingClientRect().height") > h0             # (it grows with a paragraph)
+    assert box.get_by_label("Start from this page").is_checked() is False
+    ask.press("Enter")                                                               # (Enter is a new line: no draft)
+    assert not questions(p, "asked")
+    ask.press("ControlOrMeta+Enter")
+    plan = box.get_by_test_id("draft-plan")
+    plan.get_by_text("never left it").wait_for(timeout=WAIT)
+    assert plan.locator("ol").first.locator("li").all_inner_texts()[0] == "How many tasks are running now (the answer)"
+    panel(pg, "How many tasks are running now").wait_for(timeout=WAIT)
+    panel(pg, "The running tasks, the oldest first").wait_for(timeout=WAIT)
+    titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+    assert titles.index("How many tasks are running now") > 0                      # (after the page's own: a new idea)
+    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[0])
+    assert "start and never stop" in brief and "The page's `$projection` is `task`" in brief
+    assert "The page as it is now" not in brief
+    shots(pg, "plan", plan)
+    (drafted,) = questions(p, "drafted")
+    assert drafted["plan"] == PLAN["plan"] and drafted["from_page"] == 0
+    plan.locator("summary").click()                                               # (it folds)
+    assert plan.get_attribute("open") is None
+    # started from this page: its panels given, and the draft is the whole page
+    box.get_by_label("Start from this page").check()
+    box.get_by_role("button", name="Draft", exact=True).click()
+    box.get_by_test_id("draft-step").get_by_text("draft 2 of 2").wait_for(timeout=WAIT)
+    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[2])
+    assert "## The page as it is now: start from it" in brief
+    panel(pg, "Tasks by state").wait_for(timeout=WAIT)
+    titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+    assert titles == ["How many tasks are running now", "Tasks by state", "The running tasks, the oldest first"]
+    pg.locator("button[data-save=one]").click()
+    pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
+    text = "".join(f.read_text() for f in p.model.path.parent.glob("*.yaml"))
+    assert "all | projection $projection | items | where state = running" in text
+    deadline = time.time() + WAIT / 1000
+    while not questions(p, "kept") and time.time() < deadline:
+        pg.wait_for_timeout(100)
+    (kept,) = questions(p, "kept")
+    assert kept["level"] == "one" and kept["rung"] == "ai" and len(kept["kept"]) == 3
+    panel(pg, "The running tasks, the oldest first").wait_for(timeout=WAIT)
+    shots(pg, "dashboard")
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_the_query_page_makes_a_dashboard_of_its_query_a_hint_to_the_drafter(browser, site):
+    p, url, script = site
+    q = "select state, count(*) as n from item_list where projection = 'task' group by state"
+    script.write_text(json.dumps([PLAN, {"dashboard": {"title": "Tasks", "panels": [
+        {"title": "Tasks by state", "source": "sql", "kind": "bars", "query": q},
+        {"title": "Tasks by state, as a table", "source": "sql", "kind": "table", "query": q}]}}]))
+    pg = opened(browser, url + "/query?source=sql&q=" + quote(q))
+    pg.get_by_test_id("query-drawn-by").wait_for(timeout=WAIT)
+    pg.get_by_role("button", name="Make a dashboard of this…").click()
+    box = pg.get_by_test_id("page-draft")
+    pg.wait_for_function("document.activeElement && document.activeElement.id === 'dash-draft-q'", timeout=WAIT)
+    box.get_by_text("From the query (sql)").wait_for(timeout=WAIT)
+    assert box.get_by_label("Start from this page").count() == 0                   # (a new dashboard: no page yet)
+    box.get_by_label("The question this page should answer").fill("which tasks never stop?")
+    box.get_by_role("button", name="Draft", exact=True).click()
+    box.get_by_test_id("draft-plan").wait_for(timeout=WAIT)
+    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[0])
+    assert "## A query the owner started from" in brief and q in brief
+    assert questions(p, "drafted")[0]["hint"] == {"source": "sql", "query": q}
     assert settled(pg) == []
     pg.close()

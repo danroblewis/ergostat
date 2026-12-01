@@ -10,14 +10,25 @@ import { apiSend } from "./api";
    The last few answers are kept in this browser, to step back through. The owner's Save records it kept (at its
    level), Cancel dropped: nothing is written to the model but by the Save. */
 
+/** The AI rung's plan, written before it designs: the problem in ergostat's words, what to know at a glance (the
+ *  answer, what explains it, where to look closer), a line per panel. */
+export interface PagePlan { problem: string; glance: string[]; panels: string[] }
+
 export interface PageAnswer {
+  plan?: PagePlan | null;
+  /** the page's panels it was given to start from (0: a new idea) */
+  from_page?: number;
   ok: boolean; of: string; question: string; place: string; rung: string; rung_words: string; block: string;
   higher: boolean; title?: string; panels?: PanelDef[]; dropped?: { title: string; why: string }[]; note?: string | null;
   similar?: { of: string; question: string; at?: number; level?: string } | null; said?: string | null;
   session?: string | null; turns?: number; cost_usd?: number; error?: string;
 }
 
-export type Asking = { question?: string; investigate?: string };
+export type Asking = { question?: string; investigate?: string;
+  /** "Start from this page": the page's panels as saved, given the drafter as a starting point */
+  start?: PanelDef[];
+  /** a query the owner started from (the Query page's Make a dashboard of this…) */
+  hint?: { source: string; query: string } };
 
 const MOST = 5;
 const keyOf = (where: string) => `ergostat.page-drafts:${where}`;
@@ -70,6 +81,7 @@ export function usePageDraft(where: string, place: string, system: string, bind:
       const got = await apiSend<PageAnswer>("page/draft", {
         ...(what.investigate ? { investigate: what.investigate } : { question: what.question }),
         ...again, ...(how === "fresh" ? { fresh: true } : {}),
+        ...(what.start?.length ? { start: what.start } : {}), ...(what.hint ? { hint: what.hint } : {}),
         system: system || undefined, bind, where, place,
       }, since ? { since } : {});
       if (!got.ok) { setError(got.error || "Nothing was drafted."); return null; }

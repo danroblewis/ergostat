@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { stringify } from "yaml";
 import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
 import { viewOfQuery } from "../../components/diagram/model";
@@ -89,6 +89,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   /** "Make a goal…": what the action row draws for the query asked (none: nothing is drawn there) */
   goalAction?: (asked: Asked) => ReactNode }) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { table } = useDashboards();
   const source: Src = isSrc(params.get("source")) ? (params.get("source") as Src) : "model";
   const text = params.get("q") || "";
   const kind = params.get("kind") || KINDS_FIRST[source];
@@ -267,6 +269,9 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
 
       <div className="query-actions">
         <Button onClick={() => setAdding(true)} disabled={empty}>Add to a dashboard…</Button>
+        <Button disabled={empty} title="A new dashboard, its Draft with AI box ready: say what you want to know, and this query is given the drafter as a hint"
+          onClick={() => navigate(`${(table?.scopes[system]?.path || "/").replace(/\/$/, "") || "/"}?new=dashboard`,
+            { state: { newDashboard: Date.now(), hint: { source, query: text } } })}>Make a dashboard of this…</Button>
         <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }}>Copy YAML</Button>
         <Button onClick={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Button>
         {goalAction?.(asked)}

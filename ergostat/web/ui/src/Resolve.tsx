@@ -72,7 +72,9 @@ export default function Resolve() {
   }
   if ((state as any)?.newDashboard || q.get("new") === "dashboard") {   // (at its own address: ?new=dashboard)
     const system = at?.scope ?? "";
+    const h = (state as any)?.hint;
     return <NewDashboard key={(state as any)?.newDashboard ?? "new"} system={system}
+      hint={h && typeof h.source === "string" && typeof h.query === "string" ? { source: h.source, query: h.query } : undefined}
       onSaved={(name) => navigate(`${table.scopes[system]?.path.replace(/\/$/, "") || ""}/${encodeURIComponent(localOf(name, system))}`)}
       onCancel={() => navigate(-1)} />;
   }

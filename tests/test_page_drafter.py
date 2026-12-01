@@ -287,3 +287,68 @@ def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monke
         pd.answer(Live(p), p, {"question": "  # !!make"})
     with pytest.raises(pd.qd.Refused):
         pd.answer(Live(p), p, {"investigate": "pr/1"})
+
+
+PLAN = {"plan": {"problem": "Which items of the projection pr are open, and how long they have been.",
+                 "glance": ["How many prs are open now", "Which ones, the oldest first", "Each one's events"],
+                 "panels": ["How many prs are open: a stat", "Which prs: a table"]}}
+OTHER = {"plan": {"problem": "The prs opened over time.", "glance": ["The count"], "panels": ["How many: a stat"]}}
+TWO = dashboard({"title": "How many prs are open", "source": "sql", "query": COUNT, "kind": "stat"},
+                {"title": "Which prs", "source": "sql", "query": GOOD, "kind": "table"})
+
+
+def test_the_ai_rung_plans_first_the_plan_is_recorded_and_regenerate_makes_a_new_one(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    f = scripted(tmp_path, monkeypatch, [PLAN, TWO, OTHER, TWO])
+    live = Live(p)
+    got = pd.answer(live, p, {"question": "I keep losing track of the prs people opened; what is stuck?",
+                              "place": "projection:pr", "bind": {"projection": "pr"}})
+    assert got["ok"] and got["plan"] == PLAN["plan"] and got["turns"] == 2
+    said = prompts(f)
+    assert '{"plan": {"problem"' in said[0] and "the answer first" in said[0]      # (briefed to plan first)
+    assert "It is asked on the list of the projection `pr`'s items" in said[0]
+    assert "The page as it is now" not in said[0] and "The plan drafted before" not in said[0]
+    assert "Your plan is noted" in said[1]
+    (drafted,) = [e["data"] for e in p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")]
+    assert drafted["plan"] == PLAN["plan"] and drafted["from_page"] == 0
+    # Regenerate: told the plan before, it makes a new one, recorded with the new draft
+    again = pd.answer(live, p, {"question": got["question"], "of": got["of"], "after": "ai", "place": "projection:pr"})
+    assert again["plan"] == OTHER["plan"]
+    assert "The plan drafted before" in prompts(f)[2] and "how long they have been" in prompts(f)[2]
+    plans = [e["data"]["plan"] for e in p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")]
+    assert plans == [PLAN["plan"], OTHER["plan"]]
+    # a plan given inside the dashboard counts too; none at all is no plan, and the draft still stands
+    scripted(tmp_path, monkeypatch, [{"dashboard": {**TWO["dashboard"], "plan": OTHER["plan"]}}])
+    assert pd.answer(live, p, {"question": "which prs"})["plan"] == OTHER["plan"]
+    scripted(tmp_path, monkeypatch, [TWO])
+    assert pd.answer(live, p, {"question": "which prs are there"})["plan"] is None
+    assert pd.plan_of({"problem": " ", "glance": []}) is None
+    assert pd.plan_of({"glance": "one"}) == {"problem": "", "glance": ["one"], "panels": []}
+
+
+def test_start_from_this_page_passes_its_panels_and_a_query_s_hint_otherwise_only_its_words(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    f = scripted(tmp_path, monkeypatch, [PLAN, TWO])
+    live = Live(p)
+    got = pd.answer(live, p, {"question": "make it say which are stuck", "place": "projection:pr",
+                              "bind": {"projection": "pr"}, "start": PAGE + [{"panel": "row", "title": "A row"}]})
+    brief = prompts(f)[0]
+    assert got["ok"] and got["from_page"] == 2 and "## The page as it is now: start from it" in brief
+    assert '"title": "Which prs"' in brief and '"kind": "table"' in brief and GOOD in brief and "A row" not in brief
+    assert p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")[0]["data"]["from_page"] == 2
+    # unchecked: none of the page's panels, only its place and words
+    n = len(prompts(f))
+    got = pd.answer(live, p, {"question": "make it say which are stuck again", "place": "projection:pr",
+                              "bind": {"projection": "pr"}})
+    brief = prompts(f)[n]
+    assert got["from_page"] == 0 and "The page as it is now" not in brief and "Which prs" not in brief
+    assert "The page's `$projection` is `pr`" in brief and "projection `pr`'s items" in brief
+    # the Query page's Make a dashboard of this: its query a hint
+    n = len(prompts(f))
+    got = pd.answer(live, p, {"question": "a page about this", "place": "new", "hint": {"source": "sql", "query": COUNT}})
+    assert "## A query the owner started from" in prompts(f)[n] and COUNT in prompts(f)[n]
+    assert p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")[0]["data"]["hint"] == \
+        {"source": "sql", "query": COUNT}
+    n = len(prompts(f))
+    pd.answer(live, p, {"question": "a page about that", "hint": {"source": "nope", "query": COUNT}})
+    assert "A query the owner started from" not in prompts(f)[n]

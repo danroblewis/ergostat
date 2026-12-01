@@ -18,6 +18,13 @@ It is a loop of the modelling template (``pages: ask``), not a feature beside it
   ``SECONDS``, ``PER_CALL`` dollars a call, each counted against modelling's ``ai-daily``); no tools and no valve but
   its own: it reads only through queries ergostat runs on its read-only sources.
 
+The AI rung plans first (the owner, 2026-11-30: "It would need to generate a lot of the plan for my user experience
+itself"): its first answer is a short plan (the problem in ergostat's words; what the owner needs to know at a glance,
+in order; a line per panel), recorded with the draft and shown above its panels; a regeneration is told the plan before
+and makes a new one. It is given the page's place and words, and, only when the owner asks ("Start from this page"),
+the page's panels as a starting point; a query the owner started from (the Query page's "Make a dashboard of this…") is
+a hint.
+
 Each panel an AI rung drafts is tested as the query drafter tests one: run, and kept only when it answers in a shape
 its kind draws. When some fail, it is told which and why and gives the dashboard again; one that still fails after
 ``ROUNDS`` is dropped."""
@@ -45,6 +52,7 @@ MOST, LEAST = 8, 2           # panels in a draft
 SIZES = ("s", "m", "l", "full")
 LEVELS = ("item", "kind", "one", "every", "new")
 WORDS = ("system", "item", "goal", "agent", "projection", "session")   # the page's words a draft may take as $WORD
+START_MOST = 24              # a page's panels given as a starting point, at most
 
 
 class Refused(qd.Refused):
@@ -69,8 +77,32 @@ def place_of(investigated: str, place: str) -> str:
     return re.sub(r"[^\w.:/ -]", "", place or "")[:120]
 
 
+def plan_of(x) -> dict | None:
+    """A plan as the AI rung gives it (``{problem, glance: [...], panels: [...]}``), kept short; None when it says
+    nothing."""
+    if not isinstance(x, dict):
+        return None
+
+    def lines(v, most: int, n: int) -> list[str]:
+        v = v if isinstance(v, list) else [v] if isinstance(v, str) else []
+        return [str(t).strip()[:n] for t in v if isinstance(t, (str, int, float)) and str(t).strip()][:most]
+    plan = {"problem": str(x.get("problem") or "").strip()[:600], "glance": lines(x.get("glance"), 5, 300),
+            "panels": lines(x.get("panels"), MOST, 200)}
+    return plan if plan["problem"] or plan["glance"] or plan["panels"] else None
+
+
+def place_words(place: str) -> str:
+    """A place as the brief says it."""
+    kind, _, name = (place or "").partition(":")
+    return {"new": "a new dashboard", "projection": f"the list of the projection `{name}`'s items",
+            "item": f"one item's page, of the projection `{name}`", "dashboard": f"the dashboard `{name}`",
+            "page": f"the {name} page", "ergostat.inbox": f"an Inbox entry ({name})", "ergostat.goal": "a goal's page"
+            }.get(kind, f"`{place}`") if place else ""
+
+
 def _brief(spec, question: str, system: str, bind: dict, about: str, block: str = "page-drafter",
-           file: str = "page-drafter.md") -> str:
+           file: str = "page-drafter.md", place: str = "", start: list | None = None, hint: dict | None = None,
+           before: dict | None = None) -> str:
     text = qd.brief_of(spec, block, file)
     src = qd.brief_of(spec, qd.AGENT, "query-drafter.md")
     sources = src[src.index("## The four sources"):src.index("## The kinds of panel")].strip()
@@ -80,7 +112,17 @@ def _brief(spec, question: str, system: str, bind: dict, about: str, block: str 
             + (f"The page's system is `{system}` (`$system` in a model query, `:system` in SQL).\n" if system
                else "The page has no system: start a model query from `all` or a system's name.\n")
             + "".join(f"The page's `${k}` is `{v}` (`:{k}` in SQL): write `${k}`, never its value.\n" for k, v in words.items())
-            + (f"\n## What it is about\n\n{about}\n" if about else ""))
+            + (f"It is asked on {place_words(place)}.\n" if place else "")
+            + (f"\n## What it is about\n\n{about}\n" if about else "")
+            + ("\n## The page as it is now: start from it\n\nThe owner asked you to start from this page's panels "
+               "(each its title, query and kind, as saved). Keep those that answer the question, change or replace the "
+               "rest, and give the whole page, in the order it should be read:\n\n"
+               + "\n".join(json.dumps(x, ensure_ascii=False) for x in start) + "\n" if start else "")
+            + (f"\n## A query the owner started from\n\nIn {hint['source']}:\n\n    {hint['query']}\n\nIt is a hint: "
+               "use it, rework it or answer the question another way.\n" if hint else "")
+            + ("\n## The plan drafted before\n\nThe owner asked again (Regenerate): the last draft planned this. Make a "
+               "new plan, another way to answer the question, not the same panels again:\n\n"
+               + json.dumps(before, ensure_ascii=False) + "\n" if before else ""))
 
 
 def _rows(r: dict, most: int = 3) -> str:
@@ -183,7 +225,8 @@ def _said(text: str) -> dict | None:
             d = json.loads(raw)
         except ValueError:
             continue
-        if isinstance(d, dict) and (isinstance(d.get("try"), dict) or isinstance(d.get("dashboard"), dict) or d.get("cannot")):
+        if isinstance(d, dict) and (isinstance(d.get("try"), dict) or isinstance(d.get("dashboard"), dict)
+                                    or isinstance(d.get("plan"), dict) or d.get("cannot")):
             return d
     return None
 
@@ -216,8 +259,8 @@ def asked(p, question: str, where: str, place: str, investigated: str, by: str) 
 def converse(live, p, spec, block: str, brief: str, question: str, system: str, bind: dict, window: float, by: str,
              model: str, daily: float | None, rung: str = "ai", turns_most: int = TURNS, rounds_most: int = ROUNDS,
              clock=time.monotonic) -> dict:
-    """One AI block's answer: its run and session recorded, each call within ai-daily. ``{ok, title, panels, dropped,
-    why, session, turns, cost_usd}``."""
+    """One AI block's answer: its run and session recorded, each call within ai-daily. ``{ok, title, plan, panels,
+    dropped, why, session, turns, cost_usd}``: ``plan`` its plan (its first answer, or one given with the dashboard)."""
     from ..numbers import modeller, modeller_spend
     start = clock()
     run = _started(p, block, rung, model, question, by)
@@ -226,7 +269,7 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
     convo = [("ergostat", brief)]
     kept.line("user", brief)
     usd, tokens, turns, rounds = 0.0, 0, 0, 0
-    title, panels, dropped, why = "", [], [], "it gave no dashboard"
+    title, panels, dropped, why, plan = "", [], [], "it gave no dashboard", None
     try:
         while turns < turns_most:
             left = SECONDS - (clock() - start)
@@ -259,10 +302,15 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
             convo.append(("you", text))
             d = _said(text)
             if d is None:
-                reply = "That was not one JSON line of try, dashboard or cannot. Answer with exactly one."
+                reply = "That was not one JSON line of plan, try, dashboard or cannot. Answer with exactly one."
             elif d.get("cannot"):
                 why = f"it says it cannot: {str(d['cannot'])[:300]}"
                 break
+            elif isinstance(d.get("plan"), dict):
+                plan = plan_of(d["plan"]) or plan
+                reply = ("Your plan is noted. Now look only at what you must (try), then give the dashboard it plans, "
+                         "its panels in the plan's order." if plan else "That plan says nothing: give problem, glance "
+                         "and panels.")
             elif isinstance(d.get("try"), dict):
                 t = d["try"]
                 reply = "ergostat ran it: " + qd.shown(qd.run_query(live, p, str(t.get("source")), str(t.get("query") or ""),
@@ -270,6 +318,7 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
             else:
                 rounds += 1
                 x = d["dashboard"]
+                plan = plan or plan_of(x.get("plan"))
                 given = list(x.get("panels") or [])[:MOST] if isinstance(x.get("panels"), list) else []
                 title = str(x.get("title") or "").strip()[:120]
                 passed, failed, said = [], [], []
@@ -309,14 +358,15 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
     kept.ended(ok, usd, turns, json.dumps({"title": title, "panels": [x["title"] for x in panels]}) if ok else why)
     _ended(p, block, run, ok, start, why, {"cost_usd": round(usd, 6), "cost": "reported", "model": model, "turns": turns,
                                            "tokens": {"total": tokens}, "items": [kept.item]})
-    return {"ok": ok, "title": title, "panels": panels, "dropped": dropped, "why": None if ok else why,
+    return {"ok": ok, "title": title, "plan": plan, "panels": panels, "dropped": dropped, "why": None if ok else why,
             "session": kept.item, "turns": turns, "cost_usd": round(usd, 6), "model": model}
 
 
 def _ai(live, p, spec, a: dict) -> dict | None:
     """The AI rung: the page drafter drafts a whole dashboard."""
     model, daily = qd.ai_of(spec, "page-drafter")
-    brief = _brief(spec, a["question"], a["system"], a["bind"], a["about"])
+    brief = _brief(spec, a["question"], a["system"], a["bind"], a["about"], place=a["place"], start=a.get("start"),
+                   hint=a.get("hint"), before=a.get("before"))
     return converse(live, p, spec, "page-drafter", brief, a["question"], a["system"], a["bind"], a["window"], a["by"],
                     model, daily)
 
@@ -449,10 +499,12 @@ RUNS = {"rule": _rule, "program": _program, "narrow-ai": _narrow, "ai": _ai}
 # ---- answering: the ladder
 
 def answer(live, p, ask: dict, by: str = "owner") -> dict:
-    """``ask``: ``{question | investigate, of?, after?, fresh?, system?, bind?, where?, place?, window?}``: a new
+    """``ask``: ``{question | investigate, of?, after?, fresh?, system?, bind?, where?, place?, window?, start?,
+    hint?}``: a new
     question (or, with ``of``, a regeneration of that question, from the rung above ``after``; ``fresh``: the AI rung
-    only, "Draft new"). The lowest rung whose block the model declares and that can answer does. Returns ``{ok, of,
-    question, rung, rung_words, block, title, panels, dropped, ...}``, or ``{ok: false, error, of, ...}``. Raises
+    only, "Draft new"; ``start``: the page's panels as saved, given the AI rung as a starting point; ``hint``: ``{source,
+    query}``, a query the owner started from). The lowest rung whose block the model declares and that can answer does. Returns ``{ok, of,
+    question, rung, rung_words, block, title, plan, panels, dropped, from_page, ...}``, or ``{ok: false, error, of, ...}``. Raises
     qd.Off (no rung: pages off, or AI off and no lower rung) or Refused (nothing asked) before anything is recorded."""
     spec = getattr(p.model, "spec", None)
     if spec is None:
@@ -499,8 +551,19 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         tried = ladder
     if not of:
         of = asked(p, question, str(ask.get("where") or ""), place, item, by)
+    start = [x for x in (as_asked(d) for d in ask["start"][:START_MOST] if isinstance(d, dict)) if x] \
+        if isinstance(ask.get("start"), list) else []
+    h = ask.get("hint")
+    hint = {"source": h["source"], "query": h["query"].strip()[:2000]} if isinstance(h, dict) \
+        and h.get("source") in qd.SOURCES and isinstance(h.get("query"), str) and h["query"].strip() else None
+    before = None
+    if regenerated:                                  # the plan drafted last for this question: a new one is asked for
+        for e in reversed(p.events.query(n=None, item=of, type=f"{PROJECTION}.drafted")):
+            if isinstance((e.get("data") or {}).get("plan"), dict):
+                before = e["data"]["plan"]
+                break
     a = {"question": question, "system": system, "bind": bind, "window": window, "about": about, "by": by,
-         "place": place, "of": of, "investigated": item}
+         "place": place, "of": of, "investigated": item, "start": start, "hint": hint, "before": before}
     got, rung, block, passed = None, None, None, []
     for r, b in tried:
         try:
@@ -525,13 +588,14 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     panels = got.get("panels") or []
     p.events.add(f"{PROJECTION}.drafted", item=of, source="ergostat", data={
         "question": question, "rung": rung, "block": block, "title": got.get("title") or None,
-        "panels": [x["title"] for x in panels], "dropped": [x["title"] for x in got.get("dropped") or []],
+        "plan": got.get("plan"), "from_page": len(start), "hint": hint, "panels": [x["title"] for x in panels], "dropped": [x["title"] for x in got.get("dropped") or []],
         "cost_usd": got.get("cost_usd") or 0.0, "drafts": 1, "regenerations": 1 if regenerated else 0,
         "regenerated": regenerated, "session": got.get("session"), "similar": (got.get("similar") or {}).get("of"),
         "failed": None if ok else str(got.get("why") or "")[:300]})
     base = {"of": of, "question": question, "place": place, "rung": rung, "rung_words": qd.RUNGS[rung], "block": block,
             "higher": any(order.index(r) > order.index(rung) for r, _ in ladder), "session": got.get("session"),
-            "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0}
+            "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0, "plan": got.get("plan"),
+            "from_page": len(start)}
     if not ok:
         return {"ok": False, "error": f"Nothing answered it with a page: {got.get('why')}", **base}
     note = got.get("note") or (f"only {len(panels)} panel passed" if len(panels) < LEAST else None)
