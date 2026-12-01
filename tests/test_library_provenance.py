@@ -299,7 +299,7 @@ ARGVS = [["collect"], ["each"], ["ping"], ["due"], ["report"], ["modelling", "re
          ["modelling", "ai"], ["modelling", "redesign"], ["modelling", "review"], ["modelling", "events"],
          ["modelling", "draft"], ["modelling", "query"], ["modelling", "page"],
          ["modelling", "promote-pages"], ["modelling", "design-pages"], ["modelling", "discover"],
-         ["modelling", "discover-readings"], ["upkeep", "tidy"],
+         ["modelling", "discover-readings"], ["modelling", "draft-roles"], ["upkeep", "tidy"],
          ["upkeep", "rollup"], ["standin", "act"], ["standin", "level"], ["standin", "load"], ["standin", "signal"],
          ["todo", "batches"]]
 
