@@ -5,6 +5,7 @@ scripted. The program is replayed sandboxed on every kept run, sent back with th
 replay and sandbox, held for the owner, and once approved shadows the role sandboxed."""
 
 import json
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -22,6 +23,18 @@ from ergostat.store import Project
 PY = sys.executable
 FAKE = Path(__file__).parent / "fake_ai.py"
 pytestmark = pytest.mark.skipif(boxed.available() is not None, reason="a drafted program runs only sandboxed")
+
+
+def _no_namespaces() -> bool:
+    from ergostat import sandbox
+    return sandbox.backend() == "bwrap" and subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"],
+                                                           capture_output=True).returncode != 0
+
+
+# a program replayed or shadowing runs in the sandbox: as the other Linux-sandbox tests, skipped where bwrap is there
+# but cannot make its namespaces (Docker's syscall filter)
+boxed_runs = pytest.mark.skipif(_no_namespaces(), reason="bwrap cannot make its namespaces here (in the dev container: "
+                                                         "scripts/in_container.sh --sandbox)")
 
 ROLE = """
 import json, sys
@@ -75,6 +88,7 @@ def drafted(p, monkeypatch, **kw):
     return dr.run(p, ai=True, daily=10.0, **kw)
 
 
+@boxed_runs
 def test_no_rule_reproduces_it_so_a_program_is_drafted_replayed_and_sent_back_with_its_misses(tmp_path, monkeypatch):
     p, f = project(tmp_path, monkeypatch, [WRONG, RIGHT])
     runs(p, 30)
@@ -94,6 +108,7 @@ def test_no_rule_reproduces_it_so_a_program_is_drafted_replayed_and_sent_back_wi
     assert e["waits"].startswith("a drafted program waits for you")
 
 
+@boxed_runs
 def test_approved_it_shadows_the_role_sandboxed_and_agrees(tmp_path, monkeypatch):
     p, _ = project(tmp_path, monkeypatch, [RIGHT])
     runs(p, dr.MIN_KEPT)
@@ -134,6 +149,7 @@ def test_with_ai_off_only_a_rule_is_tried(tmp_path, monkeypatch):
     assert got["drafted"] == [] and got["tried"][0]["why"] == "ai is off" and not prompts(f)
 
 
+@boxed_runs
 def test_accept_all_approves_a_drafted_program_unless_the_owner_keeps_it(tmp_path, monkeypatch):
     p, _ = project(tmp_path, monkeypatch, [RIGHT], accept="all", programs="owner")
     runs(p, dr.MIN_KEPT)
