@@ -90,7 +90,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 21                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 22                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -102,7 +102,8 @@ VERSION = 21                # of the index's layout: a different one is rebuilt 
 #                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
 #                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
 #                             recorded, about an item or not; 20: run_links, a run's item kept past the cap; 21: stays, each
-#                             state's entries and closed stays in log-spaced buckets, folded as moves are)
+#                             state's entries and closed stays in log-spaced buckets, folded as moves are;
+#                             22: ladder.* kept in marks, each role's ladder events read from there)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)

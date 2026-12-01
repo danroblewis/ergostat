@@ -1,6 +1,7 @@
 """A role's readings on the ladder (docs/bible/proposals/ladder-moves.md §6): agreement over the last N sampled,
 what was skipped, approvals and corrections, the actions held, cost, and its moves; folded from the role's own
-``ladder.*`` events (its object's, by item: read once, then only from the last seq: never a scan of the record).
+``ladder.*`` events (its object's, by item: read once, then only from the last seq; from the item index's marks when
+the record has one: never a scan of the record).
 And its outcomes: the share of a span its goals were met, against the span before."""
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ import threading
 import time
 from collections import deque
 
+from ..spec import projections
 from . import core
 
 N = 50                       # agreement is said over the last N sampled
@@ -122,7 +124,7 @@ def fold(p, role: str) -> dict:
         s = _CACHE.get(key)
         if s is None or s["seq"] > top:                                 # (a record replaced under us: again)
             s = _CACHE[key] = blank()
-        for e in p.events.query(n=None, item=core.item_of(role), type="ladder.*", after_seq=s["seq"] or None):
+        for e in projections.query(p, "ladder.*", n=None, item=core.item_of(role), after_seq=s["seq"] or None):
             step(s, e)
         s["seq"] = max(s["seq"], top)
         return s

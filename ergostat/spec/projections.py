@@ -66,7 +66,7 @@ TYPED = {"steptest": "steptest"}      # a family whose events' types start other
 FORGOTTEN = "ergostat.forgotten"
 MARKS = ("loop.*", "goal.stuck", "goal.acting", "trigger.tripped", "trigger.reset", "steptest.offered", "steptest.approved", "ergostat.daemon.failed",
          "ergostat.daemon.started", EXPIRED, f"{MODEL_CHANGE}.*", f"{MODELLING_REQUEST}.*", FORGOTTEN,
-         "ergostat.claim.contradicted")
+         "ergostat.claim.contradicted", "ladder.*")      # (ladder.*: each role's own, ladder/readings.py)
 CHAINS = {"person.asked": (0, True), "agent.ran": (0, False),            # type: (chain, whether it asks)
           "block.advised": (1, True), "block.approved": (1, False), "block.denied": (1, False)}
 LATEST = ("agent.ran", "agent.failed", "agent.started", "controller.decided", "valve.opened", "auxiliary.set",
