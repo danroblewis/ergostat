@@ -123,8 +123,8 @@ def _held(vals: list[float | None]) -> list[float | None]:
     return out
 
 
-FREE_MARKER: str | None = None   # the label a sensor's free samples carry (the owner's decision, 2026-12-01; its name
-#                                  once it lands): with it, only those; until then every sample under a name of its own
+FREE_MARKER: str | None = "ergostat_sensor"   # the label a sensor's free samples carry, its writer (the owner's decision,
+#                                         2026-12-01): only samples carrying it are free series
 
 
 def _not_free(spec):
@@ -301,10 +301,6 @@ def item_of(identity: str) -> str:
     return f"{PROJECTION}/{hashlib.sha256(identity.encode()).hexdigest()[:10]}"
 
 
-def _has_flow(spec, a: str, b: str) -> bool:
-    return any(f.source == a and f.target == b for f in spec.flows.values())
-
-
 def _rate(f: dict, w: float) -> dict:
     """A found rate as the search wrote it (per step), with its numbers per hour too."""
     r = dict(f.get("rate") or {})
@@ -331,7 +327,7 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
             continue
         reads = sorted({x for x in _reads(f) if x in alias})
         g = gains.get((a, b, tuple(reads)), {})
-        if a in chosen and b in chosen and not _has_flow(spec, a, b):
+        if a in chosen and b in chosen:
             out.append({**common, "identity": f"flow:{a}->{b}", "what": "flow", "about": [f"stock.{a}", f"stock.{b}"],
                         "title": f"{a} → {b}", "gain": g.get("gain"), "rate": _rate(f, w),
                         "says": f"a flow from {a} to {b} the model lacks: {b} gains about what {a} loses"
@@ -365,7 +361,7 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
             out.append({**common, "identity": f"drift:{n}", "what": "drift", "about": [f"stock.{n}"], "title": f"{n} drifts",
                         "drift_per_hour": round(hr, 6), "wobble": u.get("wobble"),
                         "says": f"{n} changes by {hr:+.4g} an hour that neither the model's flows nor those found explain"})
-    return out
+    return [x for x in out if duplicate(x, spec) is None]      # (what the model already has, by structure: no finding)
 
 
 def _reads(f: dict) -> list[str]:
@@ -418,13 +414,65 @@ def record(p, found: list[dict], info: dict, run: str | None = None, source: str
     return moved
 
 
+def duplicate(x: dict, spec) -> str | None:
+    """The part of the model that already says what finding ``x`` says, by structure, never by name (the owner,
+    2026-12-01: modelling once drafted one chain four times, sessions-running-2, -3 and -4); None when the model lacks
+    it. A flow: a flow from its first stock to its second (or a two-way one between them). A hidden stock: a stock
+    already between them, fed from the first and feeding the second. A driver: a flow of its stock that already reads
+    its auxiliary (in its equation or its driven-by). A drift says what is unexplained, never a part: none."""
+    what = x.get("what")
+    ends = [a.removeprefix("stock.") for a in x.get("about") or [] if a.startswith("stock.")]
+    flows = list(spec.flows.values())
+    if what == "flow" and len(ends) == 2:
+        a, b = ends
+        got = next((f for f in flows if (f.source, f.target) == (a, b)
+                    or (f.two_way and {f.source, f.target} == {a, b})), None)
+        return f"flow.{got.name}" if got else None
+    if what == "hidden" and len(ends) == 2:
+        a, b = ends
+        for h in spec.stocks:
+            if h not in (a, b) and any(f.source == a and f.target == h for f in flows) \
+                    and any(f.source == h and f.target == b for f in flows):
+                return f"stock.{h}"
+        return None
+    if what == "driver" and ends:
+        aux = {s.removeprefix("auxiliary.") for s in x.get("series") or [] if s.startswith("auxiliary.")}
+        for f in spec.flows_of(ends[0]) if aux else ():
+            refs = {r.split(".", 1)[-1] for r in (f.equation.refs if getattr(f, "equation", None) else [])}
+            if aux & (refs | set(getattr(f, "driven_by", None) or [])):
+                return f"flow.{f.name}"
+    return None
+
+
 def for_improver(p, spec=None, most: int = 12) -> list[dict]:
-    """What the improver's input carries (``discovery``): the standing findings, strongest first, each with its id
-    (to cite as ``discovery:<id>``) and its evidence."""
+    """What the improver's input carries (``discovery``): the standing findings the model does not already have
+    (``duplicate``), strongest first, each with its id (to cite as ``discovery:<id>``) and its evidence."""
+    spec = spec or p.model.spec
     keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "drift_per_hour", "runs", "lag", "window",
             "first_seen", "seen")
     return [{"id": i.id, "state": i.state, **{k: i.fields[k] for k in keep if i.fields.get(k) is not None},
-             "inferred": True} for i in standing(p, spec)[:most]]
+             "inferred": True} for i in standing(p, spec) if duplicate(i.fields, spec) is None][:most]
+
+
+def drawable(p, spec=None) -> list[dict]:
+    """What the Dynamics view draws, inferred (``graph.control``): each standing flow and hidden stock the model does
+    not already have, with its words: its rate, the reporting lag, the searches that found it."""
+    spec = spec or p.model.spec
+    if not on(spec):
+        return []
+    out = []
+    for i in standing(p, spec):
+        f = i.fields
+        if f.get("what") not in ("flow", "hidden") or duplicate(f, spec) is not None:
+            continue
+        ends = [a.removeprefix("stock.") for a in f.get("about") or [] if a.startswith("stock.")]
+        if len(ends) != 2 or not all(e in spec.stocks for e in ends):
+            continue
+        out.append({"id": i.id, "what": f["what"], "from": ends[0], "to": ends[1], "title": f.get("title") or "",
+                    "says": f.get("says") or "", "rate": (f.get("rate") or {}).get("per_hour"),
+                    "delay_s": f.get("delay_s"), "lag": f.get("lag"), "runs": int(f.get("runs") or 1),
+                    "gain": f.get("gain")})
+    return out
 
 
 def cited(p, iid: str, spec=None):
@@ -456,7 +504,7 @@ def proposal(x: dict, spec) -> dict | None:
     """A strong, stable flow finding as a structure change: the flow, its equation a share of its source an hour, and
     the share a parameter to estimate (started from the search's number); None when the model has the flow now."""
     a, b = (s.removeprefix("stock.") for s in x["about"])
-    if a not in spec.stocks or b not in spec.stocks or _has_flow(spec, a, b):
+    if a not in spec.stocks or b not in spec.stocks or duplicate(x, spec) is not None:
         return None
     per_hour = (x.get("rate") or {}).get("per_hour")
     if per_hour is None:

@@ -94,9 +94,9 @@ def readings(p: Project, now: float, n: int = N, free: bool = True) -> None:
     return xs
 
 
-LATENCY_LABELS = {"__name__": "rds_read_latency_ms", "db": "orders"}
-NOISE_LABELS = {"__name__": "cache_noise", "node": "n1"}
-LATENCY = 'rds_read_latency_ms{db="orders"}'
+LATENCY_LABELS = {"__name__": "rds_read_latency_ms", "db": "orders", "ergostat_sensor": "rds-feed"}
+NOISE_LABELS = {"__name__": "cache_noise", "node": "n1", "ergostat_sensor": "cache-feed"}
+LATENCY = 'rds_read_latency_ms{db="orders",ergostat_sensor="rds-feed"}'
 
 
 ANSWER = {"strategy": "kalman_lna", "nll": 300.0, "lag": 0, "hidden": [],
@@ -297,3 +297,48 @@ def test_the_stand_in_improver_proposes_a_strong_stable_flow(tmp_path, monkeypat
                                        "description": line["edit"][0]["set"]["description"]}}
     assert line["edit"][1]["set"]["value"] == 36.0 and line["edit"][1]["set"]["estimate"] is True
     assert dv.proposal({**x, "about": ["stock.a", "stock.b"]}, p.model.spec) is not None
+
+
+HIDDEN = {**ANSWER, "hidden": ["a~b"],
+          "flows": [*ANSWER["flows"], {"from": "a", "to": "a~b", "rate": {"form": "proportional", "stock": "a", "k": 0.1}},
+                    {"from": "a~b", "to": "b", "rate": {"form": "proportional", "stock": "a~b", "k": 0.25}}],
+          "kalman": {"trace": ["hidden a~b (gain, delay 4.0): BIC gain 30.0"]}}
+
+
+def test_drawn_inferred_on_the_dynamics_view_and_never_a_copy(tmp_path, monkeypatch):
+    """A standing flow is drawn as the residual is (a dashed pipe, a hollow bow tie: inferred), a hidden stock a box
+    with a dashed outline; once the model has what one says, by structure and under any name (the sessions-running-2
+    case: one chain drafted again under new names), it is neither drawn, nor given to the improver, nor cited."""
+    from ergostat import graph, state
+    from ergostat.numbers import improve as im
+    p = project(tmp_path)
+    readings(p, time.time())
+    assert run_program(p, monkeypatch) == 0
+    info = {"stocks": ["a", "b"], "width": W, "since": 0, "until": 1, "points": N, "steps": N}
+    dv.record(p, dv.findings(HIDDEN, info, p.model.spec), info, run="r2")
+    drawn = {x["what"]: x for x in dv.drawable(p)}
+    assert set(drawn) == {"flow", "hidden"}
+    g = graph.control(p.model, state.snapshot(p), graph.select(p.model))
+    mine = [n for n in g["nodes"] if n.get("discovery")]
+    flow = next(n for n in mine if n["id"] == f"discovery:{drawn['flow']['id']}")
+    assert flow["kind"] == "valve" and flow["inferred"] and "found by 2 searches" in flow["how"]
+    box = next(n for n in mine if n["kind"] == "stock")
+    assert box["inferred"] and box["label"] == "a → ? → b"
+    ours = [e for e in g["edges"] if e.get("discovery")]
+    assert len(ours) == 6 and all(e["inferred"] for e in ours)
+    ids = {x["what"]: x["id"] for x in dv.for_improver(p)}
+    # the model now has both, written under other names (as the chain drafter once wrote sessions-running-2)
+    text = (tmp_path / "ergostat.yaml").read_text()
+    text = text.replace("flows:\n", "flows:\n  a-onward-2: {from: a, to: b}\n"
+                        "  into-sessions-running-2: {from: a, to: sessions-running-2}\n"
+                        "  out-of-sessions-running-2: {from: sessions-running-2, to: b}\n", 1)
+    text = text.replace("stocks:\n", "stocks:\n  sessions-running-2: {unit: items}\n", 1)
+    (tmp_path / "ergostat.yaml").write_text(text)
+    p = Project(mdl.load(tmp_path))
+    assert dv.duplicate(dv.cited(p, ids["flow"]).fields, p.model.spec) == "flow.a-onward-2"
+    assert dv.duplicate(dv.cited(p, ids["hidden"]).fields, p.model.spec) == "stock.sessions-running-2"
+    assert dv.drawable(p) == [] and {x["what"] for x in dv.for_improver(p)} == {"drift"}
+    assert not [n for n in graph.control(p.model, state.snapshot(p), graph.select(p.model))["nodes"] if n.get("discovery")]
+    with pytest.raises(im.ProposeError, match=r"a copy: the model already has what it says \(flow.a-onward-2\)"):
+        im.Evidence(p, p.model.spec).check(f"discovery:{ids['flow']}")
+    assert "flow" not in {x["what"] for x in dv.findings(ANSWER, info, p.model.spec)}   # found again: no finding

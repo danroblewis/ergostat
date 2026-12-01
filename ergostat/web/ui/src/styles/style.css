@@ -805,6 +805,8 @@ svg.sd .sd-leader { stroke: var(--sd-ink); stroke-width: 0.6; opacity: 0.55; fil
 svg.sd .edge.inferred .pipe-out { stroke-dasharray: 7 4; }
 svg.sd .node.inferred .sd-pipe-out { stroke-dasharray: 7 4; }
 svg.sd .node.inferred .sd-valve { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.2; }
+/* a stock the structure finder inferred, nobody measures it: its box dashed, as an inferred pipe is */
+svg.sd .node.k-stock.inferred .sd-stock { stroke-dasharray: 7 4; }
 /* information, not material: connectors, shadows and stubs in the ink's second tone; a goal's gap driving its flow full ink */
 svg.sd .edge .sd-connector { stroke: var(--sd-ink-2); stroke-width: 1.5; }
 svg.sd .edge .sd-head { fill: var(--sd-ink-2); stroke: none; }

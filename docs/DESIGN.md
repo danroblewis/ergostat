@@ -120,7 +120,10 @@ Over a window (default 1 hour), with every rate taken over the time actually rec
   quantities, so a stock that loses what its flows do not say has an outflow to a cloud): a flow of its own from the
   stock to a cloud when it fell short (from a cloud when it rose more), its rate the residual over the window's hours,
   its pipe dashed and its bow tie hollow, labelled "inferred: not explained by its flows" (invariants 7 and 11: it is
-  evidence, inferred from the record, never declared; graph.py, `residual:STOCK`).
+  evidence, inferred from the record, never declared; graph.py, `residual:STOCK`). What the structure finder infers the
+  model lacks (owner, 2026-12-01; SPEC §12e, *Discovery*) is drawn the same way: a flow between two stocks a dashed pipe
+  with a hollow bow tie, a stock nobody measures a box with a dashed outline, each labelled "inferred: found by N
+  searches" with its rate (`discovery:ID`); never what the model already has, and solid once a change writes it.
 - **The error** is e = r − y, the control convention: negative when the value is too high, 0 on a
   one-sided setpoint's satisfied side.
 - **A loop** is open (cannot close: it needs a sensor on the stock itself, since a sensor on a flow

@@ -202,6 +202,35 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         a, b = (f"stock:{n}", cid) if out else (cid, f"stock:{n}")
         edges.append(_edge(a, fid, "pipe", residual=n, inferred=True, polarity="-" if out else None))
         edges.append(_edge(fid, b, "pipe", residual=n, inferred=True, arrow=True, polarity=None if out else "+"))
+    # what the structure finder inferred the model lacks (numbers/discovery.py, standing, never what the model already
+    # has): drawn as the residual is, inferred, between two stocks drawn here: a flow a dashed pipe with a hollow bow
+    # tie; a stock nobody measures a box with a dashed outline, its pipes dashed. Accepted into the model, it is a part
+    # of it and drawn as any declared part (and no longer here)
+    for x in snap.get("discovery") or []:
+        a, b = x["from"], x["to"]
+        if a not in stocks_drawn or b not in stocks_drawn:
+            continue
+        unit = m.stocks[a].unit if a in m.stocks else ""
+        how = (f"inferred: found by {x['runs']} search{'es' if x['runs'] != 1 else ''}"
+               + (f", lag {x['lag']} steps" if x.get("lag") else ""))
+        tail = f" (gain {fmt(x['gain'])}); not declared: the improver may propose it" if x.get("gain") is not None else \
+            "; not declared: the improver may propose it"
+        fid, systems = f"discovery:{x['id']}", sorted(set(in_system.get(a, [])) | set(in_system.get(b, [])))
+        if x["what"] == "flow":
+            nodes.append(_node(fid, "valve", x["title"], flow=None, discovery=x["id"], inferred=True, rate=x.get("rate"),
+                               rateText=rates.text(x.get("rate"), unit, rates.override_of(spec, a) or per) if x.get("rate")
+                               is not None else None, how=how, description=x["says"] + tail, systems=systems))
+            edges.append(_edge(f"stock:{a}", fid, "pipe", discovery=x["id"], inferred=True, polarity="-"))
+            edges.append(_edge(fid, f"stock:{b}", "pipe", discovery=x["id"], inferred=True, arrow=True, polarity="+"))
+            continue
+        sid = f"{fid}:stock"
+        nodes.append(_node(sid, "stock", f"{a} → ? → {b}", unit=unit, discovery=x["id"], inferred=True, how=how,
+                           description=x["says"] + tail, systems=systems, memory=True))
+        for (u, v), end in (((f"stock:{a}", sid), "in"), ((sid, f"stock:{b}"), "out")):
+            vid = f"{fid}:{end}"
+            nodes.append(_node(vid, "valve", "", flow=None, discovery=x["id"], inferred=True, how=how, systems=systems))
+            edges.append(_edge(u, vid, "pipe", discovery=x["id"], inferred=True, polarity="-"))
+            edges.append(_edge(vid, v, "pipe", discovery=x["id"], inferred=True, arrow=True, polarity="+"))
     for n in (x for x in m.flows if x in flows_drawn):      # what a flow's rate follows: an influence, not a pipe
         for src in m.flows[n].driven_by:
             sid = f"flow:{src}" if src in m.flows else f"stock:{src}"         # a stock's or an auxiliary's node

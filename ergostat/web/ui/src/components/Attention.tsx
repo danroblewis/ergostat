@@ -13,6 +13,7 @@ const LEGEND: Record<string, [string, string][]> = {
     ["stock (level)", "what accumulates; it changes only by its flows"],
     ["flow (rate)", "a pipe with its valve, into or out of a stock; the head shows which way"],
     ["unexplained (dashed)", "a stock's residual: what its known flows do not explain, to or from a cloud, inferred from the record, never declared"],
+    ["found, not declared (dashed)", "what the structure finder inferred from the readings that the model lacks: a flow between two stocks, or a stock nobody measures (its box dashed); a hint the improver may propose, drawn solid once the model has it"],
     ["connector, + / − / ?", "the cause rises, the effect rises above (+) or falls below (−) what it would have been; ? not known"],
     ["module", "a system closed: its connection points are what crosses its edge (Open draws its parts in place; Into draws it alone)"],
   ],

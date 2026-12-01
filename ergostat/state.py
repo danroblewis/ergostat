@@ -159,6 +159,19 @@ def moved(project, flow: str, t0: float, t1: float) -> float | None:
 moved_count = counted       # (the snapshot's name for it: ``counted`` is a local there)
 
 
+def _discovered(project) -> list[dict]:
+    """The structure finder's standing findings the Dynamics view draws, inferred (``discovery.drawable``); none when
+    discovery is off or its projection cannot be read now."""
+    spec = getattr(project.model, "spec", None)
+    if spec is None or "ergostat.discovery" not in spec.items:
+        return []
+    from .numbers import discovery as dv
+    try:
+        return dv.drawable(project, spec)
+    except Exception:                                    # (a drawing never fails for a hint)
+        return []
+
+
 def snapshot(project, window: float = WINDOW, now: float | None = None) -> dict:
     """The state at ``now`` (default: now), over the window before it; a past ``now`` looks back. ``as_of``: the last
     event the record held as it was read (``seq``) and when the answer was made (``made``): how old it is. What it
@@ -452,7 +465,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
     snap = {"at": now, "live": live, "window": window, "recorded": max(0.0, now - start) if oldest else 0.0,
             "starts": oldest, "before_record": bool(oldest and now < oldest),
             "stocks": stocks, "flows": flows, "loops": loops, "residuals": residuals,
-            "agents": agents}
+            "agents": agents, "discovery": _discovered(project)}
     snap["sensors_failing"] = sensors_failing(project, now)
     snap["sensors_unmeasurable"] = sensors_unmeasurable(project, now)
     snap["hints"] = ladder_hints(project, snap)

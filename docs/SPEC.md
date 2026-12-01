@@ -9162,6 +9162,19 @@ least 4 ln n, n the search's steps: eight times what BIC asks of the one number 
 3 searches in a row): the flow, its equation a share of its source an hour, the share a parameter to estimate started
 from the search's number. `check` says whether discovery is on and on what.
 
+**Never a copy** (the owner, 2026-12-01, after modelling drafted one chain four times: sessions-running-2, -3 and -4).
+A finding that says what the model already has, judged by structure and never by name (`discovery.duplicate`: a flow
+from its first stock to its second, or a two-way one between them; a stock between its two stocks, fed from the first
+and feeding the second; a flow of its stock already reading its auxiliary), is not recorded as found, not given to the
+improver, not drawn, and cited as evidence it is refused (`a copy: the model already has what it says (flow.X)`).
+
+**Drawn, inferred** (the owner: "a dashed outline is good before" there is confidence in it). The Dynamics view draws
+each standing flow and hidden stock the model lacks between two stocks it draws, as it draws a stock's residual
+(DESIGN.md §8.1; `graph.control`, `discovery:ID`): a flow a dashed pipe with a hollow bow tie between its stocks, a
+hidden stock a box with a dashed outline and dashed pipes, each labelled with its rate and "inferred: found by N
+searches, lag L steps"; its side panel says "inferred: the model lacks it (the structure finder)". Once a change built
+on it is written, it is a part of the model, drawn solid as any declared part, and (a copy now) no longer drawn here.
+
 ### The loop, in the model
 
 One line, `uses: {modelling: {use: modelling}}` (the built-in template `modelling`, section 2a; `docs/ADDING.md`

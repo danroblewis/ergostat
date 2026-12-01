@@ -365,6 +365,8 @@ class Evidence:
                 raise ProposeError(f"{ev}: no finding of the structure finder stands by that id (found or found again "
                                    f"by its newest search)")
             f = it.fields
+            if (have := dv.duplicate(f, self.spec)) is not None:     # (by structure: never the same thing twice)
+                raise ProposeError(f"{ev}: a copy: the model already has what it says ({have})")
             return (f"inferred by the structure finder ({f.get('strategy') or 'kalman_lna'}): {f.get('says')}"
                     + (f"; log-likelihood gain {f['gain']:.3g}" if isinstance(f.get("gain"), int | float) else "")
                     + f"; found by {int(f.get('runs') or 1)} search(es)")
