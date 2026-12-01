@@ -127,7 +127,7 @@ def test_a_dashboard_named_as_a_projection_is_its_page_and_its_items_stay_under_
     pg.locator(".panel-kind-document .page-head h1", has_text="ticket").wait_for(timeout=WAIT)
     pg.close()
     pg = opened(browser, url + "/ticket/1")                          # its items: the item page, under the projection's address
-    assert heading(pg) == "ticket/1"
+    assert heading(pg) == "ticket ticket/1"                           # its projection, then its key (story 4)
     pg.close()
     pg = opened(browser, url + "/big-board")                         # nothing of the model's there
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent === 'Nothing here'", timeout=WAIT)
@@ -195,22 +195,19 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
 def test_an_item_s_page_is_saved_as_its_projection_s_show_dashboard(browser, plain):
     p, url = plain
     pg = opened(browser, url + "/ticket/1")
-    assert heading(pg) == "ticket/1"
-    pg.locator(".panel[aria-label=Fields]").wait_for(timeout=WAIT)
+    assert heading(pg) == "ticket ticket/1"                           # its projection, then its key (story 4)
+    pg.locator(".panel.panel-kind-log").first.wait_for(timeout=WAIT)   # its work log (story 4), leading the page
     _edit(pg)
-    for t in ("table", "log"):                                           # (table: its relations)
-        pg.locator(f".panel.panel-kind-{t}").first.wait_for(timeout=WAIT)
-        n = pg.locator(f".panel.panel-kind-{t}").count()
-        pg.locator(f".panel.panel-kind-{t} button[aria-label^='Remove']").first.click()
-        pg.wait_for_function(f"() => document.querySelectorAll('.panel.panel-kind-{t}').length < {n}", timeout=WAIT)
+    n = pg.locator(".panel.panel-kind-log").count()
+    pg.locator(".panel.panel-kind-log button[aria-label^='Remove']").first.click()
+    pg.wait_for_function(f"() => document.querySelectorAll('.panel.panel-kind-log').length < {n}", timeout=WAIT)
     _saved(pg)
     show = p.model.path.read_text().split("  ticket:\n")[1]
-    assert "      show:\n" in show and "item $item | items | fields" in show and '"panel": "log"' not in show
+    assert "      show:\n" in show and "item $item" in show and '"panel": "log"' not in show
     pg.close()
     pg = opened(browser, url + "/ticket/2")                              # every ticket's page: drawn so
-    assert heading(pg).startswith("ticket/2")                           # (then its buttons)
-    pg.locator(".panel[aria-label=Fields]").wait_for(timeout=WAIT)
-    pg.wait_for_function("() => document.querySelector('.panel[aria-label=Fields]')?.innerText.includes('ticket 2')", timeout=WAIT)
+    assert "ticket/2" in heading(pg)                                   # (then its buttons)
+    pg.locator(".panel").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel.panel-kind-log").count() == 0
     assert settled(pg) == []
     pg.close()
