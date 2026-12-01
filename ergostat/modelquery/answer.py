@@ -1228,7 +1228,7 @@ def as_series(st: State, at) -> dict:
                 "empty": "not measurable yet: the model has none of the parts it asks for"}
     if not out:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
-                         "valves, goals' r, y and u, blocks' spend, budgets)", at)
+                         "valves, goals' r, y and u, blocks' spend and agreement share, budgets)", at)
     if a.candles:
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": _candled(st, out, gr), "unit": "",
                 "roles": list(CANDLE)}
@@ -1488,6 +1488,9 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
     if n.kind == "block" and c == "spend today":
         got = _series_of(a, f"sum(ergostat_run_cost_usd{{block={label(n.name)}}})")
         return (got[0][1] if got else None), "count"
+    if n.kind == "block" and c == "agreement share":   # agreement over the last N compared, at each bucket's end
+        from ..ladder import readings as lrd
+        return lrd.agreement_series(a.p, n.name, gr), "level"
     if n.kind == "budget" and c == "spent":
         got = _series_of(a, R._spend(n.props.get("covers") or ["-"]))
         return (got[0][1] if got else None), "level"

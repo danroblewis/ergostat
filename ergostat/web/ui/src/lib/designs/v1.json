@@ -253,6 +253,27 @@
      }
     },
     {
+     "panel": "time-chart",
+     "id": "agreement",
+     "title": "Its agreement over time",
+     "size": "m",
+     "quiet": true,
+     "note": "on the move down the ladder: the share of the last 50 compared where its candidate decided as it did, at each step of the window (a move begins it afresh)",
+     "query": {
+      "model": "all | where kind = block and name = $agent | show agreement share | as series"
+     },
+     "draw": {
+      "style": "step",
+      "legend": "none",
+      "nulls": "gap",
+      "y": {
+       "min": 0,
+       "max": 1
+      },
+      "empty": "Nothing compared in this window."
+     }
+    },
+    {
      "panel": "table",
      "id": "what-it-made",
      "title": "What it made",

@@ -577,6 +577,16 @@ $system | goal tasks-running-held | show r, y, u | as series
 
 Time chart.
 
+**A role's agreement over time, on its move down the ladder.** At the end of each step, the share of the last 50
+compared where its candidate decided as it did (a move begins it afresh), read from the role's own `ladder.compared`;
+none before anything was compared.
+
+```query
+all | where kind = block and name = triage | show agreement share | as series
+```
+
+Time chart.
+
 **The open items of a projection, by state, over time.**
 
 ```query

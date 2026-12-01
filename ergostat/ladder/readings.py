@@ -171,3 +171,32 @@ def readings(p, spec, role: str, now: float | None = None) -> dict:
             "decided": s["decided"], "approved": dict(s["approved"]), "corrected": s["corrected"],
             "held": list(s["held"].values()), "cost": cost, "since": s["since"],
             "outcomes": outcomes(p, spec, role, s["since"] or s["first"], now), "moves": list(s["moves"])}
+
+
+def agreement_series(p, role: str, gr) -> list[float | None]:
+    """Agreement over time: at the end of each bucket of the grid ``gr``, the share agreed of the last N compared (as
+    ``agreement`` says it then; a move begins it afresh), None before anything was compared. Read from the role's own
+    events by item: the newest N before the window and those in it, never a scan of the record."""
+    item, types = core.item_of(role), "ladder.compared,ladder.moved,ladder.returned"
+    before = p.events.query(n=N, item=item, type=types, until=gr.since)
+    seen = {e["id"] for e in before}
+    inside = [e for e in p.events.query(n=None, item=item, type=types, since=gr.since, until=gr.until)
+              if e["id"] not in seen]
+    window: deque = deque(maxlen=N)
+
+    def fold_one(e):
+        if e["type"] == "ladder.compared":
+            window.append(bool((e.get("data") or {}).get("agree")))
+        else:
+            window.clear()
+    for e in before:
+        fold_one(e)
+    out: list[float | None] = []
+    i = 0
+    for b in range(gr.n):
+        end = min(gr.until, gr.start + (b + 1) * gr.step)
+        while i < len(inside) and inside[i]["time"] <= end:
+            fold_one(inside[i])
+            i += 1
+        out.append(sum(window) / len(window) if window else None)
+    return out

@@ -198,7 +198,8 @@ reserve); the readings, folded from the role's own events (`readings.py`) and re
 the time than in the same span before it stood alone (judged once it has stood a day; after a dismissal, a day later)
 returned to approval at `sample: 1`, the incumbent it replaced written back from what its `ladder.moved` kept (`was`:
 the candidate's name and the incumbent's lines; a move to alone made before that was kept is not asked about); the agents' ladder and an agent's
-"Its place" show the role mid-move; and a simulation of a whole walk (`scripts/ladder_sim.py`,
+"Its place" show the role mid-move; agreement over time (`show agreement share | as series`, the share of the last N
+compared at each step, from the role's own `ladder.compared`) drawn on the agent page beside its move; and a simulation of a whole walk (`scripts/ladder_sim.py`,
 `tests/test_ladder_sim.py`), with the engine's own path tested in `tests/test_ladder_engine.py`.
 
 Left:
@@ -207,5 +208,3 @@ Left:
 - an action held for a person and answered in the Inbox is taken there for a flow or an auxiliary; a command to a block
   or a goal's setpoint held that way is refused (it needs the running engine to take it).
 - an item-taking role's decision is its output lines; the state it moves its item to is not compared yet.
-- the role's ladder over time as its own chart (agreement by day) on its page: its object's page
-  (`/item/ergostat.ladder/ROLE`) has its history; a time series of `ladder.compared` is the next panel.
