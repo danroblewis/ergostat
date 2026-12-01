@@ -406,6 +406,41 @@ def _failing(a: Asker, n: Node) -> str | None:
     return ((x.get("last") or {}).get("data") or {}).get("note") or "failed"
 
 
+def _ladder(a: Asker, n: Node) -> dict:
+    """The block's role on the ladder (the ladder package's readings): its move, phase and readings, folded from its
+    own ``ladder.*`` events; empty for a block that never moved."""
+    key = ("ladder", n.name)
+    if key not in a.memo:
+        got: dict = {}
+        spec = a.spec
+        b = spec.blocks.get(n.name) if spec is not None else None
+        if b is not None:
+            from ..ladder import readings as lrd
+            try:
+                r = lrd.readings(a.p, spec, n.name, a.until)
+            except Exception:                                    # (a record that cannot be read: nothing said)
+                r = None
+            if r and (b.moving is not None or r["moves"]):
+                got = r
+        a.memo[key] = got
+    return a.memo[key]
+
+
+def _ladder_said(a: Asker, n: Node) -> str | None:
+    """The role's place on the ladder in a line: "moving to narrow-ai (triage-narrow): shadow, matched 47 of the 50
+    sampled"."""
+    r = _ladder(a, n)
+    if not r:
+        return None
+    if r["phase"] == "alone":
+        last = r["moves"][-1] if r["moves"] else None
+        return f"alone since its last move: {last.get('why') or 'accepted'}" if last else None
+    if r["candidate"] == "retired":
+        return f"retired check: nothing runs; {r['outcomes']['said']}"
+    sample = f", 1 in {round(1 / r['sample']):g}" if r["sample"] and r["sample"] < 1 else ""
+    return f"moving to {r['candidate_rung']} ({r['candidate']}): {r['phase']}{sample}, {r['agreement']['said']}"
+
+
 RUNG_WORDS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
 RUNG_HINTS = ("the most general agent", "a universal AI agent", "an AI agent with one job",
               "a short model call with fixed answers", "deterministic code", "a threshold or a table",
@@ -1190,6 +1225,18 @@ READINGS: dict[str, dict[str, tuple]] = {
                   None if _agent(a, n).get("running_stopped") else _running_since(a, n))),   # (none once ergostat stopped)
               "state": (COMPUTED, "text", _agent_state),
               "rung n": (LITERAL, "number", _rung_n),
+              "ladder": (COMPUTED, "text", _ladder_said),
+              "moving to rung": (LITERAL, "text", lambda a, n: _ladder(a, n).get("candidate_rung")),
+              "ladder phase": (LITERAL, "text", lambda a, n: _ladder(a, n).get("phase")),
+              "agreement share": (COMPUTED, "number", lambda a, n: (_ladder(a, n).get("agreement") or {}).get("share")),
+              "agreement said": (COMPUTED, "text", lambda a, n: (_ladder(a, n).get("agreement") or {}).get("said")),
+              "sampled": (COMPUTED, "number", lambda a, n: (_ladder(a, n).get("agreement") or {}).get("n")),
+              "skipped": (COMPUTED, "number", lambda a, n: sum((_ladder(a, n).get("skipped") or {}).values())
+                          if _ladder(a, n) else None),
+              "held": (COMPUTED, "number", lambda a, n: len(_ladder(a, n)["held"]) if _ladder(a, n) else None),
+              "ladder outcomes": (COMPUTED, "text", lambda a, n: (_ladder(a, n).get("outcomes") or {}).get("said")),
+              "decision cost": (COMPUTED, "number", lambda a, n: (_ladder(a, n).get("cost") or {}).get("candidate")),
+              "moves": (COMPUTED, "number", lambda a, n: len(_ladder(a, n)["moves"]) if _ladder(a, n) else None),
               "ran": (COMPUTED, "bool", lambda a, n: bool(_agent(a, n).get("runs")) and not _collects(a, n)),
               "failed in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("failed")),
               "durations": (COMPILED, "json", _durations),

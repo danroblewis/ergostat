@@ -1157,7 +1157,7 @@
      "fit": true,
      "note": "What the runs cost over the page's window: dollars their AI sessions cost (as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, the CPU time of each run's processes (user and system), and the most memory one run held. Open an agent for what it is and its history, run by run.",
      "query": {
-      "model": "all | where kind = block and scope = $system | show name, rung, rung n, rung hint, exception, exception why, not run, not run why, roles, hints, runs in window, last run, runs when, cost in window, cost known, tokens in window, cpu in window, peak memory | sort rung n, name | as table"
+      "model": "all | where kind = block and scope = $system | show name, rung, rung n, rung hint, exception, exception why, not run, not run why, roles, ladder, hints, runs in window, last run, runs when, cost in window, cost known, tokens in window, cpu in window, peak memory | sort rung n, name | as table"
      },
      "draw": {
       "group": [
@@ -1196,6 +1196,11 @@
         "format": "list",
         "lines": true,
         "none": "no roles"
+       },
+       {
+        "name": "ladder",
+        "title": "on the ladder",
+        "none": ""
        },
        {
         "name": "hints",
@@ -1593,7 +1598,7 @@
      "quiet": true,
      "note": "the role on the move (moving:): its phase, its candidate, and how often the candidate decided as it did",
      "query": {
-      "model": "all | where kind = block and name = $agent and phase | show phase, moving to, agreement | as document"
+      "model": "all | where kind = block and name = $agent and phase | show phase, moving to, agreement, agreement said, skipped, held, ladder outcomes, decision cost | as document"
      },
      "draw": {
       "format": "fields",
@@ -1611,6 +1616,34 @@
        {
         "name": "agreement",
         "none": "nothing compared yet"
+       },
+       {
+        "name": "agreement said",
+        "title": "sampled",
+        "none": ""
+       },
+       {
+        "name": "skipped",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "held",
+        "title": "held for you",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "ladder outcomes",
+        "title": "outcomes",
+        "none": ""
+       },
+       {
+        "name": "decision cost",
+        "title": "cost a decision",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
        }
       ]
      }

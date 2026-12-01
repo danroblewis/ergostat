@@ -151,9 +151,9 @@ def test_the_roles_readings_are_model_query_readings(tmp_path):
     run(p)
     now = time.time()
     got = answer(Live(p), p, "all | where kind = block and name = sorter | show ladder, ladder phase, moving to, "
-                 "moving to rung, agreement, agreement said, sampled | as table", {}, now - 3600, now + 5, 60,
+                 "moving to rung, agreement share, agreement said, sampled | as table", {}, now - 3600, now + 5, 60,
                  time.monotonic() + 10, False)
     (r,) = [dict(zip([c["name"] for c in got["columns"]], x)) for x in got["rows"]]
     assert r["ladder"] == "moving to rule (sorter-rule): shadow, matched 0 of the 1 sampled"
-    assert (r["ladder phase"], r["moving to"], r["moving to rung"], r["agreement"], r["sampled"]) == \
+    assert (r["ladder phase"], r["moving to"], r["moving to rung"], r["agreement share"], r["sampled"]) == \
         ("shadow", "sorter-rule", "rule", 0.0, 1)
