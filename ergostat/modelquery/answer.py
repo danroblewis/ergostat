@@ -17,9 +17,9 @@ from ..query.spread import box as spread_box
 from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
-from .parse import EXPAND, SELECT, Query, QueryError, Step, parse
-from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, part_of, path, prop_of,
-                     start_parts, stubs, test, unbound, unfiltered)
+from .parse import EXPAND, ORDERED, SELECT, Query, QueryError, Step, parse
+from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, number_of, part_of, path,
+                     prop_of, start_parts, stubs, test, unbound, unfiltered)
 
 ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
             "document", "points", "response")
@@ -510,6 +510,12 @@ def _sql_where(c, b: Binding, expr: dict, types: dict, params: dict) -> str | No
         names = [":" + _bound(params, "w", b.text(v)) for v in c.value]
         return f"{_as_text(c.prop, expr, types, params)} in ({', '.join(names)})"
     op, v = c.value
+    if op in ORDERED:                                # (a number or a duration: a number's value alone, else no pass;
+        if types.get(c.prop) not in (None, "number", "duration", "time") or c.prop in ("id", "state", "latest"):
+            return None                              #  a text: held against the rows, where it is said)
+        key = _bound(params, "w", number_of(b.text(v), v.at))
+        e = expr[c.prop]
+        return f"(typeof({e}) in ('integer', 'real') and {e} {op} :{key})"
     key = _bound(params, "w", b.text(v))
     return f"{_as_text(c.prop, expr, types, params)} {dict((('=', '='), ('!=', '!='), ('~', 'glob')))[op]} :{key}"
 

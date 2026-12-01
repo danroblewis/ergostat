@@ -102,7 +102,7 @@ const highlight = tagHighlighter([
 
 // ---- completing at the cursor
 
-const TOKEN = /#[^\n]*|\$[A-Za-z0-9_-]*|'[^']*'?|"[^"]*"?|!=|[|,()=~-]|[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/g;
+const TOKEN = /#[^\n]*|\$[A-Za-z0-9_-]*|'[^']*'?|"[^"]*"?|!=|<=|>=|[|,()=~<>-]|[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/g;
 
 /** The text before the cursor as the words and symbols it is made of (comments left out). */
 export function tokensOf(text: string): string[] {
@@ -190,6 +190,7 @@ export function modelCompletion(get: () => Vocabulary, variables: () => string[]
     if (step === "where" || (step === "drop" && seg[1] === "where")) {
       if (["where", "and", "or", "not", "("].includes(last)) return list(props());
       if (["=", "!=", "~"].includes(last)) return list(values(seg[seg.length - 2]));
+      if (["<", ">", "<=", ">="].includes(last)) return null;           // (a number or a duration: 5, 30s, 2h)
       if (last === "in" && seg[seg.length - 2] === "in") return list(values("in"));
       if (last === "in") return list(v.systems.map((s) => opt(s, "a system")));
       if (last === "(" || last === ",") {

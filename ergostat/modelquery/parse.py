@@ -23,7 +23,8 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     as         = "as" shape-name ;
     along      = "along" kinds ;   kinds = edgekind { "," edgekind } ;
     cond       = conj { "or" conj } ;   conj = term { "and" term } ;
-    term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" ) value | "in" "(" value { "," value } ")" ] ;
+    term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ) value
+               | "in" "(" value { "," value } ")" ] ;   (* < > <= >=: a number or a duration, 5, 1.5, 30s, 5m, 2h, 1d *)
     part       = nodekind "." name | variable ;   column = word { word } ;   variable = "$" word ;
 
 A variable is a token of the parse, bound from the request's values when the query is answered, never spliced into
@@ -52,7 +53,8 @@ MOST_WITHIN = 20
 MOST_FIRST = 5000
 _WORD_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 _WORD = _WORD_START | set(".-/*:@?[]")
-_SYMBOLS = {"|", ",", "(", ")", "=", "~", "-"}
+_SYMBOLS = {"|", ",", "(", ")", "=", "~", "-", "<", ">"}
+ORDERED = ("<", ">", "<=", ">=")     # where: a number or a duration compared (select.test)
 
 
 class QueryError(Exception):
@@ -126,8 +128,8 @@ def tokens(text: str) -> list[Tok]:
                 raise QueryError("this quoted text is never closed", (i, n))
             out.append(Tok("string", text[i + 1:j], i, j + 1))
             i = j + 1
-        elif c == "!" and text[i + 1:i + 2] == "=":
-            out.append(Tok("sym", "!=", i, i + 2))
+        elif c in "!<>" and text[i + 1:i + 2] == "=":
+            out.append(Tok("sym", c + "=", i, i + 2))
             i += 2
         elif c in _SYMBOLS:
             out.append(Tok("sym", c, i, i + 1))
@@ -266,7 +268,7 @@ class _Parser:
             self.fail("a property goes here (kind, name, in, internal, rung, inferred, state, or a column)")
         self.next()
         prop = t.text
-        if self.tok.kind == "sym" and self.tok.text in ("=", "!=", "~"):
+        if self.tok.kind == "sym" and self.tok.text in ("=", "!=", "~", *ORDERED):
             op = self.next().text
             v = self.value("a value")
             return Cond("cmp", prop=prop, value=(op, v), at=(t.at, v.at[1]))

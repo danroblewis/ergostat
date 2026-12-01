@@ -3243,7 +3243,7 @@ def event_terms(cond) -> str | None:
         return None if inner is None else f"not ({inner})"
     if cond.op == "test":
         return "unexplained()" if cond.prop == "unexplained" else None
-    if cond.op == "cmp" and cond.prop in EVENT_PROPS and cond.value[1].kind != "var":
+    if cond.op == "cmp" and cond.prop in EVENT_PROPS and cond.value[1].kind != "var" and cond.value[0] in ("=", "!=", "~"):
         op, v = cond.value
         path = EVENT_PROPS[cond.prop]
         return f"glob({path}, {text(v.text)})" if op == "~" else f"{path} {'==' if op == '=' else '!='} {text(v.text)}"

@@ -176,7 +176,7 @@ along      = "along" kinds ;
 kinds      = edgekind { "," edgekind } ;                    (* flow information signal fills counts *)
 cond       = term { ( "and" | "or" ) term } ;
 term       = [ "not" ] ( prop | prop op value | prop "in" "(" value { "," value } ")" | "(" cond ")" ) ;
-op         = "=" | "!=" | "~" ;                             (* ~ : a glob, tasks-* *)
+op         = "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ;   (* ~ : a glob, tasks-*; < >: numbers, durations *)
 part       = nodekind "." name | variable ;
 system, name, ref = word | variable ;
 variable   = "$" word ;
@@ -826,6 +826,12 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   kind = projection and drawn` keeps the map's), `read since` (the time the map reads the record from) and `capped`
   (what the map left out past the most it reads, events, items, nodes or edges, in words; none when nothing). A table
   of them, `views: [process]`, replaced the diagram-projections kind.
+
+- **Round 8 (2026-11-30), the guide's rough edges** (docs/QUERYING.md's writer found them; the owner approved model
+  query extensions in general, NOTES.md 2026-11-29):
+  - `where` compares numbers and durations: `<`, `>`, `<=`, `>=`, a value a number or a duration (`30s`, `5m`, `2h`,
+    `1d`, `1w`: seconds); a row with none passes none, a text is an error; after `items` compiled to SQL (a number's
+    value alone).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

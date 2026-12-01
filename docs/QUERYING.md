@@ -236,11 +236,14 @@ The operators:
 |---|---|---|
 | `=` and `!=` | equal, not equal (as text) | `where state != met` |
 | `~` | matches a pattern, `*` any text and `?` one character | `where name ~ 'tasks-*'` |
+| `<`, `>`, `<=`, `>=` | compares a number or a duration: `5`, `1.5`, or `30s`, `5m`, `2h`, `1d`, `1w` (in seconds) | `where events > 5` |
 | `in (A, B)` | one of these | `where kind in (goal, block)` |
 | a bare word | true: not empty, not zero, not false | `where internal` |
 | `and`, `or`, `not`, `( )` | combine tests | `where kind = goal and not (state = met)` |
 
-There is no `<` or `>`: a test compares text. Quote a value with spaces or odd characters: `where name = 'a b'`.
+`=`, `!=`, `~` and `in` compare text; `<`, `>`, `<=` and `>=` compare numbers, and a row with none passes no
+comparison. A comparison of a reading that holds text is an error. Quote a value with spaces or odd characters:
+`where name = 'a b'`.
 
 ### The readings a part carries
 
@@ -914,11 +917,17 @@ chirp | where kind = goal | show state | as stat
 choose Stat tiles.
 
 ```query-fails
-chirp | projection task | items | where events > 5
+chirp | projection task | items | where events > soon
 ```
 
-**"'>' is not part of a model query".** `where` compares text: `=`, `!=`, `~`, `in`. Sort and cut instead
-(`sort -events | first 20`), or use SQL.
+**"< > <= >= compare a number or a duration (5, 1.5, 30s, 5m, 2h, 1d), not 'soon'".** Write a number, or a number and
+its unit: `where events > 5`, `where took > 1h`.
+
+```query-fails
+chirp | where kind = stock | where name > 3 | as table
+```
+
+**"name is not a number or a duration ...".** `<` and `>` compare numbers; text is compared with `=`, `!=`, `~`.
 
 ```query-fails
 $nope | as table

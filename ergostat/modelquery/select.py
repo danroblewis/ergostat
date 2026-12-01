@@ -24,7 +24,7 @@ import fnmatch
 from dataclasses import dataclass, field
 
 from .graph import EDGE_KINDS, ModelGraph
-from .parse import Cond, QueryError, Val
+from .parse import ORDERED, Cond, QueryError, Val
 
 PROPS = ("kind", "name", "in", "scope", "internal", "rung", "daemon", "inferred", "state", "system", "id")
 INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
@@ -299,6 +299,8 @@ def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:
         held = want in value_of(cond.prop, cond.at)
         return held if op == "=" else not held
     want = b.text(v)
+    if op in ORDERED:
+        return ordered(value_of(cond.prop, cond.at), op, number_of(want, v.at), cond.prop, cond.at)
     if cond.prop == "in" and chains_of is not None:
         return want in chains_of()
     got = value_of(cond.prop, cond.at)
@@ -306,6 +308,39 @@ def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:
     if op == "~":
         return fnmatch.fnmatchcase(got, want)
     return (got == want) if op == "=" else (got != want)
+
+
+UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "w": 604800.0}
+NUMBERS = "a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
+
+
+def number_of(text: str, at=None) -> float:
+    """A value ``<``, ``>``, ``<=`` or ``>=`` compares with: a number, or a duration in seconds (30s, 5m, 2h, 1d, 1w)."""
+    t = str(text).strip()
+    for u in sorted(UNITS, key=len, reverse=True):
+        if t.endswith(u) and t[:-len(u)]:
+            try:
+                return float(t[:-len(u)]) * UNITS[u]
+            except ValueError:
+                break
+    try:
+        return float(t)
+    except ValueError:
+        raise QueryError(f"< > <= >= compare {NUMBERS}, not {t!r}", at) from None
+
+
+def ordered(got, op: str, want: float, prop: str, at) -> bool:
+    """``got op want`` for a number or a duration (seconds); a row with none passes no comparison; a text that is not a
+    number is an error at the test (the comparison means nothing of it)."""
+    if got is None or got == "":
+        return False
+    if isinstance(got, bool) or not isinstance(got, int | float | str):
+        raise QueryError(f"{prop} is not a number or a duration: {op} compares {NUMBERS}", at)
+    try:
+        x = float(got)
+    except ValueError:
+        raise QueryError(f"{prop} is not a number or a duration ({got!r}): {op} compares {NUMBERS}", at) from None
+    return {"<": x < want, ">": x > want, "<=": x <= want, ">=": x >= want}[op]
 
 
 SCOPED = {"stock": "stocks", "flow": "flows", "auxiliary": "auxiliaries", "parameter": "parameters", "goal": "goals",
