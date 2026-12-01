@@ -897,7 +897,10 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
             same = next((y for y in pr.stored(p).values() if y["id"] not in (pid, overrules)
                          and y.get("version") == made["version"] and
                          unstamped((y.get("edit") or {}).get("diff")) == unstamped(x["edit"]["diff"])
-                         and y["state"] not in ("refused", "sent-back")), None)
+                         and (y["state"] not in ("refused", "sent-back") or y.get("write_refused"))), None)
+            if same is not None and same.get("write_refused"):     # it would break the model: never made again as is
+                raise ProposeError(f"the same change was refused when it was to be written: {pr.item_of(same['id'])} "
+                                   f"({same.get('why')})")
             if same is not None:
                 raise ProposeError(f"the same change is {'waiting' if same['status'] == 'pending' else same['status']} "
                                    f"already: {pr.item_of(same['id'])}, made by {same.get('made_by') or 'ergostat'}")

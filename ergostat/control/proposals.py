@@ -576,8 +576,6 @@ def dismiss(p, pid: str, reason: str | None = None, offer: dict | None = None, b
 def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dict | None = None) -> dict:
     """Apply what the page was shown: an edit (checked, else put back), or a step test's approval. ``expect``
     is the hash of the diff shown (``numbers.review.diff_of``): refused unless that is what would be written."""
-    from .. import model as mdl
-    from ..spec import read
     from . import loop as lp
     x = _offer(p, pid, offer)
     spec = p.model.spec
@@ -591,28 +589,37 @@ def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dic
         p.events.add("steptest.approved", item=item_of(pid), source=by,
                      data={**pl, "id": pid, "goal": x["goal"], "title": x["title"], "by": by, "decided": time.time()})
         return {**x, "status": "approved"}
+    from ..numbers import proposals as pr
+    with pr.locked(p):                               # one writer of the model's files at a time, as every change
+        return _write_offer(p, pid, x, by, expect)
+
+
+def _write_offer(p, pid: str, x: dict, by: str, expect: str | None) -> dict:
+    """The offer's edit written through ``modelwrite.write`` (never with an error check did not have before: refused
+    saying which), recorded as a change to the model."""
+    from .. import model as mdl
+    from ..numbers import modelwrite as mw
+    from ..numbers import proposals as pr
+    from . import loop as lp
     edits = [ye.Edit.from_dict(e) for e in x["edit"]["files"]]
     if expect is not None:
         from ..numbers.review import diff_of
         if diff_of(x, p.model.path.parent).get("hash") != expect:
             raise ProposalError("the files have changed since the diff was shown: look at it again before accepting")
-    old = {e.file: Path(e.file).read_text(encoding="utf-8") for e in edits}
     try:
-        new = {e.file: ye.apply(e) for e in edits}
+        new = ye.apply_together(edits)
     except ye.EditError as e:
         raise ProposalError(str(e)) from None
-    for f, text in new.items():
-        Path(f).write_text(text, encoding="utf-8")
-    _, problems = read(p.model.path, extremes=False)     # (errors only: never the extremes)
-    errors = [str(e) for e in problems if e.level == "error"]
-    if errors:
-        for f, text in old.items():
-            Path(f).write_text(text, encoding="utf-8")
-        raise ProposalError("the edit would leave the model with errors, so it was not made:\n  " + "\n  ".join(errors))
+    try:
+        mw.write(p, new, f"change {pid} ({x.get('title') or x['kind']}, on goal {x['goal']}'s loop)")
+    except mw.Refused as e:
+        _made(p, x)
+        pr.event(p, pid, "refused", {"why": str(e), "write_refused": True, "errors": e.errors[:12],
+                                     "decided": time.time()})
+        raise ProposalError(str(e)) from None
     before = x["key"]
     p.model = mdl.load(p.model.path.parent)
     after = lp.key(p.model.spec, x["goal"])
-    from ..numbers import proposals as pr
     _made(p, x)
     pr.event(p, pid, "accepted", {"decided": time.time(), "by": by}, source=by)
     p.events.add("ergostat.model.changed", item=p.model.name, source="ergostat",

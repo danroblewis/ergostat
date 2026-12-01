@@ -1023,7 +1023,6 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
     change with the fit before and after, and return what was done. ``expect`` is the hash of the diff the
     owner was shown (``review.diff_of``): refused unless what would be written is exactly that."""
     from .. import model as mdl
-    from ..spec import read
     props = stored(p)
     x = find(p, pid)
     if x.get("for_remote"):                          # first, before any other check: whoever asks, by whatever path
@@ -1063,20 +1062,12 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
         except Exception:                                            # a prediction is a help, never a reason to refuse
             x["predicted"] = None
     ft.record(p, fit_before, snap["window"], force=True)             # the version it leaves, as it fitted at the end
-    try:                                             # every file written, or (on any failure) every one put back
-        for f, text in new_text.items():
-            _write(Path(f), text)
-        _, problems = read(p.model.path, extremes=False)     # (errors only: the extremes are never errors, and waiting for them held the answer ~10 s)
-        errors = [str(e) for e in problems if e.level == "error"]
-        if errors:
-            raise ProposalError("the edit would leave the model with errors, so it was not made:\n  " + "\n  ".join(errors))
+    written_checked(p, x, new_text)                 # every file written, or none: never an error check did not have
+    try:
         p.model = mdl.load(p.model.path.parent)
     except BaseException:
-        for f, text in old_text.items():
-            try:
-                _write(Path(f), text)
-            except OSError:
-                pass
+        from .modelwrite import _restore
+        _restore(old_text)
         raise
     history = keep_history(p, x["renames"], v_before) if x.get("renames") else None   # before the fit after: a renamed
     _, _, fit_after = ft.compute(p, snap)           # part is read under its new name, with its history
@@ -1101,11 +1092,17 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
     return x
 
 
-def _write(f: Path, text: str) -> None:
-    """A file written whole or not at all, even if the process dies part way: a file beside it, then renamed over."""
-    tmp = f.with_name(f".{f.name}.ergostat-tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, f)
+def written_checked(p, x: dict, texts: dict[str, str]) -> None:
+    """A change's files written through ``modelwrite.write``: when the model they leave has an error it did not have,
+    nothing is written, the change is refused saying which error (``write_refused``: never made again as it is,
+    ``improve.submit``), and ``ProposalError`` says why."""
+    from . import modelwrite as mw
+    try:
+        mw.write(p, texts, f"change {x['id']} ({x.get('title') or x.get('kind')}, made by {x.get('made_by') or 'ergostat'})")
+    except mw.Refused as e:
+        event(p, x["id"], "refused", {"why": str(e), "write_refused": True, "errors": e.errors[:12],
+                                      "decided": time.time()})
+        raise ProposalError(str(e)) from None
 
 
 CARRIED = ("description", "unit", "display", "redesign")        # kept across a change to the model, if its edit still applies
