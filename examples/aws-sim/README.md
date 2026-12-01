@@ -1,8 +1,10 @@
-# AWS event simulators
+# AWS event simulators, and a simulated company
 
 Four simulated AWS event streams, shaped like what EventBridge delivers, for an ergostat model to record and its
 modelling to draft projections, chains and goals from: EC2 instances, EBS volumes (attached to the EC2 fleet's
-instances), ECS tasks and RDS DB instances. This folder is not a system of its own (it has no `ergostat.yaml`):
+instances), ECS tasks and RDS DB instances. Beside them, one simulated company at three speeds (*The world*, below):
+its servers (Kubernetes, a load balancer, the load; many events), its deploys and pages (minutes to hours) and its
+customers' support tickets (hours to days), each a stream of its own and all one world. This folder is not a system of its own (it has no `ergostat.yaml`):
 copy the programs beside a model and add the blocks of `ergostat.example.yaml` to it.
 
 | File | What |
@@ -12,9 +14,14 @@ copy the programs beside a model and add the blocks of `ergostat.example.yaml` t
 | `ecs_stream.py` | ECS Fargate tasks: RunTask, StopTask; task state changes PROVISIONING to STOPPED |
 | `rds_stream.py` | RDS DB instances: Create/Modify/Reboot/Stop/Start/DeleteDBInstance; RDS DB instance events |
 | `helpdesk_stream.py` | The slow stream: customers (organizations on a plan, with seats, and their people) and their support tickets, in their own words, from a helpdesk's webhooks; reads the world's minutes (`--world`) |
+| `world.py` | The world: one company's load, servers, deploys, alerts and incidents, minute by minute; its own stream (the load) and `world.jsonl` |
+| `k8s_stream.py` | The world's Kubernetes cluster, as a watch delivers it |
+| `lb_stream.py` | The world's load balancer: target health, metrics, a sampled access log |
+| `deploy_stream.py` | The world's CI runs and rollouts |
+| `paging_stream.py` | The world's alerts, pages and incidents |
 | `sim_common.py` | What they share: the clock, ids, AWS's envelopes, delivery, the modes |
 | `check_streams.py` | Checks a stream: identities, times, each lifecycle state's completions |
-| `ergostat.example.yaml` | The four as daemon program blocks, in a model with `uses: modelling` and `ai: true` |
+| `ergostat.example.yaml` | Every stream as a daemon program block (the world's in systems infra, delivery and support), in a model with `uses: modelling` and `ai: true` |
 
 Standard library only, Python 3.10 or later. The shapes are written from memory of AWS's: close, but not checked
 against AWS.
@@ -72,6 +79,99 @@ same), `--expected FILE` (each resource's true state, rewritten every tick; batc
 | `--start`, `--days`, `--events` | batch | 2026-11-20T08:00:00Z, 3, `events.jsonl` | When the stream starts, how long it lasts, where it goes |
 | `--ec2 FILE` | ebs | none | The EC2 fleet's state file, to attach volumes to its instances |
 
+## The world: one company's servers, deploys and pages
+
+The world's streams describe one company running one product, a shop (`web`, `api`, `checkout` and `search` on
+Kubernetes behind a load balancer), so that causes cross streams and a dashboard can follow them: load rises, pods
+saturate, latency and 5xx rise at the load balancer, an alert pages someone, an incident opens, customers write in
+(`helpdesk_stream.py`), their tickets are linked to the incident, the fix deploys, the tickets are answered.
+
+| File | Speed | What it prints |
+|---|---|---|
+| `world.py` | fast | The world itself (below), and its own stream: the load offered to each service each minute (`load.minute`: requests a second and its parts, diurnal, weekly, growth, burst; an input no valve controls), and `world.jsonl` for the slow streams |
+| `k8s_stream.py` | fast | `k8s.watch`: Pods, ReplicaSets, Deployments, HPAs and Nodes as a watch delivers them (ADDED, MODIFIED, DELETED), and Events (Scheduled, FailedScheduling, Pulled, Started, Killing, OOMKilled, BackOff, Evicted, NodeNotReady, SuccessfulRescale, ScalingReplicaSet, ...) |
+| `lb_stream.py` | fast | `lb.target` (a target's health: initial, healthy, unhealthy, draining, unused), `lb.metrics` (a target group's minute: requests, 2xx/4xx/5xx, the load balancer's own 5xx, p50/p95/p99, healthy hosts) and `lb.access` (a sample of the access log, delivered every five minutes) |
+| `deploy_stream.py` | medium | `ci.run` (a run queued, building, testing, deploying, then success, failed or rolled_back) and `cd.rollout` (Progressing, Complete or Aborted) |
+| `paging_stream.py` | medium | `alerts.webhook` (firing, resolved), `paging.webhook` (a page triggered, acknowledged, escalated, resolved; about 1% delivered twice) and `incident.update` (opened, acknowledged, identified, linked, mitigated, resolved, a postmortem drafted and published) |
+
+Each file's docstring has every field. The shapes are vendor-neutral where a vendor would be named (a paging
+service, an alert manager, a CI server); Kubernetes's and the load balancer's are written from memory, close but not
+checked.
+
+**The world is a small queueing model, not noise.** The load follows a diurnal curve (lowest at 03:00 UTC, highest at
+15:00), a weekly shape (weekends at 65%), a slow growth (3% a week), short bursts and noise. A service's capacity is
+its ready pods, each a few workers, as an M/M/c queue: latency's percentiles and the overload's shed requests follow
+utilisation (Erlang C). The HPA is a real controller on CPU (target 60%, five minutes' stabilisation on the way down),
+so there is a real loop for ergostat to find; the deployment controller rolls out 25% at a time; the scheduler packs
+pods onto nodes, and a cluster autoscaler adds a node when a pod cannot be scheduled and drains one under half used.
+Deploys come a few a day per service in working hours (weekdays 13:00 to 22:00 UTC); about 6% fail their tests.
+Monitoring pages whoever is on call this week; an urgent page becomes an incident, whose responder rolls back a bad
+version, raises an HPA's ceiling, or waits out a dependency or a node.
+
+**Scenarios** (`--scenario NAME[:TARGET][@WHEN]`, repeatable; WHEN a duration after the world was made, `-2h` for
+its history; without `@`, 10 minutes after; in batch, after `--start`, default 2 h):
+
+| Scenario | What happens, across the streams |
+|---|---|
+| `bad-deploy` (default `api`) | A version that fails a quarter of its requests ships through the pipeline; 5xx rise as it rolls out; HighErrorRate fires, pages, an incident opens and the responder rolls back (web and checkout: the canary check rolls back by itself first) |
+| `memory-leak` (default `search`) | A version whose pods grow with what they serve until OOMKilled (faster at the day's peak), restarting and backing off; PodRestarting pages, not urgently; a fix ships 6 to 16 hours later |
+| `node-failure` | The busiest node goes NotReady; its pods go unready, are evicted after 5 minutes, and are scheduled elsewhere; the node is replaced |
+| `traffic-spike` (default `web,api`) | The offered load rises about threefold for 30 to 60 minutes: the HPA climbs to its ceiling, pods wait for new nodes, latency and shed requests rise until they are Ready |
+| `dependency-outage` | The orders database is slow for 20 to 75 minutes: api and checkout slow down (their CPU falls, so the HPA does not help), HighLatency pages, the incident waits it out |
+| `random` (the default) | Faults at random under `--seed`, about one every 12 simulated hours, and short bursts of load |
+| `none` | No random faults: only the named ones |
+
+**One world for every stream.** Each stream runs its own copy of the world, deterministic under `--seed`: a simulated
+minute draws from a generator seeded by the seed and that minute alone, so how the ticks are cut never changes what
+happens. The world is defined once, in `--world-def` (default `.world.json`: the seed, the scenarios, when it started
+and its speed), by whichever stream starts first; the others read it (and say so, if their own options differ). A new
+world starts a day before it was made, so the HPA, the nodes and the deploys have settled; each stream prints only its
+own `--backfill` of it (default an hour; deploy and paging a day). To start a new world, stop the streams and remove
+`.world.json` and the `.*-sim.json` state files. `world.py` writes `world.jsonl` (`--world`, default `.world.jsonl`):
+a line per service per simulated minute, `{"t", "time", "sim", "service", "rps", "p95_ms", "error_rate",
+"incident", "deploy"}`, `t` the minute's start as every stream stamps it; `WorldReader` in `world.py` follows it as it
+grows. The world's streams run at `--speed 1` by default (the world's minutes are real minutes); `--speed 60` runs a
+simulated hour a minute, every stream at the one speed the world was made with.
+
+```sh
+# the whole world at once, live, in one folder (each to its own file; ergostat runs them as daemons instead)
+for s in world k8s_stream lb_stream deploy_stream paging_stream; do
+  python3 $s.py live --seed 6 --scenario random --scenario bad-deploy@30m > $s.out &
+done
+python3 helpdesk_stream.py live --world .world.jsonl > helpdesk.out &
+
+# a batch: a day of each, from 2026-11-20 08:00 UTC, a bad deploy two hours in
+for s in world k8s_stream lb_stream deploy_stream paging_stream; do
+  python3 $s.py batch --days 1 --scenario bad-deploy --events $s.jsonl
+done                                                     # world.py also writes world.jsonl
+python3 check_streams.py world.jsonl k8s_stream.jsonl lb_stream.jsonl deploy_stream.jsonl paging_stream.jsonl
+```
+
+Options of the world's streams: `--seed`, `--scenario`, `--speed` (default 1), and in tick, live and serve
+`--backfill`, `--catch-up` (after a longer stop only this much of the gap is printed; the world still simulates all
+of it), `--state` (default `.NAME-sim.json`), `--world-def`, `--every`; in batch `--start`, `--days` (default 1) and
+`--events`. `lb_stream.py --sample` is the share of requests whose access log line is printed (default 0.005).
+`k8s_stream.py --sensors` and `lb_stream.py --sensors` also print push readings for the infra system's stocks and
+auxiliaries (`SERVICE-pods`, `SERVICE-rps`, `SERVICE-p95`, `SERVICE-errors`; live and serve only, the last five
+minutes' only), so the metrics are in ergostat's metrics store as the minutes end; the events carry them too, with
+their own times, for the history.
+
+**The volume, measured** (seed 6, a week in batch at `--speed 1`, which is what `live` prints minute by minute):
+
+| Stream | Lines a minute, mean | Busiest hour | Quietest hour | Bytes a line | A day |
+|---|---|---|---|---|---|
+| world (load) | 4.0 | 4.0 | 4.0 | 190 | 1 MB |
+| k8s | 5.6 | 25.4 | 4.0 | 870 | 7 MB |
+| lb | 88 | 176 | 29 | 870 | 111 MB |
+| deploy | 0.2 | 0.6 | 0 | 400 | 0.2 MB |
+| paging | 0.1 | 0.3 | 0 | 640 | 0.1 MB |
+
+About 98 lines a minute together (1.6 a second), up to 200 at the day's peak; the access log is nine tenths of it
+(`--sample 0.001` makes it a fifth). Over that week: 773 pods, 130 nodes (the autoscaler adds and drains a few a
+day), 49 CI runs (3 failed their tests, 2 rolled back), 21 alerts and pages and 4 incidents. A batch of a week takes
+about 12 s for the access log, 2 s for the rest, and a fresh tick (a day of world) 0.2 s; a stream's state file
+is 16 kB (lb: 170 kB, its access log's five minutes held).
+
 ## The helpdesk: customers and their tickets
 
 `helpdesk_stream.py` is the world's slow stream (hours to days): a company's customers and the tickets they write to
@@ -120,10 +220,19 @@ the Inbox entry, the AI candidate drafts its own answer, shown after the owner's
 
 ### Dashboard purposes to try
 
+The four purposes the world was made for, each a different reader of the same company:
+
+- **An SRE's live service health**: each service's requests a second, p95 and 5xx share (the infra system's
+  auxiliaries, or `lb.metrics`), its ready pods against the HPA's replicas, the alerts firing, the nodes not Ready,
+  the last hour's OOMKills and FailedScheduling; at real speed, minute by minute.
+- **A delivery lead's deploy health**: runs a day by outcome (success, failed tests, rolled back), lead time from
+  queued to Complete, rollouts in progress, and the change failure rate: rollouts followed by an incident or a
+  rollback within the hour.
 - **A support lead's queue and SLA**: unsolved tickets by status and by group, the oldest waiting, first-reply
   breaches today by plan, satisfaction this week.
-- **Why are customers writing in today**: tickets created by category and by service, beside the world's error rate
-  and the incidents (a ticket's `incident`), so an outage's tickets stand apart from the ordinary ones.
+- **Why are customers writing in today**, across all three: tickets created by category and by service, beside the
+  world's error rate and the incidents (a ticket's `incident`), so an outage's tickets stand apart from the ordinary
+  ones; and behind each incident, its pages and alerts, the rollout before it and the rollback that ended it.
 
 ## Time
 

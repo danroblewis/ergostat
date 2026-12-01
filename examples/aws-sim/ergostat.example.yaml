@@ -1,7 +1,10 @@
-# The AWS simulators and the helpdesk as daemon program blocks, for a model whose modelling drafts projections from their
-# events. Copy the *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example).
-# Each daemon is a collector: ergostat starts it once and records every event line it prints. The first tick
-# prints the --backfill (6 h of history) at once, then about every 10 s what EventBridge has delivered since.
+# The simulators as daemon program blocks, for a model whose modelling drafts projections from their events. Copy the
+# *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example). Each daemon is a
+# collector: ergostat starts it once and records every event line it prints. The AWS feeds' first tick prints their
+# --backfill (6 h of history) at once, then about every 10 s what EventBridge has delivered since. The world's feeds
+# (world, k8s, lb, deploy, paging) share one simulated company (world.py, defined once in .world.json by the first to
+# start) at real speed: their first tick prints an hour of history (deploy and paging: a day), then each minute as it
+# ends; k8s and lb also push each service's minute to the stocks and auxiliaries of the infra system.
 name: chirp
 
 uses:
@@ -23,15 +26,38 @@ daemons:                     # each a collector: started once, its events record
   rds-feed:
     run: python3 rds_stream.py live --state .rds-sim.json --speed 60 --every 10 --backfill 6h --seed 4
     description: simulated RDS DB instances
+  world-feed:                # the load on the shop, and world.jsonl, which the helpdesk reads
+    run: python3 world.py live --state .world-sim.json --world .world.jsonl --every 10 --seed 6
+    description: the simulated shop's load (requests offered to each service), and its world
+  k8s-feed:
+    run: python3 k8s_stream.py live --state .k8s-sim.json --every 10 --seed 6 --sensors
+    description: the shop's Kubernetes cluster, as a watch delivers it (simulated)
+  lb-feed:
+    run: python3 lb_stream.py live --state .lb-sim.json --every 10 --seed 6 --sensors
+    description: the shop's load balancer, its targets, metrics and access log (simulated)
+  deploy-feed:
+    run: python3 deploy_stream.py live --state .deploy-sim.json --every 10 --seed 6
+    description: the shop's CI runs and rollouts (simulated)
+  paging-feed:
+    run: python3 paging_stream.py live --state .paging-sim.json --every 10 --seed 6
+    description: the shop's alerts, pages and incidents (simulated)
   helpdesk-feed:             # the slow stream: customers and their tickets; reads the world's minutes (world.py)
     run: python3 helpdesk_stream.py live --state .helpdesk-sim.json --world .world.jsonl --speed 48 --every 10 --backfill 3.5h --seed 5 --sensor unsolved-tickets.helpdesk
     description: a simulated helpdesk, its customers and their tickets
 
 systems:
+  infra:
+    description: the shop's services on Kubernetes, behind a load balancer, and who is paged for them
+  delivery:
+    description: changes built, tested and rolled out to the shop
   support:
     description: customers' questions and problems, answered
 
 stocks:
+  web-pods: {unit: pods, system: infra, description: "web's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
+  api-pods: {unit: pods, system: infra, description: "api's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
+  checkout-pods: {unit: pods, system: infra, description: "checkout's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
+  search-pods: {unit: pods, system: infra, description: "search's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
   unsolved-tickets:          # pushed by the helpdesk feed after each tick: its tickets not yet solved
     unit: tickets
     system: support
@@ -39,7 +65,25 @@ stocks:
     sensors:
       helpdesk: {daemon: helpdesk-feed, push: true}
 
+auxiliaries:                 # pushed by the lb feed each minute: what each service is offered, and how it answers
+  web-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to web", sensor: {daemon: lb-feed, push: true}}
+  web-p95: {unit: ms, system: infra, description: "web's 95th percentile response time", driven-by: [+auxiliary.web-rps, -stock.web-pods], sensor: {daemon: lb-feed, push: true}}
+  web-errors: {unit: "%", system: infra, description: "web's 5xx share", driven-by: [+auxiliary.web-rps, -stock.web-pods], sensor: {daemon: lb-feed, push: true}}
+  api-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to api", sensor: {daemon: lb-feed, push: true}}
+  api-p95: {unit: ms, system: infra, description: "api's 95th percentile response time", driven-by: [+auxiliary.api-rps, -stock.api-pods], sensor: {daemon: lb-feed, push: true}}
+  api-errors: {unit: "%", system: infra, description: "api's 5xx share", driven-by: [+auxiliary.api-rps, -stock.api-pods], sensor: {daemon: lb-feed, push: true}}
+  checkout-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to checkout", sensor: {daemon: lb-feed, push: true}}
+  checkout-p95: {unit: ms, system: infra, description: "checkout's 95th percentile response time", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods], sensor: {daemon: lb-feed, push: true}}
+  checkout-errors: {unit: "%", system: infra, description: "checkout's 5xx share", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods], sensor: {daemon: lb-feed, push: true}}
+  search-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to search", sensor: {daemon: lb-feed, push: true}}
+  search-p95: {unit: ms, system: infra, description: "search's 95th percentile response time", driven-by: [+auxiliary.search-rps, -stock.search-pods], sensor: {daemon: lb-feed, push: true}}
+  search-errors: {unit: "%", system: infra, description: "search's 5xx share", driven-by: [+auxiliary.search-rps, -stock.search-pods], sensor: {daemon: lb-feed, push: true}}
+
 flows:
+  web-scaling: {to: web-pods, two-way: true, unit: pods, system: infra, description: "web's pods started and stopped"}
+  api-scaling: {to: api-pods, two-way: true, unit: pods, system: infra, description: "api's pods started and stopped"}
+  checkout-scaling: {to: checkout-pods, two-way: true, unit: pods, system: infra, description: "checkout's pods started and stopped"}
+  search-scaling: {to: search-pods, two-way: true, unit: pods, system: infra, description: "search's pods started and stopped"}
   tickets-answered: {from: unsolved-tickets, unit: tickets, system: support, description: tickets answered and solved}
 
 blocks:                      # a program block naming a daemon, with no schedule: the daemon's collector
@@ -47,6 +91,11 @@ blocks:                      # a program block naming a daemon, with no schedule
   ebs-feed: {type: program, daemon: ebs-feed, description: "EBS volume events (simulated)"}
   ecs-feed: {type: program, daemon: ecs-feed, description: "ECS task events (simulated)"}
   rds-feed: {type: program, daemon: rds-feed, description: "RDS DB instance events (simulated)"}
+  world-feed: {type: program, daemon: world-feed, system: infra, description: "the shop's load (simulated)"}
+  k8s-feed: {type: program, daemon: k8s-feed, system: infra, description: "Kubernetes watch events (simulated)"}
+  lb-feed: {type: program, daemon: lb-feed, system: infra, description: "load balancer events (simulated)"}
+  deploy-feed: {type: program, daemon: deploy-feed, system: delivery, description: "CI runs and rollouts (simulated)"}
+  paging-feed: {type: program, daemon: paging-feed, system: infra, description: "alerts, pages and incidents (simulated)"}
   helpdesk-feed: {type: program, daemon: helpdesk-feed, system: support, description: "helpdesk tickets and customers (simulated)"}
   answer-tickets:            # the owner answers tickets; an AI beside them drafts its own answer (the ladder's assist)
     type: person
