@@ -123,7 +123,7 @@ def _held(vals: list[float | None]) -> list[float | None]:
     return out
 
 
-FREE_MARKER: str | None = "ergostat_sensor"   # the label a sensor's free samples carry, its writer (the owner's decision,
+FREE_MARKER = "ergostat_sensor"   # freemetrics.MARK: the label naming the sensor that wrote a free series (the owner,
 #                                         2026-12-01): only samples carrying it are free series
 
 

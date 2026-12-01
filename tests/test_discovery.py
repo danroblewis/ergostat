@@ -132,6 +132,8 @@ def test_off_by_default_and_its_parts_when_on(tmp_path):
     assert set(spec.items["ergostat.discovery"].states) == {"found", "still-found", "gone"}
     assert {"readings-arrived", "readings-searched"} <= set(spec.flows)
     assert dv.stocks_of(spec) == ["a", "b"]                 # modelling's own stocks are not searched
+    from ergostat.freemetrics import MARK
+    assert dv.FREE_MARKER == MARK                            # free series: what a sensor writes with its mark
     from ergostat.cli.spec_cmds import discovery_line
     assert discovery_line(off).startswith("structure discovery: off")
     said = discovery_line(spec)
