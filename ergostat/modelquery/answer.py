@@ -710,6 +710,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError(f"made follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
         st.rows = R.made(a, [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at))
+    elif s.name == "compared":                       # (a role's comparisons on its move down the ladder, newest first)
+        if prev is not None:
+            raise QueryError(f"compared follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
+        st.rows = R.compared(a, [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at))
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)

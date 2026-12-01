@@ -146,6 +146,69 @@ def alone(p, spec, role: str, now: float | None = None) -> dict | None:
             f"Bring back its {inc or 'incumbent'} to check every action?"}
 
 
+def _later(k: int, s: dict, now: float) -> str:
+    """How long ``k`` more comparisons take at the role's pace since its phase began (none when it has none yet)."""
+    since, n = s["since"] or s["first"], s["compared"]
+    if not since or n < 2 or now - since <= 0:
+        return ""
+    t = k / (n / (now - since))
+    return (f", about {t / 60:.0f} min at its pace" if t < 5400 else f", about {t / 3600:.1f} h at its pace"
+            if t < 172800 else f", about {t / 86400:.0f} days at its pace")
+
+
+def next_step(p, spec, role: str, now: float | None = None) -> dict | None:
+    """A role's next step down the ladder and when, in words: ``{"step", "when"}``. For a role on the move: its next
+    phase, and what it waits for (more compared, more agreeing, its goals, its cost, the owner); for a candidate standing
+    alone: none, judged by its outcomes; for an AI role modelling drafts a candidate for (``ladder: draft``): its draft.
+    None for a block the ladder has nothing to say of."""
+    now = time.time() if now is None else now
+    b = spec.blocks.get(role)
+    if b is None:
+        return None
+    mv = b.moving
+    if mv is None:
+        s = rd.fold(p, role)
+        if s["alone"] is not None or s["moves"]:
+            back = alone(p, spec, role, now)
+            return ({"step": "back to approval of every action", "when": "now: in the Inbox"} if back else
+                    {"step": "none: it stands alone", "when": "judged by its goals' outcomes since it stood alone"})
+        from . import inputs
+        if not (inputs.on(spec) and inputs.eligible(spec, role)):
+            return None
+        from .draft import run as dr
+        why = dr.due(p, spec, role, now)
+        return {"step": "a cheaper candidate drafted for it (a rule, else a program)",
+                "when": "at the role drafter's next run" if why is None else
+                ("now: a draft waits in the Inbox" if why == "a draft waits for an answer" else why)}
+    nxt = next_of(spec, role) or {}
+    cand = "retired" if mv.to == RETIRED else mv.to
+    step = ("retired" if nxt.get("phase") == "retired" else
+            f"approval of {one_in(nxt['sample'])} of {cand}'s actions" if nxt.get("phase") == "approval" else
+            f"{cand} alone in {role}'s place")
+    if assess(p, spec, role, now) is not None:
+        return {"step": step, "when": "now: in the Inbox"}
+    s = rd.fold(p, role)
+    if mv.phase == "check":
+        since = s["since"] or s["first"]
+        left = [f"{MIN_N - s['decided']} more runs"] if s["decided"] < MIN_N else []
+        if since is None or now - since < CHECK_MIN:
+            left.append(f"{(CHECK_MIN - (now - (since or now))) / 3600:.0f} h more")
+        return {"step": step, "when": ("after " + " and ".join(left)) if left else "once its goals' outcomes can judge it"}
+    ag = rd.agreement(s)
+    out = rd.outcomes(p, spec, role, s["since"] or s["first"], now)
+    if out["now"] is not None and out["before"] is not None and out["now"] < out["before"] - WORSE:
+        return {"step": step, "when": f"held: {out['said']}"}
+    if s["compared"] < MIN_N:
+        k = MIN_N - s["compared"]
+        return {"step": step, "when": f"after {k} more compared, if {PROPOSE:.0%} agree (now {ag['said']}){_later(k, s, now)}"}
+    if ag["share"] is None or ag["share"] < PROPOSE:
+        return {"step": step, "when": f"once {PROPOSE:.0%} of the last {rd.N} agree (now {ag['said']})"}
+    cost = {k: (v[0] / v[1] if v[1] else None) for k, v in s["cost"].items()}
+    if cost["candidate"] is not None and cost["incumbent"] is not None and cost["candidate"] > cost["incumbent"]:
+        return {"step": step, "when": "held: the candidate costs more a decision than the role"}
+    return {"step": step, "when": f"after {rd.N} more compared (you dismissed it)"}
+
+
 def pending(p, spec, now: float | None = None) -> list[dict]:
     """Every role with something to ask, each ``{role, ...assess}``: a role moving, or a candidate standing alone."""
     out = []

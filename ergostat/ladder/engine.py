@@ -125,9 +125,15 @@ def decide(eng, spec, b, ctx: dict, role: str) -> tuple[dict, float | None, str 
     return effects.of_lines(b, lines, item, asked), (ai or {}).get("cost_usd") if ai else 0.0, run
 
 
-def about_of(ctx: dict, run: str) -> str:
+def about_of(ctx: dict, run: str, made: dict | None = None) -> str:
+    """What a run was about: the item it was given, else its event's, else the one item what it made touched (a run
+    started by an event about no item that routes a ticket: ``ticket/812``), else the run itself."""
     ev = ctx.get("event")
-    return str(ctx.get("item") or (ev.get("item") if isinstance(ev, dict) else None) or f"run/{run[:12]}")
+    got = ctx.get("item") or (ev.get("item") if isinstance(ev, dict) else None)
+    if not got and made:
+        its = {e.get("item") for e in made.get("events") or [] if isinstance(e, dict) and isinstance(e.get("item"), str)}
+        got = its.pop() if len(its) == 1 else None
+    return str(got or f"run/{run[:12]}")
 
 
 def shadow(eng, b, spec, begun: dict, said, ctx: dict, data: dict | None = None) -> None:
@@ -138,14 +144,13 @@ def shadow(eng, b, spec, begun: dict, said, ctx: dict, data: dict | None = None)
     if cand is None:
         return
     from . import effects
-    about = about_of(ctx, begun["id"])
     mine = effects.of_said(eng.p, said, begun)               # what its run made: its decision, events, drafts, actions
+    about = about_of(ctx, begun["id"], mine)
     why = room(eng, spec, cand)
     ai = (data or {}).get("ai")
 
     def go():
-        dec, cost, _ = decide(eng, spec, cand, ctx, b.name)
-        return dec, cost
+        return decide(eng, spec, cand, ctx, b.name)       # (its decision, its cost, its own run: linked from the compared)
 
     def compare(theirs: dict, ours: dict):                    # by what each made, on the items as they were before
         return effects.in_store(eng.p, spec, ours, theirs, begun.get("seq"), float(begun["time"]), mv.within, mv.share)

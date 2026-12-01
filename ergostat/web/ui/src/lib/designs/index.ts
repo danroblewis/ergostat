@@ -11,7 +11,8 @@ import { V5 } from "./v5";
 /* The page designs: ergostat's built-in default dashboards come in sets, today's (`current`: current.json, every page) and
    Story 1's design directions (v1 system dynamics first, v2 control first, v3 process first, v4 control-room levels, v5 question-led), each a set of default dashboards made
    of the same components. A set may leave a page out, and then today's is drawn there. A set may also give one
-   projection's items a page of their own (`items`), drawn in place of the item page for that projection's items.
+   projection's items a page of their own (`items`), drawn in place of the item page for that projection's items, and
+   one projection a list page of its own (`lists`: the ladder's, an overview of every role), drawn in place of its list.
    Which set a viewer sees is state/design.tsx's (the address's ?design=, else the viewer's choice, else the
    project's `page-design:`, else current); an owner's own dashboard, copied into the model when a default is edited
    (the Design Bible's D5), always wins over any set's default (Resolve.tsx asks for it first). Between them, the
@@ -28,7 +29,8 @@ export const DESIGN_WORDS: Record<Design, string> = {
 };
 
 /** A set of default dashboards: the pages it draws its own way, and the item pages of the projections it gives one. */
-export type DesignSet = { pages: Partial<Record<PageName, PageDef>>; items?: Record<string, PageDef> };
+export type DesignSet = { pages: Partial<Record<PageName, PageDef>>; items?: Record<string, PageDef>;
+  lists?: Record<string, PageDef> };
 
 export const SETS: Record<Design, DesignSet> = { current: CURRENT, v1: V1, v2: V2, v3: V3, v4: V4, v5: V5 };
 
@@ -97,6 +99,8 @@ export function pageLevels(page: PageName, design: Design, projection?: string, 
   if (mine) out.push({ level: "project", page: mine, words: `this project's ${PAGE_WORDS[page]} (over design ${design})` });
   const own = page === "item" && projection ? set.items?.[projection] : undefined;
   if (own) out.push({ level: "design", page: own, words: `design ${design}'s page for ${projection} items` });
+  const list = page === "projection" && projection ? set.lists?.[projection] ?? CURRENT.lists?.[projection] : undefined;
+  if (list) out.push({ level: "design", page: list, words: `design ${design === "current" || !set.lists?.[projection!] ? "current" : design}'s list of ${projection}` });
   if (set.pages[page]) out.push({ level: design === "current" ? "current" : "design", page: set.pages[page]!, words: `design ${design}` });
   if (design !== "current") out.push({ level: "current", page: CURRENT.pages[page]!, words: "design current (today's)" });
   return out;

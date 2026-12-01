@@ -57,3 +57,12 @@ def test_its_stand_in_routes_each_ticket_and_the_role_drafter_drafts_a_rule_with
     assert not p.events.query(n=None, type="agent.failed")
     out = dr.run(p, ai=False)
     assert [(x["role"], x["rung"]) for x in out["drafted"]] == [("route-ticket", "rule")], out
+
+
+def test_the_ladder_says_the_routers_next_step_a_drafted_candidate(tmp_path):
+    from ergostat.ladder import moves
+    p = quiet(tmp_path / "chirp")
+    got = moves.next_step(p, p.model.spec, "route-ticket")
+    assert got == {"step": "a cheaper candidate drafted for it (a rule, else a program)",
+                   "when": f"0 runs kept of the {dr.MIN_KEPT} a draft needs"}
+    assert moves.next_step(p, p.model.spec, "helpdesk-feed") is None

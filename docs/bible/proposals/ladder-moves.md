@@ -212,7 +212,17 @@ the time than in the same span before it stood alone (judged once it has stood a
 returned to approval at `sample: 1`, the incumbent it replaced written back from what its `ladder.moved` kept (`was`:
 the candidate's name and the incumbent's lines; a move to alone made before that was kept is not asked about); the agents' ladder and an agent's
 "Its place" show the role mid-move; agreement over time (`show agreement share | as series`, the share of the last N
-compared at each step, from the role's own `ladder.compared`) drawn on the agent page beside its move; and a simulation of a whole walk (`scripts/ladder_sim.py`,
+compared at each step, from the role's own `ladder.compared`) drawn on the agent page beside its move; the
+comparisons themselves (2026-12-01, the owner: the operator reviews shadow runs and ladder progression): the model
+query step `compared` after a block (its own role's, or for a candidate the role it shadows), a row per
+`ladder.compared` paired with the candidate's `ladder.decided` about the same item (when, the item, what the incumbent
+did, what the candidate would have, agreed or disagreed, what differed per item and field, and both runs: the
+candidate's own run is kept on its `ladder.decided` as `own_run`), newest first, the newest 200 by the role's item,
+drawn on the agent page as *Its comparisons* and filtered to the disagreements by its variable `compared`; a role's
+next step and when (`ladder next`, `ladder when`: `moves.next_step`: its next phase and what it waits for, more
+compared, more agreeing, its goals, its cost, the owner, or for an AI role modelling drafts for, its draft), and
+`ergostat.ladder`'s list page (design `current`'s `lists`) an overview of every AI role and every role on the ladder:
+its rung, candidate, phase, agreement, cost a decision, next step and when; and a simulation of a whole walk (`scripts/ladder_sim.py`,
 `tests/test_ladder_sim.py`), with the engine's own path tested in `tests/test_ladder_engine.py`.
 
 Left:

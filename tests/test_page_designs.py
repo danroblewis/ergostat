@@ -65,7 +65,7 @@ def test_the_projects_design_is_handed_to_the_page(tmp_path):
     assert _answer(Live(p), "routes", {}, p)["design"] == "v2"
 
 
-def _as_dashboards(pages: dict, items: dict) -> dict:
+def _as_dashboards(pages: dict, items: dict, lists: dict | None = None) -> dict:
     """A design's pages as the model's dashboards: a page of the system by its name, a page of one thing in its place."""
     def entry(d: dict) -> dict:                       # (a row's panels too: the page's handle is never written)
         return {k: [entry(x) for x in v] if k == "panels" else v for k, v in d.items() if k != "id"}
@@ -78,6 +78,8 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
         out[f"design-{name}" if name in IN_PLACE else name] = plain(page, **({"page": IN_PLACE[name]} if name in IN_PLACE else {}))
     for projection, page in items.items():
         out[f"design-item-{projection.replace('.', '-')}"] = plain(page, page="item")
+    for projection, page in (lists or {}).items():      # (a projection's own list: drawn in its list's place)
+        out[f"design-list-{projection.replace('.', '-')}"] = plain(page, page="projection")
     return out
 
 
@@ -97,10 +99,11 @@ DESIGN_PAGES = {
 @pytest.mark.parametrize("design", ["current", "v1", "v2", "v3", "v4", "v5"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
-    boards = _as_dashboards(s["pages"], s.get("items", {}))
+    boards = _as_dashboards(s["pages"], s.get("items", {}), s.get("lists", {}))
     assert (set(s["pages"]), set(s.get("items", {}))) == DESIGN_PAGES[design]
+    assert set(s.get("lists", {})) == ({"ergostat.ladder"} if design == "current" else set())
     # (the model draws one dashboard in an item's place: each of the design's item pages is checked in a model of its own)
-    items = [k for k, b in boards.items() if b.get("page") == "item"]
+    items = [k for k, b in boards.items() if b.get("page") == "item" or k.startswith("design-list-")]
     rest = {k: b for k, b in boards.items() if k not in items}
     for i, one in enumerate([rest, *({k: boards[k]} for k in items)]):
         f = model(tmp_path / str(i), yaml.safe_dump({"dashboards": one}, sort_keys=False, allow_unicode=True))

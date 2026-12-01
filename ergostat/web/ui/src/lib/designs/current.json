@@ -1731,6 +1731,67 @@
      }
     },
     {
+     "panel": "table",
+     "id": "comparisons",
+     "title": "Its comparisons",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "on the move down the ladder: each run its candidate decided beside it, newest first: what each did, whether they agreed, and what differed (per item and field); compared: disagreed shows only those",
+     "query": {
+      "model": "all | where kind = block and name = $agent | compared | where agreed = $compared | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "time",
+        "title": "when",
+        "format": "ago"
+       },
+       {
+        "name": "item",
+        "format": "link",
+        "to": "item",
+        "none": ""
+       },
+       {
+        "name": "incumbent",
+        "title": "it did"
+       },
+       {
+        "name": "candidate",
+        "title": "its candidate would have",
+        "none": ""
+       },
+       "agreed",
+       {
+        "name": "differed",
+        "title": "what differed",
+        "none": ""
+       },
+       {
+        "name": "incumbent run",
+        "title": "",
+        "format": "link",
+        "to": "item",
+        "text": "its run",
+        "none": ""
+       },
+       {
+        "name": "candidate run",
+        "title": "",
+        "format": "link",
+        "to": "item",
+        "text": "the candidate's run",
+        "none": ""
+       }
+      ],
+      "page": 25,
+      "flex": "differed",
+      "empty": "Nothing compared yet."
+     }
+    },
+    {
      "panel": "document",
      "id": "summary",
      "title": "Summary",
@@ -2169,7 +2230,17 @@
       "empty": "Nothing recorded about it yet."
      }
     }
-   ]
+   ],
+   "variables": {
+    "compared": {
+     "values": [
+      "disagreed",
+      "agreed"
+     ],
+     "default": "all",
+     "title": "compared"
+    }
+   }
   },
   "goal": {
    "title": "A goal",
@@ -4318,6 +4389,178 @@
        }
       }
      ]
+    }
+   ]
+  }
+ },
+ "lists": {
+  "ergostat.ladder": {
+   "title": "The ladder",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "summary",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | where kind = projection and name = $projection | show name, title, id pattern, objects, not finished, system, description | as table"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 1,
+      "name": "name",
+      "under": "description",
+      "columns": [
+       {
+        "name": "name",
+        "format": "link",
+        "to": "projection",
+        "text": [
+         "{title}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "id pattern",
+        "title": "",
+        "format": "code"
+       },
+       {
+        "name": "objects",
+        "title": "roles",
+        "format": "number"
+       },
+       {
+        "name": "not finished",
+        "format": "number"
+       },
+       {
+        "name": "system",
+        "title": "",
+        "format": "link",
+        "to": "system"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "table",
+     "id": "roles",
+     "title": "Every role on the ladder",
+     "size": "full",
+     "fit": true,
+     "note": "each AI role (where every role starts), and each role moving down the ladder or standing alone since a move: its rung, its candidate and phase, how often they agreed, what a decision costs, and its next step and when",
+     "query": {
+      "model": "all | where kind = block and (ladder or rung in (ai, narrow-ai)) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "role",
+        "format": "link",
+        "to": "agent"
+       },
+       "rung",
+       {
+        "name": "moving to",
+        "title": "candidate",
+        "format": "link",
+        "to": "agent",
+        "none": ""
+       },
+       {
+        "name": "moving to rung",
+        "title": "its rung",
+        "none": ""
+       },
+       {
+        "name": "ladder phase",
+        "title": "phase",
+        "none": ""
+       },
+       {
+        "name": "agreement said",
+        "title": "agreement",
+        "none": ""
+       },
+       {
+        "name": "decision cost",
+        "title": "cost a decision",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
+       },
+       {
+        "name": "ladder next",
+        "title": "next step"
+       },
+       {
+        "name": "ladder when",
+        "title": "when"
+       }
+      ],
+      "flex": "ladder when",
+      "empty": "No role here: no AI role, and none moving down the ladder."
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "agreement",
+     "title": "Agreement over time",
+     "size": "full",
+     "quiet": true,
+     "note": "each role on the move: the share of its last 50 compared where its candidate decided as it did",
+     "query": {
+      "model": "all | where kind = block and ladder | show agreement share | as series"
+     },
+     "draw": {
+      "style": "step",
+      "nulls": "gap",
+      "y": {
+       "min": 0,
+       "max": 1
+      },
+      "empty": "Nothing compared in this window."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "items",
+     "title": "Each role's record",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | projection $projection | items | show id, name, state, entered, events, latest, last | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       "state",
+       {
+        "name": "entered",
+        "title": "entered its state",
+        "format": "ago"
+       },
+       "events",
+       "latest",
+       {
+        "name": "last",
+        "format": "ago"
+       }
+      ],
+      "page": 25,
+      "flex": "id"
+     }
     }
    ]
   }

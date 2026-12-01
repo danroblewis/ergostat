@@ -426,6 +426,22 @@ def _ladder(a: Asker, n: Node) -> dict:
     return a.memo[key]
 
 
+def _ladder_next(a: Asker, n: Node) -> dict:
+    """Its next step down the ladder and when (ladder/moves.py ``next_step``); empty for a block the ladder has nothing
+    to say of."""
+    key = ("ladder next", n.name)
+    if key not in a.memo:
+        got: dict = {}
+        if a.spec is not None and n.name in a.spec.blocks:
+            from ..ladder import moves as lmv
+            try:
+                got = lmv.next_step(a.p, a.spec, n.name, a.until) or {}
+            except Exception:                                    # (a record that cannot be read: nothing said)
+                got = {}
+        a.memo[key] = got
+    return a.memo[key]
+
+
 def _ladder_said(a: Asker, n: Node) -> str | None:
     """The role's place on the ladder in a line: "moving to narrow-ai (triage-narrow): shadow, matched 47 of the 50
     sampled"."""
@@ -1283,6 +1299,8 @@ READINGS: dict[str, dict[str, tuple]] = {
               "held": (COMPUTED, "number", lambda a, n: len(_ladder(a, n)["held"]) if _ladder(a, n) else None),
               "ladder outcomes": (COMPUTED, "text", lambda a, n: (_ladder(a, n).get("outcomes") or {}).get("said")),
               "decision cost": (COMPUTED, "number", lambda a, n: (_ladder(a, n).get("cost") or {}).get("candidate")),
+              "ladder next": (COMPUTED, "text", lambda a, n: _ladder_next(a, n).get("step")),
+              "ladder when": (COMPUTED, "text", lambda a, n: _ladder_next(a, n).get("when")),
               "moves": (COMPUTED, "number", lambda a, n: len(_ladder(a, n)["moves"]) if _ladder(a, n) else None),
               "ran": (COMPUTED, "bool", lambda a, n: bool(_agent(a, n).get("runs")) and not _collects(a, n)),
               "failed in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("failed")),
@@ -3554,6 +3572,82 @@ def made(a: Asker, blocks: list[str]) -> Rows:
             col("n", "number", "measure", cls=COMPUTED)]
     a.computed_reading("made", "events")
     return Rows("made", cols, rows)
+
+
+COMPARED_MOST = 200       # a role's newest comparisons read (its own ladder events, by its item: never a scan)
+
+
+def _differed(dec_ok, effects: dict | None, inc: dict, cand: dict) -> str:
+    """What differed between the two, in words: "decision billing → support; queue billing → support"."""
+    from ..ladder import core
+    out = []
+    ef = effects or {}
+    if ef.get("decision") is False or (not ef and not core.agree(cand or {}, inc or {})):
+        a, b = (inc or {}).get("verdict"), (cand or {}).get("verdict")
+        out.append(f"decision {a or 'none'} → {b or 'none'}" if a != b else "what it commands")
+    for d in ef.get("differ") or []:
+        if d.get("field") is None:
+            out.append(f"{d.get('item')}: the incumbent {d.get('incumbent')}, the candidate {d.get('candidate')}")
+        else:
+            out.append(f"{d['field']} {d.get('incumbent')} → {d.get('candidate')}")
+    if ef.get("drafts") and ef["drafts"][0] < ef["drafts"][1]:
+        out.append(f"drafts {ef['drafts'][0]} of {ef['drafts'][1]}")
+    if ef.get("actions") is False:
+        out.append("actions")
+    return "; ".join(out) if out else ("" if dec_ok else "what it made")
+
+
+def compared(a: Asker, blocks: list[str]) -> Rows:
+    """The role's comparisons on its move down the ladder (``ladder.compared``, paired with the candidate's
+    ``ladder.decided`` about the same item): a row each, newest first, the newest ``COMPARED_MOST`` of each role. A
+    block's own, or, for a role's candidate, the role's it shadows. Read from the role's own events by its item
+    (``ergostat.ladder/ROLE``), never a scan. Columns: ``time``, ``item`` (what it was about: its link), ``incumbent``
+    and ``candidate`` (what each did, in words), ``agreed`` (agreed or disagreed), ``differed`` (the fields that
+    differed: phase 1's comparison per item and field), ``incumbent run`` and ``candidate run`` (their links), ``role``,
+    ``by`` (the candidate), ``phase``."""
+    from ..ladder import core
+    spec = a.spec
+    roles: list[str] = []
+    for name in blocks:
+        roles.append(name)
+        roles += [r for r, b in (spec.blocks.items() if spec is not None else ())
+                  if getattr(b, "moving", None) is not None and b.moving.to == name]
+    until = a.until if a.past else None
+    rows: list[dict] = []
+    for role in dict.fromkeys(roles):
+        item = core.item_of(role)
+        comps = a.p.events.query(n=COMPARED_MOST, item=item, type="ladder.compared", until=until)
+        if not comps:
+            continue
+        decs = a.p.events.query(n=2 * COMPARED_MOST, item=item, type="ladder.decided", until=until)
+        by_about: dict[str, list[dict]] = {}
+        for d in decs:
+            by_about.setdefault(str((d.get("data") or {}).get("about")), []).append(d)
+        for c in comps:
+            x = c.get("data") or {}
+            about = str(x.get("about") or "")
+            dec = next((d for d in reversed(by_about.get(about, [])) if d["time"] <= c["time"]), None)
+            dd = (dec or {}).get("data") or {}
+            inc = (x.get("incumbent") or {}).get("decision") or {}
+            cand = dd.get("decision") or {}
+            ok = bool(x.get("agree"))
+            inc_by = (x.get("incumbent") or {}).get("by") or role
+            run, own = dd.get("run"), dd.get("own_run")
+            if about.startswith("run/"):                 # (said before a run was about the item it made: that item)
+                from ..ladder.engine import about_of
+                about = about_of({}, about[4:], {"events": [{"item": d.get("item")} for d in (x.get("effects") or {})
+                                                            .get("differ") or []] or cand.get("events") or []})
+            rows.append({"time": c["time"], "item": about or None, "incumbent": core.said(inc),
+                         "candidate": core.said(cand) if dec else None, "agreed": "agreed" if ok else "disagreed",
+                         "differed": _differed(ok, x.get("effects"), inc, cand) or None,
+                         "incumbent run": f"{RUN}/{inc_by}/{run}" if run and inc_by != "person" else None,
+                         "candidate run": f"{RUN}/{dd.get('by')}/{own}" if own and dd.get("by") else None,
+                         "role": role, "by": dd.get("by"), "phase": dd.get("phase")})
+    rows.sort(key=lambda r: -r["time"])
+    cols = [col("time", "time", "end"), col("item", role="link"), col("incumbent"), col("candidate"),
+            col("agreed", role="dim"), col("differed"), col("incumbent run", role="link"),
+            col("candidate run", role="link"), col("role", role="dim"), col("by", role="dim"), col("phase", role="dim")]
+    return Rows("compared", cols, rows[:MOST_ROWS])
 
 
 def _asked(a: Asker, ids: list[str]) -> dict[str, list[str]]:

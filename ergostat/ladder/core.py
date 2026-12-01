@@ -138,8 +138,12 @@ def _add(p, what: str, role: str, data: dict, by: str = SOURCE, causedby: str | 
                         data={"role": role, **data})
 
 
-def decided(p, role, by, phase, about, dec, run=None, cost=None, sampled=None, held=False, at=None) -> dict:
+def decided(p, role, by, phase, about, dec, run=None, cost=None, sampled=None, held=False, at=None,
+            own_run=None) -> dict:
+    """``run``: the incumbent's run it decided beside (or, acting, its own); ``own_run``: the candidate's own run that
+    decided, when it ran as one (``ergostat.run/CANDIDATE/RUN``), so a comparison links to both."""
     return _add(p, "decided", role, {"by": by, "phase": phase, "about": about, "decision": dec, "run": run,
+                                     **({"own_run": own_run} if own_run else {}),
                                      **({"cost": cost} if cost is not None else {}),
                                      **({"sampled": sampled} if sampled is not None else {}),
                                      **({"held": True} if held else {})}, causedby=run, at=at)
@@ -180,7 +184,8 @@ def shadow(p, role: str, mv, about, incumbent: dict, incumbent_by: str, decide, 
     """The incumbent acted (``incumbent``, its decision); the candidate decides on the same input, sampled, never
     acting. ``decide()`` → (decision, cost); ``budget_why``: why the day's budget leaves no room (then skipped, never
     queued); ``compare(candidate's, incumbent's)`` → (agree, how): what each made compared (``effects.py``; by default
-    the decisions alone). Returns what happened: ``{"skipped": why}`` or ``{"decision", "agree"}``."""
+    the decisions alone). ``decide()`` may also give the candidate's own run's id, third. Returns what happened:
+    ``{"skipped": why}`` or ``{"decision", "agree"}``."""
     s = draw(mv.sample, rng)
     if not s["chosen"]:
         skipped(p, role, about, mv.phase, "sample", s, at=at)
@@ -189,11 +194,12 @@ def shadow(p, role: str, mv, about, incumbent: dict, incumbent_by: str, decide, 
         skipped(p, role, about, mv.phase, f"budget: {budget_why}", s, at=at)
         return {"skipped": "budget"}
     try:
-        dec, cost = decide()
+        got = decide()
     except Exception as e:                                  # a candidate that cannot decide: said, never fatal
         skipped(p, role, about, mv.phase, f"the candidate failed: {type(e).__name__}: {e}", s, at=at)
         return {"skipped": "failed"}
-    decided(p, role, mv.to, mv.phase, about, dec, run=run, cost=cost, sampled=s, at=at)
+    dec, cost, own = got[0], got[1], (got[2] if len(got) > 2 else None)
+    decided(p, role, mv.to, mv.phase, about, dec, run=run, cost=cost, sampled=s, at=at, own_run=own)
     how = None
     if compare is not None:
         ok, how = compare(dec, incumbent)
