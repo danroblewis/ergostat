@@ -3484,7 +3484,7 @@ def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
                 doc={"format": "yaml", "text": "\n\n".join(r["text"] or "" for r in out)})
 
 
-ASSIST = ("role", "candidate", "rung", "phase", "state", "said", "decision", "why", "agree", "agreement")
+ASSIST = ("role", "candidate", "rung", "phase", "state", "said", "decision", "why", "you", "agree", "agreement")
 
 
 def assist_rows(a: Asker, item: str) -> Rows:

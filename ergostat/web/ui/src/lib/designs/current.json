@@ -3542,7 +3542,7 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "proposed by the role's candidate (it is learning the role): each opens the Query page, drafting it",
+     "note": "proposed by the role's candidate (it is learning the role): each opens a page drafted to answer it",
      "query": {
       "model": "all | item $item | questions | as table"
      },
@@ -3580,12 +3580,21 @@
      "draw": {
       "columns": [
        {
-        "name": "said",
-        "title": ""
+        "name": "decision",
+        "title": "it would decide",
+        "text": [
+         "{decision}",
+         "{said}"
+        ]
        },
        {
         "name": "why",
         "title": "its reasons",
+        "none": ""
+       },
+       {
+        "name": "you",
+        "title": "you",
         "none": ""
        },
        {
@@ -3597,7 +3606,7 @@
         "none": "nothing compared yet"
        }
       ],
-      "flex": "said"
+      "flex": "why"
      }
     },
     {

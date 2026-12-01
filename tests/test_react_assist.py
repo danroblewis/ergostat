@@ -87,7 +87,7 @@ def test_an_entry_in_assist_shows_questions_then_what_it_would_decide(browser, s
     asked.get_by_role("spinbutton").fill("3")
     asked.get_by_role("button", name="Done").click()
     decide.get_by_text("two of the stopped tasks have a known cause").wait_for(timeout=WAIT)
-    decide.get_by_text("you said 3: not the same").wait_for(timeout=WAIT)
+    decide.get_by_text("done 3: not the same").wait_for(timeout=WAIT)
     c = p.events.query(n=None, type="ladder.compared")
     assert len(c) == 1 and c[0]["data"]["agree"] is False
     # its question opens the Query page, the drafting line in its box

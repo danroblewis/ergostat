@@ -323,7 +323,7 @@ def question_link(q: str, system: str = "", about: str | None = None, by: str | 
 
 def rows(p, spec, about: str) -> dict | None:
     """The assist of one entry, as the page reads it: ``{role, candidate, rung, phase, state, said, decision, why, agree,
-    agreement, questions}``; the decision and why only once the person answered. None: no role in assist."""
+    agreement, questions, you}``; the decision, why and how the person's own answer compares only once they answered. None: no role in assist."""
     got = assisted(spec, about)
     if got is None:
         return None
@@ -352,6 +352,7 @@ def rows(p, spec, about: str) -> dict | None:
     mine = ((c.get("data") or {}).get("incumbent") or {}).get("decision", {}).get("done") if c else None
     out.update(state="revealed", decision=f"done {dec.get('done'):g}" if isinstance(dec.get("done"), int | float) else None,
                why=dec.get("why"), agree=agree,
+               you=(f"done {mine:g}: {'agreed' if agree else 'not the same'}" if isinstance(mine, int | float) else None),
                said=(f"{cand.name} would have said done {dec.get('done'):g}" if isinstance(dec.get("done"), int | float)
                      else f"{cand.name} decided")
                + (f"; you said {mine:g}: {'agreed' if agree else 'not the same'}" if isinstance(mine, int | float) else ""))
