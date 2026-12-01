@@ -6969,7 +6969,7 @@ block on an AI rung the owner wrote, standing alone: never a once template's, so
 well is kept: its input as a program block's standard input has it, and what it made (*What a shadow compares*), one
 file a run under `STATE/ladder/inputs/ROLE/`, the newest 200 (`ergostat/ladder/inputs.py`; never the record). Once 20
 are kept, the role drafter tries, cheapest first: a **rule** (`ladder/draft/rule.py`, no AI): each run's outcome (its
-decision, its outputs, its events, one about the run's own item said as about `$item`), and a lookup or threshold on
+decision, its outputs, its events, one about the run's own item said as about `$item`, one about an item an input field names by that field: `ticket/{event.data.ticket.id}`), and a lookup or threshold on
 one or two of its input's fields (each judged without the run itself, so a field unique to each run never wins), or
 always one outcome; replayed and offered when it reproduces 95% of the kept runs, kept as `drafted/ROLE.rule.json` and
 run by `"$ERGOSTAT_PYTHON" -m ergostat.ladder.draft.rule FILE` (an agent `drafted-rule` of rung `rule` added when the
