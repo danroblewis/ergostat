@@ -8635,7 +8635,8 @@ it, as it writes a chain (`ergostat/numbers/systemdraft.py`), by the rule tier f
   once the projection is defined in a system.
 - **The evidence** that two projections belong together, strongest first: a declared relation between them
   (`relations:`); a key field they share by name and value (an instance's and its volume's `instance_id`), or a field
-  of one whose values name the other's items, *followed* when the events about one come before those about the other
+  of one whose values name the other's items (two or more, and at least half its values: a value or two in common by
+  chance is no key; a number counts only in a field named as a key, `run`, `organization_id`, never a count), *followed* when the events about one come before those about the other
   for the same value (read from the item index, the newest 400 items of each: never the record); the same collector in
   their queries (`source == 'k8s-feed'`).
 - **The rule** joins them strongest link first, while a system holds at most five projections. A projection already

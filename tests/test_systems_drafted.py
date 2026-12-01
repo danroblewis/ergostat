@@ -431,3 +431,19 @@ def test_the_rule_tier_hands_weak_ones_on_and_the_ai_tiers_run_groups_them(tmp_p
     assert {k for k, r in st.items() if r["state"] == "proposed"} == {"thing-a", "thing-b", "thing-c", "thing-d", "thing-e"}
     assert st["thing-f"]["state"] == "held" and "did not place it" in st["thing-f"]["why"]
     assert st["thing-f"]["tried"]["ai"] == 1 and st["thing-f"]["cost_usd"] > 0
+
+
+def test_a_count_or_a_value_in_common_by_chance_is_no_key(tmp_path):
+    """What aws-sim showed: a target group's request count equal to an organization's id, an alert's one service equal
+    to an autoscaler's name. A number counts only in a field named as a key; a field names another's items only when
+    two or more of its values, and half of them, are their ids."""
+    assert sd._ident(617, "requests") is None and sd._ident(617, "organization_id") == "617" and sd._ident(1001, "run")
+    p = project(tmp_path / "m", model({k: SHAPES[k] for k in ("instance", "volume", "database")}))
+    known = {"instance": {"fields": {}, "first": {}, "ids": {"instance/i-1": 0.0, "i-1": 0.0, "i-2": 0.0},
+                          "words": {}},
+             "volume": {"fields": {}, "first": {}, "ids": {}, "words": {"attached_to": {"i-1", "i-2", "x"},
+                                                                         "zone": {"i-1", "a", "b", "c", "d"}}},
+             "database": {"fields": {}, "first": {}, "ids": {}, "words": {"service": {"i-2"}}}}
+    got = sd.links(p, p.model.spec, ["instance", "volume", "database"], known)
+    assert [(x["a"], x["b"], x["how"]) for x in got] == [("instance", "volume", "key")]
+    assert "volume's attached_to names instance's items (2 of them" in got[0]["says"]

@@ -84,22 +84,38 @@ def sources(kd) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def _ident(v) -> str | None:
-    """A value that may identify something (a string with a digit, a dash, a colon or a slash, three characters or
-    more; or a number past 9): never a word every item has."""
+KEYLIKE = re.compile(r"(^|[_-])(id|ids|arn|run|number|no|key|ref)$|_id$|Id$")
+
+
+def _ident(v, name: str = "") -> str | None:
+    """A value that may identify something: a string with a digit, a dash, a colon or a slash, three characters or
+    more; or a number past 9 in a field whose name says it is a key (``run``, ``organization_id``): never a count, nor a
+    word every item has."""
     if isinstance(v, bool) or v is None:
         return None
     if isinstance(v, int):
-        return str(v) if v > 9 else None
+        return str(v) if v > 9 and KEYLIKE.search(name) else None
     if isinstance(v, str) and 3 <= len(v) <= 200 and re.search(r"[0-9:/_-]", v) and not re.search(r"\s", v):
         return v
     return None
 
 
+def _word(v, name: str = "") -> str | None:
+    """A value that may name an item: an identifying one, or a short word without spaces (``web``, a deployment's
+    name), held to a share of the field's values naming the other's items (``links``)."""
+    got = _ident(v, name)
+    if got is not None:
+        return got
+    return v if isinstance(v, str) and 2 <= len(v) <= 100 and not re.search(r"\s", v) else None
+
+
+NAMES_SHARE = 0.5          # a field names another's items when at least this share of its values are their ids
+
+
 def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict]:
     """What the item index holds of each projection, its newest ``most`` items: each field's identifying values (and
     when each first appeared), its items' ids and their last segment. Never a read of the record."""
-    out = {k: {"fields": {}, "first": {}, "ids": {}} for k in names}
+    out = {k: {"fields": {}, "first": {}, "ids": {}, "words": {}} for k in names}
     try:
         from ..spec.itemindex import index_for
         ix = index_for(p.events, spec, False)
@@ -113,7 +129,7 @@ def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict
                 items = ix.items(k, n=most, moves=False)
         except Exception:
             continue
-        f, first, ids = out[k]["fields"], out[k]["first"], out[k]["ids"]
+        f, first, ids, words = out[k]["fields"], out[k]["first"], out[k]["ids"], out[k]["words"]
         for it in items:
             t = float(it.first or 0.0)
             ids[it.id] = t
@@ -122,7 +138,10 @@ def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict
                 if name in GENERIC or name.startswith("_"):
                     continue
                 for x in (v if isinstance(v, list) else [v]):
-                    s = _ident(x)
+                    w = _word(x, name)
+                    if w is not None:
+                        words.setdefault(name, set()).add(w)
+                    s = _ident(x, name)
                     if s is None:
                         continue
                     f.setdefault(name, set()).add(s)
@@ -160,9 +179,11 @@ def links(p, spec: Spec, names: list[str], known: dict | None = None) -> list[di
                     best = (len(shared), f"{a} and {b} share {name} ({len(shared)} value{'s' * (len(shared) != 1)}"
                             f" in common, e.g. {sorted(shared)[0]}), {first}'s events first and {then}'s after")
             for x, y in ((a, b), (b, a)):                # a field of x whose values name y's items
-                fx, iy = known.get(x, {}).get("fields", {}), known.get(y, {}).get("ids", {})
+                fx, iy = known.get(x, {}).get("words", {}), known.get(y, {}).get("ids", {})
                 for name, vals in fx.items():
                     hit = vals & set(iy)
+                    if len(hit) < 2 or len(hit) < NAMES_SHARE * len(vals):
+                        continue                         # a value or two in common by chance: not a key
                     if hit and (best is None or len(hit) >= best[0]):
                         best = (len(hit), f"{x}'s {name} names {y}'s items ({len(hit)} of them, e.g. {sorted(hit)[0]})")
             if best is not None:
@@ -303,7 +324,8 @@ def group(p, spec: Spec, ai: bool = False, known: dict | None = None) -> dict:
                   and not any({y["a"], y["b"]} == {x["a"], x["b"]} for y in inner)]
         weight = {x: sum(y["strength"] for y in inner if x in (y["a"], y["b"])) for x in members}
         hub = max(members, key=lambda x: (weight[x], -ks.index(x)))
-        groups.append({"members": members, "new": new, "joins": fixed.get(r), "hub": hub, "links": inner,
+        outside = [x for x in every if x["how"] != "source" and len({x["a"], x["b"]} & set(members)) == 1]
+        groups.append({"members": members, "new": new, "joins": fixed.get(r), "hub": hub, "links": inner, "outside": outside,
                        "weak": len(members) == 1 and members[0] in weak})
     return {"groups": groups, "weak": [k for k in weak if ai]}
 
@@ -378,6 +400,9 @@ def describe(spec: Spec, g: dict, system: str) -> str:
     what = (words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1])
     held = f"the {what}: projection{'s' * (len(ms) != 1)} " + (ms[0] if len(ms) == 1 else ", ".join(ms[:-1]) + " and " + ms[-1])
     held += ", and the stocks and flows that count them"
+    if len(ms) == 1 and g.get("outside"):
+        return held + f"; a system of its own because what it is linked to is in a system of {MOST} already: " + \
+            "; ".join(x["says"] for x in g["outside"][:2])
     if len(ms) == 1:
         return held + "; linked to no other projection by a relation, a shared key or a collector"
     why = "; ".join(x["says"] for x in g["links"][:3])
@@ -739,7 +764,7 @@ def judged(p, x: dict, spec: Spec) -> tuple[str, str, dict]:
             f"{s}: {held[s]['inside']} inside, {held[s]['crossing']} across" if s in held else f"{s} (its parts)"
             for s in dict.fromkeys(worse))), ev
     said = "; ".join(f"system {s} holds {v['inside']} link{'s' * (v['inside'] != 1)} and {v['crossing']} cross{'es' if v['crossing'] != 1 else 'es'}"
-                     .replace("0 crosses", "nothing crosses") if v["inside"] or v["crossing"] else f"system {s}: nothing links its parts yet, and nothing crosses it"
+                     .replace("0 crosses", "nothing crosses") if v["inside"] or v["crossing"] else f"system {s}: no stock, flow or relation of the model links its parts yet, and nothing crosses it"
                      for s, v in held.items())
     return "passed", (f"it compiles, check finds nothing new, its dynamics are the model's part for part (the replay and "
                       f"the fit are the same), and {said or 'nothing crosses it'}"), ev
