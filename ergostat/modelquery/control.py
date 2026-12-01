@@ -97,6 +97,21 @@ def _sensor(spec, what) -> dict | None:
             else (what.name if x.name == "main" else x.name), "fn": fn, "rung": rung, "every": how}
 
 
+# what stopped, in the word the diagram says it with (the owner, 2026-11-30: the one part where the loop stops may be
+# drawn in red with its word; a quiet step in amber): the words stuck.py's steps say it in, and the word and tone
+STOP_WORDS = (("failed", "failed", "off"), ("timed out", "timed out", "off"), ("never run", "never ran", "off"),
+              ("never ran", "never ran", "off"), ("capped", "capped", "off"), ("cannot spend", "capped", "off"),
+              ("has not run", "not run", "off"), ("produced nothing", "nothing produced", "warn"),
+              ("proposed nothing", "nothing proposed", "warn"), ("sent back", "sent back", "warn"),
+              ("for you", "waiting for you", "warn"), ("nothing acts", "nothing acts", "off"))
+
+
+def stop_word(line: str | None) -> tuple[str, str]:
+    """(the word for what stopped, its tone: off in red, warn in amber) for a step's line; "stops", off, else."""
+    low = (line or "").lower()
+    return next(((w, t) for k, w, t in STOP_WORDS if k in low), ("stops", "off"))
+
+
 def _step(spec, chain: list[dict], got: dict | None, word: str) -> dict | None:
     """Where the loop is now, as a part of its row and a word: the first step that stops (stuck here), else the one
     under way (now); with its line (what stuck.py says of it)."""
@@ -125,8 +140,9 @@ def _step(spec, chain: list[dict], got: dict | None, word: str) -> dict | None:
         part = "process"
     if part is None:
         part = names[0] if names else "process"
+    stop, tone = stop_word(s.get("says")) if s.get("stuck") else (None, None)
     return {"part": part, "says": "stuck here" if s.get("stuck") else "now", "stuck": bool(s.get("stuck")),
-            "line": s.get("says") or ""}
+            "line": s.get("says") or "", "word": stop, "tone": tone}
 
 
 def loop_row(a, g, name: str) -> dict:

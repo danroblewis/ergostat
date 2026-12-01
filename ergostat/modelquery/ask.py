@@ -33,6 +33,7 @@ class Asker:
         self.rollup: str | None = None          # the PromQL function each bucket of a series is read by, for a candle
         self.start: str | None = None           # the system the query starts from (a process map's readings: its)
         self._map: dict | None = None
+        self.memo: dict = {}                    # what a reading worked out once for the query (a goal's root)
 
     @property
     def snap(self) -> dict:

@@ -23,7 +23,7 @@ from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
 RUNGS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
-NAMED = {"goal": "goal", "projection": "projection", "budget": "budget", "loop": None, "item": None}
+NAMED = {"goal": "goal", "projection": "projection", "budget": "budget", "loop": None, "item": None, "about": None}
 
 
 def _detail(n) -> str:

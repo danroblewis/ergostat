@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -88,6 +89,55 @@ def _held(a: Asker, n: Node) -> str | None:
     gl = (a.spec.goals or {}).get(n.name) if a.spec is not None else None
     kind = gl.of.kind if gl is not None else "stock"
     return f"{name}, an {kind}" if name and kind == "auxiliary" else f"{name}, a {kind}" if name and kind != "stock" else name
+
+
+def _root(a: Asker, n: Node) -> dict | None:
+    """The root a goal off is held by (``ergostat held-up``'s fold, why/held.py: the root holding most of the items its
+    stock counts), kept 30 s or until the record moves (``held.kept``: the item index and the model, never a scan);
+    none at a past moment, for a goal not off, or when no unfinished item traces it."""
+    if a.past:
+        return None
+    key = ("root", n.name)
+    if key not in a.memo:
+        from ..why import held
+        a.computed_reading(n.id, "root")
+        try:
+            a.memo[key] = held.of_goal(held.kept(a.p), n.name)
+        except Exception as e:                       # (never the answer's undoing)
+            a.note(f"root: cannot say ({type(e).__name__})")
+            a.memo[key] = None
+    return a.memo[key]
+
+
+def _root_words(a: Asker, n: Node) -> str | None:
+    from ..why.held import KIND_WORDS
+    r = _root(a, n)
+    return f"{KIND_WORDS.get(r['kind'], r['kind'])}: {r['says']}" if r else None
+
+
+def _who_acts(a: Asker, n: Node) -> str | None:
+    r = _root(a, n)
+    if not r:
+        return None
+    who = "you" if r.get("owner") in ("the owner", "owner") else r.get("owner") or "the owner"
+    return f"{who}: {r['action']}" if r.get("action") else who
+
+
+def _root_holds(a: Asker, n: Node) -> str | None:
+    from ..durations import human
+    r = _root(a, n)
+    if not r or not r.get("holds"):
+        return None
+    by = ", ".join(f"{c} {w}" for w, c in list((r.get("by") or {}).items())[:3])
+    return (f"{r['holds']} item{'s' if r['holds'] != 1 else ''}{f' ({by})' if by else ''}, waiting "
+            f"{human(float(r.get('hours') or 0) * 3600)} in all")
+
+
+def _root_evidence(a: Asker, n: Node) -> list[dict] | None:
+    r = _root(a, n)
+    if not r:
+        return None
+    return [{"text": str(x.get("says") or ""), "to": x.get("link")} for x in r.get("evidence") or []] or None
 
 
 def _unit(a: Asker, n: Node) -> str | None:
@@ -1079,6 +1129,11 @@ READINGS: dict[str, dict[str, tuple]] = {
              "e": (COMPUTED, "number", lambda a, n: _loop(a, n).get("error")),
              "acting": (COMPUTED, "text", _acting),
              "stuck at": (COMPUTED, "text", _stuck),
+             "root": (COMPUTED, "text", _root_words),
+             "who acts": (COMPUTED, "text", _who_acts),
+             "how": (COMPUTED, "text", lambda a, n: (_root(a, n) or {}).get("command")),
+             "holds": (COMPUTED, "text", _root_holds),
+             "root evidence": (COMPUTED, "list", _root_evidence),
              "why": (COMPUTED, "text", lambda a, n: _goal(a, n, "why")),
              "how far": (COMPUTED, "text", lambda a, n: _goal(a, n, "off_by_words")),
              "time off": (COMPUTED, "share", lambda a, n: _goal(a, n, "off_share")),
@@ -1742,15 +1797,38 @@ def loop_parts(a: Asker, goals: list[str]) -> Rows:
                         "agent": who, "rung": rung, "last": got.get("time") if got else None,
                         "reading": (f"opened {_num(got.get('amount'))}{f' in {n} openings' if n > 1 else ''}"
                                     if got else "never opened")})
+        stop = _stop_of(a, name)
         for i, r in enumerate(out, 1):
+            here = stop is not None and stop["part"] is not None and (
+                r["agent"] == stop["part"] or r["kind"] == stop["part"])
             rows.append({"goal": name, "n": i, "mode": None, **r,
-                         "filled": None if r["agent"] or r["last"] is not None else "unfilled"})
+                         "filled": None if r["agent"] or r["last"] is not None else "unfilled",
+                         "stops": bool(here), "stop": stop["word"] if here and stop else None,
+                         **({"reading": f"{stop['word']}: {stop['line']}"} if here and stop else {})})
+            if here:
+                stop = None                            # (one row only: the first it names)
     cols = [col("n", "number", "dim", COMPUTED), col("kind", role="dim", cls=LITERAL), col("name", cls=LITERAL),
             col("mode", cls=LITERAL), col("agent", cls=LITERAL), col("rung", cls=LITERAL), col("filled", cls=LITERAL),
-            col("last", "time", cls=COMPUTED), col("reading", cls=COMPUTED)]
+            col("last", "time", cls=COMPUTED), col("reading", cls=COMPUTED), col("stops", "bool", cls=COMPUTED),
+            col("stop", cls=COMPUTED)]
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("parts", cols, rows)
+
+
+def _stop_of(a: Asker, name: str) -> dict | None:
+    """Where goal ``name``'s loop stops, as its Blocks row marks it (control.py ``loop_row``'s step: a block's name, or
+    valve, sensor, process; the word for what stopped and its line), from its steps as the snapshot keeps them
+    (stuck.py, worked out with its loop); None unless it is stuck."""
+    from .control import loop_row
+    from .graph import graph_of
+    lp = (a.snap.get("loops") or {}).get(name) or {}
+    if lp.get("word") != "stuck" or a.spec is None or name not in a.spec.goals:
+        return None
+    st = loop_row(a, graph_of(a.model), name).get("step")
+    if not st or not st.get("stuck"):
+        return None
+    return {"part": st["part"], "word": st["word"], "line": st["line"]}
 
 
 def decisions(a: Asker, goals: list[str]) -> Rows:
@@ -2497,6 +2575,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None))
     if k == AGENT and "state" in shown:              # (an agent with a run open: "running for 11m" in its state's place)
         _agents_running(a, rows)
+    if k == RUN and "log" in shown:                  # (a run's log: its file's end, while kept; else what it said)
+        _run_logs(a, rows)
     computed = [n for n in (named or ()) if n in ITEM_COMPUTED]
     if computed:
         _item_computed(a, k, rows, computed)
@@ -2826,6 +2906,45 @@ def _linked(v, known, depth: int = 0):
     return v
 
 
+MOST_RUN_LOGS = 10                 # runs whose log files one answer reads, at most (a page's chosen run is one)
+
+
+def run_log_file(a: Asker, block: str, named) -> Path | None:
+    """The run log a run's object names (its ``log`` field, ``file:logs/runs/BLOCK/NAME``, as the engine wrote it:
+    adopt.py ``_log``), under the state directory; None for any other path, or one gone (pruned past ``storage: logs:
+    runs:``)."""
+    rel = str(named or "").removeprefix("file:")
+    head = f"logs/runs/{block}/"
+    if not block or not rel.startswith(head) or "/" in rel[len(head):] or ".." in rel or not rel[len(head):]:
+        return None
+    f = Path(a.p.dir) / rel
+    return f if f.is_file() and not f.is_symlink() else None
+
+
+def _run_logs(a: Asker, rows: list[dict]) -> None:
+    """Each run's ``log``: its run log's last ``LOG_LINES`` lines while the file is kept, read by the name its object
+    holds (never the record), the absolute paths taken out; else its ``said`` (the end event's, as its object keeps
+    it). Story 3's gap 7: one run's log, as a block's ``log`` reading reads its block's."""
+    from ..spec.runitems import run_of
+    from ..web import agent_spec
+    from ..web.server import _tail
+    gone = []
+    for j, r in enumerate(rows):
+        block = (run_of(str(r.get("id"))) or ("", ""))[0]
+        f = run_log_file(a, block, r.get("log")) if j < MOST_RUN_LOGS else None
+        lines = _tail(f, LOG_LINES) if f is not None else []
+        r["log"] = "\n".join(agent_spec.plain(a.p, lines)) if lines else None
+        if r["log"] is None:
+            gone.append(r)
+    if gone:
+        got = a.sql("select id, value from item_fields where projection = :k and field = 'said' and id in ("
+                    + ", ".join(f":r{i}" for i in range(len(gone))) + ")", {"k": RUN, **{f"r{i}": x["id"] for i, x in enumerate(gone)}})
+        said = {i: v for i, v in (got[1] if got else [])}
+        for r in gone:
+            r["log"] = said.get(r["id"]) or None
+    a.computed_reading("projection." + RUN, "log")
+
+
 def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None:
     """The computed columns named, on the rows read: why (the first MOST_WHYS rows; the rest none, said in notes) and
     the completion estimate (one forecast for them all)."""
@@ -2967,9 +3086,14 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     asked = _asked(a, [x["id"] for x in got.rows])
     for r in got.rows:
         r["asked"] = asked.get(r["id"], [])
+        r["failed"] = r.get("outcome") in FAILED_OUTCOMES     # (Spans' emphasis: a failed run in full ink)
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
     got.columns.append(col("asked", "list", cls=COMPUTED))
+    got.columns.append(col("failed", "bool", cls=COMPUTED))
     return got
+
+
+FAILED_OUTCOMES = ("failed", "timed-out")
 
 
 def _asked(a: Asker, ids: list[str]) -> dict[str, list[str]]:
@@ -3097,21 +3221,38 @@ def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:
                 doc={"format": "yaml", "text": "\n\n".join(r["text"] or "" for r in out)})
 
 
-def inbox(a: Asker, state: str | None) -> Rows:
+def inbox(a: Asker, state: str | None, ids: list[str] | None = None) -> Rows:
+    """The Inbox's entries (``ergostat.inbox``'s items), newest first: id, state, type, subject (its summary), from,
+    age, verbs; and the card each is drawn from (``fields``: its fields as one object, as C12 Decisions reads them;
+    ``asked``, ``title``), so one entry is drawn from a model query (``inbox | where id = $item``). ``ids`` (a ``where
+    id = ...`` the source answers): those entries alone, by id. Read from the item index by id, never the record."""
     params: dict = {"projection": INBOX}
     extra = ""
     if state is not None:
         params["state"] = state
         extra = " and l.state = :state"
+    if ids is not None:
+        want = [x if x.startswith(f"{INBOX}/") else f"{INBOX}/{x}" for x in ids[:MOST_IDS]]
+        params.update({f"id{i}": x for i, x in enumerate(want)})
+        extra += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(want))) or "null") + ")"
+    card = ("(select json_group_object(f.field, json(case when json_valid(f.value) then f.value else json_quote(f.value) "
+            "end)) from item_fields f where f.projection = :projection and f.id = l.id)")
     sql = (f"select l.id as id, l.state as state, {_field('l', 'class')} as type, {_field('l', 'summary')} as subject, "
-           f"{_field('l', 'by')} as \"from\", :until - l.first as age from item_list l where l.projection = :projection"
-           f"{extra} order by l.first desc limit {MOST_ROWS}")
+           f"{_field('l', 'by')} as \"from\", :until - l.first as age, {card} as fields, "
+           f"coalesce({_field('l', 'asked')}, l.first) as asked, {_field('l', 'title')} as title "
+           f"from item_list l where l.projection = :projection{extra} order by l.first desc limit {MOST_ROWS}")
     got = _sql_rows(a, "inbox", sql, params, [col("id", role="link"), col("state", role="dim"), col("type"),
-                                               col("subject"), col("from"), col("age", "duration", unit="s")], INBOX)
+                                               col("subject"), col("from"), col("age", "duration", unit="s"),
+                                               col("fields", "json"), col("asked", "time"), col("title")], INBOX)
     for r in got.rows:
         r["verbs"] = ["approve", "deny"] if r["state"] == "waiting" else []
+        try:
+            r["asked"] = float(r["asked"]) if r.get("asked") is not None else None
+        except (TypeError, ValueError):
+            r["asked"] = None
     got.columns.append(col("verbs", "list", "actions", COMPUTED))
-    a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
+    if ids is None:
+        a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
     return got
 
 

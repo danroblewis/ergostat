@@ -122,11 +122,12 @@ CHOICES_VIEWS = {"views": ("dynamics", "blocks", "process")}   # a parameter →
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside} (or ...: "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off} (or ...: "
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); aside: words said small and grey after the text's (filled as "
-                            "text is; left out when they are the same or not all there: an item's key beside its name); formats text, "
+                            "text is; left out when they are the same or not all there: an item's key beside its name); off: a column of the "
+                            "row, where it is true the cell said in red (its words say what stopped); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent, "
                             "goal or system, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
@@ -339,6 +340,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "decisions": {
         "answer": ("text", "the action set its buttons answer through: inbox"),
         "empty": ("text", "the words when nothing waits"),
+        "why": ("text", "a column of each entry's row said under its title as why it is asked (root: what holds the "
+                        "goal it is about)"),
+        "link": ("choice", "entry: each entry's title opens its own page (the Inbox entry's); none: what it is about"),
     },
     # C13 to C17, the chart families restored from 2026-11-22 (web/ui/src/components/charts/forms/), each a component
     # of its own (2026-11-30, D9): its options those the family had
@@ -477,7 +481,9 @@ DRAW["diagram"] = {
     "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone"),
     "live": ("flag", "a block working now drawn heavier (status by weight, never colour)"),
     "mark": ("data", "the current step of a stuck or correcting loop, drawn heavier with its word: true (where its "
-                     "steps say it is), or {part, says} (a block's name, process, sensor or valve, and the word)"),
+                     "steps say it is), {part, says} (a block's name, process, sensor or valve, and the word), or "
+                     "{stops: off}: where a stuck loop stops, its word for what stopped in red (failed, never ran, "
+                     "capped), a quiet step's in amber (waiting for you, nothing produced): that one part only"),
     "notes": ("text", "stuck: one line under the loop, where it is stuck or what it is doing"),
     # C9 Dynamics' (the Bible's C9; the component sheet K-Dynamics, v1's proposals 2, 3 and 9): how the answer is
     # drawn, never what is selected (that is its model query's steps)
@@ -519,7 +525,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"),
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
-    "decisions": {"answer": ANSWERS},
+    "decisions": {"answer": ANSWERS, "link": ("entry",)},
     "table": {"answer": ANSWERS},
     "log": {"filter": LOG_FILTER},
 }
@@ -983,7 +989,8 @@ VARIABLE_KEYS = {"values", "default", "title"}
 # names a variable cannot take: the window's and the system's (the header's), a repeated copy's $row and a list's
 # :n :offset :q :sort (B8), each the page's own
 NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "finished", "at"}
-DEFAULTS_WORDS = ("all", "latest", "none")                # every value; the first its values (or a panel) offers; none
+DEFAULTS_WORDS = ("all", "latest", "first", "none")       # every value; the first its values (or a panel) offers (first: the
+#                                                         same, said as a list's first row: the one waiting longest); none
 MOST_VARIABLES = 8                                        # (query/parse.py MOST_VARS: a query is sent at most so many)
 
 
@@ -1217,14 +1224,14 @@ def _is_row(x) -> bool:
 
 def _variables(c, m, what: str, binds: tuple) -> dict:
     """``variables:``: each one's name (a word SQL can bind), where its values come from (``values:`` a query of one
-    column, ``none``: set only by a panel's click) and its default (all, latest, none, or a value), checked."""
+    column, ``none``: set only by a panel's click) and its default (all, latest, first, none, or a value), checked."""
     v = m.get("variables")
     if v is None:
         return {}
     w = m.at("variables") if isinstance(m, Map) else None
     if not isinstance(v, dict):
         c.err(f"{what}.variables: a map, each variable by its name: {{values: {{sql: ...}} | none, default: all | "
-              "latest | none | VALUE}", w, "not-a-map")
+              "latest | first | none | VALUE}", w, "not-a-map")
         return {}
     if len(v) > MOST_VARIABLES:
         c.err(f"{what}.variables: {len(v)} variables; at most {MOST_VARIABLES} (a query is sent no more)", w,
@@ -1260,7 +1267,7 @@ def _variables(c, m, what: str, binds: tuple) -> dict:
             continue
         default = x.get("default", "none")
         if not isinstance(default, str | int | float) or isinstance(default, bool) or not str(default).strip():
-            c.err(f"{at}.default: all, latest, none, or a value", w, "bad-dashboard")
+            c.err(f"{at}.default: all, latest, first, none, or a value", w, "bad-dashboard")
             continue
         default = str(default)
         if default == "all" and values is None:
@@ -1742,10 +1749,10 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
                 c.err(f"{what}.draw.{flag}: true or false", w, "bad-dashboard")
                 return False
         m = v.get("mark")
-        if m is not None and not isinstance(m, bool) and not (
+        if m is not None and not isinstance(m, bool) and m != {"stops": "off"} and not (
                 isinstance(m, dict) and "part" in m and set(m) <= {"part", "says"}
                 and all(isinstance(x, str) and x for x in m.values())):
-            c.err(f"{what}.draw.mark: true, or {{part: NAME, says: WORDS}}", w, "bad-dashboard")
+            c.err(f"{what}.draw.mark: true, {{part: NAME, says: WORDS}}, or {{stops: off}}", w, "bad-dashboard")
             return False
         return _diagram_draw(c, {k: x for k, x in v.items() if k in DRAW_DIAGRAM}, what, w) and \
             _dynamics_draw(c, v, what, w)

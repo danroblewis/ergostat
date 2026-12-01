@@ -4,11 +4,11 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     query      = start { "|" step } ;
     start      = system | "all" | variable ;
     step       = select | expand | shape | as ;
-    select     = connecting | path | around | goal | loop | item | projection | budget | keep | drop | fold | open ;
+    select     = connecting | path | around | goal | loop | item | about | projection | budget | keep | drop | fold | open ;
     connecting = "connecting" part { "," part } [ along ] ;
     path       = "path" part "to" part [ along ] ;
     around     = "around" part [ "within" int ] [ along ] ;
-    goal | loop | item | projection | budget = KEYWORD name ;
+    goal | loop | item | about | projection | budget = KEYWORD name ;   (* about: what an Inbox entry is about *)
     keep       = "keep" part { "," part } ;
     drop       = "drop" ( "where" cond | "edges" kinds ) ;
     fold, open = KEYWORD ( "all" | system { "," system } ) ;   (* open: the page's address's open=, section 7 *)
@@ -35,7 +35,8 @@ from dataclasses import dataclass, field
 
 from .graph import EDGE_KINDS, NODE_KINDS
 
-SELECT = ("connecting", "path", "around", "goal", "loop", "item", "projection", "budget", "keep", "drop", "fold", "open")
+SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
+          "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs")
@@ -306,6 +307,8 @@ class _Parser:
             a["along"] = self.along()
         elif name in ("goal", "loop", "item", "projection", "budget"):
             a["name"] = self.value(f"the {name}'s name")
+        elif name == "about":
+            a["name"] = self.value("the Inbox entry (about $item)")
         elif name == "follow":
             a["name"] = self.value("the relation's field (follow change)")
         elif name == "field":

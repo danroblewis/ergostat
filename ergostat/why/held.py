@@ -277,6 +277,35 @@ _LOCK = threading.Lock()
 _LAST: dict = {}
 
 
+_ANSWERS: dict = {}
+
+
+def kept(p) -> dict:
+    """``answer`` as it is now, kept: worked out again when the record moves or after ``FRESH`` s (a goal's root
+    readings, the model query's: rows.py ``_root``). A failure is raised, never kept."""
+    k, seq, now = str(p.dir), p.events.last_seq(), time.time()
+    with _LOCK:
+        got = _ANSWERS.get(k)
+    if got is not None and got[0] == seq and now - got[1] < FRESH:
+        return got[2]
+    a = answer(p, now)
+    with _LOCK:
+        _ANSWERS[k] = (seq, now, a)
+    return a
+
+
+KIND_WORDS = {"block": "a block", "lease": "a lease", "gate": "a gate", "pool-full": "a full pool",
+              "parked": "an item parked", "cycle": "a cycle", "missing": "an item missing",
+              "nothing": "nothing takes them", "person": "a person to act", "work": "work going on",
+              "closed": "closed", "unknown": "not known"}
+
+
+def of_goal(a: dict, goal: str) -> dict | None:
+    """The root a goal off is folded under (``fold``: the one holding most of the items its stock counts), from an
+    ``answer``; None when it is not off or no unfinished item traces it."""
+    return next((r for r in a.get("roots") or [] if goal in (r.get("goals") or [])), None)
+
+
 def headline(p) -> dict:
     """The page's line (``/api/status``'s ``held_up``): worked out again when the record moves or after ``FRESH`` s;
     a failure is said, kept like an answer, and never fails the status."""

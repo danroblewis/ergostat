@@ -106,13 +106,15 @@ def test_where_the_loop_is_now_is_its_first_stop_else_the_step_under_way():
     chain = [{"block": "drafter", "type": "ai"}, {"block": "judge", "type": "judge"}]
     stuck = {"steps": [{"step": "block", "block": "drafter", "stuck": True, "says": "the drafter's last 3 runs proposed nothing"}]}
     assert _step(None, chain, stuck, "stuck") == {"part": "drafter", "says": "stuck here", "stuck": True,
-                                                  "line": "the drafter's last 3 runs proposed nothing"}
+                                                  "line": "the drafter's last 3 runs proposed nothing",
+                                                  "word": "nothing proposed", "tone": "warn"}
     judging = {"steps": [{"step": "block", "block": "drafter", "stuck": False, "says": "the drafter ran 2m ago"},
                          {"step": "changes", "at": "judge", "stuck": False, "says": "1 change ...: 1 with the judge"}]}
     assert _step(None, chain, judging, "correcting")["part"] == "judge"
     running = {"steps": [{"step": "block", "block": "drafter", "stuck": False, "says": "the drafter is running (for 1m)"}]}
     assert _step(None, chain, running, "correcting") == {"part": "drafter", "says": "now", "stuck": False,
-                                                         "line": "the drafter is running (for 1m)"}
+                                                         "line": "the drafter is running (for 1m)",
+                                                         "word": None, "tone": None}
     unmoved = {"steps": [{"step": "stock", "stuck": True, "says": "it acted, and x did not move"}]}
     assert _step(None, chain, unmoved, "stuck")["part"] == "process"
     assert _step(None, chain, None, "met") is None

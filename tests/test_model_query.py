@@ -267,9 +267,10 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
     ("modelling | keep block.drafter | runs", "sql", ["id", "block", "started", "ended", "outcome", "cost", "session",
                                                      "rung", "took", "produced", "error", "tokens", "item", "lease",
                                                      "given back", "cpu", "memory", "said", "cost known", "note",
-                                                     "asked"]),
+                                                     "asked", "failed"]),
     ("modelling | keep block.drafter | sessions", "sql", ["id", "started", "took", "turns", "tokens", "cost"]),
-    ("chirp | inbox", "sql", ["id", "state", "type", "subject", "from", "age", "verbs"]),
+    ("chirp | inbox", "sql", ["id", "state", "type", "subject", "from", "age", "fields", "asked", "title", "verbs",
+                              "root"]),
     ("chirp | keep block.ec2-feed | events", "events", ["time", "type", "item", "source", "data"]),
 ])
 def test_each_expand_step_writes_its_query_and_it_runs(chirp, text, source, columns):

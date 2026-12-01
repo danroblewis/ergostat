@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from ..query.spread import box as spread_box
 from . import rows as R
 from .ask import Asker, label, selector, text
-from .graph import EDGE_KINDS, ModelGraph, graph_of
+from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
 from .parse import EXPAND, SELECT, Query, QueryError, Step, parse
 from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, part_of, path, prop_of,
                      start_parts, stubs, test, unbound, unfiltered)
@@ -99,6 +99,11 @@ def _select(st: State, s: Step) -> None:
             raise QueryError(f"{name} is not a feedback loop of the model (its name, or its label: R1, B2)", s.args["name"].at)
         sel.parts &= got
         sel.narrowed = sel.cut = True
+    elif s.name == "about":
+        got, goals = about(a, g, b.text(s.args["name"]))
+        sel.parts &= got
+        sel.goals += [x for x in goals if x not in sel.goals]
+        sel.narrowed = True
     elif s.name == "budget":
         name = b.text(s.args["name"])
         if f"budget.{name}" not in g.nodes:
@@ -159,6 +164,81 @@ def _select(st: State, s: Step) -> None:
             sel.open_all = True
         else:
             sel.open_ = (sel.open_ or set()) | {_system(a, b, v) for v in systems}
+
+
+ABOUT = ("subject", "goal", "block", "about")       # an Inbox entry's fields that name the parts it is about
+
+
+def about_parts(a: Asker, g: ModelGraph, entry: str) -> list[str]:
+    """The parts an Inbox entry names (its ``subject``, else its ``goal``, ``block`` or ``about``), as part ids of the
+    graph, in the order it names them: read from its fields by its id (``item_fields``: one indexed lookup), never the
+    record. A bare name is the goal, block or projection of that name; a name the model has not (a goal it suggests,
+    not yet written) is passed over."""
+    from ..spec.ir import INBOX
+    eid = entry if entry.startswith(f"{INBOX}/") else f"{INBOX}/{entry}"
+    got = a.sql("select field, value from item_fields where projection = :k and id = :id and field in "
+                "('subject', 'goal', 'block', 'about')", {"k": INBOX, "id": eid})
+    fields = {r[0]: r[1] for r in (got[1] if got else [])}
+    out: list[str] = []
+    for f in ABOUT:
+        v = fields.get(f)
+        if isinstance(v, str) and v.startswith("["):
+            try:
+                v = json.loads(v)
+            except ValueError:
+                pass
+        names = v if isinstance(v, list) else str(v or "").replace(";", ",").split(",")
+        for x in (str(n).strip() for n in names):
+            if not x:
+                continue
+            ids = [x] if "." in x and x.split(".", 1)[0] in NODE_KINDS else \
+                [f"{k}.{x}" for k in ("goal", "block", "projection", "stock")]
+            hit = next((i for i in ids if i in g.nodes), None)
+            if hit and hit not in out:
+                out.append(hit)
+        if out:
+            break
+    return out
+
+
+def about(a: Asker, g: ModelGraph, entry: str) -> tuple[set[str], list[str]]:
+    """``about ENTRY``: the parts an Inbox entry is about, and the loops of the goals they are on: a goal named is its
+    loop; a part on a goal's loop (the stock it holds, a block that fills a role of it) brings that goal's loop; any
+    other part itself. Returns (the parts, the goals). The model graph only, after one lookup of the entry's fields."""
+    named = about_parts(a, g, entry)
+    parts: set[str] = set()
+    goals: list[str] = []
+    loops = {n.name: goal_loop(g, a.model, n.name) for n in g.nodes.values() if n.kind == "goal"} if named else {}
+    for x in named:
+        parts.add(x)
+        for gname, lp in loops.items():
+            if x == f"goal.{gname}" or x in lp:
+                parts |= lp
+                if gname not in goals:
+                    goals.append(gname)
+    return parts, goals
+
+
+MOST_ROOTS = 24                    # waiting entries given their goal's root (the Inbox list's why line), at most
+
+
+def _inbox_roots(st: State, rows: R.Rows) -> None:
+    """Each waiting entry's ``root``: what holds the goal it is about (``about``, then the goal's root reading), so the
+    Inbox list says why it is asked in a line (the owner, 2026-11-30); none for an entry about no goal, or one not off.
+    One lookup of each entry's fields and the kept held-up answer (why/held.py ``kept``), never the record."""
+    a, g = st.a, st.g
+    for n, r in enumerate(rows.rows):
+        r["root"] = None
+        if r.get("state") != "waiting" or n >= MOST_ROOTS or a.past:
+            continue
+        _, goals = about(a, g, str(r["id"]))
+        for name in goals:
+            node = g.nodes.get(f"goal.{name}")
+            got = R._root_words(a, node) if node is not None else None
+            if got:
+                r["root"] = got
+                break
+    rows.columns.append(R.col("root", cls=R.COMPUTED))
 
 
 def _system(a: Asker, b: Binding, v) -> str:
@@ -227,7 +307,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     a, b = st.a, st.b
     types, open_ = R.item_fields(a.spec, k)
     stepped = R.step_names(a.spec, k)                # (its steps, as the model names them: a step column)
-    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step"}
+    known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step", "counted"}
     # a field of its own called latest or name (declared or shown) is that field; name, else its projection's name:
     fielded = {n for n in R.OWN_OR_FIELD if n in types} | (set() if R.names_by(a.spec, k) else {"name"})
     named: list[str] = []
@@ -267,6 +347,12 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
                 f"when :{_bound(params, 'stp', s)} then :{_bound(params, 'stp', n)}" for s, n in stepped.items()) + " end)" \
                 if stepped else "null"
             types["step"] = "text"
+        elif f == "counted" and "counted" not in R.item_fields(a.spec, k)[0]:
+            # (whether its goal's stock counts it now: in the states its sensor counts, bound; Story 3's gap 8)
+            states = _counted_states(st, k)
+            expr[f] = ("(case when l.state in (" + ", ".join(f":{_bound(params, 'cnt', x)}" for x in states)
+                       + ") then 1 else 0 end)") if states else "0"
+            types["counted"] = "bool"
         elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []
@@ -296,6 +382,41 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     if listed and listed["doc"]:
         got.doc = listed["doc"]
     return got, took
+
+
+def _with_stocks(st: State, parts: set[str]) -> set[str]:
+    """The parts, with the stock (or auxiliary) each goal among them keeps, when no stock was kept beside it (a ``where
+    kind = goal``): so a goal's ``items`` are those its stock counts. The model alone."""
+    g, spec = st.g, st.a.spec
+    if spec is None or any(g.nodes[x].kind in ("projection", "stock") for x in parts if x in g.nodes):
+        return parts
+    more = set()
+    for x in parts:
+        n = g.nodes.get(x)
+        gl = (spec.goals or {}).get(n.name) if n is not None and n.kind == "goal" else None
+        if gl is not None and f"{gl.of.kind}.{gl.of.name}" in g.nodes:
+            more.add(f"{gl.of.kind}.{gl.of.name}")
+    return parts | more
+
+
+def _counted_states(st: State, k: str) -> list[str]:
+    """The states of projection ``k`` the goals selected count now: each goal's stock's (or auxiliary's) sensor's
+    states over ``k``'s items (spec/item_sets ``_stock_set``), from the model alone. A sensor's ``where:`` on fields is
+    not compiled: its states bound it (said in the notes)."""
+    from ..spec.item_sets import _stock_set
+    spec, g = st.a.spec, st.g
+    goals = list(st.sel.goals) or [g.nodes[x].name for x in st.sel.parts if x in g.nodes and g.nodes[x].kind == "goal"]
+    out: list[str] = []
+    for name in goals:
+        gl = (spec.goals or {}).get(name) if spec is not None else None
+        got = _stock_set(spec, gl.of.name) if gl is not None and gl.of.kind in ("stock", "auxiliary") else None
+        if got is None or got[1] != k:
+            continue
+        out += [x for x in got[2] if x not in out]
+        if got[3]:
+            st.a.note(f"counted: {gl.of.name}'s sensor counts only items whose fields match its where:, and counted "
+                      "says its states alone")
+    return out
 
 
 def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: list[str], fields: list[str],
@@ -381,6 +502,8 @@ def _sql_where(c, b: Binding, expr: dict, types: dict, params: dict) -> str | No
     if c.op == "not":
         inner = _sql_where(c.args[0], b, expr, types, params)
         return None if inner is None else f"not ({inner})"
+    if c.op == "test" and c.prop in expr and types.get(c.prop) == "bool":     # (a bare true-or-false: where counted)
+        return f"coalesce({expr[c.prop]}, 0) = 1"
     if c.prop not in expr or c.op not in ("in", "cmp"):
         return None
     if c.op == "in":
@@ -430,7 +553,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
             st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
             return 0
-        ks = R._projections(g, prev, sel.parts, s.name, None if sel.goals else s.at)
+        ks = R._projections(g, prev, _with_stocks(st, sel.parts), s.name, None if sel.goals else s.at)
         if not ks:                                   # (a goal's loop no projection counts: no rows, never an error)
             st.rows = R.no_rows(s.name, steps[i + 1:])
             return 0
@@ -557,12 +680,15 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name == "inbox":
         if prev is not None:
             raise QueryError("inbox follows parts, not rows", s.at)
-        state = None
+        state, ids = None, None
         if i + 1 < len(steps) and steps[i + 1].name == "where":
             c = steps[i + 1].args["where"]
             if c.op == "cmp" and c.prop == "state" and c.value[0] == "=":
                 state, took = b.text(c.value[1]), 1
-        st.rows = R.inbox(a, state)
+            elif c.op == "cmp" and c.prop == "id" and c.value[0] == "=" and not b.any(c.value[1]):
+                ids, took = [b.text(c.value[1])], 1
+        st.rows = R.inbox(a, state, ids)
+        _inbox_roots(st, st.rows)
     return took
 
 

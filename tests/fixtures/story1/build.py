@@ -10,6 +10,11 @@ block run. ``build(dest)`` copies the project into dest and writes its record:
 - fifteen minutes of readings, every 30 s (60 s for the flows): what each sensor reads of the record then.
 
 The run started 15 minutes before ``now``; every record time lies between then and now.
+
+With ``held=True`` (Story 3, why am I asked: ``scripts/story1_serve.py --held``) it adds ``held.yaml`` (included): a goal
+on the tasks running, ``tasks-running-held``, and an AI block, ``stopper``, that acts for it, takes tasks from running
+and has failed its last three runs, each with its run log and its AI session's transcript, so the goal is stuck, its
+tasks in running held, and a second decision waits in the Inbox about it (raise the stopper's pool).
 """
 
 import json
@@ -148,8 +153,32 @@ def _crossings(p: Project, now: float) -> None:
                 before = st
 
 
-def build(dest: Path, now: float | None = None) -> Project:
-    """The fixture's project in dest (emptied first), its record written at ``now`` (default: the present)."""
+HELD = """\
+# Story 3's addition (tests/fixtures/story1/build.py, held=True): a goal on the tasks running, and the AI block that
+# acts for it, taking a task from running to stop it; its last three runs failed, so the goal is stuck
+goals:
+  tasks-running-held:
+    stock: tasks-running
+    hold: "<= 10"
+    tolerance: 0
+    system: tasks
+    description: "tasks in running, at most 10"
+blocks:
+  stopper:
+    type: ai
+    goal: tasks-running-held
+    system: tasks
+    prompt: Stop the task you are given when a free slot lets you; say so if none is free.
+    takes: {projection: task, at: [running]}
+    pool: 1
+    out: flow.tasks-running-to-deactivating
+    description: stops a task that has run long enough
+"""
+
+
+def build(dest: Path, now: float | None = None, held: bool = False) -> Project:
+    """The fixture's project in dest (emptied first), its record written at ``now`` (default: the present); with
+    ``held``, Story 3's goal stuck on a failing block (``HELD``, ``_held``)."""
     now = time.time() if now is None else now
     t0 = now - RUN
 
@@ -167,6 +196,10 @@ def build(dest: Path, now: float | None = None) -> Project:
         shutil.copy(f, dest)
     shutil.copy(HERE / "sim_common.py", dest)
     shutil.copy(HERE / "ergostat.yaml", dest)
+    if held:
+        (dest / "held.yaml").write_text(HELD)
+        with open(dest / "ergostat.yaml", "a") as fh:
+            fh.write("\ninclude: [held.yaml]\n")
     events = _simulate(dest, now)
     p = Project(mdl.load(dest))
     drop = getattr(p.measurements, "drop", None)    # (and its readings: a VictoriaMetrics keeps them by its place)
@@ -281,6 +314,8 @@ def build(dest: Path, now: float | None = None) -> Project:
     _fit(p, now)
     _crossings(p, now)
     _decision(p, at(13))
+    if held:
+        _held(p, at, now)
     entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
 
@@ -367,3 +402,80 @@ def _decision(p: Project, t: float) -> None:
     pr.event(p, got["id"], "testing", source="judge")
     pr.event(p, got["id"], "passed", {"verdict": {"verdict": "passed", "why": "the fit no worse on the hold-out windows",
                                                   "by": "judge"}}, source="judge")
+
+
+STOPPER = "claude-haiku-4-5"
+
+
+def _held(p: Project, at, now: float) -> None:
+    """Story 3's record: the stopper's runs (one that ran, then three that failed: "no slot free"), each naming the
+    task it took, with its run log (``logs/runs/stopper/``) and its AI session's transcript, as the engine records an AI
+    block's run; and a decision about the goal they leave stuck: raise the stopper's pool (a model change the fixer
+    made, passed by the judge)."""
+    from ergostat.spec import items as its
+    spec = p.model.spec
+    _, _, running = its.in_states(p.events, spec, "task", ["running"], items=True)
+    tasks = [i.id for i in sorted(running, key=lambda i: i.entered or now)][:4] or ["task/none"]
+    logs = Path(p.dir) / "logs" / "runs" / "stopper"
+    logs.mkdir(parents=True, exist_ok=True)
+    for n, (m, ok) in enumerate(((2, True), (6, False), (9, False), (12, False)), 1):
+        t, task = at(m), tasks[n % len(tasks)]          # (the latest, failing, on the one waiting longest)
+        run = p.events.add("agent.started", item="stopper", source="ergostat", at=t,
+                           data={"trigger": "schedule", "item": task, "rung": "ai", "model": STOPPER})["id"]
+        sid = f"session/stopper-{n:02d}{run[:4]}"
+        said = f"stopped {task}" if ok else "no slot free (1 of 1 taken)"
+        log = f"logs/runs/stopper/{n}-{run.replace('-', '')[:12].ljust(12, '0')}.log"
+        lines = [f"claiming a slot for {task}"] + [f"slot {k}: taken" for k in range(1, 4)] + \
+            ([f"stopping {task}", "stopped"] if ok else ["error: no slot free (1 of 1 taken)"])
+        (Path(p.dir) / log).write_text("\n".join(f"{time.strftime('%H:%M:%S', time.localtime(t + k))}  {x}"
+                                                 for k, x in enumerate(lines)) + "\n")
+        p.events.add("session.started", item=sid, source="stopper", causedby=run, at=t + 1,
+                     data={"role": "stopper", "model": STOPPER})
+        convo = [{"type": "user", "uuid": f"{sid}-u1", "parentUuid": None, "timestamp": _iso(t + 2),
+                  "message": {"role": "user", "content": f"Stop {task} on a free slot."}},
+                 {"type": "assistant", "uuid": f"{sid}-a1", "parentUuid": f"{sid}-u1", "timestamp": _iso(t + 3),
+                  "message": {"role": "assistant", "model": STOPPER, "id": f"{sid}-m1", "usage": FIRST_TURN,
+                              "content": [{"type": "tool_use", "id": f"toolu_{n}", "name": "Bash",
+                                           "input": {"command": "ergostat pool slots --json"}}]}},
+                 {"type": "user", "uuid": f"{sid}-r1", "parentUuid": f"{sid}-a1", "timestamp": _iso(t + 4),
+                  "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"toolu_{n}",
+                                                           "content": "0 of 1 taken" if ok else "1 of 1 taken"}]}},
+                 {"type": "assistant", "uuid": f"{sid}-a2", "parentUuid": f"{sid}-r1", "timestamp": _iso(t + 5),
+                  "message": {"role": "assistant", "model": STOPPER, "id": f"{sid}-m2", "usage": SECOND_TURN,
+                              "content": [{"type": "text", "text": f"Stopped {task}." if ok
+                                           else "No slot is free. I'll stop and say so."}]}}]
+        seen = set()
+        p.events.add_many([{**tr.line_event(sid, json.dumps(x), k, "f.jsonl", seen, t + 2 + k), "source": "stopper"}
+                           for k, x in enumerate(convo, 1)])
+        ran = _session_ran(convo, 40.0)
+        p.events.add("session.ran", item=sid, source="stopper", at=t + 41, data={**ran, "said": said})
+        used = ai.Usage(STOPPER)
+        used.items.append(sid)
+        used.add_session(ran)
+        done = {"exit": 0 if ok else 1, "seconds": 41.0, "why": "schedule", "model": STOPPER, "item": task,
+                "log": log, "said": said, "ai": used.record(), **({} if ok else {"note": f"exit 1: {said}"})}
+        p.events.add("agent.ran" if ok else "agent.failed", item="stopper", source="ergostat", causedby=run,
+                     at=t + 41, data=done)
+    # a decision about the goal it leaves stuck: raise the stopper's pool (the fixer's, passed by the judge)
+    pid, t = "d4e8a7", at(13.5)
+    path = str(Path(p.model.path).parent / "held.yaml")
+    edit = ye.Edit(path, [ye.Hunk(17, ["    pool: 1"], ["    pool: 2"])])
+    title = "Raise stopper's pool to 2: its runs find no slot free"
+    reason = "the stopper failed its last 3 runs, each finding no slot free, while tasks-running stays above 10"
+    run = p.events.add("agent.started", item="fixer", source="ergostat", at=t, data={"trigger": "schedule"})["id"]
+    pr.event(p, pid, "made", {"kind": "control", "title": title, "parts": ["goal.tasks-running-held", "block.stopper"],
+                              "edit": {"files": [edit.as_dict()]}, "confidence": 0.5, "made_by": "fixer",
+                              "made_by_rung": "program", "made": t, "created": t, "run": run,
+                              "reasons": [{"says": reason}], "version": ver.version(p.model.spec),
+                              "structure": ver.structure(p.model.spec)}, source="fixer", causedby=run)
+    p.events.add("agent.ran", item="fixer", source="ergostat", causedby=run, at=t + 2,
+                 data={"exit": 0, "seconds": 2.0, "why": "schedule", "taken_up": True})
+    pr.event(p, pid, "checked", {
+        "kind": "control", "said_kind": "control", "made_by": "fixer", "title": title, "confidence": 0.5,
+        "parts": ["goal.tasks-running-held", "block.stopper"], "touched": ["block.stopper"],
+        "reasons": [{"says": reason, "supported": True}], "refused_reasons": [], "reason": reason,
+        "edit": improve.stamped({"files": [edit.as_dict()], "diff": edit.diff()}, pid), "made_by_rung": "program",
+        "method": "made by fixer (program); checked by ergostat on a scratch copy"}, source="fixer")
+    pr.event(p, pid, "testing", source="judge")
+    pr.event(p, pid, "passed", {"verdict": {"verdict": "passed", "why": "the model still checks", "by": "judge"}},
+             source="judge")
