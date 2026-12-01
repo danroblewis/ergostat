@@ -3,6 +3,9 @@
 Status: draft, being walked with the owner (2026-11-29). Each page in it is mocked up, agreed, then built as a
 dashboard of Design Bible components (docs/DESIGN-BIBLE.md).
 
+Tests: tests/test_story1_fixture.py, tests/test_react_story1_review.py, tests/test_page_designs.py,
+tests/test_react_page_designs_v1.py
+
 **Who:** someone with a few programs that emit events, who wants ergostat to build the model for them.
 **Start:** `examples/aws-sim` copied into an empty folder (`ergostat.example.yaml` as `ergostat.yaml`), `ergostat run`,
 nothing else.

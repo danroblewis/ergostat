@@ -2,6 +2,8 @@
 
 Status: **mockup, for the owner's approval** (2026-12-01).
 
+Tests: none yet (a mockup)
+
 **Who:** the owner, at work, with a goal stuck.
 **When:** they open one item from a stuck goal (its Inbox entry, the goal's page, a table of items) to see where and why
 it stopped.

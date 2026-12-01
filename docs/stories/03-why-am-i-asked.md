@@ -4,6 +4,8 @@ Status: approved and built (2026-11-30). The four parts were agreed with the own
 open question were approved as recommended ("all as recommended, please do all of those"): the answers are under *Open
 questions*, as the owner's decisions, and in NOTES.md. Seen on the fixture with `scripts/story1_serve.py --held`.
 
+Tests: tests/test_why_am_i_asked.py, tests/test_react_why_am_i_asked.py
+
 **Who:** the owner, running ergostat at work on a small job system, opening the Inbox (a decision waits) or a
 goal that is stuck.
 **When:** the header says "1 for you", or the Goals page shows a goal stuck, and they want to know what to do

@@ -2,6 +2,8 @@
 
 Status: approved by the owner (2026-11-30); built (`ergostat/web/ui/src/pages/query`). It replaces the Events page.
 
+Tests: tests/test_react_query_page.py, tests/test_goal_from_query.py
+
 **Who:** the owner, exploring what the model, the record and the metrics hold.
 **In their words:** "A generic Query page where we could basically build a panel of a dashboard without having the
 whole dashboard, like Grafana's Explore. Those queries and configurations might make their way into a dashboard, but

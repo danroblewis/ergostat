@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -88,3 +89,25 @@ def test_the_page_drafter_is_given_the_stories_questions(tmp_path):
     assert helpdocs.questions_text() in brief and "One whole" not in brief
     assert "What did the blocks actually do with it?" in brief           # story 3's fifth question
     assert brief.index("## The owner's stories") < brief.index("## What the owner asked")
+
+
+# ---- still possible: each story names the tests that keep it so, and its status line stays the truth
+
+def test_each_story_names_its_tests_and_they_exist():
+    for s in helpdocs.stories():
+        text = s["path"].read_text()
+        assert re.search(r"^Tests: ", text, re.M), f"{s['file']}: no `Tests:` line (test files or ids, or none yet)"
+        for t in s["tests"]:
+            file, _, name = t.partition("::")
+            assert file.startswith("tests/test_") and (ROOT / file).is_file(), f"{s['file']}: {t} does not exist"
+            if name:
+                assert re.search(rf"^(async )?def {re.escape(name.split('[')[0])}\(", (ROOT / file).read_text(),
+                                 re.M), f"{s['file']}: {t} does not exist"
+
+
+def test_a_story_marked_built_has_tests_and_one_without_is_not_built():
+    for s in helpdocs.stories():
+        assert (s["state"] == "built") <= bool(s["tests"]), f"{s['file']} says built, with no tests"
+    by = {s["n"]: s for s in helpdocs.stories()}
+    assert by[5]["state"] == "mockup" and by[5]["tests"] == []        # awaiting the owner's approval (2026-12-01)
+    assert {by[n]["state"] for n in (2, 3, 4)} == {"built"}

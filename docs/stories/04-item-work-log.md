@@ -7,6 +7,8 @@ the mockup and its seven gaps are built: `current`'s `item` page (every design's
 the story1 fixture's own Session on a task and a fixer's run that took it (tests/test_item_work_log.py,
 tests/test_react_item_work_log.py). How to relate a model's sessions to its items: docs/MODELLING-WELL.md section 4.
 
+Tests: tests/test_item_work_log.py, tests/test_react_item_work_log.py
+
 **Who:** the owner, at work on a small job system, where each item is nuanced and the work on it is spread over
 its own events, the Claude Code sessions that worked on it, and the block runs that touched it.
 **When:** they open one item (a Task, their own projection `task`) to see what was done on it, by whom, and what was
