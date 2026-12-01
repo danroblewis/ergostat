@@ -515,7 +515,11 @@ def wiring(model, project, snap: dict, parts: set[str]) -> dict:
         x["ids"].add(cid)
         x["by"].setdefault(evidence, set()).add(cid)
         x["last"] = max(x["last"], when)
-    # caused by: B's event (or B's run) whose causedby is A's event or run
+    # caused by: B's event (or B's run) whose causedby is A's event or run (those from before the window asked together)
+    before = list(dict.fromkeys(c for e in evs if (c := e.get("causedby")) and c not in by_id))[:2000]
+    if before and hasattr(project.events, "get_many"):
+        got = project.events.get_many(before)
+        looked.update({c: got.get(c) for c in before})
     for e in evs:
         cid = e.get("causedby")
         if not cid:

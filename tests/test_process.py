@@ -564,3 +564,18 @@ def test_get_many_reads_each_sealed_segment_s_ids_at_most_once(tmp_path, monkeyp
     assert set(got) == set(ids[::7]) and all(got[i]["id"] == i for i in got)
     assert len(read) == len(set(read)) <= 8          # each segment's ids at most once, for all 60 asked
     assert {i: sg.get(i)["item"] for i in ids[::7]} == {i: got[i]["item"] for i in ids[::7]}
+
+
+def test_a_keyed_item_s_events_are_read_together_never_one_get_each(tmp_path, monkeypatch):
+    """A keyed item's events, by the ids the item index keeps for it, are read in one ``get_many`` (each sealed segment's
+    ids once), never one ``get`` each (which read the head and a segment's ids again per event)."""
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(KEYED))
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    for s in ("pending", "running", "stopped", "running"):
+        p.events.add("aws.eventbridge", source="feed", at=now - 60,
+                     data={"detail-type": "change", "detail": {"instance-id": "i-1", "state": s}})
+    from ergostat.spec import items as its
+    monkeypatch.setattr(p.events, "get", lambda id: pytest.fail(f"an event asked alone: {id}"))
+    evs = its.events_for(p.events, p.model.spec.items["instance"], "i-1", spec=p.model.spec)
+    assert [e["data"]["detail"]["state"] for e in evs] == ["pending", "running", "stopped", "running"]

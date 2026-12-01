@@ -880,7 +880,9 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
         if _uses_unexplained(q) and ix.unexplained_indexed() is None:
             out["unexplained"] = UNEXPLAINED_UNINDEXED
         out["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
-    shown = [(events.get(e["id"]) if hasattr(events, "get") else None) or e for e in kept]   # as the record holds it
+    held = events.get_many([e["id"] for e in kept]) if hasattr(events, "get_many") else \
+        {e["id"]: events.get(e["id"]) for e in kept} if hasattr(events, "get") else {}
+    shown = [held.get(e["id"]) or e for e in kept]   # as the record holds it (read together: each segment once)
     out["events"] = sorted(shown, key=lambda e: e["seq"])
     out["shown"] = len(shown)
     return out

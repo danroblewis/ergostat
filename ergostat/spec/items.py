@@ -164,7 +164,8 @@ def events_for(events, k: ItemKind | None, id: str, until: float | None = None, 
         with ix.lock:
             ids = ix.event_ids(k.name, id)
         if ids is not None:
-            got = [e for e in (events.get(i) for i in ids) if e is not None]
+            by = events.get_many(ids) if hasattr(events, "get_many") else {i: events.get(i) for i in ids}
+            got = [by[i] for i in ids if by.get(i) is not None]          # (in the record's order, as the index keeps them)
             return [e for e in got if (until is None or e["time"] <= until) and not _skipped(e["type"], skip)]
     return [e for e in events.query(n=None, until=until, skip=skip) if k.reads(e) and id in k.keys_of(e)]
 
