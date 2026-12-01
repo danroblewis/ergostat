@@ -254,3 +254,25 @@ def test_the_query_page_makes_a_dashboard_of_its_query_a_hint_to_the_drafter(bro
     assert questions(p, "drafted")[0]["hint"] == {"source": "sql", "query": q}
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_question_asked_on_the_overview_replaces_its_panels_with_the_drafted_page(browser, site):
+    """The owner, 2026-11-30: "make a dashboard with nothing in it ... maybe one panel that gives the current date" on
+    the Overview appended its panel after the Overview's own. A question is answered with a whole page: the draft is
+    the page shown, the Overview's panels gone from it until Cancel."""
+    p, url, script = site
+    script.write_text(json.dumps([{"dashboard": {"title": "Today", "panels": [
+        {"title": "Today's date", "source": "model", "kind": "table", "size": "full", "query": GOALS}]}}]))
+    pg = opened(browser, url + "/")
+    pg.locator("article.panel").first.wait_for(timeout=WAIT)
+    before = pg.locator("article.panel").count()
+    assert before > 1
+    pg.get_by_role("button", name="Draft a page with AI…").click()
+    box = pg.get_by_test_id("page-draft")
+    box.get_by_label("The question this page should answer").fill("a page with nothing but today's date")
+    box.get_by_role("button", name="Draft", exact=True).click()
+    panel(pg, "Today's date").wait_for(timeout=WAIT)
+    titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+    assert titles == ["Today's date"]
+    assert settled(pg) == []
+    pg.close()
