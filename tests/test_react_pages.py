@@ -404,7 +404,7 @@ def test_an_item_page_draws_the_item_at_its_projections_address(browser, site, p
         pg.close()
         return
     pg.wait_for_url("**/ticket/1", timeout=WAIT)            # /item/ID of a projection: at its address
-    assert heading(pg) == ITEM
+    assert heading(pg).split()[-1] == ITEM              # (its kind word, then its id: the head of its page)
     pg.wait_for_function("() => document.querySelector('#main').innerText.includes('working')", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
@@ -685,6 +685,7 @@ def test_the_daemons_panel_links_each_daemon_to_its_object(browser, tmp_path):
         link.wait_for(timeout=WAIT)
         assert link.get_attribute("href").endswith("/ergostat.daemon/tail")
         link.click()
+        pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (its fields: Story 4)
         pg.wait_for_selector("text=4242", timeout=WAIT)
         assert settled(pg) == []
         pg.close()
@@ -712,8 +713,11 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
                 row.locator("td").last.click()
                 pg.wait_for_url(f"**/{item}", timeout=WAIT)
                 pg.wait_for_selector(".panel-kind-transcript :text('no key in the events')", timeout=WAIT)
-            else:
-                pg.wait_for_selector(".panel-kind-transcript :text('no key in the events')", timeout=WAIT)   # its run's
+            else:                                     # its run's: its session a row of its work log, opened in place
+                row = pg.locator(f"[data-row='session'][data-item='{item}']")
+                row.wait_for(timeout=WAIT)
+                row.locator("[data-open]").click()
+                pg.wait_for_selector("[data-opened-transcript] :text('no key in the events')", timeout=WAIT)
             assert settled(pg) == [], path
             pg.close()
         pg = opened(browser, url + f"/item/{quote(ITEM, safe='')}")   # an item with no AI session: no such panel

@@ -76,7 +76,7 @@ def test_the_record_is_the_story(seeded):
     assert any(i.startswith("ergostat.unexplained/") for i in ids)
     assert len([i for i in ids if i.startswith("ergostat.model-change/")]) == 4
     sessions = [i for i in ids if i.startswith("session/")]
-    assert len(sessions) == 2
+    assert len(sessions) == 3                       # (the drafter's two, and the owner's own on a task: Story 4)
     for s in sessions:
         assert any(e["type"].startswith("claude.") for e in p.events.query(n=None, item=s))
     assert p.measurements.range("sensor/unexplained-events.main", now - 3600)
@@ -521,3 +521,20 @@ def test_a_session_links_the_changes_its_run_made(seeded):
     assert links[0]["text"] == "Its run made 2 changes to the model:"
     assert {x["text"] for x in links[1:]} == {"projection task drafted (3a11c0)", "projection instance drafted (7f3a9c)"}
     assert all("ergostat.model-change" in x["to"] for x in links[1:])
+
+
+def test_a_task_s_work_log_holds_its_events_its_session_and_the_run_that_took_it(seeded):
+    """Story 4 on this record: the owner's own Claude Code session names the task it worked on, and a run of the fixer
+    took it; the task's work log reads both through relations, each one row, among the task's own events."""
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    p, now = seeded
+    task = story1.worked_task(p)
+    q = "all | item $item | items | with runs | with sessions | events | as log"
+    got = answer(Live(p), p, q, {"item": task}, now - 3600, time.time(), 60, time.monotonic() + 30)
+    assert {"event", "session", "run"} <= {e.get("row") for e in got["events"]}
+    [s] = [e for e in got["events"] if e["row"] == "session"]
+    assert s["item"] == story1.WORKED and s["data"]["turns"] == 2
+    head = answer(Live(p), p, "all | item $item | items | show sessions n, runs n | as document", {"item": task},
+                  now - 3600, time.time(), 60, time.monotonic() + 30)["value"]
+    assert head == {"sessions n": 1, "runs n": 1}

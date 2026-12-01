@@ -74,6 +74,35 @@ projections:
         taskArn: data.detail.requestParameters.task
         requested_by: data.detail.userIdentity.arn
 
+  # the owner's own Session (Story 4): every AI session, the drafter's and their own Claude Code ones, each naming
+  # the task it worked on (its session.started's data.task, as a hook writes it), related to it by `task`; a task's
+  # sessions are that relation from the other side. Ergostat guesses no task: a session naming none is in no work log.
+  session:
+    query: key.startswith('session/')
+    formats: {transcript: claude-session}
+    show: [role, model, turns, cost_usd, seconds]
+    fields:
+      state: {values: [running, ran, failed, lost]}
+      role: text
+      model: text
+      turns: integer
+      cost_usd: number
+      seconds: number
+      messages: {fold: append}
+      tool_calls: {fold: append}
+      tool_results: {fold: append}
+      thinking: {fold: append}
+      tokens_in: {type: integer, fold: add}
+      tokens_out: {type: integer, fold: add}
+    events:
+      started: {when: "type == 'session.started'", '...': data, state: set('running')}
+      ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
+      failed: {when: "type == 'session.failed'", '...': data, state: set('failed')}
+      lost: {when: "type == 'session.lost'", '...': data, state: set('lost')}
+      said: {when: "type.startswith('claude.')", '...': data}
+    relations:
+      task: {projection: task, inverse: sessions}
+
 # ---- the chain of projection task, as the fixer (modelling's rule tier) drafts it: ergostat/numbers/chaindraft.py's
 # draft(p, spec, "task") run on this fixture's built record, written here as checked-in configuration (its stocks,
 # flows and estimated parameters as drafted; only the system placed within chirp).

@@ -2674,6 +2674,61 @@
    "panels": [
     {
      "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | show id, projection, name, state, entered, first, latest, last, sessions n, runs n, cost | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "{projection}",
+      "name": "{id}",
+      "trail": true,
+      "empty": "Nothing is recorded about this item yet.",
+      "columns": [
+       {
+        "name": "state",
+        "text": [
+         "{state}, entered {entered|ago}",
+         "{state}"
+        ]
+       },
+       {
+        "name": "first",
+        "format": "ago"
+       },
+       {
+        "name": "latest",
+        "text": [
+         "{latest}, {last|ago}",
+         "{latest}"
+        ]
+       },
+       {
+        "name": "sessions n",
+        "title": "sessions",
+        "none": ""
+       },
+       {
+        "name": "runs n",
+        "title": "runs",
+        "none": ""
+       },
+       {
+        "name": "cost",
+        "title": "cost",
+        "none": "",
+        "text": "{cost|usd}"
+       }
+      ],
+      "under": "name"
+     }
+    },
+    {
+     "panel": "document",
      "id": "why",
      "title": "Why isn't this done?",
      "size": "full",
@@ -2693,7 +2748,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+      "model": "all | item $item | items | show notes, belongs to, expected done, expected by, expected why, on the diagrams, examples | as document"
      },
      "draw": {
       "format": "fields",
@@ -2708,40 +2763,12 @@
         "title": ""
        },
        {
-        "name": "projection",
-        "format": "link",
-        "to": "projection",
-        "none": "none (no projection matches this id)"
-       },
-       {
-        "name": "state",
-        "text": [
-         "{state}, entered {entered|ago}",
-         "{state}"
-        ]
-       },
-       {
         "name": "expected done",
         "text": [
          "{expected done|time} (90% by {expected by|time}); {expected why}",
          "{expected done|time} (90% by {expected by|time})",
          "{expected done|time}",
          "not scheduled: {expected why}"
-        ]
-       },
-       {
-        "name": "events",
-        "format": "number"
-       },
-       {
-        "name": "first",
-        "format": "ago"
-       },
-       {
-        "name": "latest",
-        "text": [
-         "{latest}, {last|ago}",
-         "{latest}"
         ]
        },
        {
@@ -2752,115 +2779,24 @@
         "title": "its newest events, whole"
        }
       ]
-     }
+     },
+     "quiet": true
     },
     {
      "panel": "spans",
      "id": "state-timeline",
-     "size": "full",
+     "size": "l",
      "fit": true,
      "quiet": true,
      "query": {
       "preset": "item-state-timeline"
-     }
-    },
-    {
-     "panel": "bars",
-     "id": "compare",
-     "title": "How it compares",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "note": "its time in each state against its peers': the median solid, the 90th percentile lighter, it marked",
-     "query": {
-      "model": "all | item $item | items | compare | as table"
      },
-     "draw": {
-      "category": "state",
-      "range": [
-       "p50",
-       "p90"
-      ],
-      "mark": "took",
-      "format": "duration",
-      "columns": [
-       {
-        "name": "took",
-        "title": "it"
-       },
-       "p50",
-       "p90",
-       {
-        "name": "now",
-        "title": "",
-        "none": ""
-       }
-      ],
-      "hover": "{state}: {took} (p50 {p50}, p90 {p90}, over {stays} stays)"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "placed",
-     "title": "Its fields among its peers'",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | item $item | items | placed | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "placed",
-        "title": "where it stands"
-       }
-      ]
-     }
-    },
-    {
-     "panel": "time-chart",
-     "id": "numbers",
-     "title": "Its numbers over time",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | item $item | items | numbers | as series"
-     },
-     "draw": {
-      "split": "series",
-      "range": "series"
-     }
-    },
-    {
-     "panel": "time-chart",
-     "id": "events-over-time",
-     "title": "Its events over time, by kind",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | item $item | items | buckets | as series"
-     },
-     "draw": {
-      "stack": "stacked",
-      "range": "series"
-     },
-     "says": {
-      "text": [
-       "{sum(sum)} events, a bar each {step|duration}"
-      ]
-     }
+     "title": "Its states"
     },
     {
      "panel": "table",
      "id": "relations",
-     "size": "full",
+     "size": "s",
      "fit": true,
      "quiet": true,
      "query": {
@@ -2869,59 +2805,155 @@
      "says": [
       "Waiting on {waiting on}: not finished yet.",
       "Nothing it waits on is unfinished ({waits on})."
-     ]
-    },
-    {
-     "panel": "document",
-     "id": "fields",
-     "title": "Fields",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | item $item | items | fields | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "empty": "No fields: its events carry no data."
-     }
+     ],
+     "title": "Related"
     },
     {
      "panel": "log",
-     "id": "history",
-     "title": "History",
+     "id": "work-log",
+     "title": "Its work log",
      "size": "full",
      "fit": true,
      "live": true,
+     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
-      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+      "model": "all | item $item | items | with runs | with sessions | events | where via = $show | as log"
      },
      "draw": {
       "changes": true,
-      "page": 25,
+      "page": 50,
+      "open": {
+       "session": "transcript",
+       "run": "log"
+      },
       "empty": "Nothing recorded about it yet."
      }
     },
     {
-     "panel": "transcript",
-     "id": "conversation",
-     "title": "Its AI sessions' conversation",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "live": true,
-     "query": {
-      "model": "all | item $item | sessions | events | as log"
-     },
-     "draw": {
-      "controls": [
-       "expand",
-       "thinking",
-       "raw",
-       "follow"
-      ]
-     }
+     "row": "More about it",
+     "collapsed": true,
+     "panels": [
+      {
+       "panel": "bars",
+       "id": "compare",
+       "title": "How it compares",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "its time in each state against its peers': the median solid, the 90th percentile lighter, it marked",
+       "query": {
+        "model": "all | item $item | items | compare | as table"
+       },
+       "draw": {
+        "category": "state",
+        "range": [
+         "p50",
+         "p90"
+        ],
+        "mark": "took",
+        "format": "duration",
+        "columns": [
+         {
+          "name": "took",
+          "title": "it"
+         },
+         "p50",
+         "p90",
+         {
+          "name": "now",
+          "title": "",
+          "none": ""
+         }
+        ],
+        "hover": "{state}: {took} (p50 {p50}, p90 {p90}, over {stays} stays)"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "placed",
+       "title": "Its fields among its peers'",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | items | placed | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "field",
+          "format": "code"
+         },
+         {
+          "name": "placed",
+          "title": "where it stands"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "numbers",
+       "title": "Its numbers over time",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | items | numbers | as series"
+       },
+       "draw": {
+        "split": "series",
+        "range": "series"
+       }
+      },
+      {
+       "panel": "time-chart",
+       "id": "events-over-time",
+       "title": "Its events over time, by kind",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | items | buckets | as series"
+       },
+       "draw": {
+        "stack": "stacked",
+        "range": "series"
+       },
+       "says": {
+        "text": [
+         "{sum(sum)} events, a bar each {step|duration}"
+        ]
+       }
+      },
+      {
+       "panel": "document",
+       "id": "fields",
+       "title": "Fields",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | item $item | items | fields | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "empty": "No fields: its events carry no data."
+       }
+      }
+     ]
     }
-   ]
+   ],
+   "variables": {
+    "show": {
+     "values": [
+      "itself",
+      "sessions",
+      "runs"
+     ],
+     "default": "all",
+     "title": "show"
+    }
+   }
   },
   "session": {
    "title": "An AI session",

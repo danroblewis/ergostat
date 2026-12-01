@@ -110,11 +110,11 @@ def test_an_item_page_saved_for_every_item_of_every_projection_and_copied_as_a_d
     server, url = served(tmp_path)
     try:
         pg = opened(browser, url + "/factory/intake/ticket/1")
-        pg.locator(".panel[aria-label='History']").wait_for(timeout=WAIT)
+        pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.locator("button[data-save=one]").inner_text() == "Save for every ticket item"
         assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every projection"
-        pg.get_by_role("button", name="Remove History").click()
+        pg.get_by_role("button", name="Remove Its work log").click()
         bar.locator("button[data-save=every]").click()
         saved(pg)
         assert "\npages:\n  item:\n" in (tmp_path / "ergostat.yaml").read_text()
@@ -122,15 +122,16 @@ def test_an_item_page_saved_for_every_item_of_every_projection_and_copied_as_a_d
         pg.goto(url + "/factory/qa/note/7")                               # another projection's item: the project's
         pg.locator(".panel").first.wait_for(timeout=WAIT)
         pg.wait_for_timeout(1500)
-        assert pg.locator(".panel[aria-label='History']").count() == 0
+        assert pg.locator(".panel[aria-label='Its work log']").count() == 0
         bar = editing(pg)
         assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: this project's item page (over design current)"
         with pg.expect_download(timeout=WAIT) as got:
             bar.get_by_role("button", name="Copy as a design").click()
         design = json.loads(open(got.value.path()).read())
         assert set(design) == {"about", "pages", "items"} and list(design["pages"]) == ["item"]
-        ids = [x["id"] for x in design["pages"]["item"]["panels"]]
-        assert len(ids) == len(set(ids)) and "History" not in [x.get("title") for x in design["pages"]["item"]["panels"]]
+        flat = [y for x in design["pages"]["item"]["panels"] for y in (x["panels"] if "row" in x else [x])]   # (its rows')
+        ids = [x["id"] for x in flat]
+        assert len(ids) == len(set(ids)) and "Its work log" not in [x.get("title") for x in flat]
         assert settled(pg) == []
         pg.close()
     finally:

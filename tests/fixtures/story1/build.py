@@ -313,11 +313,52 @@ def build(dest: Path, now: float | None = None, held: bool = False) -> Project:
     _readings(p, now, events)
     _fit(p, now)
     _crossings(p, now)
+    _work_on_a_task(p, at, line)
     _decision(p, at(13))
     if held:
         _held(p, at, now)
     entries(p)                     # the Inbox worked out once: its waiting decision kept as an ergostat.inbox item
     return p
+
+
+WORKED = "session/dev-t1"          # the owner's own Claude Code session on one task (Story 4's work log)
+
+
+def worked_task(p: Project) -> str:
+    """The task the owner's session worked on: the first running task, by its id."""
+    from ergostat.spec import items as its
+    return sorted(i.id for i in its.project(p.events, p.model.spec, "task", transcript=False) if i.state == "running")[0]
+
+
+def _work_on_a_task(p: Project, at, line) -> None:
+    """Story 4: the owner's own Claude Code session on one task (its session.started naming the task, as a hook
+    writes it), and a run of the fixer that took the task and kept its log, so the task's work log has its own events,
+    a session and a run."""
+    task = worked_task(p)
+    t = at(9)
+    p.events.add("session.started", item=WORKED, source="claude", at=t,
+                 data={"role": "dev", "model": MODEL, "task": task})
+    lines = [line("user", f"Why has `{task}` been running so long?", "dev-u1", t + 1),
+             line("assistant", [{"type": "tool_use", "id": "toolu_dev", "name": "Bash",
+                                 "input": {"command": "ergostat item --projection task --state running"}}],
+                  "dev-a1", t + 2, "dev-u1", FIRST_TURN, "dev-m1"),
+             line("user", [{"type": "tool_result", "tool_use_id": "toolu_dev", "content": "running 1h 12m"}],
+                  "dev-r1", t + 3, "dev-a1"),
+             line("assistant", [{"type": "text", "text": "It is a **long-running** service task: nothing is stuck."}],
+                  "dev-a2", t + 4, "dev-r1", SECOND_TURN, "dev-m2")]
+    seen = set()
+    p.events.add_many([{**tr.line_event(WORKED, json.dumps(x), n, "dev.jsonl", seen, t + n), "source": "claude"}
+                       for n, x in enumerate(lines, 1)])
+    p.events.add("session.ran", item=WORKED, source="claude", at=at(10), data=_session_ran(lines, at(10) - t))
+    run = p.events.add("agent.started", item="fixer", source="ergostat", at=at(11),
+                       data={"trigger": "schedule", "item": task, "rung": "program"})["id"]
+    log = p.dir / "logs" / "runs" / "fixer"
+    log.mkdir(parents=True, exist_ok=True)
+    (log / "1-worked.log").write_text(f"checking {task}\n" + "".join(f"move {k}: on time\n" for k in range(1, 30))
+                                      + "7 moves, none late\n")
+    p.events.add("agent.ran", item="fixer", source="ergostat", causedby=run, at=at(11) + 3,
+                 data={"exit": 0, "seconds": 3.0, "why": "schedule", "item": task, "said": "7 moves, none late",
+                       "log": "logs/runs/fixer/1-worked.log"})
 
 
 def _fit(p: Project, now: float) -> None:

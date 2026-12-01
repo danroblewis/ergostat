@@ -49,7 +49,8 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
     assert pg.locator(".panel-kind-log .history-move[data-to=open]").count() >= 1
     assert pg.locator(".panel-kind-log .history-kind").first.inner_text() == "raised"   # (less its projection's name)
 
-    # its bookkeeping folded apart; a nested map as rows, never JSON
+    # its bookkeeping folded apart; a nested map as rows, never JSON (its fields: under "More about it", Story 4)
+    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()
     book = pg.locator("[data-panel=fields] details[data-apart]")
     book.wait_for(timeout=WAIT)
     assert book.locator("summary").inner_text().startswith("ergostat's bookkeeping (")
@@ -61,7 +62,7 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
 
     assert settled(pg, 2500) == []
     assert pg.locator("[data-panel=why]").count() == 0                       # ergostat's own: no "Why isn't this done?"
-    for panel in ("summary", "fields", "history", "state-timeline"):
+    for panel in ("summary", "fields", "work-log", "state-timeline"):
         assert pg.locator(f"[data-panel={panel}]").count() <= 1, panel       # no part twice
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone
@@ -82,16 +83,17 @@ def test_a_busy_items_history_is_paged_and_live(browser, tmp_path):
         pg.reload(wait_until="load")
         hist = pg.locator(".panel-kind-log .history-entry")
         hist.first.wait_for(timeout=WAIT)
-        assert 0 < hist.count() <= 25
+        assert 0 < hist.count() <= 50                              # (its work log's page: Story 4)
         assert pg.locator(".panel-kind-log [data-log-pager] .pager-says").first.inner_text().startswith(f"1-{hist.count()} of {N}")
         first = hist.first.get_attribute("data-event")
         pg.locator(".panel-kind-log [data-log-pager] button:has-text('Next')").first.click()
         pg.wait_for_function("f => document.querySelector('.panel-kind-log .history-entry')?.dataset.event !== f",
                              arg=first, timeout=WAIT)
-        assert pg.locator(".panel-kind-log [data-log-pager] .pager-says").first.inner_text().startswith(f"26-50 of {N}")
+        assert pg.locator(".panel-kind-log [data-log-pager] .pager-says").first.inner_text().startswith(f"51-100 of {N}")
         assert not [u for u in asked if "history=all" in u], asked
         # its numbers over its life: a chart a field that changed twice, headed with its name and unit (the model
         # query's numbers, its latest 200 changes); its events in buckets, the bucket said
+        pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()
         head = pg.locator("[data-panel=numbers] .tc-pane .tc-head")
         head.first.wait_for(timeout=WAIT)
         assert head.first.inner_text().startswith("count · count · now ") and head.count() == 1

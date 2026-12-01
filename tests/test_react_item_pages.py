@@ -35,21 +35,21 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
     server, url = served(tmp_path)
     try:
         pg = opened(browser, url + "/factory/intake/ticket/1")
-        pg.locator(".panel[aria-label='History']").wait_for(timeout=WAIT)
+        pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.locator("button[data-save=item]").inner_text() == "Save for this item only (1)"
         assert bar.locator("button[data-save=one]").inner_text() == "Save for every ticket item"
         assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every projection"
-        pg.get_by_role("button", name="Remove History").click()
+        pg.get_by_role("button", name="Remove Its work log").click()
         bar.locator("button[data-save=item]").click()
         saved(pg)
         text = (tmp_path / "intake.yaml").read_text() + (tmp_path / "ergostat.yaml").read_text()
         assert "\n    dashboards:\n      items:\n        \"1\":\n" in text and "pages:" not in text
         pg.wait_for_timeout(1500)
-        assert pg.locator(".panel[aria-label='History']").count() == 0
+        assert pg.locator(".panel[aria-label='Its work log']").count() == 0
 
         pg.goto(url + "/factory/intake/ticket/2")                         # the same projection's other item: as it was
-        pg.locator(".panel[aria-label='History']").wait_for(timeout=WAIT)
+        pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: design current"
         assert bar.locator("button[data-save=revert]").count() == 0
@@ -62,7 +62,7 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
         pg.once("dialog", lambda d: d.accept())                           # (it asks first)
         bar.get_by_role("button", name="Revert", exact=True).click()
         saved(pg)
-        pg.locator(".panel[aria-label='History']").wait_for(timeout=WAIT)
+        pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         assert "items:" not in (tmp_path / "ergostat.yaml").read_text()
         assert settled(pg) == []
         pg.close()
