@@ -8,7 +8,7 @@ import json
 import threading
 import time
 
-from .. import series
+from .. import series, understanding
 from ..numbers import aggregation as ag
 from ..numbers import closedloop as cl
 from ..numbers import dominance as dm
@@ -622,8 +622,17 @@ def save(live, body: bytes, window: float, reset: bool = False) -> tuple[int, di
         got = (display.reset if reset else display.save)(p, draft, snap, by=who())
     except pr.ProposalError as e:
         return 409, {"error": str(e)}
+    if not reset and isinstance(draft, dict):              # its queries kept: the questions they ask answered there
+        _kept(p, understanding.panel_queries(draft.get("panels")), f"dashboard {got.get('dashboard') or draft.get('name')}")
     live.reloaded()
     return 200, got
+
+
+def _kept(p, queries: list, where: str) -> None:
+    """With the model recording the page's use (understanding.py): the queries kept, said of their questions."""
+    spec = spec_of(p)
+    if queries and understanding.on(spec):
+        understanding.kept(p, spec, queries, where, by=who())
 
 
 def goal(live, path: str, body: bytes, window: float) -> tuple[int, dict]:
@@ -652,6 +661,8 @@ def goal(live, path: str, body: bytes, window: float) -> tuple[int, dict]:
         got = goalfrom.save(live, p, ask, snap, by=who())
     except pr.ProposalError as e:
         return 409, {"error": str(e)}
+    if isinstance(ask.get("source"), str) and isinstance(ask.get("text"), str):   # its query kept, as a goal's
+        _kept(p, [(ask["source"], ask["text"])], f"goal {got['goal']}")
     live.reloaded()
     return 200, {"goal": got["goal"], "yaml": got["yaml"], "file": got["file"], "id": got.get("id")}
 

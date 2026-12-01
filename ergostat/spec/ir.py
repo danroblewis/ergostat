@@ -533,6 +533,40 @@ def question_kind() -> ItemKind:
                     fold={"drafts": "sum", "regenerations": "sum", "cost_usd": "sum"})
 
 
+VISIT = "ergostat.visit"            # the built-in projections of the owner's use of the page, with modelling's
+ASK = "ergostat.ask"                # record-use: true (understanding.py; docs/research/user-understanding-metrics.md)
+
+
+def visit_kind() -> ItemKind:
+    """One visit of the owner's to the page (``understanding.py``): the pages it showed and the queries run in it, a
+    new one after 30 minutes with no event from the page. Its state is what came last: a page read, a query run, or a
+    query kept. Only ergostat writes one."""
+    from ..understanding import CHAIN_ENDED, KEPT, RAN, VIEWED, VISIT_STATES
+    return ItemKind(VISIT, f"{VISIT}/*", list(VISIT_STATES), {VIEWED: "reading", RAN: "querying", KEPT: "kept"},
+                    ["address", "views", "pages", "lostness", "queries", "errors", "chains", "chains_unresolved"], {},
+                    None, "each visit of the owner's to the page: the pages it showed (how many, how many distinct, "
+                    "how lost the path looks: Smith's lostness), the queries run, and the rephrase chains among them, "
+                    "resolved or not (built in, with modelling's record-use: true)", sealed=True,
+                    fold={"views": "sum", "queries": "sum", "errors": "sum", "back_and_forth": "sum", "chains": "sum",
+                          "chains_unresolved": "sum", "addresses": "union"})
+
+
+def ask_kind() -> ItemKind:
+    """One question about the data, however it was written (``understanding.signature``): each time the owner ran it
+    on the Query page, or an agent ran it in a session the project follows, and whether a dashboard or a goal answers
+    it. Its state is the last ask's reading: new, repeated (asked on two days, no page asks it), findability (asked on
+    two days while a dashboard asks it), answered (a dashboard saved or a goal made with it), still-asked (asked again
+    after that). Only ergostat writes one."""
+    from ..understanding import ASK_STATES
+    on = {f"{ASK}.{s}": s for s in ASK_STATES}
+    return ItemKind(ASK, f"{ASK}/*", list(ASK_STATES), on,
+                    ["text", "source", "asked", "on_days", "by_agent", "from", "on_page", "answered_by"], {}, None,
+                    "each question about the data the owner (or an agent, for them) asked by a query, the same however "
+                    "it was written: how often, on how many days, from where, and whether a page answers it now (built "
+                    "in, with modelling's record-use: true)", sealed=True,
+                    fold={"asked": "sum", "by_agent": "sum", "asked_after": "sum", "days": "union"})
+
+
 LADDER = "ergostat.ladder"          # the built-in projection: each role's moves down the ladder (the ladder package)
 LADDER_STATES = ["moving", "moved", "returned"]
 

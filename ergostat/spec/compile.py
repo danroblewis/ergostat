@@ -1636,6 +1636,11 @@ class Compiler:
             if "structure-finder" in self.doc.sections.get("blocks", {}):
                 from .ir import DISCOVERY, discovery_kind
                 spec.items[DISCOVERY] = discovery_kind()      # built in, with discover: true: what the structure finder infers
+            if any(u.get("template") == "modelling" and (u.get("values") or {}).get("record-use") is True
+                   for u in d.uses.values()):
+                from .ir import ASK, VISIT, ask_kind, visit_kind
+                spec.items[VISIT] = visit_kind()              # built in, with record-use: true: the owner's use of the page
+                spec.items[ASK] = ask_kind()                  # (understanding.py), never recorded without it
         if any(u.get("template") == "interventions" for u in d.uses.values()):
             from .ir import INTERVENTION_CLASS, intervention_class_kind
             spec.items[INTERVENTION_CLASS] = intervention_class_kind()  # built in, with the interventions loop (SPEC §12p)

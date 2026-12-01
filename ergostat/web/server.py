@@ -1031,6 +1031,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from .. import rates
         from ..faults import rows as fault_rows
         from ..runner import running_pid
+        from ..understanding import on as uses_on
         running = bool(running_pid(p))
         edited = _edited(live, p, running)
         spec = getattr(m, "spec", None)              # the diagram's caption: what the model is for, its loops
@@ -1060,6 +1061,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 "changes": [{"time": e["time"], **{k: e["data"][k] for k in ("added", "removed", "changed")}}
                             for e in history.changes(p, snap["at"] - snap["window"])][-5:],
                 **({"web": w} if (w := live.web.recent()) else {}),
+                **({"records_use": True} if uses_on(spec) else {}),   # the page records its use (understanding.py)
                 **({"compute": _compute(p, spec, running)} if getattr(spec, "compute", None) else {})}
     if head == "export":                             # the model behind the picture, as Markdown (export_api.py)
         from ..blockdiagram import _Diagram, identified, spec_of
@@ -1729,6 +1731,9 @@ def handler(project):
                 elif u.path in ("/api/page/draft", "/api/page/kept", "/api/page/dropped"):   # a question answered with a page
                     from ..query.pagedrafter import post as page_draft
                     code, data = page_draft(live, u.path.removeprefix("/api/"), body, _window(q))
+                elif u.path in ("/api/use/viewed", "/api/use/ran"):   # the owner's use of the page (record-use: true)
+                    from ..understanding import post as use
+                    code, data = use(live, u.path.removeprefix("/api/"), body)
                 elif u.path == "/api/ladder/assist":   # an Inbox entry of a role in assist opened: its candidate asked
                     from ..assist import post as assist
                     code, data = assist(live, body)

@@ -48,6 +48,12 @@ reading: |
   with a free series, a persistent drift. Each is an item of the projection ergostat.discovery (found, still-found, gone),
   inferred: the improver reads the standing ones in its input and may cite one (discovery:ID), and what it proposes
   is judged like any change; nothing the finder finds is written of itself.
+  With record-use: true (off by default), the page records its use (the pages the owner opens, the queries they run,
+  and the queries an agent runs in a session the project follows) into ergostat.visit and ergostat.ask, and three
+  auxiliaries read it, each an input from outside (the owner's own asking): asked-again (questions asked on two days
+  with no page answering them, or answered on a page not found), unresolved-chains (rephrase chains that ended on an
+  error or a !!make) and asked-of-agents (questions put to an agent this week). Shown with the page designer's other
+  readings; no goal holds them and nothing acts on them yet (docs/research/user-understanding-metrics.md).
   It is used once a model, and its parts keep the names written here (model-error, model-fits, improver, fixer,
   modeller, drafter, reviewer, judge),
   in a system named for the use (modelling, by convention).
@@ -225,6 +231,10 @@ params:
   pages-model:
     default: sonnet
     description: "the model the page drafter (the AI rung that drafts a whole page) is called with: sonnet unless set (the owner, 2026-11-30: a page needs more than haiku)"
+  record-use:
+    type: bool
+    default: false
+    description: "recording the owner's use of the page (off by default), so the page designer's sensors of understanding can say whether its pages answer at a glance (docs/research/user-understanding-metrics.md; never time on a page). On, the page records each page shown and each query run on the Query page (and each !!make line) as events in the project's own record (ergostat.page.viewed, ergostat.query.ran), folded into the built-in projections ergostat.visit (each visit: its pages, its queries, its rephrase chains) and ergostat.ask (each question, the same however it was written: when and how often asked, by the owner or by an agent in a session the project follows, and whether a page answers it). Its readings: asked-again, unresolved-chains and asked-of-agents. Nothing acts on them: they are shown, for you and the page designer to read. Off again, nothing more is recorded"
   discover:
     type: bool
     default: false
@@ -383,6 +393,30 @@ auxiliaries:                          # the readings of "answer a question with 
     driven-by: [+flow.pages-kept, -flow.pages-dropped]
     sensor:
       query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN state = 'kept' THEN 1.0 ELSE 0.0 END), 0) FROM item_list WHERE projection = 'ergostat.question' AND state IN ('kept', 'dropped')"}
+      every: ${count-every}
+  asked-again:                        # the sensors of understanding (record-use: true): shown, nothing acts on them
+    if: ${record-use}
+    unit: questions
+    description: "questions you asked again (S1): asked on two days or more with no page that answers them (repeated), asked again although a dashboard asks the same (findability: the answer is on a page you did not find), or asked again after a page or a goal was made to answer them (still asked). One question is one query however it is written (its signature), yours on the Query page or one an agent ran for you in a session the project follows"
+    exogenous: true                   # the owner's own asking: nothing in the model moves it
+    sensor:
+      query: {source: sql, sql: "SELECT count(*) FROM item_list WHERE projection = 'ergostat.ask' AND state IN ('repeated', 'findability', 'still-asked')"}
+      every: ${count-every}
+  unresolved-chains:
+    if: ${record-use}
+    unit: chains
+    exogenous: true
+    description: "rephrase chains over the last week that ended nowhere (S2): two queries or more on the Query page, each within 5 minutes of the last and sharing half its words, whose last one failed or where a !!make was asked; a chain whose last query answered, or was kept on a dashboard or made a goal, is resolved and not counted (iteration is how one explores)"
+    sensor:
+      query: {source: sql, sql: "SELECT coalesce(sum(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id AND l.projection = f.projection WHERE f.projection = 'ergostat.visit' AND f.field = 'chains_unresolved' AND l.last > unixepoch() - 604800"}
+      every: ${count-every}
+  asked-of-agents:
+    if: ${record-use}
+    unit: questions
+    exogenous: true
+    description: "questions put to an agent over the last week (S3): the distinct queries of the project's data an agent ran in a session the project follows (an ergostat MCP tool's query, an ergostat command that reads, the page's /api/query), each a question no page answered for you; each is asked of its question too, so asked-again sees it when it comes again"
+    sensor:
+      query: {source: sql, sql: "SELECT count(*) FROM item_fields WHERE projection = 'ergostat.ask' AND field = 'agent_at' AND CAST(value AS REAL) > unixepoch() - 604800"}
       every: ${count-every}
 flows:
   model-drift:                        # the record moving on, and the world changing under the model: nothing in the model drives it

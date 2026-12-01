@@ -151,6 +151,18 @@ def accept_line(spec) -> str | None:
     return f"yours is accept: {theirs}, pages: {pages}. {ACCEPT_LEFT} {PAGES_LEFT}"
 
 
+def use_line(spec) -> str | None:
+    """The one line ``check`` says about recording the page's use (``understanding.py``), when modelling is used."""
+    if not any(b.type == "judge" for b in spec.blocks.values()):
+        return None
+    from ..understanding import on
+    if not on(spec):
+        return "the page's use: not recorded (record-use: true records the pages you open and the queries you run, for the sensors of understanding)."
+    return ("the page's use: recorded (record-use: true): the pages you open and the queries you run, in this project's "
+            "record (ergostat.visit, ergostat.ask), read by asked-again, unresolved-chains and asked-of-agents; nothing "
+            "acts on them.")
+
+
 def discovery_line(spec) -> str | None:
     """The one line ``check`` says about structure discovery (``numbers/discovery.py``), when modelling is used: on, how
     often and on what, and that what it finds is inferred; or off, and how to turn it on."""
@@ -245,6 +257,8 @@ def check_yaml(args, path: Path) -> int:
         print(c(left, "dim"))
     if (said_d := discovery_line(spec)) is not None:   # structure discovery: on or off, and that it is inferred
         print(c(said_d, "dim"))
+    if (said_u := use_line(spec)) is not None:          # the page's use recorded, or not (understanding.py)
+        print(c(said_u, "dim"))
     if spec.systems:                             # what each system contains, from the graph (SPEC §4a): a note
         from ..spec.scope import scope, where
         said_ = []

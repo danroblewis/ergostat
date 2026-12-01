@@ -283,7 +283,11 @@ class Ingester:
         if evs and start == 0:                                  # read from the start:
             gone = archived_ids(self.p, item)                  # lines rolled up into its snapshot are not new
             evs = [e for e in evs if e["id"] not in gone]
-        return self.p.events.add_many(evs) if evs else 0
+        got = self.p.events.add_many(evs) if evs else 0
+        if got:                                                 # the queries an agent ran, each a question asked
+            from .understanding import from_transcript         # (with record-use: true; understanding.py)
+            from_transcript(self.p, self.spec, evs)
+        return got
 
     def _save(self) -> None:
         old = time.time() - self.p.storage.logs["transcripts"]          # unchanged since: forgotten, never read again
