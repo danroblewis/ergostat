@@ -580,6 +580,15 @@ class Index:
             self.db.execute("insert into meta(key, value) values (?, ?) on conflict(key) do update set value = excluded.value",
                             (k, v))
 
+    def caught_up(self, events) -> None:
+        """``catch_up``, but first, without the index's lock, whether there is anything to fold: a page's requests
+        each ask for the index, and while the engine and the other requests held the lock (to read, or to fold), every
+        one waited for it only to find nothing new (2026-12-01: most of a page's request time, sampled, on a long run).
+        The numbers are read again under the lock before anything is folded."""
+        if events is self._events and events.generation() == self.gen and events.last_seq() == self.seq:
+            return
+        self.catch_up(events)
+
     @_healing
     def catch_up(self, events) -> None:
         """Fold what the record holds that the index does not (by ``seq``), a chunk per transaction."""
@@ -1598,7 +1607,7 @@ def _index_for(events, spec, transcript: bool, made: bool = False) -> Index | No
             ix.moved_to(path)                       # retired by another process (healed, reindexed)
         _OPEN.move_to_end(at)
         ix.spec, ix.kinds, ix.idle = spec, dict(getattr(spec, "items", None) or {}), idle
-    ix.catch_up(events)
+    ix.caught_up(events)
     return ix
 
 

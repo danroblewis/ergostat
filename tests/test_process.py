@@ -598,3 +598,39 @@ def test_a_keyed_item_s_events_are_read_together_never_one_get_each(tmp_path, mo
     monkeypatch.setattr(p.events, "get", lambda id: pytest.fail(f"an event asked alone: {id}"))
     evs = its.events_for(p.events, p.model.spec.items["instance"], "i-1", spec=p.model.spec)
     assert [e["data"]["detail"]["state"] for e in evs] == ["pending", "running", "stopped", "running"]
+
+
+def test_asking_for_an_index_with_nothing_new_to_fold_never_waits_for_its_lock(p):
+    """A page's requests each ask for the item index (index_for): with nothing new on the record, none waits for the
+    lock the engine or another request holds (to read or to fold); something new is folded under it as before."""
+    import threading
+
+    from ergostat.spec import itemindex
+    from ergostat.spec import items as its
+    p.events.add("flag.asked", item="flag/1", at=time.time() - 60)
+    ix = itemindex.index_for(p.events, p.model.spec, False)
+    held, done = threading.Event(), threading.Event()
+
+    def hold():
+        with ix.lock:
+            held.set()
+            done.wait(10)
+    t = threading.Thread(target=hold)
+    t.start()
+    held.wait(10)
+    got = []
+    try:
+        asker = threading.Thread(target=lambda: got.append(itemindex.index_for(p.events, p.model.spec, False)))
+        asker.start()
+        asker.join(2)
+        assert got == [ix]                                        # answered while another holds the lock
+        p.events.add("flag.researching", item="flag/1", at=time.time() - 30)
+        late = threading.Thread(target=lambda: got.append(itemindex.index_for(p.events, p.model.spec, False)))
+        late.start()
+        late.join(0.5)
+        assert late.is_alive()                                    # something new: folded under the lock, so it waits
+    finally:
+        done.set()
+        t.join()
+    late.join(10)
+    assert {i.id: i.state for i in its.project(p.events, p.model.spec)}["flag/1"] == "researching"
