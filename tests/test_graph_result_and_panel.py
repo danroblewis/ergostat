@@ -439,10 +439,13 @@ def test_graph_reads_are_charged_to_the_request_and_none_starts_late(tmp_path, m
                   {"source": "graph", "diagram": "dependency"}, until=T0 + 600)
     assert "error" not in a and "error" not in c, (a, c)
     assert "already read the event log 1 times" in b["error"] and len(calls) == 1
+    assert b.get("error_kind") != "busy"             # (asking again would not help: never asked again on its own)
     monkeypatch.setattr(graphs, "_KEPT", {})
     monkeypatch.setattr(engine, "REQUEST_SECONDS", -1.0)
     late = ask(p, {"source": "graph", "diagram": "process"}, {"source": "graph", "diagram": "dependency"}, until=T0 + 600)
     assert all("ran past" in r["error"] for r in late) and len(calls) == 1, late
+    # each marked busy: the page keeps its panel loading and asks again on its own (QueryPanel.tsx), never a failure
+    assert all(r["error_kind"] == "busy" for r in late), late
 
 
 @pytest.mark.parametrize("q,word", [

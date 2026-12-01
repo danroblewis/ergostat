@@ -419,6 +419,51 @@ def test_an_address_the_model_names_nothing_at_says_so(browser, site):
     pg.close()
 
 
+@pytest.mark.parametrize("how", ["dropped", "503", "busy"])
+def test_a_panel_whose_answer_failed_asks_again_on_its_own(browser, site, how):
+    """Each panel loads alone: one whose request was dropped in the server's queue, answered 503, or whose query the
+    server had no time left to read (``error_kind: busy``) is asked again on its own and fills in, never left failed
+    for the owner to load the page again (2026-12-01: "forced to refresh, which is risky")."""
+    import json as js
+    failed: list[str] = []
+
+    def flaky(route):
+        if len(failed) >= 3 or "items" not in _said(route.request.url):
+            return route.continue_()
+        failed.append(route.request.url)
+        if how == "dropped":
+            return route.abort("connectionreset")
+        if how == "503":
+            return route.fulfill(status=503, body='{"error": "busy"}', content_type="application/json")
+        got = route.fetch()
+        body = got.json()
+        for r in body["results"]:
+            r.update(error="model: busy: this request ran past 10 s; try again", error_kind="busy")
+            for k in ("columns", "rows"):
+                r.pop(k, None)
+        return route.fulfill(response=got, body=js.dumps(body))
+
+    pg = browser.new_page(viewport={"width": 1400, "height": 900})
+    pg.route("**/api/query?*", flaky)
+    pg.goto(site + "/ticket", wait_until="load")
+    pg.wait_for_function("() => !!document.querySelector('#main')?.innerText?.includes('ticket/2')", timeout=20_000)   # (sooner than its 30 s poll)
+    assert failed, "no answer was made to fail"
+    assert "busy: this request" not in pg.locator("#main").inner_text()   # never said as a failure while asked again
+    pg.close()
+
+
+def _said(url: str) -> str:
+    """A /api/query request's queries, as text."""
+    import base64
+    import json as js
+    from urllib.parse import parse_qs, urlsplit
+    q = (parse_qs(urlsplit(url).query).get("q") or [""])[0]
+    try:
+        return js.dumps(js.loads(base64.urlsafe_b64decode(q + "=" * (-len(q) % 4))))
+    except ValueError:
+        return ""
+
+
 def test_model_errors_are_said_in_a_note_under_the_run_state(browser, tmp_path):
     p = project_with_items(tmp_path / EXAMPLE)
     server, url = web.serve(p, 0)

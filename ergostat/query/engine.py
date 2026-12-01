@@ -25,6 +25,7 @@ OTHER = "other"
 LIVE_EVERY = 5.0            # a window ending now ends on a multiple of this: requests in between share an answer
 MOST_CELLS = 400_000        # values kept in the cache, in all
 REQUEST_SECONDS = 10.0      # a request stops starting queries after this: what is left answers that it was not read
+BUSY = "busy: this request ran past"   # (what each such answer says: marked error_kind busy, asked again by the page)
 LOG_READS = 4               # distinct reads of the event log one request may make (graphs.py)
 LOG_AT_ONCE = 2             # reads of the event log at once, in all: the web server's workers are never all held by them
 log = logging.getLogger("ergostat")
@@ -432,6 +433,9 @@ def answer(live, p, raw: str | None, reader: bool = False) -> dict:
             else _one(live, p, q, since, until, asked.points, first, work) if plain(q)
             else _shaped(live, p, q, by_id, refused, since, until, asked.points, first, work), q, until - since)
     results = [out[i] for i in range(len(asked.queries))]
+    for r in results:            # one not read for want of time: the page asks it again on its own (its panel still loading)
+        if "error_kind" not in r and BUSY in str(r.get("error") or ""):
+            r["error_kind"] = "busy"
     sampling.mixed(results)
     return {"now": now, "since": since, "until": until, "step": grid(since, until, asked.points).step, "results": results}
 
