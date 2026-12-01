@@ -964,7 +964,20 @@ def as_table(st: State, at) -> dict:
             **({"hidden": listed["hidden"]} if listed.get("hidden") else {})}
 
 
+def _goal_itself(st: State) -> str | None:
+    """The goal a ``goal NAME`` chose, when its loop's parts (no rows) are asked as one row: a document is one row, and
+    the one row of a goal's loop is the goal's own (the loop is kept wherever a loop is drawn or listed: as control, as
+    dynamics, as table, as series, and the expand steps). None otherwise: one goal, its part still among those kept."""
+    if st.rows is not None or len(st.sel.goals) != 1 or len(st.sel.parts) <= 1:
+        return None
+    own = f"goal.{st.sel.goals[0]}"
+    return own if own in st.sel.parts else None
+
+
 def as_document(st: State, at) -> dict:
+    own = _goal_itself(st)
+    if own is not None:                   # (goal NAME | as document: the goal's own row, not its loop's)
+        st.sel.parts, st.order = {own}, [own]
     rows = st.rows if st.rows is not None else _parts_rows(st)
     if rows.kind == "definition":
         d = rows.doc

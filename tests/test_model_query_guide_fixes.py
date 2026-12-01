@@ -104,3 +104,26 @@ def test_took_draws_as_a_histogram_and_is_asked_of_the_index(seeded):
     sql = [c["text"] for c in got["compiled"] if "item_list" in c["text"]][0]
     assert "l.arrived" in sql and "item_spans" not in sql and "transitions" not in sql
     assert all(t > 3600 for t in col(got, "took"))
+
+
+# ---- 3. goal X | as document: the goal's own row
+def test_goal_as_document_is_the_goals_own_row(seeded):
+    got = ask(seeded, "chirp | goal tasks-running-held | show keeps, value, how far | as document")
+    assert got["parts"] == 1 and set(got["value"]) == {"keeps", "value", "how far"} and got["value"]["keeps"]
+    assert ask(seeded, "chirp | goal tasks-running-held | as document")["value"]["name"] == "tasks-running-held"
+
+
+def test_goal_keeps_its_loop_wherever_a_loop_is_asked(seeded):
+    assert ask(seeded, "chirp | goal tasks-running-held | as table")["total"] > 1
+    assert ask(seeded, "chirp | goal tasks-running-held | as control")["parts"] > 1
+    with pytest.raises(QueryError):                 # (two goals: no one row of its own)
+        ask(seeded, "all | where kind = goal | as document")
+
+
+def test_the_editor_offers_goal_as_document(seeded):
+    from ergostat.modelquery.complete import follows
+    f = follows(seeded[0].model, "chirp | goal tasks-running-held")
+    doc = next(x for x in f["shapes"] if x["name"] == "document")
+    assert doc["ok"] is True and "goal's own row" in doc["hint"]
+    doc = next(x for x in follows(seeded[0].model, "chirp | where kind = stock")["shapes"] if x["name"] == "document")
+    assert doc["ok"] is False

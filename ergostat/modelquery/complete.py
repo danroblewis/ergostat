@@ -133,11 +133,11 @@ class _GraphOnly:
         raise _Unread(name)
 
 
-def _count_parts(model, q, values: dict) -> int | None:
+def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
     """How many parts the selecting steps (and the ``where`` steps on parts) leave, on the model's graph alone: never a
     store, the snapshot or the record. None when a step would need one (``item``, ``projection``, a ``where`` on a
     reading or a goal's state), or a variable has no value here."""
-    from .answer import State, _select, _start, _unfiltered_steps, _where
+    from .answer import State, _goal_itself, _select, _start, _unfiltered_steps, _where
     from .select import Binding, Selection, start_parts
     try:
         g = graph_of(model)
@@ -155,6 +155,8 @@ def _count_parts(model, q, values: dict) -> int | None:
                 n = s.args["n"] if n is None else min(n, s.args["n"])
             elif s.name not in ("show", "sort"):
                 return None
+        if own is not None and n is None and _goal_itself(st) is not None:     # (goal NAME | as document: the goal's row)
+            own.append(_goal_itself(st))
         return len(st.sel.parts) if n is None else min(n, len(st.sel.parts))
     except (_Unread, QueryError, KeyError, AttributeError, TypeError):
         return None
@@ -193,15 +195,18 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
             c = s.args["where"]
             one = one or (c.op == "cmp" and c.prop == "id" and c.value[0] == "=")
     count = 1 if one and rows != "definition" else None
+    own: list[str] = []
     if count is None and rows in (None, "parts"):
-        count = _count_parts(model, q, values or {})
+        count = _count_parts(model, q, values or {}, own if rows is None else None)
     steps = [*(SELECT if rows is None else ()), *(x for x in EXPAND if rows in EXPANDS[x][0]), *SHAPE_STEPS, "as"]
     shapes = []
     for sh in SHAPES:
         if not _takes(SHAPE_FOLLOWS[sh], rows):
             continue
         ok, hint = True, ""
-        if sh == "document" and rows not in ONE_ROW:
+        if sh == "document" and own:
+            hint = f"the goal's own row ({own[0]}; its loop is drawn as control)"
+        elif sh == "document" and rows not in ONE_ROW:
             if count is None:
                 ok, hint = None, f"one row: narrow it first ({narrow(rows)})"
             elif count > 1:

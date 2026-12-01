@@ -194,7 +194,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `connecting A, B, ...` | the parts named and every part on a walk between two of them, along `flow` edges unless `along` says otherwise | `chirp \| connecting stock.tasks-provisioning, stock.tasks-running \| as dynamics` |
 | `path A to B` | the shortest path from A to B, along `flow` and `information` unless said | `chirp \| path stock.tasks-provisioning to stock.tasks-running \| as table` |
 | `around A within N` | the parts at most N stocks away from A (1 unless said), along every edge kind unless said | `chirp \| around stock.tasks-running within 1 \| as dynamics` |
-| `goal NAME` | the goal's control loop: its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles | `chirp \| goal tasks-running-held \| as control` |
+| `goal NAME` | the goal's control loop (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles | `chirp \| goal tasks-running-held \| as control` |
 | `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
 | `item ID` | what one item passed through | `all \| item $item \| as process` |
 | `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
@@ -208,6 +208,10 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 
 `along KINDS` takes edge kinds, joined by commas: `chirp | connecting stock.tasks-pending, stock.tasks-stopped along
 flow, information | as dynamics`.
+
+**`goal NAME` and one row.** `goal NAME` keeps the goal's loop wherever a loop is asked for: drawn (`as control`,
+`as dynamics`), listed (`as table`, `as series`), or expanded (`steps`, `parts`, `items`). Where one row is asked
+for, `as document`, it is the goal's own row: `chirp | goal tasks-running-held | as document`.
 
 A cut is marked, never silent: a drawing shows a stub where a kept part lost a neighbour.
 
@@ -526,10 +530,10 @@ Table.
 **What does one goal read, and how far off is it?**
 
 ```query
-$system | goal tasks-running-held | where kind = goal | show keeps, measured from, measured by, value, how far | as document
+$system | goal tasks-running-held | show keeps, measured from, measured by, value, how far | as document
 ```
 
-Document. `goal NAME` keeps its whole loop; `where kind = goal` narrows it to the goal itself.
+Document. `goal NAME` keeps its whole loop, and a document is one row: the goal's own.
 
 **That goal's setpoint, measure and action over time.**
 
@@ -866,12 +870,6 @@ chirp | where kind = stock | as document
 
 **"as document draws one row (a part's fields, a definition); these are 8: narrow them first (| where name = '…')".**
 A document is one row. Narrow to one: `| where name = tasks-running`, `| where id = ...`, or `| first 1`.
-
-```query-fails
-chirp | goal tasks-running-held | show keeps | as document
-```
-
-**The same, after `goal NAME`.** `goal` keeps the whole loop, not only the goal. Add `| where kind = goal`.
 
 ```query-fails
 chirp | where kind = stock | as log

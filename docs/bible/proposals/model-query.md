@@ -836,6 +836,8 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     open; compiled SQL over `item_list`'s `arrived`, `entered` and `state`, kept by the item index as it folds (no
     new column, the layout as it was), the projection's finished states bound. `show took | as distribution` is the
     items' histogram.
+  - `goal NAME` keeps its loop wherever a loop is asked (drawn, listed, expanded); `as document`, one row, is the
+    goal's own row (answer._goal_itself), and the editor offers it so.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.
