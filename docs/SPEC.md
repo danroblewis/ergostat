@@ -4916,6 +4916,7 @@ goals:
 | `process` | map | none | The loop's process, from what its controller moves (u) to what the goal holds (y), as control engineering writes it: `gain` (y per u), `time-constant` and `dead-time` (durations): P(s) = K e^(−θs)/(τs + 1); or `integrating: true`, `gain` per hour and `dead-time`: P(s) = k e^(−θs)/s. `identified:` says it was accepted from an identification (when, how, on how much record); without it, it is declared (section 12d) |
 | `per` | `item`, or a field | none | On a stock counted from items (a `projection:` sensor): held by each item (`item`, by its own measure: its hours in its state for `measure: oldest`, since first seen for `age`), or by each group of the items by what a field holds (a relation such as `parent`: each id it names; an item with nothing there is in no group): each group's count, oldest or age. Below |
 | `on-stale` | `act`, `hold` or `off` | none (not watched) | Watched for staleness, and what it does while its reading is stale (section 9.6): worked out from the stale value as if it were current; its `.error` and `.off` kept as they were, so what it commands is kept; or counted as off (`.off` is 1, its error the last one). Its status shows `stale` under each |
+| `on-delay` | duration | measured (below) | How long it may miss its setpoint (stuck or correcting) before that is a bad event: its on-delay, the persistence an alarm's condition must hold before it is raised (ISA-18.2; the owner's "delay"). Past it, `goal.delayed` is recorded once a spell (*Its on-delay*, below) |
 | `system`, `description` | | | |
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
@@ -4965,6 +4966,18 @@ missed moves between the two (state.goal_word: never ran, failed, capped, produc
 unmoved since it acted), state.record_words writes `goal.stuck` (with its why) or `goal.acting`, once a change, never
 once a look; these move it only from those states and are never refused from another (the kind's `quiet_from`). So
 the goal's object, its page's header, the Goals page's states and every table say one state, worked out in one place.
+
+**Its on-delay** (Story 5, 2026-12-01: the owner's "a goal being stuck for a long time or a goal not meeting its
+setpoint for a long time ... in control theory that's called a delay"). A goal missed (stuck or correcting) for
+longer than its on-delay is alarm-worthy: state.record_delays records `goal.delayed` about the goal once a spell,
+caused by the `loop.off` that began it, at the moment it is seen past it, with `word` (stuck or correcting),
+`off_since`, `on_delay` (seconds), `from` (where the on-delay came from), `value`, `setpoint`, `why` and `says`
+("stuck for 15m, past its on-delay of 10m"). The on-delay is its `on-delay:`; else its loop's measured response, the
+slowest it came back from a miss in the window (`back_in_slowest`), never under 5 minutes (a loop that came back in
+seconds is not late at a minute); else an hour (it has never come back in the window). It never moves the goal's
+object: its four words stay its state. The model query's `goal G | alarms` answers these and the raisings of the
+alarm blocks watching its part or the goal (`alarm.raised`), each `bad`: the bad events an item's timeline marks; and
+a span of the goal's object (`ergostat.goal/G`) is `bad` from its `goal.delayed` until it is met again.
 
 **Upkeep goals.** The API's `loops` are the goals' states, each with its `system` (null without a spec) and, for a
 goal a once library template among the owner's upkeep templates made (`modelling` alone for now: not `upkeep`,

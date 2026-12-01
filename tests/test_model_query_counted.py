@@ -24,7 +24,8 @@ def rows(got):
 def test_a_projection_s_counted_parts_blocks_goals_loops_and_uncounted_states_each_say_why(tmp_path):
     p = spec_project(tmp_path)
     got = ask(p, "all | projection pr | counted | as table")
-    assert [c["name"] for c in got["columns"]] == ["kind", "name", "why", "system", "state", "link"]
+    assert [c["name"] for c in got["columns"]] == ["id", "kind", "name", "why", "system", "state", "link",
+                                                     "stuck at"]
     by = {(r["kind"], r["name"]): r for r in rows(got)}
     stock = by[("stock", "in-review")]
     assert stock["why"] == "counts its items in review" and stock["link"] == "/diagrams?around=stock/in-review"

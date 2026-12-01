@@ -980,6 +980,7 @@ class Goal:
     per: str | None = None         # held by each item (``item``) or each group by a field, of its stock's items (§8)
     on_stale: str | None = None    # what it does while its reading is stale: act, hold or off (SPEC §9.6); None: not watched
     timed: bool = False            # what it holds is a time, in hours (its unit, or hold: written as a duration): shown so
+    on_delay: float | None = None  # its on-delay (s): missed this long, ``goal.delayed`` is recorded (SPEC §8); None: as measured
 
     def status(self, y: float, was_off: bool, r: float | None = None) -> str:
         """Off past the setpoint by more than the tolerance; once off, holding again only back

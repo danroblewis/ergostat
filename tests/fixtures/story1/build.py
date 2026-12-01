@@ -163,6 +163,7 @@ goals:
     tolerance: 0
     system: tasks
     description: "tasks in running, at most 10"
+    on-delay: 10m           # missed this long: goal.delayed, a bad event on an item's timeline (Story 5)
 blocks:
   stopper:
     type: ai
@@ -544,7 +545,7 @@ def _held(p: Project, at, now: float) -> None:
     # a decision about the goal it leaves stuck: raise the stopper's pool (the fixer's, passed by the judge)
     pid, t = "d4e8a7", at(13.5)
     path = str(Path(p.model.path).parent / "held.yaml")
-    edit = ye.Edit(path, [ye.Hunk(17, ["    pool: 1"], ["    pool: 2"])])
+    edit = ye.Edit(path, [ye.Hunk(18, ["    pool: 1"], ["    pool: 2"])])
     title = "Raise stopper's pool to 2: its runs find no slot free"
     reason = "the stopper failed its last 3 runs, each finding no slot free, while tasks-running stays above 10"
     run = p.events.add("agent.started", item="fixer", source="ergostat", at=t, data={"trigger": "schedule"})["id"]

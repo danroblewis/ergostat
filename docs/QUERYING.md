@@ -197,7 +197,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `around A within N` | the parts at most N stocks away from A (1 unless said), along every edge kind unless said | `chirp \| around stock.tasks-running within 1 \| as dynamics` |
 | `goal NAME` | the goal's control loop (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles | `chirp \| goal tasks-running-held \| as control` |
 | `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
-| `item ID` | what one item passed through | `all \| item $item \| as process` |
+| `item ID` | what one item passed through (`as process`: its projection's map, its answer's `path` the item's own states, moves and where it is now, drawn in ink) | `all \| item $item \| as process` |
 | `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
 | `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
 | `about ENTRY` | the parts an Inbox entry is about, and the loops of the goals among them | `all \| about $item \| as control` |
@@ -296,14 +296,14 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| projection task \| moves \| as graph` |
 | `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| projection task \| fields \| as table` |
 | `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| projection task \| kinds \| as table` |
-| `counted` | part of the model that counts it | `kind`, `name`, `why`, `system`, `state`, `link` | `chirp \| projection task \| counted \| as table` |
+| `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| projection task \| counted \| as table` |
 
 **From items** (after `items`):
 
 | step | a row for each | columns | example |
 |---|---|---|---|
 | `stays` | time an item spent in a state | `id`, `lane` (the state), `start`, `end` | `all \| item $item \| items \| stays \| as table` |
-| `spans` | state one item was in, with what moved it | `state`, `start`, `end`, `by`, `source`, `why`, `moved`, `event` | `all \| item $item \| items \| spans` |
+| `spans` | state an item was in, with what moved it, an item at a time (at most 24: a lane each) | `state`, `start`, `end`, `by`, `source`, `why`, `moved`, `event`, `item` (the lane), `via` (with's: itself or the relation), `bad` (in a `lost:` state, an alarm raised, a goal missed past its on-delay) | `all \| item $item \| items \| with relations \| spans` |
 | `fields` | (one row) the item's own fields | its fields | `all \| item $item \| items \| fields \| as document` |
 | `steps` | step the model declares for its projection | `n`, `step`, `status`, `first`, `last`, `by`, `state` | `all \| item $item \| items \| steps` |
 | `compare` | state, against the projection's other items | `state`, `took`, `now`, `visits`, `p50`, `p90`, `stays`, `past` | `all \| item $item \| items \| compare` |
@@ -313,7 +313,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `numbers` | change of a numeric field | `time`, `field`, `value`, `unit` | `all \| item $item \| items \| numbers` |
 | `buckets` | bucket of time, with its events by kind | `time`, `kind`, `events`, `size`, `total` | `all \| item $item \| items \| buckets` |
 | `follow FIELD` | item a relation names (either way) | the target projection's `items` columns | `all \| projection session \| items \| follow task` |
-| `with REL, ...` | the item itself, and the items each relation names | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
+| `with REL, ...` | the item itself, and the items each relation names (`relations`: every relation of it, either way) | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
 | `field PATH` | element of a list or map field | its keys, or `value` | `all \| projection ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
 | `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
@@ -364,6 +364,7 @@ correcting).
 | `funnel` | step of its maker of changes | `step`, `says`, `changes`, `stopped by`, `link` | `all \| goal events-explained \| funnel` |
 | `decisions` | kind of decision its controller made | `decision`, `count`, `link` | `chirp \| goal tasks-running-held \| decisions` |
 | `crossings` | time it crossed its bound | `time`, `crossing`, `value`, `how far`, `link` | `chirp \| goal tasks-running-held \| crossings` |
+| `alarms` | bad event about it: missed past its on-delay (`goal.delayed`), or an alarm block watching its part raised | `time`, `alarm` (in words), `by` (on-delay, or the alarm block), `cleared`, `link`, `bad` | `chirp \| goal tasks-running-held \| alarms` |
 | `proposals` | proposal of the loop's analysis | `id`, `kind`, `title`, `reason`, `diff`, `actions` | `all \| goal model-fits \| proposals` |
 
 **From any parts:**

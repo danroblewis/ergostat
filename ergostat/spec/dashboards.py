@@ -219,7 +219,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "pane headed with its unit (levels and rates are never one chart); series: each series "
                             "its own pane, headed with its name and unit (an item's numeric fields, a chart each)"),
         "range": ("choice", "window: the page's window (none: the window); series: the times its series hold, first "
-                            "to last (one item's own life: its numbers' changes, its events' buckets)"),
+                            "to last (one item's own life: its numbers' changes, its events' buckets); {query: ID}: "
+                            "the times that query's rows cover, its first start (or time) to its last end, an open "
+                            "one to now (one item's life, as a Spans panel of the same rows draws it with range: "
+                            "spans: the two on one axis)"),
         "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
                            "never a hue)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
@@ -230,9 +233,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
                          "row's value, or lo and hi), value: N, values: [LO, HI], on: ID (the pane of that query), "
                          "label: the words it is named with (none: setpoint N; a goal's threshold its goal's words)}"),
-        "marks": ("data", "times marked with a muted dash from a query's rows (time, label, id): {query: ID, label: "
-                          "COLUMN, delta: true (the series' change across it)}; a click follows its id with on: "
-                          "{click: link}"),
+        "marks": ("data", "times marked with a muted dash from a query's rows (time, label, id): {query: ID (or a "
+                          "list of IDs, each's rows marked), label: COLUMN (or a list: the first a row has), delta: "
+                          "true (the series' change across it), emphasis: COLUMN (where it is true, marked in full "
+                          "ink: a bad event)}; a click follows its id with on: {click: link}"),
         "mode": ("choice", "chart, or response: panes of y and r (the setpoint dashed, the band where it is met "
                            "shaded), e = r - y and u (the controller's output), on one time axis, each with its "
                            "symbol, value now and scale"),
@@ -1795,6 +1799,12 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
         c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
         return False
     for k, words in DRAW_WORDS.get(kind, {}).items():
+        if kind == "time-chart" and k == "range" and isinstance(v.get(k), dict):
+            if set(v[k]) != {"query"} or not isinstance(v[k]["query"], str):
+                c.err(f"{what}.draw.range: window, series, or {{query: ID}} (the times that query's rows cover)", w,
+                      "bad-dashboard")
+                return False
+            continue
         if k in v and v[k] not in words:
             c.err(f"{what}.draw.{k}: one of {', '.join(words)}, not {v[k]!r}", w, "bad-dashboard")
             return False
@@ -1853,7 +1863,8 @@ DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "do
 
 def _time_chart(c, v: dict, what: str, w) -> bool:
     """A Time chart's own words: what its band, marks, u and exclude take, and limits drawn of a chart, not a response."""
-    takes = {"band": {"query", "value", "values", "on", "style", "label"}, "marks": {"query", "label", "delta"},
+    takes = {"band": {"query", "value", "values", "on", "style", "label"},
+             "marks": {"query", "label", "delta", "emphasis"},
              "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip"}}
     for k, keys in takes.items():
         if isinstance(v.get(k), dict) and (extra := sorted(set(v[k]) - keys)):

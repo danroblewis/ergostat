@@ -90,6 +90,18 @@ def test_relations_both_ways_with_name_rule_state_and_what_it_waits_on(work):
 def test_none_and_many_items(work):
     assert rows(ask(work, RELATIONS, {"item": "epic/none"})) == []
     assert rows(ask(work, SPANS, {"item": "x/9"})) == []
-    for step in ("spans", "relations"):
-        with pytest.raises(QueryError, match=f"{step} follows one item"):
-            ask(work, f"all | projection ticket | items | {step} | as table")
+    with pytest.raises(QueryError, match="relations follows one item"):
+        ask(work, "all | projection ticket | items | relations | as table")
+    # spans reads several (Story 5, G2): a lane an item, each row its item
+    rs = rows(ask(work, "all | projection ticket | items | spans | as table"))
+    assert {r["item"] for r in rs} == {"ticket/1", "ticket/2"} and all(r["via"] == "itself" for r in rs)
+
+
+def test_an_item_and_its_related_items_spans_a_lane_each(work):
+    """Story 5, G2: ``with relations`` follows every relation of the item either way, one hop; ``spans`` then answers
+    each item's states, ``item`` the lane, ``via`` how it was reached."""
+    rs = rows(ask(work, "all | item $item | items | with relations | spans | as table", {"item": "ticket/2"}))
+    by = {r["item"]: r["via"] for r in rs}
+    assert by["ticket/2"] == "itself" and by["ticket/1"] == "blocked_by" and by["note/x"] != "itself"
+    assert [r["state"] for r in rs if r["item"] == "ticket/1"] == ["todo", "doing"]
+    assert not any(r["bad"] for r in rs)              # (no lost: state declared)

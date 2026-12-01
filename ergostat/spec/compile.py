@@ -85,7 +85,7 @@ LINK_KEYS = {"cause", "instant", "description", "inferred"}   # a driven-by writ
 FLOW_KEYS = COMMON | {"from", "to", "unit", "rate", "sensors", "sensor", "driven-by", "two-way", "equation", "inferred", "formerly",
                       "rate-unit", "function"}
 GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source", "unit", "every", "hold", "tolerance", "critical",
-                      "owner", "process", "per", "on-stale"}
+                      "owner", "process", "per", "on-stale", "on-delay"}
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
 PARAMETER_KEYS = COMMON | {"value", "unit", "estimate", "table", "range", "inferred"}
@@ -1746,7 +1746,8 @@ class Compiler:
                 spec.goals[name] = Goal(name, of, hold, tol, bool(m.get("critical")), self.text(m, "owner"),
                                         self.system("goals", name, m), self.text(m, "description"), m.where, process, per,
                                         on_stale=self.on_stale(m, what) or spend_fails_closed(part),
-                                        timed=bool(timed) or unit in HOUR_WORDS)
+                                        timed=bool(timed) or unit in HOUR_WORDS,
+                                        on_delay=self.duration(m, "on-delay", what))
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")

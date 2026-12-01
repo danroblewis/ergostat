@@ -1029,6 +1029,10 @@ def goal_words(project, snap: dict, live: bool) -> None:
             record_words(project, snap)
         except Exception:                            # (a record that cannot be written now: said again next time)
             pass
+        try:
+            record_delays(project, snap)
+        except Exception:                            # (the same: looked at again next time)
+            pass
 
 
 _WORDS_LOCK = threading.Lock()
@@ -1062,6 +1066,60 @@ def record_words(project, snap: dict) -> None:
                 project.events.add(mi.WORD_STUCK if w == "stuck" else mi.WORD_ACTING, item=name, source="ergostat",
                                    data={"why": lp.get("why")} if lp.get("why") else {})
             _WORDS_SAID[(key, name)] = w
+
+
+DELAYED = "goal.delayed"     # a goal missed for longer than its on-delay (SPEC §8, *Its on-delay*): an alarm-worthy event
+DELAY_DEFAULT = 3600.0       # its on-delay when it declares none and has never come back in the window: an hour
+DELAY_FLOOR = 300.0          # a measured one is never shorter: a loop that came back in seconds is not late at a minute
+_DELAYS_SAID: dict = {}      # (record, goal) -> the loop.off whose spell is recorded late (or found so): one look each
+
+
+def on_delay(spec, name: str, lp: dict) -> tuple[float, str]:
+    """A goal's on-delay (the persistence of ISA-18.2's alarms; the owner's "delay"), in seconds, and where it comes
+    from: its own ``on-delay:``; else its loop's measured response, the slowest it came back from a miss in the window
+    (``back_in_slowest``), at least ``DELAY_FLOOR``; else ``DELAY_DEFAULT``."""
+    g = (getattr(spec, "goals", None) or {}).get(name)
+    if g is not None and getattr(g, "on_delay", None):
+        return float(g.on_delay), "its on-delay"
+    back = lp.get("back_in_slowest")
+    if isinstance(back, (int, float)) and back > 0:
+        return max(DELAY_FLOOR, float(back)), "the slowest it came back in the window"
+    return DELAY_DEFAULT, "an hour, the default: it has not come back in the window"
+
+
+def record_delays(project, snap: dict) -> None:
+    """A goal missed (stuck or correcting) for longer than its on-delay, recorded once a spell: ``goal.delayed`` about
+    the goal, caused by the ``loop.off`` that began the spell, with its word then, when it went off, the on-delay and
+    where that came from. What a page marks as a bad event (the item page's timeline: ``goal G | alarms``), never a move
+    of the goal's object (its four words stay its state). Read from the record's index by the goal and type, once a
+    spell (``_DELAYS_SAID``), never once a look."""
+    from .spec.projections import query
+    spec = getattr(project.model, "spec", None)
+    if spec is None:
+        return
+    key, now = id(project.events), float(snap.get("at") or time.time())
+    with _WORDS_LOCK:
+        for name, lp in snap["loops"].items():
+            w = lp.get("word")
+            if lp.get("status") != "off" or w not in ("stuck", "correcting"):
+                continue
+            last = query(project, "loop.*", n=1, item=name, unvoided=True)
+            if not last or last[-1]["type"] != "loop.off":
+                continue
+            off = last[-1]
+            if _DELAYS_SAID.get((key, name)) == off["id"]:
+                continue
+            delay, how = on_delay(spec, name, lp)
+            if now - float(off["time"]) < delay:
+                continue
+            was = project.events.query(n=1, item=name, type=DELAYED)
+            if not (was and was[-1].get("causedby") == off["id"]):
+                project.events.add(DELAYED, item=name, source="ergostat", causedby=off["id"], at=now, data={
+                    "word": w, "off_since": off["time"], "on_delay": delay, "from": how, "value": lp.get("value"),
+                    "setpoint": lp.get("setpoint"), **({"why": str(lp["why"])[:300]} if lp.get("why") else {}),
+                    "says": f"{'stuck' if w == 'stuck' else 'missed'} for {human(now - float(off['time']))}, past its "
+                            f"on-delay of {human(delay)}"})
+            _DELAYS_SAID[(key, name)] = off["id"]
 
 
 def off_by_words(setpoint: str, error, tolerance: float = 0.0, unit: str = "", off: bool = False) -> str | None:

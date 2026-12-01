@@ -586,7 +586,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     a, g, sel, b = st.a, st.g, st.sel, st.b
     prev = st.rows
     took = 0
-    if prev is not None and prev.kind == "items" and prev.projection is None and s.name in NEEDS_PROJECTION:
+    if prev is not None and prev.kind == "items" and prev.projection is None and s.name in NEEDS_PROJECTION and not (
+            s.name == "spans" and any(r.get("projection") for r in prev.rows)):   # (with's rows: each its own)
         st.rows = R.no_rows(s.name, steps[i + 1:])  # (an id no projection reads: nothing folds it, so none)
         return 0
     if s.name == "fields" and prev is not None and prev.kind == "items":     # (one item's own fields, as one row)
@@ -624,7 +625,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows, took = _items(st, ks[0], steps, i)
     elif s.name == "steps" and prev is not None and prev.kind == "items":     # (an item's steps, as the model declares)
         st.rows = R.item_steps(a, prev.projection, _ids_of(prev))
-    elif s.name in ("steps", "funnel", "parts", "decisions", "crossings", "proposals"):
+    elif s.name in ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a goal, not rows of {prev.kind}", s.at)
         if not sel.parts:
@@ -632,7 +633,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             return 0
         gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
         st.rows = {"steps": R.steps, "funnel": R.funnel, "parts": R.loop_parts, "decisions": R.decisions,
-                   "crossings": R.crossings, "proposals": R.proposals}[s.name](a, gs)
+                   "crossings": R.crossings, "alarms": R.alarms, "proposals": R.proposals}[s.name](a, gs)
     elif s.name == "costs":                          # (what the start system's work consumed, each consumer's)
         if prev is not None:
             raise QueryError(f"costs follows a system (its blocks' and daemons'), not rows of {prev.kind}", s.at)
@@ -759,7 +760,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name in ("refused", "spans", "relations"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
-        st.rows = {"refused": R.refused, "spans": R.item_spans, "relations": R.relations}[s.name](a, _ids_of(prev), s.at)
+        if s.name == "spans":                        # (an item and, after with, its related items: a lane each)
+            st.rows = R.item_spans(a, _ids_of(prev), s.at, {str(r["id"]): r["via"] for r in prev.rows if r.get("via")})
+        else:
+            st.rows = {"refused": R.refused, "relations": R.relations}[s.name](a, _ids_of(prev), s.at)
     elif s.name in ("compare", "placed"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
@@ -1614,7 +1618,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
                     process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
         if sel.internal and spec is not None:     # (drop where internal: ergostat's own projections left out)
             got = _internal_dropped(got, spec)
-        return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process"}
+        path = _item_path(a, sel.item, at) if sel.item is not None else None
+        return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process",
+                **({"path": path} if path else {})}
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
     if sel.open_all:
@@ -1654,6 +1660,23 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
     if sel.narrowed and not got.get("nodes") and not got.get("subset"):   # (never "the model is empty": what it chose has none)
         got = {**got, "subset": {"says": f"None of the parts this query selects is drawn in the {view} view"}}
     return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}
+
+
+def _item_path(a: Asker, item: str, at) -> dict | None:
+    """One item's own path on its projection's process map (``item I | as process``; docs/stories/05, G1): the states
+    it entered in order (``states``), the moves it made (``moves``, ``[from, to]``, the first from ``^``: it arrived),
+    where it is now (``now``) and whether that is a finished state. Data in the answer: the Process map draws it in
+    ink and the rest lighter. From its fold (``item_spans``: its own events, never the record's); None when nothing
+    is recorded about it."""
+    got = R.item_spans(a, [item], at)
+    if not got.rows:
+        return None
+    states = [str(r["state"]) for r in got.rows]
+    moves = [["^", states[0]]] + [[x, y] for x, y in zip(states, states[1:], strict=False) if x != y]
+    last = got.rows[-1]
+    return {"projection": got.projection, "item": item, "states": list(dict.fromkeys(states)),
+            "moves": [list(m) for m in dict.fromkeys(tuple(m) for m in moves)], "now": states[-1],
+            "finished": last.get("end") is not None, "since": last.get("start")}
 
 
 def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:

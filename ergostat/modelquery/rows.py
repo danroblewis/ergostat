@@ -1429,7 +1429,8 @@ def _projections(g: ModelGraph, rows: Rows | None, parts: set[str], step: str, a
     return ks
 
 
-SPANS = ("state", "start", "end", "by", "source", "why", "moved", "event")
+SPANS = ("state", "start", "end", "by", "source", "why", "moved", "event", "item", "via", "bad")
+ALARMS_COLUMNS = ("time", "alarm", "by", "cleared", "link", "bad")
 
 
 RELATIONS = ("relation", "rule", "way", "other", "name", "title", "projection", "state", "done", "waiting",
@@ -1439,9 +1440,9 @@ RELATIONS = ("relation", "rule", "way", "other", "name", "title", "projection", 
 NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals", "wip", "stay", "finished"),
            "steps": ("step", "says", "stuck", "first", "stops", "link", "word"), "funnel": ("step", "says", "changes", "stopped by", "link"),
            "parts": ("n", "kind", "name", "mode", "agent", "rung", "filled", "last", "reading"),
-           "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"),
+           "decisions": ("decision", "count", "link"), "spans": SPANS, "relations": RELATIONS, "crossings": ("time", "crossing", "value", "how far", "link"), "alarms": ALARMS_COLUMNS,
            "proposals": ("id", "kind", "title", "reason", "diff", "actions"),
-           "counted": ("kind", "name", "why", "system", "state", "link"),
+           "counted": ("id", "kind", "name", "why", "system", "state", "link", "stuck at"),
            "costs": ("name", "kind", "line", "spend", "cpu", "memory", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
@@ -1571,35 +1572,92 @@ def refused(a: Asker, ids: list[str], at) -> Rows:
     return Rows("refused", cols, rows)
 
 
-def item_spans(a: Asker, ids: list[str], at) -> Rows:
-    """One item's states over time, oldest first: each ``state`` it entered, from ``start`` to ``end`` (the next one's
-    start; the last open, drawn to now, unless it is a finished state: then its latest event's time), what moved it
-    there (``by`` its projection's kind of event, else the event's type; its ``source``; ``why`` its data says;
-    ``moved`` those in words: by approve (from alice): looks good) and the ``event``. From its moves, else its
-    ``state`` field's changes (a projection that declares no states). Read from its fold (spec/items.spans): one
-    item's events, never the record's."""
-    cols = [col("state", role="lane"), col("start", "time", "start"), col("end", "time", "end"), col("by", role="dim"),
-            col("source", role="dim"), col("why"), col("moved", cls=COMPUTED), col("event")]
-    if len(ids) > 1:
-        raise QueryError(f"spans follows one item (its fold): item I | items | spans; these are {len(ids)}", at)
+SPAN_LANES = 24        # the items ``spans`` reads at most, a lane each (as many as a repeat draws)
+
+
+def item_spans(a: Asker, ids: list[str], at, via: dict[str, str] | None = None) -> Rows:
+    """Items' states over time, oldest first, an item at a time: each ``state`` it entered, from ``start`` to ``end``
+    (the next one's start; the last open, drawn to now, unless it is a finished state: then its latest event's time),
+    what moved it there (``by`` its projection's kind of event, else the event's type; its ``source``; ``why`` its data
+    says; ``moved`` those in words: by approve (from alice): looks good) and the ``event``. From its moves, else its
+    ``state`` field's changes (a projection that declares no states). ``item`` the item each is of (a Spans lane each:
+    ``item I | items | with relations | spans``, the item and its related items), ``via`` how it was reached (``with``'s:
+    itself, or the relation), and ``bad`` (docs/stories/05, G3) true while it is in one of its projection's ``lost:``
+    states (declared: a loss, unrecoverable), an alarm raised (``ergostat.alarm``), or a goal missed past its on-delay
+    (``ergostat.goal``: its span split at its ``goal.delayed``). Read from each item's fold (spec/items.spans): its own
+    events, never the record's; at most ``SPAN_LANES`` items, the rest said in notes."""
+    cols = [col("state", role="lane" if len(ids) <= 1 else "dim"), col("start", "time", "start"),
+            col("end", "time", "end"), col("by", role="dim"), col("source", role="dim"), col("why"),
+            col("moved", cls=COMPUTED), col("event"), col("item", role="lane" if len(ids) > 1 else "dim"),
+            col("via", role="dim", cls=COMPUTED), col("bad", "bool", cls=COMPUTED)]
     if not ids:
         return Rows("spans", cols, [])
-    a.computed_reading(f"item.{ids[0]}", "spans")
-    got = a.item_part("spans", ids[0]) or {}
-    steps = got.get("steps") or []
-    k = got.get("projection")
-    done = finished_of(a, k) if k and steps else set()
-    rows = []
-    for i, x in enumerate(steps):
-        end = steps[i + 1]["time"] if i + 1 < len(steps) else (max(x["time"], got.get("last") or x["time"])
-                                                                 if x["to"] in done else None)
-        t = str(x.get("type") or "")
-        by = x.get("kind") or (t[len(k) + 1:] if k and t.startswith(k + ".") else t) or None
-        words = " ".join(w for w in (f"by {by}" if by else "", f"(from {x['source']})" if x.get("source") else "") if w)
-        rows.append({"state": x["to"], "start": x["time"], "end": end, "by": by, "source": x.get("source"),
-                     "why": x.get("why"), "moved": ": ".join(w for w in (words, x.get("why") or "") if w) or None,
-                     "event": x.get("event")})
-    return Rows("spans", cols, rows, projection=k)
+    if len(ids) > SPAN_LANES:
+        a.note(f"spans: the first {SPAN_LANES} of {len(ids)} items, a lane each")
+    rows, ks = [], set()
+    for item in ids[:SPAN_LANES]:
+        a.computed_reading(f"item.{item}", "spans")
+        got = a.item_part("spans", item) or {}
+        steps = got.get("steps") or []
+        k = got.get("projection")
+        ks.add(k)
+        done = finished_of(a, k) if k and steps else set()
+        lost = _lost_of(a, k)
+        own = []
+        for i, x in enumerate(steps):
+            end = steps[i + 1]["time"] if i + 1 < len(steps) else (max(x["time"], got.get("last") or x["time"])
+                                                                     if x["to"] in done else None)
+            t = str(x.get("type") or "")
+            by = x.get("kind") or (t[len(k) + 1:] if k and t.startswith(k + ".") else t) or None
+            words = " ".join(w for w in (f"by {by}" if by else "", f"(from {x['source']})" if x.get("source") else "")
+                             if w)
+            own.append({"state": x["to"], "start": x["time"], "end": end, "by": by, "source": x.get("source"),
+                        "why": x.get("why"), "moved": ": ".join(w for w in (words, x.get("why") or "") if w) or None,
+                        "event": x.get("event"), "item": item, "via": (via or {}).get(item) or "itself",
+                        "bad": x["to"] in lost})
+        rows += _delayed_split(a, item, own) if k == "ergostat.goal" else own
+    return Rows("spans", cols, rows, projection=next(iter(ks)) if len(ks) == 1 else None)
+
+
+def _lost_of(a: Asker, k: str | None) -> set[str]:
+    """The states a span in is bad: a projection's ``lost:`` (its finished states that are a loss), and an alarm's
+    ``raised`` (an alarm block's raising, open until cleared)."""
+    if not k:
+        return set()
+    if k == "ergostat.alarm":
+        return {"raised"}
+    return set(getattr((getattr(a.spec, "items", None) or {}).get(k), "lost", None) or ())
+
+
+def _delayed_split(a: Asker, item: str, spans: list[dict]) -> list[dict]:
+    """A goal's object's spans (``ergostat.goal/NAME``), each missed one (correcting or stuck) split where the goal
+    went past its on-delay (``goal.delayed``, state.record_delays) and bad from there until it is met again: read by
+    the goal and the type (the record's index), never the record through."""
+    if a.p is None or not spans:
+        return spans
+    from ..state import DELAYED
+    name = item.split("/", 1)[1]
+    late = sorted(float(e["time"]) for e in a.p.events.query(n=200, item=name, type=DELAYED,
+                                                             since=float(spans[0]["start"]) - 1e-6))
+    if not late:
+        return spans
+    out, on, spell = [], False, None                 # (on: past its on-delay in this spell, which began at spell)
+    for s in spans:
+        if s["state"] not in ("correcting", "stuck"):
+            on, spell = False, None
+            out.append(s)
+            continue
+        spell = s["start"] if spell is None else spell
+        on = on or any(spell <= t <= s["start"] + 1.0 for t in late)    # (within a second of its start: all of it)
+        end = s["end"] if s["end"] is not None else float("inf")   # (open: to now)
+        cut = None if on else next((t for t in late if s["start"] < t < end), None)
+        if cut is not None:
+            out += [{**s, "end": cut}, {**s, "start": cut, "by": "on-delay", "source": "ergostat", "event": None,
+                                        "moved": "missed past its on-delay (goal.delayed)", "bad": True}]
+            on = True
+        else:
+            out.append({**s, "bad": s["bad"] or on})
+    return out
 
 
 def relations(a: Asker, ids: list[str], at) -> Rows:
@@ -1996,7 +2054,8 @@ def counted(a: Asker, graph, projections: list[str]) -> Rows:
             keeps = (_keeps(a, node) if node is not None else None) or f"{g['of'].split('.', 1)[-1]} {g['hold']}"
             rows.append({"projection": k, "kind": "goal", "name": g["goal"],
                          "why": f"keeps {keeps}, {g['why']}", "system": g.get("system"),
-                         "state": now.get("word") or "unmeasured", "link": f"/goals/{q(g['goal'], safe='')}"})
+                         "state": now.get("word") or "unmeasured", "link": f"/goals/{q(g['goal'], safe='')}",
+                         "stuck at": _stuck(a, node) if node is not None else None})
         for lp in fp["loops"]:
             rows.append({"projection": k, "kind": "loop", "name": lp["name"],
                          "why": f"a {POLARITY.get(lp['polarity'], lp['polarity'])} feedback loop through "
@@ -2005,8 +2064,12 @@ def counted(a: Asker, graph, projections: list[str]) -> Rows:
         for s in fp["uncounted"]:
             rows.append({"projection": k, "kind": "state", "name": s, "why": "nothing in the model counts its items here",
                          "system": None, "state": None, "link": None})
-    cols = [col("kind", role="dim", cls=LITERAL), col("name", role="dim", cls=LITERAL), col("why", cls=LITERAL),
-            col("system", role="dim", cls=LITERAL), col("state", cls=COMPUTED), col("link", cls=LITERAL)]
+    for r in rows:                                   # (its part's id first: a repeat's $row, goal $row)
+        r["id"] = f"{r['kind']}.{r['name']}"
+    cols = [col("id", role="link", cls=LITERAL), col("kind", role="dim", cls=LITERAL),
+            col("name", role="dim", cls=LITERAL), col("why", cls=LITERAL),
+            col("system", role="dim", cls=LITERAL), col("state", cls=COMPUTED), col("link", cls=LITERAL),
+            col("stuck at", cls=COMPUTED)]
     if len(projections) > 1:
         cols.insert(0, col("projection", role="dim", cls=LITERAL))
     return Rows("counted", cols, rows)
@@ -2046,6 +2109,53 @@ def crossings(a: Asker, goals: list[str]) -> Rows:
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("crossings", cols, rows)
+
+
+def alarms(a: Asker, goals: list[str]) -> Rows:
+    """What was alarm-worthy about each goal in the window, newest first (the last 20 of each kind), the bad events an
+    item's timeline marks (docs/stories/05, the owner: "things you'd make an alert for"): each time it stayed missed
+    past its on-delay (``goal.delayed``, state.record_delays: ``by`` on-delay) and each raising of an alarm block that
+    watches its part or its goal (``alarm.raised``: ``by`` the block; ``cleared`` when it was, from its object).
+    ``alarm`` says it in words; ``link`` the Events page at it (an alarm's, its object's page); ``bad`` true (a Time
+    chart's ``marks: {emphasis: bad}``). Read by the goal and type, and by the alarm blocks' objects (the record's
+    index by item), never the record through."""
+    from urllib.parse import quote as q
+
+    from ..alarms import ALARM
+    from ..state import DELAYED
+    rows: list[dict] = []
+    spec = a.spec
+    until = a.until if a.past else None              # (now: what was recorded since the window's last step too)
+    for name in goals:
+        g = (getattr(spec, "goals", None) or {}).get(name)
+        if g is None or a.p is None:
+            continue
+        a.computed_reading(f"goal.{name}", "alarms")
+        for e in a.p.events.query(n=CROSSINGS_MOST, item=name, type=DELAYED, since=a.since, until=until):
+            d = e.get("data") or {}
+            rows.append({"goal": name, "time": e["time"], "alarm": d.get("says") or "missed past its on-delay",
+                         "by": "on-delay", "cleared": None, "bad": True,
+                         "link": f"/query?source=events&about={q(name, safe='')}&from={d.get('off_since') or e['time']}"
+                                 f"&to={e['time']}"})
+        watching = sorted(n for n, b in (getattr(spec, "blocks", None) or {}).items() if b.type == "alarm"
+                          and any(str(r) in (str(g.of), f"goal.{name}") for r in b.reads()))
+        if watching:
+            raised = a.p.events.query(n=CROSSINGS_MOST * len(watching), type="alarm.raised", since=a.since,
+                                      until=until, scoped=([f"{ALARM}/{b}/*" for b in watching], ()))
+            ends = {e.get("item"): e for e in a.p.events.query(
+                n=None, type="alarm.cleared", since=a.since, scoped=([f"{ALARM}/{b}/*" for b in watching], ()))}
+            for e in raised:
+                d = e.get("data") or {}
+                c = ends.get(e.get("item"))
+                rows.append({"goal": name, "time": e["time"], "alarm": f"alarm {d.get('block')}: {d.get('why') or 'raised'}",
+                             "by": d.get("block"), "cleared": c["time"] if c else None, "bad": True,
+                             "link": "/" + q(str(e.get("item") or ""), safe="/")})    # (its object's page)
+    rows.sort(key=lambda r: -r["time"])
+    cols = [col("time", "time", cls=COMPUTED), col("alarm", cls=COMPUTED), col("by", role="dim", cls=COMPUTED),
+            col("cleared", "time", cls=COMPUTED), col("link", cls=COMPUTED), col("bad", "bool", cls=COMPUTED)]
+    if len(goals) > 1:
+        cols.insert(0, col("goal", role="dim", cls=LITERAL))
+    return Rows("alarms", cols, rows)
 
 
 def _control(a: Asker, name: str) -> dict | None:
@@ -2304,6 +2414,9 @@ def with_related(a: Asker, prev: Rows, names: list[str], at) -> Rows:
     known = {n for k in (getattr(a.spec, "items", None) or {}) for n in names_of(a.spec, k)}
     rows = [{**r, "projection": r.get("projection") or base, "via": r.get("via") or "itself"} for r in prev.rows]
     seen = {str(r["id"]) for r in rows}
+    if "relations" in names and "relations" not in known:   # (with relations: every relation of the rows, either way)
+        every = [n for k in dict.fromkeys(r["projection"] for r in rows) for n in names_of(a.spec, k)]
+        names = list(dict.fromkeys(x for n in names for x in (every if n == "relations" else [n])))
     for name in names:
         if name not in known:
             raise refused(a.spec, base if len({r["projection"] for r in rows}) == 1 else None, name, at)

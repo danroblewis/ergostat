@@ -15,7 +15,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
                | "definition" | "inbox" | "steps" | "funnel" | "loops" | "follow" field | "field" path
                | "with" field { "," field }   (* the rows kept, and what each relation names from each, either way *)
-               | "attention" | "refused" | "spans" | "relations" | "parts" | "decisions" | "crossings" | "compare" | "placed" | "proposals"
+               | "attention" | "refused" | "spans" | "relations" | "parts" | "decisions" | "crossings" | "alarms" | "compare" | "placed" | "proposals"
                | "numbers" | "buckets" | "counted" | "costs"
                | "made"   (* what blocks' runs made: the items their events landed on *)
                | "assist" | "questions"   (* an Inbox entry's: its role's candidate's help (item $item | assist) *) ;
@@ -42,7 +42,7 @@ from .graph import EDGE_KINDS, NODE_KINDS
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
           "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
-          "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings",
+          "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
