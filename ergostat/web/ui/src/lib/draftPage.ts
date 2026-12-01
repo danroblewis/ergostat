@@ -22,6 +22,8 @@ export interface PageAnswer {
   higher: boolean; title?: string; panels?: PanelDef[]; dropped?: { title: string; why: string }[]; note?: string | null;
   similar?: { of: string; question: string; at?: number; level?: string } | null; said?: string | null;
   session?: string | null; turns?: number; cost_usd?: number; error?: string;
+  /** the AI rung's self-check against the design guide's checklist: the panels it revised, and its words */
+  checked?: { revised: number; words: string } | null;
 }
 
 /** A question, or an Inbox entry or a goal investigated (its own question, or `question` of it: one its role's
@@ -128,5 +130,6 @@ export function answerWords(a: PageAnswer): string {
   const cost = a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : "";
   const turns = a.turns ? ` in ${a.turns} turn${a.turns === 1 ? "" : "s"}` : "";
   const drop = a.dropped?.length ? `; ${a.dropped.length} dropped (${a.dropped.map((x) => `${x.title}: ${x.why}`).join("; ")})` : "";
-  return `${by}: ${n} panel${n === 1 ? "" : "s"}${turns}${cost}${drop}.${a.said ? ` ${a.said}` : ""}`;
+  const checked = a.checked?.words ? ` ${a.checked.words[0].toUpperCase()}${a.checked.words.slice(1)}.` : "";
+  return `${by}: ${n} panel${n === 1 ? "" : "s"}${turns}${cost}${drop}.${checked}${a.said ? ` ${a.said}` : ""}`;
 }

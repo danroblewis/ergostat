@@ -75,7 +75,7 @@ def test_a_question_is_drafted_into_panels_each_tested_and_a_failing_one_dropped
     assert stat == {"panel": "stat", "title": "How many prs are open", "size": "s", "query": {"sql": COUNT}}  # (bad says out)
     assert dist["panel"] == "distribution" and dist["query"] == {"sql": GOOD} and dist["note"]
     assert [x["title"] for x in got["dropped"]] == ["Their states as a graph"] and "graph" in got["dropped"][0]["why"]
-    assert got["turns"] == 4 and got["cost_usd"] == pytest.approx(0.04)
+    assert got["turns"] == 5 and got["cost_usd"] == pytest.approx(0.05)   # (the 5th: its self-check)
     said = prompts(f)
     assert "how are my prs doing" in said[0] and "Answer the question first" in said[0] and "## The four sources" in said[0]
     assert "ergostat ran it: shape table" in said[1]
@@ -84,13 +84,13 @@ def test_a_question_is_drafted_into_panels_each_tested_and_a_failing_one_dropped
     from ergostat.costs import record
     from ergostat.numbers import modeller_spend
     ran = p.events.query(n=None, item="page-drafter", type="agent.ran")
-    assert len(ran) == 1 and record.numbers(ran[0])["cost_usd"] == pytest.approx(0.04)
+    assert len(ran) == 1 and record.numbers(ran[0])["cost_usd"] == pytest.approx(0.05)
     assert got["session"].startswith("session/page-drafter-")
-    assert modeller_spend.spent(p) == pytest.approx(0.04)
+    assert modeller_spend.spent(p) == pytest.approx(0.05)
     q = its.one(p.events, p.model.spec, got["of"])
     assert q.kind == pd.PROJECTION and q.state == "drafted"
     assert q.fields["question"] == "how are my prs doing" and q.fields["place"] == "new" and q.fields["rung"] == "ai"
-    assert q.fields["drafts"] == 1 and q.fields["cost_usd"] == pytest.approx(0.04)
+    assert q.fields["drafts"] == 1 and q.fields["cost_usd"] == pytest.approx(0.05)
 
 
 def test_the_page_s_words_are_bound_and_said_so_a_saved_draft_is_parametric(tmp_path, monkeypatch):
@@ -118,7 +118,7 @@ def test_regenerate_drafts_the_same_question_again_and_kept_and_dropped_are_reco
     assert code == 200
     q = its.one(p.events, p.model.spec, one["of"])
     assert q.state == "kept" and q.fields["drafts"] == 2 and q.fields["regenerations"] == 1
-    assert q.fields["level"] == "new" and q.fields["cost_usd"] == pytest.approx(0.02)
+    assert q.fields["level"] == "new" and q.fields["cost_usd"] == pytest.approx(0.04)   # (each draft and its self-check)
     other = pd.answer(live, p, {"question": "which prs"})
     assert pd.post(live, "page/dropped", json.dumps({"of": other["of"]}).encode(), 3600)[0] == 200
     assert its.one(p.events, p.model.spec, other["of"]).state == "dropped"
@@ -295,15 +295,16 @@ PLAN = {"plan": {"problem": "Which items of the projection pr are open, and how 
 OTHER = {"plan": {"problem": "The prs opened over time.", "glance": ["The count"], "panels": ["How many: a stat"]}}
 TWO = dashboard({"title": "How many prs are open", "source": "sql", "query": COUNT, "kind": "stat"},
                 {"title": "Which prs", "source": "sql", "query": GOOD, "kind": "table"})
+CONFIRM = {"confirmed": "the answer is first and every number has its comparison"}
 
 
 def test_the_ai_rung_plans_first_the_plan_is_recorded_and_regenerate_makes_a_new_one(tmp_path, monkeypatch):
     p = project(tmp_path)
-    f = scripted(tmp_path, monkeypatch, [PLAN, TWO, OTHER, TWO])
+    f = scripted(tmp_path, monkeypatch, [PLAN, TWO, CONFIRM, OTHER, TWO, CONFIRM])
     live = Live(p)
     got = pd.answer(live, p, {"question": "I keep losing track of the prs people opened; what is stuck?",
                               "place": "projection:pr", "bind": {"projection": "pr"}})
-    assert got["ok"] and got["plan"] == PLAN["plan"] and got["turns"] == 2
+    assert got["ok"] and got["plan"] == PLAN["plan"] and got["turns"] == 3
     said = prompts(f)
     assert '{"plan": {"problem"' in said[0] and "the answer first" in said[0]      # (briefed to plan first)
     assert "It is asked on the list of the projection `pr`'s items" in said[0]
@@ -314,7 +315,7 @@ def test_the_ai_rung_plans_first_the_plan_is_recorded_and_regenerate_makes_a_new
     # Regenerate: told the plan before, it makes a new one, recorded with the new draft
     again = pd.answer(live, p, {"question": got["question"], "of": got["of"], "after": "ai", "place": "projection:pr"})
     assert again["plan"] == OTHER["plan"]
-    assert "The plan drafted before" in prompts(f)[2] and "how long they have been" in prompts(f)[2]
+    assert "The plan drafted before" in prompts(f)[3] and "how long they have been" in prompts(f)[3]
     plans = [e["data"]["plan"] for e in p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")]
     assert plans == [PLAN["plan"], OTHER["plan"]]
     # a plan given inside the dashboard counts too; none at all is no plan, and the draft still stands
@@ -334,7 +335,7 @@ def test_start_from_this_page_passes_its_panels_and_a_query_s_hint_otherwise_onl
                               "bind": {"projection": "pr"}, "start": PAGE + [{"panel": "row", "title": "A row"}]})
     brief = prompts(f)[0]
     assert got["ok"] and got["from_page"] == 2 and "## The page as it is now: start from it" in brief
-    assert '"title": "Which prs"' in brief and '"kind": "table"' in brief and GOOD in brief and "A row" not in brief
+    assert '"title": "Which prs"' in brief and '"kind": "table"' in brief and GOOD in brief and '"title": "A row"' not in brief
     assert p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")[0]["data"]["from_page"] == 2
     # unchecked: none of the page's panels, only its place and words
     n = len(prompts(f))

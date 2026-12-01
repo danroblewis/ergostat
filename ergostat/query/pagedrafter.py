@@ -100,6 +100,21 @@ def place_words(place: str) -> str:
             }.get(kind, f"`{place}`") if place else ""
 
 
+GUIDE = "page-design.md"        # the design guide (the owner, 2026-11-30: "The drafter should probably have a lot of
+#                                information about how to do good design, right?"): whole in the drafter's brief, its
+#                                "In short" in the adapter's, its "The checklist" the drafter's self-check
+
+
+def guide(part: str | None = None) -> str:
+    """The design guide whole (headed as a section of a brief), or one of its ``## `` sections' body."""
+    text = (qd.TEMPLATE / GUIDE).read_text(encoding="utf-8")
+    if part is None:
+        return re.sub(r"\A# (.*)", r"## The design guide: \1", text, count=1).strip()
+    i = text.index(f"\n## {part}\n") + len(f"\n## {part}\n")
+    j = text.find("\n## ", i)
+    return text[i:j if j >= 0 else None].strip()
+
+
 def _brief(spec, question: str, system: str, bind: dict, about: str, block: str = "page-drafter",
            file: str = "page-drafter.md", place: str = "", start: list | None = None, hint: dict | None = None,
            before: dict | None = None) -> str:
@@ -107,6 +122,7 @@ def _brief(spec, question: str, system: str, bind: dict, about: str, block: str 
     src = qd.brief_of(spec, qd.AGENT, "query-drafter.md")
     sources = src[src.index("## The four sources"):src.index("## The kinds of panel")].strip()
     text = text.replace("SOURCES", sources, 1).replace("KINDS", qd._kinds_words(), 1).replace("MODEL", qd.model_words(spec), 1)
+    text = text.replace("DESIGN_GUIDE", guide(), 1).replace("DESIGN_SHORT", guide("In short"), 1)
     words = {k: v for k, v in bind.items() if k != "system"}
     return (f"{text}\n## What the owner asked\n\n> {question}\n\n"
             + (f"The page's system is `{system}` (`$system` in a model query, `:system` in SQL).\n" if system
@@ -164,9 +180,10 @@ def investigation(live, p, item: str, bind: dict, system: str, window: float) ->
     return question, (f"It is `{item}` (the page's `$item`).\n\n{words}" if words else f"It is `{item}` (the page's `$item`).")
 
 
-def check_panel(live, p, x, system: str, window: float, bind: dict) -> tuple[dict | None, str]:
+def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict | None = None) -> tuple[dict | None, str]:
     """One drafted panel run and checked: the panel as it is saved (``{panel, title, query, draw, size ...}``) and its
-    answer in a line, or None and why it does not pass."""
+    answer in a line, or None and why it does not pass. ``rows``, when given, gets its answer's first rows under its
+    title (the self-check is shown them)."""
     from ..spec.dashboards import DRAW, templates_problem
     if not isinstance(x, dict):
         return None, "a panel is an object: title, source, query, kind, draw, size"
@@ -180,6 +197,8 @@ def check_panel(live, p, x, system: str, window: float, bind: dict) -> tuple[dic
     no = qd.draws(kind, res)
     if no is not None:
         return None, no
+    if rows is not None:
+        rows[title] = _rows(res) or "(no rows)"
     draw = {k: v for k, v in (x.get("draw") or {}).items() if k in DRAW.get(kind, {})} if isinstance(x.get("draw"), dict) else {}
     query = {"source": "events", "text": q} if src == "events" and kind != "log" else {src: q}
     if src == "events" and kind == "log" and system:
@@ -226,7 +245,7 @@ def _said(text: str) -> dict | None:
         except ValueError:
             continue
         if isinstance(d, dict) and (isinstance(d.get("try"), dict) or isinstance(d.get("dashboard"), dict)
-                                    or isinstance(d.get("plan"), dict) or d.get("cannot")):
+                                    or isinstance(d.get("plan"), dict) or d.get("cannot") or "confirmed" in d):
             return d
     return None
 
@@ -258,9 +277,11 @@ def asked(p, question: str, where: str, place: str, investigated: str, by: str, 
 
 def converse(live, p, spec, block: str, brief: str, question: str, system: str, bind: dict, window: float, by: str,
              model: str, daily: float | None, rung: str = "ai", turns_most: int = TURNS, rounds_most: int = ROUNDS,
-             clock=time.monotonic) -> dict:
+             clock=time.monotonic, check: bool = False) -> dict:
     """One AI block's answer: its run and session recorded, each call within ai-daily. ``{ok, title, plan, panels,
-    dropped, why, session, turns, cost_usd}``: ``plan`` its plan (its first answer, or one given with the dashboard)."""
+    dropped, why, session, turns, cost_usd, checked}``: ``plan`` its plan (its first answer, or one given with the
+    dashboard); ``checked`` (with ``check``: the drafter's) its self-check against the design guide's checklist, one
+    more turn once a dashboard passes: ``{revised, words}``, or None when it had no turn left for it."""
     from ..numbers import modeller, modeller_spend
     start = clock()
     run = _started(p, block, rung, model, question, by)
@@ -269,37 +290,60 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
     convo = [("ergostat", brief)]
     kept.line("user", brief)
     usd, tokens, turns, rounds = 0.0, 0, 0, 0
-    title, panels, dropped, why, plan = "", [], [], "it gave no dashboard", None
-    try:
-        while turns < turns_most:
-            left = SECONDS - (clock() - start)
-            if left < 5:
-                why = f"its time ran out ({SECONDS:g} s)"
-                break
-            prompt = "\n\n".join(f"### {who}\n\n{t}" for who, t in convo) + "\n\n### you\n"
-            box: list = []
-            try:
-                held = modeller_spend.held(p, PER_CALL, daily, by=block, keep=False) if daily is not None else None
-                if held is not None:
-                    with held as box:
-                        r = modeller.call(prompt, model, timeout=left, budget=PER_CALL)
-                        box.append({"usd": r.get("usd")})
-                else:
+    title, panels, dropped, why, plan, checked = "", [], [], "it gave no dashboard", None, None
+    seen: dict = {}                                  # each passing panel's first rows, by its title
+
+    def call() -> tuple[str | None, str | None]:
+        """One call: its answer's text, or None and why it stopped."""
+        nonlocal usd, tokens, turns
+        left = SECONDS - (clock() - start)
+        if left < 5:
+            return None, f"its time ran out ({SECONDS:g} s)"
+        prompt = "\n\n".join(f"### {who}\n\n{t}" for who, t in convo) + "\n\n### you\n"
+        box: list = []
+        try:
+            held = modeller_spend.held(p, PER_CALL, daily, by=block, keep=False) if daily is not None else None
+            if held is not None:
+                with held as box:
                     r = modeller.call(prompt, model, timeout=left, budget=PER_CALL)
-            except modeller_spend.Capped as e:
-                why = f"no AI call: {e}"
+                    box.append({"usd": r.get("usd")})
+            else:
+                r = modeller.call(prompt, model, timeout=left, budget=PER_CALL)
+        except modeller_spend.Capped as e:
+            return None, f"no AI call: {e}"
+        turns += 1
+        usd += float(r.get("usd") or 0.0)
+        tokens += int(r.get("tokens_in") or 0) + int(r.get("tokens_out") or 0)
+        if r.get("error"):
+            kept.line("user", f"(the call failed: {r['error']})")
+            return None, f"the AI call failed: {r['error']}"
+        text = str(r.get("result") or "")
+        kept.line("assistant", text or "(nothing)", {"input_tokens": int(r.get("tokens_in") or 0),
+                                                      "output_tokens": int(r.get("tokens_out") or 0)})
+        convo.append(("you", text))
+        return text, None
+
+    def tested(given: list) -> tuple[list, list, list]:
+        """Each panel given run and checked: those that pass, those that fail (with why), and a line each."""
+        passed, failed, said = [], [], []
+        for n, y in enumerate(given, 1):
+            got, line = check_panel(live, p, y, system, window, bind, seen)
+            name = (y.get("title") if isinstance(y, dict) else None) or f"panel {n}"
+            if got is None:
+                failed.append({"title": str(name)[:120], "why": line})
+                said.append(f"{n}. {name}: does not pass: {line}")
+            else:
+                passed.append(got)
+                said.append(f"{n}. {name}: passes ({line})")
+        return passed, failed, said
+
+    try:
+        done = False
+        while turns < turns_most:
+            text, stop = call()
+            if text is None:
+                why = stop or why
                 break
-            turns += 1
-            usd += float(r.get("usd") or 0.0)
-            tokens += int(r.get("tokens_in") or 0) + int(r.get("tokens_out") or 0)
-            if r.get("error"):
-                kept.line("user", f"(the call failed: {r['error']})")
-                why = f"the AI call failed: {r['error']}"
-                break
-            text = str(r.get("result") or "")
-            kept.line("assistant", text or "(nothing)", {"input_tokens": int(r.get("tokens_in") or 0),
-                                                          "output_tokens": int(r.get("tokens_out") or 0)})
-            convo.append(("you", text))
             d = _said(text)
             if d is None:
                 reply = "That was not one JSON line of plan, try, dashboard or cannot. Answer with exactly one."
@@ -315,22 +359,15 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
                 t = d["try"]
                 reply = "ergostat ran it: " + qd.shown(qd.run_query(live, p, str(t.get("source")), str(t.get("query") or ""),
                                                                     system, window, bind))
+            elif not isinstance(d.get("dashboard"), dict):
+                reply = "There is no dashboard to confirm yet: give one."
             else:
                 rounds += 1
                 x = d["dashboard"]
                 plan = plan or plan_of(x.get("plan"))
                 given = list(x.get("panels") or [])[:MOST] if isinstance(x.get("panels"), list) else []
                 title = str(x.get("title") or "").strip()[:120]
-                passed, failed, said = [], [], []
-                for n, y in enumerate(given, 1):
-                    got, line = check_panel(live, p, y, system, window, bind)
-                    name = (y.get("title") if isinstance(y, dict) else None) or f"panel {n}"
-                    if got is None:
-                        failed.append({"title": str(name)[:120], "why": line})
-                        said.append(f"{n}. {name}: does not pass: {line}")
-                    else:
-                        passed.append(got)
-                        said.append(f"{n}. {name}: passes ({line})")
+                passed, failed, said = tested(given)
                 panels, dropped = passed, failed
                 if not given:
                     why = "its dashboard had no panels"
@@ -339,6 +376,7 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
                     if passed:
                         kept.line("user", "ergostat ran every panel:\n" + "\n".join(said)
                                   + (f"\nKept {len(passed)}; {len(failed)} dropped." if failed else "\nAll kept."))
+                        done = True
                         break
                     why = f"no panel of its {rounds} dashboards passed; the last: {failed[-1]['why']}"
                     kept.line("user", "ergostat ran every panel:\n" + "\n".join(said))
@@ -351,6 +389,31 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
         else:
             if not panels:
                 why = f"no dashboard passed in {turns_most} turns ({why})"
+        if done and check and turns < turns_most:   # the self-check: one more turn, against the guide's checklist
+            ask = self_check(panels, seen)
+            kept.line("user", ask)
+            convo.append(("ergostat", ask))
+            text, _ = call()
+            d = _said(text) if text is not None else None
+            x = d.get("dashboard") if isinstance(d, dict) else None
+            if isinstance(x, dict) and isinstance(x.get("panels"), list) and x["panels"]:
+                passed, failed, said = tested(list(x["panels"])[:MOST])
+                if passed:
+                    n = revised(panels, passed)
+                    panels, title = passed, str(x.get("title") or "").strip()[:120] or title
+                    dropped = failed                      # (the revision is the whole page again)
+                    plan = plan_of(x.get("plan")) or plan
+                    checked = {"revised": n, "words": checked_words(n)}
+                    kept.line("user", "ergostat ran every panel of the revision:\n" + "\n".join(said)
+                              + f"\nIt replaces the draft ({checked['words']}).")
+                else:
+                    checked = {"revised": 0, "words": "checked against the design guide; its revision did not pass, "
+                                                       "so the draft stands"}
+                    kept.line("user", "No panel of the revision passed: the draft stands.")
+            elif text is not None:
+                checked = {"revised": 0, "words": checked_words(0)}
+                if not (isinstance(d, dict) and "confirmed" in d):
+                    kept.line("user", "(neither a confirmation nor a revision: the draft stands)")
     except Exception as e:                           # recorded as failed, never left open
         why = f"{type(e).__name__}: {e}"
         panels = []
@@ -359,7 +422,35 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
     _ended(p, block, run, ok, start, why, {"cost_usd": round(usd, 6), "cost": "reported", "model": model, "turns": turns,
                                            "tokens": {"total": tokens}, "items": [kept.item]})
     return {"ok": ok, "title": title, "plan": plan, "panels": panels, "dropped": dropped, "why": None if ok else why,
-            "session": kept.item, "turns": turns, "cost_usd": round(usd, 6), "model": model}
+            "session": kept.item, "turns": turns, "cost_usd": round(usd, 6), "model": model,
+            "checked": checked if ok else None}
+
+
+def self_check(panels: list, seen: dict) -> str:
+    """The self-check's turn: the design guide's checklist, and the dashboard that passed with each panel's first rows."""
+    shown = []
+    for n, x in enumerate(panels, 1):
+        asked_as = as_asked(x) or {"title": x.get("title")}
+        rows = str(seen.get(x.get("title")) or "(not shown)")
+        shown.append(f"{n}. {json.dumps(asked_as, ensure_ascii=False)}\n   its first rows:\n"
+                     + "\n".join("   " + r for r in rows.splitlines()))
+    return ("Every panel passes. Before it is shown to the owner, check the page against the design guide's checklist:"
+            "\n\n" + guide("The checklist") + "\n\nThe page, in its order, each panel with its first rows:\n\n"
+            + "\n".join(shown)
+            + '\n\nIf it passes, answer {"confirmed": "one line: why"}. If not, give the whole dashboard again, revised '
+              "(the same form as before): it is run and checked again, and replaces the draft.")
+
+
+def revised(before: list, after: list) -> int:
+    """How many panels a revision changed: those new or changed (a renamed one once), and those taken out."""
+    old = [json.dumps(x, sort_keys=True) for x in before]
+    return sum(1 for x in after if json.dumps(x, sort_keys=True) not in old) + max(0, len(before) - len(after))
+
+
+def checked_words(n: int) -> str:
+    """What the page says of the self-check."""
+    return "checked against the design guide; " + ("it stands as drafted" if n == 0
+                                                     else f"revised {n} panel{'' if n == 1 else 's'}")
 
 
 def _ai(live, p, spec, a: dict) -> dict | None:
@@ -368,7 +459,7 @@ def _ai(live, p, spec, a: dict) -> dict | None:
     brief = _brief(spec, a["question"], a["system"], a["bind"], a["about"], place=a["place"], start=a.get("start"),
                    hint=a.get("hint"), before=a.get("before"))
     return converse(live, p, spec, "page-drafter", brief, a["question"], a["system"], a["bind"], a["window"], a["by"],
-                    model, daily)
+                    model, daily, check=True)
 
 
 # ---- the rungs below AI: the pages the owner kept before, read as the projection folds them (never a scan)
@@ -595,11 +686,11 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         "plan": got.get("plan"), "from_page": len(start), "hint": hint, "panels": [x["title"] for x in panels], "dropped": [x["title"] for x in got.get("dropped") or []],
         "cost_usd": got.get("cost_usd") or 0.0, "drafts": 1, "regenerations": 1 if regenerated else 0,
         "regenerated": regenerated, "session": got.get("session"), "similar": (got.get("similar") or {}).get("of"),
-        "failed": None if ok else str(got.get("why") or "")[:300]})
+        "failed": None if ok else str(got.get("why") or "")[:300], "checked": got.get("checked")})
     base = {"of": of, "question": question, "place": place, "rung": rung, "rung_words": qd.RUNGS[rung], "block": block,
             "higher": any(order.index(r) > order.index(rung) for r, _ in ladder), "session": got.get("session"),
             "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0, "plan": got.get("plan"),
-            "from_page": len(start)}
+            "from_page": len(start), "checked": got.get("checked")}
     if not ok:
         return {"ok": False, "error": f"Nothing answered it with a page: {got.get('why')}", **base}
     note = got.get("note") or (f"only {len(panels)} panel passed" if len(panels) < LEAST else None)

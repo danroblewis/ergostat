@@ -15,6 +15,10 @@ You read only, and you have two turns at most. Answer with exactly one JSON line
 Keep the page's words (`$item`, `$goal`, `$system`) where the kept page has them: the page is saved for every such page.
 Titles say what each panel answers. Two to eight panels, the answer first.
 
+## Good design, in short (the design guide, page-design.md)
+
+DESIGN_SHORT
+
 ## The question the page was kept for
 
 > KEPT_QUESTION

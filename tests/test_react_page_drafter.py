@@ -38,6 +38,7 @@ SECOND = {"dashboard": {"title": "Goals now", "panels": [
     {"title": "Which goals are stuck", "source": "model", "kind": "table", "size": "full",
      "query": "all | where kind = goal and state = stuck | show name, why | as table"},
     {"title": "Each goal as it reads now", "source": "model", "kind": "table", "size": "full", "query": GOALS}]}}
+CONFIRM = {"confirmed": "the answer is first, above the fold"}   # (its self-check: the draft stands)
 INVESTIGATED = {"dashboard": {"title": "Why stopper", "panels": [
     {"title": "Where its goal stands", "source": "model", "kind": "table", "size": "full",
      "query": "all | about $item | where kind = goal | show name, state, stuck at, who acts | as table"},
@@ -69,7 +70,7 @@ def questions(p, kind: str) -> list[dict]:
 
 def test_a_new_dashboard_is_drafted_from_a_question_regenerated_and_saved(browser, site):
     p, url, script = site
-    script.write_text(json.dumps([FIRST, SECOND]))
+    script.write_text(json.dumps([FIRST, CONFIRM, SECOND, CONFIRM]))
     pg = opened(browser, url + "/diagrams")
     pg.wait_for_selector("#nav a", timeout=WAIT)
     pg.locator("#nav").hover()
@@ -81,6 +82,7 @@ def test_a_new_dashboard_is_drafted_from_a_question_regenerated_and_saved(browse
     panel(pg, "Each goal as it reads now").wait_for(timeout=WAIT)
     said = box.get_by_role("status")
     said.get_by_text(re.compile(r"Drafted by page-drafter, AI agent \(rung 1\): 2 panels")).wait_for(timeout=WAIT)
+    said.get_by_text(re.compile(r"Checked against the design guide; it stands as drafted\.")).wait_for(timeout=WAIT)
     assert "page-drafter" in said.get_by_role("link", name="Its session").get_attribute("href")
     assert pg.locator("input[aria-label='Its name']").input_value() == "goals-now"        # (from the draft's title)
     box.get_by_role("button", name="Regenerate").click()
@@ -179,7 +181,7 @@ def shots(pg, name: str, at=None):
 
 def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved(browser, site):
     p, url, script = site
-    script.write_text(json.dumps([PLAN, STUCK, PLAN, STUCK]))
+    script.write_text(json.dumps([PLAN, STUCK, CONFIRM, PLAN, STUCK, CONFIRM]))
     pg = opened(browser, url + "/task")
     pg.locator("article.panel").first.wait_for(timeout=WAIT)
     pg.get_by_role("button", name="Draft a page with AI…").click()
@@ -213,7 +215,7 @@ def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved
     box.get_by_label("Start from this page").check()
     box.get_by_role("button", name="Draft", exact=True).click()
     box.get_by_test_id("draft-step").get_by_text("draft 2 of 2").wait_for(timeout=WAIT)
-    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[2])
+    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[3])   # (the 3rd: its self-check)
     assert "## The page as it is now: start from it" in brief
     panel(pg, "Tasks by state").wait_for(timeout=WAIT)
     titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
