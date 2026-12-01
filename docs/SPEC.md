@@ -4454,7 +4454,9 @@ emit outbox, the triggers, the schedules, the messages', workspaces' and actions
 after a block's run (its costs, its claims check, its failure triage, its swallowed-error check, its workspace's
 release) is never only logged: it is recorded on change, never every pass: `ergostat.fault.started` (its `part`,
 `what`, `why`, `since`) when it begins, `ergostat.fault.changed` when its why changes, `ergostat.fault.cleared` (with
-`lasted`) when the part next succeeds, each about `ergostat.fault/PART` (`emit`, `joins`, `block/NAME/costs`, ...): one
+`lasted`) when the part next succeeds; a fault about another object also carries that object (`about`, its item's
+id, a link on the fault's page; accept: all giving up on an Inbox entry also `entry`, `asked` and `waits`: the
+entry's own words), each about `ergostat.fault/PART` (`emit`, `joins`, `block/NAME/costs`, ...): one
 object per part of the loop, of the built-in projection **`ergostat.fault`** (*Engine faults*), `open` while it fails
 and `cleared` when it next succeeds, each time it failed in its history. What is open now is also kept in
 `<state>/faults.json`, a cache written beside each of those events (never anything they do not say), so the status

@@ -81,16 +81,8 @@ def test_a_held_request_is_handed_back_by_policy_and_kept_in_the_history(tmp_pat
 def test_a_request_held_again_is_tried_at_most_three_times_then_a_fault(tmp_path, monkeypatch):
     p, r, eid = held(tmp_path, monkeypatch)
 
-    class Faults:
-        def __init__(self):
-            self.open = {}
-
-        def failed(self, part, why, what=None):
-            self.open[part] = why
-
-        def ok(self, part):
-            self.open.pop(part, None)
-    f = Faults()
+    from ergostat.faults import FAULT, Faults
+    f = Faults(p)
     for n in range(policy.TRIES):
         assert [x["id"] for x in policy.run(p, faults=f)["answered"]] == [eid]
         assert policy.tried(p, eid) == n + 1
@@ -99,6 +91,14 @@ def test_a_request_held_again_is_tried_at_most_three_times_then_a_fault(tmp_path
     assert got["answered"] == [] and eid in got["gave_up"]                 # not a loop: left for the owner
     assert rq.stored(p)[r["id"]]["state"] == "held" and f"accept-all/{eid}" in f.open
     assert eid in {e["id"] for e in entries.entries(p)}
+    # (the owner, 2026-12-01: the fault names the request, links it, and says what it asked and why it waits)
+    entry = next(e for e in entries.entries(p) if e["id"] == eid)
+    x = f.open[f"accept-all/{eid}"]
+    assert x["about"] == entry["link"].removeprefix("/item/") and x["entry"] == f"ergostat.inbox/{eid}"
+    assert x["asked"] == entry["title"] and x["waits"] == entry["waits"] and x["asked"]
+    from ergostat.spec import items as its
+    it = next(i for i in its.project(p.events, p.model.spec, FAULT) if i.id == f"{FAULT}/accept-all/{eid}")
+    assert it.state == "open" and it.fields["asked"] == entry["title"] and it.fields["about"] == x["about"]
 
 
 def test_a_request_only_the_owner_answers_stays_and_says_so(tmp_path, monkeypatch):

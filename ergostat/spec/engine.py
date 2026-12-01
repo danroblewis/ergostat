@@ -1356,7 +1356,7 @@ class Engine:
                 leases.run_ended(self.p, spec, ready.item, begun["id"], ready.lease)
                 self.faults.ok(f"block/{b.name}/workspace")
             except Exception as e:
-                self.faults.failed(f"block/{b.name}/workspace", e, f"{b.name}'s workspace release")
+                self.faults.failed(f"block/{b.name}/workspace", e, f"{b.name}'s workspace release", {"about": f"ergostat.agent/{b.name}"})
         failed = bool(note) and note not in (old.STOPPED_WITH_US, STOPPED_BY_OWNER) and not ready.full and not hold
         if outcome is not None:
             outcome.update({"exit": code, "note": note, "nack": said.nack, "stopped": note in (old.STOPPED_WITH_US, STOPPED_BY_OWNER)})
@@ -1377,7 +1377,7 @@ class Engine:
             costs_record.write_series(self.p, b.name, data, ended["time"])
             self.faults.ok(f"block/{b.name}/costs")
         except Exception as e:
-            self.faults.failed(f"block/{b.name}/costs", e, f"{b.name}'s run costs")
+            self.faults.failed(f"block/{b.name}/costs", e, f"{b.name}'s run costs", {"about": f"ergostat.agent/{b.name}"})
         self.after_end(b, spec, begun, data, said, failed, given, stdin, tail, unread, logged=rl is not None)
         if b.moving is not None and b.moving.phase == "shadow" and not failed:   # its candidate decides beside it
             ladder_engine.shadow(self, b, spec, begun, said, {**ctx, **({'item': item} if item else {})}, data)
@@ -1402,7 +1402,7 @@ class Engine:
                     capture.failed(self.p, spec, b, begun, data, stdin, tail)   # (its own file's, only)
                     self.faults.ok(f"block/{b.name}/failure")
                 except Exception as e:
-                    self.faults.failed(f"block/{b.name}/failure", e, f"{b.name}'s failure triage")
+                    self.faults.failed(f"block/{b.name}/failure", e, f"{b.name}'s failure triage", {"about": f"ergostat.agent/{b.name}"})
         elif code == 0 and not note and logged and b.type in ("program", "ai") and spec.items.get("ergostat.failure"):
             try:                                                 # an error it caught and printed (SPEC §12r)
                 if unread:                                       # (unread: nothing recorded, and said)
@@ -1411,7 +1411,7 @@ class Engine:
                 capture.swallowed(self.p, spec, b, begun, tail, stdin)
                 self.faults.ok(f"block/{b.name}/swallowed")
             except Exception as e:
-                self.faults.failed(f"block/{b.name}/swallowed", e, f"{b.name}'s swallowed-error check")
+                self.faults.failed(f"block/{b.name}/swallowed", e, f"{b.name}'s swallowed-error check", {"about": f"ergostat.agent/{b.name}"})
         if said.refused:
             self.say(f"{b.name}: {said.refused[0]}")
         if said.claims:                                          # what it said it did, checked by ergostat (SPEC §12g)
@@ -1422,7 +1422,7 @@ class Engine:
                         self.say(f"{b.name}: claim contradicted: {c['says']!r}: {c['why']}")
                 self.faults.ok(f"block/{b.name}/claims")
             except Exception as e:
-                self.faults.failed(f"block/{b.name}/claims", e, f"{b.name}'s claims check")
+                self.faults.failed(f"block/{b.name}/claims", e, f"{b.name}'s claims check", {"about": f"ergostat.agent/{b.name}"})
         if spec.contexts:                                        # how the work each recipe started turned out
             self.outcomes()
         if not failed and b.params.get("review"):                # who reviews its work, and how deeply, by its trust

@@ -184,6 +184,7 @@ def run(p, spec=None, by: str = "judge", now: float | None = None, faults=None) 
     from . import history
     spec = spec if spec is not None else p.model.spec
     out: dict = {"answered": [], "gave_up": {}}
+    about: dict[str, dict] = {}                          # (each given up on: the entry it is about, in its own words)
     if not on(spec):
         return out
     now = time.time() if now is None else now
@@ -192,6 +193,7 @@ def run(p, spec=None, by: str = "judge", now: float | None = None, faults=None) 
         if verb is None:
             continue
         n = tried(p, e["id"])
+        about[e["id"]] = about_of(e)
         if n >= TRIES:
             out["gave_up"][e["id"]] = (f"accept: all tried {e['id']} {TRIES} times and it still waits; it is left "
                                        f"for you in the Inbox")
@@ -207,11 +209,22 @@ def run(p, spec=None, by: str = "judge", now: float | None = None, faults=None) 
         out["answered"].append({"id": e["id"], "verb": verb, "said": said})
     if faults is not None:
         for eid, why in out["gave_up"].items():
-            faults.failed(f"accept-all/{eid}", why, f"accept: all's answer to {eid}")
+            faults.failed(f"accept-all/{eid}", why, f"accept: all's answer to {eid}", about.get(eid))
         for part in [x for x in list(getattr(faults, "open", {}) or {}) if x.startswith("accept-all/")]:
             if part.removeprefix("accept-all/") not in out["gave_up"]:
                 faults.ok(part)
     return out
+
+
+def about_of(e: dict) -> dict:
+    """What a fault on an entry accept: all gave up on says of it (faults.py ``about``): ``about``, the item the entry
+    is about (its link's: a request's ``ergostat.modelling-request``, a group's ``ergostat.unexplained``), else its
+    Inbox entry; ``entry``, its Inbox entry's item; ``asked``, its title (what it asks); ``waits``, why it waits."""
+    from . import history
+    link = str(e.get("link") or "").split("?")[0]
+    entry = history.item_of(e["id"])
+    return {"about": link.removeprefix("/item/") if link.startswith("/item/") else entry, "entry": entry,
+            "asked": str(e.get("title") or e.get("summary") or ""), "waits": str(e.get("waits") or e.get("why") or "")}
 
 
 def _answer(p, spec, e: dict, verb: str, by: str) -> str:

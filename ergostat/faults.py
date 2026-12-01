@@ -34,7 +34,7 @@ def kind():
     """``ergostat.fault``: one object per part of the engine's loop that faulted, open or cleared (SPEC §9.1)."""
     from .spec.ir import ItemKind
     on = {f"{FAULT}.started": "open", f"{FAULT}.changed": "open", f"{FAULT}.cleared": "cleared"}
-    return ItemKind(FAULT, f"{FAULT}/*", list(STATES), on, ["what", "why", "since", "lasted"], {}, None,
+    return ItemKind(FAULT, f"{FAULT}/*", list(STATES), on, ["what", "why", "about", "asked", "waits", "since", "lasted"], {}, None,
                     "each part of the engine's own loop that failed: open while it fails, cleared when it next "
                     "succeeds, with what, why, since when and how long it lasted; its history each time it failed. "
                     "Ergostat counts the open ones in the page's header (N engine faults, a link to them) and in the "
@@ -68,15 +68,18 @@ class Faults:
         self.lock = threading.Lock()
         self.open: dict[str, dict] = read_state(p.dir) if getattr(p, "dir", None) else {}
 
-    def failed(self, part: str, e, what: str | None = None) -> bool:
+    def failed(self, part: str, e, what: str | None = None, about: dict | None = None) -> bool:
         """``part`` raised ``e`` (or said why): recorded when it starts or its why changes; logged then too. ``what``:
-        how the owner reads the part ("emit for projection deploy"). Whether anything was recorded."""
+        how the owner reads the part ("emit for projection deploy"). ``about``: a fault about another object, that
+        object: ``about``, its item's id (the fault's page links it), and its own words (``asked``: what it asks,
+        ``waits``: why it waits), recorded with the fault. Whether anything was recorded."""
         why, now = why_of(e), time.time()
         with self.lock:
             was = self.open.get(part)
             if was is not None and was.get("why") == why:
                 return False
-            x = {"part": part, "what": what or part, "why": why, "since": (was or {}).get("since") or now}
+            x = {"part": part, "what": what or part, "why": why, "since": (was or {}).get("since") or now,
+                 **{k: v for k, v in (about or {}).items() if v not in (None, "") and k not in ("part", "why", "since")}}
             self.open[part] = x
             self._write()
         self.say(f"{what or part}: {why}")

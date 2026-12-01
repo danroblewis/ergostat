@@ -79,3 +79,23 @@ def test_own_type_reads_values_never_the_name_alone():
     assert own_type("ergostat.fault", "since", ["yesterday"]) is None
     assert own_type("ticket", "since", [NOW]) is None                    # (a model's own says its types)
     assert own_type("ergostat.fault", "why", [NOW]) is None
+
+
+def test_a_fault_about_another_object_links_it_and_says_its_words(tmp_path):
+    """A fault about another object (accept: all giving up on an Inbox entry: inbox/policy.about_of) carries that
+    object's item, linked on the fault's page, and its own words, among its first fields."""
+    from ergostat.faults import Faults
+    d = tmp_path / "f"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text("name: f\n")
+    p = Project(mdl.load(d))
+    Faults(p).failed("accept-all/request/abc", "it still waits", "accept: all's answer to request/abc",
+                     {"about": "ergostat.modelling-request/abc", "entry": "ergostat.inbox/request/abc",
+                      "asked": "rds-feed: 12 events no projection takes", "waits": "the reviewer turned it away"})
+    got = answer(Live(p), p, "all | item $item | items | fields | as document",
+                 {"item": "ergostat.fault/accept-all/request/abc"}, NOW - 3600, time.time() + 1, 60,
+                 time.monotonic() + 10, False)
+    r = dict(zip([c["name"] for c in got["columns"]], got["rows"][0], strict=True))
+    assert r["about"]["text"] == "ergostat.modelling-request/abc" and "modelling-request/abc" in r["about"]["to"]
+    assert r["asked"] == "rds-feed: 12 events no projection takes" and r["waits"] == "the reviewer turned it away"
+    assert [c["name"] for c in got["columns"]][:5] == ["what", "why", "about", "asked", "waits"]
