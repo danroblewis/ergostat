@@ -222,6 +222,19 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     askedFor.current = proposed;
     askPage("new", { investigate, question: proposed, suggested: params.get("from") || undefined });
   }, [proposed, editable]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the page designer's investigation of this entry or goal, drafted before it was opened (pages: auto): shown at
+  // once, unsaved, as Investigate with AI shows one (query/pagedesigner.py)
+  const readyFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!investigate || proposed || !editable || readyFor.current === investigate) return;
+    readyFor.current = investigate;
+    asker.ready(investigate).then((a) => {
+      if (!a || readyFor.current !== investigate) return;
+      lastAsk.current = { investigate };
+      if (draft == null) begin();
+      apply(a);
+    });
+  }, [investigate, proposed, editable]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (f: (ps: PanelDef[]) => PanelDef[]) => setDraft((ps) => (ps ? f(ps) : ps));
   const one = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => {
     const i = ps.findIndex((x) => x.id === id);

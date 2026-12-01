@@ -30,6 +30,9 @@
     modelling promote-pages
         the page promoter: a page kept for one item and re-asked at its place proposed for every such page (a display
         change waiting in the Inbox); prints how many it proposed
+    modelling design-pages [--daily D] [--most N]
+        the page designer unasked (pages: auto, query/pagedesigner.py): pages drafted where there are none, investigations,
+        questions asked again; saved by policy under accept: all, else proposed; prints how many it drafted
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
 the ai tier's and the redesigner's result lines, and the redesigner's report lines)."""
@@ -453,9 +456,31 @@ def promote_pages(argv: list[str]) -> int:
     return 0
 
 
+def design_pages(argv: list[str]) -> int:
+    """The page designer unasked (``pages: auto``, query/pagedesigner.py ``design``): what is due drafted down the ladder,
+    at most ``--most`` a day, saved by policy under accept: all or proposed; prints how many it drafted."""
+    ap = argparse.ArgumentParser(prog="modelling design-pages")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), default=None)
+    ap.add_argument("--most", type=_between(int, 0, 1000), default=10)
+    a = ap.parse_args(argv)
+    from ...query import pagedesigner as pg
+    from ...web.server import Live
+    p = project()
+    got = pg.design(Live(p), p, a.most)
+    for x in got["said"]:
+        note(x)
+    for x in got["drafted"]:
+        note(f"{x['trigger']}: {x['of']} ({x.get('rung')})" + (f", saved at /{x['at']}" if x.get("saved") else
+             f", proposed ({x['id']})" if x.get("proposed") else f", not saved: {x['not_saved']}" if x.get("not_saved")
+             else ""))
+    print(len(got["drafted"]))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
-            "draft": draft, "query": query, "page": page, "promote-pages": promote_pages}
+            "draft": draft, "query": query, "page": page, "promote-pages": promote_pages,
+            "design-pages": design_pages}
     if not argv or argv[0] not in subs:
         print(f"usage: ... modelling {{{','.join(subs)}}} ...", file=sys.stderr)
         return 2

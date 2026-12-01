@@ -22,14 +22,14 @@ way the drafter drafts projections today.
 - **Its rung.** It starts as an AI agent (rung 1), `type: ai`, like the drafter and the reviewer. Section 3 says which
   parts move down the ladder.
 - **Present only when turned on** (invariant 12). It is off by default. It runs only with `ai: true` and a new
-  parameter `pages:` set (`when: ask`, only when the owner asks on a page; or `when: auto`). Every call spends from
+  parameter `pages:` set (`ask`, only when the owner asks on a page; or `auto`, built 2026-12-01: section 6b). Every call spends from
   `ai-daily`, modelling's one AI cap, and none starts past it. `model:` chooses its model, as for every other part.
 
   ```yaml
   uses:
     modelling:
       use: modelling
-      with: {ai: true, ai-daily: 10, pages: {when: ask}}      # pages: is proposed
+      with: {ai: true, ai-daily: 10, pages: ask}      # off | ask | auto (true, on: ask; all: auto)
   ```
 
 - **Its goal and what measures it.** A new stock, `unanswered-questions`: the questions the project's pages say they
@@ -205,6 +205,28 @@ down the ladder: a page kept is offered again for an alike question (program), a
 saved where it applies (rule), and proposed for every such page once it is asked again (`page-promoter`, the owner's
 Accept). Its readings (`questions-without-ai`, `regenerations-per-kept`, `kept-share`, `cost-per-question`) are the
 measure section 1 asked for, from use rather than from declared `questions:`.
+
+## 6b. Built next: `pages: auto` (2026-12-01)
+
+The owner: *"We have `accept: all` and `pages: ask`. Why is it ask? Can I do `pages: all`?"* The words are now
+`off | ask | auto` (`true` and `on` mean ask, `all` means auto). Under `auto` the designer also works unasked, as the
+block `page-designer` (a program, every 10 minutes; ergostat/query/pagedesigner.py), each draft down the ladder as an
+asked one and recorded as a question asked by the page designer, never as the owner's:
+
+1. **A page where there is none**: a projection's list and item pages, an Inbox entry kind's page, a goal's page, once
+   each.
+2. **Investigations**: each new Inbox entry, and each goal stuck (at most once a day), investigated at once, so its
+   panels are drawn when the owner opens it (unsaved; their Save keeps it).
+3. **Questions asked again**: the owner's questions asked alike at one place twice with no page kept, and a query an
+   agent ran in two recorded sessions (the understanding sensors of docs/research/user-understanding-metrics.md are
+   not built; these read the item views): a new page there.
+4. **The promoter's moves**: proposals, as before.
+
+Under `accept: all` a drafted page is written at the level that fits, recorded by policy and taken back by the
+page's Revert (question 4 above, answered by the owner's `all`); otherwise it waits as a proposal in the Inbox. A page
+the owner saved by hand is never replaced unasked (question 5): it is proposed, or under `all` the draft is saved
+beside it as a new page. At most `pages-daily` (10) drafts a day, and only while more than a fifth of `ai-daily` is
+left: skipped and counted when tight, never queued.
 
 ## 7. Review
 

@@ -205,9 +205,15 @@ params:
     description: 'who writes a change the judge passed, and what is left for you. accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only actions on the world (a valve''s action held by actions: or a block''s gated classes: actions: {CLASS: allow} or ergostat bypass answers those). Under all, every other decision the Inbox would ask you about modelling''s own model and pages is answered by policy with the option that makes the change, recorded as by policy (accept: all) and kept in the Inbox''s answered history: a model change accepted, a ladder move or return made, a page promoted for every such page, a held request handed back to modelling (its drafted projection accepted when the judge passed it); each tried at most 3 times, then said as a fault, and never past ai-daily. Still yours under all: a person''s report, an advised command, a step test, a block''s breaker, and a request only you can answer (a fact or a setting only you know). The words: owner, auto, all (every change the judge and the reviewer pass, written at once, removals, rewires, goals and redesigns too; each recorded as by policy, accept: all), or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the projections and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
   pages:
     default: "off"
-    choices: ["off", ask]
-    means: {"true": ask, "on": ask, "false": "off"}
-    description: 'answering a question with a page (off by default): ask (or true, or on) turns it on, off (or false) leaves it off, and any other word is an error check says. The work is questions (the built-in projection ergostat.question: a "Draft with AI" question in the dashboard editor, or "Investigate with AI" on an Inbox entry or a goal), each answered by the one role "answer a question with a page", a valve that proposes a page and never writes the model (the owner''s Save does), filled down the ladder: the lowest rung that can answer first. Its AI rungs (the page drafter, and the page adapter) need ai: true, and spend from ai-daily'
+    choices: ["off", ask, auto]
+    means: {"true": ask, "on": ask, "false": "off", "all": auto}
+    description: 'answering a question with a page (off by default): off (or false), ask (or true, or on), or auto (or all); any other word is an error check says. The work is questions (the built-in projection ergostat.question), each answered by the one role "answer a question with a page", a valve that proposes a page, filled down the ladder: the lowest rung that can answer first. ask: only when you ask on a page ("Draft with AI" in the dashboard editor, "Investigate with AI" on an Inbox entry or a goal, a !!make line). auto: that, and the page designer also works unasked (the block page-designer, every 10 minutes, at most pages-daily drafts a day): a page drafted where there is none (a projection''s item and list pages, an Inbox entry kind''s page, a goal''s page, once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you open it; and a page drafted for a question asked again at one place (questions asked alike there, queries an agent ran in two sessions). Each is recorded as asked by the page designer, never as yours. Under accept: all a drafted page is saved at the level that fits (every item of its projection, every entry of its kind, a new page for a question), recorded by policy, and Revert takes it back; otherwise it waits as a proposal in the Inbox. A page you saved by hand is never replaced unasked (proposed instead, or under all saved beside it as a new page). Its AI rungs (the page drafter, and the page adapter) need ai: true and spend from ai-daily; unasked, only while more than a fifth of ai-daily is left (skipped and counted when it is tight, never queued)'
+  pages-daily:
+    type: integer
+    default: 10
+    min: 0
+    max: 1000
+    description: "with pages: auto, the most pages the page designer drafts unasked in a day (each trigger's drafts together; what you ask on a page is not counted)"
   pages-model:
     default: sonnet
     description: "the model the page drafter (the AI rung that drafts a whole page) is called with: sonnet unless set (the owner, 2026-11-30: a page needs more than haiku)"
@@ -275,7 +281,7 @@ stocks:
       state: accepted
       every: ${count-every}
   questions-open:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: questions
     description: questions asked for a page that no page answers yet (asked, not drafted)
     sensor:
@@ -283,7 +289,7 @@ stocks:
       state: asked
       every: ${count-every}
   pages-proposed:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: pages
     description: pages proposed for a question and shown unsaved, waiting for the owner to keep or drop them
     sensor:
@@ -292,7 +298,7 @@ stocks:
       every: ${count-every}
 auxiliaries:                          # the readings of "answer a question with a page" (pages: ask)
   questions-without-ai:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: "1"
     description: the share of the questions asked for a page that a rule or a program answered, with no AI (rising is the ladder working)
     driven-by: [+flow.pages-served, +flow.pages-found]
@@ -300,7 +306,7 @@ auxiliaries:                          # the readings of "answer a question with 
       query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN value IN ('rule', 'program') THEN 1.0 ELSE 0.0 END), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'rung'"}
       every: ${count-every}
   cost-per-question:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: USD
     description: what answering a question with a page cost, on average (its drafts and regenerations)
     driven-by: +flow.pages-found
@@ -308,7 +314,7 @@ auxiliaries:                          # the readings of "answer a question with 
       query: {source: sql, sql: "SELECT coalesce(avg(value), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'cost_usd'"}
       every: ${count-every}
   regenerations-per-kept:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: regenerations
     description: the regenerations a page took before the owner kept it, on average
     driven-by: +flow.pages-kept
@@ -316,7 +322,7 @@ auxiliaries:                          # the readings of "answer a question with 
       query: {source: sql, sql: "SELECT coalesce(avg(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id WHERE f.projection = 'ergostat.question' AND f.field = 'regenerations' AND l.state = 'kept'"}
       every: ${count-every}
   kept-share:
-    if: ${pages} == ask
+    if: ${pages} != off
     unit: "1"
     description: the share of the pages proposed that the owner kept (of those kept or dropped); by rung, a query (docs/QUERYING.md)
     driven-by: [+flow.pages-kept, -flow.pages-dropped]
@@ -493,7 +499,7 @@ flows:
       entering: accepted
       over: ${over}
   questions-asked:
-    if: ${pages} == ask
+    if: ${pages} != off
     to: questions-open
     description: questions the owner asked for a page (a Draft with AI question, an Investigate with AI click)
     sensor:
@@ -501,7 +507,7 @@ flows:
       entering: asked
       over: ${over}
   pages-served:
-    if: ${pages} == ask
+    if: ${pages} != off
     from: questions-open
     to: pages-proposed
     function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
@@ -513,7 +519,7 @@ flows:
       where: {rung: rule}
       over: ${over}
   pages-found:
-    if: ${pages} == ask
+    if: ${pages} != off
     from: questions-open
     to: pages-proposed
     function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
@@ -526,7 +532,7 @@ flows:
       over: ${over}
   pages-adapted:
     if: ${ai}
-    unless: ${pages} != ask
+    unless: ${pages} == off
     from: questions-open
     to: pages-proposed
     function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
@@ -539,7 +545,7 @@ flows:
       over: ${over}
   pages-drafted:
     if: ${ai}
-    unless: ${pages} != ask
+    unless: ${pages} == off
     from: questions-open
     to: pages-proposed
     function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
@@ -551,7 +557,7 @@ flows:
       where: {rung: ai}
       over: ${over}
   pages-kept:
-    if: ${pages} == ask
+    if: ${pages} != off
     from: pages-proposed
     description: pages the owner saved for a question, at the level they chose
     sensor:
@@ -559,7 +565,7 @@ flows:
       entering: kept
       over: ${over}
   pages-dropped:
-    if: ${pages} == ask
+    if: ${pages} != off
     from: pages-proposed
     description: pages the owner left unsaved (cancelled, or left the page)
     sensor:
@@ -599,7 +605,7 @@ goals:
     tolerance: 0
     description: every event the blocks emit taken by a projection (or ignored by the owner)
   pages-converge:
-    if: ${pages} == ask
+    if: ${pages} != off
     auxiliary: regenerations-per-kept
     hold: "<= 3"
     description: a page the owner keeps takes at most 3 regenerations on average (the drafts converge on what answers)
@@ -609,16 +615,16 @@ goals:
     description: the model follows the record (its replay's scaled error at most ${fit})
 agents:                               # the rungs that fill "answer a question with a page", below the AI agent
   saved-pages:
-    if: ${pages} == ask
+    if: ${pages} != off
     kind: rule
     description: a page the owner saved where it applies (for every such page, or for this item) is the answer, drawn already
   kept-pages:
-    if: ${pages} == ask
+    if: ${pages} != off
     kind: program
     description: the page kept for the most alike question asked at the same place, offered as it is, each panel run again
   page-adapter:
     if: ${ai}
-    unless: ${pages} != ask
+    unless: ${pages} == off
     kind: narrow-ai
     model: haiku
     description: a cheap model with a small brief that adapts a page kept for a nearby question to this one
@@ -740,7 +746,7 @@ blocks:
     run: ${lib} modelling query --model ${ai-model} --daily ${ai-daily}   # (no schedule: the page asks it, in its own process)
     model: ${ai-model}
   page-rule:
-    if: ${pages} == ask
+    if: ${pages} != off
     type: program
     agent: saved-pages
     function: serve
@@ -748,15 +754,22 @@ blocks:
     run: ${lib} modelling page --rung rule   # (no schedule: asked on the page)
     out: flow.pages-served
   page-finder:
-    if: ${pages} == ask
+    if: ${pages} != off
     type: program
     agent: kept-pages
     function: find
     description: 'the program rung: the page kept for the most alike question at the same place (the page, or the Inbox entry''s kind), offered first with Draft new beside it; no AI'
     run: ${lib} modelling page --rung program   # (no schedule: asked on the page)
     out: flow.pages-found
+  page-designer:
+    if: ${pages} == auto
+    type: program
+    function: design
+    description: 'the page designer unasked (pages: auto): drafts a page where there is none, investigates each new Inbox entry and each goal turning stuck, and drafts a page for a question asked again, each down the ladder as an asked one, at most pages-daily a day and only below ai-daily''s reserve; saved by policy under accept: all, else proposed in the Inbox'
+    run: ${lib} modelling design-pages --daily ${ai-daily} --most ${pages-daily}
+    every: 10m
   page-promoter:
-    if: ${pages} == ask
+    if: ${pages} != off
     type: program
     function: promote
     description: 'moves a page down the ladder: where the record shows a page kept for one item (a goal, an item) and alike questions asked again at the same place, it proposes that page for every such page (a display change in the Inbox, the owner''s to accept): a rule from then on'
@@ -764,7 +777,7 @@ blocks:
     every: 1h
   page-adapter:
     if: ${ai}
-    unless: ${pages} != ask
+    unless: ${pages} == off
     type: ai
     agent: page-adapter
     function: adapt
@@ -775,7 +788,7 @@ blocks:
     out: flow.pages-adapted
   page-drafter:
     if: ${ai}
-    unless: ${pages} != ask
+    unless: ${pages} == off
     type: ai
     function: draft
     description: 'the AI rung of "answer a question with a page": drafts a whole page (five to fourteen panels of the kinds that exist, each run and checked) when no lower rung answers, or the owner asks for a new draft; asked only, never on its own'

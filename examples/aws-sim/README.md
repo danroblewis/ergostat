@@ -18,12 +18,15 @@ backfill at once), and the stocks, flows and goals over the drafter's and the im
 most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait.
 
 **What it spends.** The example turns all of modelling's AI on: `ai: true`, `accept: all` (every change the judge
-and the reviewer pass is written at once, recorded as by policy; only actions on the world wait for you), `pages: ask`
-(questions answered with a page; `auto` once that option is on main) and `ai-daily: 50`, the one daily cap for all of
-it: at most 50 dollars a day, and it spends only while there is work (events no projection takes, requests, changes
-to review), never because money is left. To turn it down: a lower `ai-daily` (10 is the template's default), `accept:
-auto` (removals, rewires, renames, redesigns and goals wait for you) or `owner` (every change waits), `pages: off`,
-or `ai: false` (nothing drafted, nothing spent). `reference.yaml` is
+and the reviewer pass is written at once, recorded as by policy; only actions on the world wait for you), `pages:
+auto` (questions answered with a page when you ask, and the page designer unasked: a page for each projection, Inbox
+entry kind and goal that has none, each new Inbox entry and stuck goal investigated before you open it, a page for a
+question asked again; at most `pages-daily`, 10 drafts a day, each saved by policy under `accept: all`, and only
+while more than a fifth of `ai-daily` is left) and `ai-daily: 50`, the one daily cap for all of it: at most 50
+dollars a day, and it spends only while there is work (events no projection takes, requests, changes to review, pages
+with none), never because money is left. To turn it down: a lower `ai-daily` (10 is the template's default), `accept:
+auto` (removals, rewires, renames, redesigns and goals wait for you) or `owner` (every change waits), `pages: ask`
+(pages only when you ask) or `off`, a lower `pages-daily`, or `ai: false` (nothing drafted, nothing spent). `reference.yaml` is
 the answer a good modeller would draft from these streams (systems infra, delivery and support; each service's ready
 pods as the HPA's stock; its offered load, p95 and 5xx share; the helpdesk's unsolved tickets and a person answering
 them): kept to compare modelling's drafts with, and never loaded.

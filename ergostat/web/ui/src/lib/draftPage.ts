@@ -60,6 +60,9 @@ export interface PageDrafter {
   step: (d: number) => PageAnswer | null;
   kept: (level: "item" | "kind" | "one" | "every" | "new", panels: PanelDef[], rung: string) => void;
   dropped: () => void;
+  /** an Inbox entry's or a goal's investigation the page designer drafted already (`pages: auto`), shown when it is
+   *  opened; null (and nothing said) when there is none */
+  ready: (investigate: string) => Promise<PageAnswer | null>;
 }
 
 /** The drafter of one page: `where` its address (the answers kept per address), `place` its words for the ladder
@@ -103,6 +106,16 @@ export function usePageDraft(where: string, place: string, system: string, bind:
       setBusy(false);
     }
   };
+  const ready = async (investigate: string) => {
+    try {
+      const got = await apiSend<PageAnswer>("page/draft", { investigate, ready: true, where, place });
+      if (!got.ok) return null;
+      const all = [...answers.filter((x) => x.of !== got.of), got].slice(-MOST);
+      setAnswers(all);
+      setAt(all.length - 1);
+      return got;
+    } catch { return null; }                          // (drafted already or not: the page stands as it is)
+  };
   const step = (d: number) => {
     const n = Math.max(0, Math.min(answers.length - 1, at + d));
     setAt(n);
@@ -118,7 +131,7 @@ export function usePageDraft(where: string, place: string, system: string, bind:
     settled.current.add(current.of);
     apiSend("page/dropped", { of: current.of }).catch(() => { /* nothing to undo */ });
   };
-  return { busy, error, answers, at, current, ask, step, kept, dropped };
+  return { busy, error, answers, at, current, ask, step, kept, dropped, ready };
 }
 
 /** An answer in words: who answered (its rung), what it drafted, what it cost. */

@@ -34,9 +34,13 @@ def display_only(before, after) -> bool:
     the words too)."""
     if all(ver._plain(getattr(before, k)) == ver._plain(getattr(after, k)) for k in DISPLAY):
         return False
+    def plain(spec, name: str):
+        v = ver._plain(getattr(spec, name))
+        if name == "uses" and isinstance(v, dict):     # where a use is written (its line) moves with lines added above
+            v = {k: {a: b for a, b in u.items() if a != "where"} if isinstance(u, dict) else u for k, u in v.items()}
+        return v
     return ver.words(before) == ver.words(after) and all(
-        ver._plain(getattr(before, f.name)) == ver._plain(getattr(after, f.name))
-        for f in dataclasses.fields(before) if f.name not in DISPLAY)
+        plain(before, f.name) == plain(after, f.name) for f in dataclasses.fields(before) if f.name not in DISPLAY)
 
 
 def beside(texts: dict[str, str]) -> list[str]:

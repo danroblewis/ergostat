@@ -107,11 +107,14 @@ def item_pages_gone(path: Path, spec) -> list:
 
 ACCEPT_LEFT = ("accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only "
                "actions on the world.")
+PAGES_LEFT = ("pages: ask drafts a page only when you ask; pages: auto (or all) also drafts pages unasked, at most "
+              "pages-daily a day: written by policy under accept: all, else proposed to you.")
 
 
 def accept_line(spec) -> str | None:
     """The one line ``check`` says about the judge's policy (the owner, 2026-11-30: "I don't want to approve anything"):
-    which ``accept`` this model has, and what auto and all leave for the owner. None with no judge."""
+    which ``accept`` and ``pages`` this model has, and what auto and all leave for the owner (2026-12-01: "Can I do
+    `pages: all`?"). None with no judge."""
     pol = getattr(spec, "improve", None)
     if pol is None or not any(b.type == "judge" for b in spec.blocks.values()):
         return None
@@ -120,7 +123,8 @@ def accept_line(spec) -> str | None:
     theirs = ("all" if pol.everything else
               "owner" if set(vals.values()) <= {"owner"} else
               "auto" if all(v == ("owner" if k in NAMED_ONLY else "auto") for k, v in vals.items()) else "by kind")
-    return f"yours is accept: {theirs}. {ACCEPT_LEFT}"
+    pages = "auto" if "page-designer" in spec.blocks else "ask" if "page-rule" in spec.blocks else "off"
+    return f"yours is accept: {theirs}, pages: {pages}. {ACCEPT_LEFT} {PAGES_LEFT}"
 
 
 def check_yaml(args, path: Path) -> int:

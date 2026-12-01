@@ -510,8 +510,8 @@ def question_kind() -> ItemKind:
     dropped (left unsaved). Only ergostat writes one."""
     return ItemKind(QUESTION, f"{QUESTION}/*", list(QUESTION_STATES),
                     {f"{QUESTION}.{s}": s for s in QUESTION_STATES},
-                    ["question", "where", "place", "investigated", "suggested", "rung", "drafts", "regenerations", "cost_usd",
-                     "level"], {}, None,
+                    ["question", "where", "place", "investigated", "suggested", "asked_by", "rung", "drafts",
+                     "regenerations", "cost_usd", "level"], {}, None,
                     "each question the owner asked for a page: where, the rung that answered it, its drafts and "
                     "regenerations and their cost, and whether the owner kept the page (at which level) or dropped it "
                     "(built in)", sealed=True, finished=["kept", "dropped"], lost=["dropped"],

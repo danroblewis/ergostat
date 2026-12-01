@@ -630,8 +630,22 @@ What each policy leaves for you, plainly (`ergostat check` says it in one line f
   answers those), a person's report, a block's breaker, and a request only you can answer (a fact or a setting only
   you know); each of those says so on its card.
 
-`pages: true` (or `on`) means `pages: ask`; any word but `ask`, `off`, `true`, `on` or `false` is an error `check`
-says. The same holds for `redesign:` and `review:`: `false` or `off` turns them off, `true` or `on` means `when: auto`.
+**`pages:`** is `off`, `ask` or `auto` (`true` and `on` mean `ask`, `all` means `auto`, `false` means `off`); any
+other word is an error `check` says. The same holds for `redesign:` and `review:`: `false` or `off` turns them off,
+`true` or `on` means `when: auto`.
+
+- **`pages: ask`**: a page is drafted only when you ask (Draft with AI, Investigate with AI, a `!!make` line).
+- **`pages: auto`** (or `all`): that, and the page designer (the block `page-designer`, every 10 minutes) also drafts
+  unasked: a page where there is none (a projection's list and item pages, an Inbox entry kind's page, a goal's page,
+  once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you
+  open it; and a page for a question asked again at one place (your questions asked alike there, or a query an agent
+  ran in two recorded sessions). Each goes down the ladder as an asked one does, and is recorded as asked by the page
+  designer, never by you. At most `pages-daily` (10) drafts a day, and only while more than a fifth of `ai-daily` is
+  left; when it is tight they are skipped and counted, never queued. Under `accept: all` a drafted page is written at
+  the level that fits (the page of every item of its projection, of every entry of its kind, a new page for a
+  question), recorded by policy, and the page's Revert takes it back; otherwise it waits as a proposal in the Inbox.
+  A page you saved by hand is never replaced unasked: it is proposed, or under `all` the draft is saved beside it as a
+  new page. An investigation is shown on its page when you open it, and saved only by your Save.
 
 The whole loop, the model's error as a stock, the goal on it, the improver and the judge, is one line in any model:
 `uses: {modelling: {use: modelling}}` (the template `modelling`; `with: {accept: {parameter: auto}}` for the policy

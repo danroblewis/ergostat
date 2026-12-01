@@ -9,10 +9,9 @@
 # (deploy and paging: a day), then each minute as it ends. The helpdesk reads the world's minutes.
 name: chirp
 
-uses:                        # all AI on: modelling drafts, judges, accepts and answers questions with pages, within
-                             # ai-daily: 50 dollars a day at most (README, "What it spends"); pages: ask until
-                             # pages: auto is on main
-  modelling: {use: modelling, with: {ai: true, ai-daily: 50, pages: ask, accept: all}}
+uses:                        # all AI on: modelling drafts, judges, accepts and designs pages (asked and unasked),
+                             # within ai-daily: 50 dollars a day at most (README, "What it spends")
+  modelling: {use: modelling, with: {ai: true, ai-daily: 50, pages: auto, accept: all}}
 
 daemons:                     # each a collector: started once, its events recorded as it prints them
   ec2-feed:

@@ -84,6 +84,23 @@ a disturbance is added to the model.
   Inbox says "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass`
   does." `check` says what auto and all leave for the owner. And `pages: true` (or `on`) means `ask`, a wrong word is
   an error (it silently meant off); `redesign: false` and `review: false` mean off (they silently meant auto).
+- **`pages: auto`, the page designer unasked** (2026-12-01, the owner: "We have `accept: all` and `pages: ask`. Why is
+  it ask? Can I do `pages: all`?"). `pages:` is `off | ask | auto` (`true` and `on` mean ask, `all` means auto). Under
+  auto the block `page-designer` (a program, every 10 minutes; query/pagedesigner.py) also drafts unasked, each down
+  the ladder as an asked one and recorded as a question asked by the page designer (`asked_by: page-designer`), never
+  the owner's, so nothing that reads the owner's questions (the promoter, the understanding sensors when they exist)
+  mistakes it for their need: **a page where there is none** (a projection's list and item pages, an Inbox entry kind's
+  page, a goal's page; once each); **investigations** (each new Inbox entry, and each goal stuck, at most once a day,
+  investigated at once, its panels drawn when the owner opens it, saved only by their Save); **questions asked again**
+  (the owner's `ergostat.question` items asked alike at one place twice with none kept, and a query an agent ran in
+  two recorded sessions, read from the item views, never the record: a new page there). The promoter's moves stay
+  proposals. **Saving**: under `accept: all` a drafted page is written at the level that fits (every item of its
+  projection, every entry of its kind, a new page for a question), recorded by policy (accept: all) and taken back by
+  the page's Revert; otherwise it waits as a proposal in the Inbox; a page already saved there is never replaced
+  unasked (proposed, or under all saved beside it as a new page naming it). **Spend**: at most `pages-daily` (10)
+  drafts a day, and only while more than a fifth of `ai-daily` is left once a call's reservation is taken (as the
+  ladder's shadows); when tight, skipped and counted (`ergostat.page-designer.skipped`), never queued. `check`'s line
+  says the `pages:` the model has and what ask and auto do.
 - **`ai-daily` is modelling's one AI cap** (2026-11-29, the owner's decision: "it makes sense if i want to limit some
   of the budgets. we already have ai-daily, i thought ai-daily would be what you are suggesting daily is"). Every AI
   call of the modelling template (the modeller, the drafter, the reviewer, the redesigner and its architecture

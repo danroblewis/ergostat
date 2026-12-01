@@ -48,7 +48,7 @@ def test_pages_true_and_on_mean_ask(tmp_path, word, on):
 
 def test_a_wrong_word_is_an_error_that_says_the_words_it_takes(tmp_path):
     _, errors = _with(tmp_path / "a", "pages: yes")
-    assert errors and "pages: one of off, ask; true means ask; on means ask" in errors[0]
+    assert errors and "pages: one of off, ask, auto; true means ask; on means ask" in errors[0] and "all means auto" in errors[0]
     _, errors = _with(tmp_path / "b", "redesign: maybe")
     assert errors and "redesign: a map, or one of" in errors[0] and "false" in errors[0]
 
@@ -197,6 +197,8 @@ def test_check_says_what_auto_and_all_leave_for_the_owner(tmp_path):
     from ergostat.cli.spec_cmds import accept_line
     spec, _ = _with(tmp_path, "accept: all")
     line = accept_line(spec)
-    assert line.startswith("yours is accept: all. ") and line.endswith(
+    assert line.startswith("yours is accept: all, pages: off. ") and (
         "accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only actions "
-        "on the world.")
+        "on the world.") in line and line.endswith("written by policy under accept: all, else proposed to you.")
+    spec, _ = _with(tmp_path / "auto", "pages: all")
+    assert accept_line(spec).startswith("yours is accept: owner, pages: auto. ")

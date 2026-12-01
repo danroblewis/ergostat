@@ -1038,7 +1038,8 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
     if now is None or ver.version(now) != ver.version(p.model.spec) or x["structure"] != ver.structure(now) or \
             (x.get("version") and x["version"] != ver.version(now)):
         raise ProposalError("the model has changed since it was proposed: ask for proposals again")
-    if policy and x["state"] != "passed":            # the judge writes only what is passed as it is now
+    if policy and x["state"] != "passed" and x.get("kind") != "display":   # the judge writes only what is passed as it
+        #                                                is now (a display change is never judged: check passed it)
         raise ProposalError(f"proposal {x['id']} is {x['state']}, not passed, on the model as it is")
     if not current(x, p.model.spec):
         raise ProposalError("the value it changes has been changed since it was proposed: ask for proposals again")

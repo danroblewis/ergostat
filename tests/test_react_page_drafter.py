@@ -143,6 +143,30 @@ def test_investigate_with_ai_drafts_panels_below_an_inbox_entry_s_parts_saved_fo
     pg.close()
 
 
+def test_an_entry_opened_shows_the_investigation_the_page_designer_drafted_before(browser, site):
+    """`pages: auto` (query/pagedesigner.py): the page designer investigated the entry when it was raised, so its
+    panels are there when the owner opens it, unsaved, with no click and no AI spent on opening."""
+    from ergostat.query import pagedrafter as pd
+    from ergostat.web.server import Live
+    p, url, script = site
+    script.write_text(json.dumps([INVESTIGATED]))
+    got = pd.answer(Live(p), p, {"investigate": "ergostat.inbox/change/d4e8a7"}, by="page-designer")
+    assert got["ok"]
+    calls = Path(str(script) + ".n").read_text()
+    pg = opened(browser, url + "/ergostat.inbox/change/d4e8a7")
+    panel(pg, "Where its goal stands").get_by_text("tasks-running-held").first.wait_for(timeout=WAIT)
+    panel(pg, "The parts it names").wait_for(timeout=WAIT)
+    box = pg.get_by_test_id("page-draft")
+    assert "Why was I asked" in box.get_by_label("The question this page should answer").input_value()
+    box.get_by_text(re.compile("Drafted by the page designer when this was raised")).wait_for(timeout=WAIT)
+    titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+    assert titles.index("Where its goal stands") > titles.index("3  Likely cause")        # below the four parts
+    assert Path(str(script) + ".n").read_text() == calls                                  # nothing drafted on opening
+    assert [a["asked_by"] for a in questions(p, "asked")] == ["page-designer"]
+    assert settled(pg) == []
+    pg.close()
+
+
 PLAN = {"plan": {
     "problem": "Items of the projection task that entered running and never left it: the stock of tasks running, and "
                "the items that stay in it.",

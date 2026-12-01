@@ -39,6 +39,7 @@ import uuid
 from . import drafter as qd
 
 PROJECTION = "ergostat.question"
+DESIGNER = "page-designer"   # who asks unasked (pages: auto, query/pagedesigner.py): never the owner
 LADDER = (("rule", "page-rule"), ("program", "page-finder"), ("narrow-ai", "page-adapter"), ("ai", "page-drafter"))
 #                                    (rung, block), lowest rung first: the one role's blocks, as the template declares them
 ALIKE, NEAR = 0.6, 0.25      # words shared (of all), for a kept page to answer as it is (program), or adapted (narrow AI)
@@ -269,7 +270,7 @@ def asked(p, question: str, where: str, place: str, investigated: str, by: str, 
     qid = f"{PROJECTION}/{uuid.uuid4().hex[:12]}"
     p.events.add(f"{PROJECTION}.asked", item=qid, source="ergostat", data={
         "question": question, "where": where[:300] or None, "place": place or None, "investigated": investigated or None,
-        "by": by, **({"suggested": suggested} if suggested else {})})
+        "by": by, "asked_by": by, **({"suggested": suggested} if suggested else {})})
     return qid
 
 
@@ -500,6 +501,7 @@ def kept_at(live, p, a: dict) -> list[dict]:
             continue
         same = 1.0 if a["investigated"] and ask.get("investigated") and not a.get("own") else alike(a["question"], str(ask.get("question") or ""))
         out.append({"of": of, "question": str(ask.get("question") or ""), "level": kept.get("level"), "panels": kept["kept"],
+                    "by": ask.get("asked_by") or ask.get("by"),
                     "investigated": ask.get("investigated"), "alike": round(same, 3)})
     return sorted(out, key=lambda x: -x["alike"])
 
@@ -686,7 +688,8 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         "plan": got.get("plan"), "from_page": len(start), "hint": hint, "panels": [x["title"] for x in panels], "dropped": [x["title"] for x in got.get("dropped") or []],
         "cost_usd": got.get("cost_usd") or 0.0, "drafts": 1, "regenerations": 1 if regenerated else 0,
         "regenerated": regenerated, "session": got.get("session"), "similar": (got.get("similar") or {}).get("of"),
-        "failed": None if ok else str(got.get("why") or "")[:300], "checked": got.get("checked")})
+        "failed": None if ok else str(got.get("why") or "")[:300], "checked": got.get("checked"),
+        **({"page": panels} if by == DESIGNER and ok else {})})   # (the designer's, unasked: drawn when it is opened)
     base = {"of": of, "question": question, "place": place, "rung": rung, "rung_words": qd.RUNGS[rung], "block": block,
             "higher": any(order.index(r) > order.index(rung) for r, _ in ladder), "session": got.get("session"),
             "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0, "plan": got.get("plan"),
@@ -741,9 +744,11 @@ def promote(live, p) -> dict:
         ask = evs[0]["data"] if evs else {}
         place, item = str(ask.get("place") or ""), str(ask.get("investigated") or "")
         a = {"place": place, "of": of, "window": 86400 * 30, "investigated": item, "question": str(ask.get("question") or "")}
-        again = len([k for k in kept_at(live, p, a) if k["alike"] >= ALIKE])
+        again = len([k for k in kept_at(live, p, a) if k["alike"] >= ALIKE and k.get("by") != DESIGNER])   # the owner's
         n = qd.run_query(live, p, "sql", "select count(*) as n from item_fields where projection = 'ergostat.question' "
-                         "and field = 'similar' and value = :q", "", 86400 * 30, {"q": of})
+                         "and field = 'similar' and value = :q and id not in (select id from item_fields where "
+                         "projection = 'ergostat.question' and field = 'asked_by' and value = 'page-designer')", "", 86400 * 30,
+                         {"q": of})
         again += int(((n.get("rows") or [[0]])[0] or [0])[-1] or 0)   # answered from it since (program, narrow AI)
         if again < AGAIN:
             continue
@@ -810,6 +815,9 @@ def post(live, path: str, body: bytes, window: float) -> tuple[int, dict]:
             return 200, kept(p, ask, by=who())
         if path == "page/dropped":
             return 200, dropped(p, ask, by=who())
+        if ask.get("ready"):                         # opened: the designer's investigation, drafted already (pages: auto)
+            from .pagedesigner import ready
+            return 200, ready(live, p, str(ask.get("investigate") or ""))
         return 200, answer(live, p, {**ask, "window": ask.get("window") or window}, by=who())
     except qd.Off as e:
         return 409, {"error": str(e), "off": True}
