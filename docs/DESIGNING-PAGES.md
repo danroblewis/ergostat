@@ -191,7 +191,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   parts, as a projection's `by state` reads). `reduce`: of values over time, each tile the series' last (none), or its
   avg, min, max or sum over the window.
 - **`time-chart`**:
-  - `range`: window (the page's) or series (first to last of what its series hold: one item's own life). `steps`: the
+  - `range`: window (the page's), series (first to last of what its series hold: one item's own life) or
+    `{query: ID}` (the times that query's rows cover, first start to last end, an open one to now: a Spans panel of
+    the same rows with `range: spans` and this chart on one axis). `steps`: the
     steps its queries ask the window in, 2 to 1000 (none: 120).
   - `style`: line, smooth, step, area, stacked, bars, points (none: levels step, rates a line, counts bars). `stack`:
     none, stacked (a pane's series each on the ones before it, bars on bars, areas on areas) or percent (each step's
@@ -204,8 +206,10 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - `band`: a setpoint as a muted dash, or a region shaded: `{query: ID}` (that query's one row's `value`, or `lo`
     and `hi`), `{value: N}`, or `{values: [LO, HI]}`; `on: ID` the pane of that query; `label`: the words it is named with ("goal: p90 under
     2 h"; none: setpoint N); `style: dash | shade`.
-  - `marks`: times marked with a muted dash from a query's rows (`time`, `label`, `id`): `{query: ID, label: COLUMN,
-    delta: true}` (delta: the series' change across each); a click follows its `id` with `on: {click: link}`.
+  - `marks`: times marked with a muted dash from a query's rows (`time`, else `start`; `label`, `id`): `{query: ID,
+    label: COLUMN, delta: true, emphasis: COLUMN}` (query: one id or a list, each's rows marked; label: a column or a
+    list, the first a row has; delta: the series' change across each; emphasis: where that column is true, the mark
+    in full ink, solid: a bad event); a click follows its `id` with `on: {click: link}`.
   - `mode`: chart, or response (panes of y and r, e, u on one axis); `u`, in response mode: `{style: impulses,
     effort: ID}`. `limits`: none or xmr (the mean and the natural process limits), with `exclude`: `{first: N}` or
     `{query: ID}`, and `say:` the words it is named with.

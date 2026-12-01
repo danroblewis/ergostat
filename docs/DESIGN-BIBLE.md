@@ -471,7 +471,9 @@ The workhorse: most kinds become a table.
     each);
   - `range` (round 6: `window`, none, the page's window; `series`: the times its series hold, first to last, a bar's
     half step beyond each end, the axis in dates past a day: one item's own life, its numbers' changes and its events'
-    buckets, not the window); a stacked bar's grey is its legend's key, and a count's legend says its total;
+    buckets, not the window; Story 5: `{query: ID}`, the times that query's rows cover, first start to last end, so a
+    Spans panel of the same rows, `range: spans`, and the chart share one axis); a stacked bar's grey is its legend's
+    key, and a count's legend says its total;
   - `series` (`{ID: {style, dash}}`: a query's own drawing; lines in ink told apart by dash, never by hue);
   - `legend` (`end`: each series named with its value now at its line's end; `below`, with its last; `none`);
   - since round 6 of phase 6 (2026-11-30): a pane in seconds (a query entry's `unit: s`) headed "durations", its scale
@@ -482,8 +484,10 @@ The workhorse: most kinds become a table.
     the chart; `outliers` is above the far fence, q3 + 3 IQR, of the values read, so the zeros before the record
     starts do not count: the collectors' 6 h backfill is cut so);
   - `band` (a setpoint a muted dash, or two values shaded: `{query, value, values, on}`);
-  - `marks` (`{query, label, delta}`: times from a query's rows as muted dashes, with the series' change across each;
-    a click follows its id with `on: {click: link}`);
+  - `marks` (`{query, label, delta, emphasis}`: times from a query's rows as muted dashes, with the series' change
+    across each; Story 5: `query` one or a list, `label` a column or a list (the first a row has), `emphasis` a column
+    whose true rows are marked in full ink, solid, their words in ink: a bad event; a click follows its id with `on:
+    {click: link}`);
   - `mode: response` (panes y and r, r dashed and the band where the goal is met shaded; e = r − y and u on one time
     axis, each with its symbol, value now and scale) with `u` (`{style: impulses, effort: ID}`: a dot a change made,
     a hollow dot a run that made none, over the effort bar of its runs). The model query `goal g | show r, y, e, u |
@@ -665,7 +669,10 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   in the gap above each line, a finished state double-ruled. Each row is its main path (the declared states in order)
   and its common exceptions alone (`exceptions`: the bypasses and returns carrying at least 2% of the row's arrivals,
   the 3 largest; `all`: every one), each said in words ("43 pending → deprovisioning") in a strip outside the row;
-  the rest summed in one line under it ("and 22 rarer moves, 31 items"). A click on a state may set a variable (B2);
+  the rest summed in one line under it ("and 22 rarer moves, 31 items"). One item's map (`item I | as process`,
+  Story 5's G1) carries its own `path` in the answer (its states, its moves, where it is now): its states and moves
+  in ink (a move it made always drawn, however rare), the rest in the lighter tone, the state it is in now ringed;
+  data, never an option. A click on a state may set a variable (B2);
   an item named in a state is a link (B1). The value stream's `sources` box stands before its steps (the collectors,
   their events in the window and a minute) and its `written` box after them (the model's own projections, each its
   objects and the events it took); its lead-time ladder runs across every step an item reached (the waits on the upper

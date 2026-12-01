@@ -2888,6 +2888,190 @@
     },
     {
      "panel": "document",
+     "id": "stuck-goals",
+     "title": "Part of a stuck goal",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "a goal on what counts its items that is stuck, and where its loop stops",
+     "query": {
+      "model": "all | item $item | counted | where kind = goal and state = stuck | show name, stuck at | as table"
+     },
+     "repeat": "row",
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "name",
+        "title": "stuck goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "stuck at",
+        "title": "stuck at"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "diagram",
+     "id": "where",
+     "title": "Where it is",
+     "size": "l",
+     "fit": true,
+     "note": "its projection's process: its own path in ink, where it is now ringed; the moves in the window counted",
+     "query": {
+      "model": "all | item $item | as process"
+     },
+     "draw": {
+      "node": {
+       "wip": true
+      },
+      "counts": true,
+      "hide_unreached": true,
+      "empty": "Its projection declares no states: no process to place it in."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "fields",
+     "title": "Its fields now",
+     "size": "s",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | fields | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "No fields: its events carry no data."
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "timeline",
+     "title": "Its timeline",
+     "size": "full",
+     "fit": true,
+     "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
+     "query": {
+      "model": "all | item $item | items | with relations | spans | as table"
+     },
+     "draw": {
+      "lane": {
+       "column": "item",
+       "link": true
+      },
+      "label": "state",
+      "start": "start",
+      "end": "end",
+      "emphasis": "bad",
+      "still_open": "outline",
+      "now": true,
+      "range": "spans",
+      "label_at": "auto",
+      "hover": "{via}: moved here {moved}",
+      "empty": "Nothing recorded about it yet."
+     },
+     "axis": "share"
+    },
+    {
+     "panel": "time-chart",
+     "id": "goal",
+     "title": "Goal",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "each goal that counts its projection's items: its value against its setpoint over the item's life; its moves marked, and the bad events (an alarm raised, the goal missed past its on-delay) in ink",
+     "query": [
+      {
+       "id": "y",
+       "model": "all | goal $row | show r, y | as series"
+      },
+      {
+       "id": "moves",
+       "model": "all | item $item | items | spans | as table"
+      },
+      {
+       "id": "bad",
+       "model": "all | goal $row | alarms | as table"
+      },
+      {
+       "id": "life",
+       "model": "all | item $item | items | with relations | spans | as table"
+      }
+     ],
+     "repeat": {
+      "by": {
+       "model": "all | item $item | counted | where kind = goal | show name, state | as table"
+      }
+     },
+     "draw": {
+      "mode": "response",
+      "range": {
+       "query": "life"
+      },
+      "marks": {
+       "query": [
+        "moves",
+        "bad"
+       ],
+       "label": [
+        "alarm",
+        "state"
+       ],
+       "emphasis": "bad"
+      },
+      "empty": "Not measurable yet: the goal has no reading in this window."
+     },
+     "says": {
+      "query": {
+       "model": "all | goal $row | where kind = goal | show state, keeps, value, stuck at | as table"
+      },
+      "text": [
+       "{state}: it keeps {keeps}; now {value|number} · stuck at {stuck at}",
+       "{state}: it keeps {keeps}; now {value|number}",
+       "{state}: it keeps {keeps}"
+      ]
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
+     }
+    },
+    {
+     "panel": "time-chart",
+     "id": "events-over-time",
+     "title": "Its events, by kind",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "events",
+       "model": "all | item $item | items | buckets | as series"
+      },
+      {
+       "id": "life",
+       "model": "all | item $item | items | with relations | spans | as table"
+      }
+     ],
+     "draw": {
+      "stack": "stacked",
+      "range": {
+       "query": "life"
+      }
+     },
+     "says": {
+      "text": [
+       "{sum(sum)} events, a bar each {step|duration}"
+      ]
+     },
+     "axis": "share"
+    },
+    {
+     "panel": "document",
      "id": "why",
      "title": "Why isn't this done?",
      "size": "full",
@@ -2942,32 +3126,6 @@
      "quiet": true
     },
     {
-     "panel": "spans",
-     "id": "state-timeline",
-     "size": "l",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "preset": "item-state-timeline"
-     },
-     "title": "Its states"
-    },
-    {
-     "panel": "table",
-     "id": "relations",
-     "size": "s",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "preset": "item-relations"
-     },
-     "says": [
-      "Waiting on {waiting on}: not finished yet.",
-      "Nothing it waits on is unfinished ({waits on})."
-     ],
-     "title": "Related"
-    },
-    {
      "panel": "log",
      "id": "work-log",
      "title": "Its work log",
@@ -2992,6 +3150,21 @@
      "row": "More about it",
      "collapsed": true,
      "panels": [
+      {
+       "panel": "table",
+       "id": "relations",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "preset": "item-relations"
+       },
+       "says": [
+        "Waiting on {waiting on}: not finished yet.",
+        "Nothing it waits on is unfinished ({waits on})."
+       ],
+       "title": "Related"
+      },
       {
        "panel": "bars",
        "id": "compare",
@@ -3063,40 +3236,6 @@
        "draw": {
         "split": "series",
         "range": "series"
-       }
-      },
-      {
-       "panel": "time-chart",
-       "id": "events-over-time",
-       "title": "Its events over time, by kind",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "query": {
-        "model": "all | item $item | items | buckets | as series"
-       },
-       "draw": {
-        "stack": "stacked",
-        "range": "series"
-       },
-       "says": {
-        "text": [
-         "{sum(sum)} events, a bar each {step|duration}"
-        ]
-       }
-      },
-      {
-       "panel": "document",
-       "id": "fields",
-       "title": "Fields",
-       "size": "full",
-       "fit": true,
-       "query": {
-        "model": "all | item $item | items | fields | as document"
-       },
-       "draw": {
-        "format": "fields",
-        "empty": "No fields: its events carry no data."
        }
       }
      ]

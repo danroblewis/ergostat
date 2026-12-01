@@ -117,13 +117,23 @@ export function shortId(id: string, chars = 16): string {
 export interface GridBox {
   id: string; projection: string; state: string; short: string; x: number; y: number; w: number; h: number;
   r: StateReading; lines: string[]; tokens: string[]; labels: string[]; more: number;
+  /** with an item's path (the answer's `path`, `item I | as process`): on its path (ink), where it is now (ringed) */
+  path?: "on" | "off"; now?: boolean;
 }
+
+/** One item's own path on its projection's map (the answer's `path`: docs/stories/05, G1): the states it entered, its
+ *  moves (`^` its arrival), where it is now. */
+export interface ItemPath { projection: string; item: string; states: string[]; moves: [string, string][]; now: string; finished?: boolean }
 export interface GridLine {
   id: string; from: string; to: string; kind: "next" | "bypass" | "return" | "self" | "arrive";
   d: string; count: number; median: number | null; p90: number | null; label: string; time: string;
   lx: number; ly: number; tx?: number; ty?: number; dashed: boolean;
+  /** with an item's path: whether it made this move (ink) or not (lighter) */
+  path?: "on" | "off";
 }
-export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number }
+export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number;
+  /** the item whose path this row draws, when it draws one */
+  item?: string }
 export interface GridMap { rows: GridRow[]; width: number; height: number }
 
 const say = (d: ProcessDraw) => ({
@@ -175,8 +185,11 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const main = inside.filter((e: any) => at[e.to] === at[e.from] + 1);
     const arrived = edges.filter((e: any) => e.from === "^").reduce((a: number, e: any) => a + (e.count || 0), 0);
     const items = arrived || Math.max(0, ...inside.map((e: any) => e.count || 0));
-    const { drawn: common, rarer } = exceptionsOf(inside.filter((e: any) => !main.includes(e)), items, d);
-    const real = [...main, ...common];
+    const path: ItemPath | null = g.path && g.path.projection === k.name ? g.path : null;
+    const took = (e: any) => !!path && path.moves.some(([a, b]) => a === e.from && b === e.to);
+    const { drawn: common, rarer: notDrawn } = exceptionsOf(inside.filter((e: any) => !main.includes(e)), items, d);
+    const rarer = notDrawn.filter((e: any) => !took(e));                // (a move the item made is always drawn)
+    const real = [...main, ...common, ...notDrawn.filter(took)];
     const span = (e: any) => Math.abs(at[e.to] - at[e.from]);             // (the shortest nearest the row)
     const ups = real.filter((e: any) => at[e.to] > at[e.from] + 1).sort((a: any, b: any) => span(a) - span(b));
     const downs = real.filter((e: any) => at[e.to] <= at[e.from]).sort((a: any, b: any) => span(a) - span(b));
@@ -191,7 +204,8 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
       const bl = { ...got, lines: got.lines.flatMap((l) => (l.length * SUB_CHAR_W > w - 10 ? l.split(" · ") : [l])) };
       const h = ROW_H + Math.max(0, bl.lines.length + bl.tokens.length - 2) * 14;
       return { id: `${k.name}:${r.state}`, projection: k.name, state: r.state, short: shortName(r.state, k.name),
-               x: i * col, y: top, w, h, r, ...bl };
+               x: i * col, y: top, w, h, r, ...bl,
+               ...(path ? { path: path.states.includes(r.state) ? "on" as const : "off" as const, now: path.now === r.state } : {}) };
     });
     const rowH = Math.max(ROW_H, ...boxes.map((b) => b.h));
     const mid = top + 32, bottom = top + rowH;
@@ -204,7 +218,7 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     for (const e of real) {
       const a = at[e.from], b = at[e.to];
       const base = { id: e.id, from: e.from, to: e.to, count: e.count, median: e.median, p90: e.p90 ?? null, label: label(e), time: t(e),
-                     dashed: !e.count };
+                     dashed: !e.count, ...(path ? { path: took(e) ? "on" as const : "off" as const } : {}) };
       if (b === a + 1) {
         lines.push({ ...base, kind: "next", d: `M${x1(a)},${mid} L${x0(b) - 2},${mid}`, lx: (x1(a) + x0(b)) / 2, ly: mid - 6,
                      tx: (x1(a) + x0(b)) / 2, ty: mid + 14 });
@@ -224,10 +238,10 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const arrive = (g.edges || []).find((e: any) => e.kind === "follows" && e.projection === k.name && e.from === "^" && e.to in at);
     if (arrive && at[arrive.to] === 0 && d.counts) {
       lines.push({ id: arrive.id, from: "^", to: arrive.to, kind: "arrive", d: "", count: arrive.count, median: null, p90: null,
-                   label: `${arrive.count} in`, time: "", lx: 0, ly: top - 4, dashed: false });
+                   label: `${arrive.count} in`, time: "", lx: 0, ly: top - 4, dashed: false, ...(path ? { path: took(arrive) ? "on" as const : "off" as const } : {}) });
     }
     const h = bottom - y + (downs.length ? 14 + downs.length * LANE + 4 : 0) + (hidden.length ? 18 : 0) + (said ? 18 : 0) + 8;
-    rows.push({ projection: k.name, y, boxes, lines, hidden, rarer: said, h });
+    rows.push({ projection: k.name, y, boxes, lines, hidden, rarer: said, h, ...(path ? { item: path.item } : {}) });
     width = Math.max(width, shown.length ? (shown.length - 1) * col + w : 0);
     y += h + 16;
   }

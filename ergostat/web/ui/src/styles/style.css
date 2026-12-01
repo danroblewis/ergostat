@@ -607,6 +607,9 @@ svg.dragging-part .pm-node { cursor: grabbing; }
 .pm-grid a:hover text { text-decoration: underline; }
 .pm-grid .pickable { cursor: pointer; }
 .pm-grid .pm-grid-state.chosen .pm-grid-name { fill: var(--accent); }
+/* an item's own path (its answer's path: item I | as process): its states and moves in ink, the rest lighter */
+.pm-grid .pm-path-off .pm-grid-name { fill: var(--muted); font-weight: 400; }
+.pm-grid .pm-path-off .pm-grid-count, .pm-grid .pm-path-off text { fill: var(--muted); }
 .pm-grid-empty { color: var(--ink); margin: var(--sp-3) 0; }
 .edge.influence .info { stroke: var(--dist); stroke-width: 1.4; stroke-dasharray: 7 4; }
 .edge .elabel { fill: var(--muted); font-size: var(--canvas-sm); }

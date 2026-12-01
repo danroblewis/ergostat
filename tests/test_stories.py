@@ -109,8 +109,7 @@ def test_a_story_marked_built_has_tests_and_one_without_is_not_built():
     for s in helpdocs.stories():
         assert (s["state"] == "built") <= bool(s["tests"]), f"{s['file']} says built, with no tests"
     by = {s["n"]: s for s in helpdocs.stories()}
-    assert by[5]["state"] == "mockup" and by[5]["tests"] == []        # awaiting the owner's approval (2026-12-01)
-    assert {by[n]["state"] for n in (2, 3, 4)} == {"built"}
+    assert {by[n]["state"] for n in (2, 3, 4, 5)} == {"built"}        # (5: approved and built, 2026-12-01)
 
 
 # ---- check says a built story the model makes impossible, where the model alone tells it: story 4's sessions

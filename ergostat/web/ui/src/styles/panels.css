@@ -286,11 +286,13 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-axis { stroke: var(--line-strong); }
 .tc-zero { stroke: var(--muted); }
 .tc-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.tc-mark-lit { stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: none; }   /* a bad event (marks.emphasis): ink */
 .tc-off { fill: var(--line); }
 .tc-break { stroke: var(--bg); stroke-width: 2; fill: none; }
 .tc-crosshair { stroke: var(--accent); stroke-width: 1; pointer-events: none; }
 .tc-brushing { fill: var(--accent-wash); stroke: var(--accent); opacity: 0.8; pointer-events: none; }
 .tc-tick, .tc-words { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--muted); }
+.tc-words-lit { fill: var(--ink); font-weight: 600; }
 .tc-symbol { font-family: var(--font); font-size: var(--canvas-lg); font-style: italic; fill: var(--ink); }
 .tc-now { font-family: var(--font); font-size: var(--canvas); fill: var(--ink); }
 .tc-end { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--ink); }

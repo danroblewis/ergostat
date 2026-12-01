@@ -108,13 +108,16 @@ export interface GridActs {
   open?: (id: string) => void;
 }
 
-const ARROW = "pm-grid-arrow";
+const ARROW = "pm-grid-arrow", ARROW_LIGHT = "pm-grid-arrow-light";
 
 function GridDefs() {
   return (
     <defs>
       <marker id={ARROW} viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
         <path d="M0,0 L8,4 L0,8 Z" fill="var(--ink-2)" />
+      </marker>
+      <marker id={ARROW_LIGHT} viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
+        <path d="M0,0 L8,4 L0,8 Z" fill="var(--ink-2-line)" />
       </marker>
     </defs>
   );
@@ -152,9 +155,11 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
           {row.lines.map((l) => (l.kind === "arrive" ? (
             <text key={l.id} x={-pad + 2} y={l.ly} className="pm-grid-count" data-move="^">{l.label}</text>
           ) : (
-            <g key={l.id} className={`pm-grid-move pm-grid-${l.kind}`} data-move={`${l.from}>${l.to}`}>
-              <title>{`${l.from} → ${l.to}: ${l.count} move${l.count === 1 ? "" : "s"}${l.median != null ? `; median ${stay(l.median)} in ${l.from}` : ""}${l.p90 != null ? `, p90 ${stay(l.p90)}` : ""}`}</title>
-              <path d={l.d} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} strokeDasharray={l.dashed ? "6 5" : undefined} markerEnd={`url(#${ARROW})`} />
+            <g key={l.id} className={`pm-grid-move pm-grid-${l.kind}${l.path ? ` pm-path-${l.path}` : ""}`} data-move={`${l.from}>${l.to}`} data-path={l.path}>
+              <title>{`${l.from} → ${l.to}: ${l.count} move${l.count === 1 ? "" : "s"}${l.median != null ? `; median ${stay(l.median)} in ${l.from}` : ""}${l.p90 != null ? `, p90 ${stay(l.p90)}` : ""}${l.path === "on" ? "; this item made it" : ""}`}</title>
+              <path d={l.d} fill="none" stroke={l.path === "on" ? "var(--ink)" : l.path === "off" ? "var(--ink-2-line)" : "var(--ink-2)"}
+                strokeWidth={l.path === "on" ? 2.5 : l.path === "off" ? 1 : 1.5} strokeDasharray={l.dashed ? "6 5" : undefined}
+                markerEnd={`url(#${l.path === "off" ? ARROW_LIGHT : ARROW})`} />
               {l.label && <text x={l.lx} y={l.ly} textAnchor="middle" className="pm-grid-count">{l.label}</text>}
               {l.time && (l.tx != null ? <text x={l.tx} y={l.ty} textAnchor="middle" className="pm-grid-time">{l.time}</text>
                 : <text x={l.lx} y={l.ly + (l.kind === "bypass" ? -11 : 11)} textAnchor="middle" className="pm-grid-time">{l.time}</text>)}
@@ -162,12 +167,13 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
           )))}
           {row.boxes.map((b) => {
             const chosen = acts.chosen === b.state;
-            const ink = chosen ? "var(--accent)" : "var(--ink)";
+            const ink = chosen ? "var(--accent)" : b.path === "off" ? "var(--ink-2-line)" : "var(--ink)";
             return (
-              <g key={b.id} className={`pm-grid-state${b.r.finished ? " finished" : ""}${chosen ? " chosen" : ""}${acts.pick ? " pickable" : ""}`}
-                data-state={b.state} transform={`translate(${b.x},${b.y})`} onClick={acts.pick ? () => acts.pick!(b.state) : undefined}>
-                <title>{hoverOf(b)}</title>
-                <rect width={b.w} height={b.h} fill="var(--bg)" stroke={ink} strokeWidth={chosen ? 2 : 1} />
+              <g key={b.id} className={`pm-grid-state${b.r.finished ? " finished" : ""}${chosen ? " chosen" : ""}${acts.pick ? " pickable" : ""}${b.path ? ` pm-path-${b.path}` : ""}${b.now ? " pm-now" : ""}`}
+                data-state={b.state} data-path={b.path} data-now={b.now ? "" : undefined} transform={`translate(${b.x},${b.y})`} onClick={acts.pick ? () => acts.pick!(b.state) : undefined}>
+                <title>{hoverOf(b) + (b.now ? `; ${row.item ? shortId(row.item) : "this item"} is here now` : b.path === "on" ? "; this item was here" : "")}</title>
+                {b.now && <rect x={-4} y={-4} width={b.w + 8} height={b.h + 8} fill="none" stroke="var(--ink)" strokeWidth={2} data-ring />}
+                <rect width={b.w} height={b.h} fill="var(--bg)" stroke={ink} strokeWidth={chosen ? 2 : b.path === "on" ? 1.5 : 1} />
                 {b.r.finished && <rect x={3} y={3} width={b.w - 6} height={b.h - 6} fill="none" stroke={ink} strokeWidth={1} />}
                 <text x={b.w / 2} y={22} textAnchor="middle" className="pm-grid-name">{b.short}</text>
                 {b.lines.map((t, i) => <text key={i} x={b.w / 2} y={40 + i * 14} textAnchor="middle" className="pm-grid-sub">{t}</text>)}

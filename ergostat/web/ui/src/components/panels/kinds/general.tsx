@@ -19,7 +19,7 @@ import { Transcript, type TranscriptAnswer } from "../../Transcript";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
-import { BarsView, DocumentView, type FieldMeta, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { BarsView, coverOf, DocumentView, type FieldMeta, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
 import { Button, Loading, Select } from "../../ui";
@@ -455,7 +455,9 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const drawnBy: Drawn[] = entries(def.query).map((e, i) => ({ id: String(e.id ?? i), kind: e.kind, role: e.role, unit: e.unit, name: e.name }));
   const asQuery = (v: unknown) => (v != null && typeof v === "object" ? (v as any).query : undefined);
   const empty = d.empty && typeof d.empty === "object" ? d.empty : d.empty != null ? { say: String(d.empty) } : null;
-  const used = new Set([asQuery(d.band), asQuery(d.marks), d.u?.effort, asQuery(d.exclude), empty?.head].filter(Boolean).map(String));
+  // (marks: one query or several, each's rows marked; range: {query}, the times one's rows cover)
+  const markIds: string[] = d.marks?.query == null ? [] : (Array.isArray(d.marks.query) ? d.marks.query : [d.marks.query]).map(String);
+  const used = new Set([asQuery(d.band), ...markIds, d.u?.effort, asQuery(d.exclude), empty?.head, asQuery(d.range)].filter(Boolean).map(String));
   // the pivot rule: a table with a time column drawn as series (X its time, a series each number, or each value of a
   // text column); a setpoint's one row (an entry with a role) read as seriesOf reads it
   const roled = new Set(drawnBy.filter((x) => x.role).map((x) => x.id));
@@ -498,8 +500,13 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             ...(b.label != null ? { label: String(b.label) } : {}) };
           if (two) band.value = null;
         }
-        const markRows = d.marks?.query != null ? rowsOf(c.by.get(String(d.marks.query))).rows : [];
-        const marks: Mark[] = markRows.filter((r) => num(r.time) != null).map((r) => ({ time: Number(r.time), label: r[d.marks.label || "label"] != null ? String(r[d.marks.label || "label"]) : undefined, row: r }));
+        const markRows = markIds.flatMap((id) => rowsOf(c.by.get(id)).rows);
+        const labels: string[] = Array.isArray(d.marks?.label) ? d.marks.label.map(String) : [String(d.marks?.label || "label")];
+        const markWords = (r: Row) => { const k = labels.find((x) => r[x] != null && r[x] !== ""); return k != null ? String(r[k]) : undefined; };
+        const lit = (r: Row) => !!d.marks?.emphasis && !!r[d.marks.emphasis] && r[d.marks.emphasis] !== "0" && r[d.marks.emphasis] !== "false";
+        const marks: Mark[] = markRows.filter((r) => num(r.time ?? r.start) != null).map((r) => ({ time: Number(r.time ?? r.start), label: markWords(r), row: r, lit: lit(r) }));
+        // (range: {query: ID}: the times that query's rows cover, as a Spans panel of them draws its own: range: spans)
+        const covered = asQuery(d.range) != null ? coverOf(rowsOf(c.by.get(String(asQuery(d.range)))).rows, nowS()) : null;
         const effort: Span[] | undefined = d.u?.effort != null ? rowsOf(c.by.get(String(d.u.effort))).rows
           .map((r) => ({ start: Number(r.start ?? r.started), end: num(r.end ?? r.ended) })).filter((s) => Number.isFinite(s.start)) : undefined;
         const ex = d.exclude && typeof d.exclude === "object" ? {
@@ -512,7 +519,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             each point {dur(stepOf(series[0]))}: {coarse.k} of the query's steps merged, at most {Number(d.coarsen)} drawn
           </p>) : null;
         return (<>
-          <TimeChartView series={series} window={window} mode={d.mode} split={d.split} style={d.style} range={d.range} styles={d.series}
+          <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.range} styles={d.series}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
             legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}

@@ -1097,8 +1097,19 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
 
 // ---- C3: the Time chart
 
-/** A mark on the time axis (a query's row: time, label, id): a change written, a crossing. */
-export interface Mark { time: number; label?: string; row: Row }
+/** A mark on the time axis (a query's row: time, label, id): a change written, a crossing; `lit` a bad event, in ink. */
+export interface Mark { time: number; label?: string; row: Row; lit?: boolean }
+
+/** The times rows cover, as Spans' `range: spans` reads them: the first start (or time, started) to the last end
+ *  (ended; an open one, `now`); null when none has a time. A Time chart's `range: {query: ID}`: one axis with Spans. */
+export function coverOf(rows: Row[], now: number): [number, number] | null {
+  const t = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const got = rows.map((r) => ({ from: t(r.start ?? r.started ?? r.time), to: r.end === undefined && r.ended === undefined
+    ? t(r.start ?? r.started ?? r.time) : t(r.end ?? r.ended) ?? now })).filter((x) => x.from != null);
+  if (!got.length) return null;
+  const lo = Math.min(...got.map((x) => x.from as number)), hi = Math.max(lo + 1, ...got.map((x) => x.to as number));
+  return [lo, hi];
+}
 /** A band: a setpoint (one value, a muted dash) or a region (lo to hi, shaded), in the pane of `pane`'s query. */
 export interface Band { value?: number | null; lo?: number | null; hi?: number | null; pane?: string; label?: string }
 
@@ -1502,7 +1513,7 @@ export function TimeChartView(given: ChartProps) {
     for (const [mi, m] of (p.marks || []).entries()) {
       if (m.time < t0 || m.time > t1) continue;
       const x = X(m.time);
-      parts.push(<line key={`m${mi}`} className="tc-mark" data-mark x1={x} x2={x} y1={0} y2={H} onClick={p.onMark ? () => p.onMark!(m) : undefined} />);
+      parts.push(<line key={`m${mi}`} className={`tc-mark${m.lit ? " tc-mark-lit" : ""}`} data-mark data-lit={m.lit ? "" : undefined} x1={x} x2={x} y1={0} y2={H} onClick={p.onMark ? () => p.onMark!(m) : undefined} />);
       if (di === 0) {
         const s = response ? y : own[0];
         const dv = p.delta && s ? deltaAt(s, m.time) : null;
@@ -1510,7 +1521,9 @@ export function TimeChartView(given: ChartProps) {
         let row = rows.findIndex((end) => end < x);
         if (row < 0) row = rows.length;
         rows[row] = x + 4 + words.length * 6.2;
-        if (words && row < 3) parts.push(<text key={`mt${mi}`} className={`tc-words${p.onMark ? " is-pickable" : ""}`} data-mark-label x={x + 4} y={top + 4 + 12 * row}
+        const before = x + 4 + words.length * 6.2 > G + plotW;     // (past the plot's end: set before the mark)
+        if (words && row < 3) parts.push(<text key={`mt${mi}`} className={`tc-words${m.lit ? " tc-words-lit" : ""}${p.onMark ? " is-pickable" : ""}`} data-mark-label
+          x={before ? x - 4 : x + 4} y={top + 4 + 12 * row} textAnchor={before ? "end" : undefined}
           onClick={p.onMark ? () => p.onMark!(m) : undefined}>{words}</text>);
       }
     }

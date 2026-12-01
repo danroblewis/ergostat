@@ -74,7 +74,9 @@ export function useCopies(rep: unknown, opts: { every?: number | null; refreshKe
         if (!("name" in words) && !("name" in bound)) words.name = partName(row);
         if (!(kind in words) && !(kind in bound)) words[kind] = partName(row);
       }
-      out.push({ row, words, title: parts ? partName(row) : row });
+      // (rows that name a part by its id beside its name, as counted's do: titled by the name too)
+      const named = !parts && words.name != null && partName(row) === words.name;
+      out.push({ row, words, title: parts || named ? partName(row) : row });
       if (out.length >= MOST) break;
     }
     return out;

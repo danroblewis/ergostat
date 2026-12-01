@@ -180,7 +180,8 @@ def test_the_item_page_is_story_5_s_mockup_as_configuration():
     """Every design draws current's item page: its boxes in the mockup's order, each a model query."""
     page = json.loads((Path(__file__).parents[1] / "ergostat/web/ui/src/lib/designs/current.json").read_text())["pages"]["item"]
     ids = [x.get("id") or x.get("row") for x in page["panels"]]
-    assert ids[:9] == ["head", "stuck-goals", "where", "fields", "timeline", "goal", "events-over-time", "why", "work-log"]
+    assert ids[:10] == ["head", "stuck-goals", "where", "fields", "timeline", "goal", "events-over-time", "why", "summary",
+                       "work-log"]
     by = {x.get("id"): x for x in page["panels"]}
     assert by["timeline"]["draw"]["emphasis"] == "bad" and "with relations | spans" in by["timeline"]["query"]["model"]
     assert by["goal"]["draw"]["marks"] == {"query": ["moves", "bad"], "label": ["alarm", "state"], "emphasis": "bad"}

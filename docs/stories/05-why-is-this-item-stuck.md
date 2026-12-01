@@ -1,8 +1,11 @@
 # Story 5: why is this item stuck
 
-Status: **mockup, for the owner's approval** (2026-12-01).
+Status: **built** (2026-12-01). The owner approved the mockup (2026-12-01: "story 5 - i approve the mockup yes") and
+answered its questions (*The owner's decisions*, below); its gaps G1 to G3 and its two checks are built, and the page is
+configuration: `current`'s `item` page (every design's item page: v1 to v5 draw it), seen on the Story 1 fixture with
+its goal stuck (held=True) and on a copy of examples/aws-sim.
 
-Tests: none yet (a mockup)
+Tests: tests/test_item_stuck.py, tests/test_react_item_stuck.py, tests/test_model_query_item_spans_relations.py
 
 **Who:** the owner, at work, with a goal stuck.
 **When:** they open one item from a stuck goal (its Inbox entry, the goal's page, a table of items) to see where and why
@@ -105,7 +108,26 @@ every design's). One shared time axis (`axis: share`) for 4a–4c. *Gap* names w
   the time chart's `marks` take any query; the item page says one by default (its events whose type names a failure,
   e.g. `failed`, `error`, `OOMKilled`, `Evicted`, `rolled_back`), and a projection's own item page may say its own.
 
-### Questions for the owner
+### The owner's decisions (2026-12-01)
+
+1. **Bad events** are "the things ergostat calls a bad event, things you'd make an alert for, like a goal being stuck
+   for a long time or a goal not meeting its setpoint for a long time. I think in control theory that's called a
+   delay." Built as: a goal's **on-delay** (the persistence an alarm's condition must hold before it is raised,
+   ISA-18.2; `on-delay:` on the goal, else its loop's measured response, the slowest it came back from a miss in the
+   window, at least 5 minutes, else an hour): missed past it, `goal.delayed` is recorded once a spell (docs/SPEC.md
+   section 8, *Its on-delay*). `goal G | alarms` answers those and the raisings of the alarm blocks watching its part
+   (`alarm.raised`), each `bad`: 4b marks them in ink (`marks: {emphasis: bad}`), its moves muted. A span is `bad`
+   in a `lost:` state, an alarm's raising while raised, and a goal's object past its on-delay until met (G3).
+2. **4b with no stuck goal:** every goal on what counts its items is charted, met ones too, with its state said.
+3. **4a's range:** its own life (first event to now: `range: spans`); 4b and 4c take the same rows' times
+   (`range: {query: life}`), so all three share one axis.
+
+As built, beside the mockup: 1b is a Document drawn once per stuck goal (`repeat: row`); 4a's lanes are the item and
+the items `with relations` reaches (its sessions, the runs that took it); the summary (notes, expected done, its newest
+events) stays under *Why isn't this done?*, drawn only when it has something to say; *Related* moved into *More about
+it* (4a's lanes say the same).
+
+### Questions for the owner (answered above)
 1. **Bad events:** the default query above, and a projection's own item page saying its own? Or a field on the
    projection (`bad: <an events query>`) so every page and the diagram can use it?
 2. **4b when nothing is stuck:** draw the goals it is part of anyway (met ones too), or only the stuck ones and say
