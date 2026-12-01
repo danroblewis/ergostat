@@ -59,7 +59,7 @@ def test_since_start_reads_each_state_s_folded_stays_never_every_stay(tmp_path, 
     moves graph) are read from the stays the item index folds as each move comes (entries counted, closed stays in
     10%-wide buckets) and the items in each state now: what a poll reads stays the same however long the record is
     (every stay read grew with the record and slowed a long run's pages). The answer agrees with the exact one: the
-    same items, entries and oldest; median and p90 within 10%. The index layout is 21."""
+    same items, entries and oldest; median and p90 within 10%. The index layout is 21 or later."""
     import shutil
     import time as _t
 
@@ -70,7 +70,7 @@ def test_since_start_reads_each_state_s_folded_stays_never_every_stay(tmp_path, 
     from ergostat.store import Project
     from ergostat.web.server import Live
     from tests.test_model_query import ROOT
-    assert itemindex.VERSION == 21
+    assert itemindex.VERSION >= 21                      # (21: the folded stays; later layouts keep them)
     d = tmp_path / "chirp"
     shutil.copytree(ROOT / "fixtures" / "model-query", d)
     p = Project(mdl.load(d))
