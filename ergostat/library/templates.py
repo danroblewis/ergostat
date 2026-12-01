@@ -47,6 +47,7 @@ class Param:
     choices: list | None = None
     min: float | None = None            # a number's least and most (an ExpandError names the bound)
     max: float | None = None
+    means: dict | None = None           # a word given → the value it stands for (``pages: true`` means ``ask``)
 
 
 @dataclass
@@ -80,7 +81,8 @@ class Template:
                 "params": {n: {k: v for k, v in (("type", p.type), ("description", p.description),
                                                 ("default", p.default if p.has_default else None),
                                                 ("stand-in", p.standin), ("required", p.required or None),
-                                                ("choices", p.choices), ("min", p.min), ("max", p.max))
+                                                ("choices", p.choices), ("min", p.min), ("max", p.max),
+                                                ("means", p.means))
                                      if v is not None}
                            for n, p in self.params.items()}}
 
@@ -133,7 +135,9 @@ def read(path: Path, builtin: bool, trust: str = "untrusted", text: str | None =
         t.params[str(n)] = Param(str(n), ty, str(spec.get("description") or "").strip(), spec.get("default"),
                                  spec.get("stand-in"), r if isinstance(r := spec.get("required"), str) else bool(r),
                                  "default" in spec,
-                                 spec.get("choices"), spec.get("min"), spec.get("max"))
+                                 spec.get("choices"), spec.get("min"), spec.get("max"),
+                                 {str(k).lower(): v for k, v in m.items()} if isinstance(m := spec.get("means"), dict)
+                                 else None)
     t.body = {k: data[k] for k in BODY if data.get(k) is not None}
     t.trust = "ergostat" if builtin else trust
     bad = [n for n in (t.name, *t.params) if not SAFE.match(n)] if t.untrusted else []

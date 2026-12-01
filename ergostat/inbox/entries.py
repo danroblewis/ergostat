@@ -481,6 +481,11 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others
                 continue
+        try:                                                # under accept: all, what it leaves to you says why
+            from . import policy
+            policy.said(p, spec, got)
+        except Exception:
+            pass
         got = [shaped(e) for e in got]
         got.sort(key=lambda e: e["time"])
         from ..spec.routes import relinked

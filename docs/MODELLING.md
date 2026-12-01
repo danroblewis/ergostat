@@ -614,6 +614,25 @@ review queue, the judge's verdict beside it; a change that removes structure alw
 whatever the policy. Everything written is recorded with its reason and its effect
 (`ergostat.model.changed`), and committed by the owner.
 
+What each policy leaves for you, plainly (`ergostat check` says it in one line for your model):
+
+- **`accept: owner`** (the default): every change waits for you in the Inbox.
+- **`accept: auto`** leaves removals, rewires, renames, redesigns and goals for you. Everything else the judge (and
+  the reviewer, when it is on) passes is written by policy.
+- **`accept: all`** leaves only actions on the world. Every decision the Inbox would ask you about modelling's own
+  model and pages is answered by policy with the option that makes the change: a model change accepted (a removal,
+  a rewire, a goal, a redesign, a loop's process or gain too), a ladder move or return made, a page promoted for
+  every such page, and a request modelling holds handed back to it ("Try again"; for a group of events, its draft
+  accepted when the judge's checks passed it). Each answer is recorded as `by policy (accept: all)` and kept in the
+  Inbox's answered history, so it can be seen and undone. Each is tried at most three times, then said as a fault,
+  never in a loop, and nothing is handed to modelling's AI past `ai-daily`. Still yours: a held action, an advised
+  command or a step test (they act on the world outside ergostat: `actions: {CLASS: allow}` or `ergostat bypass`
+  answers those), a person's report, a block's breaker, and a request only you can answer (a fact or a setting only
+  you know); each of those says so on its card.
+
+`pages: true` (or `on`) means `pages: ask`; any word but `ask`, `off`, `true`, `on` or `false` is an error `check`
+says. The same holds for `redesign:` and `review:`: `false` or `off` turns them off, `true` or `on` means `when: auto`.
+
 The whole loop, the model's error as a stock, the goal on it, the improver and the judge, is one line in any model:
 `uses: {modelling: {use: modelling}}` (the template `modelling`; `with: {accept: {parameter: auto}}` for the policy
 above; `docs/ADDING.md` gives the rest).

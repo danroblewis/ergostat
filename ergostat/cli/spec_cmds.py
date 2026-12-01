@@ -105,6 +105,24 @@ def item_pages_gone(path: Path, spec) -> list:
         return []
 
 
+ACCEPT_LEFT = ("accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only "
+               "actions on the world.")
+
+
+def accept_line(spec) -> str | None:
+    """The one line ``check`` says about the judge's policy (the owner, 2026-11-30: "I don't want to approve anything"):
+    which ``accept`` this model has, and what auto and all leave for the owner. None with no judge."""
+    pol = getattr(spec, "improve", None)
+    if pol is None or not any(b.type == "judge" for b in spec.blocks.values()):
+        return None
+    from ..spec.ir import NAMED_ONLY
+    vals = pol.accept or {}
+    theirs = ("all" if pol.everything else
+              "owner" if set(vals.values()) <= {"owner"} else
+              "auto" if all(v == ("owner" if k in NAMED_ONLY else "auto") for k, v in vals.items()) else "by kind")
+    return f"yours is accept: {theirs}. {ACCEPT_LEFT}"
+
+
 def check_yaml(args, path: Path) -> int:
     from ..remote.compose import fresh
     from ..spec import read
@@ -170,6 +188,8 @@ def check_yaml(args, path: Path) -> int:
     loops = spec.loops()
     closed = [lp for lp in loops if lp.closes]
     print(c(f"{len(closed)} of {n(len(loops), 'goal')} closed by a loop ergostat can see", "dim"))
+    if (left := accept_line(spec)) is not None:     # what the judge's policy leaves for the owner (owner, 2026-11-30)
+        print(c(left, "dim"))
     if spec.systems:                              # what each system contains, from the graph (SPEC §4a): a note
         from ..spec.scope import scope, where
         said_ = []

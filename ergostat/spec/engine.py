@@ -1513,6 +1513,17 @@ class Engine:
         started, within = time.time(), budget.WITHIN.set((begun["id"], True))   # (its end sums its calls' costs)
         try:
             got = jd.run(self.p, spec, by=b.name) if b.judge_mode == "intent" else jd.run(self.p, by=b.name)
+            if b.judge_mode != "intent" and getattr(spec.improve, "everything", False):
+                from ..inbox import policy                 # accept: all answers the Inbox by policy (inbox/policy.py)
+                try:
+                    pol = policy.run(self.p, spec, by=b.name, faults=self.faults)
+                    self.faults.ok("accept-all")
+                except Exception as e:                     # noqa: BLE001  (the judge's own pass stands)
+                    self.faults.failed("accept-all", e, "accept: all's answers in the Inbox")
+                    pol = {}
+                if pol.get("answered"):
+                    got.setdefault("verdicts", []).extend({"id": x["id"], "verdict": "answered", "why": f"{x['verb']}: "
+                                                           f"{x['said']} ({policy.POLICY})"} for x in pol["answered"])
         except Exception as e:
             ev.add("agent.failed", item=b.name, source=SOURCE, causedby=begun["id"],
                    data={"exit": None, "seconds": round(time.time() - started, 3), "note": f"{type(e).__name__}: {e}"})

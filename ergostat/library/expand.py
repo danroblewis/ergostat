@@ -336,8 +336,11 @@ def coerce(p: Param, v):
         return None
     raw = strip(v)
     t = p.type
+    if p.means and isinstance(raw, bool | str) and str(raw).lower() in p.means:   # a word that stands for another
+        raw = p.means[str(raw).lower()]
     if p.choices and raw not in p.choices:
-        raise ExpandError(f"{p.name}: one of {', '.join(map(str, p.choices))} (not {raw!r})")
+        also = "".join(f"; {k} means {w}" for k, w in (p.means or {}).items() if w in p.choices)
+        raise ExpandError(f"{p.name}: one of {', '.join(map(str, p.choices))}{also} (not {raw!r})")
     if t in ("number", "integer"):
         try:
             n = float(raw)
@@ -403,7 +406,8 @@ def coerce(p: Param, v):
         return raw
     if t == "map":
         if not isinstance(raw, dict):
-            raise ExpandError(f"{p.name}: a map")
+            raise ExpandError(f"{p.name}: a map" + (f", or one of {', '.join(p.means)}" if p.means else "")
+                              + f" (not {raw!r})")
         return raw
     if isinstance(raw, dict | list):
         raise ExpandError(f"{p.name}: a single value, not a {'map' if isinstance(raw, dict) else 'list'}")

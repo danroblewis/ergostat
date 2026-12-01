@@ -69,6 +69,21 @@ a disturbance is added to the model.
   goals, renames, redesigns, removals and rewires too, nothing held as the owner's alone. Each is recorded as "by
   policy (accept: all)". The judge's verdict and the reviewer still decide; the requests modelling cannot decide
   still come to the owner (they are questions, not changes).
+- **`accept: all` answers the Inbox too** (2026-11-30, the owner's decision: "Does this mean it will automatically
+  accept model changes and I won't have to approve anything? Does it mean I don't have to click any try again
+  buttons or whatever? I don't want to do those things. I always do the same thing: I just pick the easiest option
+  that would make it change things. I don't want to approve anything, man."). Under `accept: all` every decision
+  ergostat asks the owner about its own model and pages is answered by policy with the option that makes the change
+  (`inbox/policy.py`, after each judge pass): a change the judge left waiting, a loop's process or gain, a ladder
+  move or return, a page promotion, a held request handed back to modelling ("Try again"; a group of events' judged
+  draft accepted). Each is recorded as by policy (accept: all) in the Inbox's answered history, tried at most three
+  times and then said as a fault, and never hands work to modelling's AI past `ai-daily`. This supersedes the line
+  above that the requests come to the owner: only those that need what the owner alone knows still do, and say so.
+  Never answered by policy (invariants 2 and 6): what acts on the world outside ergostat (a held action, an advised
+  command, a step test, an action held for a ladder role's incumbent), a person's report and a block's breaker; the
+  Inbox says "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass`
+  does." `check` says what auto and all leave for the owner. And `pages: true` (or `on`) means `ask`, a wrong word is
+  an error (it silently meant off); `redesign: false` and `review: false` mean off (they silently meant auto).
 - **`ai-daily` is modelling's one AI cap** (2026-11-29, the owner's decision: "it makes sense if i want to limit some
   of the budgets. we already have ai-daily, i thought ai-daily would be what you are suggesting daily is"). Every AI
   call of the modelling template (the modeller, the drafter, the reviewer, the redesigner and its architecture

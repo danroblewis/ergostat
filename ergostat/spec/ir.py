@@ -491,6 +491,7 @@ def inbox_kind() -> ItemKind:
     stopped being asked unanswered. Only ergostat writes one."""
     on = {f"{INBOX}.{s}": s for s in INBOX_STATES if s != "waiting"}
     on[f"{INBOX}.asked"] = "waiting"
+    on[f"{INBOX}.tried"] = "waiting"   # accept: all answering it by policy, each try (inbox/policy.py)
     return ItemKind(INBOX, f"{INBOX}/*", list(INBOX_STATES), on, ["summary", "class", "by", "answered", "note"], {},
                     None, "each thing the inbox asked of a person: what was asked and why, when, and how it was "
                     "answered (approved, denied, done), by whom and with what note, or superseded: it stopped being "
