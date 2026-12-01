@@ -180,6 +180,8 @@ class Engine:
         self.emitter = Emitter(self)                  # what projections publish from their objects (SPEC §5a, emit:)
         from ..faults import Faults
         self.faults = Faults(project, say)            # its own faults, recorded on change (SPEC §9.1)
+        from ..runguard import Guard
+        self.guard = Guard(self)                      # failed runs in a row: a back-off, and an AI block held (SPEC §9.1)
         from ..alarms import Alarms
         self.alarms = Alarms(project)                 # the alarm blocks' raisings, recorded on change (SPEC §9.2)
         self.sinks: dict = {}                         # each sensor's (or collector's) metric samples (freemetrics.py)
@@ -884,6 +886,10 @@ class Engine:
             if not self.own(f"block.{b.name}"):                 # another shard's block: never run here (SPEC §9.8)
                 self.say(f"{b.name}: not started here, it is shard {self.plan.of(f'block.{b.name}')}'s")
                 return False
+            if self.guard.held(b, self.spec) is not None:       # an AI block held after failed runs in a row, or
+                return False                                    # backing off after a failed run (runguard.py)
+            if self.guard.backoff(b.name) > 0:
+                return False
             if not bounds.room(self, b):                        # an untrusted library's runs at once: counted and
                 return False                                    # added under this one lock (SPEC §2a)
             bounds.hold(self, b.name, b)
@@ -1370,6 +1376,10 @@ class Engine:
                        id=adopt.end_id(begun["id"]) if kept_end or b.params.get("daemon") else None)   # (a kept run's,
         if b.params.get("daemon"):                               # a daemon's: one end, SPEC §9.1, §9.7)
             self.daemons.acked(begun["id"])
+        try:                                                     # failed runs in a row: backed off, an AI one held
+            self.guard.ended(b, spec, data, failed)              # (runguard.py)
+        except Exception as e:
+            self.say(f"{b.name}: its run guard: {type(e).__name__}: {e}")
         budget.OPEN.discard(begun["id"])                          # (ended: nothing after this closes it again)
         if kept_end and item and outcome is not None:            # its files go once its lease's end is written too
             outcome["done"] = lambda: adopt.let_go(*kept_end)
@@ -2025,7 +2035,7 @@ class Engine:
         engine follows the runs that moved flows too (``_moved``): their ended events, failed or not."""
         top = self.p.events.last_seq()                        # (what is written while it looks is looked at next time)
         runs = "agent.ran,agent.failed" if self.shard is not None else None
-        new = sorted([e for t in ("block.approved,block.denied,trigger.reset", "ergostat.action.approved",
+        new = sorted([e for t in ("block.approved,block.denied,trigger.reset,block.resumed", "ergostat.action.approved",
                                   "steptest.approved", STOP_ASKED, RESTART_ASKED, runs) if t
                       for e in self.p.events.query(n=None, after_seq=seq, type=t)], key=lambda e: e["seq"])
         for e in new:
@@ -2058,6 +2068,8 @@ class Engine:
             b = spec.blocks.get(name)
             if t == "trigger.reset":                          # a block's breaker, reset by the owner (SPEC §9.3)
                 self.triggers.reset(name)
+            elif t == "block.resumed":                        # held after failed runs, resumed (runguard.py)
+                self.guard.resumed(name, e)
             elif b and b.machine and b.on is not None:        # an ask about an event (SPEC §9.3): it, or the next
                 self.triggers.answered(b, t == "block.approved", (e.get("data") or {}).get("ask"))
             elif b and b.machine and t == "block.approved":

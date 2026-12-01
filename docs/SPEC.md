@@ -5464,6 +5464,26 @@ meets the limit records it; the tier stops as at its cap, its request left open,
 `/api/status` carries `ai_hold` (`until`, `why`, `says`) while it stands, and `ergostat` (the status) says it. It
 lifts by itself at the reset.
 
+*Failed runs in a row* (`ergostat/runguard.py`). After a run of a block the engine started (its goal's command, its
+schedule, its events) ends in an error, the next run the engine would start waits 5 s, doubled for each error in a row,
+at most 15 min (5 s, 10 s, 20 s ... 15 min; said once a wait), never a fixed second; a run that ends well starts the
+count afresh. (An item's runs stay bounded by its attempts, section 9.5.) An error is a run that failed (exited
+non-zero, killed, past its cap) or one whose every line was refused, nothing taken; a usage-limit hold is neither. An
+AI-spending block (`type: ai`, a block whose agent is `kind: ai`, or one whose failed runs spent AI, as the modelling
+tiers and the page designer do) is **held** after 3 errors in a row: no run of it starts, on any trigger, nor does it
+take an item, and nothing more is spent. The hold is an engine fault, `block/NAME/guard` ("NAME: held after 3 failed
+runs in a row, which cost $0.30; the last: exited 1: ..."; `block`, `runs`, `cost_usd`, `last`, `definition`,
+`held_at`), so it outlives the engine (read back from `faults.json`). It lifts when the block's definition or its
+prompt changes (a hash of the block as written, its agent and its prompt's text, kept with the hold; a reload that
+leaves the block as it was does not lift it, nor a restart: that would only spend three more failed runs), when the
+owner resumes it (`ergostat block NAME --resume`: `block.resumed`, `by: owner`; followed by the engine, or read from the
+record by one that starts later; three runs afresh), or under the modelling template's `accept: all` by policy after
+a cool-down of 15 min doubled for each resume by policy in the 24 hours before (15, 30, 60, 120 min), at most 4 a day,
+each a `block.resumed` with `policy`, `resume` of `most` and `cooldown`: one run's trial, held again at once if it
+fails; past that it is left to the owner and the fault says so. Without `accept: all` no cool-down lifts it: an AI
+failing three times in a row is the owner's to look at. (A run that spent money and changed nothing is not counted: an
+AI block that looks and finds nothing to do is healthy, and cannot be told cheaply from one that is stuck.)
+
 *How CPU and memory are measured.* One sampler thread serves every run at once (never a thread per run): every second
 it lists the processes once (`/proc` on Linux, one `ps` elsewhere), finds each run's tree (its process group: each run
 is a session of its own, and every descendant by parent), and keeps each process's last CPU time, the tree's summed

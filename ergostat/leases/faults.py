@@ -132,6 +132,9 @@ class Holds:
         An AI block takes nothing while the AI hold stands (the provider's usage limit, aihold.py): held, ``cause``
         ``usage-limit``, till its reset, then it takes again."""
         from .. import aihold
+        guard = getattr(self.e, "guard", None)
+        if guard is not None and guard.held(b, self.e.spec) is not None:   # held after failed runs (runguard.py): the
+            return False                                                  # fault says so
         if (b.type == "ai" or b.agent) and aihold.rung_held(self.e.spec, b) and (h := aihold.held(self.e.p.dir)):
             self.take_up(b.name)
             was = self.on.get(b.name)

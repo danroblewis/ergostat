@@ -84,6 +84,15 @@ a disturbance is added to the model.
   Inbox says "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass`
   does." `check` says what auto and all leave for the owner. And `pages: true` (or `on`) means `ask`, a wrong word is
   an error (it silently meant off); `redesign: false` and `review: false` mean off (they silently meant auto).
+- **An AI block that keeps failing is held** (2026-12-01, the owner, after the page drafter was started about once a
+  second, each run drafting with the AI and exiting 1, until `ai-daily` ran out). Every block's back-off between failed
+  runs the engine starts grows, 5 s doubled to 15 min, never a fixed second; an AI-spending block (`type: ai`, an AI
+  agent's, or one whose failed runs spent AI) is held after 3 errors in a row (failed, or all its output refused), an
+  engine fault saying which block, how many runs, what they cost and the last error. It lifts when its definition or
+  prompt changes, when the owner resumes it (`ergostat block NAME --resume`), or under `accept: all` by policy after a
+  cool-down (15 min doubled each time, at most 4 a day, each a one-run trial), as a breaker is reset; not by a reload or
+  a restart that leaves the block as it was, and not by a cool-down alone without `accept: all` (SPEC §9.1, *Failed
+  runs in a row*).
 - **`accept: all` resets tripped breakers** (2026-12-01, the owner: "accept: all should reset tripped breakers, yes, if
   that makes sense"; no "try again" clicking, retries automatic and bounded). A block's tripped breaker is reset by
   policy after a cool-down, its own trip window (a minute) doubled for each policy reset before it (1, 2, 4, 8, 16, 32

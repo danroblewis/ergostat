@@ -398,8 +398,9 @@ def cmd_block(args) -> int:
         print(person_done(p, spec, b, args.done, args.note))
         return 0
     from ..spec.triggers import own
-    if (args.approve or getattr(args, "reset", False)) and own(p.events, b.name):
-        print(f"a run of {b.name} answers for it to no one: its approvals and its breaker are the owner's", file=sys.stderr)
+    if (args.approve or getattr(args, "reset", False) or getattr(args, "resume", False)) and own(p.events, b.name):
+        print(f"a run of {b.name} answers for it to no one: its approvals, its breaker and its hold are the owner's",
+              file=sys.stderr)
         return 2
     if args.approve:
         if b.mode != "advise":
@@ -410,6 +411,14 @@ def cmd_block(args) -> int:
                      data={"note": args.note or "", **({"ask": ask[0]["seq"]} if ask else {})})
         print(f"approved: {b.name} runs " + (f"on event {ask[0]['data'].get('event_type')}" if ask else "with its latest command")
               + " (if ergostat is running here)")
+        return 0
+    if getattr(args, "resume", False):
+        from .. import faults, runguard
+        held = faults.read_state(p.dir).get(runguard.part_of(b.name))
+        p.events.add(runguard.RESUMED, item=b.name, source="person", data={"by": "owner", "note": args.note or "",
+                                                                           **({"held": held.get("why")} if held else {})})
+        print(f"resumed: {b.name} runs again as the model says (if ergostat is running here)" if held else
+              f"resumed: {b.name} was not held; its back-off after failed runs starts afresh")
         return 0
     if getattr(args, "reset", False):
         if b.on is None:
