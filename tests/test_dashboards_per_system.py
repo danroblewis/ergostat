@@ -148,5 +148,5 @@ def test_the_links_ergostat_writes_are_at_their_canonical_addresses(tmp_path):
     assert link(spec, "/item/nobody/3") == "/item/nobody/3"            # no projection sees it
     assert link(spec, "/diagram?view=blocks&around=block/x") == "/diagrams?view=blocks&around=block/x"
     assert link(spec, "/diagram?system=desk&view=blocks") == "/desk/diagrams?view=blocks"
-    assert link(spec, "/record?match=x") == "/events?match=x"
+    assert link(spec, "/record?match=x") == "/query?source=events&match=x"
     assert link(spec, "https://elsewhere/x") == "https://elsewhere/x"

@@ -34,7 +34,7 @@ export const SETS: Record<Design, DesignSet> = { current: CURRENT, v1: V1, v2: V
 
 /** A page's name in words. */
 export const PAGE_WORDS: Record<PageName, string> = {
-  overview: "overview", diagrams: "Diagrams page", goals: "Goals page", agents: "Agents page", events: "Events page",
+  overview: "overview", diagrams: "Diagrams page", goals: "Goals page", agents: "Agents page",
   inbox: "Inbox", agent: "agent page", goal: "goal page", projection: "projection list", item: "item page",
   session: "session page",
 };

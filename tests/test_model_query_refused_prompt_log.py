@@ -53,7 +53,7 @@ def test_an_items_refused_changes_are_rows_newest_first_from_its_fold(chirp):
     rs = rows(got)
     assert [r["type"] for r in rs] == ["task.started", "task.started"] and rs[0]["time"] > rs[1]["time"]
     assert rs[0]["why"] == 'cost: "more" is not number' and rs[0]["form"] == "data" and rs[0]["event"]
-    assert rs[0]["link"] == f"/events?match=task.started&from={rs[0]['time']}&to={rs[0]['time']}"
+    assert rs[0]["link"] == f"/query?source=events&match=task.started&from={rs[0]['time']}&to={rs[0]['time']}"
     from ergostat.spec import items as its
     assert [r["event"] for r in rs] == [r["event"] for r in reversed(its.fold(
         "task/9", chirp.events.query(n=None, item="task/9"), chirp.model.spec.items["task"]).refused)]

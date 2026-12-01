@@ -55,11 +55,11 @@
      "a top-level default"
     ],
     [
-     "/events",
+     "/query",
      {
       "scope": "",
       "kind": "dashboard",
-      "name": "events"
+      "name": "query"
      },
      "a top-level default"
     ],
@@ -691,7 +691,7 @@
   {
    "name": "unreachable",
    "files": {
-    "ergostat.yaml": "name: unreachable\ninclude: [factory.yaml]\nsystems:\n  factory: {}\n  review: {within: factory}\n  goals: {within: factory}\n  api: {}\nprojections:\n  events: {query: \"glob(key, 'ev/*')\", fields: {state: {values: [a]}}}\n  static: {query: \"glob(key, 'st/*')\", fields: {state: {values: [a]}}}\nstocks:\n  seen: {unit: events, sensor: {projection: events, state: a}}\n  waiting: {system: review, unit: things, sensor: {manual: true}}\n",
+    "ergostat.yaml": "name: unreachable\ninclude: [factory.yaml]\nsystems:\n  factory: {}\n  review: {within: factory}\n  goals: {within: factory}\n  api: {}\nprojections:\n  query: {query: \"glob(key, 'ev/*')\", fields: {state: {values: [a]}}}\n  static: {query: \"glob(key, 'st/*')\", fields: {state: {values: [a]}}}\nstocks:\n  seen: {unit: events, sensor: {projection: query, state: a}}\n  waiting: {system: review, unit: things, sensor: {manual: true}}\n",
     "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  review:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.waiting | as series\"}}\n"
    },
    "resolve": [
@@ -714,11 +714,11 @@
      "2 before 3: the default"
     ],
     [
-     "/events",
+     "/query",
      {
       "scope": "",
       "kind": "dashboard",
-      "name": "events"
+      "name": "query"
      },
      "2 before 4: the default"
     ],
@@ -732,7 +732,7 @@
     [
      {
       "kind": "projection",
-      "name": "events"
+      "name": "query"
      },
      null,
      null
@@ -754,7 +754,7 @@
     ],
     [
      "projection",
-     "events"
+     "query"
     ],
     [
      "projection",

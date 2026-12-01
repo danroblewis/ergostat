@@ -27,7 +27,7 @@ RESERVED = ("api", "static")
 # the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs: Story 1's design directions beside
 # today's, `current`); chosen per viewer in the header, the project's default its `page-design:`
 DESIGNS = ("current", "v1", "v2", "v3", "v4", "v5")
-BUILTIN = ("overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item")
+BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
 # dashboard named as a projection is that projection's page and binds ``$projection`` too. Every dashboard binds
@@ -43,7 +43,7 @@ ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "it
 # the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
 # `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
 # one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
-PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "events": (), "inbox": (),
+PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox": (),
               "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
               "session": ("item",)}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so

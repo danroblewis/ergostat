@@ -84,7 +84,7 @@ def test_refused_a_log_tail_and_a_setpoint_in_its_unit_are_drawn(browser, site):
     refused.locator("tbody tr").first.wait_for(timeout=WAIT)
     assert refused.locator("tbody tr").count() == 1
     link = refused.locator("tbody tr a", has_text="task.started")
-    assert "/events?match=task.started&from=" in (link.get_attribute("href") or "")
+    assert "/query?source=events&match=task.started&from=" in (link.get_attribute("href") or "")
     assert 'cost: "lots" is not number' in refused.inner_text() and "Events recorded that changed nothing." in refused.inner_text()
     assert pg.locator(".panel", has_text="Nothing refused").count() == 0                 # (quiet: nothing to say)
 

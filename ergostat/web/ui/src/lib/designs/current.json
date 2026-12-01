@@ -494,7 +494,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'No projection is defined here yet, so none takes the ' || n || ' events ' || srcs || ' recorded in the window: each is on the Events page, and a projection (the + in the nav bar) folds them into objects.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
+      "sql": "select 'No projection is defined here yet, so none takes the ' || n || ' events ' || srcs || ' recorded in the window: each is on the Query page (its events source), and a projection (the + in the nav bar) folds them into objects.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
      },
      "draw": {
       "format": "markdown",
@@ -1442,34 +1442,6 @@
       "search": true,
       "finished": "hide",
       "address": true
-     }
-    }
-   ]
-  },
-  "events": {
-   "title": "Events",
-   "panels": [
-    {
-     "panel": "log",
-     "id": "events",
-     "title": "Events, the latest recorded first",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "events": "",
-      "system": "$system"
-     },
-     "draw": {
-      "fold": true,
-      "filter": [
-       "query",
-       "unexplained",
-       "scope",
-       "remotes",
-       "runs"
-      ],
-      "address": true,
-      "read": true
      }
     }
    ]

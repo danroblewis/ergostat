@@ -1446,7 +1446,7 @@ def refused(a: Asker, ids: list[str], at) -> Rows:
     got = a.refused(ids[0]) or []
     rows = [{"time": r.get("time"), "type": r.get("type"), "form": r.get("form"), "why": r.get("why"),
              "event": r.get("event"),
-             "link": (f"/events?match={quote(str(r.get('type') or ''), safe='')}&from={r['time']}&to={r['time']}"
+             "link": (f"/query?source=events&match={quote(str(r.get('type') or ''), safe='')}&from={r['time']}&to={r['time']}"
                       if r.get("time") is not None else None)} for r in got[:MOST_ROWS]]
     return Rows("refused", cols, rows)
 
@@ -1766,7 +1766,7 @@ def decisions(a: Asker, goals: list[str]) -> Rows:
             continue
         a.computed_reading(f"goal.{name}", "decisions")
         got = of(a.p, name, a.since, a.until)
-        link = (f"/events?item={q(name, safe='')}&match=controller.decided&from={a.since}&to={a.until}")
+        link = (f"/query?source=events&item={q(name, safe='')}&match=controller.decided&from={a.since}&to={a.until}")
         for words, n in got.get("kinds") or ():
             rows.append({"goal": name, "decision": str(words).replace("#", "N"), "count": n, "link": link})
     cols = [col("decision", role="dim", cls=COMPUTED), col("count", "number", "measure", COMPUTED),
@@ -1896,7 +1896,7 @@ def crossings(a: Asker, goals: list[str]) -> Rows:
             rows.append({"goal": name, "time": e["time"], "crossing": "missed" if off else "met", "value": d.get("value"),
                          "how far": off_by_words(d.get("setpoint") or c.setpoint, d.get("error"), c.tolerance, unit, True)
                          if off else None,
-                         "link": f"/events?about={q(name, safe='')}&from={e['time']}&to={to}"})
+                         "link": f"/query?source=events&about={q(name, safe='')}&from={e['time']}&to={to}"})
     rows.sort(key=lambda r: -r["time"])
     cols = [col("time", "time", cls=COMPUTED), col("crossing", role="dim", cls=COMPUTED),
             col("value", "number", "measure", COMPUTED), col("how far", cls=COMPUTED), col("link", cls=COMPUTED)]
@@ -2595,7 +2595,7 @@ def group_query(f: dict) -> str:
 
 
 def _events_at(q: str) -> str:
-    return "/events?q=" + quote(q, safe="")
+    return "/query?source=events&q=" + quote(q, safe="")
 
 
 def item_at(i: str, projection: str | None = None) -> str:

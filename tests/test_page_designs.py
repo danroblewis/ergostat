@@ -84,7 +84,7 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
 # each design's own pages (every other page is today's: current's, which has every page), and the projections it gives
 # an item page of their own
 DESIGN_PAGES = {
-    "current": ({"overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "item", "session",
+    "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
                  "projection"}, set()),
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),

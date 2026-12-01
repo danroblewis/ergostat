@@ -52,7 +52,7 @@ export function GoalDecisions({ goal, lp, most = 6 }: { goal: string; lp: any; m
       </table>
       <p className="small">
         <AppLink to={eventsHref(`item=${encodeURIComponent(goal)}&match=controller.decided${lp.since != null ? `&from=${lp.since}&to=${lp.until}` : ""}`)}
-          title="Each decision of its controller in the window, in the Events">Each one in the Events</AppLink>
+          title="Each decision of its controller in the window, on the Query page">Each one on the Query page</AppLink>
       </p>
     </>
   );

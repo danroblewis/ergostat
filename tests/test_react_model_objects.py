@@ -45,7 +45,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     pg = opened(browser, objs + "/overview")
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)
     got = sections(pg)
-    assert got[0] == ["Overview", "Diagrams", "Events"]
+    assert got[0] == ["Overview", "Diagrams", "Query"]
     assert got[1] == ["Inbox", "Goals", "Agents", "ergostat"]
     assert got[2] == ["ticket"]
     assert pg.locator("#nav .nav-bar-sep").count() == 2

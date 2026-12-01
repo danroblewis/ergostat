@@ -11,12 +11,12 @@ import { AppLink, Loading } from "./ui";
 
 type Got<T> = { data: T | undefined; error: Error | null };
 
-/** Nothing to show: said so, and with a filter, a link to the Events without it (this address's, on an Events page;
+/** Nothing to show: said so, and with a filter, a link to the events without it (this address's, on the Query page;
  *  else the panel's system's). */
 export function NothingRecorded({ match, scope = {} }: { match?: string; scope?: Record<string, unknown> }) {
   const here = useLocation();
   if (!match) return <p className="muted">Nothing recorded yet.</p>;
-  const onEvents = /(^|\/)events\/?$/.test(here.pathname);
+  const onEvents = /(^|\/)query\/?$/.test(here.pathname);
   const { system, ...rest0 } = scope;
   const q = new URLSearchParams(onEvents ? here.search
     : Object.entries(rest0).filter(([, v]) => v != null && v !== "" && v !== false).map(([k, v]) => [k, v === true ? "1" : String(v)]));

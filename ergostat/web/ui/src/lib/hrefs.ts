@@ -35,11 +35,11 @@ export const goalHref = (name: string, scope?: string | null) =>
 /** A dashboard the model writes, by its full name (SYSTEM.NAME), or a default (overview, goals...) in `scope`. */
 export const dashboardHref = (name: string, scope?: string | null) =>
   (table && href(table, { kind: "dashboard", name }, scope)) || `/${enc(name.includes(".") ? name.split(".").pop()! : name)}`;
-/** A system's default dashboard (its Overview, Diagrams, Goals, Agents, Events): /SYSTEM/NAME, /NAME at the top level. */
+/** A system's default dashboard (its Overview, Diagrams, Goals, Agents, Query): /SYSTEM/NAME, /NAME at the top level. */
 export const scopeHref = (system: string | null | undefined, name = "overview", q = "") =>
   withQ((table && href(table, { kind: "dashboard", name }, system || "")) || `/${name}`, q);
-/** A system's Events, narrowed (`q`: match=, item=, about=...). */
-export const eventsHref = (q = "", system = "") => scopeHref(system, "events", q);
+/** A system's events: its Query page on the events source, drawn as a log, narrowed (`q`: match=, item=, about=...). */
+export const eventsHref = (q = "", system = "") => scopeHref(system, "query", `source=events${q ? `&${q.replace(/^[?&]/, "")}` : ""}`);
 
 type DiagramAt = { view?: "dynamics" | "blocks" | "process"; system?: string; item?: string; projection?: string; around?: string; projections?: string };
 

@@ -40,7 +40,7 @@
       "patternProperties": {
         "^ergostat\\.": {"description": "A built-in projection's items' own pages (ergostat.agent: one agent's, ergostat.goal: one goal's), by the item's key: items: KEY: a dashboard. A declared projection's are under its own dashboards: items:.", "type": "object", "additionalProperties": false, "properties": {"items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}
       },
-      "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "events", "inbox", "agent", "goal", "projection", "item", "session"]}, {"pattern": "^ergostat\\."}]},
+      "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "projection", "item", "session"]}, {"pattern": "^ergostat\\."}]},
       "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
     },
     "budget": {

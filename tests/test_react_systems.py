@@ -88,7 +88,7 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
     pg = opened(browser, url + "/overview")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('plant')", timeout=WAIT)
     pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'run')", timeout=WAIT)
-    assert nav(pg) == ["Overview", "Diagrams", "Events", "Inbox", "Goals", "Agents", "ergostat", "run"]   # its own: run
+    assert nav(pg) == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "ergostat", "run"]   # its own: run
     tree = pg.locator(".system-menu .menu-btn")
     tree.click()
     items = pg.locator(".system-menu .menu-item").all_inner_texts()
@@ -97,7 +97,7 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
     pg.wait_for_url("**/factory/qa/overview", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('qa')", timeout=WAIT)
     pg.wait_for_function("() => [...document.querySelectorAll('#nav a')].some((a) => a.textContent === 'note')", timeout=WAIT)
-    assert [x for x in nav(pg) if x != "ergostat"] == ["Overview", "Diagrams", "Events", "Inbox", "Goals", "Agents", "note"]
+    assert [x for x in nav(pg) if x != "ergostat"] == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "note"]
     assert "qa" in tree.inner_text()                                       # the tree says where the address is
     pg.locator("[data-panel='goals'] table.general-table tbody tr", has_text="few-notes").wait_for(timeout=WAIT)
     assert "some-runs" not in pg.locator("[data-panel='goals']").inner_text()  # qa's goals, not the top level's
@@ -106,13 +106,13 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
 
 
 def test_choosing_another_system_keeps_the_page_when_it_has_one(browser, plant):
-    """On a default dashboard (Events, Goals, ...), choosing another system lands on the same page there; on a page
+    """On a default page (Query, Goals, ...), choosing another system lands on the same page there; on a page
     only one system has (a projection's list), on its Overview."""
     _, url = plant
-    pg = opened(browser, url + "/events")
+    pg = opened(browser, url + "/query")
     tree = pg.locator(".system-menu .menu-btn")
     tree.wait_for(timeout=WAIT)
-    for page in ("events", "goals", "agents", "diagrams", "inbox"):
+    for page in ("query", "goals", "agents", "diagrams", "inbox"):
         pg.goto(url + "/" + page)
         tree.click()
         pg.locator(".system-menu .menu-item", has_text="qa").click()
@@ -167,14 +167,14 @@ def test_a_projection_and_its_item_in_a_subsystem_and_a_deeper_address_redirects
 
 def test_a_systems_events_are_only_those_behind_what_it_contains(browser, plant):
     _, url = plant
-    pg = opened(browser, url + "/factory/qa/events")
+    pg = opened(browser, url + "/factory/qa/query?source=events")
     panel = pg.locator(".panel.panel-kind-log")
     panel.locator("tbody tr").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('.panel-kind-log').innerText.includes('note.open')", timeout=WAIT)
     text = panel.inner_text()
     assert "ticket.new" not in text and "run.going" not in text
     pg.close()
-    pg = opened(browser, url + "/events")                                    # the top level's: every event
+    pg = opened(browser, url + "/query?source=events")                       # the top level's: every event
     pg.wait_for_function("() => ['note.open', 'ticket.new', 'run.going'].every((t) => "
                          "document.querySelector('.panel-kind-log')?.innerText.includes(t))", timeout=WAIT)
     assert settled(pg) == []

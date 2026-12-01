@@ -100,7 +100,7 @@ export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?
     <>
       {d.transcript_events > 0 && (
         <Note>{d.transcript_events} more events are its transcript's lines (claude.*), folded into its fields;{" "}
-          <Link to={eventsHref(`item=${encodeURIComponent(d.id)}`)}>all of them in the Events</Link>.</Note>
+          <Link to={eventsHref(`item=${encodeURIComponent(d.id)}`)}>all of them on the Query page</Link>.</Note>
       )}
       {pager}
       {all.length ? (

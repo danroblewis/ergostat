@@ -19,8 +19,8 @@ def test_each_crossing_newest_first_with_how_far_it_was_off(loop):  # noqa: F811
     assert (met["crossing"], met["value"], met["how far"]) == ("met", 18, None)
     assert (missed["crossing"], missed["value"]) == ("missed", 31) and "11" in missed["how far"]
     assert missed["time"] == pytest.approx(NOW - 600)
-    assert missed["link"] == f"/events?about=inbox-short&from={NOW - 600}&to={NOW - 300}"   # to the next crossing
-    assert met["link"].startswith(f"/events?about=inbox-short&from={NOW - 300}&to=")
+    assert missed["link"] == f"/query?source=events&about=inbox-short&from={NOW - 600}&to={NOW - 300}"   # to the next crossing
+    assert met["link"].startswith(f"/query?source=events&about=inbox-short&from={NOW - 300}&to=")
 
 
 def test_a_goal_that_did_not_cross_has_none_and_rows_are_not_a_goal(loop):  # noqa: F811

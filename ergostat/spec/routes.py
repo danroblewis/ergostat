@@ -53,7 +53,7 @@ from urllib.parse import quote, unquote
 from .scope import TOP, scope
 
 RESERVED = ("api", "static")
-DEFAULTS = ("overview", "diagrams", "goals", "agents", "events", "inbox")
+DEFAULTS = ("overview", "diagrams", "goals", "agents", "query", "inbox")
 SHOWS = {"goals": "goal", "agents": "agent"}        # a default dashboard whose next segment names one thing
 # the built-in projections whose list is a default dashboard and whose objects are the things under it (modelitems.py):
 # the projection is at its system's Goals or Agents, an object at its goal's or agent's own address
@@ -476,8 +476,8 @@ def events_of(spec, system: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
 def link(spec, path: str | None) -> str | None:
     """A link ergostat writes (an inbox entry's, a why's evidence) at its canonical address: ``/item/ID`` at its
     projection's (``/factory/ticket/12``; one no projection, or several, see stays ``/item/ID``), ``/agent/NAME``,
-    ``/agents/NAME`` and ``/goals/NAME`` at the agent's or goal's (``/factory/goals/NAME``), ``/diagram?...`` at the Diagrams of the system it names (``system=``), ``/record?...`` at
-    ``/events?...``. Anything else is returned as it is."""
+    ``/agents/NAME`` and ``/goals/NAME`` at the agent's or goal's (``/factory/goals/NAME``), ``/diagram?...`` at the Diagrams of the system it names (``system=``), ``/record?...`` at the
+    Query page on events (``/query?source=events&...``). Anything else is returned as it is."""
     if not path or spec is None or not path.startswith("/"):
         return path
     base, _, q = path.partition("?")
@@ -506,7 +506,7 @@ def link(spec, path: str | None) -> str | None:
         at = href(t, {"kind": "dashboard", "name": "diagrams"}, system if system in t["scopes"] else TOP)
         return (at or "/diagrams") + (f"?{rest}" if rest else "")
     if base == "/record":
-        return "/events" + tail
+        return "/query?source=events" + (f"&{q}" if q else "")
     return path
 
 

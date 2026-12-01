@@ -1,0 +1,137 @@
+"""The Query page (docs/stories/02-query-page.md, the owner's 2026-11-30): one panel without its dashboard, in each of
+the four sources; changing the kind keeps the query; the address reproduces what is asked; Add to a dashboard writes
+the panel into the model as the dashboard's own Save does.
+
+It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.py) does."""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import parse_qs, quote, urlparse
+
+import pytest
+
+from ergostat import web
+from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+
+pytestmark = pytest.mark.slow
+
+SQL = "select source, sum(n) as n from events group by source order by n desc"
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    d = tmp_path_factory.mktemp("query") / EXAMPLE
+    p = project_with_items(d)
+    server, url = web.serve(p, 0)
+    try:
+        yield url, d
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def asked(pg) -> dict:
+    return {k: v[0] for k, v in parse_qs(urlparse(pg.url).query).items()}
+
+
+def box(pg) -> str:
+    return pg.locator(".query-box .cm-content").inner_text().strip()
+
+
+def test_each_source_runs_and_the_nav_names_query(browser, site):
+    url, _ = site
+    pg = opened(browser, url + "/query")
+    pg.wait_for_selector("#nav a:has-text('Query')", timeout=WAIT)
+    assert "Events" not in pg.locator("#nav a").all_inner_texts()
+    # the model query, the default source: run with ⌘↵ (Ctrl on others), a step Back returns to
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type("all | where kind = goal | as table")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Control+Enter")
+    pg.wait_for_url(re.compile(r".*/query\?q="), timeout=WAIT)
+    pg.locator(".query-drawn .panel-kind-table tbody tr", has_text="inbox-short").wait_for(timeout=WAIT)
+    # SQL, by the address
+    pg.get_by_label("SQL").check()
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('source') === 'sql'", timeout=WAIT)
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type(SQL)
+    pg.get_by_role("button", name=re.compile("^Run")).click()
+    pg.wait_for_function("() => document.querySelector(\"[data-testid='query-answer']\")?.innerText.includes('rows')",
+                         timeout=WAIT)
+    pg.locator(".query-drawn .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
+    # PromQL: its answer said (series, or why not), never nothing
+    pg.get_by_label("PromQL").check()
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type("up")
+    pg.get_by_role("button", name=re.compile("^Run")).click()
+    pg.wait_for_function("() => (document.querySelector(\"[data-testid='query-answer']\")?.innerText || '').trim().length > 0",
+                         timeout=WAIT)
+    # the events, as a log: what the Events page was (the latest first, rows linking to their items)
+    pg.get_by_label("events").check()
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('source') === 'events'", timeout=WAIT)
+    log = pg.locator(".query-drawn .panel-kind-log")
+    log.locator("tbody tr").first.wait_for(timeout=WAIT)
+    assert log.locator("a", has_text="ticket/3").count() >= 1
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type("working")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Enter")                                           # one line: Enter runs it
+    pg.wait_for_function("() => document.querySelector(\"[data-testid='events-query-count']\")?.textContent"
+                         ".startsWith('2 events match')", timeout=WAIT)
+    assert asked(pg)["q"] == "working"
+    pg.go_back()                                                         # Back: the run before, every event
+    pg.wait_for_function("() => !new URLSearchParams(location.search).has('q')", timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_changing_the_kind_keeps_the_query_and_the_address_reproduces_it(browser, site):
+    url, _ = site
+    pg = opened(browser, url + "/query?source=sql&q=" + quote(SQL))
+    pg.locator(".query-drawn .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
+    pg.get_by_label("Kind of panel").select_option("bars")
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'bars'", timeout=WAIT)
+    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
+    assert asked(pg)["q"] == SQL and box(pg) == SQL                      # the query kept
+    pg.locator(".query-folds summary", has_text="YAML of this panel").click()
+    yaml = pg.locator(".query-yaml").inner_text()
+    assert "panel: bars" in yaml and "sql: select source" in yaml
+    link = pg.url
+    pg.close()
+    pg = opened(browser, link)                                           # the same view, from its link alone
+    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
+    assert box(pg) == SQL
+    assert pg.get_by_label("SQL").is_checked()
+    assert pg.get_by_label("Kind of panel").input_value() == "bars"
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_add_to_a_dashboard_saves_the_panel_into_the_model(browser, site):
+    url, d = site
+    pg = opened(browser, url + "/query?source=sql&kind=bars&q=" + quote(SQL))
+    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
+    pg.get_by_role("button", name="Add to a dashboard…").click()
+    dialog = pg.locator("[role=dialog]")
+    dialog.get_by_label("Dashboard").select_option("")                   # a new one
+    dialog.get_by_label("Its name").fill("found")
+    dialog.get_by_label("The panel's title").fill("Events by source")
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    dialog.get_by_role("status").wait_for(timeout=WAIT)
+    assert "Added to found" in dialog.get_by_role("status").inner_text()
+    text = (d / "ergostat.yaml").read_text()
+    assert re.search(r"^  found:", text, re.M), text
+    assert "Events by source" in text and "select source, sum(n)" in text
+    dialog.get_by_role("button", name="Close").click()
+    # a second panel appended to the one just made, its first kept
+    pg.get_by_label("Kind of panel").select_option("table")
+    pg.get_by_role("button", name="Add to a dashboard…").click()
+    dialog.get_by_label("Dashboard").select_option("found")
+    dialog.get_by_label("The panel's title").fill("As a table")
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    dialog.get_by_role("status").wait_for(timeout=WAIT)
+    text = (d / "ergostat.yaml").read_text()
+    assert "Events by source" in text and "As a table" in text, text
+    assert settled(pg) == []
+    pg.close()

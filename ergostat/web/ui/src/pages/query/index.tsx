@@ -1,0 +1,315 @@
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { stringify } from "yaml";
+import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
+import { viewOfQuery } from "../../components/diagram/model";
+import { PanelBox, type PanelDef } from "../../components/panels";
+import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFrame, KindHead, kindChanged, PLACEHOLDER, SOURCES,
+  isComponent, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
+import { useComponentAnswers } from "../../components/panels/kinds/general";
+import { filled } from "../../components/panels/normalize";
+import { QueryEditor } from "../../components/query";
+import { useApi } from "../../hooks/useApi";
+import { apiGet, apiSend } from "../../lib/api";
+import { dashboardHref } from "../../lib/hrefs";
+import { useDashboards } from "../../state/dashboards";
+
+/* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
+   without its dashboard, like an explorer. A source (the model query first, SQL, PromQL, the record's events), its
+   query in that source's box, run with Run or ⌘↵; under it the answer's shape and size, the kind of panel that draws it
+   and how ("Options"), then the panel drawn; its first rows, its YAML and this browser's recent queries folded below,
+   and what to do with it: add it to a dashboard of this system (a new one, or one the model has, through the same Save
+   the dashboard's editor writes), copy its YAML, copy the link. It is the panel editor's parts (components/panels/editor)
+   laid out as a page; nothing is saved here (no named queries: the link and the recent ones are enough).
+
+   Everything chosen is in the address (source=, q=, kind=, draw= as JSON; the window is the header's), so a link
+   reproduces it; each Run is a step Back can return to, a kind or an option changed replaces the step. Changing the
+   kind keeps the query and the options the new kind takes (the editor's kindChanged). The events source drawn as a
+   log is what the Events page was: the latest first, its filter in the address (q=, match=, item=, about=, from=,
+   to=, runs=1...: the log's own, draw.address), its rows linking to their items, asked again every 3 s. */
+
+const KINDS_FIRST: Record<Src, string> = { model: "table", sql: "table", promql: "time-chart", events: "log" };
+/** The events source drawn as a log: the Events page's log, its filter in the address (the page's box is its query). */
+const LOG_DRAW = { fold: true, filter: ["unexplained", "scope", "remotes", "runs"], address: true, read: true };
+const EVERY_EVENTS = 3000;           // ms: the record is asked again this often, as the Events page did
+const EVERY = 30000;
+const RECENT = "ergostat.recent-queries";
+const RECENT_MOST = 12;
+const isSrc = (v: unknown): v is Src => typeof v === "string" && (SOURCES as [string, string][]).some(([s]) => s === v);
+
+/** What the page asks, as the address says it. */
+export type Asked = { source: Src; text: string; kind: string; draw: Record<string, unknown>; system: string;
+  /** the panel as it would be saved: `{panel, query, draw}` */
+  panel: PanelDef };
+
+type Recent = { source: Src; q: string; kind?: string };
+
+function recentRead(): Recent[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT) || "[]");
+    return Array.isArray(v) ? v.filter((r) => r && isSrc(r.source) && typeof r.q === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function recentKeep(r: Recent) {
+  try {
+    const rest = recentRead().filter((x) => !(x.source === r.source && x.q === r.q));
+    localStorage.setItem(RECENT, JSON.stringify([r, ...rest].slice(0, RECENT_MOST)));
+  } catch { /* this browser keeps none */ }
+}
+
+/** The query in source `s` as a component's `query:` entry (the events source drawn as a log: the log's `events:`). */
+function entryOf(s: Src, text: string, log: boolean): Record<string, unknown> {
+  if (s === "events") return log ? { events: text, system: "$system" } : { source: "events", text };
+  return { [s]: text };
+}
+
+/** The panel as it would be saved (Copy YAML, Add to a dashboard): its kind, its query, how it is drawn. */
+export function panelOf(s: Src, text: string, kind: string, draw: Record<string, unknown>): PanelDef {
+  return { panel: kind, query: entryOf(s, text, kind === "log"), ...(Object.keys(draw).length ? { draw } : {}) } as PanelDef;
+}
+
+/** The address's draw=, as the options it says (none, or not a map: none). */
+function drawOf(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => undefined);
+
+export default function QueryPage({ system = "", goalAction }: { system?: string;
+  /** "Make a goal…": what the action row draws for the query asked (none: nothing is drawn there) */
+  goalAction?: (asked: Asked) => ReactNode }) {
+  const [params, setParams] = useSearchParams();
+  const source: Src = isSrc(params.get("source")) ? (params.get("source") as Src) : "model";
+  const text = params.get("q") || "";
+  const kind = params.get("kind") || KINDS_FIRST[source];
+  const drawRaw = params.get("draw");
+  const draw = useMemo(() => drawOf(drawRaw), [drawRaw]);
+  const log = source === "events" && kind === "log";
+  const bind = useMemo(() => ({ system }), [system]);
+  const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
+  const schema = kinds.data?.[kind];
+
+  // the box's text, run into the address by Run; each source's last text, given back when it is chosen again
+  const [typed, setTyped] = useState(text);
+  useEffect(() => setTyped(text), [text]);
+  const [bySource, setBySource] = useState<Partial<Record<Src, string>>>({});
+  const [held, setHeld] = useState<Held>({ top: {}, draw: {} });
+  const [said, setSaid] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [recent, setRecent] = useState<Recent[]>(recentRead);
+
+  const panel = useMemo(() => panelOf(source, text, kind, draw), [source, text, kind, draw]);
+  const asked: Asked = { source, text, kind, draw, system, panel };
+  const drawn: PanelDef = useMemo(() => filled({
+    ...(log ? { ...panel, query: { events: "", system: "$system" }, draw: { ...LOG_DRAW, ...draw }, fit: true } : panel),
+    id: "query", size: "full", title: "" } as PanelDef, bind), [log, panel, draw, bind]);
+  // the answer's shape and size (the editor's line), asked as the panel asks it, by an id of its own
+  const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log ? [{ ...entryOf(source, text, false), id: "q" }] : [] } as PanelDef,
+    bind), id: "query-answer" });
+  const result = answers.by.get("q");
+
+  const change = (set: Record<string, string | null>, push: boolean) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    for (const [k, v] of Object.entries(set)) { if (v == null || v === "") n.delete(k); else n.set(k, v); }
+    return n;
+  }, { replace: !push });
+  const run = (t = typed) => {
+    change({ q: t.trim() ? t : null }, true);
+    if (t.trim()) {
+      recentKeep({ source, q: t, kind: params.get("kind") || undefined });
+      setRecent(recentRead());
+    }
+  };
+  const onSource = (s: Src) => {
+    if (s === source) return;
+    setBySource((m) => ({ ...m, [source]: typed }));
+    setHeld({ top: {}, draw: {} });
+    change({ source: s, q: bySource[s] || null, kind: null, draw: null }, true);
+  };
+  const onKind = (k: string) => {
+    const next = kindChanged(panel, k, kinds.data, held);
+    setHeld(next.held);
+    const d = next.d.draw && typeof next.d.draw === "object" ? next.d.draw as Record<string, unknown> : {};
+    change({ kind: k === KINDS_FIRST[source] ? null : k, draw: Object.keys(d).length ? JSON.stringify(d) : null }, false);
+  };
+  const setDraw = (k: string, v: unknown) => {
+    if (k !== "draw") return;
+    const d = v && typeof v === "object" ? v as Record<string, unknown> : {};
+    change({ draw: Object.keys(d).length ? JSON.stringify(d) : null }, false);
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    }
+  };
+  const yaml = stringify(panel);
+  const empty = !text.trim() && !log;
+
+  return (
+    <Page className="query-page" title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
+      actions={<Button className="primary" onClick={() => run()} title="Run the query (⌘↵)">Run <span className="muted">⌘↵</span></Button>}>
+      <fieldset className="query-box" onKeyDownCapture={keys}>
+        <legend>
+          Source:{" "}
+          {SOURCES.map(([s, label]) => (
+            <label key={s} className="query-source">
+              <input type="radio" name="query-source" value={s} checked={s === source} onChange={() => onSource(s)} /> {s === "model" || s === "events" ? s : label}
+            </label>
+          ))}
+        </legend>
+        <QueryEditor key={source} source={EDITOR[source]} value={typed} label="Query" placeholder={PLACEHOLDER[source]}
+          variables={source === "model" ? ["system", "item", "agent", "goal", "projection", "session"] : undefined}
+          problems={result?.error && source === "model" && Array.isArray(result.error_span)
+            ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
+          onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} />
+        <p className="muted small query-help">
+          {source === "model" ? "A model query: what to read | what to keep | as a shape (table, series, graph...)."
+            : source === "sql" ? "SQL over the item views; :system, :since and :until are the page's."
+            : source === "promql" ? "PromQL over the metrics; $window is the header's window."
+            : "An expression of the event (plain words search for them); none: every event, the latest first."}
+          {" "}{source === "events" ? "Enter or ⌘↵ runs it." : "⌘↵ runs it."}
+        </p>
+      </fieldset>
+
+      <div className="query-answer-row">
+        <div className="query-answer" data-testid="query-answer">
+          {empty ? <span className="muted small">Write a query and run it.</span>
+            : log ? <span className="muted small">The record's events, the latest first{text.trim() ? ", those the query matches: how it was read is said over them" : ""}.</span>
+            : result?.error && source === "model" ? null           // (said under the box, where it is)
+            : <AnswerLine src={source} result={result} />}
+          <ErrorNote error={answers.error} />
+        </div>
+        <KindHead kind={kind} schema={schema} onKind={onKind} results={isComponent(kind) ? answers.results : undefined}
+          draw={draw} query={panel.query} />
+      </div>
+      {schema?.draw && (
+        <details className="query-options">
+          <summary>Options</summary>
+          {kind === "diagram"
+            ? <DrawForm d={panel} options={schema.draw} set={setDraw} view={viewOfQuery(text || "$system | as dynamics")} />
+            : <ComponentDrawForm d={panel} options={schema.draw} set={setDraw} bind={bind} />}
+        </details>
+      )}
+
+      <section className="query-drawn" aria-label="The answer drawn">
+        {empty || result?.error ? null : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
+      </section>
+
+      <div className="query-folds">
+        <details>
+          <summary>Rows (first 50, as a table)</summary>
+          {result ? <AnswerRows result={result} n={50} /> : <p className="muted small">No rows asked yet.</p>}
+        </details>
+        <details>
+          <summary>YAML of this panel</summary>
+          <pre className="query-yaml" aria-label="The panel as YAML">{yaml}</pre>
+        </details>
+        <details>
+          <summary>Recent queries</summary>
+          {recent.length ? (
+            <ul className="query-recent">
+              {recent.map((r, i) => {
+                const q = new URLSearchParams({ source: r.source, q: r.q, ...(r.kind ? { kind: r.kind } : {}) });
+                return <li key={i}><AppLink to={`?${q}`}><Muted small>{r.source}</Muted> <code>{r.q}</code></AppLink></li>;
+              })}
+            </ul>
+          ) : <p className="muted small">None yet in this browser.</p>}
+        </details>
+      </div>
+
+      <div className="query-actions">
+        <Button onClick={() => setAdding(true)} disabled={empty}>Add to a dashboard…</Button>
+        <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }}>Copy YAML</Button>
+        <Button onClick={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Button>
+        {goalAction?.(asked)}
+        {said && <span className="muted small" role="status">{said}</span>}
+      </div>
+      {adding && <AddToDashboard panel={panel} system={system} onDone={(w) => { setAdding(false); if (w) setSaid(""); }} />}
+    </Page>
+  );
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,63}$/;
+const NEW = "";
+
+/** Add to a dashboard…: one the model has in this system, or a new one, the panel appended at its end and saved as the
+ *  dashboard's own editor saves it (POST /api/dashboards/save: written into the model at once). */
+function AddToDashboard({ panel, system, onDone }: { panel: PanelDef; system: string; onDone: (where: string | null) => void }) {
+  const { list, refresh } = useDashboards();
+  const mine = (list || []).filter((d) => d.declared && !d.projection && !d.page && (d.system || "") === system);
+  const [to, setTo] = useState(mine[0]?.name ?? NEW);
+  const [name, setName] = useState("");
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const isNew = to === NEW;
+  const add = async () => {
+    setBusy(true);
+    setError(null);
+    const own = { ...panel, ...(title.trim() ? { title: title.trim() } : {}), size: "m" };
+    try {
+      if (isNew) {
+        const got = await apiSend<any>("dashboards/save", { name, new: true, nav: true, system: system || undefined, title: name, panels: [own] });
+        setDone(String(got?.dashboard || name));
+      } else {
+        const listed = mine.find((d) => d.name === to)!;
+        const raw = await apiGet<any>(`dashboard/${encodeURIComponent(to)}`, { plain: 1 });
+        const got = await apiSend<any>("dashboards/save", {
+          name: to, system: listed.system || undefined, page: listed.page ?? undefined, nav: listed.nav ?? undefined,
+          title: raw?.title || listed.title || undefined, description: raw?.description || undefined, window: raw?.window ?? undefined,
+          variables: raw?.variables && Object.keys(raw.variables).length ? raw.variables : undefined,
+          panels: [...(Array.isArray(raw?.panels) ? raw.panels : []), own] });
+        setDone(String(got?.dashboard || to));
+      }
+      refresh();
+    } catch (e) {
+      setError(String((e as Error).message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const bad = isNew && !NAME.test(name);
+  return (
+    <EditorFrame heading="Add to a dashboard" onCancel={() => onDone(null)}>
+      {done ? (
+        <>
+          <p role="status">Added to <AppLink to={dashboardHref(done, system)}>{done}</AppLink>.</p>
+          <div className="query-actions"><Button onClick={() => onDone(done)}>Close</Button></div>
+        </>
+      ) : (
+        <>
+          <label>Dashboard<br />
+            <Select aria-label="Dashboard" value={to} onChange={(e) => setTo(e.target.value)}
+              options={[...mine.map((d) => ({ value: d.name, label: `${d.title || d.name} (${d.name})` })), { value: NEW, label: "A new dashboard…" }]} />
+          </label>
+          {isNew && (
+            <label>Its name<br />
+              <input aria-label="Its name" value={name} placeholder="lowercase-words" onChange={(e) => setName(e.target.value.trim())} />
+              {name && bad && <span className="note lvl-warn small"> lowercase letters, digits and dashes, a letter first</span>}
+            </label>
+          )}
+          <label>The panel's title<br />
+            <input aria-label="The panel's title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <ErrorNote error={error} />
+          <div className="query-actions">
+            <Button onClick={() => onDone(null)}>Cancel</Button>
+            <Button className="primary" disabled={busy || bad} onClick={add}>{busy ? "Adding…" : "Add"}</Button>
+          </div>
+        </>
+      )}
+    </EditorFrame>
+  );
+}

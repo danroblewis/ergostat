@@ -58,7 +58,7 @@ def test_a_shadowed_name_is_a_finding_naming_both_and_a_thing_with_no_address_an
     assert not [p for p in probs if p.level == "error"]
     _, probs = table_of(tmp_path, "unreachable")
     errs = sorted(p.about for p in probs if p.code == "address-unreachable")
-    assert errs == ["projection.events", "projection.static", "system.api", "system.goals", "system.review"]
+    assert errs == ["projection.query", "projection.static", "system.api", "system.goals", "system.review"]
     assert {p.level for p in probs if p.code == "address-unreachable"} == {"error"}
     with pytest.raises(SpecError, match="no address"):
         load(tmp_path / "unreachable" / "ergostat.yaml")

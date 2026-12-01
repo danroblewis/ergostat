@@ -59,9 +59,9 @@ type DrawOption = { type: Option["type"]; about: string; words?: string[]; many?
   by_view?: Record<string, string[]>;
   /** a chart family's options: the forms it is drawn in (none: every form) */
   forms?: string[] };
-type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option>;
+export type KindSchema = { about: string; needs: string | null; instead?: string | null; params: Record<string, Option>; shared: Record<string, Option>;
   draw?: Record<string, DrawOption> };
-type Kinds = Record<string, KindSchema>;
+export type Kinds = Record<string, KindSchema>;
 
 const VIEWS: [string, string][] = [["dynamics", "Dynamics (stocks and flows)"], ["blocks", "Blocks (the control system)"], ["process", "Process (how items moved)"]];
 const SHARED_WORDS: Record<string, string> = { title: "Title", note: "Note", size: "Size", fit: "As tall as what it shows", quiet: "Not drawn while it has nothing to say" };
@@ -70,7 +70,7 @@ const STARTS: Record<string, Partial<PanelDef>> = { diagram: { query: { model: "
 const asText = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 
 /** A kind drawn by a Design Bible component from its query (not the diagram: its own model query's view). */
-const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "diagram";
+export const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "diagram";
 
 /** The kind select's headings, each over its kinds in this order: the general components, the diagram, the chart
  *  families, the others; then any kind not named here under "Old kinds, being replaced" (the owner's to-do list:
@@ -93,7 +93,7 @@ export function kindGroups(known: string[]): [string, string[]][] {
 /** The kind's head: its name, a select of every kind (each by its label, under its heading), and what it shows. A
  *  component that cannot draw the query's answer (`results`) is greyed, with what it needs said beside it and in full
  *  on hover (the Bible's 5.4). */
-function KindHead({ kind, schema, onKind, results, draw, query }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
+export function KindHead({ kind, schema, onKind, results, draw, query }: { kind: string; schema?: KindSchema; onKind: (k: string) => void;
   results?: Result[]; draw?: Record<string, unknown>; query?: unknown }) {
   const known = Object.keys(KINDS);
   const why = (k: string) => (k === "diagram" && k !== kind ? notADiagram(query)
@@ -141,12 +141,12 @@ function DiagramQuery({ d, words, about, set, bind, onCopy }: {
 }
 
 /** The four sources a component's query is written in (NOTES.md *Four sources*), the model query first. */
-type Src = "model" | "sql" | "promql" | "events";
-const SOURCES: [Src, string][] = [["model", "Model query"], ["sql", "SQL"], ["promql", "PromQL"], ["events", "Events"]];
-const EDITOR: Record<Src, "model" | "sql" | "promql" | "expression"> = { model: "model", sql: "sql", promql: "promql", events: "expression" };
+export type Src = "model" | "sql" | "promql" | "events";
+export const SOURCES: [Src, string][] = [["model", "Model query"], ["sql", "SQL"], ["promql", "PromQL"], ["events", "Events"]];
+export const EDITOR: Record<Src, "model" | "sql" | "promql" | "expression"> = { model: "model", sql: "sql", promql: "promql", events: "expression" };
 /** Each source's placeholder: events per source, the first panel most people want (docs/DESIGNING-PAGES.md, example
  *  11), in each language that says it. */
-const PLACEHOLDER: Record<Src, string> = { model: "$system | drop where internal | where kind = block | show name, recorded | as table",
+export const PLACEHOLDER: Record<Src, string> = { model: "$system | drop where internal | where kind = block | show name, recorded | as table",
   sql: "select source, sum(n) as n from events where at > :since group by source order by n desc",
   promql: "sum by (source) (increase(ergostat_events_total[$window]))",
   events: "source == 'ec2-feed' and type == 'aws.eventbridge'" };
@@ -213,28 +213,41 @@ const typesOf = (r: Result): Record<string, string | undefined> => Object.fromEn
 /** The answer's shape and size, and its first rows (a model query's also what it compiled: ModelNotes). */
 function AnswerNotes({ src, result, onCopy }: { src: string; result?: Result; onCopy?: (d: PanelDef) => void }) {
   if (!result) return null;
-  if (result.error) return <p className="note lvl-error small qe-flush" data-testid="pe-answer-error">{String(result.error).replace(/^model: /, "")}</p>;
-  const { columns, rows } = rowsOf(result);
-  const many = Array.isArray(result.rows) ? Number(result.total ?? result.rows.length) : null;
-  const series = Array.isArray(result.series) ? result.series.length : null;
-  const types = typesOf(result);
   return (
     <div className="pe-answer">
-      {src === "model" ? <ModelNotes result={result} onCopy={onCopy} />
-        : <p className="mq-meta small" data-testid="mq-meta"><strong>{[result.shape, many != null ? `${many} ${many === 1 ? "row" : "rows"}`
-          : series != null ? `${series} series` : null].filter(Boolean).join(" · ")}</strong>
-          {series ? <span data-testid="pe-series-names">{": "}{(result.series as any[]).slice(0, 6).map((s) => String(s.name ?? s.key ?? "")).join(", ")}
-            {series > 6 ? ` and ${series - 6} more` : ""}</span>
-            : series === 0 ? <span>: no series matched in this window</span> : null}</p>}
-      {rows.length > 0 && (
-        <div className="pe-rows-wrap">
-          <table className="pe-rows small" aria-label="Its first rows">
-            <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>{rows.slice(0, 3).map((r, i) => <tr key={i}>{columns.map((c) => <td key={c}>{cell(r[c], types[c])}</td>)}</tr>)}</tbody>
-          </table>
-          {rows.length > 3 && <span className="muted small">and {rows.length - 3} more</span>}
-        </div>
-      )}
+      <AnswerLine src={src} result={result} onCopy={onCopy} />
+      <AnswerRows result={result} />
+    </div>
+  );
+}
+
+/** The answer's shape and size in one line (a model query's: ModelNotes, also what it compiled), or its error. */
+export function AnswerLine({ src, result, onCopy }: { src: string; result?: Result; onCopy?: (d: PanelDef) => void }) {
+  if (!result) return null;
+  if (result.error) return <p className="note lvl-error small qe-flush" data-testid="pe-answer-error">{String(result.error).replace(/^model: /, "")}</p>;
+  const many = Array.isArray(result.rows) ? Number(result.total ?? result.rows.length) : null;
+  const series = Array.isArray(result.series) ? result.series.length : null;
+  return src === "model" ? <ModelNotes result={result} onCopy={onCopy} />
+    : <p className="mq-meta small" data-testid="mq-meta"><strong>{[result.shape, many != null ? `${many} ${many === 1 ? "row" : "rows"}`
+      : series != null ? `${series} series` : null].filter(Boolean).join(" · ")}</strong>
+      {series ? <span data-testid="pe-series-names">{": "}{(result.series as any[]).slice(0, 6).map((s) => String(s.name ?? s.key ?? "")).join(", ")}
+        {series > 6 ? ` and ${series - 6} more` : ""}</span>
+        : series === 0 ? <span>: no series matched in this window</span> : null}</p>;
+}
+
+/** The answer's first `n` rows, each cell as a table on the page says it, and how many more. */
+export function AnswerRows({ result, n = 3 }: { result?: Result; n?: number }) {
+  if (!result || result.error) return null;
+  const { columns, rows } = rowsOf(result);
+  const types = typesOf(result);
+  if (!rows.length) return null;
+  return (
+    <div className="pe-rows-wrap">
+      <table className="pe-rows small" aria-label={n > 3 ? "Its rows" : "Its first rows"}>
+        <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+        <tbody>{rows.slice(0, n).map((r, i) => <tr key={i}>{columns.map((c) => <td key={c}>{cell(r[c], types[c])}</td>)}</tr>)}</tbody>
+      </table>
+      {rows.length > n && <span className="muted small">and {rows.length - n} more</span>}
     </div>
   );
 }
@@ -427,7 +440,7 @@ function DrawData({ k, value, about, onChange }: { k: string; value: unknown; ab
 
 /** How it is drawn: a form of the kind's declared `draw:` options (those of `view` alone, on a diagram), `columns`
  *  the answer's, offered by name to an option that names one. */
-function DrawForm({ d, options, set, columns = [], view }: { d: PanelDef; options: Record<string, DrawOption>;
+export function DrawForm({ d, options, set, columns = [], view }: { d: PanelDef; options: Record<string, DrawOption>;
   set: (k: string, v: unknown) => void; columns?: string[]; view?: string }) {
   const draw: Record<string, any> = d.draw && typeof d.draw === "object" && !Array.isArray(d.draw) ? d.draw : {};
   const put = (k: string, v: unknown) => {
@@ -490,7 +503,7 @@ function DrawForm({ d, options, set, columns = [], view }: { d: PanelDef; option
 }
 
 /** A component's `draw:` form, its column options offered the columns its query answers. */
-function ComponentDrawForm({ d, bind, ...rest }: { d: PanelDef; options: Record<string, DrawOption>; set: (k: string, v: unknown) => void;
+export function ComponentDrawForm({ d, bind, ...rest }: { d: PanelDef; options: Record<string, DrawOption>; set: (k: string, v: unknown) => void;
   bind?: Record<string, string> }) {
   const columns = useAnswerColumns({ ...filled(d, bind), id: `${d.id || "panel"}-columns` });
   return <DrawForm d={d} columns={columns} {...rest} />;
@@ -519,6 +532,34 @@ function YamlView({ d, onChange }: { d: PanelDef; onChange: (d: PanelDef) => voi
   );
 }
 
+/** What is held while the kind changes: the options and `draw:` options a kind did not take, given back on a change
+ *  to one that does. */
+export type Held = { top: Record<string, unknown>; draw: Record<string, unknown> };
+
+/** The panel `d` as kind `k` (the editor's kind select, and the Query page's): a new kind keeps the panel's words and
+ *  place, its system when that kind takes one, its query (a diagram's only a model query), and each `draw:` option it
+ *  declares under the same name; what it drops is held, so changing back gives it back. */
+export function kindChanged(d: PanelDef, k: string, kinds: Kinds | undefined, held: Held): { d: PanelDef; held: Held } {
+  const next = kinds?.[k];
+  const takes = new Set(["id", "title", "note", "size", "tall", "fit", "quiet", ...Object.keys(next?.params || {}), ...Object.keys(next?.shared || {})]);
+  const drawn = new Set(Object.keys(next?.draw || {}));
+  const all = { ...held.top, ...d } as Record<string, unknown>;
+  // (a query the kind only started with, untouched, gives way to one held)
+  if (held.top.query != null && JSON.stringify(d.query) === JSON.stringify(STARTS[d.panel]?.query)) all.query = held.top.query;
+  const draws: Record<string, unknown> = { ...held.draw, ...(d.draw && typeof d.draw === "object" && !Array.isArray(d.draw) ? d.draw : {}) };
+  const qs = entries(all.query);
+  const queryKept = all.query != null && (k === "diagram" ? qs.length === 1 && qs[0].model != null : isComponent(k));
+  const keepTop = Object.keys(all).filter((x) => x !== "panel" && x !== "draw" && all[x] !== undefined
+    && (x === "query" ? queryKept : takes.has(x)) && (x !== "system" || !!next?.params.system));
+  const keepDraw = Object.keys(draws).filter((x) => drawn.has(x));
+  const draw = Object.fromEntries(keepDraw.map((x) => [x, draws[x]]));
+  return {
+    held: { top: Object.fromEntries(Object.keys(all).filter((x) => x !== "panel" && x !== "draw" && x !== "id" && !keepTop.includes(x)).map((x) => [x, all[x]])),
+      draw: Object.fromEntries(Object.keys(draws).filter((x) => !drawn.has(x)).map((x) => [x, draws[x]])) },
+    d: { ...STARTS[k], ...Object.fromEntries([["panel", k], ...keepTop.map((x) => [x, all[x]])]), ...(keepDraw.length ? { draw } : {}) } as PanelDef,
+  };
+}
+
 export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   def: PanelDef; adding?: boolean; bind?: Record<string, string>; onSave: (d: PanelDef) => void; onCancel: () => void;
   /** a model query's compiled query started as a panel of its own on the dashboard ("Copy as a custom panel") */
@@ -536,27 +577,11 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   const schema = kinds.data?.[d.panel];
   // what a change of kind dropped (its options and `draw:` options the new kind does not take), held until Save, so
   // changing back gives them back
-  const [held, setHeld] = useState<{ top: Record<string, unknown>; draw: Record<string, unknown> }>({ top: {}, draw: {} });
+  const [held, setHeld] = useState<Held>({ top: {}, draw: {} });
   const onKind = (k: string) => {
-    const next = kinds.data?.[k];
-    // a new kind keeps the panel's words and place, its system when that kind takes one, its query (a diagram's only
-    // a model query), and each `draw:` option it declares under the same name; what it drops is held
-    const takes = new Set(["id", "title", "note", "size", "tall", "fit", "quiet", ...Object.keys(next?.params || {}), ...Object.keys(next?.shared || {})]);
-    const drawn = new Set(Object.keys(next?.draw || {}));
-    const all = { ...held.top, ...d } as Record<string, unknown>;
-    // (a query the kind only started with, untouched, gives way to one held)
-    if (held.top.query != null && JSON.stringify(d.query) === JSON.stringify(STARTS[d.panel]?.query)) all.query = held.top.query;
-    const draws: Record<string, unknown> = { ...held.draw, ...(d.draw && typeof d.draw === "object" && !Array.isArray(d.draw) ? d.draw : {}) };
-    const qs = entries(all.query);
-    const queryKept = all.query != null && (k === "diagram" ? qs.length === 1 && qs[0].model != null : isComponent(k));
-    const keepTop = Object.keys(all).filter((x) => x !== "panel" && x !== "draw" && all[x] !== undefined
-      && (x === "query" ? queryKept : takes.has(x)) && (x !== "system" || !!next?.params.system));
-    const keepDraw = Object.keys(draws).filter((x) => drawn.has(x));
-    const draw = Object.fromEntries(keepDraw.map((x) => [x, draws[x]]));
-    setHeld({ top: Object.fromEntries(Object.keys(all).filter((x) => x !== "panel" && x !== "draw" && x !== "id" && !keepTop.includes(x)).map((x) => [x, all[x]])),
-      draw: Object.fromEntries(Object.keys(draws).filter((x) => !drawn.has(x)).map((x) => [x, draws[x]])) });
-    setD({ ...STARTS[k], ...Object.fromEntries([["panel", k], ...keepTop.map((x) => [x, all[x]])]),
-      ...(keepDraw.length ? { draw } : {}) } as PanelDef);
+    const next = kindChanged(d, k, kinds.data, held);
+    setHeld(next.held);
+    setD(next.d);
     setYamlKey((n) => n + 1);
   };
   const [results, setResults] = useState<Result[] | undefined>(undefined);

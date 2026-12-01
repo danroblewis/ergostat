@@ -175,6 +175,14 @@ a disturbance is added to the model.
   query language in a query box, as the others are, not a form of boxes and drop-downs. Why the 2026-11-25 rule was
   two: *"at the time, I was trying to get some basic dashboard components for an actual dashboard."* The shortcuts
   without a grammar of their own (item fields, moves, states, series) stay generators of PromQL or SQL.
+- **The Query page replaces the Events page** (2026-11-30, the owner's decision; docs/stories/02-query-page.md). One
+  panel built without its dashboard, like an explorer: a source (model, SQL, PromQL, events), its query, the kind that
+  draws the answer and how, everything in the address (source=, q=, kind=, draw=) so a link reproduces it and Back
+  steps through runs. The nav's Events is Query; the events source drawn as a log is what the Events page was (its
+  filter in the address, the latest first, its rows linking to items, live), and every link to the Events page goes
+  to /query?source=events. No shim: /events is gone. Add to a dashboard appends the panel through the dashboard's own
+  Save. No saved queries (no `queries:`, no named-query store): this browser's recent ones and the link are enough.
+  Make a goal from a query: yes (an alert or monitor, in ergostat's words, is a goal on what a sensor reads).
 - **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
   projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
   beside the query, bound): its graph of states and its states over time draw the draft's states and moves.

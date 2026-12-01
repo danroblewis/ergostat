@@ -10,7 +10,7 @@ import { ownOf, useDashboards, type DashboardListed } from "./state/dashboards";
 
 /* Every address but the server's, read one segment at a time from the top level by lib/systemRoutes.ts (the same rules
    as spec/routes.py, over GET /api/route-table): in each scope a segment is a dashboard (the model's, or a default:
-   overview, diagrams, goals, agents, events, inbox), a projection the scope contains (its list; under it, its items), a goal
+   overview, diagrams, goals, agents, query, inbox), a projection the scope contains (its list; under it, its items), a goal
    or an agent under goals/ and agents/, or a subsystem. A deeper address of a thing also at a higher scope redirects
    (replace) to the top-most; a system's own address (/, /factory) to its Overview. ?builtin=1 draws ergostat's own
    page where the model's dashboard replaces it. Old addresses (/record, /diagram, /agent/NAME, /item/ID of one
@@ -27,7 +27,7 @@ const Agent = lazy(() => import("./pages/agents/AgentPage"));
 const Projection = lazy(() => import("./pages/items/ProjectionPage"));
 const Item = lazy(() => import("./pages/items/ItemPage"));
 const Proposed = lazy(() => import("./pages/items/ProposedProjection"));
-const Events = lazy(() => import("./pages/events"));
+const Query = lazy(() => import("./pages/query"));
 const Inbox = lazy(() => import("./pages/inbox"));
 // a dashboard the model declares: loaded when one is shown, so the first load does not bring every panel
 const Declared = lazy(() => import("./components/panels/Declared").then((m) => ({ default: m.DeclaredDashboard })));
@@ -39,7 +39,7 @@ const DEFAULT_PAGES: Record<string, (system: string) => ReactNode> = {
   diagrams: (system) => <Diagram key={system} system={system} />,
   goals: (system) => <Goals key={system} system={system} />,
   agents: (system) => <Agents key={system} system={system} />,
-  events: (system) => <Events key={system} system={system} />,
+  query: (system) => <Query key={system} system={system} />,
   inbox: (system) => <Inbox key={system} system={system} />,
 };
 
@@ -166,7 +166,7 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
   const [head = "", ...rest] = parts;
   const go = (to: string, keep = search) => <Navigate replace to={joined(to, keep) + hash} />;
   const without = (...ks: string[]) => { const n = new URLSearchParams(q); ks.forEach((k) => n.delete(k)); return n.toString(); };
-  if (head === "record" && !rest.length) return go(scopeHref("", "events"));
+  if (head === "record" && !rest.length) return go(scopeHref("", "query", "source=events"));
   if (head === "diagram" && !rest.length) {
     const s = q.get("system") || "";
     return go(diagramHref({ system: s }), s in t.scopes ? without("system") : search);

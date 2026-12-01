@@ -119,7 +119,7 @@ def test_the_header_names_the_pages_and_no_project_list(browser, site):
     pg = opened(browser, site + "/goals")
     pg.wait_for_selector("#nav a", timeout=WAIT)
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)     # the model's projections, after a bar
-    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Events", "Inbox", "Goals", "Agents", "ticket"]
+    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "ticket"]
     pg.locator("#nav a", has_text="Ticket").click()                      # each at /PROJECTION
     pg.wait_for_url("**/ticket", timeout=WAIT)
     assert pg.locator("select#project").count() == 0
@@ -179,12 +179,14 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     pg.close()
 
 
-def test_the_events_page_is_its_events_panel_alone(browser, site):
-    pg = opened(browser, site + "/events")
-    heading(pg)
-    pg.locator(".panel-kind-log .filters .events-query").wait_for(timeout=WAIT)   # its filter, the panel's own
+def test_the_query_page_on_events_is_the_record_as_a_log(browser, site):
+    """The Query page replaced the Events page (2026-11-30): on the events source it draws the record's log, its
+    filter (the scope, Unexplained only, Show runs) the log's own and its query the page's box."""
+    pg = opened(browser, site + "/query?source=events")
+    assert heading(pg).startswith("Query")
+    pg.locator(".query-drawn .panel-kind-log .filters").wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log tbody tr").first.wait_for(timeout=WAIT)
-    assert _only_panels(pg) == []
+    assert pg.locator(".panel-kind-log .events-query").count() == 0       # one query box: the page's
     assert settled(pg) == []
     pg.close()
 
@@ -216,7 +218,7 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
 def test_the_panel_editor_offers_the_four_sources_the_model_query_first(browser, site):
     """A new panel's query is written in one of the four sources (NOTES.md, Four sources), the model query first; the
     query panel and its shortcut forms are gone (folded into the components, D9): a generator's query is kept in YAML."""
-    pg = opened(browser, site + "/events")
+    pg = opened(browser, site + "/inbox")
     heading(pg)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("button", name="Add panel").click()
@@ -384,7 +386,7 @@ def test_each_view_of_the_diagram_draws(browser, site, view, caption, nodes):
     ("/goals", "Goals", "inbox-short"),
     ("/agents", "Agents", "worker"),
     ("/ticket", "ticket", "ticket/2"),                    # a projection: its page at /PROJECTION
-    ("/events", "Events", "ticket"),                    # the top level's Events: every event
+    ("/query?source=events", "Query", "ticket"),        # the top level's events: every event
 ])
 def test_each_list_page_draws_its_heading_and_its_rows(browser, site, path, title, content):
     pg = opened(browser, site + path)
@@ -632,31 +634,32 @@ def test_a_group_of_unexplained_events_links_its_events_and_shows_its_examples(b
 
 
 def test_the_events_filter_is_the_event_query(browser, site):
-    """The Events dashboard's filter is the workbench's box (CodeMirror): a word typed and Enter is a full-text search,
-    kept in the address (q=); an expression filters; "Unexplained only" puts unexplained() in the query and, with
-    nothing indexed, says what counts them."""
-    pg = opened(browser, site + "/events")
+    """On the Query page's events, the box is the event query (CodeMirror): a word typed and Enter is a full-text
+    search, kept in the address (q=); an expression filters; "Unexplained only" puts unexplained() in the query and,
+    with nothing indexed, says what counts them."""
+    pg = opened(browser, site + "/query?source=events")
     heading(pg)
-    box = pg.locator(".events-query .cm-content")
+    box = pg.locator(".query-box .cm-content")
     box.wait_for(timeout=WAIT)
     box.click()
     pg.keyboard.type("working")
     pg.keyboard.press("Escape")                                          # a completion's popup closed: Enter is done
     pg.keyboard.press("Enter")
-    pg.wait_for_url("**/events?q=working", timeout=WAIT)
+    pg.wait_for_url("**/query?source=events&q=working", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector(\"[data-testid='events-query-count']\")?.textContent"
                          ".startsWith('2 events match')", timeout=WAIT)
     assert "ticket.working" in pg.locator(".panel-events").first.inner_text()
     assert "ticket.opened" not in pg.locator(".panel-events table").first.inner_text()
-    pg.goto(site + "/events?q=" + quote("key == 'ticket/3' and type == 'ticket.done'"), wait_until="load")
+    pg.goto(site + "/query?source=events&q=" + quote("key == 'ticket/3' and type == 'ticket.done'"), wait_until="load")
     pg.wait_for_function("() => document.querySelector(\"[data-testid='events-query-count']\")?.textContent"
                          ".startsWith('1 event match')", timeout=WAIT)
-    assert pg.locator(".events-query .cm-content").inner_text().strip() == "key == 'ticket/3' and type == 'ticket.done'"
+    assert pg.locator(".query-box .cm-content").inner_text().strip() == "key == 'ticket/3' and type == 'ticket.done'"
     pg.get_by_label("Unexplained only").check()
-    pg.wait_for_url("**/events?q=unexplained*", timeout=WAIT)
+    pg.wait_for_url("**/query?source=events&q=unexplained*", timeout=WAIT)
     pg.wait_for_selector("[data-testid='events-unexplained-note']", timeout=WAIT)
     assert "modelling's events loop" in pg.locator("[data-testid='events-unexplained-note']").inner_text()
-    assert pg.locator(".events-query .cm-content").inner_text().strip().startswith("unexplained() and ")
+    pg.wait_for_function("() => document.querySelector('.query-box .cm-content')?.innerText.trim().startsWith('unexplained() and ')",
+                         timeout=WAIT)
     pg.get_by_label("Unexplained only").uncheck()
     pg.wait_for_function("() => !location.search.includes('unexplained')", timeout=WAIT)
     assert settled(pg) == []

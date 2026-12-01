@@ -1312,7 +1312,7 @@ def _agent_link(name: str) -> str:
 def _refused_link(name: str) -> str:
     """The lines an agent printed that ergostat refused: its ``agent.refused`` events, on the Events page."""
     from urllib.parse import quote
-    return f"/events?match=agent.refused&item={quote(name, safe='')}"
+    return f"/query?source=events&match=agent.refused&item={quote(name, safe='')}"
 
 
 HOURS = ("h", "hour", "hours", "hr", "hrs")     # (spec/compile.py HOUR_WORDS: a time kept in hours)

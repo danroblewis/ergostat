@@ -48,7 +48,7 @@ export const pairHref = (to: string): string => {
   if (path.startsWith("/projections/")) return projectionHref(rest("/projections/"));
   if (path.startsWith("/goals/")) return goalHref(rest("/goals/"));
   if (path.startsWith("/agents/")) return agentHref(rest("/agents/"));
-  if (path === "/events" || path === "/diagrams" || path === "/inbox") return scopeHref("", path.slice(1), q);
+  if (path === "/query" || path === "/diagrams" || path === "/inbox") return scopeHref("", path.slice(1), q);
   return to;
 };
 

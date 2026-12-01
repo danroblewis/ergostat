@@ -69,7 +69,7 @@ def test_a_goal_no_part_filled_says_unfilled_and_no_goal_has_no_parts(loop):
 def test_a_controllers_decisions_are_folded_alike_commonest_first_with_the_events_link(loop):
     rs = rows(ask(loop, "all | goal inbox-short | decisions | as table"))
     assert [(r["decision"], r["count"]) for r in rs] == [("run worker for N over", 2)]
-    assert rs[0]["link"].startswith("/events?item=inbox-short&match=controller.decided&from=")
+    assert rs[0]["link"].startswith("/query?source=events&item=inbox-short&match=controller.decided&from=")
 
 
 def test_a_goals_trend_and_what_measures_it_are_readings(loop):

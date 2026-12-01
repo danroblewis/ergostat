@@ -30,7 +30,7 @@ def test_each_row_links_to_where_its_thing_is(tmp_path):
     assert links["stock queue"] == "/diagram?around=stock/queue"
     fixer = {a["says"][:12]: a["link"] for (w, _), a in got.items() if w == "agent fixer"}
     assert fixer["its last run"] == "/agents/fixer" and fixer["1 lines look"] == "/agents/fixer"
-    assert fixer["3 lines refu"] == "/events?match=agent.refused&item=fixer"
+    assert fixer["3 lines refu"] == "/query?source=events&match=agent.refused&item=fixer"
     assert all(a.get("link") or a.get("item") for a in got.values())
 
 
