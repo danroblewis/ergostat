@@ -30,18 +30,23 @@ TYPES = ("agent.started", "agent.ran", "agent.failed")
 MARK = "~run"                       # a derived event's mark: only these fold into a run (never one pushed as one)
 STOPPED = ("stopped with ergostat", "stopped as the owner asked")   # (runner.STOPPED_WITH_US, engine.STOPPED_BY_OWNER)
 TIMEOUT = "stopped after its timeout"
-KEPT = 200                          # each block's newest runs the item index keeps (the older: read from the record by id)
+KEPT = 200                          # each block's newest runs the item index keeps (the older: read from the record by id;
+#                                     the item each took kept past it, itemindex.run_links)
 
 
 def run_kind(sessions=("session",)) -> ItemKind:
     """``sessions``: the projections its AI sessions are items of (the built-in ``session``, or the one the model
-    declares for ``session/*``)."""
+    declares for ``session/*``). ``item``: the item a run took (its start's ``item``), a relation to an item of any
+    projection (no projection named: ``kinds`` empty), its inverse ``runs`` the runs that took an item, for every block
+    (the owner, 2026-11-30); the index keeps it past the cap on a block's runs (``itemindex.run_links``)."""
     on = dict(zip(TYPES, STATES, strict=True))
     return ItemKind(RUN, f"{RUN}/*", list(STATES), on,
                     ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said"], {}, None,
                     "one run of a machine block: what started it, how it ended, what it moved, cost and said, and its "
                     "log while kept; folded from its agent.started and agent.ran or agent.failed (built in)",
-                    fold={"sessions": "union"}, relations={"sessions": Relation("sessions", list(sessions))} if sessions else {},
+                    fold={"sessions": "union", "item": "replace"},
+                    relations={**({"sessions": Relation("sessions", list(sessions))} if sessions else {}),
+                               "item": Relation("item", [], inverse="runs")},
                     finished=list(FINISHED), lost=["failed"], prefix="block")
 
 

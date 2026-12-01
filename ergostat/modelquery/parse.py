@@ -14,6 +14,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     fold, open = KEYWORD ( "all" | system { "," system } ) ;   (* open: the page's address's open=, section 7 *)
     expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
                | "definition" | "inbox" | "steps" | "funnel" | "loops" | "follow" field | "field" path
+               | "with" field { "," field }   (* the rows kept, and what each relation names from each, either way *)
                | "attention" | "refused" | "spans" | "relations" | "parts" | "decisions" | "crossings" | "compare" | "placed" | "proposals"
                | "numbers" | "buckets" | "counted" | "costs" ;
     path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
@@ -39,7 +40,7 @@ SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "proj
           "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings",
-          "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs")
+          "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
@@ -311,6 +312,10 @@ class _Parser:
             a["name"] = self.value("the Inbox entry (about $item)")
         elif name == "follow":
             a["name"] = self.value("the relation's field (follow change)")
+        elif name == "with":
+            a["names"] = [self.value("a relation's name, either way (with runs, sessions)")]
+            while self.sym(","):
+                a["names"].append(self.value("a relation's name"))
         elif name == "field":
             a["path"] = self.value("the field, and its part (field review.findings)")
         elif name == "keep":

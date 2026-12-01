@@ -23,6 +23,9 @@ folds only what is newer than it.
   relation, the id it names), indexed both ways, so an item's links and the links to it (the inverse: ``blocks``,
   ``children``) are both one lookup. A kind that declares ``about:`` keeps there too, as relation ``@about``, each
   part of the model its items name (``goal.x``), as its field now holds them: "the items about goal.x" is one lookup.
+- ``run_links``: each run's item (``ergostat.run``'s relation ``item``, inverse ``runs``: the item a run took), one
+  small row a run (the item, the run, when it started), kept when the run's own row goes past its block's newest
+  ``runitems.KEPT`` and pruned with the record (its start gone): an old item's runs are still one lookup.
 - ``number_log`` and ``numbers``: each change of an item's numeric field (when, the value, by how much) and each
   item's value now (``itemnumbers.py``), so a chart of a field reads its kind, field and window and decodes no body.
 - ``records``, ``marks``, ``voids``, ``asks``: what the status answer reads from the record (``projections.py``),
@@ -87,7 +90,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 19                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 20                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -98,7 +101,7 @@ VERSION = 19                # of the index's layout: a different one is rebuilt 
 #                             its events' own time, time:, times its moves by it, a state delivered late placed;
 #                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
 #                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
-#                             recorded, about an item or not)
+#                             recorded, about an item or not; 20: run_links, a run's item kept past the cap)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -138,6 +141,8 @@ create table if not exists carried (t real, name text, labels text, value real);
 create table if not exists kind_events (kind integer, ev integer, at real, n integer, primary key (kind, at, ev)) without rowid;
 create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
 create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
+create table if not exists run_links (item text, run text, t real, primary key (item, run)) without rowid;
+create index if not exists run_links_t on run_links(t);
 """
 UNPROJECTED = "unprojected"    # the table of the ids no projection matches
 ROWS = """
@@ -660,7 +665,7 @@ class Index:
         return finished
 
     def _reset(self) -> None:
-        for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "number_log", "numbers", "names", "meta", "event_counts",
+        for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "run_links", "number_log", "numbers", "names", "meta", "event_counts",
                   "carried", "kind_events", "emits", *projections.TABLES):
             self.db.execute(f"delete from {t}")
         self.names, self.rnames = {None: None}, {None: None}
@@ -681,6 +686,10 @@ class Index:
             t = table_of(RUN)
             gone += [(rid,) for (rid,) in (self.db.execute(f"select rid from {t} where first < ?", (oldest[0]["time"],))
                                            if oldest else self.db.execute(f"select rid from {t}"))]
+            if oldest:                                      # (a run's item, kept past the cap: gone with its start)
+                self.db.execute("delete from run_links where t < ?", (oldest[0]["time"],))
+            else:
+                self.db.execute("delete from run_links")
         self._take_out(gone)
 
     def _take_out(self, gone: list[tuple]) -> None:
@@ -823,6 +832,9 @@ class Index:
                 self.db.executemany("insert or ignore into item_events(rid, seq, ev) values (?,?,?)",
                                     [(rid, e.get("seq") or 0, e["id"]) for e in evs])
             self._keep_numbers(rid, it, numbered, renumbered)
+            if key[0] == RUN and isinstance(it.fields.get("item"), str) and it.fields["item"]:   # (kept past the cap)
+                self.db.execute("insert or ignore into run_links(item, run, t) values (?,?,?)",
+                                (it.fields["item"], id, it.fields.get("started") or it.first))
             if k is not None and (k.relations or k.about):     # its links, as its fields now hold them
                 self.db.execute("delete from links where rid = ?", (rid,))
                 got = links_of(k, it.fields) + [(ABOUT, t) for t in parts_named(it.fields.get(k.about) if k.about else None)]
@@ -1318,6 +1330,17 @@ class Index:
                 f"select distinct i.id, l.rel, l.dst from links l join items i on i.rid = l.rid "
                 f"where l.dst in ({','.join('?' * len(part))})",
                 part) if self.name(r) != ABOUT]
+        return out
+
+    @_healing
+    def runs_of(self, ids, most: int = 200) -> list[tuple[str, str, float]]:
+        """(item, run, when it started) of the runs that took each of ``ids`` (``ergostat.run``'s ``item``, its inverse
+        ``runs``), the newest first, at most ``most`` an item: ``run_links`` by the item, kept past the cap on a block's
+        runs (one lookup an item, never the record)."""
+        out: list[tuple[str, str, float]] = []
+        for i in dict.fromkeys(ids):
+            out += [tuple(r) for r in self.db.execute(
+                "select item, run, t from run_links where item = ? order by t desc limit ?", (i, int(most)))]
         return out
 
     @_healing

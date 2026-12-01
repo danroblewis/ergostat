@@ -593,13 +593,38 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name == "follow":
         if prev is None or prev.kind != "items":
             raise QueryError("follow follows items' relation: projection NAME | items | follow FIELD", s.at)
-        to, rel = R.relation_of(a.spec, prev.projection, b.text(s.args["name"]), s.args["name"].at)
+        name = b.text(s.args["name"])
         ids = _ids_of(prev)[:R.MOST_ROWS]
-        params = {"rel_projection": prev.projection, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
-        inside = ", ".join(f":rel_id{j}" for j in range(len(ids))) or "null"
-        within = ("l.id in (select k.target from item_links k where k.projection = :rel_projection "
-                  f"and k.relation = :rel_name and k.id in ({inside}))", params)
-        st.rows, took = _items(st, to, steps, i, within=within)
+        plain = R.relation_of(a.spec, prev.projection, name, s.args["name"].at)
+        if plain is not None:                        # (a relation it declares, of one projection: the links it holds)
+            to, rel = plain
+            params = {"rel_projection": prev.projection, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
+            inside = ", ".join(f":rel_id{j}" for j in range(len(ids))) or "null"
+            within = ("l.id in (select k.target from item_links k where k.projection = :rel_projection "
+                      f"and k.relation = :rel_name and k.id in ({inside}))", params)
+            st.rows, took = _items(st, to, steps, i, within=within)
+            return took
+        # by its inverse (a session's task from the task's side: sessions), or naming several projections: the items
+        # it reaches, one lookup each (related.follow), of one projection
+        from .related import follow
+        rows = [(x, r.get("projection") or prev.projection) for x, r in zip(ids, prev.rows, strict=False)]
+        got, cut = follow(a, rows, name)
+        ks = sorted({k for _, _, k in got if k})
+        if len(ks) > 1:
+            raise QueryError(f"follow {name} reaches items of {', '.join(ks)}: follow reads one projection; "
+                             f"with {name} keeps them all", s.args["name"].at)
+        if cut:
+            a.note(f"follow {name}: the first {len(got)} items it reaches")
+        if not ks:
+            st.rows = R.no_rows("items", steps[i + 1:])
+            return 0
+        params = {f"fol_id{j}": x for j, (_, x, _) in enumerate(got)}
+        within = (f"l.id in ({', '.join(f':fol_id{j}' for j in range(len(got)))})", params)
+        st.rows, took = _items(st, ks[0], steps, i, within=within)
+    elif s.name == "with":
+        if prev is None or prev.kind != "items":
+            raise QueryError("with follows items: item I | items | with runs, sessions", s.at)
+        st.rows = R.with_related(a, prev, [b.text(v) for v in s.args["names"]], s.args["names"][0].at)
     elif s.name == "field":
         if prev is None or prev.kind != "items":
             raise QueryError("field turns items' list or map field into rows: projection NAME | items | field FIELD "
@@ -642,10 +667,17 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         else:
             raise QueryError(f"events follows blocks, items or sessions, not rows of {prev.kind}", s.at)
         sessions = prev is not None and prev.kind == "sessions"      # a session's conversation: read whole
-        terms, n = [], SESSION_EVENTS if sessions else 200
+        # several items (or an item with what is related to it: with): each one's history, merged (its work log)
+        worked = prev is not None and prev.kind == "items" and (len(about) > 1 or any(r.get("via") for r in prev.rows))
+        terms, n, via = [], SESSION_EVENTS if sessions else 200, None
         j = i + 1
-        while j < len(steps) and steps[j].name == "where" and (t := R.event_terms(steps[j].args["where"])) is not None:
-            terms.append(t)
+        while j < len(steps) and steps[j].name == "where":
+            if worked and (v := _via(steps[j].args["where"], b)) is not None:
+                via = v if via is None else [x for x in via if x in v]
+            elif (t := R.event_terms(steps[j].args["where"])) is not None:
+                terms.append(t)
+            else:
+                break
             j += 1
         took = j - i - 1
         rest = [x.name for x in steps[j:]]
@@ -655,6 +687,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if all(c[0] == "time" for c in sorts):
                 n = max(1, steps[j + k].args["n"])
         n, offset = _paged(a, n)
+        if worked:
+            st.rows = R.work_log(a, prev.rows, prev.projection, terms, min(n, 500), offset, via)
+            st.rows.doc = {**(st.rows.doc or {}), "terms": terms}
+            return took
         st.rows = R.events(a, about or [], terms, n, whole=sessions, offset=offset)
         st.rows.doc = {**(st.rows.doc or {}), "about": about or [], "terms": terms}
     elif s.name in ("refused", "spans", "relations"):
@@ -690,6 +726,16 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         st.rows = R.inbox(a, state, ids)
         _inbox_roots(st, st.rows)
     return took
+
+
+def _via(c, b) -> list[str] | None:
+    """The relations a ``where via = X`` (or ``via in (X, Y)``) after a work log's ``events`` keeps, asked of the items
+    before they are read (so a page is of those rows alone); None for any other test."""
+    if c.op == "cmp" and c.prop == "via" and c.value[0] == "=":
+        return [b.text(c.value[1])]
+    if c.op == "in" and c.prop == "via":
+        return [b.text(v) for v in c.value]
+    return None
 
 
 OVER = (" over the window", " over window")      # a reading over the window, in a table's row: a series cell
@@ -940,8 +986,10 @@ def as_log(st: State, at) -> dict:
     out = {"shape": "log", "events": st.rows.log, "total": doc.get("total"), "offset": doc.get("offset") or 0,
            "how": doc.get("how"), "profile": None,
            **{k: doc[k] for k in ("transcript_events", "rollup") if doc.get(k)}}
-    if any(str(e.get("item") or "").startswith("session/") or str(e.get("type") or "").startswith("claude.")
-           for e in st.rows.log):
+    if doc.get("work"):                              # (a work log: its sessions' rows, each one folded; via each)
+        out.update({"profile": "work", "order": doc.get("order") or "newest", "cut": doc.get("cut")})
+    elif any(str(e.get("item") or "").startswith("session/") or str(e.get("type") or "").startswith("claude.")
+             for e in st.rows.log):
         out.update(transcript(st.rows.log))
     return out
 

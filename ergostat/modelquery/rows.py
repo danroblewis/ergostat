@@ -2206,19 +2206,66 @@ def step_names(spec, k: str) -> dict[str, str]:
     return step_of((getattr(spec, "items", None) or {}).get(k))
 
 
-def relation_of(spec, k: str, name: str, at) -> tuple[str, str]:
-    """The projection a projection's relation ``name`` names, and the relation: ``follow`` follows a relation the model
-    declares (a link the item index keeps), never any field."""
-    kind = (getattr(spec, "items", None) or {}).get(k)
-    rels = getattr(kind, "relations", None) or {}
-    r = rels.get(name)
-    if r is None:
-        raise QueryError(f"follow follows a relation: {k} declares none named {name} (its relations: "
-                         f"{', '.join(sorted(rels)) or 'none'})", at)
-    if r.remote or len(r.kinds) != 1:
-        raise QueryError(f"follow follows a relation to one projection of the model; {k}'s {name} names "
-                         f"{', '.join(r.kinds)}", at)
-    return r.kinds[0], name
+def relation_of(spec, k: str | None, name: str, at) -> tuple[str, str] | None:
+    """The projection a projection's relation ``name`` names, and the relation, when ``k`` declares it of one local
+    projection (``follow`` reads its links as they are held); None when it reaches it otherwise: by its inverse (a
+    task's ``sessions``, another projection's ``task`` from the other side) or naming several projections (any, for a
+    run's ``item``), read by related.follow. Neither way: an error, saying its relations both ways."""
+    from .related import refused, ways
+    kind = (getattr(spec, "items", None) or {}).get(k) if k else None
+    r = (getattr(kind, "relations", None) or {}).get(name)
+    if r is not None and not r.remote and len(r.kinds) == 1:
+        return r.kinds[0], name
+    if not ways(spec, k, name):
+        raise refused(spec, k, name, at)
+    return None
+
+
+WITH = ("id", "projection", "via", "from", "state", "first", "last")
+
+
+def with_related(a: Asker, prev: Rows, names: list[str], at) -> Rows:
+    """``with REL, ...`` (docs/stories/04-item-work-log.md gap 2): the rows kept (``via`` itself), and the items each
+    relation names from each row before it, either way (related.follow: by the relation, or by its inverse), one hop
+    each, a relation at a time, so ``with runs, sessions`` reads an item's runs and then the sessions of the item and
+    of those runs. A row whose projection has no relation of that name either way is left as it is; a relation none of
+    them has is an error. Each item once, at most ``related.MOST`` in all (past that cut, and said in ``notes``); each
+    added row its ``projection``, ``via`` (the relation it came by), ``from`` (the row it came from), and its state and
+    times from the item index (a run past the cap on its block's runs has none: its events are read by its id). Read
+    through the links the item index keeps, never the record."""
+    from .related import MOST, follow, refused, ways
+    base = prev.projection
+    rows = [{**r, "projection": r.get("projection") or base, "via": r.get("via") or "itself"} for r in prev.rows]
+    seen = {str(r["id"]) for r in rows}
+    for name in names:
+        if not any(ways(a.spec, k, name) for k in {r["projection"] for r in rows}):
+            raise refused(a.spec, base if len({r["projection"] for r in rows}) == 1 else None, name, at)
+        got, cut = follow(a, [(str(r["id"]), r["projection"]) for r in rows], name, MOST - len(rows) + len(prev.rows))
+        new = [(src, i, k) for src, i, k in got if i not in seen]
+        if cut or len(seen) + len(new) > MOST:
+            new = new[:max(0, MOST - len(seen))]
+            a.note(f"with {name}: cut at {MOST} items in all")
+        seen |= {i for _, i, _ in new}
+        known = _listed_rows(a, [i for _, i, _ in new])
+        rows += [{"id": i, "projection": k or (known.get(i) or {}).get("projection"), "via": name, "from": src,
+                  **{c: (known.get(i) or {}).get(c) for c in ("state", "first", "last")}} for src, i, k in new]
+    cols = [c for c in prev.columns if c["name"] not in WITH]
+    head = [col("id", role="link"), col("projection", role="dim"), col("via", role="dim"), col("from"),
+            col("state", role="dim"), col("first", "time"), col("last", "time")]
+    return Rows("items", head + cols, rows, projection=base if all(r["projection"] == base for r in rows) else None)
+
+
+def _listed_rows(a: Asker, ids: list[str]) -> dict[str, dict]:
+    """Each of ``ids``' row of ``item_list`` (its projection, state, first and last)."""
+    out: dict[str, dict] = {}
+    for j in range(0, len(ids), MOST_ROWS):
+        part = ids[j:j + MOST_ROWS]
+        params = {f"lid{i}": x for i, x in enumerate(part)}
+        got = a.sql("select id, projection, state, first, last from item_list where id in ("
+                    + ", ".join(f":lid{i}" for i in range(len(part))) + ")", params)
+        for i, k, st, f, la in (got[1] if got else []):
+            out.setdefault(i, {"projection": k, "state": st, "first": f, "last": la})
+    return out
 
 
 PATH_PART = re.compile(r"\.([A-Za-z0-9_\-]+)|\[(\d+)\]")
@@ -2493,8 +2540,8 @@ ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col
 ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
              "events": ("l.events", col("events", "number", "measure")),  #  how many events it has taken, and its
              "latest": ("l.latest", col("latest"))}                       #  latest event's type, as the index keeps it)
-OWN_OR_FIELD = ("latest", "name", "projection")   # (a projection's field of that name, declared or shown, is the field
-#                                                    instead)
+OWN_OR_FIELD = ("latest", "name", "projection", "log", "cost")   # (a projection's field of that name, declared or shown,
+#                                                                     is the field instead)
 # (computed by ergostat for each row read, only when named: why it is not done, as `ergostat why` says it, of the record
 #  as it is now; its completion estimate, the forecast's, of now only)
 ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's name: over its fields, of the rows read)
@@ -2508,7 +2555,14 @@ ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's na
                  "projection": col("projection", cls=COMPUTED), "notes": col("notes", "list", cls=COMPUTED),
                  "belongs to": col("belongs to", "list", cls=COMPUTED),
                  "on the diagrams": col("on the diagrams", "list", cls=COMPUTED),
-                 "examples": col("examples", "list", cls=COMPUTED)}
+                 "examples": col("examples", "list", cls=COMPUTED),
+                 # (a run's log: its file's last lines while kept, else what it said: run_logs)
+                 "log": col("log", cls=COMPUTED),
+                 # (its work, read through its relations: how many sessions and runs, and what they cost: _work)
+                 "sessions n": col("sessions n", "number", "measure", COMPUTED),
+                 "runs n": col("runs n", "number", "measure", COMPUTED),
+                 "cost": col("cost", "number", "measure", COMPUTED, unit="usd")}
+WORK = ("sessions n", "runs n", "cost")
 NOTED = ("projection", "notes", "belongs to", "on the diagrams", "examples")
 MOST_EXAMPLES = 5       # a group of unexplained events' newest events, read whole (each by its id)
 MOST_WHYS = 20          # the items asked why at most (each a walk of what holds it): a table's first rows
@@ -2950,6 +3004,10 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
     the completion estimate (one forecast for them all)."""
     if "name" in names:
         _names(a, k, rows)
+    if "log" in names:
+        run_logs(a, rows)
+    if any(n in WORK for n in names):
+        _work(a, rows)
     if any(n in NOTED for n in names):
         _item_notes(a, k, rows, [n for n in names if n in NOTED])
     whys = [n for n in names if n in ("waiting", "next", "why", "evidence")]
@@ -2981,6 +3039,75 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
             r["expected done"], r["expected by"] = x.get("p50"), x.get("p90")
             r["expected why"] = x.get("why") or x.get("said")
         a.computed_reading(f"projection.{k}", "expected done")
+
+
+RUN_LOG_LINES = 40       # a run's log: its file's last lines read (as a block's log is), never the file whole
+
+
+def run_log(a: Asker, fields: dict) -> str | None:
+    """One run's log: its file's (``log``, ``file:logs/runs/BLOCK/...``, under the state directory) last
+    ``RUN_LOG_LINES`` lines while it is kept (``storage: logs: runs:``), else what it said at its end (``said``), the
+    absolute paths taken out (agent_spec.plain); None when it has neither. Only that file is read, by its name."""
+    from pathlib import Path
+
+    from ..web import agent_spec
+    from ..web.server import _tail
+    v = fields.get("log")
+    lines: list[str] = []
+    if isinstance(v, str) and v.startswith("file:") and a.p is not None:
+        root = (Path(a.p.dir) / "logs").resolve()
+        path = (Path(a.p.dir) / v[5:]).resolve()
+        if path.is_relative_to(root):
+            lines = _tail(path, RUN_LOG_LINES)
+    if not lines and isinstance(fields.get("said"), str) and fields["said"].strip():
+        lines = fields["said"].splitlines()[-RUN_LOG_LINES:]
+    return "\n".join(agent_spec.plain(a.p, lines)) if lines else None
+
+
+def run_logs(a: Asker, rows: list[dict]) -> None:
+    """``log`` on each run's row (``ergostat.run/BLOCK/RUN``): its log's end (``run_log``); none on any other row.
+    Its fields by its id (``item_fields``), never the record."""
+    ids = [str(r["id"]) for r in rows if str(r.get("id") or "").startswith(RUN + "/")][:MOST_ROWS]
+    fields: dict[str, dict] = {}
+    if ids:
+        params = {"projection": RUN, **{f"id{i}": x for i, x in enumerate(ids)}}
+        got = a.sql("select id, field, value from item_fields where projection = :projection and field in ('log', 'said') "
+                    f"and id in ({', '.join(f':id{i}' for i in range(len(ids)))})", params)
+        for i, f, v in (got[1] if got else []):
+            fields.setdefault(i, {})[f] = v
+    for r in rows:
+        r["log"] = run_log(a, fields[str(r.get("id"))]) if str(r.get("id")) in fields else None
+
+
+def _work(a: Asker, rows: list[dict]) -> None:
+    """``sessions n``, ``runs n`` and ``cost`` on each item's row (its first MOST_IDS): the sessions and runs related to
+    it (related.work_of: the runs that took it, its own and its runs' sessions) counted, and their ``cost_usd`` summed
+    (each by its id, ``item_fields``); none for an item with neither. Read through the links the index keeps, never the
+    record."""
+    from .related import work_of
+    for r in rows[:MOST_IDS]:
+        got = work_of(a, [str(r["id"])])
+        sess = [i for i, (_, via) in got.items() if via == "sessions"]
+        runs = [i for i, (_, via) in got.items() if via == "runs"]
+        r["sessions n"], r["runs n"] = len(sess), len(runs)
+        costs = costs_of(a, sess + runs)
+        r["cost"] = round(sum(costs.values()), 6) if costs else None
+
+
+def costs_of(a: Asker, ids: list[str]) -> dict[str, float]:
+    """Each of ``ids``' ``cost_usd`` (a session's or a run's, by its id: ``item_fields``)."""
+    out: dict[str, float] = {}
+    for j in range(0, len(ids), MOST_ROWS):
+        part = ids[j:j + MOST_ROWS]
+        params = {f"id{i}": x for i, x in enumerate(part)}
+        got = a.sql("select id, value from item_fields where field = 'cost_usd' and id in ("
+                    + ", ".join(f":id{i}" for i in range(len(part))) + ")", params)
+        for i, v in (got[1] if got else []):
+            try:
+                out[i] = float(v)
+            except (TypeError, ValueError):
+                pass
+    return out
 
 
 def _quoted(n: str) -> str:
@@ -3196,6 +3323,116 @@ def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, who
     rows = [{**e, "unexplained": None} for e in evs]
     return Rows("events", cols, rows, log=evs, doc={"total": got.get("total"), "offset": got.get("offset") or 0,
                                                     "how": "from the record's index"})
+
+
+def session_projection(spec, k: str | None) -> bool:
+    """Whether ``k``'s items are AI sessions: the built-in ``session``, or a projection showing a field as a Claude Code
+    transcript (``formats: {transcript: claude-session}``)."""
+    from ..spec.ir import SESSION
+    kind = (getattr(spec, "items", None) or {}).get(k) if k else None
+    return k == SESSION or "claude-session" in ((getattr(kind, "formats", None) or {}).values())
+
+
+LOG_KEYS = ("seq", "id", "time", "type", "item", "source", "causedby", "data")
+
+
+def _session_rows(a: Asker, rows: list[dict]) -> list[dict]:
+    """A session each, folded into one row of a work log (``row: session``): when it began, its role, model, state,
+    turns, tokens in and out, cost and how long, from its row and its fields in the item index (never its lines)."""
+    ids = [str(r["id"]) for r in rows]
+    if not ids:
+        return []
+    listed = _listed_rows(a, ids)
+    fields: dict[str, dict] = {}
+    for j in range(0, len(ids), MOST_ROWS):
+        part = ids[j:j + MOST_ROWS]
+        params = {f"sid{i}": x for i, x in enumerate(part)}
+        got = a.sql("select id, field, value from item_fields where field in ('role', 'model', 'turns', 'tokens_in', "
+                    "'tokens_out', 'cost_usd', 'seconds') and id in (" + ", ".join(f":sid{i}" for i in range(len(part)))
+                    + ")", params)
+        for i, f, v in (got[1] if got else []):
+            fields.setdefault(i, {})[f] = v
+    out = []
+    for r in rows:
+        i = str(r["id"])
+        x, f = listed.get(i) or {}, fields.get(i, {})
+        if x.get("first") is None:
+            continue
+        took = f.get("seconds") if isinstance(f.get("seconds"), (int, float)) else \
+            (x["last"] - x["first"]) if x.get("last") is not None else None
+        data = {"state": x.get("state"), "role": f.get("role"), "model": f.get("model"), "turns": f.get("turns"),
+                "tokens_in": f.get("tokens_in"), "tokens_out": f.get("tokens_out"), "cost_usd": f.get("cost_usd"),
+                "seconds": took, "running": x.get("state") == "running"}
+        out.append({"seq": None, "id": f"session:{i}", "time": x["first"], "type": "session", "item": i,
+                    "source": f.get("role"), "causedby": None, "data": data, "row": "session",
+                    "via": r.get("via"), "from": r.get("from"), "projection": r.get("projection")})
+    return out
+
+
+def _run_rows(a: Asker, rows: list[dict]) -> list[dict]:
+    """A run each, as one row of a work log (``row: run``): when it began, its block and rung, how it ended, how long,
+    cost and its last line said; its two events read by its id (runitems.events_of: its start and what it caused),
+    so a run past the cap on its block's runs is read as one kept."""
+    from ..spec.runitems import events_of, run_of
+    out = []
+    for r in rows:
+        i = str(r["id"])
+        evs = events_of(a.p.events, i, until=a.until if a.past else None) if a.p is not None else []
+        if not evs:
+            continue
+        d: dict = {}
+        for e in evs:
+            d.update(e.get("data") or {})
+        block = d.get("block") or (run_of(i) or ("", ""))[0]
+        rung = d.get("rung") or getattr((getattr(a.model, "agents", None) or {}).get(block), "kind", None)
+        said = [x for x in str(d.get("said") or "").splitlines() if x.strip()]
+        data = {"block": block, "rung": rung, "outcome": d.get("outcome"), "seconds": d.get("seconds"),
+                "cost_usd": d.get("cost_usd"), "said": said[-1][:200] if said else None, "error": d.get("error"),
+                "trigger": d.get("trigger"), "ended": d.get("ended"), "running": d.get("outcome") == "running"}
+        out.append({"seq": evs[0].get("seq"), "id": f"run:{i}", "time": d.get("started") or evs[0]["time"], "type": "run",
+                    "item": i, "source": block, "causedby": None, "data": data, "row": "run", "via": r.get("via"),
+                    "from": r.get("from"), "projection": RUN})
+    return out
+
+
+def work_log(a: Asker, rows: list[dict], base: str | None, terms: list[str], n: int, offset: int,
+             via: list[str] | None = None) -> Rows:
+    """Several items' events as one history (docs/stories/04-item-work-log.md gap 4): each item's own history (its
+    events with each one's move and field changes, ``Asker.history``: its fold, kept until something new of it is
+    recorded), each session folded into one row and each run one row (gap 5: opened in place), merged by time, the
+    newest first, ``n`` past the newest ``offset``; ``via`` on each row (itself, or the relation it came by), and only
+    those ``via`` names when given. Each item's newest ``offset + n`` are read, never the items' whole record at
+    once."""
+    rows = [{**r, "projection": r.get("projection") or base, "via": r.get("via") or "itself"} for r in rows]
+    if via is not None:
+        rows = [r for r in rows if r["via"] in via]
+    sess = [r for r in rows if session_projection(a.spec, r["projection"])]
+    runs = [r for r in rows if r["projection"] == RUN]
+    own = [r for r in rows if r not in sess and r not in runs]
+    out: list[dict] = []
+    total = 0
+    head: dict = {}
+    for r in own:
+        got = a.history(str(r["id"]), terms, offset + n, 0)
+        if got is None:
+            continue
+        total += got["total"]
+        if r["via"] == "itself":
+            head.update({k: got[k] for k in ("transcript_events", "rollup") if k in got})
+        out += [{**{k: e.get(k) for k in LOG_KEYS}, **{k: e.get(k) for k in ("kind", "move", "changes", "refused")},
+                 "row": "event", "via": r["via"], "from": r.get("from"), "projection": r["projection"]} for e in got["events"]]
+    if not terms:                                    # (a test of the events' own words leaves the folded rows out)
+        extra = _session_rows(a, sess) + _run_rows(a, runs)
+        total += len(extra)
+        out += extra
+    out.sort(key=lambda e: (e.get("time") or 0, e.get("seq") or 0), reverse=True)
+    page = out[offset:offset + n]
+    cols = [col("time", "time"), col("type", role="dim"), col("item"), col("source"), col("data", "json"),
+            col("kind", cls=COMPUTED), col("move", "json", cls=COMPUTED), col("changes", "json", cls=COMPUTED),
+            col("via", role="dim", cls=COMPUTED), col("row", cls=COMPUTED)]
+    return Rows("events", cols, [{**e, "unexplained": None} for e in page], log=page,
+                doc={"total": total, "offset": offset, "how": "each item's history, merged", "work": True,
+                     "items": len(rows), **head})
 
 
 def definition(a: Asker, g: ModelGraph, parts: set[str]) -> Rows:

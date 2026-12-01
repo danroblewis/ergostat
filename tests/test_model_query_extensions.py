@@ -71,7 +71,7 @@ def test_follow_a_relation_to_the_item_it_names(chirp):
 
 
 def test_follow_only_what_the_projection_declares_a_relation(chirp):
-    with pytest.raises(QueryError, match="declares none named source .its relations: change"):
+    with pytest.raises(QueryError, match="source is not a relation of .* either way .its relations: change"):
         ask(chirp, U + " | follow source")
     with pytest.raises(QueryError, match="follow follows items"):
         ask(chirp, f"all | projection {UX} | states | follow change")
