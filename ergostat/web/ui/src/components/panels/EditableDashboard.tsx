@@ -160,8 +160,9 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
   useEffect(() => grow(box.current), [question]);
   /** The page's own panels as saved (not the last answer's), each its title, query and kind. */
+  // the page as it is now: the draft shown (a drafted page refined from itself), else the page's own panels
   const ownPanels = () => (draft ?? withIds(flatten(base?.panels || [])))
-    .filter((x) => !isRow(x) && !aiIds.current.has(x.id!)).map((d) => { const { inRow: _r, ...x } = plainOf(d); return x as PanelDef; });
+    .filter((x) => !isRow(x)).map((d) => { const { inRow: _r, ...x } = plainOf(d); return x as PanelDef; });
   const pageHas = !isNew && flatten(base?.panels || []).some((x) => !isRow(x));
 
   const area = useRef<HTMLDivElement>(null);
@@ -195,8 +196,9 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     const ps = (a.panels || []).map((d, i) => ({ ...d, id: `ai-${a.of.slice(-6)}-${i + 1}` }));
     const old = aiIds.current;
     aiIds.current = new Set(ps.map((d) => d.id));
-    // started from this page: the draft is the whole page; else its panels follow the owner's own
-    setDraft((prev) => a.from_page ? ps
+    // a question asked is answered with a whole page (the owner, 2026-11-30: "I wanted a whole page, big page"), from
+    // this page's panels or a new idea; only an investigation adds its panels after the page's own (the four parts)
+    setDraft((prev) => a.from_page || !lastAsk.current?.investigate ? ps
       : [...(prev ?? withIds(flatten(base?.panels || [])).map((d) => ({ ...d }))).filter((x) => !old.has(x.id!)), ...ps]);
     if (isNew && a.title) setName((n) => n || a.title!.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64));
     setQuestion(a.question);

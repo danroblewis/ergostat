@@ -200,7 +200,7 @@ def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved
     panel(pg, "How many tasks are running now").wait_for(timeout=WAIT)
     panel(pg, "The running tasks, the oldest first").wait_for(timeout=WAIT)
     titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
-    assert titles.index("How many tasks are running now") > 0                      # (after the page's own: a new idea)
+    assert titles == ["How many tasks are running now", "Tasks by state", "The running tasks, the oldest first"]  # a whole new page
     brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[0])
     assert "start and never stop" in brief and "The page's `$projection` is `task`" in brief
     assert "The page as it is now" not in brief
