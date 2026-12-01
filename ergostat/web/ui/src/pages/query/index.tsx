@@ -5,7 +5,7 @@ import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../component
 import { viewOfQuery } from "../../components/diagram/model";
 import { PanelBox, type PanelDef } from "../../components/panels";
 import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFrame, KindHead, kindChanged, PLACEHOLDER, SOURCES,
-  isComponent, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
+  fittingKind, isComponent, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
 import { answeredOf, QueryEditor } from "../../components/query";
@@ -152,6 +152,11 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     const d = next.d.draw && typeof next.d.draw === "object" ? next.d.draw as Record<string, unknown> : {};
     change({ kind: k === KINDS_FIRST[source] ? null : k, draw: Object.keys(d).length ? JSON.stringify(d) : null }, false);
   };
+  // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
+  useEffect(() => {
+    const k = fittingKind(kind, answers.results, draw);
+    if (k !== kind) onKind(k);
+  }, [answers.results]); // eslint-disable-line react-hooks/exhaustive-deps
   const setDraw = (k: string, v: unknown) => {
     if (k !== "draw") return;
     const d = v && typeof v === "object" ? v as Record<string, unknown> : {};

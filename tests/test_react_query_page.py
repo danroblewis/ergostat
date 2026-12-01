@@ -182,3 +182,17 @@ def test_sql_offers_the_columns_of_the_view_it_reads(browser, site):
     assert pg.locator(".cm-tooltip-autocomplete li", has_text="state").count() >= 1
     assert settled(pg) == []
     pg.close()
+
+
+def test_an_answer_the_kind_cannot_draw_moves_to_the_next_kind_that_can(browser, site):
+    """The owner, 2026-11-30: an answer of a shape the kind does not draw chooses the next kind in the list that does
+    (SQL's counts by source have no time column, so a time chart gives way, the query kept)."""
+    url, _ = site
+    pg = opened(browser, url + "/query?source=sql&kind=time-chart&q=" + quote(SQL))
+    pg.wait_for_function("() => (new URLSearchParams(location.search).get('kind') || '') !== 'time-chart'", timeout=WAIT)
+    kind = pg.get_by_label("Kind of panel").input_value()
+    assert kind != "time-chart"
+    pg.locator(f".query-drawn .panel-kind-{kind}").wait_for(timeout=WAIT)
+    assert asked(pg)["q"] == SQL and box(pg) == SQL
+    assert settled(pg) == []
+    pg.close()

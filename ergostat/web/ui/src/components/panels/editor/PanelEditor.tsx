@@ -91,6 +91,19 @@ export function kindGroups(known: string[]): [string, string[]][] {
   return [...groups, [OLD_KINDS, known.filter((k) => !named.has(k))] as [string, string[]]].filter(([, ks]) => ks.length);
 }
 
+/** The kind to draw `results` with (the owner, 2026-11-30): `kind` itself while it can, else the next kind in the
+ *  select's order (wrapping round) whose component draws them; `kind` when none does, or it is no component's. */
+export function fittingKind(kind: string, results: Result[] | undefined, draw?: Record<string, unknown>): string {
+  if (!results || !isComponent(kind) || !cannot(kind, KINDS[kind]?.label || kind, results, draw || {})) return kind;
+  const order = kindGroups(Object.keys(KINDS)).flatMap(([, ks]) => ks);
+  const at = order.indexOf(kind);
+  for (let i = 1; i < order.length; i++) {
+    const k = order[(at + i) % order.length];
+    if (isComponent(k) && !cannot(k, KINDS[k].label, results, {})) return k;
+  }
+  return kind;
+}
+
 /** The kind's head: its name, a select of every kind (each by its label, under its heading), and what it shows. A
  *  component that cannot draw the query's answer (`results`) is greyed, with what it needs said beside it and in full
  *  on hover (the Bible's 5.4). */
@@ -597,6 +610,11 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     setYamlKey((n) => n + 1);
   };
   const [results, setResults] = useState<Result[] | undefined>(undefined);
+  // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
+  useEffect(() => {
+    const k = fittingKind(d.panel, results, d.draw as Record<string, unknown> | undefined);
+    if (k !== d.panel) onKind(k);
+  }, [results]); // eslint-disable-line react-hooks/exhaustive-deps
   const head = <KindHead kind={d.panel} schema={schema} onKind={onKind} results={isComponent(d.panel) ? results : undefined} draw={d.draw}
     query={d.query} />;
   const notDiagram = d.panel === "diagram" ? notADiagram(d.query) : null;
