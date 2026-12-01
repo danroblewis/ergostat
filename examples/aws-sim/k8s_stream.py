@@ -24,8 +24,9 @@ Identities: a pod's name (its ReplicaSet's and five characters) and uid are neve
 its Deployment's and a hash of its version, so a rollback scales an old ReplicaSet up again, as Kubernetes does;
 each watch event has a resourceVersion of its own, counting up.
 
+Each service's ready pods are in its Deployment's status.readyReplicas, a MODIFIED each time it changes.
 --sensors: also print each service's ready pods each minute as a push reading, {"reading": N, "sensor":
-"SERVICE-pods.main"} (live and serve only; ergostat.example.yaml declares the stocks). Modes, time, the shared world and
+"SERVICE-pods.main"} (live and serve only): only for a model that declares those stocks (reference.yaml). Modes, time, the shared world and
 --scenario: world.py.
 """
 
@@ -123,7 +124,8 @@ class K8s(View):
         g = self.state.setdefault("gen", {})
         pods = [p for p in w.pods.values() if p["svc"] == svc and p["state"] != "terminating"]
         updated = sum(1 for p in pods if p["rs"] == s["current"])
-        ready = sum(1 for p in pods if p["ready"])
+        ready = len(self.state.get("ready", {}).get(svc, [])) if "ready" in self.state else \
+            sum(1 for p in pods if p["ready"])
         prog = ({"reason": "ReplicaSetUpdated", "message": f'ReplicaSet "{s["current"]}" is progressing.'}
                 if s["rollout"] else {"reason": "NewReplicaSetAvailable",
                                       "message": f'ReplicaSet "{s["current"]}" has successfully progressed.'})
@@ -213,6 +215,8 @@ class K8s(View):
             self.put(w, out, t, "ADDED", self.hpa(w, svc, t))
         for p in sorted(w.pods.values(), key=lambda p: p["name"]):
             self.put(w, out, t, "ADDED", self.pod(w, p, p["created"]))
+        self.state["ready"] = {svc: sorted(p["name"] for p in w.pods.values() if p["svc"] == svc and p["ready"])
+                               for svc in w.svc}
 
     def render(self, w, m, haps, rng, out):
         put = lambda t, typ, obj: self.put(w, out, t, typ, obj)       # noqa: E731
@@ -270,7 +274,16 @@ class K8s(View):
                         ev(t + 0.01, ref, "Killing", f"Stopping container {p['svc']}", host=p["node"])
                 elif e == "deleted":
                     put(t, "DELETED", self.pod(w, p, t))
-            elif k == "rs":
+            if k == "pod" and "ready" in self.state:      # the Deployment's readyReplicas, as it changes
+                p = x["pod"]
+                now = self.state["ready"].setdefault(p["svc"], [])
+                if (e == "ready") != (p["name"] in now) and (e == "ready" or p["name"] in now):
+                    if e == "ready":
+                        now.append(p["name"])
+                    else:
+                        now.remove(p["name"])
+                    put(t + 0.02, "MODIFIED", self.deployment(w, p["svc"]))
+            if k == "rs":
                 svc = x["svc"]
                 ref = ("ReplicaSet", x["rs"], huid("rs", w.seed, x["rs"]))
                 if e == "created":

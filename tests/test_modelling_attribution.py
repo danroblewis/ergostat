@@ -16,15 +16,12 @@ from ergostat.store import Project
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def quiet(d: Path, feeds_only: bool = False) -> Project:
-    """The example installed with AI off; ``feeds_only``: its stream collectors alone, none of the support system's
-    stocks, flows or roles (a model with nothing of the owner's own yet)."""
+def quiet(d: Path) -> Project:
+    """The example installed with AI off: its stream collectors and modelling alone (a model with nothing of the
+    owner's own yet; reference.yaml, the hand-written answer, is never loaded)."""
     shutil.copytree(ROOT / "examples" / "aws-sim", d)
     text = (d / "ergostat.example.yaml").read_text().replace("ai: true", "ai: false")
-    if feeds_only:
-        text = text.split("systems:\n", 1)[0] + "blocks:\n" + "".join(
-            ln + "\n" for ln in text.splitlines() if ln.startswith("  ") and ": {type: program, daemon:" in ln
-            and "system:" not in ln)
+    assert "stocks:" not in text and "systems:" not in text, "the example declares collectors only"
     (d / "ergostat.yaml").write_text(text)
     return Project(mdl.load(d))
 
@@ -58,7 +55,7 @@ def test_a_quiet_overview_says_what_is_empty_and_what_no_projection_takes(tmp_pa
     from ergostat.datasources import sql
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
-    p = quiet(tmp_path / "chirp", feeds_only=True)
+    p = quiet(tmp_path / "chirp")
     now = time.time()
     for i in range(5):
         p.events.add("aws.eventbridge", source="ec2-feed", data={"id": f"e{i}"}, at=now - 300 + i)

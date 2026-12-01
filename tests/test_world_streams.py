@@ -148,3 +148,13 @@ def test_the_reader_follows_world_jsonl_as_it_grows(tmp_path):
         fh.write(', "rps": 2, "p95_ms": 50, "error_rate": 0.0, "incident": null, "deploy": "v2"}\n')
     assert r.at(181.0, "api")["deploy"] == "v2"
     assert r.incidents(0, 200) == {"INC-7": {"services": ["api"], "from": 120.0, "to": 120.0}}
+
+
+def test_the_example_is_collectors_only_and_the_reference_answer_is_a_valid_model(tmp_path):
+    from ergostat.spec import read
+    example = (SIM / "ergostat.example.yaml").read_text()
+    for key in ("systems:", "stocks:", "flows:", "auxiliaries:", "type: person", "type: ai", "--sensor"):
+        assert key not in example, key                          # modelling drafts the model; nothing declares it
+    (tmp_path / "ergostat.yaml").write_text((SIM / "reference.yaml").read_text())
+    _, problems = read(tmp_path / "ergostat.yaml")
+    assert not [x for x in problems if x.level == "error"], problems

@@ -4,8 +4,21 @@ Four simulated AWS event streams, shaped like what EventBridge delivers, for an 
 modelling to draft projections, chains and goals from: EC2 instances, EBS volumes (attached to the EC2 fleet's
 instances), ECS tasks and RDS DB instances. Beside them, one simulated company at three speeds (*The world*, below):
 its servers (Kubernetes, a load balancer, the load; many events), its deploys and pages (minutes to hours) and its
-customers' support tickets (hours to days), each a stream of its own and all one world. This folder is not a system of its own (it has no `ergostat.yaml`):
-copy the programs beside a model and add the blocks of `ergostat.example.yaml` to it.
+customers' support tickets (hours to days), each a stream of its own and all one world. This folder is not a system
+of its own (it has no `ergostat.yaml`): copy the programs beside a model and add the blocks of `ergostat.example.yaml`
+to it.
+
+**You run the collectors; modelling drafts the model.** `ergostat.example.yaml` declares nothing but the streams (a
+daemon and a program block naming it, for each) and `uses: modelling` with `ai: true`: no systems, stocks, flows,
+auxiliaries or roles. ergostat records the streams' events, and modelling drafts the model from them: projections for
+the events no projection takes, then the stocks, flows, chains and goals that count those projections' objects. Its
+drafter runs as soon as events wait unexplained, then at most every 10 minutes (`draft-every`) while some still do,
+within `ai-daily`; the first projections usually appear within minutes of the first tick (the feeds print their
+backfill at once), and the stocks, flows and goals over the drafter's and the improver's next runs (the improver at
+most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait. `reference.yaml` is
+the answer a good modeller would draft from these streams (systems infra, delivery and support; each service's ready
+pods as the HPA's stock; its offered load, p95 and 5xx share; the helpdesk's unsolved tickets and a person answering
+them): kept to compare modelling's drafts with, and never loaded.
 
 | File | What |
 |---|---|
@@ -21,7 +34,8 @@ copy the programs beside a model and add the blocks of `ergostat.example.yaml` t
 | `paging_stream.py` | The world's alerts, pages and incidents |
 | `sim_common.py` | What they share: the clock, ids, AWS's envelopes, delivery, the modes |
 | `check_streams.py` | Checks a stream: identities, times, each lifecycle state's completions |
-| `ergostat.example.yaml` | Every stream as a daemon program block (the world's in systems infra, delivery and support), in a model with `uses: modelling` and `ai: true` |
+| `ergostat.example.yaml` | Every stream as a collector (a daemon and a program block naming it), and `uses: modelling` with `ai: true`: nothing else |
+| `reference.yaml` | The model a good modeller would draft from the streams, to compare modelling's drafts with; never loaded |
 
 Standard library only, Python 3.10 or later. The shapes are written from memory of AWS's: close, but not checked
 against AWS.
@@ -151,10 +165,13 @@ Options of the world's streams: `--seed`, `--scenario`, `--speed` (default 1), a
 `--backfill`, `--catch-up` (after a longer stop only this much of the gap is printed; the world still simulates all
 of it), `--state` (default `.NAME-sim.json`), `--world-def`, `--every`; in batch `--start`, `--days` (default 1) and
 `--events`. `lb_stream.py --sample` is the share of requests whose access log line is printed (default 0.005).
-`k8s_stream.py --sensors` and `lb_stream.py --sensors` also print push readings for the infra system's stocks and
-auxiliaries (`SERVICE-pods`, `SERVICE-rps`, `SERVICE-p95`, `SERVICE-errors`; live and serve only, the last five
-minutes' only), so the metrics are in ergostat's metrics store as the minutes end; the events carry them too, with
-their own times, for the history.
+Each service's numbers are events, with their own times: `lb.metrics` a minute per target group (requests, 5xx,
+p50/p95/p99, healthy hosts), a Deployment's `status.readyReplicas` each time its ready pods change, the HPA's
+current CPU and replicas each minute; modelling drafts sensors and stocks from them. `k8s_stream.py --sensors` and
+`lb_stream.py --sensors` also print push readings (`SERVICE-pods`, `SERVICE-rps`, `SERVICE-p95`, `SERVICE-errors`;
+live and serve only, the last five minutes' only) for a model that declares those parts, as `reference.yaml` does;
+`ergostat.example.yaml` does not turn them on (a push reading names a part, and there is none to name until one is
+drafted or declared).
 
 **The volume, measured** (seed 6, a week in batch at `--speed 1`, which is what `live` prints minute by minute):
 
@@ -203,8 +220,9 @@ Options besides the common ones: `--world FILE` (default `.world.jsonl` beside `
 real time the world stamped it, epoch seconds or ISO, so the two line up on a dashboard whatever their speeds; missing,
 a quiet baseline), `--scenario price-change|launch[@WHEN]` (its own disturbances: billing questions after a price
 change, how-to questions and requests after a launch; without it, one now and then at random under the seed),
-`--sensor STOCK.SENSOR` (after each tick, the unsolved tickets as a push sensor's reading: the support system's
-`unsolved-tickets` stock in `ergostat.example.yaml`). Its defaults are faster than the AWS feeds': `--speed 48` (two
+`--sensor STOCK.SENSOR` (after each tick, the unsolved tickets as a push sensor's reading, for a model that
+declares that stock: `unsolved-tickets` in `reference.yaml`; the example does not turn it on, and the queue is in the
+ticket events). Its defaults are faster than the AWS feeds': `--speed 48` (two
 simulated days an hour) and `--backfill 3.5h` (a simulated week). `--speed 1 --backfill 7d` gives a real week.
 
 Measured (seed 7, defaults): a fresh start prints one simulated week at once, 1,872 lines in 0.24 s (139
@@ -213,7 +231,7 @@ tickets). Its state file is about 200 kB: tickets closed an hour ago (real) are 
 world (checkout's errors at 25% for 40 minutes, its incident opened 6 minutes in), 34 customers wrote in about checkout
 within the hour; every one was linked to the incident, and once it was resolved they were told: 32 solved, 2 waiting for the customer to confirm.
 
-The support system in `ergostat.example.yaml` has the stock it pushes, a flow out of it, and a person's role,
+The support system in `reference.yaml` (the reference answer, not loaded) has the stock it pushes, a flow out of it, and a person's role,
 `answer-tickets`, asked every 4 hours, with `moving: {to: answer-tickets-ai, phase: assist}`: when the owner opens
 the Inbox entry, the AI candidate drafts its own answer, shown after the owner's and compared
 (docs/bible/proposals/ladder-moves.md). It never acts.
@@ -222,8 +240,7 @@ the Inbox entry, the AI candidate drafts its own answer, shown after the owner's
 
 The four purposes the world was made for, each a different reader of the same company:
 
-- **An SRE's live service health**: each service's requests a second, p95 and 5xx share (the infra system's
-  auxiliaries, or `lb.metrics`), its ready pods against the HPA's replicas, the alerts firing, the nodes not Ready,
+- **An SRE's live service health**: each service's requests a second, p95 and 5xx share (`lb.metrics`), its ready pods against the HPA's replicas, the alerts firing, the nodes not Ready,
   the last hour's OOMKills and FailedScheduling; at real speed, minute by minute.
 - **A delivery lead's deploy health**: runs a day by outcome (success, failed tests, rolled back), lead time from
   queued to Complete, rollouts in progress, and the change failure rate: rollouts followed by an incident or a

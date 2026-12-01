@@ -26,7 +26,8 @@ Identities: a target is its pod's IP, never given to a second pod; every access 
 
 --sensors: also print, each minute, push readings for SERVICE-rps (requests a second), SERVICE-p95 (ms) and
 SERVICE-errors (the 5xx share, %), {"reading": V, "sensor": "SERVICE-rps.main"} (live and serve only, and only
-for minutes that ended in the last five; ergostat.example.yaml declares them). Modes, time, the shared world and
+for minutes that ended in the last five): only for a model that declares those parts (reference.yaml); without
+it the same numbers are in lb.metrics, each minute. Modes, time, the shared world and
 --scenario: world.py.
 """
 
