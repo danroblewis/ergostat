@@ -566,6 +566,25 @@ def test_get_many_reads_each_sealed_segment_s_ids_at_most_once(tmp_path, monkeyp
     assert {i: sg.get(i)["item"] for i in ids[::7]} == {i: got[i]["item"] for i in ids[::7]}
 
 
+def test_get_of_a_whole_id_reads_a_segment_s_ids_once_however_often_it_is_asked(tmp_path, monkeypatch):
+    """The engine follows each run's causes back by ``get`` (triggers.lineage): the head is looked up by its id index,
+    never scanned, and a sealed segment's ids are read once and kept (the last few segments), never once per get."""
+    from pathlib import Path
+
+    from ergostat.segments import ID_MAPS, Segments
+    sg = Segments(tmp_path / "seg", seal=50)
+    ids = [sg.add("x.made", item=f"x/{i}", at=1000.0 + i)["id"] for i in range(220)]    # 4 sealed segments and a head
+    assert all(len(i) >= 32 for i in ids)
+    read = []
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (read.append(self.name) if self.suffix == ".ids"
+                                                                   else None) or real(self, *a, **k))
+    for _ in range(3):
+        assert [sg.get(i)["item"] for i in ids] == [f"x/{i}" for i in range(220)]
+    assert len(read) == len(set(read)) <= ID_MAPS
+    assert sg.get("f" * 32) is None
+
+
 def test_a_keyed_item_s_events_are_read_together_never_one_get_each(tmp_path, monkeypatch):
     """A keyed item's events, by the ids the item index keeps for it, are read in one ``get_many`` (each sealed segment's
     ids once), never one ``get`` each (which read the head and a segment's ids again per event)."""

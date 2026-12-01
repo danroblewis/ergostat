@@ -45,6 +45,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SEAL = 32768              # events per sealed segment
+ID_MAPS = 4               # sealed segments whose ids are kept in memory, each its rows by id (Segments._rows_of_ids)
 HEAD_BYTES = 8 << 20      # the head's text at most; past it, sealed whole, whatever its count (each event kept in memory
                           # as a dict is many times its line: AI transcripts' long lines made a head of hundreds of MB)
 BLOCK = 512               # lines per gzip block
@@ -228,6 +229,7 @@ class _Head:
         self.by_type: dict = {}
         self.t_min = INF                                   # the earliest time it holds (``first_time``)
         self.by_key: dict = {f: {} for f in KEYED}
+        self.by_id: dict[str, int] = {}
         for e in evs:
             self.add(e)
 
@@ -235,6 +237,7 @@ class _Head:
         i = len(self.evs)
         self.t_min = min(self.t_min, e["time"])
         self.evs.append(e)
+        self.by_id[e["id"]] = i
         self.seqs.append(e["seq"])
         self.by_item.setdefault(e.get("item"), []).append(i)
         self.by_type.setdefault(e["type"], []).append(i)
@@ -396,6 +399,7 @@ class Segments:
         self._blocks: OrderedDict = OrderedDict()          # (segment, block): (its lines, their size), at most BLOCK_BYTES
         self._block_bytes = 0
         self._open_cols: OrderedDict = OrderedDict()
+        self._id_rows: OrderedDict = OrderedDict()         # segment: {event id: its row}, the last ID_MAPS asked
         self._tallies: OrderedDict = OrderedDict()
         # what queries cost: blocks unpacked, events parsed, keyed indexes built for a segment that had none
         self.reads = {"blocks": 0, "rows": 0, "built": 0}
@@ -851,15 +855,44 @@ class Segments:
                     self._dir_stamp = None
         return []
 
+    def _rows_of_ids(self, s: Segment) -> dict[str, int]:
+        """``s``'s event ids, each its row: read from its ids file once and kept for the last ``ID_MAPS`` segments
+        asked (a sealed segment never changes; one rewritten has a new name). An engine following causes back (a run's
+        lineage) and a page's process map ask the same newest segments again and again."""
+        with self._lock:
+            got = self._id_rows.get(s.name)
+            if got is not None:
+                self._id_rows.move_to_end(s.name)
+                return got
+        rows = {x: r for r, x in enumerate(s.path.with_suffix(".ids").read_text().split())}
+        with self._lock:
+            self._id_rows[s.name] = rows
+            while len(self._id_rows) > ID_MAPS:
+                self._id_rows.popitem(last=False)
+        return rows
+
     def get(self, id: str) -> dict | None:
-        segs, head = self._state()
         exact = len(id) >= 32
+        if exact:                                      # a whole id: the head's own index, then the segments' filters
+            segs, hd, hn = self._hstate()
+            i = hd.by_id.get(id)
+            if i is not None and i < hn:
+                return _row(hd.evs[i], True)
+            for s in reversed(segs):
+                if not s.maybe(id):
+                    continue
+                try:
+                    r = self._rows_of_ids(s).get(id)
+                except FileNotFoundError:
+                    return self.get(id) if self._resync() else None
+                if r is not None:
+                    return _row(self._event(s, r))
+            return None
+        segs, head = self._state()
         for e in reversed(head):
-            if e["id"] == id or (not exact and e["id"].startswith(id)):
+            if e["id"] == id or e["id"].startswith(id):
                 return _row(e, True)
         for s in reversed(segs):
-            if exact and not s.maybe(id):
-                continue
             try:
                 ids = s.path.with_suffix(".ids").read_text().split()
             except FileNotFoundError:
@@ -878,10 +911,10 @@ class Segments:
         if not rest:
             return out
         segs, hd, hn = self._hstate()
-        for j in range(hn):
-            e = hd.evs[j]
-            if e["id"] in rest:
-                out[e["id"]] = _row(e, True)
+        for i in rest:
+            j = hd.by_id.get(i)
+            if j is not None and j < hn:
+                out[i] = _row(hd.evs[j], True)
         rest -= out.keys()
         for s in reversed(segs):
             if not rest:
