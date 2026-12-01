@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, placeholder as placeholderText } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion } from "@codemirror/autocomplete";
+import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion, type CompletionContext,
+  type CompletionResult } from "@codemirror/autocomplete";
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { classHighlighter, tagHighlighter, tags } from "@lezer/highlight";
 import { sql, SQLite } from "@codemirror/lang-sql";
@@ -11,24 +12,44 @@ import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { PromQLExtension } from "@prometheus-io/codemirror-promql";
 import { suggestClient } from "./promqlClient";
 import { addEvents, addShape, emptyShape, expressionCompletion, expressionLanguage, type Shape } from "./expression";
+import type { Follows } from "./follows";
 import { emptyVocabulary, modelQueryLanguage, type Vocabulary } from "./modelQuery";
 import type { CodeEditorProps } from "./types";
 
 /* A query's text in CodeMirror 6: highlighted (lezer's tokens, drawn as tok-* classes by query-editor.css from the
    page's tokens) and completed at the cursor, a popup the keyboard moves through (arrows, Enter or Tab to take one,
-   Escape to close it). SQL completes the views the SQL source reads and their columns (/api/query/fields lists them)
+   Escape to close it). SQL completes the views the SQL source reads and their columns (/api/query/fields lists them;
+   the columns of the views the text reads, `from V`, without their name)
    and SQL's keywords; PromQL is the Prometheus project's own language package, its metric names, label names and
    label values asked of the source (/api/query/suggest), its functions and keywords its own. An expression of the
    event (expression.ts) completes the paths and values of the events it is given and the record's shape. The model
    query (modelQuery.ts) completes the model's words, and what is wrong with it is underlined where it is (``problems``
    with ``at``). Loaded lazily (index.tsx), so the rest of the page does not carry it. */
 
-interface Known { shape: () => Shape; vocabulary: () => Vocabulary; variables: () => string[] }
+interface Known { shape: () => Shape; vocabulary: () => Vocabulary; variables: () => string[];
+  follows?: (prefix: string) => Promise<Follows | null> }
+
+/** SQL's columns without their view's name: those of the views the text reads (`from V`, `join V`), first in the list. */
+export function namedColumns(views: Record<string, string[]>) {
+  return (ctx: CompletionContext): CompletionResult | null => {
+    const word = ctx.matchBefore(/[A-Za-z_][\w]*$/);
+    if (ctx.state.sliceDoc(Math.max(0, (word?.from ?? ctx.pos) - 1), word?.from ?? ctx.pos) === ".") return null;  // (V.col: the view's own)
+    if (!word && !ctx.explicit) return null;
+    const text = ctx.state.doc.toString();
+    const read = [...text.matchAll(/\b(?:from|join)\s+([A-Za-z_][\w]*)/gi)].map((m) => m[1]).filter((v) => views[v]);
+    if (!read.length) return null;
+    const options = [...new Set(read)].flatMap((v) => views[v].map((c) => ({ label: c, detail: `a column of ${v}`, type: "property", boost: 1 })));
+    return { from: word ? word.from : ctx.pos, options, validFor: /^\w*$/ };
+  };
+}
 
 function language(source: CodeEditorProps["source"], views: Record<string, string[]> | undefined, k: Known): Extension {
-  if (source === "sql") return sql({ dialect: SQLite, schema: views || {}, upperCaseKeywords: false });
+  if (source === "sql") {
+    const lang = sql({ dialect: SQLite, schema: views || {}, upperCaseKeywords: false });
+    return [lang, lang.language.data.of({ autocomplete: namedColumns(views || {}) })];
+  }
   if (source === "yaml") return [yaml(), lintGutter()];       // a projection's definition (its check errors on their lines)
-  if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables);
+  if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables, k.follows);
   if (source === "expression") {                              // an expression of the event (a projection's query)
     return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(k.shape) })];
   }
@@ -39,7 +60,7 @@ function language(source: CodeEditorProps["source"], views: Record<string, strin
 const functions = tagHighlighter([{ tag: tags.function(tags.variableName), class: "tok-function" }]);
 
 export default function CodeEditor({ source, value, onChange, views, label, placeholder, problems, events, shape, onSubmit,
-  vocabulary, variables }: CodeEditorProps) {
+  vocabulary, variables, follows }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
@@ -60,6 +81,8 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
   words.current = vocabulary || words.current;
   const vars = useRef<string[]>([]);
   vars.current = variables || [];
+  const after = useRef(follows);                      // what may follow the text so far, as the page asks it now
+  after.current = follows;
 
   useEffect(() => {
     const v = new EditorView({
@@ -74,7 +97,8 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
             { key: "Enter", run: (v) => { const s = submitted.current; if (!s) return false; s(v.state.doc.toString()); return true; } },
             ...historyKeymap, ...defaultKeymap]),
           syntaxHighlighting(functions), syntaxHighlighting(classHighlighter),
-          lang.current.of(language(source, views, { shape: () => known.current, vocabulary: () => words.current, variables: () => vars.current })),          EditorView.lineWrapping,
+          lang.current.of(language(source, views, { shape: () => known.current, vocabulary: () => words.current, variables: () => vars.current,
+            follows: (prefix) => after.current ? after.current(prefix) : Promise.resolve(null) })),          EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": label || `${source} query`, spellcheck: "false" }),
           placeholder ? placeholderText(placeholder) : [],
           EditorView.updateListener.of((u) => { if (u.docChanged && !outside.current) changed.current(u.state.doc.toString()); }),

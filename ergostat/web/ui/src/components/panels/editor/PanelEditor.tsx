@@ -4,7 +4,7 @@ import { parse, stringify } from "yaml";
 import { wordsOf } from "../../diagram/DiagramPanel";
 import { notADiagram, viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
-import { ModelNotes, QueryEditor } from "../../query";
+import { answeredOf, ModelNotes, QueryEditor } from "../../query";
 import { cannot } from "../../../lib/pivot";
 import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Preset, type Presets } from "../../../lib/presets";
 import type { Result } from "../../../lib/query";
@@ -133,7 +133,7 @@ function DiagramQuery({ d, words, about, set, bind, onCopy }: {
     <div className="pe-model" title={about}>
       <span>{words} (a model query)</span>
       <QueryEditor source="model" value={text} label="Model query" placeholder="$system | drop where internal | as dynamics"
-        variables={[...new Set([...declared, ...MODEL_WORDS])]} onChange={(t) => set("query", { ...q, model: t })} />
+        variables={[...new Set([...declared, ...MODEL_WORDS])]} values={bind} onChange={(t) => set("query", { ...q, model: t })} />
       <ModelNotes result={asked.data?.meta?.query === text ? asked.data : undefined} onCopy={onCopy} />
       <span className="pe-help muted small">{about}</span>
     </div>
@@ -332,7 +332,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
               ? <p className="muted small qe-flush">{src === "preset" ? `The preset ${e.preset}, with its words` : `A ${e.source} query`}: change it in
                   the YAML below, or choose a source to write it anew{src === "preset" ? " (its own writes its query out)" : ""}.</p>
               : <QueryEditor key={src} source={EDITOR[src]} value={textOf(e)} label={named} placeholder={PLACEHOLDER[src]}
-                  variables={src === "model" ? vars : undefined}
+                  variables={src === "model" ? vars : undefined} values={bind} answered={src === "model" ? answeredOf(textOf(e), result) : null}
                   problems={result?.error && src === "model" && Array.isArray(result.error_span)
                     ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
                   onChange={(t) => change(i, written(e, src, t, log))} />}

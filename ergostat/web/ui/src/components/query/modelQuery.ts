@@ -1,6 +1,8 @@
 import { StreamLanguage, syntaxHighlighting, type StringStream } from "@codemirror/language";
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import type { Follows } from "./follows";
 import { Tag, tagHighlighter } from "@lezer/highlight";
 
 /* The model query (docs/bible/proposals/model-query.md 5.8; ergostat/modelquery): drawn by a small StreamLanguage in
@@ -9,7 +11,10 @@ import { Tag, tagHighlighter } from "@lezer/highlight";
    cursor from the model's words (GET /api/query/fields, the model source's `vocabulary`: modelquery/complete.py):
    at the start the systems; after `|` the steps, grouped as the grammar groups them (select, expand, shape, as);
    after a part's kind and `.` the model's parts of that kind; after `where` the properties, then their values;
-   after `as` the data shapes; after `$` the dashboard's variables and the page's words. What is wrong is the
+   after `as` the data shapes; after `$` the dashboard's variables and the page's words. After `|` and after `as`, only
+   what takes the rows the text so far gives (GET /api/query/follows: the kind of rows, from the steps; `as document`
+   only for one row, counted on the model's graph or reused from the page's own answer, else offered as the step that
+   narrows them, `where name = … | as document`). What is wrong is the
    server's to say (GET /api/query/check, and the answer's error_span), underlined where it is. */
 
 export interface Vocabulary {
@@ -111,9 +116,27 @@ const opt = (label: string, detail: string, section?: string, extra: Partial<Com
 const kindOpt = (k: string): Completion => ({ label: `${k}.`, detail: "a part's kind", type: "type",
   apply: (view, _c, from, to) => { view.dispatch({ changes: { from, to, insert: `${k}.` }, selection: { anchor: from + k.length + 1 } }); startCompletion(view); } });
 
-/** What may be written at the cursor: ``get()`` the model's words then, ``variables()`` the names a `$` may take. */
-export function modelCompletion(get: () => Vocabulary, variables: () => string[]) {
-  return (ctx: CompletionContext): CompletionResult | null => {
+/** The text before the last `|` of ``before`` (outside quotes and comments): the query whose next step is being written. */
+export function beforeLastPipe(before: string): string {
+  let at = -1;
+  for (const m of before.matchAll(TOKEN)) if (m[0] === "|") at = m.index ?? at;
+  return at < 0 ? before : before.slice(0, at);
+}
+
+/** `where name = | as document` written at the cursor (``narrow``: the server's `| where name = '…'`), the cursor after
+    the `=`, its values offered at once. */
+const narrowTo = (narrow: string) => (view: EditorView, _c: Completion, from: number, to: number) => {
+  const head = `${narrow.replace(/^\| /, "").replace(/'…'$/, "").trimEnd()} `;
+  view.dispatch({ changes: { from, to, insert: `${head} | as document` }, selection: { anchor: from + head.length } });
+  startCompletion(view);
+};
+
+/** What may be written at the cursor: ``get()`` the model's words then, ``variables()`` the names a `$` may take,
+    ``follows(prefix)`` what may follow the text before the step being written (none: everything the grammar takes). */
+export function modelCompletion(get: () => Vocabulary, variables: () => string[],
+  follows?: (prefix: string) => Promise<Follows | null>) {
+  const known = (prefix: string): Promise<Follows | null> => (follows ? follows(prefix).catch(() => null) : Promise.resolve(null));
+  return (ctx: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> => {
     const before = ctx.state.doc.sliceString(0, ctx.pos);
     const line = before.slice(before.lastIndexOf("\n") + 1);
     if (/#/.test(line.replace(/'[^']*'|"[^"]*"/g, ""))) return null;          // in a comment
@@ -138,17 +161,32 @@ export function modelCompletion(get: () => Vocabulary, variables: () => string[]
     if (pipe < 0) return null;                                                 // (the start is written)
     const seg = all.slice(pipe + 1);
     const last = seg[seg.length - 1];
-    if (!seg.length) {                                                          // | ...  the steps
+    if (!seg.length) {                                                          // | ...  the steps that take its rows
       const g = v.steps;
-      return list([...g.select.map((s) => opt(s, "select", "select")), ...g.expand.map((s) => opt(s, "expand", "expand")),
-        ...g.shape.map((s) => opt(s, "shape", "shape")), ...g.as.map((s) => opt(s, "the answer's shape", "as"))]);
+      const steps = (f: Follows | null): Completion[] => {
+        const ok = (s: string) => !f || f.steps.includes(s);
+        const doc = f?.shapes.find((s) => s.name === "document");
+        // as document where there are many: the step that narrows them to one, then the shape
+        const narrowed = doc && doc.ok === false && /= /.test(f!.narrow) ? [opt(`${f!.narrow.replace(/^\| /, "").replace(/'…'$/, "…")} | as document`,
+          doc.hint || "one row: narrow it first", "as", { type: "keyword", apply: narrowTo(f!.narrow) })] : [];
+        return [...g.select.filter(ok).map((s) => opt(s, "select", "select")), ...g.expand.filter(ok).map((s) => opt(s, "expand", "expand")),
+          ...g.shape.filter(ok).map((s) => opt(s, "shape", "shape")), ...g.as.map((s) => opt(s, "the answer's shape", "as")), ...narrowed];
+      };
+      if (!follows) return list(steps(null));
+      return known(beforeLastPipe(before)).then((f) => list(steps(f)));
     }
     const step = seg[0];
     const props = () => Object.keys(v.props).map((p) => opt(p, "a property", undefined, { type: "property" }));
     const values = (prop: string) => (prop === "name" || prop === "id"
       ? Object.entries(v.parts).flatMap(([k, ps]) => ps.map((p) => opt(prop === "id" ? `${k}.${p.name}` : p.name, k)))
       : (v.props[prop] || []).map((x) => opt(x, prop)));
-    if (step === "as") return seg.length === 1 ? list(v.shapes.map((s) => opt(s, "a data shape"))) : null;
+    if (step === "as") {                                                       // as ...  the shapes that draw its rows
+      if (seg.length !== 1) return null;
+      const shapes = (f: Follows | null): Completion[] => !f ? v.shapes.map((s) => opt(s, "a data shape"))
+        : f.shapes.filter((s) => s.ok !== false && v.shapes.includes(s.name)).map((s) => opt(s.name, s.hint || "a data shape"));
+      if (!follows) return list(shapes(null));
+      return known(beforeLastPipe(before)).then((f) => list(shapes(f)));
+    }
     if (step === "where" || (step === "drop" && seg[1] === "where")) {
       if (["where", "and", "or", "not", "("].includes(last)) return list(props());
       if (["=", "!=", "~"].includes(last)) return list(values(seg[seg.length - 2]));
@@ -183,7 +221,8 @@ export function modelCompletion(get: () => Vocabulary, variables: () => string[]
 }
 
 /** The model query's language: its highlighting, and its completion from ``get()`` and ``variables()``. */
-export function modelQueryLanguage(get: () => Vocabulary, variables: () => string[]): Extension {
+export function modelQueryLanguage(get: () => Vocabulary, variables: () => string[],
+  follows?: (prefix: string) => Promise<Follows | null>): Extension {
   const lang = modelLanguage(get);
-  return [lang, syntaxHighlighting(highlight), lang.data.of({ autocomplete: modelCompletion(get, variables) })];
+  return [lang, syntaxHighlighting(highlight), lang.data.of({ autocomplete: modelCompletion(get, variables, follows) })];
 }

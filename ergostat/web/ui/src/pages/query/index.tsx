@@ -8,7 +8,7 @@ import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFram
   isComponent, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
-import { QueryEditor } from "../../components/query";
+import { answeredOf, QueryEditor } from "../../components/query";
 import { useApi } from "../../hooks/useApi";
 import { apiGet, apiSend } from "../../lib/api";
 import { dashboardHref } from "../../lib/hrefs";
@@ -170,6 +170,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
         </legend>
         <QueryEditor key={source} source={EDITOR[source]} value={typed} label="Query" placeholder={PLACEHOLDER[source]}
           variables={source === "model" ? ["system", "item", "agent", "goal", "projection", "session"] : undefined}
+          values={bind} answered={source === "model" ? answeredOf(text, result) : null}
           problems={result?.error && source === "model" && Array.isArray(result.error_span)
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
           onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} />

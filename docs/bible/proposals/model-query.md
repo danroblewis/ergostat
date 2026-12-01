@@ -272,6 +272,11 @@ The model query is edited as text, in the query box every source has (components
 - highlighted: steps, part names by kind, properties, variables;
 - completed at the cursor: after `|` the steps; after a part's kind and `.` the model's parts of that kind; after
   `where` the properties, then their values; after a start, the systems; variables the dashboard declares;
+- only what is valid there (the owner's 2026-11-30): after `|` and after `as`, the steps and shapes that take the rows
+  the text so far gives (GET /api/query/follows: the kind of rows, from the steps alone); `as document` only for one
+  row, counted on the model's graph (never a store or the record) or taken from the page's own answer to the same
+  text, else offered as the step that narrows them (`where name = … | as document`); the answer's error says the
+  same fix;
 - checked as typed: an unknown part or step, a property a kind does not hold (`inferred` on a goal), underlined with
   the reason;
 - beneath it, as for the others: the answer's shape and size ("dynamics · 6 of 23 parts · 9 readings"), the preview

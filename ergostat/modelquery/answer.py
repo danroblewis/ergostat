@@ -786,7 +786,9 @@ def as_document(st: State, at) -> dict:
     if not rows.rows:       # no part or item there (yet): no fields, the panel's empty words say why
         return {"shape": "document", "format": "fields", "value": {}, "columns": rows.columns, "rows": []}
     if len(rows.rows) != 1:
-        raise QueryError(f"as document draws one row (a part's fields, a definition); these are {len(rows.rows)}", at)
+        fix = "| where name = '…'" if st.rows is None or rows.kind == "parts" else "| where id = '…'"
+        raise QueryError(f"as document draws one row (a part's fields, a definition); these are {len(rows.rows)}: "
+                         f"narrow them first ({fix})", at)
     names = rows.names()
     if (st.rows is None or st.shown is not None) and "id" not in (st.shown or []):
         names = [n for n in names if n != "id"]       # a part's or an item's id is the query's word, never its fields'

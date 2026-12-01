@@ -135,3 +135,50 @@ def test_add_to_a_dashboard_saves_the_panel_into_the_model(browser, site):
     assert "Events by source" in text and "As a table" in text, text
     assert settled(pg) == []
     pg.close()
+
+
+def test_the_model_query_offers_only_what_takes_its_rows(browser, site):
+    """The owner's 2026-11-30: `$system | as document` said it could not run (139 rows). After `as` the editor offers
+    only the shapes that draw what the text gives (a document needs one row: not offered for the whole system; a log
+    needs events); after `|` the step that narrows to one row, then the document; the fix said when it is run anyway."""
+    url, _ = site
+    pg = opened(browser, url + "/query")
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type("$system | as ")
+    popup = pg.locator(".cm-tooltip-autocomplete")
+    popup.wait_for(timeout=WAIT)
+    pg.wait_for_function("() => document.querySelector('.cm-tooltip-autocomplete')?.textContent.includes('dynamics')",
+                         timeout=WAIT)
+    shown = popup.locator("li").all_inner_texts()
+    assert any(t.startswith("table") for t in shown), shown
+    assert not any(t.startswith("document") or t.startswith("log") for t in shown), shown
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("ControlOrMeta+a")
+    pg.keyboard.type("$system | ")
+    pg.wait_for_function("() => document.querySelector('.cm-tooltip-autocomplete')?.textContent.includes('as document')",
+                         timeout=WAIT)
+    narrowed = popup.locator("li", has_text="as document").first
+    assert "where name =" in narrowed.inner_text() and "narrow them first" in narrowed.inner_text()
+    assert popup.locator("li", has_text="refused").count() == 0                # (an item's: not of parts)
+    pg.keyboard.press("Escape")
+    pg.keyboard.type("as document")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Control+Enter")
+    problem = pg.locator("[data-testid='qe-problem']")
+    problem.wait_for(timeout=WAIT)
+    assert "narrow them first (| where name = '…')" in problem.inner_text()
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_sql_offers_the_columns_of_the_view_it_reads(browser, site):
+    """SQL completes a column without its view's name: those of the views the text reads (`from item_list`)."""
+    url, _ = site
+    pg = opened(browser, url + "/query?source=sql")
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.type("select id from item_list where stat")
+    pg.wait_for_function("() => document.querySelector('.cm-tooltip-autocomplete')?.textContent.includes('a column of item_list')",
+                         timeout=WAIT)
+    assert pg.locator(".cm-tooltip-autocomplete li", has_text="state").count() >= 1
+    assert settled(pg) == []
+    pg.close()

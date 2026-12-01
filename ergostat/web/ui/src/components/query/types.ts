@@ -1,3 +1,4 @@
+import type { Answered, Follows } from "./follows";
 import type { Vocabulary } from "./modelQuery";
 
 /** What the query editor is given: the source the text is asked of (promql, sql, the events language as
@@ -18,6 +19,10 @@ export interface QueryEditorProps {
   onSubmit?: (text: string) => void;
   /** a model query's: the variables a `$` may name (the dashboard's, and the page's words) */
   variables?: string[];
+  /** a model query's: the values its variables have here (the page's words: system...), so what follows is counted */
+  values?: Record<string, string>;
+  /** a model query's: what the page already answered (its text, its rows or parts), reused for the same prefix */
+  answered?: Answered | null;
 }
 
 /** The editor itself (CodeEditor.tsx, loaded lazily): also the SQL source's views and their columns, to complete. */
@@ -27,4 +32,6 @@ export interface CodeEditorProps extends QueryEditorProps {
   shape?: { path: string; examples?: unknown[] }[];
   /** a model query's: the model's words (GET /api/query/fields, the model source's vocabulary) */
   vocabulary?: Vocabulary;
+  /** a model query's: what may follow the text before the step being written (GET /api/query/follows) */
+  follows?: (prefix: string) => Promise<Follows | null>;
 }

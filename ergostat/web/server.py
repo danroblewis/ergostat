@@ -832,6 +832,16 @@ def _query(live: Live, p, parts: list, q: dict, reader: bool = False):
         text = (q.get("text") or [""])[0]
         got = problem(p.model, text) if (q.get("source") or ["model"])[0] == "model" and p.model is not None else None
         return {"error": got["reason"], "error_span": got["at"]} if got else {}
+    if name == "follows":                          # what may follow a model query's text (modelquery/complete.py)
+        from ..modelquery.complete import follows
+        try:
+            values = json.loads((q.get("values") or ["{}"])[0])
+        except ValueError:
+            values = {}
+        values = {k: v for k, v in values.items() if isinstance(k, str) and isinstance(v, str)} \
+            if isinstance(values, dict) else {}
+        got = follows(p.model, (q.get("text") or [""])[0], values) if p.model is not None else None
+        return {"follows": got}
     return answer(live, p, (q.get("q") or [None])[0], reader) if name is None else None
 
 

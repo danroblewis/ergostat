@@ -1,11 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../../hooks/useApi";
 import { apiGet } from "../../lib/api";
+import { withAnswered, type Follows } from "./follows";
 import type { Vocabulary } from "./modelQuery";
 import type { QueryEditorProps } from "./types";
 import "../../styles/query-editor.css";
 
 export { ModelNotes } from "./LivePreview";
+export { answeredOf } from "./follows";
 export type { QueryEditorProps } from "./types";
 
 /* A query in its source's own language: <QueryEditor source="sql" | "promql" value onChange />. The editor
@@ -14,7 +16,9 @@ export type { QueryEditorProps } from "./types";
    expression of the event, the paths and values of the events it is given and of the record's newest (/api/events/shape);
    for a model query, the model's words /api/query/fields lists under the model source, and it is checked as it is
    typed (/api/query/check, a moment after the typing stops): what is wrong underlined where it is, and said under the
-   box. A problem the caller was told (the answer's error_span) is drawn the same way. */
+   box. A problem the caller was told (the answer's error_span) is drawn the same way. After `|` and `as` it offers
+   only what takes the rows the text so far gives (/api/query/follows, asked once a prefix and its values; the page's
+   own answer to the same prefix, ``answered``, counts what the model alone cannot). */
 const CodeEditor = lazy(() => import("./CodeEditor"));
 export const CHECK_WAIT = 250;   // ms after the last change
 
@@ -38,8 +42,29 @@ function useModelCheck(text: string, on: boolean): { checked: string; problem: P
   return got;
 }
 
+/** What may follow a model query's prefix, asked once a prefix and the variables' values (never on every key). */
+function useFollows(on: boolean, values: Record<string, string> | undefined, answered: QueryEditorProps["answered"]) {
+  const asked = useRef(new Map<string, Promise<Follows | null>>());
+  const page = useRef(answered);
+  page.current = answered;
+  const key = JSON.stringify(values || {});
+  useEffect(() => { asked.current.clear(); }, [key]);
+  return useCallback((prefix: string): Promise<Follows | null> => {
+    if (!on) return Promise.resolve(null);
+    let got = asked.current.get(prefix);
+    if (!got) {
+      if (asked.current.size > 200) asked.current.clear();      // (a long session's prefixes: kept bounded)
+      got = apiGet<{ follows?: Follows | null }>("query/follows", { source: "model", text: prefix, values: key })
+        .then((r) => r.follows || null).catch(() => null);
+      asked.current.set(prefix, got);
+    }
+    return got.then((f) => (f ? withAnswered(f, prefix, page.current || null) : null));
+  }, [on, key]);
+}
+
 export function QueryEditor(props: QueryEditorProps) {
   const model = props.source === "model";
+  const follows = useFollows(model, props.values, props.answered);
   const fields = useApi<Listed>(props.source === "sql" || model ? "query/fields" : null, {}, { window: false });
   const listed = fields.data?.datasources;
   const views = listed?.find((d) => d.name === "sql")?.views;
@@ -57,7 +82,8 @@ export function QueryEditor(props: QueryEditorProps) {
         <textarea className="qe-fallback" value={props.value} spellCheck={false} rows={4} aria-label={props.label || `${props.source} query`}
           placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
       }>
-        <CodeEditor key={props.source} {...props} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary} />
+        <CodeEditor key={props.source} {...props} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary}
+          follows={model ? follows : undefined} />
       </Suspense>
       {model && problems && problems.length > 0 && (
         <p className="qe-msg small" data-testid="qe-problem">Error: {problems[0].message}</p>
