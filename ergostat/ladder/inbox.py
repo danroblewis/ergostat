@@ -41,7 +41,7 @@ def _person(spec, role: str) -> bool:
 
 def entries(p, spec, now: float | None = None) -> list[dict]:
     now = time.time() if now is None else now
-    out = []
+    out = _drafts(p, spec)
     for name, b in spec.blocks.items():
         s = rd.fold(p, name)
         if getattr(b, "moving", None) is None and s["alone"] is None:
@@ -80,9 +80,37 @@ def entries(p, spec, now: float | None = None) -> list[dict]:
     return out
 
 
+def _drafts(p, spec) -> list[dict]:
+    """A candidate drafted for a role, waiting for the owner (ladder/draft/offer.py): one entry a role."""
+    from .draft import offer
+    from .inputs import eligible
+    out = []
+    for name in spec.blocks:
+        if not eligible(spec, name):
+            continue
+        try:
+            d = offer.pending(p, spec, name)
+            if d is not None:
+                out.append(offer.entry(p, spec, d))
+        except Exception:                                     # one role that cannot be read leaves the others
+            continue
+    return out
+
+
 def answer(p, spec, e: dict, verb: str, n: float | None = None, note: str | None = None, by: str = "owner") -> str:
     """The owner's (or the incumbent person's) answer to a ladder entry."""
     key = e["id"].split("/", 1)[1]
+    if key.endswith(":draft"):                                # a drafted candidate: added and shadowed, or dropped
+        from .draft import offer
+        role = key.removesuffix(":draft")
+        try:
+            if verb == "approve":                             # (under accept: all, the answer is recorded by policy)
+                got = offer.accept(p, role, by=by)
+                return f"{role}: {got['candidate']} added, shadowing it (written to the model)"
+            offer.dismiss(p, role, by=by, why=note)
+            return f"{role}: the draft dropped; none drafted for it for a week"
+        except offer.OfferError as x:
+            raise mv.MoveError(str(x)) from None
     role, _, about = key.partition("~")
     b = spec.blocks.get(role)
     if b is None or (b.moving is None and (about or rd.fold(p, role)["alone"] is None)):

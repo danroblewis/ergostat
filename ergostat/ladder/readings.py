@@ -20,7 +20,8 @@ def blank() -> dict:
     return {"seq": 0, "phase": None, "since": None, "window": deque(maxlen=N), "compared": 0, "agreed": 0,
             "compared_all": 0, "skipped": {}, "decided": 0, "approved": {}, "corrected": 0, "held": {},
             "cost": {"candidate": [0.0, 0], "incumbent": [0.0, 0]}, "moves": [], "dismissed_at": None,
-            "dismissed_to": None, "dismissed_time": None, "alone": None, "last": None, "first": None, "fields": {}, "made": {}}
+            "dismissed_to": None, "dismissed_time": None, "alone": None, "last": None, "first": None, "fields": {}, "made": {},
+            "draft": None, "tried": None, "draft_dismissed": None}
 
 
 def step(s: dict, e: dict) -> None:
@@ -28,7 +29,17 @@ def step(s: dict, e: dict) -> None:
     d, what, t = e.get("data") or {}, e["type"].rsplit(".", 1)[1], e["time"]
     s["seq"] = max(s["seq"], int(e.get("seq") or 0))
     s["last"], s["first"] = t, s["first"] if s["first"] is not None else t
+    if what == "drafted":                                     # a candidate drafted for it, waiting for an answer
+        s["draft"] = {**d, "time": t, "seq": e.get("seq")}
+        return
+    if what == "tried":                                       # a draft that did not agree well enough
+        s["tried"] = {**d, "time": t}
+        return
+    if what == "dismissed" and (d.get("to") or {}).get("draft"):
+        s["draft"], s["draft_dismissed"] = None, t
+        return
     if what in ("moved", "returned"):
+        s["draft"] = None
         s["moves"].append({"time": t, "kind": what, "from": d.get("from"), "to": d.get("to"), "why": d.get("why"),
                            "by": e.get("source")})
         s["phase"], s["since"] = (d.get("to") or {}).get("phase"), t

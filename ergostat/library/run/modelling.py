@@ -33,6 +33,10 @@
     modelling design-pages [--daily D] [--most N]
         the page designer unasked (pages: auto, query/pagedesigner.py): pages drafted where there are none, investigations,
         questions asked again; saved by policy under accept: all, else proposed; prints how many it drafted
+    modelling draft-roles --daily D [--ai] [--model haiku] [--programs ask|owner] [--most 1]
+        the role drafter (ladder: draft; ladder/draft/run.py): for each AI role the owner wrote with enough runs kept, a
+        rule distilled with no AI, else (with --ai, for a decision-like role) a program written by the AI tier, each
+        replayed on the kept runs before it is offered in the Inbox; prints how many it drafted
     modelling discover-readings [--points N]
         the structure finder's sensor: the readings of the model's own stocks since the last search, on average a stock
         (discovery.py: never further back than the window a search reads); prints it
@@ -525,6 +529,31 @@ def design_pages(argv: list[str]) -> int:
     return 0
 
 
+def draft_roles(argv: list[str]) -> int:
+    """The role drafter (``ladder: draft``, ladder/draft/run.py): candidates drafted for the AI roles, replayed, offered;
+    prints how many it drafted."""
+    ap = argparse.ArgumentParser(prog="modelling draft-roles")
+    ap.add_argument("--daily", type=_between(float, 0, 1000), required=True)
+    ap.add_argument("--ai", default="false", help="true: programs are drafted by the AI tier (modelling's ai:)")
+    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--programs", choices=("ask", "owner"), default="ask")
+    ap.add_argument("--most", type=_between(int, 0, 16), default=1, help="programs drafted a run, at most")
+    a = ap.parse_args(argv)
+    sys.stdin.read()
+    from ...ladder.draft import run as dr
+    p = keeping("role-drafter")
+    got = dr.run(p, ai=str(a.ai).lower() in ("true", "1", "yes", "on"), model=a.model, daily=a.daily,
+                 programs=a.programs, most=a.most, on_call=_said)
+    for x in got["drafted"]:
+        note(f"role-drafter: {x['role']}: a {x['rung']} drafted ({x['candidate']}): {x['said']}; offered in the Inbox")
+    for x in got["tried"]:
+        note(f"role-drafter: {x['role']}: not drafted: {x['why']}")
+    for x in got["said"]:
+        note(f"role-drafter: {x}")
+    print(len(got["drafted"]))
+    return 0
+
+
 def discover_readings(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling discover-readings")
     ap.add_argument("--points", type=_between(int, 12, 5000), default=240)
@@ -575,7 +604,8 @@ def discover(argv: list[str]) -> int:
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
             "draft": draft, "query": query, "page": page, "promote-pages": promote_pages,
-            "design-pages": design_pages, "discover": discover, "discover-readings": discover_readings}
+            "design-pages": design_pages, "discover": discover, "discover-readings": discover_readings,
+            "draft-roles": draft_roles}
     if not argv or argv[0] not in subs:
         print(f"usage: ... modelling {{{','.join(subs)}}} ...", file=sys.stderr)
         return 2

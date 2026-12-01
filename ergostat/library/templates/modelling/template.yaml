@@ -1,7 +1,7 @@
 template: modelling
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes that also groups the projections into systems, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, and ergostat's judge that tests each change and writes what the policy allows.
+description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes that also groups the projections into systems, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, with ladder on a role drafter that drafts a cheaper candidate for each AI role (a rule from its kept runs, or a program the AI tier writes, replayed before it is offered to shadow the role), and ergostat's judge that tests each change and writes what the policy allows.
 reading: |
   System dynamics: the model's error is a stock (model-error, read by ergostat's built-in measure
   ergostat.model.fit, the Fit page's total), drained as changes are written (model-mended) and moved either way by
@@ -274,6 +274,19 @@ params:
     type: command
     default: ""
     description: "the search's command, given the request on standard input, printing its answer: empty (the default) is the vendored kalman_lna by uv run --script (a test gives a stand-in)"
+  ladder:
+    default: "off"
+    choices: ["off", draft]
+    means: {"false": "off", "true": draft, "on": draft}
+    description: "replacing your AI roles (off by default): draft, and modelling drafts a cheaper candidate for each AI block you wrote, by itself (the block role-drafter, every ladder-every). While on, each such role's runs are kept (what each was given and what it made, the last 200; ergostat/ladder/inputs.py). Once 20 are kept: a rule distilled from them with no AI (a lookup or threshold on one or two input fields), offered when it reproduces 95% of them; else, for a decision-like role (its outcomes repeat; no drafts, no actions) and with ai: true, a short Python program written by the AI tier from the role's prompt and its runs, replayed sandboxed on every kept run (no network, no files but its own, no ERGOSTAT_ variables) and offered when it agrees on 90% (at most 3 calls a role, $0.25 each, within ai-daily). An offer is an Inbox decision showing the program (or the rule), the YAML it adds, its replay and its sandbox; approved, the candidate is a block of its own (drafted: role-drafter, kept in drafted/) that shadows the role, compared on what each run makes, and moves down the ladder as any candidate does. Dropped, none is drafted for that role for a week; one that did not agree is tried again a day later"
+  ladder-every:
+    type: duration
+    default: 1h
+    description: "with ladder: draft, the least time between the role drafter's runs"
+  drafted-programs:
+    default: ask
+    choices: [ask, owner]
+    description: "who approves a program the AI tier drafted to replace a role (ladder: draft), before it is added and run: ask (the default) holds it for your approval in the Inbox, and accept: all answers it by policy (recorded as by policy, undoable as any answer); owner holds it for you whatever accept says. A drafted rule (no AI-written code) is offered the same way and answered by accept as every other decision"
 stocks:
   model-error:
     unit: "1"
@@ -896,6 +909,13 @@ blocks:
     description: 'the page designer unasked (pages: auto): drafts a page where there is none, investigates each new Inbox entry and each goal turning stuck, and drafts a page for a question asked again, each down the ladder as an asked one, at most pages-daily a day and only below ai-daily''s reserve; saved by policy under accept: all, else proposed in the Inbox'
     run: ${lib} modelling design-pages --daily ${ai-daily} --most ${pages-daily}
     every: 10m
+  role-drafter:
+    if: ${ladder} == draft
+    type: program
+    function: draft
+    description: 'drafts a cheaper candidate for each AI role you wrote (ladder: draft): a rule from its kept runs with no AI, else for a decision-like role a program the AI tier writes (with ai: true), each replayed on the kept runs and offered in the Inbox when it agrees; approved, it shadows the role'
+    run: ${lib} modelling draft-roles --daily ${ai-daily} --ai ${ai} --model ${ai-model} --programs ${drafted-programs}
+    every: ${ladder-every}
   page-promoter:
     if: ${pages} != off
     type: program

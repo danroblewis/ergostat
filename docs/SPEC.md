@@ -6958,6 +6958,38 @@ no more than the role. The actions must be the same, by name and arguments. The 
 differ}`, the role's own events counted, not copied), and the role's readings say agreement per field over the phase
 (`fields`: "ticket.category 41 of 50; ticket.key always agreed (50)").
 
+**A replacement drafted, replayed and shadowed** (docs/proposals/role-decomposition.md phase 2; the owner, 2026-12-01:
+"It should draft a replacement for AI by itself, and it should shadow"; an AI-written program "yes, with a
+configuration for human approval, default to human approval, `accept: all` removes human approval"). Off unless the
+model turns it on (invariant 12): the modelling template's `ladder: draft` adds its block `role-drafter` (a program,
+every `ladder-every`, 1h). While it is in the model, each run of a **role a candidate may be drafted for** (a machine
+block on an AI rung the owner wrote, standing alone: never a once template's, so none of modelling's own) that ended
+well is kept: its input as a program block's standard input has it, and what it made (*What a shadow compares*), one
+file a run under `STATE/ladder/inputs/ROLE/`, the newest 200 (`ergostat/ladder/inputs.py`; never the record). Once 20
+are kept, the role drafter tries, cheapest first: a **rule** (`ladder/draft/rule.py`, no AI): each run's outcome (its
+decision, its outputs, its events, one about the run's own item said as about `$item`), and a lookup or threshold on
+one or two of its input's fields (each judged without the run itself, so a field unique to each run never wins), or
+always one outcome; replayed and offered when it reproduces 95% of the kept runs, kept as `drafted/ROLE.rule.json` and
+run by `"$ERGOSTAT_PYTHON" -m ergostat.ladder.draft.rule FILE` (an agent `drafted-rule` of rung `rule` added when the
+model has none). Else, for a **decision-like** role (no run drafted or asked for an action, and its outcomes repeat)
+and with `ai: true`, a **program** (`ladder/draft/program.py`): one call of the AI tier (tools off, $0.25 reserved,
+within `ai-daily`) given the role's prompt, its outputs and its last 40 runs (each input and the lines it printed)
+writes a Python program, standard library only; it is replayed on every kept run under the sandbox (section 12q:
+`ladder/draft/boxed.py`, its own folder only, no network, no `ERGOSTAT_*`), and one that agrees on fewer than 90% is
+sent back with the runs it got wrong, 3 calls at most; kept as `drafted/ROLE.py` and run by `"$ERGOSTAT_PYTHON" -m
+ergostat.ladder.draft.boxed FILE`, sandboxed every time (with no sandbox on the machine it is neither drafted nor run).
+A draft is recorded as `ladder.drafted` (`{role, candidate, rung, file, how, replay: {agreed, n, said, misses},
+sandbox, hold, cost}`) and offered in the Inbox (kind `ladder`, `ladder/ROLE:draft`): the YAML it adds and the
+candidate's file as a diff, its replay and its sandbox as evidence. **Approve** writes it as one model change: the
+candidate a block of its own (type `program`, `drafted: role-drafter`, the role's `in`, `out`, `on`, `takes`, `every`
+as written) and `moving: {to: CANDIDATE, phase: shadow, sample: 1}` on the role, then `ladder.moved` (alone → shadow);
+from there it moves as any candidate does. **Deny** records `ladder.dismissed` (`to: {draft, rung}`): nothing is
+drafted for the role for a week. A draft that did not agree is `ladder.tried` and tried again a day later. Who
+approves: `drafted-programs: ask` (the default) holds it for the owner, and `accept: all` answers it by policy
+(recorded so in the Inbox's answered history); `drafted-programs: owner` holds a drafted program for the owner whatever
+`accept` says (the entry's `owners`). `drafted:` on a block (`bad-drafted`: one word) says a drafter wrote it, until the
+owner takes the key away (invariant 11). Narrow AI and decision candidates are not drafted yet.
+
 ## 11. Sources
 
 The external systems a sensor reads. Read only. These are sensors' connections, never a dashboard's data sources:

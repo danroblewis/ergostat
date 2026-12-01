@@ -85,6 +85,8 @@ def owners(p, spec, e: dict) -> str | None:
     k = e.get("kind")
     if world(e):
         return WORLD
+    if e.get("owners"):                                 # the entry's own: the owner keeps it (drafted-programs: owner)
+        return str(e["owners"])
     if k == "person":
         return "accept: all leaves it to you: only you know what was done"
     if k == "breaker":

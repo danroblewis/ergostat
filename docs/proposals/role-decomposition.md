@@ -228,6 +228,10 @@ Smallest useful first. Each a session or two of the factory; sizes are net lines
 6. **The AI's share as a goal** (about 200). The stock, its flows and the goal in the template; the role drafter as
    its controller. Tests: the goal off starts a draft; within budget; nothing without the key on.
 
+**Built (2026-12-01): phases 1 and 2** (`ladder/effects.py`, `ladder/inputs.py`, `ladder/draft/`; SPEC section 10,
+*What a shadow compares* and *A replacement drafted, replayed and shadowed*). Phase 6 waits for the owner's measure of
+the work an AI does (Q4, above).
+
 Phases 1 and 2 alone give the owner what was asked first: an AI role gets a drafted program or rule, shadowed, with
 honest agreement. Phase 4 can be built before 3 if seeing the kinds of work matters more than narrow AI.
 

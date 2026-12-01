@@ -1034,6 +1034,9 @@ class Block:
     # ``moving:``: a move down the ladder under way (ladder/spec.py Moving); None: it stands alone. Left out of its
     # plain form while None.
     moving: object | None = field(default=None, metadata={"unset": None})
+    # ``drafted: WHO``: a block a drafter wrote (ladder/draft: the role drafter), declared once the owner takes the key
+    # away (invariant 11). Left out of its plain form while None.
+    drafted: str | None = field(default=None, metadata={"unset": None})
 
     @property
     def builtin(self) -> bool:

@@ -182,6 +182,14 @@ records `ladder.moved` / `ladder.returned`.
   `lookup` block, with the share it reproduces as its evidence); a program from the narrow AI's verdict table; a
   narrow AI's brief from the AI's transcripts. Drafting is a later step; this proposal builds the slot (`moving.to`)
   and the evidence.
+- **Built (2026-12-01, docs/proposals/role-decomposition.md phases 1 and 2; the owner's decisions there).** With the
+  modelling template's `ladder: draft` (off by default) its block `role-drafter` drafts for each AI role the owner
+  wrote, from the role's own kept runs (`ladder/inputs.py`: what each run was given and what it made, the last 200):
+  a **rule** with no AI (a lookup or threshold on one or two input fields, `ladder/draft/rule.py`, offered at 95%),
+  else for a decision-like role a **program** the AI tier writes (`ladder/draft/program.py`, replayed sandboxed and
+  offered at 90%). Each is offered in the Inbox (`ladder/ROLE:draft`), held for the owner (`drafted-programs: ask`;
+  `accept: all` answers it by policy; `owner` keeps it the owner's), and approved it is a block marked `drafted:
+  role-drafter` that shadows the role. Narrow AI and decision drafts are later (phase 3).
 
 ## 8. The page
 
@@ -209,7 +217,8 @@ compared at each step, from the role's own `ladder.compared`) drawn on the agent
 
 Left:
 - **assist** at run time is the other builder's (the first move); this side reads its events like any other.
-- **drafting candidates** (section 7): nothing drafts a rule from the decisions yet.
+- **drafting candidates** (section 7): rules and programs are drafted (2026-12-01); a narrow AI's brief and a
+  decision are not yet.
 - an action held for a person and answered in the Inbox is taken there for a flow or an auxiliary; a command to a block
   or a goal's setpoint held that way is refused (it needs the running engine to take it).
 - an item-taking role's decision is its output lines; the state it moves its item to is compared when it moves it by

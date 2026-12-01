@@ -101,7 +101,8 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
-BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving"}
+BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted"}
+DRAFTED_BY = re.compile(r"^[a-z][a-z0-9-]{0,63}$")   # a block's drafted: who drafted it (the role drafter)
 FUNCTION_WORD = re.compile(r"^[a-z][a-z/-]{0,11}$")   # a block's function: one short word, lower case (on/off, re-run)
 def spend_fails_closed(part) -> str | None:
     """A goal on what the AI spends (a part read from a built-in ``ergostat.cost.*`` measure) with no ``on-stale:``
@@ -545,6 +546,17 @@ class Compiler:
             return v.strip()
         self.err(f"{what}.inferred: the model change that added it ({MODEL_CHANGE}/<id>), or true", w, "bad-inferred")
         return None
+
+    def drafted_by(self, m: Map, what: str) -> str | None:
+        """``drafted: WHO``: a block a drafter wrote (the role drafter's candidate, ladder/draft), until the owner
+        takes the key away (invariant 11)."""
+        v = m.get("drafted")
+        if v is None:
+            return None
+        if not isinstance(v, str) or not DRAFTED_BY.match(v):
+            self.err(f"{what}.drafted: who drafted it, one word (role-drafter)", m.at("drafted"), "bad-drafted")
+            return None
+        return v
 
     def inferred(self, m: Map, what: str) -> str | None:
         return self.inferred_value(m.get("inferred"), m.at("inferred"), what) if "inferred" in m else None
@@ -2289,7 +2301,7 @@ class Compiler:
                      timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
                      on_stale=self.on_stale(m, what), law=known, function=self.function(m, what),
-                     moving=ladder_spec.parse(self, m, what))
+                     moving=ladder_spec.parse(self, m, what), drafted=self.drafted_by(m, what))
 
     def references(self, spec: Spec) -> None:
         """Every reference resolves, to the right kind of thing; one actuator per flow; no algebraic

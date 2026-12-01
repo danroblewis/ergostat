@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 import uuid
 
@@ -92,7 +93,8 @@ def decide(eng, spec, b, ctx: dict, role: str) -> tuple[dict, float | None, str 
     from . import effects
     fd, would = tempfile.mkstemp(prefix="ergostat-would-", suffix=".jsonl")   # its asked actions, recorded, never taken
     os.close(fd)
-    env.update({"ERGOSTAT_BLOCK": b.name, "ERGOSTAT_RUN": run, "ERGOSTAT_LADDER": role, effects.WOULD: would})
+    env.update({"ERGOSTAT_BLOCK": b.name, "ERGOSTAT_RUN": run, "ERGOSTAT_LADDER": role, effects.WOULD: would,
+                "ERGOSTAT_PYTHON": sys.executable})
     usage = costs_ai.Usage(b.params.get("model") or (spec.agents[b.agent].model if b.agent in spec.agents else None))
     started, code, note, lines = time.time(), None, "", []
     try:
@@ -152,6 +154,18 @@ def shadow(eng, b, spec, begun: dict, said, ctx: dict, data: dict | None = None)
                     incumbent_cost=(ai or {}).get("cost_usd"), compare=compare)
     except Exception as e:                                    # a shadow never stops the role's own work
         eng.say(f"{b.name}: its shadow: {type(e).__name__}: {e}")
+
+
+def kept(eng, b, spec, begun: dict, said, ctx: dict) -> None:
+    """A role's run that ended well, its input and what it made kept for drafting its replacement (``inputs.py``),
+    while modelling drafts them and the role is one a candidate may be drafted for."""
+    from . import inputs
+    try:
+        if inputs.wanted(spec, b):
+            from . import effects
+            inputs.keep(eng.p, b.name, begun["id"], ctx, effects.of_said(eng.p, said, begun))
+    except Exception as e:                                    # keeping never stops the role's own work
+        eng.say(f"{b.name}: its input kept: {type(e).__name__}: {e}")
 
 
 def instead(eng, b, why: str, spec, version, item: str | None = None) -> list[str]:
