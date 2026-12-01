@@ -50,3 +50,24 @@ def test_modelling_loads_under_every_setting(tmp_path):
         if errors:
             bad[str(s)] = errors[:3]
     assert not bad, bad
+
+
+ASKED_ONLY = ("page-drafter", "page-adapter", "query-drafter")    # run when the owner asks on the page, never by the engine
+
+
+def test_a_block_asked_only_on_the_page_serves_no_goal(tmp_path):
+    """The owner (2026-12-01): "the page drafter keeps exiting with 1 ... it also wasted a significant portion of my AI
+    budget". A goal on page-drafter (1a421b88b) had the engine start it on its own whenever questions-open was above 0,
+    each run drafting with the AI and refused, then started again. A block the page asks serves no goal and has no
+    schedule, whatever the settings."""
+    f = tmp_path / "ergostat.yaml"
+    f.write_text("name: m\nuses:\n  modelling:\n    use: modelling\n    with: {"
+                 + ", ".join(f"{k}: {v}" for k, v in ALL_ON.items()) + "}\n")
+    spec, problems = read(Path(f), extremes=False)
+    assert not [x for x in problems if x.level == "error"]
+    for name in ASKED_ONLY:
+        b = spec.blocks.get(name)
+        if b is None:
+            continue
+        assert not getattr(b, "goal", None), f"{name} serves {b.goal}: the engine would start it on its own"
+        assert not getattr(b, "every", None) and not getattr(b, "schedule", None), f"{name} has a schedule"

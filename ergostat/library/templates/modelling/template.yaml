@@ -943,6 +943,5 @@ blocks:
     prompt: ${folder}/page-drafter.md
     run: ${lib} modelling page --rung ai --model ${pages-model} --daily ${ai-daily}   # (no schedule: asked on the page)
     model: ${pages-model}
-    goal: questions-answered
-    out: flow.pages-drafted
+    out: flow.pages-drafted           # (no goal: asked only; a goal would have the engine start it on its own, in a loop)
 
