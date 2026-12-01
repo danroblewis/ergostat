@@ -17,6 +17,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
                | "with" field { "," field }   (* the rows kept, and what each relation names from each, either way *)
                | "attention" | "refused" | "spans" | "relations" | "parts" | "decisions" | "crossings" | "compare" | "placed" | "proposals"
                | "numbers" | "buckets" | "counted" | "costs"
+               | "made"   (* what blocks' runs made: the items their events landed on *)
                | "assist" | "questions"   (* an Inbox entry's: its role's candidate's help (item $item | assist) *) ;
     path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
     shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
@@ -42,7 +43,7 @@ SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "proj
           "open")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings",
-          "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions")
+          "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")

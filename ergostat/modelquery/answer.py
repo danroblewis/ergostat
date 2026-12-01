@@ -700,6 +700,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         related = [x for _, x, k in follow(a, [(x, k) for x, k in named if k], "sessions")[0] if k == SESSION]
         ids = list(dict.fromkeys([*(x for i in whose for x in sessions_of(a.p.events, i)), *related]))
         st.rows = R.sessions(a, None, ids)
+    elif s.name == "made":                           # (what the blocks' runs made: the items their events landed on)
+        if prev is not None:
+            raise QueryError(f"made follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
+        st.rows = R.made(a, [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at))
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)
@@ -717,8 +721,9 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
                 return 0
             if not about:
                 raise QueryError("events follows blocks (as sources), items or sessions: select them first", s.at)
-        elif prev.kind in ("items", "sessions", "runs"):
-            about = [("item", x) for x in _ids_of(prev)]
+        elif prev.kind in ("items", "sessions", "runs", "made"):
+            about = [("item", x) for x in (_ids_of(prev) if prev.kind != "made" else
+                                           list(dict.fromkeys(str(r["item"]) for r in prev.rows)))]
             if not about:                            # none: no events, never every event
                 st.rows = R.Rows("events", [], [], log=[], doc={"total": 0, "how": f"no {prev.kind} to read the events of"})
                 return 0

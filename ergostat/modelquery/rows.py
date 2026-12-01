@@ -3294,6 +3294,97 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
 
 
 FAILED_OUTCOMES = ("failed", "timed-out")
+MADE_RUNS = 200           # each block's newest runs read for what they made (the item index keeps 200: runitems.KEPT)
+MADE_HOPS = 4             # through events about no item, as the process map's caused edges follow them (SPEC §4227)
+MADE_LOOKS = 2000         # lookups of what an event caused, in all (each one indexed: the record's causedby index)
+RUN_ENDS = ("agent.started", "agent.ran", "agent.failed", "agent.refused")   # (never followed: another run, or its end)
+TITLED = ("title", "name", "question", "summary")   # an item's words, the first of its fields it has
+
+
+def made(a: Asker, blocks: list[str]) -> Rows:
+    """What the blocks' runs made: a row per item an event of one of their runs landed on (the run's ``causedby``,
+    followed through events about no item, ``MADE_HOPS`` at most, as the process map's caused edges are), newest first.
+    The runs are each block's newest ``MADE_RUNS`` in the item index; each is followed by what it caused, one indexed
+    lookup each (the record's causedby index, never a scan), ``MADE_LOOKS`` in all. A run's start and end are never
+    followed (another block's run it started made its own). Columns: ``projection``, ``item`` (its link), ``name``,
+    ``title`` (its first of ``TITLED``), ``state``, ``events`` (how many of its runs' events), ``first`` and ``last``
+    (of them), ``run`` (the latest run that made it: its link), ``block`` and ``n`` (1: ``show projection, n | as
+    pivot`` counts them)."""
+    from ..spec.runitems import run_of
+    inside, params = _ranges(blocks, "l.id")
+    until = a.until if a.past else None
+    sql = (f"select l.id, l.first from item_list l where l.projection = :projection and {inside} "
+           + ("and l.first <= :until " if until is not None else "") + f"order by l.first desc limit {MADE_RUNS * max(1, len(blocks))}")
+    got = a.sql(sql, {"projection": RUN, **params})
+    runs = [(str(r[0]), (run_of(str(r[0])) or ("", ""))[1]) for r in (got[1] if got else [])]
+    ev = a.p.events
+    on: dict[str, dict] = {}                          # item: {events, first, last, run, block}
+    looks, cut = 0, False
+    for rid, run in runs:
+        if not run:
+            continue
+        block = (run_of(rid) or ("", ""))[0]
+        ask, seen = [run], {run}
+        for _ in range(MADE_HOPS):
+            nxt = []
+            for cid in ask:
+                if looks >= MADE_LOOKS:
+                    cut = True
+                    break
+                looks += 1
+                for e in ev.caused_by(cid):
+                    if until is not None and e["time"] > until:
+                        continue
+                    it = e.get("item")
+                    if isinstance(it, str) and "/" in it and not it.startswith(RUN + "/"):
+                        x = on.setdefault(it, {"events": 0, "first": e["time"], "last": e["time"], "run": rid,
+                                               "block": block, "at": 0.0})
+                        x["events"] += 1
+                        x["first"], x["last"] = min(x["first"], e["time"]), max(x["last"], e["time"])
+                        if e["time"] >= x["at"]:
+                            x["run"], x["block"], x["at"] = rid, block, e["time"]
+                    elif e.get("type") not in RUN_ENDS and e["id"] not in seen:
+                        seen.add(e["id"])
+                        nxt.append(e["id"])          # (about no item: what it caused, the next step)
+            ask = nxt
+            if not ask or cut:
+                break
+        if cut:
+            break
+    if cut:
+        a.note(f"made: the first {MADE_LOOKS} lookups of what the runs caused (the newest runs first)")
+    ids = sorted(on, key=lambda i: -on[i]["last"])[:MOST_ROWS]
+    rows: list[dict] = []
+    for j in range(0, len(ids), 400):
+        part = ids[j:j + 400]
+        ps = {f"m{k}": x for k, x in enumerate(part)}
+        inside = ", ".join(f":m{k}" for k in range(len(part)))
+        names = ", ".join(f"'{t}'" for t in TITLED)
+        got = a.sql(f"select l.projection, l.id, l.state, f.field, f.value from item_list l left join item_fields f "
+                    f"on f.projection = l.projection and f.id = l.id and f.field in ({names}) "
+                    f"where l.id in ({inside})", ps)
+        by: dict[tuple, dict] = {}
+        for k, i, state, fld, val in (got[1] if got else []):
+            r = by.setdefault((k, i), {"projection": k, "item": i, "state": state, "fields": {}})
+            if fld and val not in (None, ""):
+                r["fields"][fld] = val
+        found = {i for _, i in by}
+        for (k, i), r in by.items():
+            f = r.pop("fields")
+            rows.append({**r, "name": f.get("name"), "title": next((str(f[t]) for t in TITLED if f.get(t)), None)})
+        rows += [{"projection": None, "item": i, "state": None, "name": None, "title": None} for i in part
+                 if i not in found]                  # (an item no projection holds: still what it made)
+    for r in rows:
+        x = on[r["item"]]
+        r.update(events=x["events"], first=x["first"], last=x["last"], run=x["run"], block=x["block"], n=1)
+    rows.sort(key=lambda r: -(r["last"] or 0))
+    cols = [col("projection", role="dim"), col("item", role="link"), col("name"), col("title"),
+            col("state", role="dim"), col("events", "number", "measure", cls=COMPUTED),
+            col("first", "time", "start", cls=COMPUTED), col("last", "time", "end", cls=COMPUTED),
+            col("run", role="link", cls=COMPUTED), col("block", role="lane", cls=COMPUTED),
+            col("n", "number", "measure", cls=COMPUTED)]
+    a.computed_reading("made", "events")
+    return Rows("made", cols, rows)
 
 
 def _asked(a: Asker, ids: list[str]) -> dict[str, list[str]]:
