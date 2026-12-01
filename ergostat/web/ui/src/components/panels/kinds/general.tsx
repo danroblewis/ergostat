@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
@@ -8,7 +8,7 @@ import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../.
 import { bucketed, coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
-import { named, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
+import { named, RowScope, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
 import { PanelFrame } from "../../charts/PanelView";
 import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
@@ -698,14 +698,57 @@ function LogBody({ def, evs, total, f, changes, empty, page, head }: {
   const fold = f.has.has("runs") ? f.runs : !!draw.fold;
   const shown = page.n ? <LogPager page={page} total={total} shown={evs.length} />
     : total != null && total > evs.length ? <p className="small muted" data-log-total>{evs.length} of {total} shown</p> : null;
-  if (changes && evs.some((e: any) => "changes" in e || "move" in e)) {
+  const work = evs.some((e: any) => e.row);          // a work log (several items' events, a session and a run a row each)
+  if (changes && (work || evs.some((e: any) => "changes" in e || "move" in e))) {
     const log: LogEntry[] = [...evs].sort((a, b) => b.time - a.time || (b.seq ?? 0) - (a.seq ?? 0))
       .map((e: any) => ({ event: e, move: e.move || undefined, changes: e.changes || [], refused: e.refused }));
-    const id = evs.find((e) => e.item)?.item;
-    return <div data-changes><ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
-      pager={shown} /></div>;
+    const id = (evs.find((e: any) => e.item && (!work || e.via === "itself")) || evs.find((e) => e.item))?.item;
+    const open: Record<string, string> = draw.open && typeof draw.open === "object" ? draw.open : {};
+    const opened = Object.keys(open).length ? (e: any) => <Opened e={e} how={open[e.row]} /> : undefined;
+    return <div data-changes data-work={work ? "" : undefined}>
+      <ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
+        pager={shown} opened={opened} order={draw.order === "oldest" ? "oldest" : "newest"} via={work} /></div>;
   }
   return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, the latest recorded first"} /></>;
+}
+
+/** C7's `open` (docs/stories/04-item-work-log.md gap 5): a work log's session row opened in place to its conversation,
+ *  drawn by the Transcript's own code (C18), and a run's row to its log's end (C8's log-tail), each asked by the panel as
+ *  a model query of that one row (`$row` bound to its id), never fetched by the component that draws it. */
+function Opened({ e, how }: { e: any; how?: string }) {
+  if (!how) return <p className="muted small">Nothing opens here: its page has it (<Link to={itemHref(String(e.item))}>open it</Link>).</p>;
+  return <RowScope row={String(e.item)}>{how === "transcript" ? <OpenedTranscript id={String(e.item)} />
+    : <OpenedLog id={String(e.item)} />}</RowScope>;
+}
+
+const OPENED_TRANSCRIPT = "all | sessions | where id = $row | events | as log";
+const OPENED_LOG = "all | item $row | items | show log | as document";
+
+function OpenedTranscript({ id }: { id: string }) {
+  const def = useMemo<PanelDef>(() => ({ panel: "transcript", id: `opened-${id}`, query: { model: OPENED_TRANSCRIPT },
+    draw: { fold: { tools: "line", thinking: "folded" }, cut: 6, controls: ["expand", "thinking"] } }), [id]);
+  const c = useComponent(def, null);
+  const got = rowsResult(c) as unknown as TranscriptAnswer | undefined;
+  return <div data-opened-transcript>
+    {c.error && !got ? <p className="note lvl-error">{c.error.message}</p>
+      : (got as any)?.error ? <p className="note lvl-error">{(got as any).error}</p>
+      : !got ? <Loading /> : <Transcript answer={got} options={def.draw as any} />}
+    <p className="small"><Link to={itemHref(id)}>Open the session's page</Link></p>
+  </div>;
+}
+
+function OpenedLog({ id }: { id: string }) {
+  const def = useMemo<PanelDef>(() => ({ panel: "document", id: `opened-${id}`, query: { model: OPENED_LOG } }), [id]);
+  const c = useComponent(def, null);
+  const got = rowsResult(c) as any;
+  const text = got?.value?.log;
+  return <div data-opened-log>
+    {c.error && !got ? <p className="note lvl-error">{c.error.message}</p>
+      : got?.error ? <p className="note lvl-error">{got.error}</p>
+      : !got ? <Loading /> : text ? <DocumentView text={text} format="log-tail" lines={15} />
+      : <p className="muted small">No log kept for this run, and it said nothing.</p>}
+    <p className="small"><Link to={itemHref(id)}>Open the run's page</Link></p>
+  </div>;
 }
 
 function EventLogFrame({ def, every, refreshKey, tools }: FrameProps) {

@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { stamp } from "../lib/format";
-import { eventsHref } from "../lib/hrefs";
+import { dur, stamp, usd } from "../lib/format";
+import { eventsHref, itemHref } from "../lib/hrefs";
 import { FieldValue } from "./items";
 import { Empty, Note } from "./ui";
 
@@ -30,7 +30,7 @@ export interface Entry { e: any; evs: any[]; move?: any; changes: Change[]; refu
  *  entry. */
 export function historyOf(log: LogEntry[]): Entry[] {
   const out: Entry[] = [];
-  const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused;
+  const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused && !folded(x.e);
   for (const l of log) {
     const e = l.event;
     const entry: Entry = { e, evs: [e], move: l.move || undefined, changes: l.changes || [], refused: l.refused || undefined };
@@ -89,13 +89,68 @@ function ChangeLine({ c }: { c: Change }) {
   );
 }
 
+/** A work log's row that stands for a whole item (docs/stories/04-item-work-log.md): a session folded into one row, a
+ *  run one row; opened in place (`opened`), never grouped with its neighbours. */
+const folded = (e: any): "session" | "run" | null => (e?.row === "session" || e?.row === "run" ? e.row : null);
+
+const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const RUNG_WORDS: Record<string, string> = { person: "person", ai: "AI", "narrow-ai": "narrow AI", decision: "decision",
+  program: "program", rule: "rule" };
+
+/** A session's or a run's row, in words: "AI session s3 · dev · 14 turns · 38k tokens · 1.20 USD · 22m · ran". */
+function foldedWords(e: any): { name: ReactNode; said: string } {
+  const d = e.data || {};
+  const id = String(e.item || "");
+  if (e.row === "session") {
+    const tokens = (Number(d.tokens_in) || 0) + (Number(d.tokens_out) || 0);
+    const bits = [d.role || null, d.turns != null ? `${d.turns} turn${Number(d.turns) === 1 ? "" : "s"}` : null,
+      tokens ? `${kTokens(tokens)} tokens` : null, d.cost_usd != null ? usd(Number(d.cost_usd)) : null,
+      d.seconds != null ? dur(Number(d.seconds)) : null, d.running ? "running" : d.state || null];
+    return { name: <>AI session <Link to={itemHref(id)}>{id.split("/").slice(1).join("/") || id}</Link></>,
+      said: bits.filter(Boolean).join(" · ") };
+  }
+  const bits = [d.rung ? `${RUNG_WORDS[String(d.rung)] || d.rung} block` : null,
+    d.running ? "running" : d.error ? `${d.outcome}: ${d.error}` : d.outcome,
+    d.seconds != null ? dur(Number(d.seconds)) : null, d.cost_usd != null ? usd(Number(d.cost_usd)) : null,
+    d.said ? `"${d.said}"` : null];
+  return { name: <>run of <Link to={itemHref(id)}>{d.block || id}</Link></>, said: bits.filter(Boolean).join(" · ") };
+}
+
+/** A session's or a run's row: its words, and opened in place what `opened` draws for it (its transcript, its log). */
+function FoldedEntry({ e, via, opened }: { e: any; via?: string; opened?: (e: any) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const w = foldedWords(e);
+  const what = e.row === "session" ? "its conversation" : "its log";
+  return (
+    <li id={`event-${e.id}`} className={`history-entry history-folded${open ? " open" : ""}`} data-event={e.id} data-row={e.row}
+      data-item={e.item}>
+      <div className="history-head">
+        <span className="history-when nowrap">{stamp(e.time)}</span>{" "}
+        {opened ? <button type="button" className="history-toggle" aria-expanded={open} data-open={e.row}
+          title={open ? `Fold ${what}` : `Open ${what} here`} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : null}
+        <b className="history-kind">{w.name}</b>
+        <span className="muted">{w.said}</span>
+        {via && <span className="history-via small muted" data-via={via}>{via}</span>}
+      </div>
+      {open && opened ? <div className="history-opened" data-opened={e.row}>{opened(e)}</div> : null}
+    </li>
+  );
+}
+
 /** Its history, a page of it (`log`, newest first; the server pages it, `pager` its pages): each event, when, its kind,
  *  who wrote it, the move it made (from → to) and each field it changed (old → new); one that changed nothing says so;
  *  the event itself, whole, when opened. `d`: the answer's head (id, projection, how many, its transcript's, its
  *  roll-up). */
-export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?: ReactNode }) {
-  const all = historyOf(log);
-  const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused;
+export function ItemHistory({ d, log, pager, opened, order, via }: { d: any; log: LogEntry[]; pager?: ReactNode;
+  /** a work log's session or run row opened in place: what draws it (C7 `open`) */
+  opened?: (e: any) => ReactNode;
+  /** newest first (the default), or oldest first, as a diary reads (C7 `order`) */
+  order?: "newest" | "oldest";
+  /** a work log: each row says the relation it came by (its own events say nothing) */
+  via?: boolean }) {
+  const newest = historyOf(log);
+  const all = order === "oldest" ? [...newest].reverse() : newest;
+  const nothing = (x: Entry) => !x.move && !x.changes.length && !x.refused && !folded(x.e);
   return (
     <>
       {d.transcript_events > 0 && (
@@ -104,9 +159,10 @@ export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?
       )}
       {pager}
       {all.length ? (
-        <ol className="item-history" aria-label="Its history, newest first">
+        <ol className="item-history" aria-label={`Its ${via ? "work log" : "history"}, ${order === "oldest" ? "oldest" : "newest"} first`}>
           {all.map((x) => {
             const e = x.e, n = x.evs.length;
+            if (folded(e)) return <FoldedEntry key={e.id} e={e} via={via ? e.via : undefined} opened={opened} />;
             return (
               <li key={e.id} id={`event-${e.id}`} className={`history-entry${nothing(x) ? " quiet" : ""}`} data-event={e.id}>
                 <div className="history-head">
@@ -117,6 +173,7 @@ export function ItemHistory({ d, log, pager }: { d: any; log: LogEntry[]; pager?
                   {x.move && <span className="history-move" data-from={x.move.from || ""} data-to={x.move.to}>{" "}
                     <span className="stbox">{x.move.from || "arrived"}</span> → <span className="stbox on">{x.move.to}</span></span>}
                   {nothing(x) && <span className="muted small"> changed nothing</span>}
+                  {via && e.via && e.via !== "itself" && <span className="history-via small muted" data-via={e.via}>{e.via}</span>}
                 </div>
                 {x.changes.length > 0 && <ul className="history-changes">{x.changes.map((c, i) => <ChangeLine key={`${c.path}|${i}`} c={c} />)}</ul>}
                 {x.refused && <p className="small lvl-warn history-refused">refused: {x.refused}</p>}

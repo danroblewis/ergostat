@@ -86,6 +86,9 @@ button.jv-val:hover, button.jv-val.on { border-color: var(--accent); background:
 .history-field { font-weight: 600; }
 .history-before { color: var(--muted); }
 .history-raw summary { cursor: pointer; }
+.history-via { margin-left: auto; }                       /* a work log's row: the relation it came by, at the right */
+.history-head .history-toggle { border: 0; background: none; box-shadow: none; min-height: 0; padding: 0 var(--sp-0); color: var(--accent); cursor: pointer; font: inherit; }
+.history-opened { margin: var(--sp-1) 0 var(--sp-1) var(--sp-3); padding-left: var(--sp-2); border-left: var(--hair) solid var(--line); }
 .history-raw pre { max-height: 20rem; overflow: auto; }
 .field-map { display: grid; gap: 0; margin: 0; font-size: var(--text-sm); }
 .field-map-row { display: grid; grid-template-columns: minmax(6rem, max-content) 1fr; gap: var(--sp-3); }
