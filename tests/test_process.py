@@ -528,3 +528,39 @@ def test_a_map_by_states_reads_only_the_events_of_the_items_it_draws(p):
     assert pm.process(p.events, p.model.spec, ["flag", "facet"], now - 24 * H, now, "states") == want
     every = pm.Window(p.events, p.model.spec, ["flag"], now - 24 * H, now, "events")   # by events: every event, as before
     assert len(every.evs) > 4500
+
+
+def test_the_runs_between_causes_are_asked_together_never_one_by_one(p, monkeypatch):
+    """Drawn by states, the window's events are only the drawn items'; a cause through a block's run (an event about
+    no item) is followed a hop at a time, each hop's ids asked of the record at once (``get_many``: its head and each
+    sealed segment's ids read once), never by ``get`` one by one: an item page's process map on a long run's record
+    asked a thousand of them, each reading the head and a segment's ids again, 13-27 s each poll (2026-12-01)."""
+    now = time.time()
+    for i in range(300):
+        go = p.events.add("flag.researching", item=f"flag/{i}", at=now - 1800 + i)
+        run = p.events.add("agent.started", item="researcher", source="ergostat", causedby=go["id"], at=now - 1800 + i + 1)
+        p.events.add("facet.opened", item=f"facet/{i}", causedby=run["id"], at=now - 600 + i)
+    asked = []
+    real = p.events.get_many
+    monkeypatch.setattr(p.events, "get", lambda id: pytest.fail(f"an event asked alone: {id}"))
+    monkeypatch.setattr(p.events, "get_many", lambda ids: asked.append(len(ids)) or real(ids))
+    g = pm.process(p.events, p.model.spec, ["flag", "facet"], now - H, now, "states")
+    assert edge(g, "flag", "flag:asked", "facet:open", "caused")["count"] == 300
+    assert asked == [300]                          # the 300 runs in one ask (what started them: in the window)
+
+
+def test_get_many_reads_each_sealed_segment_s_ids_at_most_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from ergostat.segments import Segments
+    sg = Segments(tmp_path / "seg", seal=50)
+    ids = [sg.add("x.made", item=f"x/{i}", at=1000.0 + i)["id"] for i in range(420)]    # 8 sealed segments and a head
+    read = []
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (read.append(self.name) if self.suffix == ".ids"
+                                                                   else None) or real(self, *a, **k))
+    want = ids[::7] + ["no-such-event-" + "0" * 20]
+    got = sg.get_many(want)
+    assert set(got) == set(ids[::7]) and all(got[i]["id"] == i for i in got)
+    assert len(read) == len(set(read)) <= 8          # each segment's ids at most once, for all 60 asked
+    assert {i: sg.get(i)["item"] for i in ids[::7]} == {i: got[i]["item"] for i in ids[::7]}

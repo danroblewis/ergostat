@@ -869,6 +869,36 @@ class Segments:
                     return _row(self._event(s, r))
         return None
 
+    def get_many(self, ids) -> dict[str, dict]:
+        """The events of these whole ids, by id (those not recorded left out): the head read once, and each sealed
+        segment's ids read at most once for all of them, only where its filter says one may be in it. ``get`` read the
+        head and a segment's ids file again for each id: a process map's causes (a thousand) cost seconds each poll."""
+        rest = {i for i in ids if i}
+        out: dict[str, dict] = {}
+        if not rest:
+            return out
+        segs, hd, hn = self._hstate()
+        for j in range(hn):
+            e = hd.evs[j]
+            if e["id"] in rest:
+                out[e["id"]] = _row(e, True)
+        rest -= out.keys()
+        for s in reversed(segs):
+            if not rest:
+                break
+            maybe = {i for i in rest if s.maybe(i)}
+            if not maybe:
+                continue
+            try:
+                at = {x: r for r, x in enumerate(s.path.with_suffix(".ids").read_text().split()) if x in maybe}
+            except FileNotFoundError:                        # rewritten under us: ask again
+                self._resync()
+                return {**out, **self.get_many(rest)}
+            for i, r in at.items():
+                out[i] = _row(self._event(s, r))
+            rest -= at.keys()
+        return out
+
     def _resync(self) -> bool:
         with self._lock:
             self._dir_stamp = None

@@ -273,10 +273,7 @@ class Window:
         for _ in range(CAUSE_HOPS):
             if not cid:
                 return None
-            c = self.by_id.get(cid)
-            if c is None and self._looked < MOST_CAUSES:
-                self._looked += 1
-                c = self.events.get(cid)
+            c = self.by_id.get(cid) or self.found.get(cid)
             if c is None:
                 return None
             it = c.get("item")
@@ -287,10 +284,31 @@ class Window:
             cid = c.get("causedby")
         return None
 
+    def _prefetch(self) -> None:
+        """The causes from before the window (``found``), at most ``MOST_CAUSES`` ids asked: a hop at a time, each hop's
+        ids asked of the record together (``get_many``: its head and each segment read once), never one by one."""
+        self.found: dict[str, dict] = {}
+        asked: set[str] = set()
+        front = {e["causedby"] for e in self.evs
+                 if e.get("causedby") and e.get("item") and e["item"] in self.kind_of}
+        get_many = getattr(self.events, "get_many", None)
+        for _ in range(CAUSE_HOPS):
+            want = sorted(c for c in front if c not in self.by_id and c not in asked)[:MOST_CAUSES - len(asked)]
+            if want:
+                asked.update(want)
+                self.found.update(get_many(want) if get_many is not None else
+                                  {c: x for c in want if (x := self.events.get(c)) is not None})
+            hop, front = front, set()            # the next hop: what a cause about no item was caused by in turn
+            for c in (self.by_id.get(x) or self.found.get(x) for x in hop):
+                if c is not None and not (c.get("item") and "/" in c["item"]) and c.get("causedby"):
+                    front.add(c["causedby"])
+            if not front or len(asked) >= MOST_CAUSES:
+                break
+
     def _causes(self) -> list[tuple]:
         """(cause item, its activity, the cause's type, item, its activity, the effect's type, when, when its cause) of each
         event in the span on an item drawn, caused by an event on another item drawn."""
-        self._looked = 0
+        self._prefetch()
         out, need = [], []
         for e in self.evs:
             it = e.get("item")

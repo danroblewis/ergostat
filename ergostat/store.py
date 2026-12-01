@@ -473,6 +473,18 @@ class Events:
                 "select * from events where id >= ? and id < ? order by id limit 1", (id, _after(id))).fetchone())
         return self._row(r) if r else None
 
+    def get_many(self, ids) -> dict[str, dict]:
+        """The events of these whole ids, by id (those not recorded left out)."""
+        want = list(dict.fromkeys(i for i in ids if i))
+        out: dict[str, dict] = {}
+        for i in range(0, len(want), 500):
+            part = want[i:i + 500]
+            with self._c() as c:
+                for r in c.execute(f"select * from events where id in ({','.join('?' * len(part))})", part):
+                    e = self._row(r)
+                    out[e["id"]] = e
+        return out
+
     def times(self, items: list[str], type: str, since: float, until: float) -> dict[str, list[tuple[float, str, int]]]:
         """For each of ``items``, (time, type, seq) of its events of ``type`` in the span, in seq order."""
         out: dict[str, list] = {i: [] for i in items}
