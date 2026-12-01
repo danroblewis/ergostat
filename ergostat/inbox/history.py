@@ -95,6 +95,14 @@ def how(p, spec, eid: str) -> tuple | None:
         if not x or x["answered"] is None or x["verdict"] == "superseded":
             return None
         return ("done" if kind == "person" else x["verdict"]), x.get("by"), x.get("note"), None, x["answered"]
+    if kind == "ai":                                       # the AI hold: resumed by someone, or lifted at its reset
+        from ..aihold import ITEM, RESUMED
+        x = p.events.query(n=1, item=ITEM, type=RESUMED)
+        seq = key.rpartition("@")[2]
+        if x and seq.isdigit() and x[-1]["seq"] > int(seq) and (x[-1].get("data") or {}).get("by") != "ergostat":
+            d = x[-1].get("data") or {}
+            return "approved", d.get("by") or x[-1]["source"], d.get("why"), None, x[-1]["time"]
+        return None
     if kind == "steptest":
         from ..control import proposals as cp
         d = cp.decisions(p).get(key) or {}

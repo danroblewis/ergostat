@@ -66,6 +66,8 @@ AI sessions and programs: where they work and what they may do
   operating      The operating state and the owner's presence; freeze | incident | maintenance --for DUR | normal;
                  the states the model declares: enter NAME --why TEXT, leave NAME --why TEXT
   bypass         The owner's bypass leases on a class gated by state: CLASS --for DUR [--note TEXT], CLASS --end
+  ai             The AI hold (the provider's usage limit): till when, and under which sign-in; ai resume lifts it now
+                 (to change the token: claude setup-token, set CLAUDE_CODE_OAUTH_TOKEN where ergostat runs, then resume)
 
 see it
   system         Draw a system (--blocks: each loop as a block diagram; --wiring: who talks to whom)
@@ -393,6 +395,8 @@ def build() -> argparse.ArgumentParser:
     inbox_topics(sub, common)
     from .remote import register as remote_topics
     remote_topics(sub, common)
+    from .ai import register as ai_topics
+    ai_topics(sub, common)
     from .library import register as library_topics
     library_topics(sub, common)
     from .reports import register as report_topics

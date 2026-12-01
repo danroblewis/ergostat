@@ -24,7 +24,8 @@ from . import entries as en
 SENT = "ergostat.notify.sent"
 HOUR = 3600.0
 WORDS = {"action": "approval", "person": "request", "advise": "advised command", "steptest": "step test",
-         "change": "model change", "request": "modelling request", "breaker": "tripped block"}
+         "change": "model change", "request": "modelling request", "breaker": "tripped block",
+         "ai": "AI hold"}
 _SENDING = threading.Lock()
 
 

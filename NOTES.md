@@ -84,6 +84,12 @@ a disturbance is added to the model.
   Inbox says "accept: all does not answer actions on the world; `actions: {CLASS: allow}` or `ergostat bypass`
   does." `check` says what auto and all leave for the owner. And `pages: true` (or `on`) means `ask`, a wrong word is
   an error (it silently meant off); `redesign: false` and `review: false` mean off (they silently meant auto).
+- **`ergostat ai resume`** (2026-12-01, the owner, who had to be told to delete `ai_hold.json` to switch sign-in
+  tokens). The usage-limit hold is lifted now by the owner (`ergostat ai resume`, or the Inbox's *Resume the AI now*:
+  an entry of its own while the hold stands, never answered by `accept: all`), recorded as `ergostat.ai.resumed` by
+  them; the next AI call tests it and holds it again if the limit is met. It also lifts when the engine starts under
+  another sign-in than the one that met the limit: the hold keeps a short hash of the credential (the token variables,
+  else the Claude CLI's login ids), never the credential (SPEC §9.1).
 - **An AI block that keeps failing is held** (2026-12-01, the owner, after the page drafter was started about once a
   second, each run drafting with the AI and exiting 1, until `ai-daily` ran out). Every block's back-off between failed
   runs the engine starts grows, 5 s doubled to 15 min, never a fixed second; an AI-spending block (`type: ai`, an AI

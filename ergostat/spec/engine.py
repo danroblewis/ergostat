@@ -2116,6 +2116,11 @@ class Engine:
         if lead:
             self.p.events.add("ergostat.started", source=SOURCE, data={"blocks": sorted(self.spec.blocks),
                               "pid": os.getpid(), "format": "yaml", "shard": self.shard})
+        try:                                                    # the AI hold met under another sign-in: lifted
+            if lead and (was := aihold.at_start(self.p.dir, self.p.events)):   # (aihold.py)
+                self.say(f"the AI hold (till {aihold.stamp(was['until'])}) lifted: this engine signs in otherwise")
+        except Exception as e:
+            self.say(f"the AI hold: {type(e).__name__}: {e}")
         try:                                                    # runs whose process is gone hold no reserve open
             budget.recover(self.p, self.spec, every=0)
         except Exception as e:

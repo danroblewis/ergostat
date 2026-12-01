@@ -710,6 +710,8 @@ def test_every_inbox_entry_kind_has_a_verb(tmp_path):
                                                     "    on: {event: queue.poked}\n    run: \"true\"\n", 1))
     seed(p, snap)
     p.events.add("trigger.tripped", item="poked", source="ergostat", data={"runs": 9, "most": 3})
+    from ergostat import aihold                                      # the AI hold: resumed from the inbox
+    aihold.record(p.dir, "You've hit your weekly limit · resets 3pm (UTC)", p.events)
     (tmp_path / "b").mkdir()
     q, _, _ = held_request(tmp_path / "b")
     es = entries.entries(p) + entries.entries(q)

@@ -26,6 +26,23 @@ its tokens by a price table), tokens and model, and the CPU time and peak memory
 hour; `@BLOCK` for one) is a built-in measure a goal can hold: `ergostat help agent-guide`, "A budget
 on what the agents cost".
 
+## When the provider's usage limit is met
+
+A session that ends on the provider's usage limit ("You've hit your weekly limit · resets ...") holds every AI run
+of the project till the reset it names: nothing more starts or is spent, and nothing counts as failed. `ergostat ai`
+says till when. To go on before then under another subscription or token:
+
+1. make a token: `claude setup-token` (signed in to the other account);
+2. set it where ergostat runs: `CLAUDE_CODE_OAUTH_TOKEN=...` in the engine's environment (the service's, for
+   `ergostat run --service`), and start the engine again: an engine that starts with another sign-in than the one
+   that met the limit lifts the hold by itself;
+3. or lift it at once: `ergostat ai resume` (or *Resume the AI now* in the Inbox). The next AI call tests it; if it
+   meets the limit again it is held again.
+
+An AI block whose runs fail three times in a row is held too, one block alone (an engine fault says which, how many
+runs, what they cost and the last error): `ergostat block NAME --resume` once it is fixed; changing its definition or
+prompt lifts it as well.
+
 ## Where it works, and what it may do
 
 With nothing said, its session runs in the model's folder (where `ergostat.yaml` is) and has whatever

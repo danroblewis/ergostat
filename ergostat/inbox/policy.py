@@ -102,6 +102,8 @@ def owners(p, spec, e: dict) -> str | None:
         return str(e["owners"])
     if k == "person":
         return "accept: all leaves it to you: only you know what was done"
+    if k == "ai":
+        return "accept: all leaves it to you: only you know whether the limit still applies; it lifts by itself at the reset"
     if k == "breaker":
         b = spec.blocks.get(e.get("block") or "")
         if b is not None and b.params.get("actions"):

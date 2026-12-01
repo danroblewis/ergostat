@@ -261,3 +261,82 @@ def test_kept_session_copies_are_pruned_by_age_and_total_size(tmp_path):
     s = parse({"logs": {"sessions": "7d", "sessions-size": "500MB"}}, problems)
     assert not problems and s.logs["sessions"] == 7 * 86400 and s.logs["sessions-size"] == 500 * 2**20
     assert parse({}, []).logs["sessions"] == 30 * 86400 and parse({}, []).logs["sessions-size"] == 2 * 2**30
+
+
+# ---- 6. the hold lifted before its reset: by the owner, or by another sign-in
+
+def _held(tmp_path, monkeypatch, **env):
+    for k in aihold.TOKENS:
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    p, _ = setup(tmp_path, monkeypatch, {"type": "result", "result": "ok", "total_cost_usd": 0.01})
+    aihold.record(p.dir, reset_text(time.time() + 6 * 3600), p.events, block="dev")
+    return p
+
+
+def test_ergostat_ai_resume_lifts_the_hold_recorded_as_the_owners_and_the_next_call_tests_it(tmp_path, monkeypatch):
+    from ergostat.cli import main
+    p = _held(tmp_path, monkeypatch, CLAUDE_CODE_OAUTH_TOKEN="sk-ant-oat01-first")
+    assert aihold.held(p.dir)
+    monkeypatch.delenv("ERGOSTAT_SOCKET", raising=False)
+    monkeypatch.chdir(tmp_path / "proj")
+    assert main(["ai", "resume", "--note", "a new token"]) == 0
+    assert aihold.held(p.dir) is None
+    r = p.events.query(n=None, item=aihold.ITEM, type=aihold.RESUMED)
+    assert len(r) == 1 and r[0]["source"] == "person" and r[0]["data"]["by"] == "owner"
+    assert "a new token" in r[0]["data"]["why"] and "usage limit" in r[0]["data"]["held"]
+    assert main(["ai", "resume"]) == 0 and len(p.events.query(n=None, item=aihold.ITEM, type=aihold.RESUMED)) == 1
+    n = calls(tmp_path)                                        # the next AI call runs, and tests it
+    (tmp_path / "result.json").write_text(json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                                                      "result": reset_text(time.time() + 3600), "total_cost_usd": 0}))
+    Engine(p, say=lambda s: None).run_block(p.model.spec.blocks["dev"], "schedule")
+    assert calls(tmp_path) == n + 1 and aihold.held(p.dir), "it met the limit again: held again, as before"
+    assert len(p.events.query(n=None, item=aihold.ITEM, type=aihold.HELD)) == 2
+
+
+def test_the_inbox_offers_to_resume_it_and_the_answer_is_the_owners(tmp_path, monkeypatch):
+    from ergostat.inbox import answer, entries, history
+    p = _held(tmp_path, monkeypatch)
+    got = [e for e in entries.entries(p, p.model.spec) if e["kind"] == "ai"]
+    assert len(got) == 1 and got[0]["buttons"] == [{"verb": "approve", "label": "Resume the AI now"}]
+    assert got[0]["type"] == "action" and "held till" in got[0]["summary"] and "setup-token" in got[0]["waits"]
+    out = answer.answer(p, p.model.spec, got[0]["id"], "approve", by="owner")
+    assert out["said"].startswith("resumed") and aihold.held(p.dir) is None
+    assert p.events.query(n=1, item=aihold.ITEM, type=aihold.RESUMED)[0]["data"]["by"] == "owner"
+    assert not [e for e in entries.entries(p, p.model.spec) if e["kind"] == "ai"]
+    assert history.how(p, p.model.spec, got[0]["id"])[:2] == ("approved", "owner")
+
+
+def test_an_engine_that_starts_with_another_sign_in_lifts_the_hold(tmp_path, monkeypatch):
+    p = _held(tmp_path, monkeypatch, CLAUDE_CODE_OAUTH_TOKEN="sk-ant-oat01-first")
+    h = aihold.held(p.dir)
+    assert h["sign_in"].startswith("env:CLAUDE_CODE_OAUTH_TOKEN:") and "first" not in json.dumps(h), "a hash, never it"
+    assert aihold.at_start(p.dir, p.events) is None and aihold.held(p.dir), "the same sign-in: it stands"
+    assert aihold.at_start(p.dir, p.events, env={"CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-second"})
+    assert aihold.held(p.dir) is None
+    r = p.events.query(n=1, item=aihold.ITEM, type=aihold.RESUMED)[0]
+    assert r["data"]["by"] == "ergostat" and r["source"] == "ergostat" and "another sign-in" in r["data"]["why"]
+    p2 = _held(tmp_path / "b", monkeypatch, CLAUDE_CODE_OAUTH_TOKEN="sk-ant-oat01-first")   # through the engine's start
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-second")
+    e = Engine(p2, say=lambda s: None)
+    try:
+        e.start_all()
+        assert aihold.held(p2.dir) is None
+    finally:
+        e.close()
+
+
+def test_a_hold_with_no_sign_in_or_one_that_cannot_be_told_stands(tmp_path, monkeypatch):
+    p = _held(tmp_path, monkeypatch)                         # no token, and CLAUDE_CONFIG_DIR has no login
+    assert "sign_in" not in aihold.held(p.dir)
+    assert aihold.at_start(p.dir, p.events, env={"CLAUDE_CODE_OAUTH_TOKEN": "x"}) is None and aihold.held(p.dir)
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    (home / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "a-1", "organizationUuid": "o-1"}}))
+    one = aihold.sign_in({"CLAUDE_CONFIG_DIR": str(home)})
+    assert one.startswith("login:") and "a-1" not in one
+    (home / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "a-2", "organizationUuid": "o-1"}}))
+    assert aihold.sign_in({"CLAUDE_CONFIG_DIR": str(home)}) != one
+    assert aihold.sign_in({"CLAUDE_CONFIG_DIR": str(tmp_path / "nowhere")}) is None

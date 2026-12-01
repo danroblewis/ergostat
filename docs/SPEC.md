@@ -5462,7 +5462,22 @@ its run held is given back uncounted and put off till the reset, so no attempt i
 modelling tiers' calls (`numbers/modeller.call`) stop the same way: none is made while the hold stands, and one that
 meets the limit records it; the tier stops as at its cap, its request left open, charged what the call said it cost.
 `/api/status` carries `ai_hold` (`until`, `why`, `says`) while it stands, and `ergostat` (the status) says it. It
-lifts by itself at the reset.
+lifts by itself at the reset, and before it two ways, each recorded as `ergostat.ai.resumed` about `ergostat.ai` (`by`,
+`why`, the hold's `until` and `held`, its why):
+
+- **the owner resumes it**: `ergostat ai resume [--note WHY]`, or the Inbox's entry for it (`ai/held@SEQ`, *Resume the
+  AI now*; `ergostat inbox ai/held@SEQ --approve`), `by` the owner. The next AI call tests it: one that meets the
+  limit again records the hold again, as before. `ergostat ai` says whether it stands, till when, and the sign-in it was
+  met under. Under `accept: all` it stays the owner's: only they know whether the limit still applies.
+- **the engine starts with another sign-in**: the hold keeps `sign_in`, a fingerprint of the credential the AI signed
+  in with, never the credential (`env:NAMES:HASH`, a short hash of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
+  `CLAUDE_CODE_OAUTH_TOKEN` as set; else `login:HASH`, of the Claude CLI's login account and organisation ids in
+  `$CLAUDE_CONFIG_DIR/.claude.json` or `~/.claude.json`, which hold no secret). An engine that starts with another one
+  lifts the hold, `by: ergostat`; a hold with none, or a sign-in that cannot be told, stands.
+
+To go on under another subscription before the reset: make a token with `claude setup-token`, set
+`CLAUDE_CODE_OAUTH_TOKEN` to it where ergostat runs (the service's environment) and start the engine again (the hold
+lifts by itself), or run `ergostat ai resume`.
 
 *Failed runs in a row* (`ergostat/runguard.py`). After a run of a block the engine started (its goal's command, its
 schedule, its events) ends in an error, the next run the engine would start waits 5 s, doubled for each error in a row,
@@ -10625,6 +10640,7 @@ must reach the person and be quick to answer. **The inbox** is everything waitin
 | `change` | a change to the model awaits the owner (the review queue, section 12b; with a judge, the ones it passed) | `change/<id>` | `approve`, `deny` (accepted or dismissed) |
 | `request` | a modelling request is `held` (section 12e, *Requests*) | `request/<id>` | `approve` (`reopened`: open again for the AI tier, its tries given back; offered only for a request the tiers take up, never a redesign's, and when the model has the AI tier: section 12e), `deny --note WHY` (`dismissed`, with the note, until its part changes) |
 | `breaker` | a block started by events tripped its breaker (`trigger.tripped`, section 9.3) | `breaker/BLOCK@SEQ` | `approve` (`trigger.reset`) |
+| `ai` | the AI hold stands (the provider's usage limit, section 9.1; `SEQ` its `ergostat.ai.held`) | `ai/held@SEQ` | `approve` (*Resume the AI now*: `ergostat.ai.resumed`, as `ergostat ai resume`) |
 
 An entry kind with no verb is not shown as answerable (`answer` says where it is settled instead); today every kind has
 one. `ergostat inbox`, the status and the notifications say the same command for each entry.

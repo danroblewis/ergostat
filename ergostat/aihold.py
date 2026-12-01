@@ -7,7 +7,16 @@ or takes an item while the hold stands. At the reset it lifts by itself.
 The hold is ``<state>/ai_hold.json`` (``{until, why, at, readable}``), written under its lock, never shortened, and
 recorded as ``ergostat.ai.held`` about ``ergostat.ai`` when it begins or is extended. A reset time that cannot be read
 holds for ``UNREAD_HOLD`` and says so; a hold file that cannot be read holds too, never "no hold". As the factory's
-dev/bin/aihold.py does for its own sessions (factory-lessons.md, lesson 6)."""
+dev/bin/aihold.py does for its own sessions (factory-lessons.md, lesson 6).
+
+It lifts before its reset two ways, each recorded as ``ergostat.ai.resumed`` (``by``, ``why``, the hold it lifted):
+
+- the owner resumes it (``ergostat ai resume``, or the Inbox's *Resume the AI now*): the next AI call tests it, and one
+  that meets the limit again records the hold again, as before;
+- the engine starts with another sign-in than the one that met the limit. The hold keeps ``sign_in``, a fingerprint of
+  the credential (``sign_in()``: a short hash, never the credential: of ``ANTHROPIC_API_KEY``,
+  ``ANTHROPIC_AUTH_TOKEN`` and ``CLAUDE_CODE_OAUTH_TOKEN`` as set, else of the Claude CLI's login account, its ids
+  from ``.claude.json``, which holds no secret); a hold with none, or a sign-in that cannot be told, stands."""
 
 from __future__ import annotations
 
@@ -23,6 +32,8 @@ from zoneinfo import ZoneInfo
 
 FILE = "ai_hold.json"
 HELD = "ergostat.ai.held"
+RESUMED = "ergostat.ai.resumed"
+TOKENS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")   # what claude signs in with, if set
 ITEM = "ergostat.ai"
 SOURCE = "ergostat"
 UNREAD_HOLD = 3600.0                   # seconds held when the reset time cannot be read
@@ -108,7 +119,7 @@ def record(state_dir, said: str, events=None, now: float | None = None, **about)
     why = (f"the provider's usage limit: {' '.join(str(said).split())[:200]}" + ("" if at is not None else
            f" (its reset time cannot be read: held {UNREAD_HOLD / 3600:g}h, and looked at again then)"))
     new = {"until": now + UNREAD_HOLD if at is None else at, "why": why, "at": now, "readable": at is not None,
-           **{k: v for k, v in about.items() if v}}
+           **({"sign_in": who} if (who := sign_in()) else {}), **{k: v for k, v in about.items() if v}}
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "ai_hold.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -142,3 +153,69 @@ def rung_held(spec, b) -> bool:
         return True
     a = getattr(spec, "agents", {}).get(b.agent or "")
     return getattr(a, "kind", None) == "ai"
+
+
+def sign_in(env=None) -> str | None:
+    """A fingerprint of the credential the AI signs in with, never the credential: ``env:NAMES:HASH`` (a short hash of
+    the tokens of ``TOKENS`` that are set), else ``login:HASH`` (of the Claude CLI's login account and organisation ids
+    in ``$CLAUDE_CONFIG_DIR/.claude.json`` or ``~/.claude.json``); None when neither can be read."""
+    import hashlib
+    env = os.environ if env is None else env
+    got = [(k, env[k]) for k in TOKENS if env.get(k)]
+    if got:
+        h = hashlib.sha256("\0".join(f"{k}={v}" for k, v in got).encode()).hexdigest()[:12]
+        return f"env:{'+'.join(k for k, _ in got)}:{h}"
+    home = env.get("CLAUDE_CONFIG_DIR")
+    for path in ([Path(home) / ".claude.json"] if home else [Path.home() / ".claude.json"]):
+        try:
+            acct = json.loads(path.read_text()).get("oauthAccount") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        ids = [str(acct.get(k) or "") for k in ("accountUuid", "organizationUuid")]
+        if any(ids):
+            return f"login:{hashlib.sha256(chr(0).join(ids).encode()).hexdigest()[:12]}"
+    return None
+
+
+def resume(state_dir, events=None, by: str = "owner", why: str = "resumed by the owner",
+           now: float | None = None) -> dict | None:
+    """The hold lifted now (its file removed under its lock), recorded as ``ergostat.ai.resumed`` (``by``, ``why``, the
+    hold's ``until`` and ``why``); the hold lifted, or None when none stood. The next AI call tests it: one that meets
+    the limit again records the hold again."""
+    now = time.time() if now is None else now
+    d = Path(state_dir)
+    if not (d / FILE).exists():
+        return None
+    with open(d / "ai_hold.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            was = held(d, now)
+            try:
+                (d / FILE).unlink()
+            except FileNotFoundError:
+                pass
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    if was is None:
+        return None
+    if events is not None:
+        try:
+            events.add(RESUMED, item=ITEM, source="ergostat" if by == "ergostat" else "person",
+                       data={"by": by, "why": why, "until": was["until"], "held": was.get("why"),
+                             **({"sign_in": was["sign_in"]} if was.get("sign_in") else {})})
+        except Exception:                                    # noqa: BLE001  (lifted in its file either way)
+            pass
+    return was
+
+
+def at_start(state_dir, events=None, env=None) -> dict | None:
+    """When the engine starts: a hold that met the limit under another sign-in than this one lifted (recorded, by
+    ergostat); the hold lifted, or None. A hold with no ``sign_in``, or a sign-in that cannot be told now, stands."""
+    h = held(state_dir)
+    if not h or not h.get("sign_in"):
+        return None
+    now = sign_in(env)
+    if now is None or now == h["sign_in"]:
+        return None
+    return resume(state_dir, events, by="ergostat",
+                  why=f"the engine started with another sign-in ({now.split(':')[0]}) than the one that met the limit")

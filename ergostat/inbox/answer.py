@@ -73,6 +73,10 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
         elif kind == "breaker":                          # a block started by events, reset (SPEC §9.3)
             p.events.add("trigger.reset", item=e["block"], source=by, data={"note": note or "", "tripped": e["seq"]})
             said = "reset: its events start it again"
+        elif kind == "ai":                               # the AI hold, lifted now (aihold.py)
+            from .. import aihold
+            was = aihold.resume(p.dir, p.events, by=by, why="resumed by the owner" + (f": {note}" if note else ""))
+            said = ("resumed: the next AI call tests it" if was else "the AI was no longer held")
         elif kind == "request" and verb == "accept":
             said = rq.accept_draft(p, spec if spec is not None else p.model.spec, key, by=by)
         elif kind == "request":

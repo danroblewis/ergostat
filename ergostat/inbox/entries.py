@@ -17,7 +17,7 @@ import time
 
 from ..spec.ir import MODELLING_REQUEST
 
-KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder")
+KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai")
 _CACHE: dict = {}
 
 
@@ -46,6 +46,7 @@ def command(e: dict) -> str | None:
 
 LABELS = {                                       # what each verb does, by kind: its button's words (and the CLI's)
     "breaker": {"approve": "Reset its breaker"},
+    "ai": {"approve": "Resume the AI now"},
     "change": {"approve": "Accept the change", "deny": "Dismiss it"},
     "request": {"approve": "Hand it back to modelling", "deny": "Stop asking"},
     "person": {"done": "Done"},
@@ -63,7 +64,7 @@ def shaped(e: dict) -> dict:
 
 # what kind of decision each entry is, in the owner's words (2026-11-29): a change to the model, an action to let
 # through, a question only a person answers, a step of a loop's identification
-TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "person": "question",
+TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "ai": "action", "person": "question",
         "request": "question", "steptest": "step"}
 MOST_DIFF = 20_000              # characters of a change's diff kept on its entry (the rest: on its item's page)
 
@@ -235,6 +236,24 @@ def _breakers(p, spec, now: float) -> list[dict]:
                         "summary": f"{b.name}'s runs from events stopped: {x['data'].get('runs')} in a minute (the most "
                                    f"{x['data'].get('most')}); approve to reset its breaker"})
     return out
+
+
+def _aihold(p, spec, now: float) -> list[dict]:
+    """The AI hold (the provider's usage limit, aihold.py) while it stands: the owner may resume it now (``ergostat ai
+    resume``), when the limit no longer applies, as after changing the sign-in; the next AI call tests it."""
+    from .. import aihold
+    h = aihold.held(p.dir, now)
+    if not h:
+        return []
+    last = p.events.query(n=1, item=aihold.ITEM, type=aihold.HELD)
+    seq = last[-1]["seq"] if last else 0
+    return [{"id": f"ai/held@{seq}", "kind": "ai", "seq": seq, "time": float(h.get("at") or (last[-1]["time"] if last
+             else now)), "link": f"/item/{aihold.ITEM}", "verbs": ["approve"], "class": "ai:hold",
+             "from": {"name": "the provider's usage limit", "rung": "rule"}, "subject": "the AI",
+             "why": "", "summary": f"{aihold.words(h)}; it lifts by itself then",
+             "waits": ("resume it now only if the limit no longer applies: you changed the sign-in (claude setup-token, "
+                       "then CLAUDE_CODE_OAUTH_TOKEN where ergostat runs) or the provider lifted it; the next AI call "
+                       "tests it, and holds it again if it meets the limit")}]
 
 
 def offers(p, now: float | None = None) -> dict[str, dict]:
@@ -476,7 +495,7 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
     got = _CACHE.get(key)
     if got is None:
         got = []
-        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder):
+        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold):
             try:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others
