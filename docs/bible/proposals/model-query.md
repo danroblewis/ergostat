@@ -843,6 +843,8 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   - An item's `sessions` (`item I | sessions`, `items | sessions`) are those a session names it by (its relation, as
     `items | follow sessions` reaches them: `item_links`) and those `sessionlog.sessions_of` finds (a session itself,
     a run's, an agent's latest run's); before, a task's were none, as no run of it started one.
+  - `projection NAME | definition` and `goal NAME | definition` are that projection's or goal's own definition, not
+    every definition of the parts the step brings (a bug: the stopper block's YAML came first).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

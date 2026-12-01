@@ -358,7 +358,7 @@ correcting).
 | step | a row for each | columns | example |
 |---|---|---|---|
 | `loops` | feedback loop through them | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
-| `definition` | (one) the part as written in the model, as YAML | `text` | `all \| keep goal.tasks-running-held \| definition` |
+| `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
 | `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
 | `inbox` | Inbox entry (the whole Inbox for now) | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `all \| inbox \| where state = waiting` |
 | `costs` | block or daemon of the start system, with what it consumed | `name`, `kind`, `line`, `spend`, `cpu`, `memory`, `link` | `all \| costs` |

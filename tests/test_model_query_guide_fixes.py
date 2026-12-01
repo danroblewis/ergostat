@@ -166,3 +166,19 @@ def test_an_items_sessions_agree_with_follow_sessions(seeded):
 
 def test_a_session_and_an_agent_still_have_their_own(seeded):
     assert col(ask(seeded, f"all | item {story1.WORKED} | sessions | as table"), "id") == [story1.WORKED]
+
+
+# ---- 6. projection X | definition: its own
+def test_a_projections_definition_is_its_own(seeded):
+    got = ask(seeded, "chirp | projection task | definition")
+    assert got["shape"] == "document" and len(got["rows"]) == 1
+    assert "key:" in got["text"] and "taskArn" in got["text"]
+    stopper = ask(seeded, "all | keep block.stopper | definition")["text"]
+    assert stopper and stopper not in got["text"]
+
+
+def test_a_goals_definition_is_its_own_and_kept_parts_still_each_theirs(seeded):
+    got = ask(seeded, "chirp | goal tasks-running-held | definition")
+    assert len(got["rows"]) == 1 and got["text"].startswith("tasks-running-held:")
+    both = ask(seeded, "all | keep block.stopper, goal.tasks-running-held | definition")
+    assert "stopper:" in both["text"] and "tasks-running-held:" in both["text"]
