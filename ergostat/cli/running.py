@@ -216,6 +216,7 @@ def cmd_run(args) -> int:
                 print(f"{name} changed: {rl.banner(errors)}:", flush=True)
                 for msg in errors:
                     print(f"  {msg}", flush=True)
+                _undo(p)
                 continue
             if fresh.name != p.model.name or (getattr(fresh, "spec", None) is None) != (getattr(p.model, "spec", None) is None) or \
                     getattr(fresh, "storage", None) != getattr(p.model, "storage", None):
@@ -266,6 +267,27 @@ def cmd_run(args) -> int:
     if kept:                                            # not started again after all: its calls fall back after GONE
         kept.remove()
     return 0
+
+
+def _undo(p) -> None:
+    """Files refused for their errors: the change modelling wrote that broke them, undone (proposed; under accept: all
+    written at once by policy: numbers/undo.py). The model running (the last good one) says the policy."""
+    if getattr(getattr(p.model, "spec", None), "improve", None) is None:
+        return
+    try:
+        from ..numbers import undo
+        got = undo.offer(p, p.model.spec)
+    except Exception as e:                              # noqa: BLE001  (a repair that fails never stops the run)
+        print(f"  the change that broke it could not be found ({type(e).__name__}: {e})", flush=True)
+        return
+    if got:
+        done = got.get("state") == "accepted"
+        print(f"  {'undone by policy' if done else 'proposed'}: {got['title']} ({pr_item(got['id'])})", flush=True)
+
+
+def pr_item(pid: str) -> str:
+    from ..numbers.proposals import item_of
+    return item_of(pid)
 
 
 def _stand_in(args):

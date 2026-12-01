@@ -137,3 +137,67 @@ def test_several_files_are_written_together_or_not_at_all(tmp_path):
     with pytest.raises(mw.Refused):
         mw.write(p, good, "two files")
     assert path.read_text() == MODEL + "include: more.yaml\n" and more.read_text() == "stocks:\n  extra:\n    unit: items\n"
+
+
+# ---- modelling undoes its own breakage
+
+BROKEN_BY = MODEL + "blocks:\n  mover: {type: program, run: echo 1, out: flow.spare}\n"
+
+
+def written_by_hand(p, edit: ye.Edit, title: str) -> str:
+    """A change written as an older ergostat could, with no check: applied, recorded accepted, in the history."""
+    pid = waiting(p, edit, title)
+    Path(edit.file).write_text(ye.apply(edit))
+    pr.event(p, pid, "accepted", {"decided": time.time(), "by": "judge"})
+    pr.written(p, pr.find(p, pid), "judge")
+    return pid
+
+
+def broken(tmp_path, policy: str) -> tuple[Project, str, str]:
+    p = project(tmp_path / "m", "uses:\n  modelling: {use: modelling, with: {ai: false, accept: " + policy + "}}\n"
+                + BROKEN_BY)
+    path = Path(p.model.path)
+    bad = written_by_hand(p, remove_spare(path), "spare taken away")
+    at = path.read_text().split("\n").index("  backlog:") + 1       # a change after it: its lines move
+    later = written_by_hand(p, ye.add_key(path, at, "description", "work waiting"), "backlog: a description")
+    assert [e for e in mw.errors(path) if "spare" in str(e)]
+    return p, bad, later
+
+
+def test_a_change_that_broke_the_model_is_undone_by_policy_under_accept_all(tmp_path):
+    from ergostat.numbers import undo
+    p, bad, later = broken(tmp_path, "all")
+    got = undo.offer(p, p.model.spec)                    # p: the last good model, as the engine runs it
+    assert got["state"] == "accepted" and got["repairs"] == bad and got["kind"] == "revert"
+    assert "by policy (accept: all)" in got["applied"]["policy"]
+    path = Path(p.model.path)
+    assert not mw.errors(path)
+    spec = mdl.load(path.parent).spec
+    assert "spare" in spec.flows and spec.stocks["backlog"].description == "work waiting"   # the later change kept
+    assert pr.changes(p)[bad][0] == "regressed"
+    (h,) = [e for e in p.events.query(n=None, type="ergostat.model.changed") if e["data"]["change"] == got["id"]]
+    assert "spare" in h["data"]["diff"]
+    assert undo.offer(p, p.model.spec) is None           # mended: nothing more
+
+
+def test_the_running_engine_undoes_it_when_it_refuses_the_files(tmp_path, capsys):
+    from ergostat.cli.running import _undo
+    p, bad, _ = broken(tmp_path, "all")
+    _undo(p)                                             # what the run does on each refusal of the files
+    assert "undone by policy: Undo spare taken away" in capsys.readouterr().out
+    assert not mw.errors(Path(p.model.path))
+
+
+def test_under_another_policy_the_undoing_waits_for_the_owner_who_accepts_it(tmp_path):
+    from ergostat.numbers import undo
+    p, bad, _ = broken(tmp_path, "owner")
+    path = Path(p.model.path)
+    text = path.read_text()
+    got = undo.offer(p, p.model.spec)
+    assert got["status"] == "pending" and got["repairs"] == bad and path.read_text() == text
+    assert undo.offer(p, p.model.spec)["id"] == got["id"]                  # proposed once
+    assert got["id"] in {x["id"] for x in pr.pending(p, p.model.spec)}     # offered as any change: in the Inbox
+    from ergostat.inbox.entries import entries
+    assert f"change/{got['id']}" in {e["id"] for e in entries(p, p.model.spec)}
+    pr.accept(p, got["id"], {"at": time.time(), "window": 600})
+    assert not mw.errors(path) and pr.changes(p)[got["id"]][0] == "accepted"

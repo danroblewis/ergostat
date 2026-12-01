@@ -1033,7 +1033,10 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
         raise ProposalError(f"proposal {x['id']} is {x['status']} already")
     if "error" in (x.get("edit") or {"error": "none"}):
         raise ProposalError(f"its edit cannot be made by ergostat ({(x.get('edit') or {}).get('error')}); write it by hand")
-    now = files_now(p)                               # the files as they are, not the model as last loaded
+    if x.get("repairs"):                             # the undoing of a change that broke the model: written on the
+        from .undo import _written                   # files with their errors, taking them away (undo.py)
+        return _written(p, pid, by, policy)
+    now = files_now(p)                              # the files as they are, not the model as last loaded
     if now is None or ver.version(now) != ver.version(p.model.spec) or x["structure"] != ver.structure(now) or \
             (x.get("version") and x["version"] != ver.version(now)):
         raise ProposalError("the model has changed since it was proposed: ask for proposals again")
