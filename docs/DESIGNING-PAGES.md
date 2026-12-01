@@ -401,7 +401,7 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 | `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 | `loops` | parts | the feedback loops through them, a row each: loop (its R1/B1 tag), name, polarity (R, B, ?), closes, drawn (named, minor), parts, goals, systems |
-| `refused` | one item (`item $item \| items \| refused`) | its refused changes, newest first: time, type, form (data, patch, set, read, lease, from, final, sealed, operating), why, event, link (the Events page at it: `format: link, to: path, text: "{type}"`); from the item's fold, one item's events; none: no rows |
+| `refused` | one item (`item $item \| items \| refused`) | its refused changes, newest first: time, type, form (data, patch, set, read, lease, from, final, sealed, operating), why, event, link (the Query page's events at it: `format: link, to: path, text: "{type}"`); from the item's fold, one item's events; none: no rows |
 | `attention` | a system | what asks for the owner, a row each: group (off, correcting, housekeeping, suggestions, waiting), heading, word, what, link, says, stops at, stops at link, acting, diagnosis in; what is about no part at the top level only |
 
 - **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it

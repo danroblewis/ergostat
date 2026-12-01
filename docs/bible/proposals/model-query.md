@@ -693,7 +693,7 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   `:q`, `:finished`; the answer's `total` and `hidden`).
 - **Round 5 of phase 6 (2026-11-30, the owner's approval of model query extensions, 2026-11-29):** the expand step
   `refused` after one item's row (`item $item | items | refused`): its refused changes, newest first (`time`, `type`,
-  `form`, `why`, `event`, and `link` the Events page at it), read from the item's fold as its history keeps it
+  `form`, `why`, `event`, and `link` the Query page's events at it), read from the item's fold as its history keeps it
   (spec/items.refused: one item's events, folded once and kept while nothing new of it is recorded; never the record's;
   its compiled query `key == 'ITEM'`); after more than one item an error. A block's readings `prompt` (its prompt or
   program as written: its prompt file's text, the prompt or ask written in its block, its program's first file, or
@@ -710,7 +710,7 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   openings); computed, read as /api/loops/G reads them (a sensor's latest from the metrics store, a controller's last
   decision from the snapshot, a valve's last opening by its key in the record's index). `decisions` (`goal G |
   decisions`): its controller's decisions in the window, alike when only their numbers differ (each number `N`), with
-  `count` and `link` the Events page at them (state.decisions: the record's index by key and type). A goal's readings
+  `count` and `link` the Query page's events at them (state.decisions: the record's index by key and type). A goal's readings
   `trend` (computed: whether its distance outside the allowed region is closing, widening or not moving, a
   least-squares line over the window's last quarter of its stock's series, in words: `widening by 3 an hour over its
   last 13m`; none with fewer than four readings), `stock`, `sensors`, `measured from` (in words) and `measured by` (its
@@ -744,7 +744,7 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   projection's head is a fields document of them (the `projection-summary` kind it replaced, deleted).
   The expand step `crossings` after a goal (`goal G | crossings`): its crossings in the window, the newest 20
   newest first, `time`, `crossing` (missed or met), `value`, `how far` (from the crossing's own data, its setpoint
-  and error then, in its unit's words) and `link` (the Events page about it from it to the next); computed, read
+  and error then, in its unit's words) and `link` (the Query page's events about it from it to the next); computed, read
   as /api/loops/G reads them (state.crossings_of: the record's index by key and type).
   Two expand steps after one item's row, each read from its fold (spec/items: that item's events, never the
   record's): `spans` (`item I | items | spans`: each state it entered, oldest first, `start` and `end`, open while it

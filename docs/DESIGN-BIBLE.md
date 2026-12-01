@@ -562,9 +562,9 @@ The workhorse: most kinds become a table.
   (an event query's filter kept in the page's address, `q=`, `runs=1`, `remote=` and the scope's `match=`, `about=`,
   `item=`, `machine=`, `from=`, `to=`, `window=1`, so a link opens the same view; its runs the agents' runs' events)
   and `read` (the line saying how the query was read: matched, shown, through the index or scanned, capped, dropped,
-  how long); it replaced the `events` kind (the Events page). Not built: `detail` apart from the fold.
+  how long); it replaced the `events` kind (the Events page; the Query page on the events source since 2026-11-30, docs/stories/02-query-page.md). Not built: `detail` apart from the fold.
 - **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
-  `/events`, an item's page (History).
+  `/query?source=events`, an item's page (History).
 
 ### C8. Document — takes S11
 
@@ -1434,7 +1434,7 @@ The configuration:
   restored families, are the starting set.
 - **D2. The Inbox** is the Decisions component (C12), drawn once per entry by *repeat by*, over a query that answers
   the entries: type, subject, verb, change (with its diff), evidence, from, age, and the action buttons.
-- **D3. The event record is a data source.** The Events page's query box is a query engine already
+- **D3. The event record is a data source.** The Events page's query box (now the Query page's, on the events source) is a query engine already
   (eventquery.py); it is the third source for now, beside `promql` and `sql`, for the log shape (S10) and what is
   counted from the record. (Amended 2026-11-29 in NOTES.md: four sources, D7.)
 - **D4. A panel may read a file:** a file as a document (S11), or a component that takes a file's path from a field
