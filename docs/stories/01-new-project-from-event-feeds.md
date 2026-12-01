@@ -21,6 +21,22 @@ at most a handful of decisions along the way.
 
 Pages, in order: Overview (first run), a feed's progress, a projection's page, the Inbox (only when needed), Diagrams.
 
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 1`). The model starts with its feeds and modelling only, and modelling
+drafts the rest from the record; for that it must have:
+
+- **Each feed a collector**: a daemon, and a program block naming it (`daemon:`), each with a description in the
+  world's words, so the Overview can say which feed's events are getting in (`examples/aws-sim/ergostat.example.yaml`).
+- **`uses: modelling` with its AI on** (`ai: true`, within `ai-daily`): the events no projection takes are grouped and
+  the drafter drafts the projection that takes them, the judge holds it against the record, and `accept:` decides how
+  many of those decisions reach the owner ("at most a handful").
+- **Projections drafted as the process map needs them**: their states declared in order and each move handled, event
+  types `projection.verb-past` (docs/MODELLING-WELL.md section 3, *Declare the states*, *Event types*), so each
+  projection's state stocks are chained by flows on the Dynamics diagram (section 1).
+- Nothing declared by hand that the record would draft: a projection written into the model before its events arrive
+  is not this story.
+
 ## Mockups
 
 (added as each is agreed)

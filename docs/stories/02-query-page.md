@@ -18,6 +18,16 @@ information I need, then copy the query to a custom dashboard page and choose pl
 | 6 | choose the events source | the record's events, the latest first, as the Events page drew them | What happened? |
 | 7 | Make a goal… | a goal on what the query reads (an alert, a monitor) | Can ergostat hold it? |
 
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 2`). Little of its own: the model query reads whatever parts the model
+has, SQL the item views, PromQL the metrics, the events source the record. What it asks:
+
+- **Parts named and described** (docs/MODELLING-WELL.md section 4, *The same names everywhere*, *Descriptions on
+  everything*), so an answer reads in the world's words and `keep stock.NAME` finds the part the owner means.
+- **A goal made from a query reads one series**: one part's series (a stock, flow or auxiliary with a sensor), one
+  PromQL series, or SQL answering one number (docs/QUERYING.md).
+
 ## The owner's decisions (2026-11-30)
 
 1. **The Query page replaces the Events page.** The nav's Events is Query. The events source is one of Query's sources;

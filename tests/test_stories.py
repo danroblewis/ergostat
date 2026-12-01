@@ -54,3 +54,9 @@ def test_an_agent_reads_them_over_mcp(tmp_path):
     assert listed == helpdocs.stories_text() and "3. why am I asked" in listed
     assert _mcp(tmp_path, "stories", {"n": 3}).startswith("# Story 3: why am I asked")
     assert _mcp(tmp_path, "stories", {"n": 99}).startswith("no story 99")
+
+
+def test_each_story_says_what_it_asks_of_a_model_citing_how():
+    for s in helpdocs.stories():
+        assert s["asks"].startswith(f"For modelling agents (`ergostat help stories {s['n']}`)"), s["file"]
+        assert "docs/MODELLING-WELL.md" in s["asks"] or s["n"] == 2 and "docs/QUERYING.md" in s["asks"], s["file"]

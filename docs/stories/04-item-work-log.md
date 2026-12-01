@@ -32,6 +32,22 @@ never copied into the item.
 | 5 | choose "sessions" or "runs" above the log | only those rows | Show me just the AI's work, or just the programs'. |
 | 6 | open "More about it" | how it compares, its fields among its peers', its numbers, its fields | The rest, when I want it. |
 
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 4`). The work log reads an item's related items through relations, never
+copies of their events. For the story to be possible (docs/MODELLING-WELL.md section 4, *Relate the work to the item it
+is about*):
+
+- **Sessions related to the items they worked on**: the projection of AI sessions (a field shown as `claude-session`)
+  declares the relation on the field naming the item, `relations: {task: {projection: task, inverse: sessions}}`,
+  folded from what the session's events carry (a hook's data, or a `functions:` entry reading the branch or folder).
+  The item's projection gains the inverse and declares nothing. Ergostat guesses nothing: a session naming no item is in
+  no work log. A field that names the item but is not a relation (`task_id: text`) is migrated to one; a structural
+  change never drops or renames this relation away.
+- **The blocks that work items take them** (`takes:`), so each run names the item it took (`ergostat.run`'s `item`,
+  inverse `runs`); nothing else to declare.
+- **The item's projection declares its states** (section 3, *Declare the states*), for the head's band of its states.
+
 ## The model it reads
 
 The owner's Session stays its own projection (Claude Code's session lines, keyed by the session's id), and says which

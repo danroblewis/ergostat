@@ -27,6 +27,23 @@ loop for one item of it; and their answer stays on the page after they give it.
 | 5 | choose an item in part 4 | the runs of the loop's blocks that touched that item; a run chosen, its log's end and its AI sessions' transcript | What did the blocks actually do with it? |
 | 6 | answer (Accept, Dismiss, Done) | the answer, by whom, when and with what note, where the buttons were; the rest of the page as it was | Did it take, and can I see later why I answered so? |
 
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 3`). The page follows a goal's loop to where it stops; a model on which
+that loop is not drawn can only say "nothing acts for it" or "it cannot close". For the story to be possible:
+
+- **Each goal one controlled variable on a stock**, with its setpoint and tolerance (docs/MODELLING-WELL.md section 2,
+  *One goal per loop*), its stock read by a named sensor on the feedback path (*A named collector and sensor on every
+  feedback path*).
+- **Something acts for it**: a block naming the goal (`goal:`) whose `out:` names the flow its work moves (*Steps are
+  actuators, each with `out:`*), so its loop closes and its steps (sensor, controller, valve) can each say where it
+  stops (failed, never ran, capped, nothing produced, waiting for you).
+- **Its stock counts a projection's items** (`sensor: {projection: P, state: S}`), so part 4 lists the items holding
+  the goal off (`items | where counted`); a stock measured from outside has no items to look closer at.
+- **The blocks on the loop take the items they work** (`takes: {projection: P, at: S, to: [...]}`), so each run names
+  the item it took (`ergostat.run`'s relation `item`) and an item's runs, logs and an AI block's transcripts are found
+  (nothing to declare for the sessions: a run names its own).
+
 ## Where the page is
 
 Two pages, one layout; each is configuration only.

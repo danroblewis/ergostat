@@ -27,6 +27,20 @@ around it are seen at a glance. Its fields now are beside, not at the bottom.
 | 5 | hover a moment | the same time on every lane and chart | What else was going on at that minute? |
 | 6 | read on | its work log, as Story 4 built it | What was done on it? |
 
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 5`). A mockup, not built: what it will ask once built, and what a
+structural change should already not take away:
+
+- **The projection's states declared in order, every move handled** (docs/MODELLING-WELL.md section 3, *Declare the
+  states*), so the process map draws the item's own path and where it is now.
+- **Its related items related** (`relations:`, as story 4's sessions), so their states are lanes on its timeline.
+- **The goals on it counting its items** (`sensor: {projection: P, state: S}`), so the stuck goals an item is part of
+  are found (`counted`) and drawn against their setpoints.
+- **Its lost states declared** (`lost:`, its finished states that are a loss; docs/SPEC.md section 5a), so a span in
+  one is drawn as bad; and its failures recorded as events of their own, named so (`job.failed`, section 3, *Event
+  types*), so a query of bad events finds them.
+
 ## The mockup
 
 Every box is a component of the Design Bible and a model query; the page is configuration (`current`'s `item` page,
