@@ -6,13 +6,16 @@ import type { ViewKey } from "./useLayout";
 const AS = /\|\s*as\s+([a-z]+)\s*$/;
 
 /** Why a diagram cannot draw this query, when it cannot (none when it can): a diagram draws one model query as a
- *  view (dynamics, blocks or process), never another shape (`as series` drew "Loading…" for ever: usersim3). A query
+ *  view (dynamics, blocks or process: its answer's shape, given ``results``, else its `as`), never another shape (`as series` drew "Loading…" for ever: usersim3). A query
  *  that is not one model query is started afresh when the kind changes, so only a model query of another shape is
  *  said. */
-export function notADiagram(query: unknown): string | null {
+export function notADiagram(query: unknown, results?: { shape?: unknown; error?: unknown }[]): string | null {
   const qs: any[] = Array.isArray(query) ? query : query && typeof query === "object" ? [query] : [];
   if (qs.length !== 1 || qs[0].model == null) return null;
-  const as = AS.exec(String(qs[0].model).trim())?.[1];
+  // the answer's own shape when it is known (a query with no `as` may answer as a table: all | where kind = goal | sort
+  // name), else the shape its `as` names (none: the parts, drawn as dynamics)
+  const said = results?.length === 1 && !results[0].error && typeof results[0].shape === "string" ? results[0].shape : null;
+  const as = said || AS.exec(String(qs[0].model).trim())?.[1];
   return as && !DIAGRAM_AS.includes(as)
     ? `A diagram needs a model query as dynamics, control or process; this one answers as ${as}: end it with | as dynamics (stocks and flows), | as control (blocks) or | as process.`
     : null;

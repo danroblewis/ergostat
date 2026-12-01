@@ -91,15 +91,16 @@ export function kindGroups(known: string[]): [string, string[]][] {
   return [...groups, [OLD_KINDS, known.filter((k) => !named.has(k))] as [string, string[]]].filter(([, ks]) => ks.length);
 }
 
-/** A diagram draws one model query whose view is a diagram's (dynamics, control or process; none said: dynamics). */
-function diagramFits(query: unknown): boolean {
+/** A diagram draws one model query whose answer is a diagram's view (dynamics, control or process): the answer's own
+ *  shape when `results` carry it, else its `as` (none said: the parts, drawn as dynamics). */
+function diagramFits(query: unknown, results?: Result[]): boolean {
   const qs: any[] = Array.isArray(query) ? query : query && typeof query === "object" ? [query] : [];
-  return qs.length === 1 && qs[0].model != null && !notADiagram(query);
+  return qs.length === 1 && qs[0].model != null && !notADiagram(query, results);
 }
 
 /** Why kind `k` cannot draw this answer (one sentence), or null when it can, or when that is not known yet. */
 export function whyNot(k: string, results: Result[] | undefined, draw: Record<string, unknown> | undefined, query: unknown): string | null {
-  if (k === "diagram") return diagramFits(query) ? null : (notADiagram(query) || "A diagram needs one model query drawn as dynamics, control or process.");
+  if (k === "diagram") return diagramFits(query, results) ? null : (notADiagram(query, results) || "A diagram needs one model query drawn as dynamics, control or process.");
   if (!results || !isComponent(k)) return null;
   return cannot(k, KINDS[k]?.label || k, results, draw || {});
 }

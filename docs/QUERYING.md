@@ -115,7 +115,8 @@ Drawn by: Log, Transcript.
 - **The answer line** says what came back: its shape, how many rows or events, and how many readings it read, split
   into *compiled* (a PromQL, SQL or event query it wrote) and *computed* (ergostat's own number, no query). Open
   **Compiled** to read the queries it wrote. They are read-only: to change one, change the model query.
-- **"Drawn by: …"** lists every kind of panel that can draw this answer. The **Kind** select beside it greys the kinds
+- **"Drawn by: …"** lists every kind of panel that can draw this answer, by the shape it came back in: a query with
+  no `as` that ends in rows (`all | where kind = goal | sort name`) is a table, and only parts are a Diagram's. The **Kind** select beside it greys the kinds
   that cannot, and says what each one needs. If the kind you chose cannot draw the answer, the page moves to the next
   that can. "No kind of panel draws this answer" means the query needs an `as` at its end.
 - **Options** are the chosen kind's options (its `draw:`): columns, axes, style.

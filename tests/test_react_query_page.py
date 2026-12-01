@@ -217,3 +217,19 @@ def test_a_diagram_answer_moves_to_the_diagram_and_every_kind_says_what_draws_it
                          "?.disabled === true", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
+
+
+def test_a_table_with_no_as_is_not_drawn_by_the_diagram(browser, site):
+    """The guide's writer, 2026-11-30: a model query with no `as` was taken for a diagram's, so "Drawn by" listed
+    Diagram for `all | where kind = goal | sort name`, whose answer is a table. The answer's own shape decides."""
+    url, _ = site
+    pg = opened(browser, url + "/query?kind=table&q=" + quote("all | where kind = goal | sort name"))
+    pg.locator(".query-drawn .panel-kind-table").wait_for(timeout=WAIT)
+    line = pg.locator("[data-testid='query-drawn-by']", has_text="Drawn by: Table")
+    line.wait_for(timeout=WAIT)
+    assert "Diagram" not in line.inner_text()
+    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Kind of panel'] option[value='diagram']\")"
+                         "?.disabled === true", timeout=WAIT)
+    assert pg.get_by_label("Kind of panel").input_value() == "table"
+    assert settled(pg) == []
+    pg.close()
