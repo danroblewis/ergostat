@@ -175,8 +175,8 @@ read by scanning the record.
 - Gap 3: `ergostat.run`'s `item`, a relation to any projection; `run_links` in the item index (layout 19 to 20).
 - Gap 4: several items' events as one history (the log's profile `work`), paged; `where via = X` asked before reading.
 - Gap 5: C7 `open` and `order`; a session one row (turns, tokens, cost, how long, state), a run one row (block,
-  rung, outcome, took, cost, its last line); a run's `log` reading (its file's last 40 lines while kept, else what it
-  said), shared with Story 3's gap 7.
+  rung, outcome, took, cost, its last line); a run opens to its `log` reading, Story 3's gap 7 (built there, reused
+  here: its file's last lines while kept, else what it said).
 - Gap 6: an item's `sessions n`, `runs n` and `cost` (its sessions' and runs' `cost_usd`), for the head.
 - Gap 7: a variable's `values` written out as a list (`values: [itself, sessions, runs]`); and `usd`, a format of a
   column's words (`{cost|usd}`).

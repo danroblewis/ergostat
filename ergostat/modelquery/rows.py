@@ -2542,7 +2542,7 @@ ITEM_COLUMNS = {"id": ("l.id", col("id", role="link")), "state": ("l.state", col
 ITEM_MORE = {"entered": ("l.entered", col("entered", "time")),          # (only when named: when it entered its state,
              "events": ("l.events", col("events", "number", "measure")),  #  how many events it has taken, and its
              "latest": ("l.latest", col("latest"))}                       #  latest event's type, as the index keeps it)
-OWN_OR_FIELD = ("latest", "name", "projection", "log", "cost")   # (a projection's field of that name, declared or shown,
+OWN_OR_FIELD = ("latest", "name", "projection", "cost")   # (a projection's field of that name, declared or shown,
 #                                                                     is the field instead)
 # (computed by ergostat for each row read, only when named: why it is not done, as `ergostat why` says it, of the record
 #  as it is now; its completion estimate, the forecast's, of now only)
@@ -2558,8 +2558,6 @@ ITEM_COMPUTED = {"name": col("name", cls=COMPUTED),       # (its projection's na
                  "belongs to": col("belongs to", "list", cls=COMPUTED),
                  "on the diagrams": col("on the diagrams", "list", cls=COMPUTED),
                  "examples": col("examples", "list", cls=COMPUTED),
-                 # (a run's log: its file's last lines while kept, else what it said: run_logs)
-                 "log": col("log", cls=COMPUTED),
                  # (its work, read through its relations: how many sessions and runs, and what they cost: _work)
                  "sessions n": col("sessions n", "number", "measure", COMPUTED),
                  "runs n": col("runs n", "number", "measure", COMPUTED),
@@ -3006,8 +3004,6 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
     the completion estimate (one forecast for them all)."""
     if "name" in names:
         _names(a, k, rows)
-    if "log" in names:
-        run_logs(a, rows)
     if any(n in WORK for n in names):
         _work(a, rows)
     if any(n in NOTED for n in names):
@@ -3041,44 +3037,6 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
             r["expected done"], r["expected by"] = x.get("p50"), x.get("p90")
             r["expected why"] = x.get("why") or x.get("said")
         a.computed_reading(f"projection.{k}", "expected done")
-
-
-RUN_LOG_LINES = 40       # a run's log: its file's last lines read (as a block's log is), never the file whole
-
-
-def run_log(a: Asker, fields: dict) -> str | None:
-    """One run's log: its file's (``log``, ``file:logs/runs/BLOCK/...``, under the state directory) last
-    ``RUN_LOG_LINES`` lines while it is kept (``storage: logs: runs:``), else what it said at its end (``said``), the
-    absolute paths taken out (agent_spec.plain); None when it has neither. Only that file is read, by its name."""
-    from pathlib import Path
-
-    from ..web import agent_spec
-    from ..web.server import _tail
-    v = fields.get("log")
-    lines: list[str] = []
-    if isinstance(v, str) and v.startswith("file:") and a.p is not None:
-        root = (Path(a.p.dir) / "logs").resolve()
-        path = (Path(a.p.dir) / v[5:]).resolve()
-        if path.is_relative_to(root):
-            lines = _tail(path, RUN_LOG_LINES)
-    if not lines and isinstance(fields.get("said"), str) and fields["said"].strip():
-        lines = fields["said"].splitlines()[-RUN_LOG_LINES:]
-    return "\n".join(agent_spec.plain(a.p, lines)) if lines else None
-
-
-def run_logs(a: Asker, rows: list[dict]) -> None:
-    """``log`` on each run's row (``ergostat.run/BLOCK/RUN``): its log's end (``run_log``); none on any other row.
-    Its fields by its id (``item_fields``), never the record."""
-    ids = [str(r["id"]) for r in rows if str(r.get("id") or "").startswith(RUN + "/")][:MOST_ROWS]
-    fields: dict[str, dict] = {}
-    if ids:
-        params = {"projection": RUN, **{f"id{i}": x for i, x in enumerate(ids)}}
-        got = a.sql("select id, field, value from item_fields where projection = :projection and field in ('log', 'said') "
-                    f"and id in ({', '.join(f':id{i}' for i in range(len(ids)))})", params)
-        for i, f, v in (got[1] if got else []):
-            fields.setdefault(i, {})[f] = v
-    for r in rows:
-        r["log"] = run_log(a, fields[str(r.get("id"))]) if str(r.get("id")) in fields else None
 
 
 def _work(a: Asker, rows: list[dict]) -> None:
