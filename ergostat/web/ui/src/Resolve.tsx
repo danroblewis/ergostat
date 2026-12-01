@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AppLink, ErrorNote, Loading, Page } from "./components";
 import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
@@ -29,6 +29,7 @@ const Projection = lazy(() => import("./pages/items/ProjectionPage"));
 const Item = lazy(() => import("./pages/items/ItemPage"));
 const Proposed = lazy(() => import("./pages/items/ProposedProjection"));
 const Query = lazy(() => import("./pages/query"));
+const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
 const Inbox = lazy(() => import("./pages/inbox"));
 // a dashboard the model declares: loaded when one is shown, so the first load does not bring every panel
 const Declared = lazy(() => import("./components/panels/Declared").then((m) => ({ default: m.DeclaredDashboard })));
@@ -40,7 +41,7 @@ const DEFAULT_PAGES: Record<string, (system: string) => ReactNode> = {
   diagrams: (system) => <Diagram key={system} system={system} />,
   goals: (system) => <Goals key={system} system={system} />,
   agents: (system) => <Agents key={system} system={system} />,
-  query: (system) => <Query key={system} system={system} />,
+  query: (system) => <Query key={system} system={system} goalAction={(asked) => <Suspense fallback={null}><MakeGoal asked={asked} /></Suspense>} />,
   inbox: (system) => <Inbox key={system} system={system} />,
 };
 

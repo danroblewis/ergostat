@@ -29,6 +29,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-yaml { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; margin: var(--sp-1) 0 0; }
 .query-page .query-recent { list-style: none; padding: 0; margin: var(--sp-1) 0 0; }
 .query-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.goal-form { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
 @media (max-width: 720px) {
   .query-page .query-answer-row { flex-direction: column; }
   .query-page .query-folds { grid-template-columns: 1fr; }

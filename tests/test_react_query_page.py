@@ -247,3 +247,33 @@ def test_as_a_panel_kind_chooses_that_kind_once(browser, site):
     assert asked(pg).get("kind") in (None, "table")
     assert settled(pg) == []
     pg.close()
+
+
+def test_make_a_goal_shows_its_yaml_and_saves_it_as_the_owner_s(browser, site):
+    url, d = site
+    # several series: not a goal's yet, said
+    pg = opened(browser, url + "/query?kind=time-chart&q=" + quote("all | where kind = stock | as series"))
+    pg.get_by_role("button", name="Make a goal…").click()
+    dialog = pg.locator("[role=dialog]")
+    dialog.get_by_label("Level").fill("5")
+    dialog.locator(".note, .error", has_text="choose one").first.wait_for(timeout=WAIT)
+    assert dialog.get_by_role("button", name="Save").is_disabled()
+    dialog.get_by_role("button", name="Cancel").click()
+    pg.close()
+    # one part's series: the goal on that part, its YAML shown, then written
+    pg = opened(browser, url + "/query?kind=time-chart&q=" + quote("all | keep stock.inbox | as series"))
+    pg.get_by_role("button", name="Make a goal…").click()
+    dialog = pg.locator("[role=dialog]")
+    dialog.get_by_label("Direction").select_option(">=")
+    dialog.get_by_label("Level").fill("1")
+    yaml = dialog.get_by_label("The goal as YAML")
+    yaml.wait_for(timeout=WAIT)
+    assert yaml.inner_text() == 'goals:\n  inbox-held:\n    stock: inbox\n    hold: ">= 1"'
+    assert "stock.inbox's level" in dialog.get_by_test_id("goal-reads").inner_text()
+    dialog.get_by_role("button", name="Save").click()
+    dialog.get_by_role("status").wait_for(timeout=WAIT)
+    assert "inbox-held" in dialog.get_by_role("status").inner_text()
+    text = (d / "ergostat.yaml").read_text()
+    assert '  inbox-held:\n    stock: inbox\n    hold: ">= 1"\n' in text and "inferred" not in text
+    assert settled(pg) == []
+    pg.close()
