@@ -283,6 +283,39 @@ stocks:
       projection: ergostat.question
       state: drafted
       every: ${count-every}
+auxiliaries:                          # the readings of "answer a question with a page" (pages: ask)
+  questions-without-ai:
+    if: ${pages} == ask
+    unit: "1"
+    description: the share of the questions asked for a page that a rule or a program answered, with no AI (rising is the ladder working)
+    driven-by: [+flow.pages-served, +flow.pages-found]
+    sensor:
+      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN value IN ('rule', 'program') THEN 1.0 ELSE 0.0 END), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'rung'"}
+      every: ${count-every}
+  cost-per-question:
+    if: ${pages} == ask
+    unit: USD
+    description: what answering a question with a page cost, on average (its drafts and regenerations)
+    driven-by: +flow.pages-found
+    sensor:
+      query: {source: sql, sql: "SELECT coalesce(avg(value), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'cost_usd'"}
+      every: ${count-every}
+  regenerations-per-kept:
+    if: ${pages} == ask
+    unit: regenerations
+    description: the regenerations a page took before the owner kept it, on average
+    driven-by: +flow.pages-kept
+    sensor:
+      query: {source: sql, sql: "SELECT coalesce(avg(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id WHERE f.projection = 'ergostat.question' AND f.field = 'regenerations' AND l.state = 'kept'"}
+      every: ${count-every}
+  kept-share:
+    if: ${pages} == ask
+    unit: "1"
+    description: the share of the pages proposed that the owner kept (of those kept or dropped); by rung, a query (docs/QUERYING.md)
+    driven-by: [+flow.pages-kept, -flow.pages-dropped]
+    sensor:
+      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN state = 'kept' THEN 1.0 ELSE 0.0 END), 0) FROM item_list WHERE projection = 'ergostat.question' AND state IN ('kept', 'dropped')"}
+      every: ${count-every}
 flows:
   model-drift:                        # the record moving on, and the world changing under the model: nothing in the model drives it
     to: model-error
@@ -558,6 +591,11 @@ goals:
     hold: "<= 0"
     tolerance: 0
     description: every event the blocks emit taken by a projection (or ignored by the owner)
+  pages-converge:
+    if: ${pages} == ask
+    auxiliary: regenerations-per-kept
+    hold: "<= 3"
+    description: a page the owner keeps takes at most 3 regenerations on average (the drafts converge on what answers)
   model-fits:
     stock: model-error
     hold: "<= ${fit}"
@@ -710,6 +748,13 @@ blocks:
     description: 'the program rung: the page kept for the most alike question at the same place (the page, or the Inbox entry''s kind), offered first with Draft new beside it; no AI'
     run: ${lib} modelling page --rung program   # (no schedule: asked on the page)
     out: flow.pages-found
+  page-promoter:
+    if: ${pages} == ask
+    type: program
+    function: promote
+    description: 'moves a page down the ladder: where the record shows a page kept for one item (a goal, an item) and alike questions asked again at the same place, it proposes that page for every such page (a display change in the Inbox, the owner''s to accept): a rule from then on'
+    run: ${lib} modelling promote-pages
+    every: 1h
   page-adapter:
     if: ${ai}
     unless: ${pages} != ask

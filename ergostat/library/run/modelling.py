@@ -27,6 +27,9 @@
     modelling page [--rung rule|program|narrow-ai|ai] [--daily D] [--model haiku] [--investigate ID]
         a question answered with a page (query/pagedrafter.py), at that rung or the ladder's lowest that answers,
         printed as JSON. The page asks it in the web server's process (POST /api/page/draft); no schedule runs it
+    modelling promote-pages
+        the page promoter: a page kept for one item and re-asked at its place proposed for every such page (a display
+        change waiting in the Inbox); prints how many it proposed
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
 the ai tier's and the redesigner's result lines, and the redesigner's report lines)."""
@@ -436,9 +439,23 @@ def page(argv: list[str]) -> int:
     return 0 if out.get("ok") else 1
 
 
+def promote_pages(argv: list[str]) -> int:
+    """The page promoter (query/pagedrafter.py ``promote``): a page kept for one item, re-asked for alike questions at
+    its place, proposed for every such page; prints how many it proposed."""
+    argparse.ArgumentParser(prog="modelling promote-pages").parse_args(argv)
+    from ...query import pagedrafter as pd
+    from ...web.server import Live
+    p = project()
+    got = pd.promote(Live(p), p)
+    for x in got["said"]:
+        note(x)
+    print(len(got["proposed"]))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
-            "draft": draft, "query": query, "page": page}
+            "draft": draft, "query": query, "page": page, "promote-pages": promote_pages}
     if not argv or argv[0] not in subs:
         print(f"usage: ... modelling {{{','.join(subs)}}} ...", file=sys.stderr)
         return 2

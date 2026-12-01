@@ -78,7 +78,7 @@ def test_a_new_dashboard_is_drafted_from_a_question_regenerated_and_saved(browse
     panel(pg, "How many goals are stuck").wait_for(timeout=WAIT)
     panel(pg, "Each goal as it reads now").wait_for(timeout=WAIT)
     said = box.get_by_role("status")
-    said.get_by_text(re.compile(r"Drafted by the page-drafter \(AI agent \(rung 1\)\): 2 panels")).wait_for(timeout=WAIT)
+    said.get_by_text(re.compile(r"Drafted by page-drafter, AI agent \(rung 1\): 2 panels")).wait_for(timeout=WAIT)
     assert "page-drafter" in said.get_by_role("link", name="Its session").get_attribute("href")
     assert pg.locator("input[aria-label='Its name']").input_value() == "goals-now"        # (from the draft's title)
     box.get_by_role("button", name="Regenerate").click()

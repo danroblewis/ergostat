@@ -231,7 +231,15 @@ a disturbance is added to the model.
   Draft new beside it. **Narrow AI** (`page-adapter`, haiku, a small brief, 3 calls): a page kept for a nearby question
   (≥ 0.25) adapted to this one. **AI** (`page-drafter`): the whole draft. **Person**: the owner's own edit, recorded as
   kept by `person`. Regenerate asks the rung above the last answer; Draft new the AI rung. With AI off the rungs below
-  it still answer, and when none does it says AI is off. The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
+  it still answer, and when none does it says AI is off. **Readings and a goal**: auxiliaries `questions-without-ai`
+  (the share a rule or a program answered), `cost-per-question`, `regenerations-per-kept`, `kept-share` (each one SQL
+  number over the item views), and the goal `pages-converge` (regenerations-per-kept ≤ 3). **Moving a page down**:
+  `page-promoter` (a program, hourly) proposes a page kept for one item, at a place asked again twice since (answered
+  from it, or kept there again), for every such page, as a display change made by it, judged, then the owner's to
+  accept in the Inbox ("Make the page kept for “…” the page for every goal"): a rule from then on. Today the model has
+  that level for a goal, an agent and a declared projection's items; an Inbox entry's kind has none yet (no `pages:`
+  level for every `ergostat.inbox` item), so the promoter says so and proposes nothing there: a gap for the owner. A
+  place where a rule answers every question is retired (the QUERYING.md cookbook's query says so). The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
   and checked as the query drafter checks one (one that fails is retried, then dropped), with the page's words
   (`$item`, `$goal`, `$system`) so a saved draft is parametric; bounded (8 calls, 5 minutes, $0.40 a call, in
   `ai-daily`), no tools, read-only. Regenerate asks the same question again (the rung above), the last five answers kept

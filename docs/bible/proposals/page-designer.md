@@ -200,7 +200,11 @@ page is an item of `ergostat.question`, answered by the lowest rung that can, an
 **Question 1, *where the questions live*, is answered by use**, pending the owner: the questions are the ones asked on
 the pages, kept in the record (`ergostat.question`: the words, the place, what was drafted and at which rung, what was
 kept and at which level). That record is what this designer would later learn from: which questions recur, at which
-place, and which pages were kept for them. It is a record only for now; nothing in this proposal acts on it yet.
+place, and which pages were kept for them. This proposal's designer does not act on it yet; the loop itself does,
+down the ladder: a page kept is offered again for an alike question (program), adapted (narrow AI), served by the page
+saved where it applies (rule), and proposed for every such page once it is asked again (`page-promoter`, the owner's
+Accept). Its readings (`questions-without-ai`, `regenerations-per-kept`, `kept-share`, `cost-per-question`) are the
+measure section 1 asked for, from use rather than from declared `questions:`.
 
 ## 7. Review
 

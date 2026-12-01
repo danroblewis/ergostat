@@ -24,10 +24,10 @@ GOOD = "select id, events from item_list where projection = 'pr'"
 COUNT = "select count(*) as n from item_list where projection = 'pr'"
 
 
-def project(tmp_path, ai: bool = True, pages: str | None = "ask") -> Project:
+def project(tmp_path, ai: bool = True, pages: str | None = "ask", more: str = "") -> Project:
     tmp_path.mkdir(parents=True, exist_ok=True)
     w = {"ai": "true" if ai else "false", "ai-daily": "5", **({"pages": pages} if pages else {})}
-    text = MODEL + "uses:\n  modelling:\n    use: modelling\n    with:\n" + "".join(f"      {k}: {v}\n" for k, v in w.items())
+    text = MODEL + "uses:\n  modelling:\n    use: modelling\n    with:\n" + "".join(f"      {k}: {v}\n" for k, v in w.items()) + more
     (tmp_path / "ergostat.yaml").write_text(text)
     p = Project(mdl.load(tmp_path))
     now = time.time()
@@ -201,6 +201,45 @@ def test_a_page_saved_where_it_applies_answers_by_rule_with_nothing_new(tmp_path
     got = pd._rule(live, p, p.model.spec, a)
     assert got["ok"] and got["panels"] == [] and "drawn on this page already" in got["said"]
     assert p.events.query(n=None, item="page-rule", type="agent.ran") and prompts(f) == []
+
+
+GOAL_PAGE = """pages:
+  ergostat.goal:
+    items:
+      few-in-review:
+        panels:
+          - {panel: table, title: Where it stands, query: {model: "all | goal $goal | where kind = goal | show name, state | as table"}}
+"""
+
+
+def test_the_template_reads_the_ladder_and_holds_it_to_a_goal(tmp_path):
+    spec = project(tmp_path).model.spec
+    assert {"questions-without-ai", "cost-per-question", "regenerations-per-kept", "kept-share"} <= set(spec.auxiliaries)
+    g = spec.goals["pages-converge"]
+    assert g.of.name == "regenerations-per-kept"
+    assert spec.blocks["page-promoter"].type == "program"
+
+
+def test_a_page_kept_for_one_goal_and_asked_again_is_proposed_for_every_goal(tmp_path, monkeypatch):
+    p = project(tmp_path, more=GOAL_PAGE)
+    live = Live(p)
+    scripted(tmp_path, monkeypatch, ["never asked"])
+    panels = [{"panel": "table", "title": "Where it stands",
+               "query": {"model": "all | goal $goal | where kind = goal | show name, state | as table"}}]
+    was = keep(p, live, "Why is the goal few-in-review not met?", "ergostat.goal", panels, level="item",
+               investigate="ergostat.goal/few-in-review")
+    assert pd.promote(live, p)["proposed"] == []                        # (not asked again yet)
+    for n in range(2):                                                  # asked again: answered from the kept page
+        got = pd.answer(live, p, {"investigate": "ergostat.goal/few-in-review"})
+        assert got["rung"] == "rule" and got["similar"]["of"] == was
+    got = pd.promote(live, p)
+    assert len(got["proposed"]) == 1, got["said"]
+    from ergostat.numbers import proposals as pr
+    assert [x["id"] for x in pr.pending(p, p.model.spec)] == got["proposed"]   # (the judge passes it, then the Inbox asks)
+    x = pr.stored(p)[got["proposed"][0]]
+    assert "the page for every goal" in x["title"]
+    assert x["made_by"] == "page-promoter" and x["kind"] == "display" and x["status"] == "pending"
+    assert 'page: "goal"' in "".join(n for f in x["edit"]["files"] for h in f["hunks"] for n in h["new"])
 
 
 def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monkeypatch):

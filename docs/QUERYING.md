@@ -749,6 +749,26 @@ Table. Each question asked for a page (a Draft with AI question, an Investigate 
 Inbox entry's kind), the rung that answered it last, its drafts and regenerations and what they cost, and whether you
 kept the page (`state` kept, at `level`: item, one, every or new) or dropped it.
 
+**Which rung's pages I keep, and which kinds of question need no AI any more.** In SQL (section 4), over the item
+views (it answers no rows until a question has been asked):
+
+```
+SELECT p.value AS place, count(*) AS asked,
+       sum(CASE WHEN r.value IN ('rule', 'program') THEN 1 ELSE 0 END) AS without_ai,
+       sum(CASE WHEN l.state = 'kept' THEN 1 ELSE 0 END) AS kept,
+       CASE WHEN sum(CASE WHEN r.value = 'rule' THEN 1 ELSE 0 END) = count(*) THEN 'retired: a rule answers it' ELSE '' END AS ladder
+FROM item_fields p
+JOIN item_fields r ON r.id = p.id AND r.field = 'rung'
+JOIN item_list l ON l.id = p.id
+WHERE p.projection = 'ergostat.question' AND p.field = 'place'
+GROUP BY p.value ORDER BY asked DESC
+```
+
+Table, a row a place a question was asked (a page, an Inbox entry's kind). A place where a rule answers every question
+is retired: no AI, no program, nothing new to draft there (invariant 4: a success). With `pages: ask`, modelling's
+readings say the same in one number each (`questions-without-ai`, `cost-per-question`, `regenerations-per-kept`,
+`kept-share`), and its goal `pages-converge` keeps the regenerations a kept page took at 3 or fewer.
+
 **Blocks by rung, and how much each ran.**
 
 ```query

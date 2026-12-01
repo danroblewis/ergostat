@@ -538,6 +538,72 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
             "note": note, "similar": got.get("similar"), "said": got.get("said"), **base}
 
 
+# ---- moving a page down the ladder: a page kept for one item, re-asked at its place, proposed for every such page
+
+AGAIN = 2                    # alike questions asked again at a place (answered from the page, or kept there again)
+
+
+def _every(spec, place: str, key: str) -> tuple[dict, str] | None:
+    """Where a page kept for one item at ``place`` goes for every such page (the display change's draft, and its words),
+    or None where the model has no such level: a goal's (the ``page: goal`` dashboard), an agent's, a projection's
+    items (its own show dashboard, a projection the model declares). An Inbox entry's kind has none yet."""
+    if place == "ergostat.goal":
+        return {"name": "goal", "page": "goal"}, "every goal"
+    if place == "ergostat.agent":
+        return {"name": "agent", "page": "agent"}, "every agent"
+    if place.startswith("item:"):
+        proj = place[5:]
+        k = spec.items.get(proj)
+        if k is not None and getattr(k, "where", None) is not None:
+            return {"projection": proj, "role": "show"}, f"every {proj} item"
+    return None
+
+
+def promote(live, p) -> dict:
+    """The page promoter (the template's ``page-promoter``, a program): each page kept for one item (level ``item``)
+    whose place has had ``AGAIN`` alike questions since (answered from it, or kept there again) is proposed for every
+    such page, as a display change made by ``page-promoter`` waiting for the owner in the Inbox: accepted, the rule
+    rung answers there from then on. Returns ``{proposed, said}``."""
+    from ..numbers import display, proposals as pr
+    from ..spec.dashboards import plain_panels
+    spec = p.model.spec
+    r = qd.run_query(live, p, "sql", "select f.id from item_fields f join item_list l on l.id = f.id "
+                     "where f.projection = 'ergostat.question' and f.field = 'level' and f.value = 'item' "
+                     f"and l.state = 'kept' order by l.last desc limit {KEPT_MOST}", "", 86400 * 30)
+    out, said = [], []
+    for row in r.get("rows") or []:
+        of = row[0] if isinstance(row, list) else row
+        evs = p.events.query(n=None, item=of, type=f"{PROJECTION}.asked")
+        ask = evs[0]["data"] if evs else {}
+        place, item = str(ask.get("place") or ""), str(ask.get("investigated") or "")
+        a = {"place": place, "of": of, "window": 86400 * 30, "investigated": item, "question": str(ask.get("question") or "")}
+        again = len([k for k in kept_at(live, p, a) if k["alike"] >= ALIKE])
+        n = qd.run_query(live, p, "sql", "select count(*) as n from item_fields where projection = 'ergostat.question' "
+                         "and field = 'similar' and value = :q", "", 86400 * 30, {"q": of})
+        again += int(((n.get("rows") or [[0]])[0] or [0])[-1] or 0)   # answered from it since (program, narrow AI)
+        if again < AGAIN:
+            continue
+        key = item.split("/", 1)[1] if "/" in item else ""
+        to = _every(spec, place, key)
+        own = (getattr(spec, "item_pages", {}) or {}).get(item.split("/")[0] if item else place[5:], {}).get(key)
+        if to is None or own is None:
+            said.append(f"{of}: kept for one item at {place or 'no place'}; the model has no level for every such page "
+                        "here yet" if to is None else f"{of}: its page is no longer saved for {key}")
+            continue
+        draft, words = to
+        try:
+            target, edit = display._made(p, spec, {**draft, "panels": plain_panels(own)})
+            x = display._change(p, spec, target, edit, f"Make the page kept for “{a['question'][:80]}” the page for "
+                                f"{words}", "page-promoter", "promote",
+                                f"asked again {again} times at {place}: kept for one, proposed for {words}")
+        except pr.ProposalError as e:
+            said.append(f"{of}: not proposed: {e}")
+            continue
+        out.append(x["id"])
+        said.append(f"{of}: proposed for {words} ({x['id']})")
+    return {"proposed": out, "said": said}
+
+
 def kept(p, ask: dict, by: str = "owner") -> dict:
     """The owner saved the page for a question (``{of, level, panels, rung?}``): ``ergostat.question.kept``, at that level
     (``item``: for this item only; ``one``: where this page's Save writes; ``every``: every such page in the project;

@@ -109,7 +109,7 @@ export function answerWords(a: PageAnswer): string {
   const n = a.panels?.length || 0;
   const by = a.rung === "rule" ? "Already answered by a rule" : a.rung === "program"
     ? `A page you kept for a similar question${a.similar ? ` (“${a.similar.question}”)` : ""}`
-    : `Drafted by the ${a.block} (${a.rung_words})`;
+    : `Drafted by ${a.block}, ${a.rung_words}`;
   const cost = a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : "";
   const turns = a.turns ? ` in ${a.turns} turn${a.turns === 1 ? "" : "s"}` : "";
   const drop = a.dropped?.length ? `; ${a.dropped.length} dropped (${a.dropped.map((x) => `${x.title}: ${x.why}`).join("; ")})` : "";
