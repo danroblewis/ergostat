@@ -1721,6 +1721,9 @@ def handler(project):
                 elif u.path in ("/api/goals/draft", "/api/goals/save"):   # a goal made from a query (Query page)
                     from .numbers_api import goal
                     code, data = goal(live, u.path.removeprefix("/api/"), body, _window(q))
+                elif u.path == "/api/query/draft":   # a `# ... !!make` line: the query drafter (an AI agent) drafts
+                    from ..query.drafter import post as draft
+                    code, data = draft(live, body, _window(q))
                 elif u.path in ("/api/projections/try", "/api/projections/save", "/api/projections/review",
                                 "/api/projections/fold", "/api/events/query", "/api/events/kinds"):   # the projection workbench (SPEC §5a)
                     from .projection_api import BODY_MOST

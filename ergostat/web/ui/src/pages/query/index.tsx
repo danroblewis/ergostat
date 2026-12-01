@@ -11,6 +11,7 @@ import { filled } from "../../components/panels/normalize";
 import { answeredOf, QueryEditor } from "../../components/query";
 import { useApi } from "../../hooks/useApi";
 import { apiGet, apiSend } from "../../lib/api";
+import { makes, useDraft } from "../../lib/draft";
 import { dashboardHref } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 
@@ -122,7 +123,17 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     for (const [k, v] of Object.entries(set)) { if (v == null || v === "") n.delete(k); else n.set(k, v); }
     return n;
   }, { replace: !push });
+  // a `# ... !!make` line: Run drafts the query with AI (lib/draft.ts), and the draft is put into the address and run
+  const drafter = useDraft({ source, kind, system }, (got) => {
+    setTyped(got.text);
+    setHeld({ top: {}, draw: {} });
+    change({ source: got.source, q: got.text, kind: got.kind === KINDS_FIRST[got.source] ? null : got.kind,
+      draw: got.draw && Object.keys(got.draw).length ? JSON.stringify(got.draw) : null }, true);
+    recentKeep({ source: got.source, q: got.text, kind: got.kind });
+    setRecent(recentRead());
+  });
   const run = (t = typed) => {
+    if (drafter.start(t)) return;
     change({ q: t.trim() ? t : null }, true);
     if (t.trim()) {
       recentKeep({ source, q: t, kind: params.get("kind") || undefined });
@@ -158,7 +169,12 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
 
   return (
     <Page className="query-page" title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
-      actions={<Button className="primary" onClick={() => run()} title="Run the query (⌘↵)">Run <span className="muted">⌘↵</span></Button>}>
+      actions={<>
+        {makes(typed) && <span className="muted small query-drafts" data-testid="query-drafts">Run drafts a query with AI</span>}
+        <Button className="primary" onClick={() => run()} disabled={drafter.busy}
+          title={makes(typed) ? "Draft the query with AI (⌘↵): the line ending !!make says what" : "Run the query (⌘↵)"}>
+          {drafter.busy ? "Drafting…" : "Run"} <span className="muted">⌘↵</span></Button>
+      </>}>
       <fieldset className="query-box" onKeyDownCapture={keys}>
         <legend>
           Source:{" "}
@@ -173,7 +189,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
           values={bind} answered={source === "model" ? answeredOf(text, result) : null}
           problems={result?.error && source === "model" && Array.isArray(result.error_span)
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
-          onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} />
+          onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} draft={drafter} />
         <p className="muted small query-help">
           {source === "model" ? "A model query: what to read | what to keep | as a shape (table, series, graph...)."
             : source === "sql" ? "SQL over the item views; :system, :since and :until are the page's."

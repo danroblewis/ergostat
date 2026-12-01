@@ -140,6 +140,15 @@ def _forecast(p, text: str) -> dict | None:
     return fc
 
 
+_COMMENT = re.compile(r"^[ \t]*#.*$", re.M)
+
+
+def uncommented(text: str) -> str:
+    """``text`` with each line that starts with ``#`` (a comment, as the other sources read it: the query drafter's
+    ``# ... !!make`` line that stays in the box) blanked, each character a space, so a place in it is where it was."""
+    return _COMMENT.sub(lambda m: " " * len(m.group()), text) if "#" in text else text
+
+
 def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = False,
          most: int | None = None) -> tuple[list[str], list[tuple]]:
     """``text`` asked of project ``p``'s item views as any SQL query is (checked on a stand-in, then run on the views,
@@ -147,6 +156,7 @@ def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = Fa
     (spec/items.py ``asks_transcript``); ``most``: the rows it may answer (a generated query's own bound, past the
     panel's ``_frames.MOST_ROWS``)."""
     deadline = time.monotonic() + seconds
+    text = uncommented(text)
     from ..spec.itemindex import index_for
     ix = index_for(p.events, spec, transcript)
     if ix is None:
@@ -256,6 +266,7 @@ def _bound(w) -> dict:
 
 def query(src, text: str, w) -> dict:
     from ..query.parse import ADDRESS
+    text = uncommented(text)
     from ._interpolate import sql_unbound
     given = {k for k, v in (w.params or {}).items() if v is not None} | set(getattr(w, "vars", None) or {})
     if (got := sql_unbound(text, ADDRESS, given)) is not None:

@@ -37,6 +37,8 @@
 .qe .qe-box .mq-comment { color: var(--muted); }
 .qe .qe-box[data-language="model"] .cm-cursor { border-left-color: var(--accent); }
 .qe-msg { margin: var(--sp-1) 0 0; color: var(--bad); }
+.qe-draft { margin: var(--sp-1) 0 0; }                       /* the query drafter: ink, never a hue (invariant 13) */
+.qe-draft button { margin-left: var(--sp-2); }
 
 /* the completion popup, a lint mark and its words */
 .qe .qe-box .cm-tooltip { background: var(--bg); color: var(--ink); border: var(--hair) solid var(--line-strong); border-radius: var(--radius);

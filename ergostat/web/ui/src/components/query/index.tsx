@@ -1,6 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "../../hooks/useApi";
 import { apiGet } from "../../lib/api";
+import { makes } from "../../lib/draft";
+import { itemHref } from "../../lib/hrefs";
+import { AppLink, Button } from "../ui";
 import { withAnswered, type Follows } from "./follows";
 import type { Vocabulary } from "./modelQuery";
 import type { QueryEditorProps } from "./types";
@@ -18,7 +21,12 @@ export type { QueryEditorProps } from "./types";
    typed (/api/query/check, a moment after the typing stops): what is wrong underlined where it is, and said under the
    box. A problem the caller was told (the answer's error_span) is drawn the same way. After `|` and `as` it offers
    only what takes the rows the text so far gives (/api/query/follows, asked once a prefix and its values; the page's
-   own answer to the same prefix, ``answered``, counts what the model alone cannot). */
+   own answer to the same prefix, ``answered``, counts what the model alone cannot).
+
+   Given a drafter (lib/draft.ts `useDraft`), a `# ... !!make` line in the box makes ⌘↵ draft the query with AI instead
+   of running it (the query drafter, an AI agent: ergostat/query/drafter.py); the box says so while the line is there,
+   then what the drafter did, its rung and a link to its session. With `draftButton`, a Draft button beside those words
+   (a box with no Run of its own: the panel editor). */
 const CodeEditor = lazy(() => import("./CodeEditor"));
 export const CHECK_WAIT = 250;   // ms after the last change
 
@@ -76,17 +84,37 @@ export function QueryEditor(props: QueryEditorProps) {
   // the check's word first, while it is of the text as it is; else what the caller was told (the answer's)
   const own = model && check.checked === props.value && check.problem ? [check.problem] : [];
   const problems = model ? (own.length ? own : props.problems || []) : props.problems;
+  const draft = props.draft;
+  const making = !!draft && makes(props.value);
+  const keys = (e: KeyboardEvent) => {
+    if (making && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      draft!.start(props.value);
+    }
+  };
   return (
-    <div className="qe">
+    <div className="qe" onKeyDownCapture={draft ? keys : undefined}>
       <Suspense fallback={
         <textarea className="qe-fallback" value={props.value} spellCheck={false} rows={4} aria-label={props.label || `${props.source} query`}
           placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
       }>
-        <CodeEditor key={props.source} {...props} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary}
+        <CodeEditor key={props.source} {...props} draft={undefined} draftButton={undefined} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary}
           follows={model ? follows : undefined} />
       </Suspense>
       {model && problems && problems.length > 0 && (
         <p className="qe-msg small" data-testid="qe-problem">Error: {problems[0].message}</p>
+      )}
+      {draft && ((making && props.draftButton) || draft.busy || draft.said) && (
+        <p className="qe-draft small" role="status" data-testid="qe-draft">
+          {draft.busy ? <span>Drafting with AI: the query drafter (AI agent, rung 1) tries queries and tests its draft…</span>
+            : draft.said ? <span className={draft.failed ? undefined : "muted"}>{draft.said}</span>
+            : <span className="muted">⌘↵ drafts a query with AI (the query drafter, AI agent, rung 1): the line ending !!make
+                says what to draft.</span>}
+          {!draft.busy && draft.session && <> <AppLink to={itemHref(draft.session)}>Its session</AppLink>
+            {draft.rung && <span className="muted"> ({draft.rung})</span>}.</>}
+          {props.draftButton && making && !draft.busy && <> <Button onClick={() => draft.start(props.value)}>Draft with AI</Button></>}
+        </p>
       )}
     </div>
   );

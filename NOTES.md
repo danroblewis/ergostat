@@ -183,6 +183,20 @@ a disturbance is added to the model.
   to /query?source=events. No shim: /events is gone. Add to a dashboard appends the panel through the dashboard's own
   Save. No saved queries (no `queries:`, no named-query store): this browser's recent ones and the link are enough.
   Make a goal from a query: yes (an alert or monitor, in ergostat's words, is a goal on what a sensor reads).
+- **The query drafter** (2026-11-30, the owner: "If I just type a comment in the text box, like `# a query for a
+  histogram of ... !!make`, then it figures out which source to use and makes a query for it, and the agent also tests
+  the queries, and it sets the panel kind as well"; and: in the panel editor too. The decisions below were made by the
+  coordinator, **pending the owner's review**). A `#` comment line ending `!!make` in a query box, run (Run, or ⌘↵;
+  the panel editor's Draft with AI), is drafted instead of run, by an AI agent (rung 1, said beside what it drafted):
+  it may try queries, then drafts one; ergostat runs each draft and keeps it only when it answers in a shape its kind
+  draws, telling it why not otherwise, three drafts at most. The source, query, kind and options fill the box (the
+  Query page's address, or the panel being edited, saved as usual); the comment stays as the first line without
+  `!!make`, and every source ignores a `#` line (SQL now too: blanked before it is asked). It is held as any agent
+  is: run only when asked; recorded as a run of `query-drafter` (its cost in the costs) and a session with its
+  transcript (linked from the box); bounded (6 calls, 4 minutes, $0.25 a call, counted against modelling's
+  `ai-daily`); no tools and no valve: it reads only through queries ergostat runs on its read-only sources, shown
+  20 rows, and never writes the model. It uses modelling's `ai:` and `model:`; with `ai: false` (or no modelling) it
+  says "AI is off in this project: ai: false" and nothing runs. ergostat/query/drafter.py, lib/draft.ts.
 - **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
   projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
   beside the query, bound): its graph of states and its states over time draw the draft's states and moves.

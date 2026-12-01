@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { parse, stringify } from "yaml";
 import { wordsOf } from "../../diagram/DiagramPanel";
 import { notADiagram, viewOfQuery } from "../../diagram/model";
 import { useModelAnswer } from "../../diagram/useModelAnswer";
 import { answeredOf, ModelNotes, QueryEditor } from "../../query";
+import { useDraft, type Drafted } from "../../../lib/draft";
 import { cannot } from "../../../lib/pivot";
 import { entries, expand, PARAMS, presetOf, usePresets, type Entry, type Preset, type Presets } from "../../../lib/presets";
 import type { Result } from "../../../lib/query";
@@ -257,9 +258,11 @@ export function AnswerRows({ result, n = 3 }: { result?: Result; n?: number }) {
  *  asked as the panel asks it; several (a list, each with an id) each with add and remove, as its YAML holds them. A
  *  preset or a shortcut stays as written (its words in the YAML). Under them, when an answer is not a shape the kind
  *  draws, what it needs and how to ask for it. */
-function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPreset }: {
+function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPreset, onDrafted }: {
   d: PanelDef; words: ReactNode; about: string; set: (k: string, v: unknown) => void; bind?: Record<string, string>;
   onCopy?: (d: PanelDef) => void;
+  /** a `# ... !!make` line drafted by the query drafter (lib/draft.ts): entry `i`'s query, the kind and its options */
+  onDrafted?: (i: number, got: Drafted) => void;
   /** a preset chosen to start from (the Bible's 5.4 step 2): the panel filled from it, nothing kept linked */
   onPreset?: (name: string) => void;
   /** told each answer, so the kind select greys the components that cannot draw it */
@@ -292,6 +295,14 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
     set("query", next.length > 1 ? next : next[0]);
   };
   const vars = [...new Set([...declared, ...MODEL_WORDS])];
+  // the query drafter, one for the panel: the entry whose `!!make` line it drafts says what it did
+  const drafting = useRef(0);
+  const drafted = shown[drafting.current];
+  const draftSrc = drafted ? sourceOf(drafted) : "model";
+  const drafter = useDraft({ source: draftSrc === "preset" || draftSrc === "other" ? "model" : draftSrc, kind: d.panel,
+    system: bind?.system }, (got) => onDrafted?.(drafting.current, got));
+  const draftOf = (i: number) => ({ ...drafter, ...(i === drafting.current ? {} : { busy: false, said: null, session: null }),
+    start: (t: string) => { if (drafter.busy) return true; drafting.current = i; return drafter.start(t); } });
   const needs = answers.results ? cannot(d.panel, KINDS[d.panel]?.label || d.panel, answers.results, d.draw || {}) : null;
   return (
     <fieldset className="pe-query" title={about} data-testid="pe-query">
@@ -335,7 +346,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
                   variables={src === "model" ? vars : undefined} values={bind} answered={src === "model" ? answeredOf(textOf(e), result) : null}
                   problems={result?.error && src === "model" && Array.isArray(result.error_span)
                     ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
-                  onChange={(t) => change(i, written(e, src, t, log))} />}
+                  onChange={(t) => change(i, written(e, src, t, log))} draft={onDrafted ? draftOf(i) : undefined} draftButton />}
             <AnswerNotes src={src} result={result} onCopy={onCopy} />
           </div>
         );
@@ -350,8 +361,9 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
 }
 
 /** A panel's own form, from its kind's schema: its shared options (title, note, size...) and its own. */
-function KindForm({ d, schema, set, bind, onCopy, onResults, onPreset }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
-  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void; onResults?: (r: Result[] | undefined) => void; onPreset?: (name: string) => void }) {
+function KindForm({ d, schema, set, bind, onCopy, onResults, onPreset, onDrafted }: { d: PanelDef; schema: KindSchema; set: (k: string, v: unknown) => void;
+  bind?: Record<string, string>; onCopy?: (d: PanelDef) => void; onResults?: (r: Result[] | undefined) => void; onPreset?: (name: string) => void;
+  onDrafted?: (i: number, got: Drafted) => void }) {
   const typed = (k: string, o: Option, raw: string): unknown => {
     if (raw.trim() === "") return undefined;
     if (o.type === "number") return Number.isFinite(+raw) ? +raw : raw;
@@ -395,7 +407,7 @@ function KindForm({ d, schema, set, bind, onCopy, onResults, onPreset }: { d: Pa
       return <DiagramQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} />;
     }
     if (k === "query" && isComponent(d.panel)) {    // a component's query: its source, its text, its answer beneath
-      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} onResults={onResults} onPreset={onPreset} />;
+      return <ComponentQuery key={k} d={d} words={words} about={o.about} set={set} bind={bind} onCopy={onCopy} onResults={onResults} onPreset={onPreset} onDrafted={onDrafted} />;
     }
     return (
       <label key={k} title={o.about}>{words}<br />
@@ -595,6 +607,19 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     setD((x) => startedFrom(x, p));
     setYamlKey((n) => n + 1);
   };
+  // the query drafter's draft (a `# ... !!make` line in a query): that entry's query, the panel's kind and its options
+  const onDrafted = (i: number, got: Drafted) => {
+    setD((x) => {
+      const qs = entries(x.query);
+      const e = { ...written(qs[i] || {}, got.source, got.text, got.kind === "log"),
+        ...(got.kind === "log" && got.source === "events" ? { system: "$system" } : {}) };
+      const query = qs.length > 1 || Array.isArray(x.query) ? qs.map((q, n) => (n === i ? e : q)) : e;
+      const { draw: _d, ...rest } = x;
+      return { ...rest, panel: got.kind, query, ...(got.draw && Object.keys(got.draw).length ? { draw: got.draw } : {}) } as PanelDef;
+    });
+    setHeld({ top: {}, draw: {} });
+    setYamlKey((n) => n + 1);
+  };
   const set = (k: string, v: unknown) => {
     setD((x) => {
       const n = { ...x, [k]: v };
@@ -614,7 +639,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
       <ErrorNote error={kinds.error} />
-      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} onResults={setResults} onPreset={onPreset} />
+      {schema ? <KindForm d={d} schema={schema} set={set} bind={bind} onCopy={onCopy} onResults={setResults} onPreset={onPreset} onDrafted={onDrafted} />
         : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
       {/* the panel as the chosen kind draws it, right under its query (whose first rows are the data it draws) */}
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">

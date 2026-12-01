@@ -1,4 +1,5 @@
 import type { Answered, Follows } from "./follows";
+import type { Drafter } from "../../lib/draft";
 import type { Vocabulary } from "./modelQuery";
 
 /** What the query editor is given: the source the text is asked of (promql, sql, the events language as
@@ -23,6 +24,10 @@ export interface QueryEditorProps {
   values?: Record<string, string>;
   /** a model query's: what the page already answered (its text, its rows or parts), reused for the same prefix */
   answered?: Answered | null;
+  /** the query drafter of this box (lib/draft.ts useDraft): a `# ... !!make` line, ⌘↵, drafts the query with AI */
+  draft?: Drafter;
+  /** a Draft button beside the drafter's words (a box with no Run of its own) */
+  draftButton?: boolean;
 }
 
 /** The editor itself (CodeEditor.tsx, loaded lazily): also the SQL source's views and their columns, to complete. */
