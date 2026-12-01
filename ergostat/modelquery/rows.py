@@ -62,13 +62,19 @@ def _acting(a: Asker, n: Node) -> str:
 
 def _stuck(a: Asker, n: Node) -> str | None:
     """Where a stuck or correcting goal's loop is (stuck.py); none for a goal met or unmeasured: nothing stops it."""
-    if _loop(a, n).get("word") not in ("stuck", "correcting"):
+    lp = _loop(a, n)
+    if lp.get("word") not in ("stuck", "correcting"):
         return None
+    if (lp.get("stuck") or {}).get("says"):          # (the snapshot's own, as the goal's page says it)
+        return lp["stuck"]["says"]
     from ..stuck import of
     try:
-        return (of(a.p, a.snap, n.name) or {}).get("says")
+        got = of(a.p, a.snap, n.name)
     except Exception as e:                          # (never the answer's undoing)
         return f"cannot say ({type(e).__name__})"
+    if got is None:                                 # (an open loop: nothing acts for it, which is where it is stuck)
+        return "nothing acts for it" if lp.get("word") == "stuck" else None
+    return got.get("says")
 
 
 def _keeps(a: Asker, n: Node) -> str | None:

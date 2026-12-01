@@ -97,13 +97,15 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "sessions": (frozenset({None, "items"}), "sessions"),
     "events": (frozenset({None, "items", "sessions", "runs", "made"}), "events"),
     "follow": (_ITEMS, "items"), "with": (_ITEMS, "items"), "field": (_ITEMS, "field"), "stays": (_ITEMS, "stays"),
-    **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets")},
+    **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next",
+                                "lineage", "causes", "caused", "neighbours")},
+    "writers": (frozenset({None, "items"}), "writers"), "readers": (frozenset({None, "items"}), "readers"),
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
 SHAPE_FOLLOWS: dict[str, frozenset] = {
     "dynamics": _PARTS, "control": _PARTS, "process": _PARTS, "response": _PARTS,
-    "graph": frozenset({None, "moves"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
+    "graph": frozenset({None, "moves", "neighbours"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
     "series": frozenset({None, "states", "events", "numbers", "buckets", "costs"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),
     "document": frozenset({None, ANY}),

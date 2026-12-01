@@ -598,6 +598,37 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     if s.name == "fields" and prev is not None and prev.kind == "items":     # (one item's own fields, as one row)
         st.rows = R.own_fields(a, prev.projection, _ids_of(prev))
         return 0
+    if s.name in ("writers", "readers"):            # (an item's, after its row; a projection's, after it: story 7)
+        from . import node
+        if prev is not None and prev.kind != "items":
+            raise QueryError(f"{s.name} follows items (item I | items | {s.name}) or a projection, not rows of {prev.kind}",
+                             s.at)
+        if prev is None and sel.item is not None:
+            raise QueryError(f"{s.name} of one item follows its row: item I | items | {s.name}; of its projection's "
+                             f"items: projection P | {s.name}", s.at)
+        if prev is None:
+            if not sel.parts:
+                st.rows = R.no_rows(s.name, steps[i + 1:])
+                return 0
+            ks = R._projections(g, prev, _with_stocks(st, sel.parts), s.name, None if sel.goals else s.at)
+            if not ks:
+                st.rows = R.no_rows(s.name, steps[i + 1:])
+                return 0
+            if s.name == "writers" and len(ks) > 1:
+                raise QueryError(f"writers follows one projection; these parts hold {len(ks)}", s.at)
+            st.rows = node.writers(a, None, ks[0], s.at) if s.name == "writers" else node.readers(a, g, None, ks, s.at)
+        elif s.name == "writers":
+            st.rows = node.writers(a, prev, prev.projection, s.at)
+        else:
+            st.rows = node.readers(a, g, prev, [], s.at)
+        return 0
+    if s.name in ("next", "lineage", "causes", "caused", "neighbours"):   # (one item as a node: story 7)
+        from . import node
+        if prev is None or prev.kind != "items":
+            raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
+        st.rows = {"next": node.next_states, "lineage": node.lineage, "causes": node.causes, "caused": node.caused,
+                   "neighbours": node.neighbours}[s.name](a, prev, s.at)
+        return 0
     if s.name in ("states", "fields", "moves", "items", "kinds", "counted"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
@@ -1532,9 +1563,13 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
 def as_graph(st: State, at) -> dict:
     if st.rows is not None and st.rows.kind == "moves":
         return _moves_graph(st)
+    if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
+        from .node import neighbours_graph
+        return neighbours_graph(st.rows)
     if st.rows is not None:
-        raise QueryError("as graph draws parts, or a projection's moves (projection P | moves | as graph): it comes "
-                         "before other rows are expanded", at)
+        raise QueryError("as graph draws parts, a projection's moves (projection P | moves | as graph) or an item's "
+                         "neighbours (item I | items | neighbours | as graph): it comes before other rows are expanded",
+                         at)
     g, sel = st.g, st.sel
     ids = sorted(sel.parts)
     edges = [e for e in g.edges if e.source in sel.parts and e.target in sel.parts and e.kind not in sel.dropped_edges]

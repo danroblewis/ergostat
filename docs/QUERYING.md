@@ -297,6 +297,8 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| projection task \| fields \| as table` |
 | `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| projection task \| kinds \| as table` |
 | `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| projection task \| counted \| as table` |
+| `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| projection task \| readers \| as table` |
+| `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| projection task \| writers \| as table` |
 
 **From items** (after `items`):
 
@@ -317,6 +319,13 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `field PATH` | element of a list or map field | its keys, or `value` | `all \| projection ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
 | `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
+| `next` | state it is likely to move to next, from the state it is in (none once finished) | `state`, `share` (0 to 1), `moves`, `finished`, `from` | `all \| item $item \| items \| next` |
+| `lineage` | field of it (its state first), and each its projection declares that it does not hold yet | `field`, `value`, `set by`, `kind`, `rung`, `event`, `as`, `run`, `when`, `changes`, `why`, `declared`, `seen` | `all \| item $item \| items \| lineage` |
+| `writers` | block, collector or person whose events fold into it | as a projection's `writers` | `all \| item $item \| items \| writers` |
+| `readers` | part of the model that reads it now: a stock counting its state, a flow that counted its move, a block that takes or took it, the goals on those, the loops, the dashboards | `id`, `kind`, `name`, `why`, `now`, `when`, `state`, `stuck at`, `system`, `link` | `all \| item $item \| items \| readers` |
+| `causes` | item (a run is one), or event about no item, that caused its events, upstream | `item`, `projection`, `name`, `state`, `what`, `source`, `type`, `caused`, `events`, `hops`, `first`, `last`, `way` | `all \| item $item \| items \| causes` |
+| `caused` | item (or run) its events caused, downstream | as `causes` | `all \| item $item \| items \| caused` |
+| `neighbours` | item it is related to, or that caused or was caused by it | `item`, `projection`, `name`, `state`, `way` (related, upstream, downstream, both), `how`, `events`, `last` | `all \| item $item \| items \| neighbours \| as graph` |
 
 `items` reads any field the projection declares, and these besides, each only when you name it:
 
@@ -329,6 +338,21 @@ An expand step follows a link the model holds, and turns what you have into rows
 - `sessions n`, `runs n`, `cost`: its work through its relations.
 
 `item ID | items` is that one item's row, in its projection.
+
+**An item as a node** (docs/stories/07-an-item-as-a-node.md). An item sits in four graphs, and a step reads each:
+its lifecycle (`next`: the states its projection's items are known to move to from where it is, each with its share
+of those moves, all time, from the item index's count of each move), its makers (`writers`: who recorded its events;
+`lineage`: for each field, the event that last set it, its writer and rung, its run, when, and why that writer acts,
+beside the kinds of event that are declared to write it), its dependents (`readers`: what counts its projection,
+narrowed to what counts this item now, with each goal's state and where a stuck one stops) and its neighbours
+(`causes`: what its events name as `causedby`, followed through a run's start and events about no item, four steps at
+most; `caused`: the events that name its events, the same way down; `neighbours`: those and its `relations` as one
+table, `as graph` drawing it in the middle). Each reads the item's own fold (its events by its key), the item index and
+the record's indexes (an event by its id, the events that name one as `causedby`), bounded: 200 of its events
+followed, 300 lookups by id and 2,000 of what an event caused at most, said in the answer's notes when cut. A
+`writers` of a projection reads its moves in the window by the source that made each, and the events of its newest 20
+items. `writers` and `readers` after `item ID` alone (no `items`) are refused: say `items` for the item's, or `projection
+P` for its projection's.
 
 **From blocks** (keep blocks first: `where kind = block`, or `keep block.NAME`):
 
@@ -675,6 +699,38 @@ all | where kind = block | show exception, exception why | where exception | as 
 ```
 
 Table.
+
+**Who made this item what it is: a row per field, the block that set it, from which event and run, and why.**
+
+```query
+all | item $item | items | lineage | show field, value, set by, rung, event, run, when, why | as table
+```
+
+Table. `writers` instead: a row per block or collector, the fields each set.
+
+**What depends on this item now, the stuck goals first.**
+
+```query
+all | item $item | items | readers | where now | show kind, name, why, state, stuck at | as table
+```
+
+Table, grouped by kind. `where kind = goal and state = stuck`: the stuck goals it is part of.
+
+**What it touched: its relations, what caused it and what it caused, as a graph.**
+
+```query
+all | item $item | items | neighbours | as graph
+```
+
+Graph, the item in the middle. `as table` for the rows; `causes` or `caused` alone for one way.
+
+**Where it is likely to go next, and how likely.**
+
+```query
+all | item $item | items | next | as table
+```
+
+Table; with `item $item | items | show expected done, expected by` for when it is expected done.
 
 **What an agent made: the items its runs' events landed on, newest first, and how many of each projection.**
 
