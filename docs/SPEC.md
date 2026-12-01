@@ -947,7 +947,9 @@ A stock, flow, auxiliary, parameter, goal, block, projection or agent is **defin
 its file's `defaults: system:`; one that says neither is defined at the **top level** (the default system: the root
 above the top-level systems). A sensor is defined where its stock, flow or auxiliary is. That is only where it is
 written. What a system *contains* is worked out from the graph of the model (`ergostat/spec/scope.py`), never
-declared, and a thing may be in many systems. `show:` plays no part in it.
+declared, and a thing may be in many systems. `show:` plays no part in it. With `use: modelling`, a projection at the
+top level beside others is modelling's request, answered by a change that writes its `system:` (§12e, *Projections
+grouped into systems*).
 
 1. A thing defined in a system is in it.
 2. An edge joins things defined in systems that are nodes of the system tree (the top level its root). The edge, and
@@ -8469,7 +8471,8 @@ block of the template, answer them, the cheapest first:
 - **the rule tier** (`fixer`, a program, `ergostat/numbers/rules.py`): mechanical changes that are safe and certain:
   a stock's unit carried along its flows from the stocks they join, or the plural of the projection it counts; a
   projection's chain drafted from its record (`projection-not-chained`), and the goals suggested on a chain it drafted
-  once that is written (`chain-without-goal`): *The chain from a projection*, below. Each change
+  once that is written (`chain-without-goal`): *The chain from a projection*, below; the projections at the top level
+  grouped into systems (`projection-top-level`), one change a system: *Projections grouped into systems*. Each change
   cites every request it answers. A queue's goal with a tolerance and a process nobody identified are control: their
   requests are held for the owner as they are raised (they are in the inbox).
   What it cannot answer it hands to the AI tier, saying why. A projection's chain and the structure tests are answered by
@@ -8573,6 +8576,67 @@ projections into the model (`ergostat/numbers/chaindraft.py`), by the rule tier,
 
 A projection already chained whose record shows a move or a state the chain lacks is check's chain findings
 (`move-without-flow`, `state-stock-without-inflow`, ...), answered by ergostat's own finders (§12b).
+
+### Projections grouped into systems
+
+The owner (2026-12-01): "I would expect projection types to be grouped into subsystems ... Most systems will be based
+on 1 projection type, some might have up to 5"; "the modeling system should group projections into systems". A
+projection's system is only where it is defined (§4a, *What a system contains*: its `system:` line); modelling writes
+it, as it writes a chain (`ergostat/numbers/systemdraft.py`), by the rule tier first (invariant 5):
+
+- **Raised.** A projection of the owner's defined at the top level while the model has more than one projection of its
+  own (one alone needs no system; ergostat's own and a template's are never counted) is a request,
+  `projection-top-level` (source `systems`, about `projections.K`, tier `rule`, cited `request:ID`). It is answered
+  once the projection is defined in a system.
+- **The evidence** that two projections belong together, strongest first: a declared relation between them
+  (`relations:`); a key field they share by name and value (an instance's and its volume's `instance_id`), or a field
+  of one whose values name the other's items, *followed* when the events about one come before those about the other
+  for the same value (read from the item index, the newest 400 items of each: never the record); the same collector in
+  their queries (`source == 'k8s-feed'`).
+- **The rule** joins them strongest link first, while a system holds at most five projections. A projection already
+  in a system is never moved; one linked to it joins that system while it holds fewer than five. Projections sharing
+  only a collector join when all of that collector's fit in one system. A projection linked to none is a system of its
+  own. One linked only by a collector too many share (several candidate groupings, nothing shared to choose by) is
+  **weak**: with `ai: true` it is handed to the AI tier (held `tier: ai`, saying why), else it is a system of its own.
+- **Names**, in the model's words: the system a member's chain made (*The chain from a projection*: named for its
+  items, holding that chain alone) is reused, the projection joining it; else the collector's name when the group is
+  all of its projections (`k8s-feed` → `k8s`); else the items of the projection the others link to most
+  (`instances`), never "group" or "feed", never a name a projection, dashboard, default page or system has.
+- **One change a system** (kind `structure`, `grouping` on it): the system's `systems:` entry with a description in
+  words (what it holds and why these belong together: the links, said), each projection's `system:`, and the parts
+  about them that sit at the top level moved too (the stocks, flows and auxiliaries whose sensors count them, the
+  flows between those stocks, the parameters only their equations name, the goals on any of them). A member's own chain
+  system (one holding that member's chain alone) is folded into the group's: its parts moved, its entry taken out. It
+  cites the request of each projection it places. The changes of one rule pass are made against one version of the
+  model: once one is written the others are superseded and made again on the next pass.
+- **The AI tier** (with `ai: true`, the template's `model`, within `ai-daily`), for the weak ones: one call given the
+  projections to place (each one's description, states, fields, key and collectors), those already in systems, the
+  systems the model has and the same evidence; it answers `{"system": {name, description, projections}}` lines. Each
+  is held to the rule's checks (a name in the model's words and free, one to five projections, each one to place,
+  never one already in a system, each placed once) and becomes the same change, its description the tier's; what it
+  places nothing for is held with why (its try counted, its share of the cost kept), handed back while tries are left.
+- **Judged** (`systemdraft.judged`, the verdict `on: systems`), not by a replay: the model it leaves compiles, check
+  finds nothing new, its dynamics are the model's part for part (every stock's, flow's and auxiliary's sensors, ends,
+  equation and causes, every parameter's value, every goal: moving a part between systems moves nothing the replay
+  reads, so the replay and the fit are the same), and no system it makes or fills crosses more than it holds: the
+  redesigner's own scoring (*Redesign*, below: `scorecard.systems` over the parts), and over the edges of *What a
+  system contains* with the projections (a sensor and the projection it counts, a relation, a flow and its stocks,
+  ...), its links with every end in the system against those with one end outside. A system of one projection that
+  nothing links yet crosses nothing, and passes. The reviewer does not read a grouping (it moves no equation, flow or
+  sensor). It is written as any drafted structure is: by the owner, by `accept: {structure: auto}`, or by `accept:
+  all`; Revert undoes it.
+- **A projection drafted into a system.** The drafter's proposal (*Unexplained events*, below) names the system a new
+  projection goes in: an existing one the evidence links it to (a relation it declares, a key field it shares by name
+  with a projection there, or the same collector), while that system holds fewer than five projections; else a new
+  system of its own, named for its items, its `systems:` entry written with it. The model's first projection gets
+  none (one alone needs no system); a body that names its own `system:` keeps it.
+- **What moving a projection changes for the owner**: its pages move with it (§4f, *Addresses*): its list from
+  `/K` to `/SYSTEM/K`, its items from `/K/REST` to `/SYSTEM/K/REST`, unless an edge carries it to the top level too.
+  The old top-level address still opens it (the page redirects `/K` and `/K/REST` of a projection not at the top level
+  to where it is, from the route table: no shim in the model), and every link ergostat writes is at the new address.
+- **Nesting** (systems within systems, such as an `infra` holding `k8s`, the load balancer and the instances) is not
+  drafted here: it is the architect's (`architect.md`, *system-splits* and *systems-merge*), a later step that would
+  write `within:` on the systems this makes, judged by the same scoring one level up.
 
 ### Unexplained events: projections drafted for what the blocks emit
 

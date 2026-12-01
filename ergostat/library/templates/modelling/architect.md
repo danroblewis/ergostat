@@ -17,6 +17,10 @@ and how it ended; and the units too large to redesign in one pass. You are not g
 - Two systems more linked to each other than within themselves: the boundary cuts through one system (`merge`).
 - A wide interface, or one that reaches into another system's loops: a redesign of the system that owns the loop.
 - A unit redesigned recently and refused or judged no better: say it again only if the evidence is new.
+- The systems modelling's rule tier made from the projections (one to five each, by a relation, a shared key or a
+  collector) are flat, each at the top level. Several of them that describe one part of the world (the cluster, the
+  load balancer and the machines it runs on: an infrastructure) may belong within one system: say so as a `merge`
+  naming them, until nesting them (`within:`) is drafted.
 - Where the evidence says nothing is wrong, say nothing. Fewer, well-founded findings are better than many.
 
 ## How you answer

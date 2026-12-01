@@ -1,7 +1,7 @@
 template: modelling
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, and ergostat's judge that tests each change and writes what the policy allows.
+description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes that also groups the projections into systems, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, and ergostat's judge that tests each change and writes what the policy allows.
 reading: |
   System dynamics: the model's error is a stock (model-error, read by ergostat's built-in measure
   ergostat.model.fit, the Fit page's total), drained as changes are written (model-mended) and moved either way by
@@ -19,7 +19,7 @@ reading: |
   is not answered (unanswered-requests) and answered when check no longer finds it. A stock with no unit raises none:
   it is a property of the model, a check finding (no-unit) the Dynamics view marks 'unit ?', so requests-handled never
   counts it; the fixer reads it from check when it runs. The tiers answer them, the
-  cheapest first: the rule tier (fixer, a program: units carried along a flow, a projection's chain of stocks and flows drafted from its record, and goals suggested on it for the owner) and, when asked (ai: true), the AI tier (modeller, an AI agent given
+  cheapest first: the rule tier (fixer, a program: units carried along a flow, a projection's chain of stocks and flows drafted from its record, goals suggested on it for the owner, and the projections at the top level grouped into systems of one to five by what links them: a relation, a key they share, the same collector) and, when asked (ai: true), the AI tier (modeller, an AI agent given
   each request with the model near it and the modelling guides). Both propose ordinary changes; the judge decides.
   Control: two balancing loops that close the long way. The goal model-fits holds model-error at or under `fit`;
   while it is off the improver runs (an AI agent reading the model as a senior modeller would, a program, or a

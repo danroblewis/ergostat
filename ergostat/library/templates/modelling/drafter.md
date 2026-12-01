@@ -70,6 +70,9 @@ One JSON line per draft, alone on its line, nothing else on the line:
 {"draft": {"name": "instance", "yaml": "query: type == 'aws.ec2'\nkey: [account, region, id]\nfields:\n  instance_type: {type: text}\n  launched: {type: time}\nevents: ...", "requests": ["REQUEST-ID"], "title": "instance: EC2 instances from their state changes", "review": {"read": 2501, "taken": 2501, "remainder": 0, "no_key": 0, "refused": 0}, "confidence": 0.8}}
 
 - `yaml`: the projection's body as the review read it, every field with its `type:` (the whole projection, for an existing one: its kinds kept).
+  Leave out `system:`: ergostat places a new projection in a system itself, from what links it to the others (a
+  relation it declares, a key field it shares, the same collector). A key field named as the other projection's
+  (`instance_id`, `incident_id`) is what links them.
 - `requests`: the ids of the requests it answers (each must be one given below). A revised draft keeps its name and
   cites the same requests: it is the next round of the one sent back.
 - `review`: the numbers of your last review (read, taken, remainder, no_key, refused, contradictions, splits).

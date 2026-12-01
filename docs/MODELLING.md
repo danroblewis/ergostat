@@ -660,6 +660,20 @@ other word is an error `check` says. The same holds for `redesign:` and `review:
   A page you saved by hand is never replaced unasked: it is proposed, or under `all` the draft is saved beside it as a
   new page. An investigation is shown on its page when you open it, and saved only by your Save.
 
+**Projections grouped into systems.** A model drafted from its events soon has many projections, and each one defined
+at the top level is a request (`projection-top-level`) once there are two. The rule tier groups them into systems, one
+to five projections each, from what links them: a relation one declares to the other, a key field they share by value
+(an instance's and its volume's `instance_id`), the same collector in their queries. A projection linked to none is a
+system of its own, named for its items; the system a projection's chain made is reused; a projection already in a
+system is never moved. Each system is one change: its entry with a description of what it holds and why these belong
+together, each projection's `system:`, and the parts about them at the top level (their chains' stocks, flows,
+parameters and goals) moved with them. The judge passes it when its systems hold more links than cross them and the
+model's dynamics are unchanged part for part; `accept: all` (or `{structure: auto}`) writes it. When all that links
+some projections is a collector too many share, the AI tier (with `ai: true`) is asked to group them, and its answer
+is held to the same checks. A projection the drafter drafts is placed in a system as it is drafted. Moving a
+projection moves its pages to `/SYSTEM/NAME`; its old address still opens it. Nesting systems in systems is the
+architect's, later (`docs/SPEC.md` §12e, *Projections grouped into systems*).
+
 The whole loop, the model's error as a stock, the goal on it, the improver and the judge, is one line in any model:
 `uses: {modelling: {use: modelling}}` (the template `modelling`; `with: {accept: {parameter: auto}}` for the policy
 above; `docs/ADDING.md` gives the rest).
