@@ -231,6 +231,15 @@ a disturbance is added to the model.
   and i see a list of sessions, and I click on the session, then it would open the session page ... the obvious answer
   is go to a session page"). A row of a block's sessions' table follows its link (B1) to the session's page, the
   Transcript its main panel; no agent page draws a Transcript beside the list (it amends the line above).
+- **An item's work log** (2026-11-30, the owner's decisions on Story 4, docs/stories/04-item-work-log.md: "all as
+  recommended, please do all of those"). Every item page leads with its work log, under a short head: its own events,
+  its related items' (each AI session folded into one row) and the block runs that touched it, newest first, read
+  through relations and never copied into the item. (1) The inline transcript is a Log option (`open: {session:
+  transcript, run: log}`) drawing a session with the Transcript's (C18) own code, in place. (2) Newest first, with an
+  `order` option on the Log. (3) A session learns its task from the owner's own field on Session (a hook's data or a
+  `functions:` entry), declared as a relation; ergostat guesses nothing. (4) `ergostat.run` names its item for every
+  block (relation `item`, inverse `runs`), and those links are kept past the 200-run cap. (5) With no relations, the
+  work log is the item's own History, moved up.
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 

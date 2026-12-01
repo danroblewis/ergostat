@@ -480,6 +480,43 @@ name in one view finds it in the other two. Never call one thing two names (the 
 systems, agents; one line a newcomer can read without the YAML, in the world's words, and for a flow what decides
 it. They are what the diagrams show when a reader clicks.
 
+**Relate the work to the item it is about (an item's work log).** Every item page leads with its work log: its own
+events, then its related items' (each AI session folded into one row, its conversation opened in place) and the block
+runs that touched it (each run's log opened in place), newest first. None of it is copied into the item: it is read
+through relations. Two things put work in an item's log:
+
+- **The runs that took it**: nothing to declare. Every run of every block names the item it took (`ergostat.run`'s
+  relation `item`, inverse `runs`), and ergostat keeps that link past the cap on a block's runs.
+- **The sessions that worked on it**: the owner's own Session projection says which item each session worked on, as a
+  relation, and the item gains the inverse with no change to its own projection. Ergostat guesses nothing: a session
+  naming no item is in no work log. Name the item in what the session's events already carry: a Claude Code hook's
+  data (`session.started` with `data.task`), or one of the model's own `functions:` reading it from the branch or the
+  folder the session ran in.
+
+```yaml
+projections:
+  session:                                     # the owner's own: one item per Claude Code session
+    query: key.startswith('session/')
+    formats: {transcript: claude-session}
+    fields:
+      state: {values: [running, ran, failed, lost]}
+      messages: {fold: append}
+      tokens_in: {type: integer, fold: add}
+      tokens_out: {type: integer, fold: add}
+    events:
+      started: {when: "type == 'session.started'", '...': data, state: set('running')}   # data.task: the task's id
+      ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
+      said: {when: "type.startswith('claude.')", '...': data}
+    relations:
+      task: {projection: task, inverse: sessions}    # a session works on a task; a task's sessions, derived
+```
+
+To migrate a model whose sessions name their task in a field that is not a relation (`task_id: text`), declare the
+relation on that field (`relations: {task_id: {projection: task, inverse: sessions}}`) and drop its `fields:` entry: the
+links are built as the index folds, and every page that reads them (the item's work log and its head's counts,
+`follow sessions`, `with sessions`) has them at once. Check it on one item:
+`all | item ITEM | items | with runs | with sessions | events | as log` on the Query page lists its sessions and runs.
+
 **Coherence is the arbiter.** When the views disagree, `ergostat check`'s Coherence section (MCP `coherence`) says
 which pair, where, and the fix. Run the model on its stand-ins, then check, until every projection reads `N of N agree`.
 A model that agrees with itself and with its record is correct; this page is about making it also look right.

@@ -562,7 +562,12 @@ The workhorse: most kinds become a table.
   (an event query's filter kept in the page's address, `q=`, `runs=1`, `remote=` and the scope's `match=`, `about=`,
   `item=`, `machine=`, `from=`, `to=`, `window=1`, so a link opens the same view; its runs the agents' runs' events)
   and `read` (the line saying how the query was read: matched, shown, through the index or scanned, capped, dropped,
-  how long); it replaced the `events` kind (the Events page; the Query page on the events source since 2026-11-30, docs/stories/02-query-page.md). Not built: `detail` apart from the fold.
+  how long); it replaced the `events` kind (the Events page; the Query page on the events source since 2026-11-30, docs/stories/02-query-page.md). Not built: `detail` apart from the fold. Since Story 4 (2026-11-30, docs/stories/04-item-work-log.md; the owner: "all as recommended"): a **work log**,
+  a model query's events of several items (`item I | items | with runs | with sessions | events`), drawn by `changes`
+  as one history, each row's `via` at its right, a session and a run a row each; `open` (`{session: transcript,
+  run: log}`: a session's row opened in place to its conversation, drawn by the Transcript's own code, C18, and a run's
+  to its log's last 15 lines, C8's log-tail, each asked by the panel as a model query of that one row, never by the
+  component) and `order` (`newest`, the default, or `oldest`, as a diary reads). It leads every item page.
 - **Data:** the event record, the third source (D3). **Built from:** components/events.tsx EventsTable, recordEvents.tsx, itemParts.tsx ItemHistory. Seen on
   `/query?source=events`, an item's page (History).
 

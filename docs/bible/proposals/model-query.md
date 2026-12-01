@@ -653,7 +653,20 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   `item_links` with the relation, the projection and the rows' ids bound, into the target projection's `items` (so a
   `where`, `show` and `sort` after it read its fields as `items` does). `ergostat.unexplained` declares `change` a
   relation to `ergostat.model-change`. `items | where id = $item | follow change | show title, state | as document`.
-  A field no relation is declared on is an error naming the relations it has.
+  A field no relation is declared on is an error naming the relations it has. Since Story 4 (2026-11-30,
+  docs/stories/04-item-work-log.md, gap 1): a relation is also followed from its other side, by its inverse's name
+  (a task's `sessions`, Session's `task` from the task: one indexed `item_links` lookup by the id it names), and one
+  naming several projections or any (`ergostat.run`'s `item`, inverse `runs`: read from `run_links`, kept past the cap
+  on a block's runs) is followed when what it reaches is of one projection; else the error says to use `with`.
+  Neither way: an error naming its relations both ways.
+- **`with REL, ...`** (Story 4, gap 2; after `items`): the rows kept (`via` itself) and the items each relation names
+  from each row, either way, one hop a relation (`with runs, sessions`: the item's runs, then the sessions of it and of
+  those runs), each id once, at most 200 in all (past that cut and said); each added row its `projection`, `via` (the
+  relation it came by), `from` and its state and times. A row whose projection has no such relation is left as it is.
+  `events` after rows of several items (or after `with`) is each one's history merged by time (gap 4): its own events
+  with their moves and changes, a session folded into one row (`row: session`: turns, tokens, cost, how long) and a run
+  one row (`row: run`: block, rung, outcome, took, cost, its last line), newest first, a page at a time, `via` on each;
+  a `where via = X` right after it is asked before anything is read. Its log is the profile `work`.
 - **`field PATH`** (after `items`, or `follow`): a list or map field as rows, `PATH` the field and its part
   (`review.findings`, `edit`, `review.findings[0]`): a row an element of a list (a map's keys its columns, anything
   else `value`), one row of a map, none for an item that holds none (and a `show` after it names its columns, so the

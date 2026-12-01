@@ -3074,6 +3074,14 @@ what an item names and what names it (the inverse: `blocks`, `children`) are bot
 them both ways, each related item with its state, and what it waits on first. A link to an id that was never
 recorded is kept, and said: what it names is not known to be finished.
 
+**A run's item.** `ergostat.run` declares `item` a relation, for every block's runs, to an item of any projection: the
+item the run took (its start's `item`), inverse `runs` (the owner, 2026-11-30, docs/stories/04-item-work-log.md). The
+item index keeps each run's item in `run_links` (the item, the run, when it started: one small row a run, layout 20),
+kept when the run's own row goes past its block's newest 200 and pruned with the record (its start gone), so an item's
+runs are one lookup however old. A model query reads a relation from either side by its name or its inverse's
+(`follow sessions`, `with runs, sessions`), and an item's work log is its own events, its sessions' and its runs' as one
+history (the Design Bible's C7).
+
 **A remote's projection.** A relation may name a remote's projection by its local name (`blocked_by: incidents-incident`,
 for the projection `incident` of remote `incidents`, §4c): a projection that is not a local projection and starts with a remote's
 name and `-` (the longest such name, when more than one fits). A local projection of that name comes first: the relation

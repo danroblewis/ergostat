@@ -1,8 +1,11 @@
 # Story 4: an item's work log
 
-Status: draft for the owner's approval (2026-11-30). Nothing built. The direction was agreed with the owner
-(2026-11-30): Session stays its own projection, related to its Task by `relations:`; the item page leads with one
-timeline. The mockup and its gaps are what is asked now.
+Status: **built** (2026-11-30). The direction was agreed with the owner (2026-11-30): Session stays its own projection,
+related to its Task by `relations:`; the item page leads with one timeline. Every open question was answered as
+recommended (the owner, 2026-11-30: "all as recommended, please do all of those"; *The owner's decisions*, below), and
+the mockup and its seven gaps are built: `current`'s `item` page (every design's item page: v1 to v5 draw it), with
+the story1 fixture's own Session on a task and a fixer's run that took it (tests/test_item_work_log.py,
+tests/test_react_item_work_log.py). How to relate a model's sessions to its items: docs/MODELLING-WELL.md section 4.
 
 **Who:** the owner, at work on a small job system, where each item is nuanced and the work on it is spread over
 its own events, the Claude Code sessions that worked on it, and the block runs that touched it.
@@ -153,7 +156,36 @@ read by scanning the record.
 - `ergostat.run`'s `sessions` relation (a run's AI sessions), already declared.
 - Rows (`collapsed: true`), dashboard variables, `live: true`, C7's `page` and `filter`.
 
-## Open questions (with a recommendation each)
+## The owner's decisions (2026-11-30: "all as recommended, please do all of those")
+
+1. **The inline transcript is a Log option** (`open: {session: transcript, run: log}`) that draws a session's turns
+   with the Transcript's (C18) own code, opened in place; the panel asks the one session's events, never the component.
+2. **The work log is newest first**, with an `order` option on C7 (`newest`, `oldest`) for one that reads as a diary.
+3. **A session learns its task from the owner's own field on Session** (a hook's data naming the task, or a model's
+   `functions:` entry reading its branch or folder), declared as a relation. Ergostat guesses nothing: a session naming
+   no task is in no work log.
+4. **`ergostat.run` names its item for every block** (the relation `item`, inverse `runs`), and those links are kept
+   past the 200-run cap (the index's `run_links`, layout 20, pruned with the record).
+5. **The work log leads every item page**; with no relations it is the item's own History, moved up under the summary.
+
+## What was built
+
+- Gap 1: `follow` by a relation's inverse name, and through a relation naming several projections (or any).
+- Gap 2: `with REL, ...`, each row's `via` and `from`, at most 200 items in all (cut, and said).
+- Gap 3: `ergostat.run`'s `item`, a relation to any projection; `run_links` in the item index (layout 19 to 20).
+- Gap 4: several items' events as one history (the log's profile `work`), paged; `where via = X` asked before reading.
+- Gap 5: C7 `open` and `order`; a session one row (turns, tokens, cost, how long, state), a run one row (block,
+  rung, outcome, took, cost, its last line); a run's `log` reading (its file's last 40 lines while kept, else what it
+  said), shared with Story 3's gap 7.
+- Gap 6: an item's `sessions n`, `runs n` and `cost` (its sessions' and runs' `cost_usd`), for the head.
+- Gap 7: a variable's `values` written out as a list (`values: [itself, sessions, runs]`); and `usd`, a format of a
+  column's words (`{cost|usd}`).
+
+Screenshots at 1280 wide beside the mockup: `story4-head-{light,dark}.png` and `story4-work-log-{light,dark}.png`
+(made by tests/test_react_item_work_log.py with `STORY_SHOTS=DIR`). Differences from the mockup: the `show` choice
+is the dashboard's top row (a select), and a task with no name says its id as its name.
+
+## Open questions (with a recommendation each; answered above)
 
 1. **Is the inline transcript an option of the Log, or a composition of two components?** *Recommend an option
    (`open: {session: transcript}`)* that draws a session's turns with the Transcript's own code, opened in place.
