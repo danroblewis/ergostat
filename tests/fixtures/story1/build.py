@@ -406,14 +406,16 @@ def _work_on_a_task(p: Project, at, line) -> None:
 def _fit(p: Project, now: float) -> None:
     """model-error's readings, as its sensor (``builtin: ergostat.model.fit``, every minute) would have taken them: the
     replay's scaled error on the record, the Fit page's total, so the goal model-fits is measured beside the fit the
-    Fit page shows, never "no reading yet" (measured once, at the end: the record before it is the same backfill)."""
+    Fit page shows, never "no reading yet" (measured once, at the end: the record before it is the same backfill).
+    A reading each minute of the run, as the sensor took them, never only its last few: a query asked minutes after the
+    build steps past readings that end at the build (its lookback), and model-error's pane went missing on a busy run."""
     from ergostat.numbers import measures
     v = measures.measure(p, "ergostat.model.fit")
     sensor = next(iter(p.model.spec.stocks["model-error"].sensors.values()), None)
     if v is None or sensor is None:
         return
-    for k in range(3):
-        p.measurements.add(sensor.series, float(v), now - 60 * (2 - k))
+    for k in range(RUN // 60 + 1):
+        p.measurements.add(sensor.series, float(v), now - 60 * (RUN // 60 - k))
     p.measurements.flush()
 
 
