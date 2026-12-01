@@ -15,7 +15,15 @@ the events no projection takes, then the stocks, flows, chains and goals that co
 drafter runs as soon as events wait unexplained, then at most every 10 minutes (`draft-every`) while some still do,
 within `ai-daily`; the first projections usually appear within minutes of the first tick (the feeds print their
 backfill at once), and the stocks, flows and goals over the drafter's and the improver's next runs (the improver at
-most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait. `reference.yaml` is
+most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait.
+
+**What it spends.** The example turns all of modelling's AI on: `ai: true`, `accept: all` (every change the judge
+and the reviewer pass is written at once, recorded as by policy; only actions on the world wait for you), `pages: ask`
+(questions answered with a page; `auto` once that option is on main) and `ai-daily: 50`, the one daily cap for all of
+it: at most 50 dollars a day, and it spends only while there is work (events no projection takes, requests, changes
+to review), never because money is left. To turn it down: a lower `ai-daily` (10 is the template's default), `accept:
+auto` (removals, rewires, renames, redesigns and goals wait for you) or `owner` (every change waits), `pages: off`,
+or `ai: false` (nothing drafted, nothing spent). `reference.yaml` is
 the answer a good modeller would draft from these streams (systems infra, delivery and support; each service's ready
 pods as the HPA's stock; its offered load, p95 and 5xx share; the helpdesk's unsolved tickets and a person answering
 them): kept to compare modelling's drafts with, and never loaded.
