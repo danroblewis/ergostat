@@ -87,7 +87,12 @@ def decide(eng, spec, b, ctx: dict, role: str) -> tuple[dict, float | None, str 
         begun = write()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ERGOSTAT_") or k in ("ERGOSTAT_HOME", "ERGOSTAT_AI",
                                                                                            "ERGOSTAT_FAKE_AI")}
-    env.update({"ERGOSTAT_BLOCK": b.name, "ERGOSTAT_RUN": run, "ERGOSTAT_LADDER": role})   # (no socket: no action)
+    import tempfile
+
+    from . import effects
+    fd, would = tempfile.mkstemp(prefix="ergostat-would-", suffix=".jsonl")   # its asked actions, recorded, never taken
+    os.close(fd)
+    env.update({"ERGOSTAT_BLOCK": b.name, "ERGOSTAT_RUN": run, "ERGOSTAT_LADDER": role, effects.WOULD: would})
     usage = costs_ai.Usage(b.params.get("model") or (spec.agents[b.agent].model if b.agent in spec.agents else None))
     started, code, note, lines = time.time(), None, "", []
     try:
@@ -105,9 +110,17 @@ def decide(eng, spec, b, ctx: dict, role: str) -> tuple[dict, float | None, str 
                      data={"exit": code, "seconds": round(time.time() - started, 3), "why": "ladder",
                            "ladder": {"role": role}, **({"note": note} if note else {}), **({"ai": ai} if ai else {})})
     budget.OPEN.discard(run)
+    try:
+        asked = effects.would(would)
+    finally:
+        try:
+            os.unlink(would)
+        except OSError:
+            pass
     if note:
         raise Skip(f"the candidate's run: {note}")
-    return core.of_lines(b, lines), (ai or {}).get("cost_usd") if ai else 0.0, run
+    item = ctx.get("item") if isinstance(ctx.get("item"), str) else None
+    return effects.of_lines(b, lines, item, asked), (ai or {}).get("cost_usd") if ai else 0.0, run
 
 
 def about_of(ctx: dict, run: str) -> str:
@@ -122,17 +135,21 @@ def shadow(eng, b, spec, begun: dict, said, ctx: dict, data: dict | None = None)
     cand = spec.blocks.get(mv.to)
     if cand is None:
         return
+    from . import effects
     about = about_of(ctx, begun["id"])
-    mine = core.decision(said.outs, said.verdict)
+    mine = effects.of_said(eng.p, said, begun)               # what its run made: its decision, events, drafts, actions
     why = room(eng, spec, cand)
     ai = (data or {}).get("ai")
 
     def go():
         dec, cost, _ = decide(eng, spec, cand, ctx, b.name)
         return dec, cost
+
+    def compare(theirs: dict, ours: dict):                    # by what each made, on the items as they were before
+        return effects.in_store(eng.p, spec, ours, theirs, begun.get("seq"), float(begun["time"]), mv.within, mv.share)
     try:
         core.shadow(eng.p, b.name, mv, about, mine, b.name, go, budget_why=why, run=begun["id"],
-                    incumbent_cost=(ai or {}).get("cost_usd"))
+                    incumbent_cost=(ai or {}).get("cost_usd"), compare=compare)
     except Exception as e:                                    # a shadow never stops the role's own work
         eng.say(f"{b.name}: its shadow: {type(e).__name__}: {e}")
 

@@ -6942,6 +6942,22 @@ decided, revealed or off, `said`, and once answered `decision`, `why`, `agree`),
 block's ladder readings (`ladder phase`, `moving to`, `agreement said`: "matched 4 of the 5 sampled", over the
 last 50 compared; `agreement share`, `sampled`), shown on its agent page.
 
+**What a shadow compares: what each run made** (docs/proposals/role-decomposition.md §2; the owner, 2026-12-01:
+for events and actions "the same result on each item", a draft agrees when it "passes the same checks as well";
+`ergostat/ladder/effects.py`). A candidate in shadow is compared with its role's run on everything the run makes, not
+only its commands and its decision word: its **event lines** (kept, at most 50, as data of its `ladder.decided`,
+never recorded as events), its **drafts** (`propose` lines, at most 3) and the **actions** it would ask (`ergostat act`
+in a shadow run records the request in the file `$ERGOSTAT_LADDER_WOULD` names and asks nothing; exit 3). Each item
+either run's events touch is folded twice onto the item as it stood when the role's run started (its projection's own
+fold), once with each run's events: they agree on it when the state and each field either changed are equal (text
+trimmed, numbers within `within`); an item only one of them touched disagrees. Each of the role's drafts must have one
+of the candidate's of the same kind whose edit applies and leaves a model with no more errors and no more of `check`'s
+findings than the role's (the judge's replay and the reviewer are not run on a would-be draft); the candidate drafts
+no more than the role. The actions must be the same, by name and arguments. The run agrees when all of these do.
+`ladder.compared` keeps how (`effects: {decision, items: [k, n], fields: {PROJECTION.FIELD: [k, n]}, drafts, actions,
+differ}`, the role's own events counted, not copied), and the role's readings say agreement per field over the phase
+(`fields`: "ticket.category 41 of 50; ticket.key always agreed (50)").
+
 ## 11. Sources
 
 The external systems a sensor reads. Read only. These are sensors' connections, never a dashboard's data sources:

@@ -66,6 +66,11 @@ through the role's outputs, normalised: `{"outs": {"flow.done": 3}, "verdict": "
   its amount (amounts of zero dropped, so "did nothing" is `{}`);
 - `verdict`: the word it decided: a controller's `decision` line, or the state an item-taking block moved its item to.
 
+**What else a run makes** (2026-12-01, docs/proposals/role-decomposition.md §2, the owner's answers there): a shadow
+also compares the run's events, drafts and asked actions (`ladder/effects.py`; SPEC §10, *What a shadow compares*):
+the events folded onto each item as it stood before the run, agreeing per item and per field; a draft agreeing when it
+passes the same checks as well; the actions by name and arguments. A decision with none of them is as below.
+
 Two decisions **agree** when their verdicts are the same word (case and spaces aside; both none agrees) and they
 command the same outputs, each amount within `within` (0 by default: equal; `10%` a share of the larger). Kinds of
 agreement by pair of rungs:
@@ -207,4 +212,5 @@ Left:
 - **drafting candidates** (section 7): nothing drafts a rule from the decisions yet.
 - an action held for a person and answered in the Inbox is taken there for a flow or an auxiliary; a command to a block
   or a goal's setpoint held that way is refused (it needs the running engine to take it).
-- an item-taking role's decision is its output lines; the state it moves its item to is not compared yet.
+- an item-taking role's decision is its output lines; the state it moves its item to is compared when it moves it by
+  an event line (`effects.py`, 2026-12-01), not when the lease's end moves it.

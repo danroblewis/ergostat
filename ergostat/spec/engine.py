@@ -2358,6 +2358,9 @@ class Engine:
         self.p.events.add("ergostat.stopped", source=SOURCE, data={"pid": os.getpid(), "shard": self.shard})
 
 
+MOST_MADE = 50                                   # a run's event lines and proposals kept for the ladder
+
+
 class Said:
     """A machine block's output lines, recorded as they arrive (``lines``, in the order printed): what it moved, what it
     commanded, what it decided. A run that holds a lease on an item (``item``, ``fence``): its event lines are about
@@ -2376,6 +2379,8 @@ class Said:
         self.moved: dict[str, float] = {}
         self.outs: dict[str, float] = {}         # what it commanded on each output, its decision as the ladder reads it
         self.verdict: str | None = None          # the word it decided (a decision line)
+        self.made: list[dict] = []               # its event lines as printed, and its proposals: what the ladder compares
+        self.drafts: list = []                   # (ladder/effects.py; bounded)
         self.refused: list[str] = []
         self.bare: float | None = None
         self.json_lines = 0
@@ -2541,6 +2546,8 @@ class Said:
             self.verdict = str(obj["decision"])
             return
         if "propose" in obj:                          # a change to the model, from any block: validated, then queued
+            if len(self.drafts) < MOST_MADE:
+                self.drafts.append(obj["propose"])
             from ..numbers import improve
             try:
                 got = improve.submit(self.e.p, self.b.name, obj["propose"], run=self.run_id, at=self.at)
@@ -2638,6 +2645,9 @@ class Said:
             self.pending.append({"type": t, "item": obj.get("item"), "source": self.b.name, "causedby": self.run_id,
                                  "data": data, "id": store.line_id(), "at": self.at,
                                  **{k: obj[k] for k in ("patch", "set") if obj.get(k) is not None}})
+            if len(self.made) < MOST_MADE:
+                self.made.append({"type": t, "item": obj.get("item"), "data": data,
+                                  **{k: obj[k] for k in ("patch", "set") if obj.get(k) is not None}})
             self.counts["events"] += 1
             return
         r = self.target(obj)

@@ -184,6 +184,15 @@ def cmd_act(args) -> int:
             return 2
         vals[k] = v
     wait = parse_duration(args.wait, "--wait") if args.wait else 0.0
+    import json
+    import os
+
+    from ..ladder.effects import WOULD
+    if os.environ.get(WOULD):                            # a ladder candidate deciding beside its role: recorded, never asked
+        with open(os.environ[WOULD], "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"action": args.name, "args": vals}) + "\n")
+        print(f"{args.name}: would be asked (a candidate in shadow decides without acting: never taken)", file=sys.stderr)
+        return program.EXIT["requested"]
     from ..calls.client import Refused
     from ..calls.ops import act_key
     from . import fast

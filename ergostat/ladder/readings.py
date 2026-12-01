@@ -20,7 +20,7 @@ def blank() -> dict:
     return {"seq": 0, "phase": None, "since": None, "window": deque(maxlen=N), "compared": 0, "agreed": 0,
             "compared_all": 0, "skipped": {}, "decided": 0, "approved": {}, "corrected": 0, "held": {},
             "cost": {"candidate": [0.0, 0], "incumbent": [0.0, 0]}, "moves": [], "dismissed_at": None,
-            "dismissed_to": None, "dismissed_time": None, "alone": None, "last": None, "first": None}
+            "dismissed_to": None, "dismissed_time": None, "alone": None, "last": None, "first": None, "fields": {}, "made": {}}
 
 
 def step(s: dict, e: dict) -> None:
@@ -35,7 +35,7 @@ def step(s: dict, e: dict) -> None:
         s["alone"] = ({"since": t, "from": d.get("from"), "was": d.get("was")} if s["phase"] == "alone" else None)
         s["window"].clear()
         s.update(compared=0, agreed=0, skipped={}, decided=0, approved={}, corrected=0, held={},
-                 cost={"candidate": [0.0, 0], "incumbent": [0.0, 0]})
+                 cost={"candidate": [0.0, 0], "incumbent": [0.0, 0]}, fields={}, made={})
         return
     if what == "dismissed":
         s["dismissed_at"], s["dismissed_to"], s["dismissed_time"] = s["compared_all"], d.get("to"), t
@@ -44,7 +44,7 @@ def step(s: dict, e: dict) -> None:
     if ph and ph != s["phase"] and what in ("decided", "skipped"):   # the phase changed by hand: counted afresh
         s["phase"], s["since"] = ph, t
         s["window"].clear()
-        s.update(compared=0, agreed=0, skipped={}, decided=0, approved={}, corrected=0)
+        s.update(compared=0, agreed=0, skipped={}, decided=0, approved={}, corrected=0, fields={}, made={})
     if what == "decided":
         s["decided"] += 1
         if d.get("cost") is not None:
@@ -66,6 +66,7 @@ def step(s: dict, e: dict) -> None:
         if inc.get("cost") is not None:
             c = s["cost"]["incumbent"]
             c[0], c[1] = c[0] + float(inc["cost"]), c[1] + 1
+        made(s, d.get("effects") or {})
         h = s["held"].get(str(d.get("about")))
         if h is not None and not ok:
             h["incumbent"] = inc.get("decision")
@@ -76,6 +77,29 @@ def step(s: dict, e: dict) -> None:
         else:
             s["corrected"] += 1
         s["held"].pop(str(d.get("about")), None)
+
+
+def made(s: dict, eff: dict) -> None:
+    """What the runs made, agreement kept per field (``PROJECTION.FIELD``: how often the candidate's fold of it
+    matched) and per part (items, drafts, actions), over the phase (effects.py)."""
+    for f, kn in (eff.get("fields") or {}).items():
+        c = s["fields"].setdefault(f, [0, 0])
+        c[0], c[1] = c[0] + int(kn[0]), c[1] + int(kn[1])
+    for part in ("items", "drafts"):
+        if part in eff:
+            c = s["made"].setdefault(part, [0, 0])
+            c[0], c[1] = c[0] + int(eff[part][0]), c[1] + int(eff[part][1])
+    if "actions" in eff:
+        c = s["made"].setdefault("actions", [0, 0])
+        c[0], c[1] = c[0] + bool(eff["actions"]), c[1] + 1
+
+
+def by_field(s: dict) -> dict:
+    """Agreement per field, and said: "ticket.key always agreed (50); ticket.title 41 of 50"."""
+    fields = {f: {"agreed": k, "n": n} for f, (k, n) in sorted(s["fields"].items())}
+    words = [f"{f} always agreed ({x['n']})" if x["agreed"] == x["n"] else f"{f} {x['agreed']} of {x['n']}"
+             for f, x in fields.items()]
+    return {"fields": fields, "said": "; ".join(words)}
 
 
 def fold(p, role: str) -> dict:
@@ -170,6 +194,7 @@ def readings(p, spec, role: str, now: float | None = None) -> dict:
             "agreement": agreement(s), "compared": s["compared"], "skipped": dict(s["skipped"]),
             "decided": s["decided"], "approved": dict(s["approved"]), "corrected": s["corrected"],
             "held": list(s["held"].values()), "cost": cost, "since": s["since"],
+            "fields": by_field(s), "made": {k: {"agreed": v[0], "n": v[1]} for k, v in s["made"].items()},
             "outcomes": outcomes(p, spec, role, s["since"] or s["first"], now), "moves": list(s["moves"])}
 
 

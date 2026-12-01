@@ -93,11 +93,25 @@ def agree(a: dict, b: dict, within: float = 0.0, share: bool = False) -> bool:
     return True
 
 
+def lean(d: dict) -> dict:
+    """An incumbent's decision as ``ladder.compared`` keeps it: its events and drafts are in the record already (caused
+    by its run), so only how many."""
+    out = {k: v for k, v in d.items() if k not in ("events", "drafts")}
+    for k in ("events", "drafts"):
+        if d.get(k):
+            out[k] = len(d[k])
+    return out
+
+
 def said(d: dict | None) -> str:
     """A decision in words: "flow.done 3, urgent"; "nothing"."""
     if not d:
         return "nothing"
     parts = [f"{k} {v:g}" for k, v in (d.get("outs") or {}).items()] + ([d["verdict"]] if d.get("verdict") else [])
+    for k, word in (("events", "event"), ("drafts", "draft"), ("actions", "action")):
+        n = d.get(k) if isinstance(d.get(k), int) else len(d.get(k) or [])
+        if n:
+            parts.append(f"{n} {word}{'s' if n != 1 else ''}")
     return ", ".join(parts) or "nothing"
 
 
@@ -136,8 +150,9 @@ def skipped(p, role, about, phase, why, sampled=None, at=None) -> dict:
                                      **({"sampled": sampled} if sampled is not None else {})}, at=at)
 
 
-def compared(p, role, about, ok: bool, incumbent: dict, at=None) -> dict:
-    return _add(p, "compared", role, {"about": about, "agree": bool(ok), "incumbent": incumbent}, at=at)
+def compared(p, role, about, ok: bool, incumbent: dict, at=None, effects: dict | None = None) -> dict:
+    return _add(p, "compared", role, {"about": about, "agree": bool(ok), "incumbent": incumbent,
+                                      **({"effects": effects} if effects else {})}, at=at)
 
 
 def approved(p, role, about, action, by, at=None) -> dict:
@@ -161,10 +176,11 @@ def dismissed(p, role, to: dict, why: str, by: str, at=None) -> dict:
 # ---- the phases
 
 def shadow(p, role: str, mv, about, incumbent: dict, incumbent_by: str, decide, budget_why=None, run=None,
-           incumbent_cost=None, rng=None, at=None) -> dict:
+           incumbent_cost=None, rng=None, at=None, compare=None) -> dict:
     """The incumbent acted (``incumbent``, its decision); the candidate decides on the same input, sampled, never
     acting. ``decide()`` → (decision, cost); ``budget_why``: why the day's budget leaves no room (then skipped, never
-    queued). Returns what happened: ``{"skipped": why}`` or ``{"decision", "agree"}``."""
+    queued); ``compare(candidate's, incumbent's)`` → (agree, how): what each made compared (``effects.py``; by default
+    the decisions alone). Returns what happened: ``{"skipped": why}`` or ``{"decision", "agree"}``."""
     s = draw(mv.sample, rng)
     if not s["chosen"]:
         skipped(p, role, about, mv.phase, "sample", s, at=at)
@@ -178,10 +194,15 @@ def shadow(p, role: str, mv, about, incumbent: dict, incumbent_by: str, decide, 
         skipped(p, role, about, mv.phase, f"the candidate failed: {type(e).__name__}: {e}", s, at=at)
         return {"skipped": "failed"}
     decided(p, role, mv.to, mv.phase, about, dec, run=run, cost=cost, sampled=s, at=at)
-    ok = agree(dec, incumbent, mv.within, mv.share)
-    compared(p, role, about, ok, {"decision": incumbent, "by": incumbent_by,
-                                  **({"cost": incumbent_cost} if incumbent_cost is not None else {})}, at=at)
-    return {"decision": dec, "agree": ok}
+    how = None
+    if compare is not None:
+        ok, how = compare(dec, incumbent)
+    else:
+        ok = agree(dec, incumbent, mv.within, mv.share)
+    compared(p, role, about, ok, {"decision": lean(incumbent), "by": incumbent_by,
+                                  **({"cost": incumbent_cost} if incumbent_cost is not None else {})}, at=at,
+             effects=how if how and set(how) - {"decision"} else None)
+    return {"decision": dec, "agree": ok, **({"effects": how} if how else {})}
 
 
 def approval(p, role: str, mv, about, decide, act, person: bool, incumbent_by: str, decide_incumbent=None,
