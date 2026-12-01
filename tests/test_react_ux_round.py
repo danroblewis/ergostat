@@ -64,6 +64,7 @@ def test_the_inbox_says_who_asks_as_a_link_and_no_panel_is_red(browser, site):
 
 def test_a_goals_loops_are_links_and_blocks_sums_carry_their_signs(browser, site):
     pg = opened(browser, site + GOAL + "?design=current")
+    pg.locator(".dash-row-fold", has_text="More about this goal").click()     # (Story 3: the rest, folded)
     loops = panel(pg, "Its runbook")                                    # its loops a reading of its runbook
     blocks = loops.locator("a", has_text="tasks-running-on-time (Blocks)")
     blocks.wait_for(timeout=WAIT)

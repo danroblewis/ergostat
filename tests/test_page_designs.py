@@ -85,7 +85,7 @@ def _as_dashboards(pages: dict, items: dict) -> dict:
 # an item page of their own
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
-                 "projection"}, set()),
+                 "projection"}, {"ergostat.inbox"}),
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
     "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),

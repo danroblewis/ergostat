@@ -94,9 +94,9 @@ def test_a_goal_met_draws_no_steps_and_one_stuck_draws_them_linked(browser, tmp_
     server, url = serve(p)
     try:
         pg = opened(browser, url + "/goals/inbox-short")
-        pg.locator("[data-panel=value]").first.wait_for(timeout=WAIT)
+        pg.locator("[data-panel=off]").first.wait_for(timeout=WAIT)
         assert settled(pg) == []
-        assert pg.locator("[data-panel=stuck]").count() == 0 and pg.locator("[data-panel=funnel]").count() == 0
+        assert pg.locator("[data-panel=steps]").count() == 0 and pg.locator("[data-panel=funnel]").count() == 0
         pg.close()
     finally:
         stop(server)
@@ -106,12 +106,12 @@ def test_a_goal_met_draws_no_steps_and_one_stuck_draws_them_linked(browser, tmp_
     server, url = serve(p)
     try:
         pg = opened(browser, url + "/goals/inbox-short")
-        steps = pg.locator("[data-panel=stuck]")
+        steps = pg.locator("[data-panel=steps]")
         first = steps.locator("tr", has_text="it stops here")
         first.wait_for(timeout=WAIT)
         assert "the worker has never run" in first.inner_text()
         assert first.locator("a").get_attribute("href").endswith("/worker")
-        assert "Its correction, step by step" in steps.inner_text()
+        assert "Where its loop stops, step by step" in steps.inner_text()
         assert settled(pg) == []
         pg.close()
     finally:

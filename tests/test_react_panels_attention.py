@@ -120,13 +120,14 @@ def test_a_goal_off_says_where_its_loop_stops_on_its_row_and_each_step_in_its_de
         assert settled(pg) == []
         row.locator("a", has_text="goal inbox-short").click()      # its own page: its correction at work, each a
         pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)      # panel (SPEC §8, A goal's page)
-        value = pg.locator("[data-panel=value].panel-kind-time-chart")       # its value, where it should be shaded,
+        value = pg.locator("[data-panel=off].panel-kind-time-chart")         # its value, where it should be shaded,
         value.locator("[data-band]").first.wait_for(timeout=WAIT)            # its state and trend said above it
         assert value.locator(".panel-says, .says").first.inner_text().startswith("stuck")
-        steps = pg.locator("[data-panel=stuck].panel-kind-table")    # its loop step by step: a table of the model
+        steps = pg.locator("[data-panel=steps].panel-kind-table")    # its loop step by step: a table of the model
         steps.locator("tr", has_text="the worker has never run").first.wait_for(timeout=WAIT)   # query's steps
         assert "it stops here" in steps.locator("tr", has_text="the worker has never run").first.inner_text()
         assert steps.locator("a", has_text="the worker has never run").first.get_attribute("href").endswith("/worker")
+        pg.locator(".dash-row-fold", has_text="More about this goal").click()    # (Story 3: the rest, folded)
         acting = pg.locator("[data-panel=acting]")                         # what acts on it: its agent, by its rung
         acting.locator("a", has_text="worker").first.wait_for(timeout=WAIT)
         assert acting.locator(".rung").count() >= 1 or "program" in acting.inner_text().lower()

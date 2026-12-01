@@ -1502,9 +1502,15 @@
      "size": "full",
      "fit": true,
      "query": {
-      "preset": "inbox-decisions"
+      "model": "all | inbox | where state = waiting | sort asked | as table"
      },
-     "repeat": "row"
+     "repeat": "row",
+     "draw": {
+      "answer": "inbox",
+      "why": "root",
+      "link": "entry",
+      "empty": "Nothing waits for you."
+     }
     },
     {
      "panel": "graph",
@@ -1929,339 +1935,118 @@
    "panels": [
     {
      "panel": "document",
-     "id": "summary",
-     "title": "Summary",
+     "id": "head",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+      "model": "all | goal $goal | where kind = goal | show name, state, keeps, stuck at, who acts | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
+      "crumbs": "address",
+      "kind": "goal",
+      "name": "name",
       "columns": [
        {
-        "name": "notes",
-        "title": ""
+        "name": "state"
        },
        {
-        "name": "belongs to",
-        "title": ""
-       },
-       {
-        "name": "projection",
-        "format": "link",
-        "to": "projection",
-        "none": "none (no projection matches this id)"
-       },
-       {
-        "name": "state",
-        "text": [
-         "{state}, entered {entered|ago}",
-         "{state}"
-        ]
-       },
-       {
-        "name": "expected done",
-        "text": [
-         "{expected done|time} (90% by {expected by|time}); {expected why}",
-         "{expected done|time} (90% by {expected by|time})",
-         "{expected done|time}",
-         "not scheduled: {expected why}"
-        ]
-       },
-       {
-        "name": "events",
-        "format": "number"
-       },
-       {
-        "name": "first",
-        "format": "ago"
-       },
-       {
-        "name": "latest",
-        "text": [
-         "{latest}, {last|ago}",
-         "{latest}"
-        ]
-       },
-       {
-        "name": "on the diagrams"
-       },
-       {
-        "name": "examples",
-        "title": "its newest events, whole"
+        "name": "keeps"
        }
       ]
-     }
+     },
+     "says": [
+      "Stuck at {stuck at}. Who acts: {who acts}.",
+      "Stuck at {stuck at}.",
+      "{state}: it keeps {keeps}."
+     ]
     },
     {
      "panel": "time-chart",
-     "id": "value",
-     "title": "Its value, where it should be shaded",
+     "id": "off",
+     "title": "1  What's off",
      "size": "full",
      "fit": true,
-     "query": {
-      "model": "all | goal $goal | show r, y | as series"
-     },
+     "quiet": true,
+     "note": "the goal's value against its setpoint over the window, each time it missed marked",
+     "query": [
+      {
+       "id": "y",
+       "model": "all | goal $goal | where kind = goal | show r, y | as series"
+      },
+      {
+       "id": "x",
+       "model": "all | goal $goal | where kind = goal | crossings | as table"
+      }
+     ],
      "draw": {
       "mode": "response",
-      "empty": "No readings in the window yet."
+      "marks": {
+       "query": "x",
+       "label": "crossing"
+      },
+      "empty": "Not measurable yet: the goal has no reading in the window."
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
      },
      "says": {
       "query": {
-       "model": "all | goal $goal | where kind = goal | show state, keeps, value, how far, trend | as table"
+       "model": "all | goal $goal | where kind = goal | show state, keeps, value, how far, times off, off since | as table"
       },
       "text": [
-       "{state} · it keeps {keeps}; now {value|number}, {how far} · {trend}",
-       "{state} · it keeps {keeps}; now {value|number} · {trend}",
-       "{state} · it keeps {keeps}; now {value|number}",
-       "{state} · it keeps {keeps}"
-      ]
-     }
-    },
-    {
-     "panel": "table",
-     "id": "stuck",
-     "title": "Its correction, step by step",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "note": "while it misses its setpoint: where its loop stops, or where its correction is",
-     "query": {
-      "model": "all | goal $goal | steps | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "title": "step",
-        "name": "link",
-        "format": "link",
-        "to": "path",
-        "text": "{says}"
-       },
-       {
-        "title": "",
-        "name": "stops",
-        "none": ""
-       }
-      ],
-      "flex": "link"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "funnel",
-     "title": "Its changes so far",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | goal $goal | funnel | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "title": "changes",
-        "name": "link",
-        "format": "link",
-        "to": "path",
-        "text": "{says}"
-       },
-       {
-        "name": "changes",
-        "format": "bar"
-       },
-       {
-        "name": "stopped by",
-        "format": "list",
-        "none": ""
-       }
-      ]
-     }
-    },
-    {
-     "panel": "table",
-     "id": "acting",
-     "title": "What acts on it",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "model": "all | goal $goal | where kind = block | show name, rung, state, failing, runs today, spend today | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "name",
-        "title": "agent",
-        "format": "link",
-        "to": "agent"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       "state",
-       {
-        "name": "failing",
-        "title": "its last run",
-        "none": ""
-       },
-       {
-        "name": "runs today",
-        "format": "number"
-       },
-       {
-        "name": "spend today",
-        "title": "cost today",
-        "format": "number",
-        "unit": "USD"
-       }
-      ],
-      "flex": "state",
-      "empty": "Nothing acts for it: no block serves it, and no valve of its loop has an agent."
-     }
-    },
-    {
-     "panel": "table",
-     "id": "acting-runs",
-     "title": "Their latest runs",
-     "size": "m",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | goal $goal | where kind = block | runs | first 15 | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "id",
-        "title": "run",
-        "format": "link",
-        "to": "item",
-        "text": "{started|ago}"
-       },
-       {
-        "name": "block",
-        "title": "agent",
-        "format": "link",
-        "to": "agent"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       "outcome",
-       {
-        "name": "produced",
-        "text": [
-         "{error}",
-         "{produced}"
-        ],
-        "none": "produced nothing"
-       },
-       {
-        "name": "took",
-        "format": "duration",
-        "none": ""
-       },
-       {
-        "name": "cost",
-        "format": "number",
-        "unit": "USD",
-        "none": ""
-       }
-      ],
-      "flex": "produced"
-     }
-    },
-    {
-     "panel": "document",
-     "id": "measure",
-     "title": "What measures it",
-     "size": "m",
-     "fit": true,
-     "query": {
-      "model": "all | goal $goal | where kind = goal | show stock, sensors, last read, measured from, measured by | as document"
-     },
-     "draw": {
-      "format": "fields",
-      "columns": [
-       {
-        "name": "stock",
-        "title": "it holds"
-       },
-       {
-        "name": "sensors"
-       },
-       {
-        "name": "last read"
-       },
-       {
-        "name": "measured from"
-       },
-       {
-        "name": "measured by"
-       }
-      ]
-     }
-    },
-    {
-     "panel": "document",
-     "id": "runbook",
-     "title": "Its runbook",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | goal $goal | where kind = goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document"
-     },
-     "draw": {
-      "format": "fields"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "feedback-loops",
-     "title": "Its feedback loops",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | goal $goal | loops | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "link",
-        "title": "loop",
-        "format": "link",
-        "to": "path",
-        "text": "{loop} {name}"
-       },
-       "polarity",
-       "closes",
-       "drawn"
+       "{state}: it keeps {keeps}; now {value|number}, {how far} · missed {times off} times in the window, off since {off since|clock}",
+       "{state}: it keeps {keeps}; now {value|number}, {how far}",
+       "{state}: it keeps {keeps}; now {value|number}",
+       "{state}: it keeps {keeps}"
       ]
      }
     },
     {
      "panel": "spans",
-     "id": "state-timeline",
+     "id": "acted",
+     "title": "What acted",
      "size": "full",
      "fit": true,
      "quiet": true,
+     "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
      "query": {
-      "preset": "item-state-timeline"
-     }
+      "model": "all | goal $goal | where kind = block | runs | as table"
+     },
+     "draw": {
+      "lane": "block",
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "emphasis": "failed",
+      "still_open": "outline",
+      "now": true,
+      "range": "window",
+      "empty": "No block of its loop has run in this window."
+     },
+     "axis": "share"
     },
     {
      "panel": "diagram",
      "id": "loop",
-     "title": "Its loop alone",
+     "title": "2  What it's connected to",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "its loop, cut from the Blocks diagram: where it stops is marked with its word",
      "query": {
-      "model": "all | goal $goal | as dynamics"
+      "model": "all | goal $goal | as control"
      },
-     "size": "l"
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "mark": {
+       "stops": "off"
+      },
+      "notes": "stuck"
+     }
     },
     {
      "panel": "table",
@@ -2269,8 +2054,9 @@
      "title": "Its parts along the loop",
      "size": "full",
      "fit": true,
+     "quiet": true,
      "query": {
-      "model": "all | goal $goal | parts | as table"
+      "model": "all | goal $goal | where kind = goal | parts | as table"
      },
      "draw": {
       "columns": [
@@ -2305,156 +2091,583 @@
         "name": "reading",
         "title": "last",
         "text": [
-         "{reading} {last|ago}",
+         "{reading}, {last|ago}",
          "{reading}"
-        ]
+        ],
+        "off": "stops"
        }
       ],
+      "emphasis": "stops",
       "flex": "reading",
       "empty": "Its loop has no parts the model names."
      }
     },
     {
      "panel": "document",
-     "id": "control",
-     "title": "Its control loop, from u to y",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | goal $goal | where kind = goal | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document"
-     },
-     "draw": {
-      "format": "fields"
-     }
-    },
-    {
-     "panel": "table",
-     "id": "proposals",
-     "title": "Proposed for its loop",
+     "id": "cause",
+     "title": "3  Likely cause",
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "Accept applies the edit shown (checked, else put back); a step test approved runs while ergostat runs; a dismissed one is not offered again until the loop changes in the model.",
+     "note": "what holds most of the items its stock counts, followed to its root (ergostat held-up)",
      "query": {
-      "model": "all | goal $goal | proposals | as table"
+      "model": "all | goal $goal | where kind = goal | show root, who acts, how, holds, root evidence | as document"
      },
      "draw": {
-      "answer": "control",
-      "flex": "reason",
+      "format": "fields",
       "columns": [
        {
-        "name": "kind",
-        "title": ""
-       },
-       "title",
-       "reason",
-       {
-        "name": "diff",
-        "format": "code",
-        "lines": true,
-        "none": ""
+        "name": "root"
        },
        {
-        "name": "actions",
-        "format": "actions"
+        "name": "who acts"
+       },
+       {
+        "name": "how",
+        "format": "code"
+       },
+       {
+        "name": "holds"
+       },
+       {
+        "name": "root evidence",
+        "title": "evidence",
+        "format": "list",
+        "lines": true
        }
-      ]
+      ],
+      "empty": "No root traced: no unfinished item its stock counts is held."
      }
     },
     {
      "panel": "table",
-     "id": "crossings",
-     "size": "m",
+     "id": "steps",
+     "title": "Where its loop stops, step by step",
+     "size": "full",
      "fit": true,
-     "title": "Its crossings",
-     "note": "In the window, the newest 20 first: each a link to what was recorded from it to the next.",
+     "quiet": true,
      "query": {
-      "model": "all | goal $goal | crossings | as table"
+      "model": "all | goal $goal | where kind = goal | steps | as table"
      },
      "draw": {
       "columns": [
        {
+        "title": "step",
         "name": "link",
+        "format": "link",
+        "to": "path",
+        "text": "{says}"
+       },
+       {
+        "title": "",
+        "name": "stops",
+        "none": ""
+       }
+      ],
+      "flex": "link"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "items",
+     "title": "4  Look closer: its items",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the unfinished items its stock counts, the one waiting longest first; choose one to see what its loop's blocks did with it",
+     "query": {
+      "model": "all | goal $goal | where kind = goal | items | where counted | show id, name, state, entered, waiting | sort entered | first 25 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "entered",
+        "title": "in it for",
+        "format": "ago"
+       },
+       {
+        "name": "waiting",
+        "title": "why it is not done",
+        "none": ""
+       }
+      ],
+      "flex": "waiting",
+      "empty": "No unfinished item its stock counts."
+     },
+     "on": {
+      "click": {
+       "set": "look",
+       "from": "id"
+      }
+     }
+    },
+    {
+     "panel": "table",
+     "id": "runs",
+     "title": "Runs of its loop's blocks that touched it",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | goal $goal | where kind = block | runs | where item = $look | sort -started | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
         "title": "when",
         "format": "link",
-        "to": "path",
-        "text": "{time|time}"
+        "to": "item",
+        "text": "{started|ago}"
        },
        {
-        "name": "crossing"
+        "name": "block",
+        "format": "link",
+        "to": "agent"
        },
        {
-        "name": "value",
-        "format": "number"
+        "name": "rung",
+        "format": "rung"
        },
        {
-        "name": "how far",
+        "name": "outcome",
+        "text": [
+         "{outcome}: {error}",
+         "{outcome}"
+        ],
+        "off": "failed"
+       },
+       {
+        "name": "took",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
+       },
+       {
+        "name": "said",
         "none": ""
        }
       ],
-      "flex": "how far",
-      "empty": "It did not cross its bound in the window."
-     }
-    },
-    {
-     "panel": "table",
-     "id": "decisions",
-     "title": "Its controller's decisions",
-     "size": "m",
-     "fit": true,
-     "note": "In the window, alike when only their numbers differ, commonest first.",
-     "query": {
-      "model": "all | goal $goal | decisions | sort -count | as table"
+      "flex": "said",
+      "page": 10,
+      "empty": "No run of its loop's blocks touched this item."
      },
-     "draw": {
-      "columns": [
-       {
-        "name": "count",
-        "format": "number"
-       },
-       {
-        "name": "link",
-        "title": "decision",
-        "format": "link",
-        "to": "path",
-        "text": "{decision}"
-       }
-      ],
-      "flex": "link",
-      "empty": "No decision of its controller recorded in the window: what its agents ran and proposed is told apart, with what acts on it."
+     "on": {
+      "click": {
+       "set": "run",
+       "from": "id"
+      }
      }
     },
     {
      "panel": "document",
-     "id": "fields",
-     "title": "Fields",
+     "id": "log",
+     "title": "Its log",
      "size": "full",
      "fit": true,
+     "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
      "query": {
-      "model": "all | item $item | items | fields | as document"
+      "model": "all | item $run | items | show log | as document"
      },
      "draw": {
-      "format": "fields",
-      "empty": "No fields: its events carry no data."
+      "format": "log-tail",
+      "column": "log",
+      "lines": 15,
+      "empty": "Choose a run above: its log is drawn here."
+     }
+    },
+    {
+     "panel": "transcript",
+     "id": "transcript",
+     "title": "Its AI session's transcript",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $run | sessions | events | as log"
+     },
+     "draw": {
+      "fold": {
+       "tools": "line",
+       "thinking": "folded"
+      },
+      "cut": 6,
+      "controls": [
+       "expand",
+       "thinking",
+       "raw"
+      ]
      }
     },
     {
      "panel": "log",
-     "id": "history",
-     "title": "History",
+     "id": "its-events",
+     "title": "Its events",
      "size": "full",
      "fit": true,
-     "live": true,
+     "note": "the chosen item's own events, its moves and field changes",
      "query": {
-      "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+      "model": "all | item $look | items | events | where not type ~ claude.* | as log"
      },
      "draw": {
       "changes": true,
+      "compact": true,
       "page": 25,
-      "empty": "Nothing recorded about it yet."
+      "empty": "Choose an item above."
      }
+    },
+    {
+     "row": "More about this goal",
+     "collapsed": true,
+     "panels": [
+      {
+       "panel": "document",
+       "id": "summary",
+       "title": "Summary",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "layout": "row",
+        "columns": [
+         {
+          "name": "notes",
+          "title": ""
+         },
+         {
+          "name": "belongs to",
+          "title": ""
+         },
+         {
+          "name": "projection",
+          "format": "link",
+          "to": "projection",
+          "none": "none (no projection matches this id)"
+         },
+         {
+          "name": "state",
+          "text": [
+           "{state}, entered {entered|ago}",
+           "{state}"
+          ]
+         },
+         {
+          "name": "expected done",
+          "text": [
+           "{expected done|time} (90% by {expected by|time}); {expected why}",
+           "{expected done|time} (90% by {expected by|time})",
+           "{expected done|time}",
+           "not scheduled: {expected why}"
+          ]
+         },
+         {
+          "name": "events",
+          "format": "number"
+         },
+         {
+          "name": "first",
+          "format": "ago"
+         },
+         {
+          "name": "latest",
+          "text": [
+           "{latest}, {last|ago}",
+           "{latest}"
+          ]
+         },
+         {
+          "name": "on the diagrams"
+         },
+         {
+          "name": "examples",
+          "title": "its newest events, whole"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "funnel",
+       "title": "Its changes so far",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | goal $goal | funnel | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "title": "changes",
+          "name": "link",
+          "format": "link",
+          "to": "path",
+          "text": "{says}"
+         },
+         {
+          "name": "changes",
+          "format": "bar"
+         },
+         {
+          "name": "stopped by",
+          "format": "list",
+          "none": ""
+         }
+        ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "acting",
+       "title": "What acts on it",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "model": "all | goal $goal | where kind = block | show name, rung, state, failing, runs today, spend today | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "name",
+          "title": "agent",
+          "format": "link",
+          "to": "agent"
+         },
+         {
+          "name": "rung",
+          "format": "rung"
+         },
+         "state",
+         {
+          "name": "failing",
+          "title": "its last run",
+          "none": ""
+         },
+         {
+          "name": "runs today",
+          "format": "number"
+         },
+         {
+          "name": "spend today",
+          "title": "cost today",
+          "format": "number",
+          "unit": "USD"
+         }
+        ],
+        "flex": "state",
+        "empty": "Nothing acts for it: no block serves it, and no valve of its loop has an agent."
+       }
+      },
+      {
+       "panel": "document",
+       "id": "measure",
+       "title": "What measures it",
+       "size": "m",
+       "fit": true,
+       "query": {
+        "model": "all | goal $goal | where kind = goal | show stock, sensors, last read, measured from, measured by | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "columns": [
+         {
+          "name": "stock",
+          "title": "it holds"
+         },
+         {
+          "name": "sensors"
+         },
+         {
+          "name": "last read"
+         },
+         {
+          "name": "measured from"
+         },
+         {
+          "name": "measured by"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "document",
+       "id": "runbook",
+       "title": "Its runbook",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | goal $goal | where kind = goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document"
+       },
+       "draw": {
+        "format": "fields"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "feedback-loops",
+       "title": "Its feedback loops",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | goal $goal | loops | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "link",
+          "title": "loop",
+          "format": "link",
+          "to": "path",
+          "text": "{loop} {name}"
+         },
+         "polarity",
+         "closes",
+         "drawn"
+        ]
+       }
+      },
+      {
+       "panel": "document",
+       "id": "control",
+       "title": "Its control loop, from u to y",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | goal $goal | where kind = goal | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document"
+       },
+       "draw": {
+        "format": "fields"
+       }
+      },
+      {
+       "panel": "table",
+       "id": "proposals",
+       "title": "Proposed for its loop",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "Accept applies the edit shown (checked, else put back); a step test approved runs while ergostat runs; a dismissed one is not offered again until the loop changes in the model.",
+       "query": {
+        "model": "all | goal $goal | proposals | as table"
+       },
+       "draw": {
+        "answer": "control",
+        "flex": "reason",
+        "columns": [
+         {
+          "name": "kind",
+          "title": ""
+         },
+         "title",
+         "reason",
+         {
+          "name": "diff",
+          "format": "code",
+          "lines": true,
+          "none": ""
+         },
+         {
+          "name": "actions",
+          "format": "actions"
+         }
+        ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "decisions",
+       "title": "Its controller's decisions",
+       "size": "m",
+       "fit": true,
+       "note": "In the window, alike when only their numbers differ, commonest first.",
+       "query": {
+        "model": "all | goal $goal | decisions | sort -count | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "count",
+          "format": "number"
+         },
+         {
+          "name": "link",
+          "title": "decision",
+          "format": "link",
+          "to": "path",
+          "text": "{decision}"
+         }
+        ],
+        "flex": "link",
+        "empty": "No decision of its controller recorded in the window: what its agents ran and proposed is told apart, with what acts on it."
+       }
+      },
+      {
+       "panel": "document",
+       "id": "fields",
+       "title": "Fields",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | item $item | items | fields | as document"
+       },
+       "draw": {
+        "format": "fields",
+        "empty": "No fields: its events carry no data."
+       }
+      },
+      {
+       "panel": "log",
+       "id": "history",
+       "title": "History",
+       "size": "full",
+       "fit": true,
+       "live": true,
+       "query": {
+        "model": "all | item $item | items | events | where not type ~ claude.* | as log"
+       },
+       "draw": {
+        "changes": true,
+        "page": 25,
+        "empty": "Nothing recorded about it yet."
+       }
+      }
+     ]
     }
-   ]
+   ],
+   "variables": {
+    "look": {
+     "values": "none",
+     "default": "first",
+     "title": "item"
+    },
+    "run": {
+     "values": "none",
+     "default": "first",
+     "title": "run"
+    }
+   }
   },
   "item": {
    "title": "An item",
@@ -3123,6 +3336,503 @@
      "default": "none"
     }
    }
+  }
+ },
+ "items": {
+  "ergostat.inbox": {
+   "title": "An Inbox entry",
+   "variables": {
+    "look": {
+     "values": "none",
+     "default": "first",
+     "title": "item"
+    },
+    "run": {
+     "values": "none",
+     "default": "first",
+     "title": "run"
+    }
+   },
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | show title, state, asked, subject | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "inbox entry",
+      "trail": true,
+      "name": "title",
+      "columns": [
+       {
+        "name": "state"
+       },
+       {
+        "name": "asked",
+        "format": "ago"
+       },
+       {
+        "name": "subject",
+        "title": "about",
+        "format": "code"
+       }
+      ]
+     }
+    },
+    {
+     "panel": "decisions",
+     "id": "asked",
+     "title": "What you are asked",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | inbox | where id = $item | where state = waiting | as table"
+     },
+     "draw": {
+      "answer": "inbox",
+      "why": "root"
+     },
+     "repeat": "row"
+    },
+    {
+     "panel": "document",
+     "id": "answered",
+     "title": "What you answered",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | where state != waiting | show state, by, answered, note | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "state",
+        "title": "answer"
+       },
+       {
+        "name": "by"
+       },
+       {
+        "name": "answered",
+        "format": "time"
+       },
+       {
+        "name": "note",
+        "none": ""
+       }
+      ]
+     },
+     "says": [
+      "{state} by {by}, {answered|time} ({answered|ago}) · note \"{note}\"",
+      "{state} by {by}, {answered|time} ({answered|ago})",
+      "{state}"
+     ]
+    },
+    {
+     "panel": "time-chart",
+     "id": "off",
+     "title": "1  What's off",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the goal's value against its setpoint over the window, each time it missed marked",
+     "query": [
+      {
+       "id": "y",
+       "model": "all | about $item | where kind = goal | show r, y | as series"
+      },
+      {
+       "id": "x",
+       "model": "all | about $item | where kind = goal | crossings | as table"
+      }
+     ],
+     "draw": {
+      "mode": "response",
+      "marks": {
+       "query": "x",
+       "label": "crossing"
+      },
+      "empty": "Not measurable yet: what it is about has no reading in the window."
+     },
+     "axis": "share",
+     "on": {
+      "drag": "window"
+     },
+     "says": {
+      "query": {
+       "model": "all | about $item | where kind = goal | show state, keeps, value, how far, times off, off since | as table"
+      },
+      "text": [
+       "{state}: it keeps {keeps}; now {value|number}, {how far} · missed {times off} times in the window, off since {off since|clock}",
+       "{state}: it keeps {keeps}; now {value|number}, {how far}",
+       "{state}: it keeps {keeps}; now {value|number}",
+       "{state}: it keeps {keeps}"
+      ]
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "acted",
+     "title": "What acted",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
+     "query": {
+      "model": "all | about $item | where kind = block | runs | as table"
+     },
+     "draw": {
+      "lane": "block",
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "emphasis": "failed",
+      "still_open": "outline",
+      "now": true,
+      "range": "window",
+      "empty": "No block of its loop has run in this window."
+     },
+     "axis": "share"
+    },
+    {
+     "panel": "diagram",
+     "id": "loop",
+     "title": "2  What it's connected to",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "its loop, cut from the Blocks diagram: where it stops is marked with its word",
+     "query": {
+      "model": "all | about $item | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "mark": {
+       "stops": "off"
+      },
+      "notes": "stuck"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "parts",
+     "title": "Its parts along the loop",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | about $item | where kind = goal | parts | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind",
+        "title": "part"
+       },
+       {
+        "name": "name",
+        "text": [
+         "{name}, {mode}",
+         "{name}"
+        ]
+       },
+       {
+        "name": "agent",
+        "title": "filled by",
+        "format": "link",
+        "to": "agent",
+        "text": [
+         "{agent}",
+         "{filled}"
+        ],
+        "none": ""
+       },
+       {
+        "name": "rung",
+        "format": "rung",
+        "none": ""
+       },
+       {
+        "name": "reading",
+        "title": "last",
+        "text": [
+         "{reading}, {last|ago}",
+         "{reading}"
+        ],
+        "off": "stops"
+       }
+      ],
+      "emphasis": "stops",
+      "flex": "reading",
+      "empty": "Its loop has no parts the model names."
+     }
+    },
+    {
+     "panel": "document",
+     "id": "cause",
+     "title": "3  Likely cause",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "what holds most of the items its stock counts, followed to its root (ergostat held-up)",
+     "query": {
+      "model": "all | about $item | where kind = goal | show root, who acts, how, holds, root evidence | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "columns": [
+       {
+        "name": "root"
+       },
+       {
+        "name": "who acts"
+       },
+       {
+        "name": "how",
+        "format": "code"
+       },
+       {
+        "name": "holds"
+       },
+       {
+        "name": "root evidence",
+        "title": "evidence",
+        "format": "list",
+        "lines": true
+       }
+      ],
+      "empty": "No root traced: no unfinished item its stock counts is held."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "steps",
+     "title": "Where its loop stops, step by step",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | about $item | where kind = goal | steps | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "title": "step",
+        "name": "link",
+        "format": "link",
+        "to": "path",
+        "text": "{says}"
+       },
+       {
+        "title": "",
+        "name": "stops",
+        "none": ""
+       }
+      ],
+      "flex": "link"
+     }
+    },
+    {
+     "panel": "table",
+     "id": "items",
+     "title": "4  Look closer: its items",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the unfinished items its stock counts, the one waiting longest first; choose one to see what its loop's blocks did with it",
+     "query": {
+      "model": "all | about $item | where kind = goal | items | where counted | show id, name, state, entered, waiting | sort entered | first 25 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "item",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "{name}",
+         "{id}"
+        ]
+       },
+       {
+        "name": "state"
+       },
+       {
+        "name": "entered",
+        "title": "in it for",
+        "format": "ago"
+       },
+       {
+        "name": "waiting",
+        "title": "why it is not done",
+        "none": ""
+       }
+      ],
+      "flex": "waiting",
+      "empty": "No unfinished item its stock counts."
+     },
+     "on": {
+      "click": {
+       "set": "look",
+       "from": "id"
+      }
+     }
+    },
+    {
+     "panel": "table",
+     "id": "runs",
+     "title": "Runs of its loop's blocks that touched it",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | about $item | where kind = block | runs | where item = $look | sort -started | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "when",
+        "format": "link",
+        "to": "item",
+        "text": "{started|ago}"
+       },
+       {
+        "name": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "outcome",
+        "text": [
+         "{outcome}: {error}",
+         "{outcome}"
+        ],
+        "off": "failed"
+       },
+       {
+        "name": "took",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
+       },
+       {
+        "name": "said",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "page": 10,
+      "empty": "No run of its loop's blocks touched this item."
+     },
+     "on": {
+      "click": {
+       "set": "run",
+       "from": "id"
+      }
+     }
+    },
+    {
+     "panel": "document",
+     "id": "log",
+     "title": "Its log",
+     "size": "full",
+     "fit": true,
+     "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
+     "query": {
+      "model": "all | item $run | items | show log | as document"
+     },
+     "draw": {
+      "format": "log-tail",
+      "column": "log",
+      "lines": 15,
+      "empty": "Choose a run above: its log is drawn here."
+     }
+    },
+    {
+     "panel": "transcript",
+     "id": "transcript",
+     "title": "Its AI session's transcript",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $run | sessions | events | as log"
+     },
+     "draw": {
+      "fold": {
+       "tools": "line",
+       "thinking": "folded"
+      },
+      "cut": 6,
+      "controls": [
+       "expand",
+       "thinking",
+       "raw"
+      ]
+     }
+    },
+    {
+     "panel": "log",
+     "id": "its-events",
+     "title": "Its events",
+     "size": "full",
+     "fit": true,
+     "note": "the chosen item's own events, its moves and field changes",
+     "query": {
+      "model": "all | item $look | items | events | where not type ~ claude.* | as log"
+     },
+     "draw": {
+      "changes": true,
+      "compact": true,
+      "page": 25,
+      "empty": "Choose an item above."
+     }
+    },
+    {
+     "row": "More about this entry",
+     "collapsed": true,
+     "panels": [
+      {
+       "panel": "log",
+       "id": "history",
+       "title": "History",
+       "size": "full",
+       "fit": true,
+       "live": true,
+       "query": {
+        "model": "all | item $item | items | events | as log"
+       },
+       "draw": {
+        "changes": true,
+        "page": 25,
+        "empty": "Nothing recorded about it yet."
+       }
+      }
+     ]
+    }
+   ]
   }
  }
 }

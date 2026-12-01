@@ -145,7 +145,8 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
    colour: a block working now (`live`) or the loop's current step (`mark`) is drawn heavier, the step with its word.
    `compact`: the sums, the actuators and the stock, with r and y alone (no captions, no sensor box, no inner values). */
 
-export type RowDraw = { values?: "live" | "none"; live?: boolean; mark?: boolean | { part: string; says?: string }; notes?: "stuck" | boolean };
+export type RowDraw = { values?: "live" | "none"; live?: boolean; mark?: boolean | { part: string; says?: string } | { stops: "off" };
+  notes?: "stuck" | boolean };
 
 const RB = { W: 56, H: 44, SLOT: 104, SUM: 24, Y: 96, LOW: 206 };
 const RUNG: Record<string, string> = { ai: "AI", "narrow-ai": "narrow AI", person: "person", decision: "decision", program: "program", rule: "rule" };
@@ -197,9 +198,9 @@ function Sig({ x, y, sym, sub, value, title, show }: { x: number; y: number; sym
   );
 }
 
-function Box({ x, y, fn, heavy, dashed, part, cap, sub, word, to, compact }: {
+function Box({ x, y, fn, heavy, dashed, part, cap, sub, word, tone, to, compact }: {
   x: number; y: number; fn: string; heavy?: boolean; dashed?: boolean; part: string; cap?: string; sub?: string;
-  word?: string; to?: string | null; compact?: boolean }) {
+  word?: string; tone?: string | null; to?: string | null; compact?: boolean }) {
   const cx = x + RB.W / 2;
   const f = fn === "1/s" ? <>1/<tspan className="lr-mi">s</tspan></> : fn;
   return (
@@ -209,7 +210,8 @@ function Box({ x, y, fn, heavy, dashed, part, cap, sub, word, to, compact }: {
       {!compact && cap && <text x={cx} y={y + RB.H + 18} textAnchor="middle" className="lr-cap">
         {to ? <Go to={to}><tspan className="lr-name">{cap}</tspan></Go> : <tspan className="lr-name">{cap}</tspan>}</text>}
       {!compact && sub && <text x={cx} y={y + RB.H + 32} textAnchor="middle" className="lr-cap">{sub}</text>}
-      {word && <text x={cx} y={y + RB.H + (compact ? 18 : 48)} textAnchor="middle" className="lr-word">{word}</text>}
+      {word && <text x={cx} y={y + RB.H + (compact ? 18 : 48)} textAnchor="middle"
+        className={`lr-word${tone === "off" ? " lr-off" : tone === "warn" ? " lr-warn" : ""}`} data-tone={tone || undefined}>{word}</text>}
     </g>
   );
 }
@@ -217,8 +219,14 @@ function Box({ x, y, fn, heavy, dashed, part, cap, sub, word, to, compact }: {
 /** One goal's loop, drawn as the row it is. */
 export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: RowDraw; compact?: boolean }) {
   const values = !compact && draw.values === "live";
-  const mark = draw.mark === true ? row.step : draw.mark && typeof draw.mark === "object" ? { says: "", ...draw.mark } : null;
+  // `mark: {stops: off}` (the owner, 2026-11-30): the step where a stuck loop stops, its word for what stopped in red
+  // ("failed"), a quiet step's in amber ("waiting for you"); only that one part, everything else ink (invariant 13)
+  const stops = !!draw.mark && typeof draw.mark === "object" && "stops" in draw.mark;
+  const mark: { part: string; says: string; tone?: string | null } | null = stops
+    ? (row.step?.stuck ? { part: row.step.part, says: `stops here: ${row.step.word || "stops"}`, tone: row.step.tone || "off" } : row.step)
+    : draw.mark === true ? row.step : draw.mark && typeof draw.mark === "object" ? { says: "", ...(draw.mark as { part: string; says?: string }) } : null;
   const marked = (part: string) => !!mark && mark.part === part;
+  const tone = mark?.tone ?? null;
   const ctl = row.controller;
   const blocks: any[] = [ctl ? { ...ctl, kind: "block" } : { kind: "none" }, ...(row.chain || []).map((c: any) => ({ ...c, kind: "block" }))];
   if (row.valve?.drawn) blocks.push({ ...row.valve, kind: "valve" });
@@ -268,12 +276,12 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
           </g>
         );
         const part = b.kind === "valve" ? "valve" : b.block;
-        const word = marked(part) ? mark.says : b.role === "valve" && marked("valve") ? mark.says : undefined;
+        const word = marked(part) ? mark!.says : b.role === "valve" && marked("valve") ? mark!.says : undefined;
         return (
           <g key={i}>
             <Box x={x} y={top} fn={negGain && i === 0 && b.kind !== "valve" && b.fn ? `−${b.fn}` : b.fn} heavy={marked(part) || !!word || (!!draw.live && b.running)} part={part}
               cap={b.kind === "valve" ? b.flow : b.block} sub={b.kind === "valve" ? (b.block ? `valve, by ${b.block}` : "valve") : rungWords(b)}
-              word={word} to={b.kind === "valve" ? null : agentHref(b.block)} compact={compact} />
+              word={word} tone={word ? tone : null} to={b.kind === "valve" ? null : agentHref(b.block)} compact={compact} />
             {wire}
             {i === 0 && !last && after("u", row.u?.value, `u, the controller's output: ${row.u?.value}`)}
             {last && row.v && after("v", vv, `v, ${row.valve?.flow}: ${vv}`)}
@@ -295,7 +303,8 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         </g>
       )}
       <Wire pts={[[cx2 + RB.SUM / 2, RB.Y], [xp, RB.Y]]} />
-      <Box x={xp} y={top} fn={row.process?.fn || "P"} part="process" heavy={marked("process")} word={marked("process") ? mark.says : undefined}
+      <Box x={xp} y={top} fn={row.process?.fn || "P"} part="process" heavy={marked("process")} word={marked("process") ? mark!.says : undefined}
+        tone={marked("process") ? tone : null}
         cap={row.process?.name} sub={row.process?.fn === "P" && !row.process?.identified ? "P, not identified" : row.process?.says}
         to={null} compact={compact} />
       {/* y out, and back along the one return path through the sensor */}
@@ -308,7 +317,8 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
       ) : (
         <>
           <Wire pts={[[xb, RB.Y], [xb, low], [xs + RB.W, low]]} />
-          <Box x={xs} y={low - RB.H / 2} fn={sen.fn} part="sensor" heavy={marked("sensor")} word={marked("sensor") ? mark.says : undefined}
+          <Box x={xs} y={low - RB.H / 2} fn={sen.fn} part="sensor" heavy={marked("sensor")} word={marked("sensor") ? mark!.says : undefined}
+            tone={marked("sensor") ? tone : null}
             cap={sen.name} sub={[sen.rung, sen.every].filter(Boolean).join(", ")} to={null} />
           <Wire pts={[[xs, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />
           <Sig x={Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}

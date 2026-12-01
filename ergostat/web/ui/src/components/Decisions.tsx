@@ -34,6 +34,10 @@ export type Entry = {
     /** a goal suggested from the record: the level it read, and what it found there (inbox/entries.py) */
     level?: SuggestedLevel | null };
   from?: { name?: string; rung?: string | null };
+  /** why it is asked, in a line: what holds the goal it is about (C12 `why`: a column of its row, its goal's root) */
+  root?: string | null;
+  /** the address its title opens (C12 `link: entry`: its own page, the Inbox entry's); none: its `link` */
+  page?: string;
 };
 
 /** The level a setpoint was suggested from: its points ([time, level]) over the span it read, p90, max, now, the hold. */
@@ -178,8 +182,10 @@ export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: st
         </span>
       </div>
       <div className="wait-title">
-        {e.link ? <AppLink className="plain" to={e.link}><b>{title}</b></AppLink> : <b>{title}</b>}
+        {e.page || e.link ? <AppLink className="plain" to={(e.page || e.link)!}><b>{title}</b></AppLink> : <b>{title}</b>}
       </div>
+      {e.root && <div className="wait-why muted" data-why>why: {e.root}</div>}
+      {e.page && e.link && <div className="wait-why"><AppLink to={e.link}>What it is about</AppLink></div>}
       {e.waits && <div className="wait-waits" data-waits>{e.waits}</div>}
       <Change e={e} title={title} />
       <Evidence e={e} />

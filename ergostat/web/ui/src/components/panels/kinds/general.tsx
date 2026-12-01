@@ -530,8 +530,20 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
 
 /** C8: a text its query answers, or with `draw: {text}` the panel's own words (a note: asks nothing). */
 function DocumentFrame(p: FrameProps) {
+  const { bound } = useScope();
   const text = (p.def.draw as any)?.text;
-  return typeof text === "string" ? <DocumentWritten {...p} text={text} /> : <DocumentAsked {...p} />;
+  if (typeof text === "string") return <DocumentWritten {...p} text={text} />;
+  // (as a Log and a Transcript: while a variable its model query names has none chosen, it asks nothing and waits,
+  //  saying its empty words: a run's log before a run is chosen)
+  const q = p.def.query && typeof p.def.query === "object" && !Array.isArray(p.def.query) ? p.def.query as Record<string, any> : {};
+  const waiting = typeof q.model === "string" ? named(q.model, Object.keys(bound), "model").filter((n) => !bound[n]?.values.length) : [];
+  if (!waiting.length) return <DocumentAsked {...p} />;
+  if (p.def.quiet) return null;
+  return (
+    <PanelFrame panel={{ ...asQueryPanel(p.def), title: p.def.title ?? "", note: p.def.note }} tools={p.tools} className="panel-kind-document">
+      <p className="muted">{(p.def.draw as any)?.empty || `Nothing chosen yet: ${waiting.map((n) => `$${n}`).join(", ")}.`}</p>
+    </PanelFrame>
+  );
 }
 
 function DocumentWritten({ def, tools, text }: FrameProps & { text: string }) {
@@ -827,12 +839,15 @@ function GraphFrame({ def: declared, every, refreshKey, tools }: FrameProps) {
 }
 
 /** A decision a row of its query: the row's `fields` (an ergostat.inbox item's, as JSON) its entry. */
-function entriesOf(rows: Row[]): Entry[] {
+function entriesOf(rows: Row[], draw: { why?: string; link?: string } = {}): Entry[] {
   const now = nowS();
   return rows.map((r) => {
     let fields: any = r.fields;
     if (typeof fields === "string") { try { fields = JSON.parse(fields); } catch { fields = {}; } }
-    return entryOf({ id: r.id, fields: fields || {}, first: r.asked ?? r.first }, now);
+    const e = entryOf({ id: r.id, fields: fields || {}, first: r.asked ?? r.first }, now);
+    // (C12 `why`: a line of why it is asked, from its row; `link: entry`: its title opens the entry's own page)
+    return { ...e, ...(draw.why && r[draw.why] ? { root: String(r[draw.why]) } : {}),
+      ...(draw.link === "entry" ? { page: itemHref(String(r.id)) } : {}) };
   });
 }
 
@@ -840,9 +855,10 @@ function entriesOf(rows: Row[]): Entry[] {
  *  itself, so an entry answered stays in place while it is held (Decisions.tsx useHeld). */
 function DecisionsFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every ?? 5000, refreshKey);
+  if (def.quiet && c.results && !rowsOf(rowsResult(c)).rows.length) return null;   // (quiet: an entry answered asks nothing)
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => <Decisions entries={entriesOf(rowsOf(rowsResult(c)).rows)} empty={c.draw.empty} />}
+      {() => <Decisions entries={entriesOf(rowsOf(rowsResult(c)).rows, c.draw)} empty={c.draw.empty} />}
     </Framed>
   );
 }

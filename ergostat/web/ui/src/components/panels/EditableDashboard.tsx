@@ -465,7 +465,7 @@ function VariablesRow() {
       {listed.map(([name, v]) => {
         const values = s.options(name) || [];
         const chosen = s.chosen(name);
-        const first = v.default === "all" ? "All" : v.default === "latest" ? "Latest" : v.default === "none" ? "All" : v.default;
+        const first = v.default === "all" ? "All" : v.default === "latest" ? "Latest" : v.default === "first" ? "First" : v.default === "none" ? "All" : v.default;
         return (
           <label key={name} className="dash-var small">
             <span className="muted">{v.title || name}</span>

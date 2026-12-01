@@ -83,9 +83,10 @@ def test_a_goals_page_is_its_objects_item_page_and_old_links_lead_there(browser,
     for start in ("/goals/inbox-short", "/item/ergostat.goal/inbox-short"):
         pg = opened(browser, objs + start)
         pg.wait_for_url("**/goals/inbox-short", timeout=WAIT)
-        assert heading(pg) == "inbox-short"
+        assert heading(pg).split()[-1] == "inbox-short"          # (its head: the kind word, goal, before its name)
         for kind in ("document", "log"):
             pg.locator(f".panel-kind-{kind}").first.wait_for(timeout=WAIT)
+        pg.locator(".dash-row-fold", has_text="More about this goal").click()    # (Story 3: the rest, folded)
         pg.locator("[data-panel=runbook] .general-fields").wait_for(timeout=WAIT)     # its runbook: a goal's readings
         pg.locator("[data-panel=parts] tbody tr", has_text="controller").wait_for(timeout=WAIT)   # its loop, in order
         pg.locator(".panel-kind-log", has_text="loop.off").wait_for(timeout=WAIT)   # each crossing

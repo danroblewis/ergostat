@@ -108,7 +108,7 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
       if (c != null) out[name] = { values: [c], all: false };
       else if (v.default === "all") out[name] = { values: all, all: true };
       else if (v.default === "none") out[name] = { values: [], all: false };
-      else if (v.default === "latest") {
+      else if (v.default === "latest" || v.default === "first") {
         const first = v.values ? all[0] : offered[name];
         out[name] = { values: first != null ? [first] : [], all: false };
       } else out[name] = { values: [v.default], all: false };

@@ -715,6 +715,10 @@ svg.lr .lr-name { fill: var(--ink); font-weight: 600; }
 svg.lr a .lr-name:hover { fill: var(--accent); }
 svg.lr a:focus-visible { outline: 2px solid var(--accent); }
 svg.lr .lr-word { fill: var(--ink); font-weight: 600; font-size: var(--canvas); }
+/* the one part where a stuck loop stops (mark: {stops: off}; the owner, 2026-11-30): its word in red, a quiet step's in
+   amber, always with the word (invariant 13) */
+svg.lr .lr-word.lr-off { fill: var(--bad); }
+svg.lr .lr-word.lr-warn { fill: var(--warn); }
 svg.lr .lr-sign { fill: var(--ink); font-size: var(--canvas-lg); }
 .bd-sum-sign { fill: var(--ink); font-size: var(--canvas-lg); pointer-events: none; }
 .bd .bd-dot { fill: var(--ink); }
@@ -1298,6 +1302,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }
 .table-key-field { margin-right: var(--sp-1); font-weight: 600; }
 .table-caption { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
+.cell-off { color: var(--bad); }        /* a cell whose row says it stops there (C1 column off: its words carry the word) */
 .cell-bar { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 6rem; vertical-align: middle; }
 .cell-bar-track { flex: 1; height: 0.6em; background: var(--fill); border-radius: var(--radius); position: relative; min-width: 3rem; }
 .cell-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: var(--radius); }
