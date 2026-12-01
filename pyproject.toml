@@ -7,6 +7,11 @@ dependencies = [
     "pyyaml>=6.0.3",
 ]
 
+[project.optional-dependencies]
+# An optional extra for an opt-in feature, never imported by the core (the owner, 2026-12-01): modelling's structure
+# finder (discover: true) runs sdlab's kalman_lna in a process of its own with these. uv tool install 'ergostat[discover]'
+discover = ["numpy==2.5.4", "scipy==1.18.1", "numba==0.68.0"]
+
 [project.scripts]
 ergostat = "ergostat.cli:main"
 

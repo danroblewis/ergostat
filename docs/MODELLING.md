@@ -499,7 +499,8 @@ stock, a delay or a cause the model lacks from the pattern in the residuals, or 
 another form: a residual and a poor fit say where to look, and the guidelines above say what to write.
 
 **Structure discovery** (`use: modelling` with `discover: true`; SPEC §12e, *Discovery*) is where the record says
-what the model lacks. A program, the structure finder, runs sdlab's kalman_lna on the model's own stocks' recent
+what the model lacks (it needs the optional extra: `uv tool install 'ergostat[discover]'`; without it, `check` says
+so and nothing runs). A program, the structure finder, runs sdlab's kalman_lna on the model's own stocks' recent
 readings (a bounded window, `discover-points` steps) with the model's boundary declared (outside flows only where
 the model has them) and a few **free series** (metric series no part of the model reads, chosen by how much they move
 with the stocks' residuals), given as drivers, never as stocks. The stocks are hidden states moved by flows, with

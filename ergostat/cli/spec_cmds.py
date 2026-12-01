@@ -174,6 +174,9 @@ def discovery_line(spec) -> str | None:
     import shlex
     b, words = spec.blocks[dv.BLOCK], {}
     args = shlex.split(str(b.params.get("run") or ""))
+    own = "--search" not in args or args.index("--search") == len(args) - 1    # (the vendored search, not a stand-in)
+    if own and (said := dv.needs_extra()):
+        return f"structure discovery: not running: {said}."
     for i, a in enumerate(args[:-1]):
         if a.startswith("--") and a != "--search":
             words[a[2:]] = args[i + 1]
@@ -256,7 +259,7 @@ def check_yaml(args, path: Path) -> int:
     if (left := accept_line(spec)) is not None:     # what the judge's policy leaves for the owner (owner, 2026-11-30)
         print(c(left, "dim"))
     if (said_d := discovery_line(spec)) is not None:   # structure discovery: on or off, and that it is inferred
-        print(c(said_d, "dim"))
+        print(c(said_d, "warn" if "not running" in said_d else "dim"))
     if (said_u := use_line(spec)) is not None:          # the page's use recorded, or not (understanding.py)
         print(c(said_u, "dim"))
     if spec.systems:                             # what each system contains, from the graph (SPEC §4a): a note

@@ -45,7 +45,7 @@ import math
 import os
 import re
 import shlex
-import shutil
+import sys
 import subprocess
 import time
 from pathlib import Path
@@ -61,11 +61,26 @@ SEARCH = Path(__file__).resolve().parents[1] / "library" / "templates" / "modell
 GRACE = 30.0                     # seconds past the search's budget before its process is stopped
 
 
-def search_command() -> list[str]:
-    """The vendored search, run by uv (which provides numpy, scipy and numba from its pins); [] when uv is not here."""
-    uv = shutil.which("uv")
-    return [uv, "run", "--quiet", "--script", str(SEARCH)] if uv else []
+EXTRA = ("numpy", "scipy", "numba")       # the optional extra ergostat[discover] (pyproject.toml), pinned there
+NEEDS_EXTRA = "discover: true needs the discover extra: uv tool install 'ergostat[discover]'"
 
+
+def search_command() -> list[str]:
+    """The vendored search, run by ergostat's own interpreter in a process of its own: nothing installed or fetched
+    at runtime (the owner, 2026-12-01); its packages are the extra, installed with ergostat."""
+    return [sys.executable, str(SEARCH)]
+
+
+def missing() -> list[str]:
+    """The extra's packages this interpreter lacks: located, never imported (ergostat's core never imports them)."""
+    import importlib.util
+    return [m for m in EXTRA if importlib.util.find_spec(m) is None]
+
+
+def needs_extra() -> str | None:
+    """What to say when the extra is missing (``check``, the block's run), or None when it is installed."""
+    gone = missing()
+    return f"{NEEDS_EXTRA} (this ergostat lacks {', '.join(gone)})" if gone else None
 
 
 def on(spec) -> bool:
@@ -276,8 +291,8 @@ def search(req: dict, command: list[str] | None = None, timeout: float | None = 
     """The search run as a program of its own (``command``: the vendored one by default), the request on its standard
     input, stopped at ``timeout`` (the budget and a grace); its answer, or ``{"error": ...}``."""
     cmd = command or search_command()
-    if not cmd:
-        return {"error": "uv is not on the PATH: the search needs uv run --script to provide numpy, scipy and numba"}
+    if command is None and (said := needs_extra()):         # the vendored search without its extra: never run
+        return {"error": said}
     limit = timeout if timeout is not None else float(req.get("budget") or 100.0) + GRACE
     try:
         got = subprocess.run(cmd, input=json.dumps(req), capture_output=True, text=True, timeout=limit)

@@ -42,7 +42,7 @@
         (discovery.py: never further back than the window a search reads); prints it
     modelling discover [--points N] [--most N] [--free N] [--budget S] [--search COMMAND ...]
         the structure finder (discovery.py): the stocks' readings and the free series sent to the vendored search
-        (sdlab's kalman_lna, discover/run.py, by uv), what it finds recorded as items of the projection ergostat.discovery,
+        (sdlab's kalman_lna, discover/run.py, with ergostat's interpreter and the discover extra), what it finds recorded as items of the projection ergostat.discovery,
         each inferred; --search, last, names another command (a test's stand-in)
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
@@ -578,12 +578,16 @@ def discover(argv: list[str]) -> int:
     sys.stdin.read()
     from ...numbers import discovery as dv
     p = project()
+    search = [x for x in a.search if x] or None
+    if search is None and (said := dv.needs_extra()):     # the vendored search lacks its extra: said, nothing installed
+        note(f"structure finder: not run: {said}")
+        return 1
     req, info = dv.request(p, a.points, a.most, a.free, a.budget, now=now())
     if req is None:
         note(f"structure finder: nothing searched: {info['why']}")
         return 0
     began = now()
-    answer = dv.search(req, [x for x in a.search if x] or None)
+    answer = dv.search(req, search)
     took = round(now() - began, 1)
     if answer.get("error"):
         note(f"structure finder: the search failed after {took} s ({len(info['stocks'])} stocks, "

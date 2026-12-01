@@ -1,10 +1,6 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["numpy==2.5.4", "scipy==1.18.1", "numba==0.68.0"]
-# ///
 """The structure finder's search: sdlab's kalman_lna (vendored here, see VENDORED.md), run on one request.
 
-    uv run --script run.py [REQUEST.json]        (the request on standard input when no file is named)
+    python run.py [REQUEST.json]        (ergostat's own interpreter; the request on standard input when no file is named)
 
 The request is sdlab's (``sdlab/discovery/api.py``): ``{"stocks": [{"id", "unit"?, "final"?, "group"?}], "run": {"t":
 [step, ...], "levels": {id: [level or null, ...]}}, "inputs"?: {name: [value per step]}, "budget"?: seconds}``. The
@@ -17,7 +13,8 @@ outside flow only where the model has one, so what it finds between the stocks i
 ``budget`` (seconds, default kalman_lna's BUDGET, 100) bounds the whole search: it is kalman_lna's own budget
 (``kalman_budget``) and the timer its nested deadlines read (``outer_left``), so the parts it calls in turn share it;
 past it the search stops and says so. Ergostat never imports this file nor anything beside it: they need numpy, scipy
-and numba, which ``uv run --script`` provides from the pins above, and ergostat's runtime is the standard library."""
+and numba, the optional extra ``ergostat[discover]`` (pyproject.toml), installed with ergostat, never at runtime;
+ergostat's core is the standard library. ``discovery.py`` runs it in a process of its own with ergostat's interpreter."""
 
 from __future__ import annotations
 

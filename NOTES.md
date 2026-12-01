@@ -392,11 +392,16 @@ a disturbance is added to the model.
 - **Discovery arrives, as a hint** (2026-12-01, the owner's request: "let the modelling improver use the sdlab code
   to suggest relationships ... the modelling agent reads the current kalman-lna filter results instead of calling
   them itself"; and "it should see other metrics too"). `use: modelling` with `discover: true` (off by default) runs
-  sdlab's kalman_lna, vendored as a program of its own (numpy by `uv run --script`, never imported by ergostat), on
+  sdlab's kalman_lna, vendored as a program of its own (run with ergostat's interpreter, never imported by ergostat), on
   the stocks' recent readings and a few metric series no part of the model reads, when enough new readings have come.
   What it finds is **inferred** and stays an item of the built-in projection `ergostat.discovery`, never part of the model: it enters
   the model only through a change the improver proposes (citing `discovery:ID`), the judge passes and `accept` (or the
   owner) writes, as every change does (invariant 11).
+- **An optional extra for an opt-in feature, never imported by the core** (2026-12-01, the owner: "it shouldn't install
+  packages at runtime. It should be installed as an extra."). numpy, scipy and numba are `ergostat[discover]`
+  (pyproject.toml, pinned): `uv tool install 'ergostat[discover]'`. The core stays standard-library only; the structure
+  finder runs the vendored search with ergostat's own interpreter, and without the extra it does not run and says so.
+  Nothing in ergostat installs or fetches a package at runtime.
 - **The first use case is AI agents** as a general solution to every role.
 - **Ergostat adds nothing of its own accord**: no built-in agents, no built-in units of work.
 

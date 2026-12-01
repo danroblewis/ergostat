@@ -1,16 +1,14 @@
 """The structure finder's vendored search (``library/templates/modelling/discover/run.py``, sdlab's kalman_lna) on a
 case whose answer is known: two measured stocks, an inflow into the first and an outflow from the second declared
-(the model's boundary), and a flow between them the model lacks. It runs only where ``uv`` can provide numpy, scipy
-and numba without the network (``uv run --offline``): the unit suite never downloads, and ergostat's runtime never
-needs them. Elsewhere it is skipped, saying why."""
+(the model's boundary), and a flow between them the model lacks. It runs only where the optional extra
+``ergostat[discover]`` (numpy, scipy, numba) is installed, run as the finder runs it (ergostat's own interpreter,
+nothing installed at runtime); elsewhere it is skipped, saying why."""
 
 from __future__ import annotations
 
-import json
 import math
 import random
-import shutil
-import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,14 +41,12 @@ def case(n: int = 240, seed: int = 1) -> dict:
 
 
 def search(request: dict) -> dict:
-    uv = shutil.which("uv")
-    if uv is None:
-        pytest.skip("uv is not on the PATH: the search needs uv run --script to provide numpy, scipy and numba")
-    got = subprocess.run([uv, "run", "--offline", "--quiet", "--script", str(RUN)], input=json.dumps(request),
-                         capture_output=True, text=True, timeout=300)
-    if got.returncode != 0 and not got.stdout.strip().startswith("{"):
-        pytest.skip(f"uv cannot provide numpy, scipy and numba here without the network: {got.stderr.strip()[-300:]}")
-    return json.loads(got.stdout)
+    """The search as the finder runs it (``discovery.search``): ergostat's own interpreter, a process of its own."""
+    from ergostat.numbers import discovery as dv
+    if dv.missing():
+        pytest.skip(f"the discover extra is not installed here (no {', '.join(dv.missing())}): uv sync --extra discover")
+    assert dv.search_command()[:2] == [sys.executable, str(RUN)]
+    return dv.search(request)
 
 
 @pytest.mark.slow
@@ -99,3 +95,18 @@ def test_a_free_series_found_driving_a_stock():
 def test_too_little_record_is_said_not_guessed():
     got = search({**case(n=8), "budget": 20})
     assert "error" in got or not [f for f in got.get("flows") or [] if f.get("from") and f.get("to")]
+
+
+def test_the_core_never_imports_the_extra():
+    """numpy, scipy and numba are imported only under the vendored search's folder, which ergostat never imports."""
+    import ast
+    root = RUN.parents[4]
+    found = []
+    for f in sorted(root.rglob("*.py")):
+        if RUN.parent in f.parents:
+            continue
+        for node in ast.walk(ast.parse(f.read_text())):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
+            found += [f"{f.relative_to(root)}: {n}" for n in names if n.split(".")[0] in ("numpy", "scipy", "numba")]
+    assert found == []

@@ -9146,8 +9146,12 @@ Structure discovery (2026-12-01, the owner's: "let the modelling improver use th
 discovery NOTES.md's design stance kept room for. It is part of `use: modelling`, **off** unless `discover: true`
 (invariant 12), and costs no AI: the **structure finder** (the template's block `structure-finder`, a program,
 `ergostat/numbers/discovery.py`) runs sdlab's `kalman_lna` search, vendored as a program of its own
-(`library/templates/modelling/discover/run.py`, its VENDORED.md; run by `uv run --script`, which provides numpy, scipy
-and numba from its pins: ergostat never imports it, and nothing else under `ergostat/` imports numpy).
+(`library/templates/modelling/discover/run.py`, its VENDORED.md), run with ergostat's own interpreter in a process of its
+own. Its numpy, scipy and numba are the optional extra `ergostat[discover]` (pyproject.toml, pinned; `uv tool install
+'ergostat[discover]'`), installed with ergostat, never at runtime: nothing installs or fetches a package while ergostat
+runs. Without the extra the finder does not run, and `check` and the block's run say so: "discover: true needs the
+discover extra: uv tool install 'ergostat[discover]'". Ergostat never imports the search, and nothing else under
+`ergostat/` imports numpy).
 
 **When.** The model's own stocks' readings since the last search, on average a stock (counted in the metrics store,
 never further back than the window a search reads), are a stock, `new-readings`, read every minute by `modelling

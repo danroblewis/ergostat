@@ -14,7 +14,7 @@ name: chirp
 
 uses:                        # all AI on: modelling drafts, judges, accepts and designs pages (asked and unasked),
                              # within ai-daily: 50 dollars a day at most (README, "What it spends")
-  modelling: {use: modelling, with: {ai: true, ai-daily: 50, pages: auto, accept: all, discover: true, record-use: true, ladder: draft}}   # ladder: draft: a cheaper replacement drafted for each AI role you add (a rule with no AI, else a program the AI tier writes, replayed on the role's runs before it shadows); discover: no AI, no money; a search of up to 100 s of CPU an hour (uv fetches numpy, scipy, numba once); record-use: the pages you open and the queries you run, recorded for the sensors of understanding (asked-again, unresolved-chains, asked-of-agents)
+  modelling: {use: modelling, with: {ai: true, ai-daily: 50, pages: auto, accept: all, discover: true, record-use: true, ladder: draft}}   # ladder: draft: a cheaper replacement drafted for each AI role you add (a rule with no AI, else a program the AI tier writes, replayed on the role's runs before it shadows); discover: no AI, no money; a search of up to 100 s of CPU an hour (needs the discover extra: README); record-use: the pages you open and the queries you run, recorded for the sensors of understanding (asked-again, unresolved-chains, asked-of-agents)
 
 daemons:                     # each a collector: started once, its events recorded as it prints them
   ec2-feed:

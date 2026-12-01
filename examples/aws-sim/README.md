@@ -18,6 +18,12 @@ within `ai-daily`; the first projections usually appear within minutes of the fi
 backfill at once), and the stocks, flows and goals over the drafter's and the improver's next runs (the improver at
 most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait.
 
+**Install ergostat with the discover extra** (`uv tool install 'ergostat[discover]'`, or `uv tool upgrade` an install
+that has it): the example turns on modelling's structure discovery (`discover: true`), whose search needs numpy, scipy
+and numba. They are an optional extra, installed with ergostat, never at runtime; without it the structure finder
+does not run and `ergostat check` says so. Discovery costs no AI and no money: a search of at most 100 s of CPU, at
+most once an hour, when the stocks have 60 new readings.
+
 **What it spends.** The example turns all of modelling's AI on: `ai: true`, `accept: all` (every change the judge
 and the reviewer pass is written at once, recorded as by policy; only actions on the world wait for you), `pages:
 auto` (questions answered with a page when you ask, and the page designer unasked: a page for each projection, Inbox

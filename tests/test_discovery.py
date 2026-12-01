@@ -301,6 +301,28 @@ def test_the_stand_in_improver_proposes_a_strong_stable_flow(tmp_path, monkeypat
     assert dv.proposal({**x, "about": ["stock.a", "stock.b"]}, p.model.spec) is not None
 
 
+def test_without_the_discover_extra_it_says_so_and_installs_nothing(tmp_path, monkeypatch, capsys):
+    """The vendored search needs the optional extra ergostat[discover]; without it the finder does not run: check and
+    the block's run say plainly how to install it, and no process is started (nothing is installed or fetched)."""
+    from ergostat.cli.spec_cmds import discovery_line
+    p = project(tmp_path)
+    (tmp_path / "ergostat.yaml").write_text("\n".join(x for x in (tmp_path / "ergostat.yaml").read_text().splitlines()
+                                                      if "discover-search" not in x) + "\n")
+    p = Project(mdl.load(tmp_path))
+    readings(p, time.time())
+    monkeypatch.setattr(dv, "missing", lambda: ["numpy", "scipy", "numba"])
+    started = []
+    monkeypatch.setattr(dv.subprocess, "run", lambda *a, **k: started.append(a) or pytest.fail("a process was started"))
+    monkeypatch.setattr(dv.subprocess, "Popen", lambda *a, **k: started.append(a) or pytest.fail("a process was started"))
+    said = "discover: true needs the discover extra: uv tool install 'ergostat[discover]'"
+    assert discovery_line(p.model.spec).startswith(f"structure discovery: not running: {said}")
+    assert run_program(p, monkeypatch) == 1
+    assert said in capsys.readouterr().err
+    assert dv.search({"stocks": [], "run": {"t": [], "levels": {}}})["error"].startswith(said)
+    assert started == [] and not p.events.query(n=None, type="ergostat.discovery.*")
+    assert dv.search_command()[0] == sys.executable          # ergostat's own interpreter, never uv run or pip
+
+
 HIDDEN = {**ANSWER, "hidden": ["a~b"],
           "flows": [*ANSWER["flows"], {"from": "a", "to": "a~b", "rate": {"form": "proportional", "stock": "a", "k": 0.1}},
                     {"from": "a~b", "to": "b", "rate": {"form": "proportional", "stock": "a~b", "k": 0.25}}],
