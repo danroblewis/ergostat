@@ -31,12 +31,27 @@ export function Menu({ label, children, title, className = "", buttonClassName =
     const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") setOpen(false); };
     document.addEventListener("click", outside);
     document.addEventListener("keydown", esc);
-    pop.current?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+    // a menu in a row that scrolls (the nav's tabs) is fixed, placed by its button, so the row never clips it; it
+    // follows its button as anything under it scrolls
+    const p = pop.current, b = box.current;
+    const fixed = !!p && getComputedStyle(p).position === "fixed";
+    const place = () => {
+      if (!p || !b) return;
+      const r = b.getBoundingClientRect();
+      p.style.top = `${r.bottom + 4}px`;
+      p.style.left = right ? "auto" : `${r.left}px`;
+      p.style.right = right ? `${window.innerWidth - r.right}px` : "auto";
+    };
+    if (fixed) place();
+    const scrolled = (ev: Event) => { if (!p?.contains(ev.target as Node)) place(); };
+    if (fixed) document.addEventListener("scroll", scrolled, true);
+    p?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("click", outside);
       document.removeEventListener("keydown", esc);
+      if (fixed) document.removeEventListener("scroll", scrolled, true);
     };
-  }, [open]);
+  }, [open, right]);
 
   return (
     <span ref={box} className={`menu${right ? " right" : ""}${up ? " up" : ""} ${className}`.trim()}>

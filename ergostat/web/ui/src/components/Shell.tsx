@@ -150,7 +150,7 @@ function NewDashboard({ path }: { path: string }) {
   if (isPublic()) return null;
   const making = isNewDashboard(search);
   return (
-    <button type="button" className={`ghost nav-new${making ? " on" : ""}`} title="A new dashboard: saved under a name, it is in the nav bar"
+    <button type="button" className={`ghost nav-new${making ? " on" : ""}`} onMouseEnter={placeWords} onFocus={placeWords} title="A new dashboard: saved under a name, it is in the nav bar"
       aria-label="New dashboard" aria-current={making ? "page" : undefined}
       onClick={() => navigate(newDashboardHref(path), { state: { newDashboard: Date.now() } })}>+<span className="nav-new-words">new dashboard</span></button>
   );
@@ -175,7 +175,7 @@ function NewProjection({ scope, path, taken }: { scope: string; path: string; ta
   };
   if (!asking) {
     return (
-      <button type="button" className="ghost nav-new" title="A new projection: named, then defined and tried on its own page"
+      <button type="button" className="ghost nav-new" onMouseEnter={placeWords} onFocus={placeWords} title="A new projection: named, then defined and tried on its own page"
         aria-label="New projection" onClick={() => setAsking(true)}>+<span className="nav-new-words">new projection</span></button>
     );
   }
@@ -395,4 +395,14 @@ function WindowMenu() {
       {at && <Menu.Item onSelect={() => setAt(null)}>Back to live</Menu.Item>}
     </Menu>
   );
+}
+
+/** The words under a nav bar's + are fixed (the bar scrolls sideways, and would clip them), placed under it as it is
+ *  pointed at or focused. */
+function placeWords(ev: { currentTarget: HTMLElement }) {
+  const words = ev.currentTarget.querySelector<HTMLElement>(".nav-new-words");
+  if (!words) return;
+  const r = ev.currentTarget.getBoundingClientRect();
+  words.style.top = `${r.bottom}px`;
+  words.style.left = `${r.left}px`;
 }

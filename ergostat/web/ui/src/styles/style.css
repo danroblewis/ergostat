@@ -194,8 +194,11 @@ label.check { display: inline-flex; align-items: center; gap: var(--sp-1); curso
 .runstate.warn { color: var(--warn); font-weight: 600; }
 a.runstate:hover { text-decoration: underline; }
 .waits { font-size: var(--text-sm); color: var(--ink); white-space: nowrap; }   /* a count beside its words, plain */
-/* the tabs never shrink under what is beside them: with too little room they take a row of their own, all of them shown */
-.bar nav { display: flex; align-self: stretch; gap: var(--sp-1); flex: 1 0 auto; flex-wrap: wrap; }
+/* the tabs take the room beside the header's other parts and scroll sideways past it (the owner, 2026-12-01: a model
+   of many projections ran off the page); a menu among them is fixed, placed by its button (Menu.tsx), never clipped */
+.bar nav { display: flex; align-self: stretch; gap: var(--sp-1); flex: 1 1 0; min-width: 0; flex-wrap: nowrap;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.bar nav .menu-pop { position: fixed; }
 .bar nav a { display: flex; align-items: center; color: var(--muted); padding: 0 var(--sp-2); border-bottom: 2px solid transparent; border-top: 2px solid transparent; white-space: nowrap; }
 .bar nav a:hover { color: var(--ink); text-decoration: none; }
 .bar nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
@@ -1005,7 +1008,7 @@ code.hljs { padding: var(--sp-0) var(--sp-1); }
 }
 /* a phone, or 200% zoom: the tabs on a row of their own, wrapped onto two rows, never scrolled sideways */
 @media (max-width: 759px) {
-  .bar nav { order: 3; flex: 1 0 100%; flex-wrap: wrap; overflow-x: visible; }
+  .bar nav { order: 3; flex: 1 0 100%; flex-wrap: wrap; overflow: visible; }
   .bar nav a { min-height: var(--sp-6); }
 }
 @media (max-width: 700px) {
