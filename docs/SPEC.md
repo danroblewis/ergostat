@@ -2331,6 +2331,31 @@ the `items:`, `dashboards:` or `pages:` it leaves empty), so the next level is d
 projection: P, item: KEY}` with the dashboard; Revert the same to `POST /api/dashboards/reset`; `GET /api/routes`
 answers `items` (by projection, then key).
 
+**Every item of a kind.** An item whose key leads with a kind (its first part, before a `/`: an Inbox entry's
+`change` in `/ergostat.inbox/change/KEY`, or `request`, `action`) has a level between this item only and every item of
+its projection: **every item of that kind** (on an Inbox entry's page: *Save for this entry only (change/c9d2e1)*,
+*Save for every change entry*, *Save for every entry*, *Save for every item of every projection*; elsewhere *Save for
+every bug item of ticket*). It applies to any projection whose items' keys lead with a kind, and is kept beside its
+items' own pages, by the kind: `projections: P: dashboards: kinds: KIND:`, a built-in's `pages: P: kinds: KIND:` in
+the main file. A built-in projection's own `list:` and `show:` (every Inbox entry's page) are kept there too, under
+`pages: P:` (so *Save for every entry* is written, not refused):
+
+```yaml
+pages:
+  ergostat.inbox:
+    show: {...}                   # every entry
+    kinds:
+      change: {...}               # every change entry (/ergostat.inbox/change/...)
+    items:
+      change/c9d2e1: {...}        # this entry alone
+```
+
+The chain: this item's own > its kind's > the projection's `show:` (or the `page: item` dashboard) > the project's
+`pages: item` > the chosen design's > `current`'s. Edit mode says *drawn from: every change entry's*, and **Revert**
+takes it out (with the `kinds:` and holders it leaves empty). Save sends `{level: kind, projection: P, kind: KIND}`;
+`GET /api/routes` answers `kinds` (by projection, then kind). modelling's page promoter proposes this level for an
+Inbox entry's page kept for one entry and asked again at its kind ("Make this the page for every change entry?").
+
 **Keep.** `POST /api/propose?keep=dashboard` (the same JSON as Save) makes the same display change and leaves it
 waiting under *Changes to review*, for Accept or Dismiss; nothing is written before Accept. An agent or the Supervisor
 proposes the same kind of change through `propose` with `kind: display`.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { isDesign, pageLevels, type Design } from "../lib/designs";
+import { isDesign, kindOf, pageLevels, type Design } from "../lib/designs";
 import type { PageDef, PageName } from "../lib/pages";
 import type { PageLevel } from "../components/panels/EditableDashboard";
 import { useDashboards } from "./dashboards";
@@ -44,8 +44,8 @@ export function useDesign(): {
   hasOwn: boolean;
   setDesign: (d: Choice) => void } {
   const [q, setQ] = useSearchParams();
-  const { design: project, pages, items } = useDashboards();
-  const hasOwn = Object.keys(pages).length > 0 || Object.values(items).some((x) => Object.keys(x).length > 0);
+  const { design: project, pages, items, kinds } = useDashboards();
+  const hasOwn = Object.keys(pages).length > 0 || [...Object.values(items), ...Object.values(kinds)].some((x) => Object.keys(x).length > 0);
   const base: Design = isDesign(project) ? project : "current";
   const asked = q.get("design");
   const choice: Choice = isChoice(asked) ? asked : kept() ?? (hasOwn ? "yours" : base);
@@ -62,11 +62,14 @@ export function useDesign(): {
  *  (`PageLevel`). `key`: an item's page, the item's key in its projection (/P/KEY), for its own level. */
 export function usePage(page: PageName, projection?: string, key?: string): { def: PageDef; level: PageLevel } {
   const { design, yours } = useDesign();
-  const { pages, items } = useDashboards();
+  const { pages, items, kinds } = useDashboards();
   const mine = yours ? pages[page] : undefined;          // (a design chosen by name: its own pages alone)
   const its = yours && projection && key != null ? items[projection]?.[key] : undefined;
-  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined, its),
-    [page, design, projection, mine, its]);
+  const kind = key != null ? kindOf(key) : undefined;
+  const ofKind = yours && projection && kind ? kinds[projection]?.[kind] : undefined;
+  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined, its,
+    kind && ofKind ? { kind, page: ofKind } : undefined), [page, design, projection, mine, its, kind, ofKind]);
   return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection,
-    ...(projection && key != null ? { item: { projection, key, own: !!its } } : {}) } };
+    ...(projection && key != null ? { item: { projection, key, own: !!its,
+      ...(kind ? { kind: { name: kind, own: !!ofKind } } : {}) } } : {}) } };
 }

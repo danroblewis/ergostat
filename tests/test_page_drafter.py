@@ -242,6 +242,40 @@ def test_a_page_kept_for_one_goal_and_asked_again_is_proposed_for_every_goal(tmp
     assert 'page: "goal"' in "".join(n for f in x["edit"]["files"] for h in f["hunks"] for n in h["new"])
 
 
+ENTRY_PAGE = """pages:
+  ergostat.inbox:
+    items:
+      change/abc:
+        panels:
+          - {panel: table, title: The parts it names, query: {model: "all | about $item | show kind, name | as table"}}
+"""
+
+
+def test_a_page_kept_for_one_inbox_entry_and_asked_again_at_its_kind_is_proposed_for_every_entry_of_it(tmp_path, monkeypatch):
+    p = project(tmp_path, more=ENTRY_PAGE)
+    live = Live(p)
+    scripted(tmp_path, monkeypatch, ["never asked"])
+    panels = [{"panel": "table", "title": "The parts it names",
+               "query": {"model": "all | about $item | show kind, name | as table"}}]
+    keep(p, live, "Why was I asked about this change?", pd.place_of("ergostat.inbox/change/abc", ""), panels,
+         level="item", investigate="ergostat.inbox/change/abc")
+    assert pd.promote(live, p)["proposed"] == []                        # (not asked again yet)
+    for key in ("def", "ghi"):                                          # asked again at its kind: other change entries
+        keep(p, live, "Why was I asked about this change?", "ergostat.inbox:change", panels, level="item",
+             investigate=f"ergostat.inbox/change/{key}")
+    got = pd.promote(live, p)
+    assert len(got["proposed"]) == 1, got["said"]
+    from ergostat.numbers import proposals as pr
+    x = pr.stored(p)[got["proposed"][0]]
+    assert x["title"].startswith("Make this the page for every change entry?")
+    assert x["made_by"] == "page-promoter" and x["kind"] == "display" and x["target"] == "dashboard.ergostat.inbox.kinds.change"
+    new = "".join(n + "\n" for f in x["edit"]["files"] for h in f["hunks"] for n in h["new"])
+    assert "kinds:\n" in new and "change:\n" in new
+    pr.accept(p, x["id"], {"at": time.time(), "window": 3600.0}, by="owner")
+    q = mdl.load(tmp_path)
+    assert "change" in q.spec.kind_pages["ergostat.inbox"] and "change/abc" in q.spec.item_pages["ergostat.inbox"]
+
+
 def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monkeypatch):
     p = project(tmp_path)
     scripted(tmp_path, monkeypatch, [dashboard({"title": "A graph", "source": "sql", "query": GOOD, "kind": "graph"})])

@@ -244,9 +244,14 @@ a disturbance is added to the model.
   number over the item views), and the goal `pages-converge` (regenerations-per-kept ≤ 3). **Moving a page down**:
   `page-promoter` (a program, hourly) proposes a page kept for one item, at a place asked again twice since (answered
   from it, or kept there again), for every such page, as a display change made by it, judged, then the owner's to
-  accept in the Inbox ("Make the page kept for “…” the page for every goal"): a rule from then on. Today the model has
-  that level for a goal, an agent and a declared projection's items; an Inbox entry's kind has none yet (no `pages:`
-  level for every `ergostat.inbox` item), so the promoter says so and proposes nothing there: a gap for the owner. A
+  accept in the Inbox ("Make the page kept for “…” the page for every goal"): a rule from then on. The model has
+  that level for a goal, an agent, a declared projection's items and, since 2026-11-30 (the coordinator's gap, **pending
+  the owner's review**), an Inbox entry's kind: **every item of a kind** (SPEC §4f), a save level between this item
+  only and every item of its projection for any projection whose items' keys lead with a kind (`change/KEY`), kept by
+  the kind (`pages: ergostat.inbox: kinds: change:`, a declared projection's `dashboards: kinds:`) and drawn under the
+  item's own; the promoter proposes it for an entry's page ("Make this the page for every change entry?"). A built-in
+  projection's own `show:` (*Save for every entry*) was refused by the server and drawn nowhere; it is kept under
+  `pages: ergostat.inbox: show:` now and drawn. A
   place where a rule answers every question is retired (the QUERYING.md cookbook's query says so). The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
   and checked as the query drafter checks one (one that fails is retried, then dropped), with the page's words
   (`$item`, `$goal`, `$system`) so a saved draft is parametric; bounded (8 calls, 5 minutes, $0.40 a call, in

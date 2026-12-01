@@ -4,7 +4,7 @@ import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
-import { asDesign, levelWords, PAGE_WORDS } from "../../lib/designs";
+import { asDesign, kindOf, levelWords, PAGE_WORDS } from "../../lib/designs";
 import { answerWords, usePageDraft, type Asking, type PageAnswer } from "../../lib/draftPage";
 import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
@@ -57,8 +57,10 @@ export type PageLevel = { page: PageName; from: string; own: boolean; projection
   /** this one's Save in words, when they are not the page's (a `page:` dashboard: every such page already) */
   one?: string;
   /** an item's page: its projection and key, saved for this item only (under its projection, by its key); `own`: it
-   *  has its own now (drawn from it, so Revert drops it to the next level) */
-  item?: { projection: string; key: string; own: boolean } };
+   *  has its own now (drawn from it, so Revert drops it to the next level); `kind`: its key leads with a kind (an
+   *  Inbox entry's change/KEY), saved for every item of that kind too (under its projection, by the kind), `own`: the
+   *  kind has its page now */
+  item?: { projection: string; key: string; own: boolean; kind?: { name: string; own: boolean } } };
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -334,11 +336,13 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
   const panelCount = shown.filter((x) => !isRow(x)).length;
 
-  const send = async (reset: boolean, project = false, item = false) => {
-    if (!(project || item ? level : target)) return;
+  const kind = level?.item ? level.item.kind?.name ?? kindOf(level.item.key) : undefined;
+  const send = async (reset: boolean, project = false, item = false, ofKind = false) => {
+    if (!(project || item || ofKind ? level : target)) return;
     setBusy(true);
     setError(null);
-    const where = item ? { level: "item", projection: level!.item!.projection, item: level!.item!.key, name: undefined }
+    const where = ofKind ? { level: "kind", projection: level!.item!.projection, kind, name: undefined }
+      : item ? { level: "item", projection: level!.item!.projection, item: level!.item!.key, name: undefined }
       : project || !target ? { level: "project", page: level!.page, name: undefined } : "name" in target
       ? { name: isNew ? name : target.name, page: target.page ?? undefined, new: isNew || undefined,
           system: target.system || undefined,
@@ -364,14 +368,14 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       if (!reset && askedHere.current && asker.current) {       // the page for a question kept, at its level
         const mine = (draft || []).filter((x) => aiIds.current.has(x.id!));
         const same = JSON.stringify(mine.map(plainOf).map(({ inRow: _r, ...d }) => d)) === JSON.stringify(asker.current.panels || []);
-        asker.kept(item ? "item" : project ? "every" : isNew ? "new" : "one", savedOf(mine.length ? mine : draft || []) as PanelDef[],
+        asker.kept(item ? "item" : ofKind ? "kind" : project ? "every" : isNew ? "new" : "one", savedOf(mine.length ? mine : draft || []) as PanelDef[],
           mine.length && same ? asker.current.rung : "person");
         askedHere.current = false;
         aiIds.current = new Set();
       }
       setDraft(null);
       refresh();
-      if (!reset && (project || item)) setDesign("yours");     // the page just saved is drawn: the project's own
+      if (!reset && (project || item || ofKind)) setDesign("yours");     // the page just saved is drawn: the project's own
       onDone?.(String(got?.dashboard || where.name || ""), reset);
     } catch (e) {
       setError(String((e as Error).message || e));
@@ -384,15 +388,16 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     level.projection, level.item?.key) : null;
   /** Revert asks first, saying what it takes out and where that is drawn now (round 3: one click took a page out of
    *  every overview, with no word). */
-  const revert = (item: boolean) => {
+  const revert = (item: boolean, ofKind = false) => {
     if (!level) return;
-    const what = item && level.item
+    const what = ofKind && level.item ? `the page of every ${kind} item of ${level.item.projection}`
+      : item && level.item
       ? `this item's own page (${level.item.key}): drawn for it alone`
       : `this project's ${PAGE_WORDS[level.page]}: drawn on every ${level.page === "projection" ? "projection's list"
         : level.page === "item" ? "item of every projection" : PAGE_WORDS[level.page]} in every system of the project`;
-    const then = item ? "the next level's page is drawn for it again" : `design ${design}'s is drawn there again`;
+    const then = item || ofKind ? "the next level's page is drawn for it again" : `design ${design}'s is drawn there again`;
     if (!window.confirm(`Take out ${what}? It is removed from the model's YAML, and ${then}.`)) return;
-    send(true, !item, item);
+    send(true, !item && !ofKind, item, ofKind);
   };
   const copyDesign = async () => {
     const text = JSON.stringify(asDesign(pages), null, 2) + "\n";
@@ -426,6 +431,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         onChange={(e) => setName(e.target.value.toLowerCase().replace(/^\s*\/+/, ""))} /></label>}
       {words?.item && <Button data-save="item" disabled={busy || !panelCount} onClick={() => send(false, false, true)}
         title="Write it under its projection in the model's YAML, by this item's key: drawn for this item alone">{words.item}</Button>}
+      {words?.kind && kind && <Button data-save="kind" disabled={busy || !panelCount} onClick={() => send(false, false, false, true)}
+        title={`Write it under its projection in the model's YAML, by its kind: drawn for every ${kind} item, under an item's own`}>{words.kind}</Button>}
       {target && <Button className="primary" data-save="one" disabled={busy || !!unsaveable} onClick={() => send(false)}
         title={unsaveable || "Write it to the model's YAML, where it belongs"}>{words ? level?.one || words.one : "Save"}</Button>}
       {target && unsaveable && <span className="muted small" role="status" data-testid="why-not-saved">{unsaveable}</span>}
@@ -436,6 +443,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
         title="Take the saved dashboard out of the model's YAML: ergostat's own is drawn here again">Reset to ergostat's</Button>}
       {level?.item?.own && <Button data-save="revert" disabled={busy} onClick={() => revert(true)}
         title="Take this item's own page out of the model's YAML: the next level's is drawn here again">Revert</Button>}
+      {level?.item?.kind?.own && !level.item.own && <Button data-save="revert-kind" disabled={busy} onClick={() => revert(false, true)}
+        title={`Take the page of every ${kind} item out of the model's YAML: the next level's is drawn here again`}>Revert</Button>}
       {level?.own && !level.item?.own && <Button data-save="revert" disabled={busy} onClick={() => revert(false)}
         title="Take this page out of this project's pages, for every such page in every system (it asks first): the design's is drawn here again">Revert to the design's</Button>}
       {Object.keys(pages).length > 0 && <Button onClick={copyDesign}

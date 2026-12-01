@@ -708,7 +708,11 @@ rules). A page of six to twelve panels rarely needs one.
   level the page is drawn from and has **Revert to the design's**. **One item's own page** (SPEC §4f): an item's page
   (an agent's and a goal's too) has a third Save, *for this item only*, kept under its projection by the item's key
   (`projections: P: dashboards: items: KEY:`; a built-in's, `pages: ergostat.agent: items: NAME:`), drawn first of all
-  for that item alone; **Revert** drops it to the next level. **This is how a design is iterated by hand**: edit
+  for that item alone; **Revert** drops it to the next level. **Every item of a kind** (SPEC §4f): an item whose key
+  leads with a kind (an Inbox entry's `change/KEY`) has a Save between those two, *Save for every change entry*, kept
+  by the kind (`projections: P: dashboards: kinds: KIND:`; a built-in's, `pages: ergostat.inbox: kinds: change:`) and
+  drawn under the item's own, over the projection's `show:` (a built-in's under `pages: ergostat.inbox: show:`, *Save
+  for every entry*). **This is how a design is iterated by hand**: edit
   the generic pages in your own project until they look right, then **Copy as a design** (edit mode) gives the JSON of
   `pages:` in a design's file shape (`about`, `pages`, `items`, ids added) to propose as a built-in set.
 - **ergostat's built-in defaults** are sets, the page designs: `current` (today's, every page: `current.json`) and

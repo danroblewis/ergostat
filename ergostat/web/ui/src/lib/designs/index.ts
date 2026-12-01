@@ -39,15 +39,30 @@ export const PAGE_WORDS: Record<PageName, string> = {
   session: "session page",
 };
 
+const INBOX = "ergostat.inbox";
+
+/** An item's kind: its key's first part, when its key has more than one (an Inbox entry's `change` in change/KEY:
+ *  /ergostat.inbox/change/KEY); none for a key of one part. */
+export const kindOf = (key: string): string | undefined => {
+  const i = key.indexOf("/");
+  return i > 0 && i < key.length - 1 ? key.slice(0, i) : undefined;
+};
+
 /** The levels a page drawn from a default is saved at, in words: for this item only (an item's page: `item`, its key,
- *  kept under its projection), for this one (where its Save writes today: the system's dashboard of that name, the
+ *  kept under its projection), for every item of its kind (`kind`: an item whose key leads with a kind, an Inbox
+ *  entry's change/KEY), for this one (where its Save writes today: the system's dashboard of that name, the
  *  projection's own list or show, the `page:` dashboard), and for every such page in the project (`pages:`). `name`:
  *  the system's (the project's at the top level); `projection`: the address's. */
-export function levelWords(page: PageName, name: string, projection?: string, item?: string): { item?: string; one: string; every: string } {
-  const only = item == null ? {} : { item: page === "agent" || page === "goal" ? `Save for this ${page} only (${item})` : `Save for this item only (${item})` };
+export function levelWords(page: PageName, name: string, projection?: string, item?: string): { item?: string; kind?: string; one: string; every: string } {
+  const entry = projection === INBOX;
+  const only = item == null ? {} : { item: page === "agent" || page === "goal" ? `Save for this ${page} only (${item})`
+    : entry ? `Save for this entry only (${item})` : `Save for this item only (${item})` };
+  const kind = item != null ? kindOf(item) : undefined;
+  const ofKind = kind ? { kind: entry ? `Save for every ${kind} entry` : `Save for every ${kind} item of ${projection}` } : {};
   switch (page) {
     case "projection": return { one: `Save for this projection's list (${projection})`, every: "Save for every projection's list" };
-    case "item": return { ...only, one: `Save for every ${projection} item`, every: "Save for every item of every projection" };
+    case "item": return { ...only, ...ofKind, one: entry ? "Save for every entry" : `Save for every ${projection} item`,
+      every: "Save for every item of every projection" };
     case "session": return { ...only, one: `Save for every ${projection} item`, every: "Save for every session's page" };
     case "agent": case "goal":
       return { ...only, one: `Save for every ${page}`, every: `Save for every ${page}'s page in this project` };
@@ -63,18 +78,21 @@ export type ItemPages = Record<string, Record<string, PageDef>>;
 export type ProjectPages = Partial<Record<PageName, PageDef>>;
 
 /** A level a page's default dashboard is drawn from, and its words ("drawn from: ..." in edit mode). */
-export type Level = { level: "item" | "project" | "design" | "current"; page: PageDef; words: string };
+export type Level = { level: "item" | "kind" | "project" | "design" | "current"; page: PageDef; words: string };
 
 /** The levels a page's default dashboard may come from, the first that has one drawn: this item's own (`item`: an
  *  item's page, kept under its projection by its key; Resolve.tsx draws the page itself whenever it has one, over any
- *  dashboard the model names), the project's own page (`pages:`), the chosen design's (its own page for the
+ *  dashboard the model names), its kind's (`kind`: every item of its kind, kept under its projection by the kind; drawn
+ *  as the item's own is), the project's own page (`pages:`), the chosen design's (its own page for the
  *  projection's items, then its page), today's (current.json). Below the item's own, a dashboard the model names for one
  *  system or one projection is drawn instead (Resolve.tsx, a page's own `target`). A level between (a system's own
  *  pages, for it and its subsystems; a pattern of addresses) would slot in here, read from where it is declared. */
-export function pageLevels(page: PageName, design: Design, projection?: string, project?: ProjectPages, item?: PageDef): Level[] {
+export function pageLevels(page: PageName, design: Design, projection?: string, project?: ProjectPages, item?: PageDef,
+  kind?: { kind: string; page: PageDef }): Level[] {
   const set = SETS[design];
   const out: Level[] = [];
   if (item) out.push({ level: "item", page: item, words: "this item's own" });
+  if (kind) out.push({ level: "kind", page: kind.page, words: projection === INBOX ? `every ${kind.kind} entry's` : `every ${kind.kind} item's` });
   const mine = project?.[page];
   if (mine) out.push({ level: "project", page: mine, words: `this project's ${PAGE_WORDS[page]} (over design ${design})` });
   const own = page === "item" && projection ? set.items?.[projection] : undefined;

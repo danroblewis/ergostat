@@ -1086,26 +1086,34 @@ def check(c, spec, exists) -> None:
             c.err(f"{what}: a map of list: (drawn at /{name}) and show: (each of its items)", m.at("dashboards"),
                   "not-a-map")
             continue
-        c.keys(own, {*PROJECTION_DASHBOARDS, "items"}, what)
-        if own.get("items") is not None:
-            _items(c, spec, exists, name, own["items"], own.at("items") if isinstance(own, Map) else m.at("dashboards"),
-                   f"{what}.items")
-        for role, binds in PROJECTION_DASHBOARDS.items():
-            x = own.get(role)
-            if x is None:
-                continue
-            w, full = own.at(role) if isinstance(own, Map) else m.at("dashboards"), f"{name}.{role}"
-            if not isinstance(x, dict):
-                c.err(f"{what}.{role}: a map of its keys (title, description, window, panels)", w, "not-a-map")
-                continue
-            if full in spec.dashboards:
-                c.err(f"{what}.{role}: dashboard {full} is defined twice: here and at {spec.dashboards[full].where}", w,
-                      "defined-twice", f"dashboard.{full}")
-                continue
-            c.keys(x, OWN_KEYS, f"{what}.{role}")
-            d = _dashboard(c, spec, exists, full, x, w, f"{what}.{role}", (*binds, "system"))
-            d.system, d.projection, d.role = spec.items[name].system, name, role
-            spec.dashboards[full] = d
+        c.keys(own, {*PROJECTION_DASHBOARDS, "items", "kinds"}, what)
+        _own(c, spec, exists, name, own, m.at("dashboards"), what)
+
+
+def _own(c, spec, exists, name: str, own, w0, what: str) -> None:
+    """A projection's own pages (its ``dashboards:``, or a built-in's ``pages: P:``): ``list`` and ``show`` (each a
+    dashboard named P.ROLE), ``kinds:`` (the page of every item of a kind) and ``items:`` (one item's own page)."""
+    at = lambda k: own.at(k) if isinstance(own, Map) else w0      # noqa: E731
+    if own.get("items") is not None:
+        _items(c, spec, exists, name, own["items"], at("items"), f"{what}.items")
+    if own.get("kinds") is not None:
+        _items(c, spec, exists, name, own["kinds"], at("kinds"), f"{what}.kinds", kinds=True)
+    for role, binds in PROJECTION_DASHBOARDS.items():
+        x = own.get(role)
+        if x is None:
+            continue
+        w, full = at(role), f"{name}.{role}"
+        if not isinstance(x, dict):
+            c.err(f"{what}.{role}: a map of its keys (title, description, window, panels)", w, "not-a-map")
+            continue
+        if full in spec.dashboards:
+            c.err(f"{what}.{role}: dashboard {full} is defined twice: here and at {spec.dashboards[full].where}", w,
+                  "defined-twice", f"dashboard.{full}")
+            continue
+        c.keys(x, OWN_KEYS, f"{what}.{role}")
+        d = _dashboard(c, spec, exists, full, x, w, f"{what}.{role}", (*binds, "system"))
+        d.system, d.projection, d.role = spec.items[name].system, name, role
+        spec.dashboards[full] = d
 
 
 def _page_design(c) -> str:
@@ -1134,12 +1142,12 @@ def _pages(c, spec, exists) -> dict:
     for kind, m in v.items():
         w, what = v.at(kind) if isinstance(v, Map) else c.doc.pages_at, f"pages.{kind}"
         if isinstance(kind, str) and kind.startswith("ergostat.") and kind in spec.items:   # a built-in projection's
-            if not isinstance(m, dict):                                                   # items' own pages
-                c.err(f"{what}: a map with items: (each item's own page, by its key)", w, "not-a-map")
+            if not isinstance(m, dict):                                                   # items' pages
+                c.err(f"{what}: a map with show: (every item's page), kinds: (every item of a kind's, by the kind) "
+                      "and items: (each item's own page, by its key)", w, "not-a-map")
                 continue
-            c.keys(m, {"items"}, what)
-            if m.get("items") is not None:
-                _items(c, spec, exists, kind, m["items"], m.at("items") if isinstance(m, Map) else w, f"{what}.items")
+            c.keys(m, {*PROJECTION_DASHBOARDS, "items", "kinds"}, what)
+            _own(c, spec, exists, kind, m, w, what)
             continue
         if kind not in PAGE_KINDS:
             c.err(f"{what}: not one of ergostat's pages ({', '.join(PAGE_KINDS)})", w, "bad-dashboard")
@@ -1157,14 +1165,28 @@ def item_key(k) -> str:
     return k if isinstance(k, str) else str(k).lower() if isinstance(k, bool) else str(k)
 
 
-def _items(c, spec, exists, projection: str, v, w, what: str) -> None:
+def _items(c, spec, exists, projection: str, v, w, what: str, kinds: bool = False) -> None:
     """``items:``: one item's own page each, by the item's key (``/P/KEY``), checked as the projection's show: is.
     An agent or a goal the model no longer has is a warning (items come and go; the record's are ``check``'s,
-    cli/spec_cmds.py ``item_pages_gone``)."""
+    cli/spec_cmds.py ``item_pages_gone``). ``kinds``: ``kinds:``, the page of every item of a kind each, by the kind
+    (its items' keys' first part: ``/P/KIND/REST``, an Inbox entry's ``change``), drawn under an item's own."""
     if not isinstance(v, dict):
-        c.err(f"{what}: a map of each item's own page, by its key", w, "not-a-map")
+        c.err(f"{what}: a map of " + ("the page of every item of a kind, by the kind" if kinds
+                                      else "each item's own page, by its key"), w, "not-a-map")
         return
     binds = (*ITEM_BINDS.get(projection, ("item", "projection")), "system")
+    if kinds:
+        for k, m in v.items():
+            key, at = item_key(k), v.at(k) if isinstance(v, Map) else w
+            if not isinstance(m, dict) or not key or "/" in key:
+                c.err(f"{what}.{key}: a kind (its items' keys' first part, without a /), a map of its keys (title, "
+                      "description, window, variables, panels)", at, "not-a-map")
+                continue
+            c.keys(m, OWN_KEYS, f"{what}.{key}")
+            d = _dashboard(c, spec, exists, f"{projection}.kinds.{key}", m, at, f"{what}.{key}", binds)
+            d.system, d.projection, d.role = getattr(spec.items.get(projection), "system", None), projection, "kind"
+            spec.kind_pages.setdefault(projection, {})[key] = d
+        return
     held = {"ergostat.agent": spec.agents, "ergostat.goal": spec.goals}.get(projection)
     for k, m in v.items():
         key = item_key(k)

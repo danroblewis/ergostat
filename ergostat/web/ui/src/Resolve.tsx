@@ -2,6 +2,7 @@ import { lazy, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AppLink, ErrorNote, Loading, Page } from "./components";
 import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
+import { kindOf } from "./lib/designs";
 import { AGENT, GOAL, type PageName } from "./lib/pages";
 import { idOf, isProjection, keyOf, projectionsOfId } from "./lib/routes";
 import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
@@ -59,7 +60,7 @@ const joined = (to: string, keep: string) => { const k = keep.replace(/^\?/, "")
 export default function Resolve() {
   const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
-  const { list, table, failed, items } = useDashboards();
+  const { list, table, failed, items, kinds } = useDashboards();
   const q = new URLSearchParams(search);
   const builtin = q.get("builtin") === "1";
   const go = (to: string, keep = search) => <Navigate replace to={joined(to, keep) + hash} />;
@@ -87,9 +88,7 @@ export default function Resolve() {
       onCreated={() => { done(); navigate(pathname, { replace: true }); }} onCancel={() => { done(); navigate(-1); }} />;
   }
   if (ask) keptDrop(newProjectionKey(pathname));                   // saved: the model has it now
-  if (!at) return old(table, pathname, search, q, hash) ?? <NothingHere pathname={pathname} />;
-  if (at.redirect) return go(at.redirect);                         // a deeper address: the top-most
-  const system = at.scope;
+  const system = at?.scope ?? "";
   const own = <OwnLink pathname={pathname} search={search} />;
   // drawn in place of one of ergostat's pages (`page`): its Save offers every such page in the project too (`pages:`),
   // and an item's page (`item`: its projection and key) this item alone
@@ -102,7 +101,24 @@ export default function Resolve() {
       actions={resettable ? () => own : undefined} />;   // (a dashboard of the owner's own, in no page's place: no own page to link)
   // an item with a page of its own (its projection's `dashboards: items: KEY:`): drawn over everything else (lib/designs pageLevels)
   const itsOwn = (projection: string, key: string) => !builtin && !!items[projection]?.[key];
+  // its kind's (`dashboards: kinds: KIND:`, a built-in's `pages: P: kinds:`: every Inbox entry of a kind's): drawn under
+  // the item's own and over the projection's own show dashboard (lib/designs pageLevels)
+  const itsKind = (projection: string, key: string) => { const k = kindOf(key); return !builtin && !!k && !!kinds[projection]?.[k]; };
   const template = (page: string) => list.find((d) => d.page === page);
+  /** An item's page: its own, its kind's, its projection's own show dashboard, the `page: item` dashboard, else the
+   *  design's (ItemPage, lib/designs pageLevels). */
+  const itemPage = (name: string, id: string) => {
+    const key = keyOf(name, id), one = { projection: name, key };
+    if (itsOwn(name, key) || itsKind(name, key)) return <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+    const mine = !builtin && ownOf(list, name, "show");
+    if (mine) return declared(mine.name, { item: id, projection: name }, true, "item", false, one);
+    const t = !builtin && template("item");
+    return t ? declared(t.name, { item: id, projection: name }, true, "item", true, one) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+  };
+  // (an address the route table does not name: an old one, or an item of one of ergostat's own no scope holds, drawn
+  // as any item's page is)
+  if (!at) return old(table, pathname, search, q, hash, itemPage) ?? <NothingHere pathname={pathname} />;
+  if (at.redirect) return go(at.redirect);                         // a deeper address: the top-most
 
   switch (at.kind) {
     case "system":
@@ -139,12 +155,7 @@ export default function Resolve() {
         const to = PAGED[name][1] === "goal" ? goalHref(rest, system) : agentHref(rest, system);
         if (to !== pathname) return go(to);
       }
-      const key = keyOf(name, id), one = { projection: name, key };
-      if (itsOwn(name, key)) return <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
-      const mine = !builtin && ownOf(list, name, "show");
-      if (mine) return declared(mine.name, { item: id, projection: name }, true, "item", false, one);
-      const t = !builtin && template("item");
-      return t ? declared(t.name, { item: id, projection: name }, true, "item", true, one) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+      return itemPage(name, id);
     }
     case "goal": {
       const t = !itsOwn(GOAL, at.name) && !builtin && template("goal");
@@ -161,7 +172,8 @@ export default function Resolve() {
 }
 
 /** An old address, at its new one where it has one; /item/ID (an id no projection, or several, see) drawn here. */
-function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams, hash = ""): ReactNode | null {
+function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams, hash: string,
+  itemPage: (projection: string, id: string) => ReactNode): ReactNode | null {
   const parts = pathname.split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const [head = "", ...rest] = parts;
   const go = (to: string, keep = search) => <Navigate replace to={joined(to, keep) + hash} />;
@@ -205,7 +217,7 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
     if (to !== pathname) return go(to);
   }
   if (isProjection(head)) {                        // one of ergostat's own that no scope holds: its pages here
-    return rest.length ? <Item key={pathname} id={idOf(head, rest.join("/"))} projection={head} />
+    return rest.length ? itemPage(head, idOf(head, rest.join("/")))
       : <Projection key={head} projection={head} />;
   }
   return null;

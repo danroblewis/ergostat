@@ -38,7 +38,7 @@
       "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over the chosen design's page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
       "type": "object",
       "patternProperties": {
-        "^ergostat\\.": {"description": "A built-in projection's items' own pages (ergostat.agent: one agent's, ergostat.goal: one goal's), by the item's key: items: KEY: a dashboard. A declared projection's are under its own dashboards: items:.", "type": "object", "additionalProperties": false, "properties": {"items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}
+        "^ergostat\\.": {"description": "A built-in projection's own pages, as a declared projection's are under its own dashboards: (SPEC section 4f): list (drawn at /PROJECTION), show (every item's page), kinds: KIND: (every item of a kind's page: the kind its key's first part, /PROJECTION/KIND/REST, an Inbox entry's change or request) and items: KEY: (one item's own page: ergostat.agent one agent's, ergostat.goal one goal's, ergostat.inbox one entry's). Each a dashboard; an item's own is drawn over its kind's, its kind's over show:.", "type": "object", "additionalProperties": false, "properties": {"list": {"$ref": "#/$defs/projection-dashboard"}, "show": {"$ref": "#/$defs/projection-dashboard"}, "kinds": {"type": "object", "propertyNames": {"pattern": "^[^/]+$"}, "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}, "items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}
       },
       "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "projection", "item", "session"]}, {"pattern": "^ergostat\\."}]},
       "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
@@ -2601,6 +2601,12 @@
           "properties": {
             "list": {"$ref": "#/$defs/projection-dashboard"},
             "show": {"$ref": "#/$defs/projection-dashboard"},
+            "kinds": {
+              "description": "The page of every item of a kind, by the kind (its items' keys' first part: /PROJECTION/KIND/REST), drawn for those items over show: and under an item's own (SPEC section 4f, *Every item of a kind*).",
+              "type": "object",
+              "propertyNames": {"pattern": "^[^/]+$"},
+              "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
+            },
             "items": {
               "description": "One item's own page, by its key (the REST of /PROJECTION/REST), drawn for that item alone over show: (SPEC section 4f, *One item's own page*). An item no longer in the record is a warning.",
               "type": "object",

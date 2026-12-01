@@ -25,7 +25,9 @@ type Routes = { dashboards: DashboardListed[]; projections: ProjectionRoute[]; r
   /** the project's own pages (`pages:`), each as GET /api/dashboard/NAME?plain=1 says a dashboard */
   pages?: Record<string, any>;
   /** each item's own page, by projection then key, each as a dashboard is said */
-  items?: Record<string, Record<string, any>> };
+  items?: Record<string, Record<string, any>>;
+  /** every item of a kind's page, by projection then the kind (its items' keys' first part) */
+  kinds?: Record<string, Record<string, any>> };
 
 type Known = { list: DashboardListed[] | undefined; projections: ProjectionRoute[] | undefined; table: RouteTable | undefined;
   failed: boolean;
@@ -35,9 +37,12 @@ type Known = { list: DashboardListed[] | undefined; projections: ProjectionRoute
   pages: ProjectPages;
   /** each item's own page (a projection's `dashboards: items:`), by projection then the item's key */
   items: ItemPages;
+  /** every item of a kind's page (a projection's `dashboards: kinds:`, a built-in's `pages: P: kinds:`), by projection
+   *  then the kind: an Inbox entry's `change` (/ergostat.inbox/change/KEY) */
+  kinds: ItemPages;
   /** ask again now (a dashboard was saved) */
   refresh: () => void };
-const Ctx = createContext<Known>({ list: undefined, projections: undefined, table: undefined, failed: false, pages: {}, items: {}, refresh: () => {} });
+const Ctx = createContext<Known>({ list: undefined, projections: undefined, table: undefined, failed: false, pages: {}, items: {}, kinds: {}, refresh: () => {} });
 
 /** The project's pages as the page draws a default: its title, panels (as declared, rows holding theirs), variables. */
 const pagesOf = (raw: Record<string, any>): ProjectPages => Object.fromEntries(Object.entries(raw).map(([k, d]) =>
@@ -56,8 +61,11 @@ export function DashboardsProvider({ children }: { children: ReactNode }) {
   const saidItems = JSON.stringify(data?.items || {});
   const items = useMemo(() => Object.fromEntries(Object.entries(JSON.parse(saidItems) as Record<string, Record<string, any>>)
     .map(([k, ds]) => [k, pagesOf(ds) as Record<string, any>])) as ItemPages, [saidItems]);
+  const saidKinds = JSON.stringify(data?.kinds || {});
+  const kinds = useMemo(() => Object.fromEntries(Object.entries(JSON.parse(saidKinds) as Record<string, Record<string, any>>)
+    .map(([k, ds]) => [k, pagesOf(ds) as Record<string, any>])) as ItemPages, [saidKinds]);
   return <Ctx.Provider value={{ list: data?.dashboards, projections: data?.projections, table: rt.data,
-    design: data?.design || undefined, pages, items, failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
+    design: data?.design || undefined, pages, items, kinds, failed: (!!error && !data) || (!!rt.error && !rt.data), refresh: again }}>{children}</Ctx.Provider>;
 }
 
 export const useDashboards = () => useContext(Ctx);

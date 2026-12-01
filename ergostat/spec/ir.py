@@ -1485,6 +1485,8 @@ class Spec:
     #                                                                    the page's name (spec/dashboards.py PAGE_KINDS)
     item_pages: dict[str, dict[str, Dashboard]] = field(default_factory=dict)   # one item's own page, by its
     #             projection then its key (/P/KEY): under the projection's dashboards: items:, a built-in's under pages:
+    kind_pages: dict[str, dict[str, Dashboard]] = field(default_factory=dict)   # the page of every item of a
+    #             kind, by projection then the kind (its key's first part: /P/KIND/REST): dashboards: kinds:, or pages:
     outlive_engine: bool = False            # runs: outlive_engine: a run kept by its keeper, never stopped with us (§9.1)
 
     def lookups(self):

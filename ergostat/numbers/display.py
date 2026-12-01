@@ -25,8 +25,8 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 SIZES = ("s", "m", "l", "full")
 
 
-DISPLAY = ("dashboards", "pages", "item_pages")   # what the page shows alone: the model's dashboards, the project's own
-#                                                  pages, one item's own page (a projection's dashboards: items:)
+DISPLAY = ("dashboards", "pages", "item_pages", "kind_pages")   # what the page shows alone: the dashboards, own pages,
+#                                                  one item's own page, every item of a kind's (items:, kinds:)
 
 
 def display_only(before, after) -> bool:
@@ -134,10 +134,11 @@ def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
 
 
 def _full(target: tuple) -> str:
-    """A target's name: P.ROLE (a projection's own), P.items.KEY (one item's own page), pages.PAGE (the project's own
+    """A target's name: P.ROLE (a projection's own), P.items.KEY (one item's own page), P.kinds.KIND (every item of a
+    kind's page), pages.PAGE (the project's own
     page), else the dashboard's."""
-    if target[0] == "item":
-        return f"{target[1]}.items.{target[2]}"
+    if target[0] in ("item", "kind"):
+        return f"{target[1]}.{target[0]}s.{target[2]}"
     return f"{target[1]}.{target[2]}" if target[0] == "projection" else f"pages.{target[1]}" if target[0] == "page" \
         else target[1]
 
@@ -166,6 +167,13 @@ def target_of(spec, draft) -> tuple:
             raise pr.ProposalError("not kept: one item's own page is {level: item, projection: P, item: KEY}, P a "
                                    "projection of the model and KEY its item's key (/P/KEY)")
         return ("item", k.name, key)
+    if d.get("level") == "kind":                       # every item of a kind's page: under its projection, by the kind
+        k, kind = spec.items.get(str(d.get("projection") or "")), d.get("kind")
+        if k is None or not isinstance(kind, str) or not kind.strip() or "/" in kind or "\n" in kind or \
+                (getattr(k, "where", None) is None and not k.name.startswith("ergostat.")):
+            raise pr.ProposalError("not kept: the page of every item of a kind is {level: kind, projection: P, kind: "
+                                   "KIND}, P a projection of the model and KIND its items' keys' first part (/P/KIND/...)")
+        return ("kind", k.name, kind)
     if d.get("level") is not None:
         if d.get("level") != "project" or d.get("page") not in PAGE_KINDS:
             raise pr.ProposalError(f"not kept: a page of the project's own is {{level: project, page: PAGE}}, PAGE one "
@@ -176,9 +184,11 @@ def target_of(spec, draft) -> tuple:
         return ("projection", old.projection, old.role)
     if d.get("projection") is not None or d.get("role") is not None:
         if d.get("role") not in PROJECTION_DASHBOARDS or d.get("projection") not in spec.items or \
-                getattr(spec.items[d["projection"]], "where", None) is None:
+                (getattr(spec.items[d["projection"]], "where", None) is None and
+                 not str(d["projection"]).startswith("ergostat.")):
             raise pr.ProposalError(f"not kept: a projection's own dashboard is {{projection: P, role: "
-                                   f"{' or '.join(PROJECTION_DASHBOARDS)}}}, P a projection the model declares")
+                                   f"{' or '.join(PROJECTION_DASHBOARDS)}}}, P a projection of the model (a built-in's "
+                                   "under pages: P:)")
         return ("projection", d["projection"], d["role"])
     return ("dashboard", None)
 
@@ -255,14 +265,8 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
             ls = ye.lines_of(f)
             end, _ = ye.children(ls, at)
             return ye.Edit(str(f), [ye.Hunk(at, ls[at - 1:end], _children(ls, at, lines))])
-        f, at = _projection_line(spec, name)
-        ls = ye.lines_of(f)
-        own = ye.key_line(ls, at, "dashboards")
-        body = [x[2:] for x in lines]                  # role: then its keys, one level in
-        if own is None:
-            return ye.set_key(f, at, "dashboards", body)
-        return ye.set_key(f, own, role, [x[2:] for x in body[1:]])
-    if target[0] == "item":                           # one item's own page: under its projection's dashboards: items:
+        return _own_edit(p, spec, name, None, lines)    # role: then its keys
+    if target[0] in ("item", "kind"):                 # one item's own page, every item of a kind's: under its projection
         return _item_edit(p, spec, target, lines)
     if target[0] == "page":                           # the project's own page: pages: in the main file
         old = spec.pages.get(target[1])
@@ -284,23 +288,32 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
 
 
 def _item_edit(p, spec, target: tuple, lines: list[str]) -> ye.Edit:
-    """One item's own page put in place of the one there, else added under its projection's ``dashboards: items:``
-    (a declared projection, in the file it is defined in), or under ``pages: P: items:`` in the main file (a
-    built-in's, which no file defines), each holder made when it is not there."""
-    _, name, key = target
-    old = spec.item_pages.get(name, {}).get(key)
+    """One item's own page (``item``), or every item of a kind's (``kind``), put in place of the one there, else added
+    under its projection's ``dashboards: items:`` (``kinds:``; a declared projection, in the file it is defined in), or
+    under ``pages: P: items:`` (``kinds:``) in the main file (a built-in's, which no file defines), each holder made
+    when it is not there."""
+    level, name, key = target
+    old = (spec.item_pages if level == "item" else spec.kind_pages).get(name, {}).get(key)
     if old is not None and old.where is not None:
         f, at = Path(old.where.file), old.where.line
         ls = ye.lines_of(f)
         end, _ = ye.children(ls, at)
         return ye.Edit(str(f), [ye.Hunk(at, ls[at - 1:end], _children(ls, at, lines))])
-    body = [x[2:] for x in lines]                      # KEY: then its keys, one level in
+    return _own_edit(p, spec, name, f"{level}s", lines)
+
+
+def _own_edit(p, spec, name: str, holder: str | None, lines: list[str]) -> ye.Edit:
+    """An entry (``entry``'s lines, its name first) added among a projection's own pages: its ``dashboards:`` (a
+    declared projection, in the file it is defined in) or ``pages: P:`` in the main file (a built-in's, which no file
+    defines), within ``holder`` (``items:``, ``kinds:``) when given; each holder made when it is not there."""
+    body = [x[2:] for x in lines]                      # NAME: then its keys, one level in
+    inner = [f"{holder}:", *("  " + x for x in body)] if holder else body
     if not name.startswith("ergostat."):
         f, at = _projection_line(spec, name)
         ls = ye.lines_of(f)
         own = ye.key_line(ls, at, "dashboards")
         if own is None:
-            return ye.set_key(f, at, "dashboards", ["items:", *("  " + x for x in body)])
+            return ye.set_key(f, at, "dashboards", inner)
         if re.search(r":\s*\{", ls[own - 1]):
             raise ye.EditError(f"{f.name}:{own}: projection {name}'s dashboards are written on one line ({{...}}); "
                                "write them out a key a line first")
@@ -309,14 +322,16 @@ def _item_edit(p, spec, target: tuple, lines: list[str]) -> ye.Edit:
         ls = ye.lines_of(f)
         top = next((i + 1 for i, x in enumerate(ls) if re.match(r"^pages\s*:\s*(#.*)?$", x)), None)
         if top is None:
-            return ye.add_entries(f, "pages", [[f"  {name}:", "    items:", *("      " + x for x in body)]])
+            return ye.add_entries(f, "pages", [[f"  {name}:", *("    " + x for x in inner)]])
         own = ye.key_line(ls, top, name)
         if own is None:
-            return ye.set_key(f, top, name, ["items:", *("  " + x for x in body)])
-    holder = ye.key_line(ls, own, "items")
+            return ye.set_key(f, top, name, inner)
     if holder is None:
-        return ye.set_key(f, own, "items", body)
-    return ye.set_key(f, holder, body[0].strip().rstrip(":"), [x[2:] for x in body[1:]])
+        return ye.set_key(f, own, body[0].strip().rstrip(":"), [x[2:] for x in body[1:]])
+    at = ye.key_line(ls, own, holder)
+    if at is None:
+        return ye.set_key(f, own, holder, body)
+    return ye.set_key(f, at, body[0].strip().rstrip(":"), [x[2:] for x in body[1:]])
 
 
 def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
@@ -324,11 +339,14 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
     in its place again."""
     full = _full(target)
     old = spec.pages.get(target[1]) if target[0] == "page" else \
-        spec.item_pages.get(target[1], {}).get(target[2]) if target[0] == "item" else spec.dashboards.get(full)
-    if target[0] == "item" and (old is None or old.where is None):
-        raise pr.ProposalError(f"not reset: {target[1]} has no own page for its item {target[2]} in the model")
-    if target[0] == "item":
-        return full, _item_removal(spec, old)
+        spec.item_pages.get(target[1], {}).get(target[2]) if target[0] == "item" else \
+        spec.kind_pages.get(target[1], {}).get(target[2]) if target[0] == "kind" else spec.dashboards.get(full)
+    if target[0] in ("item", "kind") and (old is None or old.where is None):
+        raise pr.ProposalError(f"not reset: {target[1]} has no own page for " + (f"its item {target[2]}" if target[0] == "item"
+                               else f"every {target[2]} item") + " in the model")
+    if target[0] in ("item", "kind") or (target[0] == "projection" and target[1].startswith("ergostat.")
+                                         and old is not None and old.where is not None):
+        return full, _item_removal(spec, old)             # (a built-in's own: under pages: P:)
     if old is None or old.where is None:
         raise pr.ProposalError(f"not reset: no {'page' if target[0] == 'page' else 'dashboard'} {full} is saved in "
                                "the model")
@@ -350,8 +368,9 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
 
 
 def _item_removal(spec, old) -> ye.Edit:
-    """One item's own page taken out, with the ``items:`` it leaves empty, and the holder that leaves empty (the
-    projection's ``dashboards:``, or ``pages: P:`` and ``pages:``)."""
+    """One item's own page (or every item of a kind's, or a built-in's own list or show) taken out, with the ``items:``
+    (``kinds:``) it leaves empty, and the holder that leaves empty (the projection's ``dashboards:``, or ``pages: P:``
+    and ``pages:``)."""
     f, at = Path(old.where.file), old.where.line
     ls = ye.lines_of(f)
     said = lambda xs: [x for x in xs if x.strip() and not x.strip().startswith("#")]   # noqa: E731
@@ -427,7 +446,7 @@ def _made(p, spec, draft) -> tuple[tuple, ye.Edit]:
         if system and local.startswith(system + "."):
             local = local[len(system) + 1:]
         draft = {**draft, "name": local} if local else draft
-    if target[0] == "item":                           # its key as YAML reads it back (``"1":``), in place of the name
+    if target[0] in ("item", "kind"):                 # its key as YAML reads it back (``"1":``), in place of the name
         _, lines = entry(spec, draft, own="item")
         lines = [f"  {_key_line(target[2])}:", *lines[1:]]
     else:

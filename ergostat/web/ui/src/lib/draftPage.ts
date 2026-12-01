@@ -43,7 +43,7 @@ export interface PageDrafter {
   ask: (what: Asking, how: "new" | "regenerate" | "fresh") => Promise<PageAnswer | null>;
   /** steps back (-1) or on (+1) through the answers kept */
   step: (d: number) => PageAnswer | null;
-  kept: (level: "item" | "one" | "every" | "new", panels: PanelDef[], rung: string) => void;
+  kept: (level: "item" | "kind" | "one" | "every" | "new", panels: PanelDef[], rung: string) => void;
   dropped: () => void;
 }
 
@@ -91,7 +91,7 @@ export function usePageDraft(where: string, place: string, system: string, bind:
     setAt(n);
     return answers[n] || null;
   };
-  const kept = (level: "item" | "one" | "every" | "new", panels: PanelDef[], rung: string) => {
+  const kept = (level: "item" | "kind" | "one" | "every" | "new", panels: PanelDef[], rung: string) => {
     if (!current || settled.current.has(current.of)) return;
     settled.current.add(current.of);
     apiSend("page/kept", { of: current.of, level, panels, rung, where }).catch(() => { /* the save stands */ });

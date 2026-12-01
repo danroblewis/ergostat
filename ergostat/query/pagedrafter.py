@@ -43,7 +43,7 @@ SECONDS = 300.0              # one draft's time, in all
 PER_CALL = 0.40              # dollars one call may spend (its --max-budget-usd, and its reservation of ai-daily)
 MOST, LEAST = 8, 2           # panels in a draft
 SIZES = ("s", "m", "l", "full")
-LEVELS = ("item", "one", "every", "new")
+LEVELS = ("item", "kind", "one", "every", "new")
 WORDS = ("system", "item", "goal", "agent", "projection", "session")   # the page's words a draft may take as $WORD
 
 
@@ -382,7 +382,7 @@ def _rule(live, p, spec, a: dict) -> dict | None:
     """The rule rung: a page kept for an alike question at this place, saved where it applies here (for every such page,
     or for this item), and still in the model: it is drawn here already, with no AI and nothing new."""
     began = time.monotonic()
-    found = [k for k in kept_at(live, p, a) if k["alike"] >= ALIKE and (k["level"] in ("one", "every") or (
+    found = [k for k in kept_at(live, p, a) if k["alike"] >= ALIKE and (k["level"] in ("kind", "one", "every") or (
         k["level"] == "item" and k["investigated"] and k["investigated"] == a["investigated"]))]
     if not found:
         return None
@@ -391,7 +391,8 @@ def _rule(live, p, spec, a: dict) -> dict | None:
     if k is None:
         return None
     run = _started(p, "page-rule", "rule", None, a["question"], a["by"])
-    where = {"one": "for every such page", "every": "for every such page in the project", "item": "for this item"}[k["level"]]
+    where = {"one": "for every such page", "every": "for every such page in the project", "item": "for this item",
+             "kind": "for every entry of its kind"}[k["level"]]
     _ended(p, "page-rule", run, True, began, None)
     return {"ok": True, "title": "", "panels": [], "similar": {"of": k["of"], "question": k["question"], "level": k["level"]},
             "said": f"It is drawn on this page already: the page kept {where} for “{k['question']}”."}
@@ -545,8 +546,12 @@ AGAIN = 2                    # alike questions asked again at a place (answered 
 
 def _every(spec, place: str, key: str) -> tuple[dict, str] | None:
     """Where a page kept for one item at ``place`` goes for every such page (the display change's draft, and its words),
-    or None where the model has no such level: a goal's (the ``page: goal`` dashboard), an agent's, a projection's
-    items (its own show dashboard, a projection the model declares). An Inbox entry's kind has none yet."""
+    or None where the model has no such level: a goal's (the ``page: goal`` dashboard), an agent's, an Inbox entry's
+    kind (every entry of that kind: ``pages: ergostat.inbox: kinds: KIND:``, the rule rung an entry's page comes to), a
+    projection's items (its own show dashboard, a projection the model declares)."""
+    if place.startswith("ergostat.inbox:") and key.startswith(place.split(":", 1)[1] + "/"):
+        kind = place.split(":", 1)[1]
+        return {"level": "kind", "projection": "ergostat.inbox", "kind": kind}, f"every {kind} entry"
     if place == "ergostat.goal":
         return {"name": "goal", "page": "goal"}, "every goal"
     if place == "ergostat.agent":
@@ -593,8 +598,9 @@ def promote(live, p) -> dict:
         draft, words = to
         try:
             target, edit = display._made(p, spec, {**draft, "panels": plain_panels(own)})
-            x = display._change(p, spec, target, edit, f"Make the page kept for “{a['question'][:80]}” the page for "
-                                f"{words}", "page-promoter", "promote",
+            x = display._change(p, spec, target, edit, f"Make this the page for {words}? (kept for “{a['question'][:80]}”)"
+                                if words.endswith(" entry") else f"Make the page kept for “{a['question'][:80]}” the page "
+                                f"for {words}", "page-promoter", "promote",
                                 f"asked again {again} times at {place}: kept for one, proposed for {words}")
         except pr.ProposalError as e:
             said.append(f"{of}: not proposed: {e}")
