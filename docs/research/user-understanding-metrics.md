@@ -3,6 +3,13 @@
 > **Status: RESEARCH, 2026-11-30.** A document only; nothing here is built. It proposes events the page would record,
 > projections that fold them, and sensors over those projections, as inputs to the page designer
 > (`docs/bible/proposals/page-designer.md`). Every proposed name is a proposal.
+>
+> **Built, 2026-12-01 (section 7, items 1 to 4; record and show only):** modelling's `record-use: true` (off by
+> default); the two events, and `ergostat.query.kept` and `ergostat.query.chain-ended`; the projections `ergostat.visit`
+> and `ergostat.ask` (the research's `questions`: `ergostat.question` was taken by the questions asked for a page);
+> S1 `asked-again`, S2 `unresolved-chains`, S3 `asked-of-agents`, auxiliaries of modelling no goal holds
+> (`ergostat/understanding.py`, NOTES.md). Not yet: the one-tap question (item 5), S4 to S8, a question's `ignored`,
+> the panel editor's previews (they run as the owner types, so none is a run).
 
 The owner, 2026-11-30: *"I don't want to optimize the time, I want to optimize how well they helped the user
 understand the problem at-a-glance. ... If it was a multi-message session with an agent, it could be based on the

@@ -200,3 +200,13 @@ def test_the_page_posts_its_views_and_runs_and_a_dashboard_saved_answers_its_que
     a = item(live.get(), f"{us.ASK_KIND}/{us.signature('model', Q)}")
     assert a.state == "answered" and a.fields["answered_by"] == "dashboard goals-now"
     assert item(live.get(), got["visit"]).fields.get("queries") == 1
+
+
+def test_the_aws_sim_example_turns_it_on(tmp_path):
+    import shutil
+    from pathlib import Path
+    sim = Path(__file__).resolve().parents[1] / "examples" / "aws-sim"
+    shutil.copytree(sim, tmp_path / "sim")
+    (tmp_path / "sim" / "ergostat.yaml").write_text((sim / "ergostat.example.yaml").read_text())
+    spec = mdl.load(tmp_path / "sim").spec
+    assert us.on(spec) and set(SENSORS) <= set(spec.auxiliaries)

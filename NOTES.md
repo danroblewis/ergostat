@@ -101,6 +101,17 @@ a disturbance is added to the model.
   drafts a day, and only while more than a fifth of `ai-daily` is left once a call's reservation is taken (as the
   ladder's shadows); when tight, skipped and counted (`ergostat.page-designer.skipped`), never queued. `check`'s line
   says the `pages:` the model has and what ask and auto do.
+- **The sensors of understanding, recorded and shown only** (2026-12-01, the owner said yes to building the sensors of
+  docs/research/user-understanding-metrics.md; "never time on page"; nothing acts on them yet). Off unless the model
+  turns it on (invariant 12): modelling's `record-use: true` (aws-sim's example has it). The page then records each page
+  shown and each query run on the Query page (and each `!!make` line) as events (`ergostat.page.viewed`,
+  `ergostat.query.ran`), folded into the built-in projections `ergostat.visit` (a visit's pages, Smith's lostness, its
+  rephrase chains) and `ergostat.ask` (one question by its signature, however written: new, repeated, findability,
+  answered by a dashboard saved or a goal made with it, still-asked); a query an agent ran in a followed session is an
+  ask too. Three auxiliaries of modelling read them, each exogenous (the owner's own asking), no goal on any: S1
+  `asked-again`, S2 `unresolved-chains` (a week's chains that ended on an error or a `!!make`), S3 `asked-of-agents`.
+  Shown where the page designer's other readings are (the modelling system's Overview, its diagrams); `check` says
+  whether it records. understanding.py, lib/use.ts. The one-tap question (section 8) and S4 to S8 are later.
 - **`ai-daily` is modelling's one AI cap** (2026-11-29, the owner's decision: "it makes sense if i want to limit some
   of the budgets. we already have ai-daily, i thought ai-daily would be what you are suggesting daily is"). Every AI
   call of the modelling template (the modeller, the drafter, the reviewer, the redesigner and its architecture
