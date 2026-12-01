@@ -23,6 +23,7 @@ import heapq
 import json
 import os
 import random
+import re
 import sys
 import time
 import uuid
@@ -122,6 +123,34 @@ def metric(namespace, name, dims, at, value, unit, account=ACCOUNTS[0], region=R
     return {"metric_stream_name": stream, "account_id": account, "region": region, "namespace": namespace,
             "metric_name": name, "dimensions": dims, "timestamp": int(at) * 1000,
             "value": {"max": v, "min": v, "sum": round(v * count, 6), "count": count}, "unit": unit}
+
+
+def snake(s: str) -> str:
+    """CamelCase as a Prometheus exporter writes it: ReadLatency -> read_latency, HTTPCode_ELB_5XX -> httpcode_elb_5xx."""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s)
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+
+
+def exposition(name: str, labels: dict, value: float, at: float | None = None) -> dict:
+    """One sample in Prometheus's text exposition format, as a line to print raw (``{"_text": ...}``): what a
+    collector with ``metrics:`` prints (ergostat SPEC §6, *Metric samples*). ``at``: real time (epoch seconds)."""
+    esc = lambda v: str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")   # noqa: E731
+    lab = ",".join(f'{k}="{esc(v)}"' for k, v in labels.items())
+    text = f"{name}{{{lab}}} {float(value)!r}" + (f" {int(at * 1000)}" if at is not None else "")
+    return {"_text": text}
+
+
+def cloudwatch_sample(record: dict, stat: str = "average") -> dict:
+    """A metric stream record as cloudwatch_exporter names it: aws_rds_read_latency_average{db_instance_identifier=..}."""
+    ns = snake(record["namespace"].split("/", 1)[1])
+    labels = {snake(k): v for k, v in record["dimensions"].items()}
+    v = record["value"]["sum"] if stat == "sum" else record["value"]["max"]
+    return exposition(f"aws_{ns}_{snake(record['metric_name'])}_{stat}", labels, v, record["timestamp"] / 1000)
+
+
+def printed(x: dict) -> str:
+    """A line as printed: a sample's text raw, anything else as JSON."""
+    return x["_text"] if "_text" in x else json.dumps(x)
 
 
 class Sim:
@@ -390,7 +419,7 @@ def main(cls, doc, add_args=None):
         for e in tick(f):
             print(json.dumps(f.line(e)))
         for x in f.readings():
-            print(json.dumps(x))
+            print(printed(x))
     elif a.mode == "serve":         # the daemon protocol: {"op": "item", "run": ID} in; the run's lines out, tagged
         f = fleet()                 # with it, then {"done": 0, "run": ID}; {"op": "stop"} ends it
         for raw in sys.stdin:
@@ -405,7 +434,7 @@ def main(cls, doc, add_args=None):
                 for e in tick(f):
                     sys.stdout.write(json.dumps({**f.line(e), "run": run}) + "\n")
                 for x in f.readings():
-                    sys.stdout.write(json.dumps(x) + "\n")
+                    sys.stdout.write(printed(x) + "\n")
                 print(json.dumps({"done": 0, "run": run}), flush=True)
     else:
         f = fleet()
@@ -413,6 +442,6 @@ def main(cls, doc, add_args=None):
             for e in tick(f):
                 print(json.dumps(f.line(e)), flush=True)
             for x in f.readings():
-                print(json.dumps(x), flush=True)
+                print(printed(x), flush=True)
             sys.stdout.flush()
             time.sleep(a.every)

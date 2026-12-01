@@ -56,7 +56,7 @@ import random
 import uuid
 from datetime import datetime, timezone
 
-from sim_common import HOUR, Sim, duration, iso, main
+from sim_common import HOUR, Sim, duration, exposition, iso, main
 
 DAY = 24 * HOUR
 CLOSE_AFTER = 4 * DAY                 # a solved ticket is closed this long after (unless the customer writes again)
@@ -1024,6 +1024,7 @@ class Helpdesk(Sim):
                  [{"id": 360101 + i, "title": f"Unsolved tickets: {s}", "count": n}
                   for i, (s, n) in enumerate(unsolved.items())])
         self.event(rng, out, t, "views.counted", None, "system", views=views)
+        self.extra["views_last"] = [self.real(t), views]
 
     def rates(self):
         self.extra["rate_cache"] = sum(self.weight(o) for o in self.extra["orgs"].values() if o["status"] == "active")
@@ -1081,10 +1082,15 @@ class Helpdesk(Sim):
 
     def readings(self):
         a = getattr(self, "_args", None)
+        out = []
+        last = self.extra.get("views_last")
+        if getattr(a, "metrics", False) and last and last[0] != self.extra.get("views_said"):   # each count once
+            self.extra["views_said"] = last[0]
+            out = [exposition("helpdesk_view_tickets", {"view": v["title"]}, v["count"], last[0]) for v in last[1]]
         if not getattr(a, "sensor", None):
-            return []
+            return out
         n = sum(1 for r in self.res.values() if r["status"] not in ("solved", "closed"))
-        return [{"reading": n, "sensor": a.sensor}]
+        return out + [{"reading": n, "sensor": a.sensor}]
 
     def truth(self):
         keep = ("status", "priority", "category", "cause", "service", "incident", "org", "reopens", "breaches")
@@ -1095,6 +1101,8 @@ def args(p):
     p.add_argument("--world", help="the world's minutes (world.py's world.jsonl; default .world.jsonl beside --state)")
     p.add_argument("--scenario", help="price-change and/or launch, each NAME[@WHEN] (default: now and then at random)")
     p.add_argument("--sensor", help="print the unsolved tickets after each tick as this push sensor's reading")
+    p.add_argument("--metrics", action="store_true", help="after each tick, its views' counts as metric samples "
+                                                          "(Prometheus's text exposition format)")
 
 
 if __name__ == "__main__":

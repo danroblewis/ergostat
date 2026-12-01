@@ -257,3 +257,29 @@ def test_the_example_is_collectors_only_and_the_reference_answer_is_a_valid_mode
     (tmp_path / "ergostat.yaml").write_text((SIM / "reference.yaml").read_text())
     _, problems = read(tmp_path / "ergostat.yaml")
     assert not [x for x in problems if x.level == "error"], problems
+
+
+def test_metrics_prints_samples_ergostat_takes_and_the_example_wires_them(tmp_path):
+    """--metrics: each stream's numbers also as samples in Prometheus's exposition format, every one taken by
+    ergostat's parser (SPEC §6, Metric samples), and the example's collectors take them (metrics: true)."""
+    from ergostat import freemetrics as fm
+    from ergostat.spec import read
+    sc = ["--scenario", "dependency-outage@1h", "--scenario", "none", "--seed", "4", "--metrics"]
+    names = set()
+    for s in ("world.py", "rds_stream.py", "k8s_stream.py", "lb_stream.py", "ec2_stream.py", "ebs_stream.py"):
+        run(s, "batch", "--days", "0.1", "--events", f"ev-{s[:-3]}.jsonl", *sc, cwd=tmp_path)
+        text = "\n".join(x for x in (tmp_path / f"ev-{s[:-3]}.jsonl").read_text().splitlines() if not x.startswith("{"))
+        got, refused, rest = fm.parse(text)
+        assert got and refused == [] and rest == [], (s, refused[:3], rest[:3])
+        names |= {x.name for x in got}
+    assert {"aws_rds_read_latency_average", "http_server_queued_requests", "container_memory_working_set_bytes",
+            "aws_ec2_cpuutilization_average", "aws_applicationelb_target_response_time_p95"} <= names
+    assert not [n for n in names if "pending" in n]                    # the hidden quantity: never a sample
+    got = run("check_streams.py", *[f"ev-{s}.jsonl" for s in ("world", "rds_stream", "k8s_stream")], cwd=tmp_path)
+    assert "0 faults" in got.stdout and "sample" in got.stdout
+    (tmp_path / "ergostat.yaml").write_text((SIM / "ergostat.example.yaml").read_text())
+    spec, problems = read(tmp_path / "ergostat.yaml")
+    assert not [x for x in problems if x.level == "error"], problems
+    feeds = [b for b in spec.blocks.values() if b.params.get("daemon", "").endswith("-feed")]
+    assert all(b.params.get("metrics") for b in feeds if b.name not in ("deploy-feed", "paging-feed", "ecs-feed"))
+    assert all("--metrics" in spec.daemons[b.params["daemon"]].run for b in feeds if b.params.get("metrics"))

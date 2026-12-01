@@ -82,15 +82,16 @@ prints it (docs/SPEC.md section 9.7: an event line tagged with no run is the col
 ```yaml
 daemons:
   rds-feed:
-    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6
+    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6 --metrics
 blocks:
-  rds-feed: {type: program, daemon: rds-feed, description: the orders database (simulated)}
+  rds-feed: {type: program, daemon: rds-feed, metrics: true, description: the orders database (simulated)}
 ```
 
 `serve` answers runs it is handed instead (a block with `every:`), and `tick` starts a process for each tick: both
 work, but a collector is the simpler shape for a stream.
 
-Options of the world's streams (all but the helpdesk): `--seed`, `--scenario`, `--speed` (default 1), and in tick,
+Options of the world's streams (all but the helpdesk): `--seed`, `--scenario`, `--speed` (default 1), `--metrics` (its numbers also
+as metric samples, *Metrics* below; the helpdesk has it too), and in tick,
 live and serve `--backfill` (default an hour; deploy and paging a day), `--catch-up` (after a longer stop only this
 much of the gap is printed; the world still simulates all of it), `--state` (default `.NAME-sim.json`),
 `--world-def`, `--every`; in batch `--start`, `--days` (default 1) and `--events`. `lb_stream.py --sample` is the
@@ -203,14 +204,32 @@ would hold it:
 | `lb_stream.py` (`lb.metrics`) | `RequestCount`, `HTTPCode_Target_2XX_Count` / `4XX` / `5XX`, `HTTPCode_ELB_5XX_Count`, `HealthyHostCount`, `UnHealthyHostCount`, `TargetResponseTime` p50 / p95 / p99 {`targetGroup`} | minute |
 | `helpdesk_stream.py` (`helpdesk.views`) | each view's count {`view`}: `Escalated to Engineering: new / open / pending / solved`, `Unsolved tickets: new / open / pending` | ten simulated minutes |
 
-**They reach ergostat as events, not yet as metrics.** ergostat records a stream's lines as events; a metric in its
-metrics store is written only for a part the model declares (a push reading names one, `{"reading": V, "sensor":
-"PART.SENSOR"}`, docs/SPEC.md section 9.7), under that part's name and no labels of the stream's own; a projection's
-items become metrics too (section 4b, *Item metrics*), but only what modelling drafted. There is no way today for a
-collector to write a free series (a name and labels of its own: `rds_read_latency_ms{instance="orders-db"}`) into
-the metrics store, nor a scrape of one it serves. So `ergostat.example.yaml` wires the streams as collectors only, and
-these numbers are in their events, where modelling can draft from them; once ergostat records free series from a
-collector, these are the series to record.
+**In ergostat's metrics store, under their own names.** With `--metrics`, each stream also prints its numbers as
+metric samples in Prometheus's text exposition format (`name{label="value",...} value timestamp_ms`), delivered with
+the event they came from; and each collector in `ergostat.example.yaml` has `metrics: true`, so ergostat writes every
+sample to its metrics store under that name and those labels, with `project` and `ergostat_sensor` (the collector's
+block name: `rds-feed`, `world-feed`, ...) beside them (docs/SPEC.md section 6, *Metric samples*). Every PromQL panel and
+the Query page read them, and its suggestions list them. The names are what the usual exporters would give:
+
+| Collector | Metric names (labels) |
+|---|---|
+| `rds-feed` | `aws_rds_cpuutilization_average`, `aws_rds_database_connections_average`, `aws_rds_read_latency_average` and `aws_rds_write_latency_average` (seconds), `aws_rds_read_iops_average`, `aws_rds_write_iops_average`, `aws_rds_disk_queue_depth_average`, `aws_rds_free_storage_space_average` {`dbinstance_identifier`}: as cloudwatch_exporter names CloudWatch's |
+| `ec2-feed` | `aws_ec2_cpuutilization_average`, `aws_ec2_status_check_failed_system_average` {`instance_id`} |
+| `ebs-feed` | `aws_ebs_volume_read_ops_sum`, `aws_ebs_volume_write_ops_sum`, `aws_ebs_volume_queue_length_average` {`volume_id`} |
+| `lb-feed` | `aws_applicationelb_request_count_sum`, `aws_applicationelb_httpcode_target_5_xx_count_sum`, `aws_applicationelb_httpcode_elb_5_xx_count_sum`, `aws_applicationelb_healthy_host_count_average`, `aws_applicationelb_target_response_time_p95` (seconds) {`load_balancer`, `target_group`} |
+| `world-feed` | `shop_offered_requests_per_second` {`service`}; `http_server_active_requests`, `http_server_queued_requests` {`service`, `namespace`, `cluster`}; `db_client_connections_usage` {..., `pool`, `state`: used, idle}, `db_client_connections_max` {..., `pool`} |
+| `k8s-feed` | `container_memory_working_set_bytes`, `container_cpu_usage_seconds_total` (a counter) {`namespace`, `pod`, `container`}, as the kubelet's cAdvisor names them; `kube_deployment_status_replicas_ready` {`deployment`}, `kube_horizontalpodautoscaler_status_desired_replicas` {`horizontalpodautoscaler`}, as kube-state-metrics does |
+| `helpdesk-feed` | `helpdesk_view_tickets` {`view`} |
+
+**Measured through ergostat** (`scripts/aws_sim_metrics_measure.py`, in the container: the example with AI off, a
+dependency-outage from 40 minutes before the start, 16 minutes of `ergostat run`): 132 live free series under 28 names
+(k8s-feed 54, lb-feed 20, world-feed 18, ebs-feed 15, ec2-feed 10, rds-feed 8, helpdesk-feed 7), about 153 samples a
+minute. The page's PromQL (`GET /api/query`) read `max(aws_rds_read_latency_average)` (1.3 ms, up to 81 ms in the
+outage) beside `sum(http_server_queued_requests{service="api"})` and the api's connections in use (up to 45 of its 48),
+by the minute over the last 90 minutes.
+
+The hidden quantity (below) is in none of them. A structure finder selects these series by `ergostat_sensor!=""`
+(and a collector's by its name).
 
 ## The hidden quantity
 

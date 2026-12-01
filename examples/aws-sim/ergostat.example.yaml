@@ -7,8 +7,9 @@
 # to start), at real speed: the load, its Kubernetes cluster, load balancer, deploys and pages, and its AWS account
 # (the nodes as EC2 instances, their EBS volumes, its batch jobs on ECS, its orders database on RDS). Their first tick
 # prints an hour of history (deploy and paging: a day), then each minute as it ends. The helpdesk reads the world's
-# minutes. Their numbers (CloudWatch's, the pods' usage, the services' own) are events here: ergostat has no way yet
-# to record a stream's free metric series (README.md, *Metrics*).
+# minutes. Their numbers (CloudWatch's, the pods' usage, the services' own) are also printed as metric samples
+# (--metrics: Prometheus's text exposition format), and each collector with metrics: true writes them to the metrics
+# store under their own names and labels (README.md, *Metrics*; docs/SPEC.md section 6, *Metric samples*).
 name: chirp
 
 uses:                        # all AI on: modelling drafts, judges, accepts and designs pages (asked and unasked),
@@ -17,25 +18,25 @@ uses:                        # all AI on: modelling drafts, judges, accepts and 
 
 daemons:                     # each a collector: started once, its events recorded as it prints them
   ec2-feed:
-    run: python3 ec2_stream.py live --state .ec2-sim.json --every 10 --seed 6
+    run: python3 ec2_stream.py live --state .ec2-sim.json --every 10 --seed 6 --metrics
     description: the shop's EC2 instances, its cluster's nodes (simulated)
   ebs-feed:
-    run: python3 ebs_stream.py live --state .ebs-sim.json --every 10 --seed 6
+    run: python3 ebs_stream.py live --state .ebs-sim.json --every 10 --seed 6 --metrics
     description: the nodes' EBS volumes (simulated)
   ecs-feed:
     run: python3 ecs_stream.py live --state .ecs-sim.json --every 10 --seed 6
     description: the shop's batch jobs, ECS tasks (simulated)
   rds-feed:
-    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6
+    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6 --metrics
     description: the shop's orders database, an RDS instance (simulated)
   world-feed:                # the load on the shop, and world.jsonl, which the helpdesk reads
-    run: python3 world.py live --state .world-sim.json --world .world.jsonl --every 10 --seed 6
+    run: python3 world.py live --state .world-sim.json --world .world.jsonl --every 10 --seed 6 --metrics
     description: the simulated shop's load (requests offered to each service), and its world
   k8s-feed:
-    run: python3 k8s_stream.py live --state .k8s-sim.json --every 10 --seed 6
+    run: python3 k8s_stream.py live --state .k8s-sim.json --every 10 --seed 6 --metrics
     description: the shop's Kubernetes cluster, as a watch delivers it (simulated)
   lb-feed:
-    run: python3 lb_stream.py live --state .lb-sim.json --every 10 --seed 6
+    run: python3 lb_stream.py live --state .lb-sim.json --every 10 --seed 6 --metrics
     description: the shop's load balancer, its targets, metrics and access log (simulated)
   deploy-feed:
     run: python3 deploy_stream.py live --state .deploy-sim.json --every 10 --seed 6
@@ -44,17 +45,17 @@ daemons:                     # each a collector: started once, its events record
     run: python3 paging_stream.py live --state .paging-sim.json --every 10 --seed 6
     description: the shop's alerts, pages and incidents (simulated)
   helpdesk-feed:             # the slow stream: customers and their tickets; reads the world's minutes (world.py)
-    run: python3 helpdesk_stream.py live --state .helpdesk-sim.json --world .world.jsonl --speed 48 --every 10 --backfill 3.5h --seed 5
+    run: python3 helpdesk_stream.py live --state .helpdesk-sim.json --world .world.jsonl --speed 48 --every 10 --backfill 3.5h --seed 5 --metrics
     description: a simulated helpdesk, its customers and their tickets
 
 blocks:                      # a program block naming a daemon, with no schedule: the daemon's collector
-  ec2-feed: {type: program, daemon: ec2-feed, description: "EC2 instance events (simulated)"}
-  ebs-feed: {type: program, daemon: ebs-feed, description: "EBS volume events (simulated)"}
+  ec2-feed: {type: program, daemon: ec2-feed, metrics: true, description: "EC2 instance events (simulated)"}
+  ebs-feed: {type: program, daemon: ebs-feed, metrics: true, description: "EBS volume events (simulated)"}
   ecs-feed: {type: program, daemon: ecs-feed, description: "ECS task events (simulated)"}
-  rds-feed: {type: program, daemon: rds-feed, description: "RDS DB instance events (simulated)"}
-  world-feed: {type: program, daemon: world-feed, description: "the shop's load (simulated)"}
-  k8s-feed: {type: program, daemon: k8s-feed, description: "Kubernetes watch events (simulated)"}
-  lb-feed: {type: program, daemon: lb-feed, description: "load balancer events (simulated)"}
+  rds-feed: {type: program, daemon: rds-feed, metrics: true, description: "RDS DB instance events (simulated)"}
+  world-feed: {type: program, daemon: world-feed, metrics: true, description: "the shop's load (simulated)"}
+  k8s-feed: {type: program, daemon: k8s-feed, metrics: true, description: "Kubernetes watch events (simulated)"}
+  lb-feed: {type: program, daemon: lb-feed, metrics: true, description: "load balancer events (simulated)"}
   deploy-feed: {type: program, daemon: deploy-feed, description: "CI runs and rollouts (simulated)"}
   paging-feed: {type: program, daemon: paging-feed, description: "alerts, pages and incidents (simulated)"}
-  helpdesk-feed: {type: program, daemon: helpdesk-feed, description: "helpdesk tickets and customers (simulated)"}
+  helpdesk-feed: {type: program, daemon: helpdesk-feed, metrics: true, description: "helpdesk tickets and customers (simulated)"}

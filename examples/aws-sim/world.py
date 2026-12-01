@@ -68,7 +68,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from sim_common import duration, iso, iso_ms, when
+from sim_common import cloudwatch_sample, duration, exposition, iso, iso_ms, printed, when
 
 MIN = 60.0
 HOUR = 3600.0
@@ -1265,6 +1265,17 @@ class View:
     def add_args(p) -> None:
         pass
 
+    def sample(self, out: list, deliver: float, at: float, name: str, labels: dict, value) -> None:
+        """With --metrics, a metric sample (Prometheus's text exposition format) delivered with the line it came from."""
+        if getattr(self.args, "metrics", False) and value is not None:
+            out.append([deliver, at, exposition(name, labels, value, at)])
+
+    def metric_record(self, out: list, deliver: float, at: float, record: dict, stat: str = "average") -> None:
+        """A CloudWatch metric stream's record; with --metrics, also as cloudwatch_exporter would name it."""
+        out.append([deliver, at, {"event": "aws.metricstream", "data": record}])
+        if getattr(self.args, "metrics", False):
+            out.append([deliver, at, cloudwatch_sample(record, stat)])
+
     def start(self, w: World, out: list) -> None:
         """Called once, before the first minute rendered (a watch's initial list, say)."""
 
@@ -1320,6 +1331,8 @@ def main(cls, doc: str) -> None:
                        help="a fault: NAME[:TARGET][@WHEN], repeatable; random (the default) or none")
         p.add_argument("--speed", type=float, default=1,
                        help="the world runs this many times faster than real time (default 1)")
+        p.add_argument("--metrics", action="store_true",
+                       help="also print its numbers as metric samples, in Prometheus's text exposition format")
         cls.add_args(p)
     b.add_argument("--start", type=when, default=when("2026-11-20T08:00:00Z"), help="the first event's time (UTC)")
     b.add_argument("--days", type=float, default=1, help="days of the world (default 1)")
@@ -1372,7 +1385,7 @@ def run(cls, a) -> None:
         lines = deliver(st, float("inf"), "batch")
         view.done()
         with open(a.events, "w") as out:
-            out.writelines(json.dumps(x) + "\n" for x in lines)
+            out.writelines(printed(x) + "\n" for x in lines)
         print(f"{len(lines)} lines: {a.events}", file=sys.stderr)
         return
 
@@ -1412,7 +1425,7 @@ def run(cls, a) -> None:
 
     if a.mode == "tick":
         for x in tick(load()):
-            print(json.dumps(x))
+            print(printed(x))
     elif a.mode == "serve":
         st = load()
         for raw in sys.stdin:
@@ -1425,13 +1438,13 @@ def run(cls, a) -> None:
             if op.get("op") == "item":
                 r = op.get("run")
                 for x in tick(st):
-                    sys.stdout.write(json.dumps({**x, "run": r} if "event" in x else x) + "\n")
+                    sys.stdout.write(printed({**x, "run": r} if "event" in x else x) + "\n")
                 print(json.dumps({"done": 0, "run": r}), flush=True)
     else:
         st = load()
         while True:
             for x in tick(st):
-                print(json.dumps(x), flush=True)
+                print(printed(x), flush=True)
             sys.stdout.flush()
             time.sleep(a.every)
 
@@ -1487,8 +1500,12 @@ class Load(View):
             out.append([w.real(x["t"]) + rng.uniform(0, 2), at,
                         {"event": "load.minute", "data": {"time": iso(at), "service": x["e"],
                                                           "offered_rps": row["rps"], **row["offered"]}}])
-            out.append([w.real(x["t"]) + rng.uniform(2, 15), at, {"event": "app.metrics",
-                                                                  "data": app_metrics(w, x["e"], row, at)}])
+            got = app_metrics(w, x["e"], row, at)
+            when = w.real(x["t"]) + rng.uniform(2, 15)
+            out.append([when, at, {"event": "app.metrics", "data": got}])
+            for s in got["samples"]:
+                self.sample(out, when, at, s["name"], s["labels"], s["value"])
+            self.sample(out, when, at, "shop_offered_requests_per_second", {"service": x["e"]}, row["rps"])
 
     def done(self):
         if self.buf:

@@ -33,6 +33,7 @@ it the same numbers are in lb.metrics, each minute. Modes, time, the shared worl
 
 import math
 
+from sim_common import snake
 from world import MIN, View, h, iso, iso_ms, main
 
 ACCOUNT = "111111111111"
@@ -151,6 +152,12 @@ class LB(View):
             "HTTPCode_Target_2XX_Count": max(0, req - e5 - elb5 - c4), "HTTPCode_Target_4XX_Count": c4,
             "HTTPCode_Target_5XX_Count": e5, "HTTPCode_ELB_5XX_Count": elb5, "TargetResponseTime": rt,
             "HealthyHostCount": len(row["targets"]), "UnHealthyHostCount": unhealthy}}])
+        got = out[-1]                                    # with --metrics, as cloudwatch_exporter names them
+        lab = {"load_balancer": LOAD_BALANCER, "target_group": name}
+        for k, v, stat in (("RequestCount", req, "sum"), ("HTTPCode_Target_5XX_Count", e5, "sum"),
+                           ("HTTPCode_ELB_5XX_Count", elb5, "sum"), ("HealthyHostCount", len(row["targets"]), "average"),
+                           ("TargetResponseTime", rt["p95"], "p95")):
+            self.sample(out, got[0], at0, f"aws_applicationelb_{snake(k)}_{stat}", lab, v)
         if self.args.sensors:
             for k, v in ((f"{svc}-rps", row["rps"]), (f"{svc}-p95", row["p95_ms"] or 0),
                          (f"{svc}-errors", round(row["error_rate"] * 100, 3))):

@@ -108,7 +108,7 @@ class EC2(View):
                     if n["cpu"] is not None:
                         recs.append(metric("AWS/EC2", "CPUUtilization", dims, at0, n["cpu"], "Percent"))
                     for r in recs:
-                        out.append([end + rng.uniform(60, 180), at0, {"event": "aws.metricstream", "data": r}])
+                        self.metric_record(out, end + rng.uniform(60, 180), at0, r)
                     bad = self.state.setdefault("failing", {})
                     if n["status_failed"]:
                         bad[i] = bad.get(i, 0) + 1

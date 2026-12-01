@@ -352,6 +352,22 @@ class K8s(View):
                         "timestamp": iso(at - 15), "window": "30s",
                         "containers": [{"name": p["svc"], "usage": {"cpu": f"{max(1, round(p['cpu_m']))}m",
                                                                     "memory": f"{round(p['mem_mi'] * 1024)}Ki"}}]}}}])
+                    if getattr(self.args, "metrics", False):                # with --metrics, as the kubelet's cAdvisor names them
+                        cpu = self.state.setdefault("cpu_s", {})
+                        cpu[p["name"]] = round(cpu.get(p["name"], 0.0) + p["cpu_m"] / 1000 * MIN, 3)
+                        lab = {"namespace": NAMESPACE, "pod": p["name"], "container": p["svc"]}
+                        self.sample(out, at + 1.0, at, "container_memory_working_set_bytes", lab,
+                                    round(p["mem_mi"] * 1024 * 1024))
+                        self.sample(out, at + 1.0, at, "container_cpu_usage_seconds_total", lab, cpu[p["name"]])
+                if getattr(self.args, "metrics", False):                    # (a pod gone: its counter forgotten)
+                    live = {p["name"] for p in x["pods"]}
+                    self.state["cpu_s"] = {k: v for k, v in self.state.get("cpu_s", {}).items() if k in live}
+                    for svc, s in w.svc.items():         # as kube-state-metrics names them
+                        ready = sum(1 for p in w.pods.values() if p["svc"] == svc and p["ready"])
+                        self.sample(out, at + 1.0, at, "kube_deployment_status_replicas_ready",
+                                    {"namespace": NAMESPACE, "deployment": svc}, ready)
+                        self.sample(out, at + 1.0, at, "kube_horizontalpodautoscaler_status_desired_replicas",
+                                    {"namespace": NAMESPACE, "horizontalpodautoscaler": svc}, s.get("desired", s["replicas"]))
 
 
 if __name__ == "__main__":

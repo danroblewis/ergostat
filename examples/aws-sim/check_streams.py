@@ -25,6 +25,7 @@ delivered twice) are known by the id each carries: a watch event's resourceVersi
 """
 
 import json
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -60,7 +61,13 @@ def read(paths):
                 if "\t" in raw[:20]:
                     head, raw = raw.split("\t", 1)
                     recv = float(head)
-                if raw.strip():
+                if raw.strip() and not raw.startswith("{"):     # a metric sample (--metrics): name{labels} value ms
+                    m = SAMPLE.fullmatch(raw.strip())
+                    if m is None:
+                        raise SystemExit(f"not a sample: {raw[:200]!r}")
+                    t = datetime.fromtimestamp(int(m[4]) // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    yield recv, {"_event": "sample", "_id": raw.strip(), "time": t, "name": m[1], "labels": m[2] or ""}
+                elif raw.strip():
                     line = json.loads(raw)
                     if line.get("event") in WORLD:
                         d = line["data"]
@@ -103,6 +110,7 @@ def world_id(ev, d):
     return f"{ev}:{d.get('service')}:{d['time']}"
 
 
+SAMPLE = re.compile(r"([a-zA-Z_:][a-zA-Z0-9_:]*)(\{.*\})? (\S+) (\d+)")
 LB_SERIES = ["RequestCount", "HTTPCode_Target_2XX_Count", "HTTPCode_Target_4XX_Count", "HTTPCode_Target_5XX_Count",
              "HTTPCode_ELB_5XX_Count", "HealthyHostCount", "UnHealthyHostCount"]
 
@@ -111,6 +119,8 @@ def series(e):
     """The metric series a line holds a point of, each (its stream's event, name, labels): what a metrics store would
     keep of it."""
     ev = e.get("_event")
+    if ev == "sample":
+        return [(ev, e["name"], e["labels"])]
     if ev == "aws.metricstream":
         return [(ev, e["metric_name"], json.dumps(e["dimensions"], sort_keys=True))]
     if ev == "app.metrics":

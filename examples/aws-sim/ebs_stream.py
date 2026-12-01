@@ -58,8 +58,9 @@ class EBS(View):
                     dims = {"VolumeId": n["volume"]}
                     for name, v in (("VolumeReadOps", n["read_ops"]), ("VolumeWriteOps", n["write_ops"]),
                                     ("VolumeQueueLength", n["queue"])):
-                        out.append([end + rng.uniform(60, 180), at0, {"event": "aws.metricstream", "data":
-                                                                      metric("AWS/EBS", name, dims, at0, v, "Count")}])
+                        self.metric_record(out, end + rng.uniform(60, 180), at0,
+                                           metric("AWS/EBS", name, dims, at0, v, "Count"),
+                                           "average" if name == "VolumeQueueLength" else "sum")
 
 
 if __name__ == "__main__":

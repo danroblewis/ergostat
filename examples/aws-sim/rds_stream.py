@@ -60,9 +60,9 @@ class RDS(View):
                 db = x["db"]
                 for name, key, unit, scale in METRICS:
                     v = db[key] * scale
-                    out.append([end + rng.uniform(60, 180), at0, {"event": "aws.metricstream", "data": metric(
+                    self.metric_record(out, end + rng.uniform(60, 180), at0, metric(
                         "AWS/RDS", name, {"DBInstanceIdentifier": DB}, at0,
-                        round(v) if unit in ("Count", "Bytes") and name != "DiskQueueDepth" else v, unit)}])
+                        round(v) if unit in ("Count", "Bytes") and name != "DiskQueueDepth" else v, unit))
 
 
 if __name__ == "__main__":
