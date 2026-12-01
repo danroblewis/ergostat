@@ -1,12 +1,13 @@
-# AWS event simulators, and a simulated company
+# A simulated company, as its systems' streams
 
-Four simulated AWS event streams, shaped like what EventBridge delivers, for an ergostat model to record and its
-modelling to draft projections, chains and goals from: EC2 instances, EBS volumes (attached to the EC2 fleet's
-instances), ECS tasks and RDS DB instances. Beside them, one simulated company at three speeds (*The world*, below):
-its servers (Kubernetes, a load balancer, the load; many events), its deploys and pages (minutes to hours) and its
-customers' support tickets (hours to days), each a stream of its own and all one world. This folder is not a system
-of its own (it has no `ergostat.yaml`): copy the programs beside a model and add the blocks of `ergostat.example.yaml`
-to it.
+One simulated company, a shop, and the streams its systems would send, for an ergostat model to record and its
+modelling to draft projections, chains and goals from. Every stream is a view of the one world (`world.py`), so a
+cause in one shows in the others (*What relates to what*, below): its servers (the load, Kubernetes, a load balancer;
+many events), its AWS account (the cluster's nodes as EC2 instances, their EBS volumes, its batch jobs on ECS, its
+orders database on RDS), its deploys and pages (minutes to hours) and its customers' support tickets (hours to days).
+The AWS streams are shaped as EventBridge and a CloudWatch metric stream deliver them; the others as Kubernetes, a load
+balancer, a CI server, an alert manager, a paging service and a helpdesk would. This folder is not a system of its own
+(it has no `ergostat.yaml`): copy the programs beside a model and add the blocks of `ergostat.example.yaml` to it.
 
 **You run the collectors; modelling drafts the model.** `ergostat.example.yaml` declares nothing but the streams (a
 daemon and a program block naming it, for each) and `uses: modelling` with `ai: true`: no systems, stocks, flows,
@@ -29,48 +30,49 @@ auto` (removals, rewires, renames, redesigns and goals wait for you) or `owner` 
 (pages only when you ask) or `off`, a lower `pages-daily`, or `ai: false` (nothing drafted, nothing spent). `reference.yaml` is
 the answer a good modeller would draft from these streams (systems infra, delivery and support; each service's ready
 pods as the HPA's stock; its offered load, p95 and 5xx share; the helpdesk's unsolved tickets and a person answering
-them): kept to compare modelling's drafts with, and never loaded.
+them), and the world's true structure (the orders database, the pools, the nodes and jobs; *What relates to what*,
+below), the hidden quantity marked: kept to compare modelling's drafts and a structure finder's with, and never
+loaded.
 
-| File | What |
-|---|---|
-| `ec2_stream.py` | EC2 instances: RunInstances, CreateTags, Reboot/Stop/Start/Terminate, ModifyInstanceAttribute; state-change notifications |
-| `ebs_stream.py` | EBS volumes: CreateVolume, CreateTags, Attach/Detach/DeleteVolume; EBS volume notifications. Attaches to the EC2 fleet's running instances (`--ec2`) |
-| `ecs_stream.py` | ECS Fargate tasks: RunTask, StopTask; task state changes PROVISIONING to STOPPED |
-| `rds_stream.py` | RDS DB instances: Create/Modify/Reboot/Stop/Start/DeleteDBInstance; RDS DB instance events |
-| `helpdesk_stream.py` | The slow stream: customers (organizations on a plan, with seats, and their people) and their support tickets, in their own words, from a helpdesk's webhooks; reads the world's minutes (`--world`) |
-| `world.py` | The world: one company's load, servers, deploys, alerts and incidents, minute by minute; its own stream (the load) and `world.jsonl` |
-| `k8s_stream.py` | The world's Kubernetes cluster, as a watch delivers it |
-| `lb_stream.py` | The world's load balancer: target health, metrics, a sampled access log |
-| `deploy_stream.py` | The world's CI runs and rollouts |
-| `paging_stream.py` | The world's alerts, pages and incidents |
-| `sim_common.py` | What they share: the clock, ids, AWS's envelopes, delivery, the modes |
-| `check_streams.py` | Checks a stream: identities, times, each lifecycle state's completions |
-| `ergostat.example.yaml` | Every stream as a collector (a daemon and a program block naming it), and `uses: modelling` with `ai: true`: nothing else |
-| `reference.yaml` | The model a good modeller would draft from the streams, to compare modelling's drafts with; never loaded |
 
-Standard library only, Python 3.10 or later. The shapes are written from memory of AWS's: close, but not checked
-against AWS.
+| File | Speed | What it prints |
+|---|---|---|
+| `world.py` | fast | The world itself (below), and its own stream: the load offered to each service each minute (`load.minute`: requests a second and its parts, diurnal, weekly, growth, burst; an input no valve controls), each service's own metrics each minute (`app.metrics`), and `world.jsonl` for the slow streams |
+| `k8s_stream.py` | fast | `k8s.watch`: Pods, ReplicaSets, Deployments, HPAs and Nodes as a watch delivers them (ADDED, MODIFIED, DELETED), and Events (Scheduled, FailedScheduling, Pulled, Started, Killing, OOMKilled, BackOff, Evicted, NodeNotReady, SuccessfulRescale, ScalingReplicaSet, ...); `k8s.metrics`: each running pod's CPU and memory each minute, as the metrics API has it |
+| `lb_stream.py` | fast | `lb.target` (a target's health: initial, healthy, unhealthy, draining, unused), `lb.metrics` (a target group's minute: requests, 2xx/4xx/5xx, the load balancer's own 5xx, p50/p95/p99, healthy hosts) and `lb.access` (a sample of the access log, delivered every five minutes) |
+| `ec2_stream.py` | fast | The cluster's nodes as EC2 instances: RunInstances (by the Auto Scaling service) and TerminateInstances (by the cluster autoscaler, or the group replacing a failed node), state-change notifications, a failed node's status-check alarm; CPUUtilization and StatusCheckFailed_System each minute |
+| `ebs_stream.py` | fast | Each node's root volume: created and attached with its instance, detached and deleted with it; VolumeReadOps, VolumeWriteOps and VolumeQueueLength each minute, following the work of the pods on its node |
+| `rds_stream.py` | fast | The orders database, `orders-db`: its CloudWatch metrics each minute (CPU, connections, read and write latency, IOPS, disk queue depth, free storage) and its nightly backups' events |
+| `ecs_stream.py` | medium | The batch jobs, ECS Fargate tasks a schedule starts: `orders-export` hourly, `reports-nightly` at 02:00 UTC (three shards); RunTask and each task's state changes |
+| `deploy_stream.py` | medium | `ci.run` (a run queued, building, testing, deploying, then success, failed or rolled_back) and `cd.rollout` (Progressing, Complete or Aborted) |
+| `paging_stream.py` | medium | `alerts.webhook` (firing, resolved), `paging.webhook` (a page triggered, acknowledged, escalated, resolved; about 1% delivered twice) and `incident.update` (opened, acknowledged, identified, linked, mitigated, resolved, a postmortem drafted and published) |
+| `helpdesk_stream.py` | slow | Customers (organizations on a plan, with seats, and their people) and their support tickets, in their own words, from a helpdesk's webhooks (`helpdesk.webhook`); the counts of its views every ten minutes (`helpdesk.views`: the work escalated to engineering by status, the unsolved tickets by status); reads the world's minutes (`--world`) |
+| `sim_common.py` | | What they share: AWS's shapes (an EventBridge event, a CloudTrail record, a metric stream's record), EventBridge's delivery, and the clock and modes the helpdesk runs on |
+| `check_streams.py` | | Checks the streams: identities, times, each lifecycle state's completions, the metric series |
+| `ergostat.example.yaml` | | Every stream as a collector (a daemon and a program block naming it), and `uses: modelling` with `ai: true`: nothing else |
+| `reference.yaml` | | The model a good modeller would draft from the streams, and the world's true structure (the hidden quantity too), to compare modelling's drafts with; never loaded |
+
+Standard library only, Python 3.10 or later. The shapes are written from memory of the real systems': close, but not
+checked against them. Each file's docstring has every field.
 
 ## Running them
 
-Each line printed is `{"event": "aws.eventbridge", "data": EVENT}`, AWS's event whole in `data`.
+Each line printed is `{"event": TYPE, "data": ...}`: for an AWS event, `aws.eventbridge` and AWS's event whole in
+`data`; for a metric stream's record, `aws.metricstream`.
 
 ```sh
-# batch: a whole stream as files (3 days from 2026-11-20 08:00 UTC, at AWS's own pace)
-python3 ec2_stream.py batch --events ec2.jsonl --expected ec2.json --state ec2-state.json
-python3 ebs_stream.py batch --ec2 ec2-state.json --events ebs.jsonl --expected ebs.json
-python3 ecs_stream.py batch --events ecs.jsonl --expected ecs.json
-python3 rds_stream.py batch --events rds.jsonl --expected rds.json
+# the whole world at once, live, in one folder (each to its own file; ergostat runs them as daemons instead)
+for s in world k8s_stream lb_stream deploy_stream paging_stream ec2_stream ebs_stream ecs_stream rds_stream; do
+  python3 $s.py live --seed 6 --scenario random --scenario dependency-outage@30m > $s.out &
+done
+python3 helpdesk_stream.py live --world .world.jsonl > helpdesk.out &
 
-# tick: one step of a fleet kept in --state: what was delivered since the last tick (for a program block's run:)
-python3 ec2_stream.py tick --state .ec2-sim.json
-
-# live: tick every --every seconds, forever, to standard output
-python3 ec2_stream.py live --every 10
-python3 ebs_stream.py live --every 10 --ec2 .ec2-sim.json
-
-# serve: an ergostat daemon (docs/SPEC.md section 9.7): a tick for each run it is handed
-python3 ec2_stream.py serve --state .ec2-sim.json
+# a batch: a day of each, from 2026-11-20 08:00 UTC, the database slow two hours in
+for s in world k8s_stream lb_stream deploy_stream paging_stream ec2_stream ebs_stream ecs_stream rds_stream; do
+  python3 $s.py batch --days 1 --scenario dependency-outage --events $s.jsonl
+done                                                     # world.py also writes world.jsonl
+python3 helpdesk_stream.py batch --days 1 --speed 1 --world world.jsonl --events helpdesk.jsonl
+python3 check_streams.py *.jsonl
 ```
 
 In ergostat, each is a **collector**: a daemon running `live`, and a program block that names it with no schedule
@@ -79,49 +81,32 @@ prints it (docs/SPEC.md section 9.7: an event line tagged with no run is the col
 
 ```yaml
 daemons:
-  ec2-feed:
-    run: python3 ec2_stream.py live --state .ec2-sim.json --speed 60 --every 10 --backfill 6h --seed 1
-  ebs-feed:
-    run: python3 ebs_stream.py live --state .ebs-sim.json --speed 60 --every 10 --backfill 6h --seed 2 --ec2 .ec2-sim.json
+  rds-feed:
+    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6
 blocks:
-  ec2-feed: {type: program, daemon: ec2-feed, description: EC2 instance events (simulated)}
-  ebs-feed: {type: program, daemon: ebs-feed, description: EBS volume events (simulated)}
+  rds-feed: {type: program, daemon: rds-feed, description: the orders database (simulated)}
 ```
 
 `serve` answers runs it is handed instead (a block with `every:`), and `tick` starts a process for each tick: both
 work, but a collector is the simpler shape for a stream.
 
-Options: `--seed` (the same seed gives the same fleet), `--size` (the live count it keeps near; `--instances` is the
-same), `--expected FILE` (each resource's true state, rewritten every tick; batch writes `expected.json`), and:
+Options of the world's streams (all but the helpdesk): `--seed`, `--scenario`, `--speed` (default 1), and in tick,
+live and serve `--backfill` (default an hour; deploy and paging a day), `--catch-up` (after a longer stop only this
+much of the gap is printed; the world still simulates all of it), `--state` (default `.NAME-sim.json`),
+`--world-def`, `--every`; in batch `--start`, `--days` (default 1) and `--events`. `lb_stream.py --sample` is the
+share of requests whose access log line is printed (default 0.005). `k8s_stream.py --sensors` and `lb_stream.py
+--sensors` also print push readings (`SERVICE-pods`, `SERVICE-rps`, `SERVICE-p95`, `SERVICE-errors`; live and serve
+only, the last five minutes' only) for a model that declares those parts, as `reference.yaml` does;
+`ergostat.example.yaml` does not turn them on (a push reading names a part, and there is none to name until one is
+drafted or declared).
 
-| Option | Modes | Default | What |
-|---|---|---|---|
-| `--speed N` | all | 60 (batch: 1) | Lifecycles run N times faster than in AWS. Events are never stamped in the future |
-| `--backfill D` | tick, live, serve | `6h` | On a first start (no state file), D of history, printed at once on the first tick |
-| `--catch-up D` | tick, live, serve | `12h` | After a stop longer than D, only the last D of the gap is simulated |
-| `--state FILE` | tick, live, serve | `.NAME-sim.json` | Where the fleet is kept between ticks and restarts |
-| `--every S` | live | 10 | Seconds between ticks |
-| `--start`, `--days`, `--events` | batch | 2026-11-20T08:00:00Z, 3, `events.jsonl` | When the stream starts, how long it lasts, where it goes |
-| `--ec2 FILE` | ebs | none | The EC2 fleet's state file, to attach volumes to its instances |
+## The world: one company
 
-## The world: one company's servers, deploys and pages
-
-The world's streams describe one company running one product, a shop (`web`, `api`, `checkout` and `search` on
-Kubernetes behind a load balancer), so that causes cross streams and a dashboard can follow them: load rises, pods
-saturate, latency and 5xx rise at the load balancer, an alert pages someone, an incident opens, customers write in
-(`helpdesk_stream.py`), their tickets are linked to the incident, the fix deploys, the tickets are answered.
-
-| File | Speed | What it prints |
-|---|---|---|
-| `world.py` | fast | The world itself (below), and its own stream: the load offered to each service each minute (`load.minute`: requests a second and its parts, diurnal, weekly, growth, burst; an input no valve controls), and `world.jsonl` for the slow streams |
-| `k8s_stream.py` | fast | `k8s.watch`: Pods, ReplicaSets, Deployments, HPAs and Nodes as a watch delivers them (ADDED, MODIFIED, DELETED), and Events (Scheduled, FailedScheduling, Pulled, Started, Killing, OOMKilled, BackOff, Evicted, NodeNotReady, SuccessfulRescale, ScalingReplicaSet, ...) |
-| `lb_stream.py` | fast | `lb.target` (a target's health: initial, healthy, unhealthy, draining, unused), `lb.metrics` (a target group's minute: requests, 2xx/4xx/5xx, the load balancer's own 5xx, p50/p95/p99, healthy hosts) and `lb.access` (a sample of the access log, delivered every five minutes) |
-| `deploy_stream.py` | medium | `ci.run` (a run queued, building, testing, deploying, then success, failed or rolled_back) and `cd.rollout` (Progressing, Complete or Aborted) |
-| `paging_stream.py` | medium | `alerts.webhook` (firing, resolved), `paging.webhook` (a page triggered, acknowledged, escalated, resolved; about 1% delivered twice) and `incident.update` (opened, acknowledged, identified, linked, mitigated, resolved, a postmortem drafted and published) |
-
-Each file's docstring has every field. The shapes are vendor-neutral where a vendor would be named (a paging
-service, an alert manager, a CI server); Kubernetes's and the load balancer's are written from memory, close but not
-checked.
+The world is one company running one product, a shop (`web`, `api`, `checkout` and `search` on Kubernetes behind a
+load balancer; `api` and `checkout` on an orders database), so that causes cross streams and a dashboard can follow
+them: load rises, pods saturate, latency and 5xx rise at the load balancer, an alert pages someone, an incident opens,
+customers write in (`helpdesk_stream.py`), their tickets are linked to the incident, the fix deploys, the tickets are
+answered.
 
 **The world is a small queueing model, not noise.** The load follows a diurnal curve (lowest at 03:00 UTC, highest at
 15:00), a weekly shape (weekends at 65%), a slow growth (3% a week), short bursts and noise. A service's capacity is
@@ -133,16 +118,33 @@ Deploys come a few a day per service in working hours (weekdays 13:00 to 22:00 U
 Monitoring pages whoever is on call this week; an urgent page becomes an incident, whose responder rolls back a bad
 version, raises an HPA's ceiling, or waits out a dependency or a node.
 
+**The orders database** (`orders-db`, an RDS `db.r6g.xlarge`) is queried by the api (2.5 queries a request, a quarter
+of them writes) and checkout (6, 40% writes), and read by the batch jobs while they run. A query takes its own time,
+longer as the database's CPU fills (1 / (1 − u)). Each api pod opens a pool of 8 connections and each checkout pod 6
+(held open: so the database's connections are the pods' pools, and the HPA's new pods raise them); a query holds a
+connection for its time. When a service's connections are all busy its queries wait for one (a queue that carries
+from second to second and minute to minute: a stock), and one that waits 2 s gives up and fails its request with a
+5xx. A request's database time (its queries, and their waits) adds to its latency, and a little of it (3%) holds its
+worker, so a slow database raises the api's utilisation too.
+
+**The machines.** Each node is an EC2 instance (`m6i.xlarge`) in the node group's Auto Scaling group, and has a root
+volume (gp3). A node's CPU is its pods' work; its volume's disk operations are its pods' requests (a few reads and
+writes each: search's the most), and its queue length follows them. **The batch jobs** are ECS Fargate tasks a
+schedule starts on the `batch` cluster: `orders-export` (one task, hourly at :05, 3 to 8 minutes) and
+`reports-nightly` (three shards at 02:00 UTC, 25 to 60 minutes each), each holding two of the database's connections
+and adding 60 or 140 queries a second while it runs. ECS is what the company runs beside its cluster: its scheduled
+batch work, related to the rest through the one database it loads at night.
+
 **Scenarios** (`--scenario NAME[:TARGET][@WHEN]`, repeatable; WHEN a duration after the world was made, `-2h` for
 its history; without `@`, 10 minutes after; in batch, after `--start`, default 2 h):
 
 | Scenario | What happens, across the streams |
 |---|---|
 | `bad-deploy` (default `api`) | A version that fails a quarter of its requests ships through the pipeline; 5xx rise as it rolls out; HighErrorRate fires, pages, an incident opens and the responder rolls back (web and checkout: the canary check rolls back by itself first) |
-| `memory-leak` (default `search`) | A version whose pods grow with what they serve until OOMKilled (faster at the day's peak), restarting and backing off; PodRestarting pages, not urgently; a fix ships 6 to 16 hours later |
-| `node-failure` | The busiest node goes NotReady; its pods go unready, are evicted after 5 minutes, and are scheduled elsewhere; the node is replaced |
-| `traffic-spike` (default `web,api`) | The offered load rises about threefold for 30 to 60 minutes: the HPA climbs to its ceiling, pods wait for new nodes, latency and shed requests rise until they are Ready |
-| `dependency-outage` | The orders database is slow for 20 to 75 minutes: api and checkout slow down (their CPU falls, so the HPA does not help), HighLatency pages, the incident waits it out |
+| `memory-leak` (default `search`) | A version whose pods grow with what they serve until OOMKilled (faster at the day's peak), restarting and backing off; PodRestarting pages, not urgently; a fix ships 6 to 16 hours later. Each pod's memory creeps up in `k8s.metrics` |
+| `node-failure` | The busiest node goes NotReady: its instance fails its system status check (StatusCheckFailed_System 1, its alarm in ALARM after two minutes); its pods go unready, are evicted after 5 minutes and are scheduled elsewhere; the group replaces it (the instance terminated, its volume detached and deleted) |
+| `traffic-spike` (default `web,api`) | The offered load rises about threefold for 30 to 60 minutes: the HPA climbs to its ceiling, pods wait for new nodes (instances launched), latency and shed requests rise until they are Ready; the database's CPU and connections rise with them |
+| `dependency-outage` | The orders database's storage is degraded for 20 to 75 minutes: every query 40 to 140 ms slower, ramping up over four minutes. Its latency and disk queue depth rise first; the api's and checkout's pools fill, queries wait and give up; their p95 and then 5xx rise at the load balancer (their CPU does not, so the HPA does not help); HighLatency and HighErrorRate page, the incident waits it out, customers write in |
 | `random` (the default) | Faults at random under `--seed`, about one every 12 simulated hours, and short bursts of load |
 | `none` | No random faults: only the named ones |
 
@@ -151,54 +153,104 @@ minute draws from a generator seeded by the seed and that minute alone, so how t
 happens. The world is defined once, in `--world-def` (default `.world.json`: the seed, the scenarios, when it started
 and its speed), by whichever stream starts first; the others read it (and say so, if their own options differ). A new
 world starts a day before it was made, so the HPA, the nodes and the deploys have settled; each stream prints only its
-own `--backfill` of it (default an hour; deploy and paging a day). To start a new world, stop the streams and remove
-`.world.json` and the `.*-sim.json` state files. `world.py` writes `world.jsonl` (`--world`, default `.world.jsonl`):
-a line per service per simulated minute, `{"t", "time", "sim", "service", "rps", "p95_ms", "error_rate",
-"incident", "deploy"}`, `t` the minute's start as every stream stamps it; `WorldReader` in `world.py` follows it as it
-grows. The world's streams run at `--speed 1` by default (the world's minutes are real minutes); `--speed 60` runs a
-simulated hour a minute, every stream at the one speed the world was made with.
+own `--backfill` of it. To start a new world, stop the streams and remove `.world.json` and the `.*-sim.json` state
+files. `world.py` writes `world.jsonl` (`--world`, default `.world.jsonl`): a line per service per simulated minute,
+`{"t", "time", "sim", "service", "rps", "p95_ms", "error_rate", "incident", "deploy"}`, `t` the minute's start as
+every stream stamps it; `WorldReader` in `world.py` follows it as it grows. The world's streams run at `--speed 1` by
+default (the world's minutes are real minutes); `--speed 60` runs a simulated hour a minute, every stream at the one
+speed the world was made with.
 
-```sh
-# the whole world at once, live, in one folder (each to its own file; ergostat runs them as daemons instead)
-for s in world k8s_stream lb_stream deploy_stream paging_stream; do
-  python3 $s.py live --seed 6 --scenario random --scenario bad-deploy@30m > $s.out &
-done
-python3 helpdesk_stream.py live --world .world.jsonl > helpdesk.out &
+## What relates to what
 
-# a batch: a day of each, from 2026-11-20 08:00 UTC, a bad deploy two hours in
-for s in world k8s_stream lb_stream deploy_stream paging_stream; do
-  python3 $s.py batch --days 1 --scenario bad-deploy --events $s.jsonl
-done                                                     # world.py also writes world.jsonl
-python3 check_streams.py world.jsonl k8s_stream.jsonl lb_stream.jsonl deploy_stream.jsonl paging_stream.jsonl
-```
+The true structure, as the world computes it (`reference.yaml` writes it as a model). An arrow is a cause; each name
+is where a stream prints it.
 
-Options of the world's streams: `--seed`, `--scenario`, `--speed` (default 1), and in tick, live and serve
-`--backfill`, `--catch-up` (after a longer stop only this much of the gap is printed; the world still simulates all
-of it), `--state` (default `.NAME-sim.json`), `--world-def`, `--every`; in batch `--start`, `--days` (default 1) and
-`--events`. `lb_stream.py --sample` is the share of requests whose access log line is printed (default 0.005).
-Each service's numbers are events, with their own times: `lb.metrics` a minute per target group (requests, 5xx,
-p50/p95/p99, healthy hosts), a Deployment's `status.readyReplicas` each time its ready pods change, the HPA's
-current CPU and replicas each minute; modelling drafts sensors and stocks from them. `k8s_stream.py --sensors` and
-`lb_stream.py --sensors` also print push readings (`SERVICE-pods`, `SERVICE-rps`, `SERVICE-p95`, `SERVICE-errors`;
-live and serve only, the last five minutes' only) for a model that declares those parts, as `reference.yaml` does;
-`ergostat.example.yaml` does not turn them on (a push reading names a part, and there is none to name until one is
-drafted or declared).
+- **Offered load** (`load.minute`, an input no valve controls) → each service's requests (`lb.metrics`
+  RequestCount) → its pods' CPU → the **HPA** (`k8s.watch` HPA status) → its replicas and ready pods (the Deployment's
+  `readyReplicas`) → back to its CPU (a balancing loop). Ready pods and the load → its queueing: requests in flight
+  and queued for a worker (`app.metrics`), p95 (`lb.metrics`), shed requests (5xx).
+- **Pods → nodes → instances**: pods that cannot be scheduled → the cluster autoscaler → a node added = an instance
+  launched (`RunInstances`, `EC2 Instance State-change Notification`) and its volume created and attached; a node
+  drained = the instance terminated and its volume deleted. Each node's pods' work → the instance's CPUUtilization and
+  the volume's VolumeReadOps, VolumeWriteOps and VolumeQueueLength.
+- **The api and checkout → the orders database**: their requests (× queries a request) and the running batch tasks →
+  its queries a second → its CPUUtilization, ReadIOPS and WriteIOPS → its ReadLatency and WriteLatency. Their ready
+  pods (× pool size) and the running tasks (× 2) → its DatabaseConnections. Its writes → FreeStorageSpace falling.
+- **The database → the api and checkout** (the outage's direction): its latency × their queries → the connections in
+  use (`app.metrics` `db_client_connections_usage{state="used"}`, at most `db_client_connections_max`) → when they
+  are all in use, **the queries waiting for a connection (hidden)** → its wait and the queries that give up → the
+  services' p95 and 5xx (`lb.metrics`) → HighLatency / HighErrorRate (`alerts.webhook`) → a page → an incident →
+  customers' tickets about api and checkout (`helpdesk.webhook`), linked to it.
+- **A failed node**: StatusCheckFailed_System and its alarm (EC2) → NodeNotReady (Kubernetes) → its pods evicted and
+  rescheduled → its instance terminated by the group → a new instance launched if pods cannot be placed.
+- **A leaking version**: a pod's memory (`k8s.metrics`) grows with the requests it serves → OOMKilled at its limit
+  (back to its base) → restarts → PodRestarting.
+- **Support**: tickets escalated to engineering, by status (`helpdesk.views`), from the tickets support escalates;
+  the unsolved tickets by status.
 
-**The volume, measured** (seed 6, a week in batch at `--speed 1`, which is what `live` prints minute by minute):
+## Metrics
 
-| Stream | Lines a minute, mean | Busiest hour | Quietest hour | Bytes a line | A day |
-|---|---|---|---|---|---|
-| world (load) | 4.0 | 4.0 | 4.0 | 190 | 1 MB |
-| k8s | 5.6 | 25.4 | 4.0 | 870 | 7 MB |
-| lb | 88 | 176 | 29 | 870 | 111 MB |
-| deploy | 0.2 | 0.6 | 0 | 400 | 0.2 MB |
-| paging | 0.1 | 0.3 | 0 | 640 | 0.1 MB |
+The streams print the world's numbers at a steady interval, each a series with a name and labels as a metrics system
+would hold it:
 
-About 98 lines a minute together (1.6 a second), up to 200 at the day's peak; the access log is nine tenths of it
-(`--sample 0.001` makes it a fifth). Over that week: 773 pods, 130 nodes (the autoscaler adds and drains a few a
-day), 49 CI runs (3 failed their tests, 2 rolled back), 21 alerts and pages and 4 incidents. A batch of a week takes
-about 12 s for the access log, 2 s for the rest, and a fresh tick (a day of world) 0.2 s; a stream's state file
-is 16 kB (lb: 170 kB, its access log's five minutes held).
+| Stream | Series (name and labels) | Every |
+|---|---|---|
+| `rds_stream.py` | `AWS/RDS` `CPUUtilization`, `DatabaseConnections`, `ReadLatency`, `WriteLatency`, `ReadIOPS`, `WriteIOPS`, `DiskQueueDepth`, `FreeStorageSpace` {`DBInstanceIdentifier`} | minute |
+| `ec2_stream.py` | `AWS/EC2` `CPUUtilization`, `StatusCheckFailed_System` {`InstanceId`} | minute |
+| `ebs_stream.py` | `AWS/EBS` `VolumeReadOps`, `VolumeWriteOps`, `VolumeQueueLength` {`VolumeId`} | minute |
+| `world.py` (`app.metrics`) | `http_server_active_requests`, `http_server_queued_requests` {`service`, `namespace`, `cluster`}; for api and checkout `db_client_connections_usage` {..., `pool`, `state`: used, idle} and `db_client_connections_max` {..., `pool`} | minute |
+| `k8s_stream.py` (`k8s.metrics`) | each running pod's container `cpu` (millicores) and `memory` {`pod`, `namespace`, `app`} | minute |
+| `lb_stream.py` (`lb.metrics`) | `RequestCount`, `HTTPCode_Target_2XX_Count` / `4XX` / `5XX`, `HTTPCode_ELB_5XX_Count`, `HealthyHostCount`, `UnHealthyHostCount`, `TargetResponseTime` p50 / p95 / p99 {`targetGroup`} | minute |
+| `helpdesk_stream.py` (`helpdesk.views`) | each view's count {`view`}: `Escalated to Engineering: new / open / pending / solved`, `Unsolved tickets: new / open / pending` | ten simulated minutes |
+
+**They reach ergostat as events, not yet as metrics.** ergostat records a stream's lines as events; a metric in its
+metrics store is written only for a part the model declares (a push reading names one, `{"reading": V, "sensor":
+"PART.SENSOR"}`, docs/SPEC.md section 9.7), under that part's name and no labels of the stream's own; a projection's
+items become metrics too (section 4b, *Item metrics*), but only what modelling drafted. There is no way today for a
+collector to write a free series (a name and labels of its own: `rds_read_latency_ms{instance="orders-db"}`) into
+the metrics store, nor a scrape of one it serves. So `ergostat.example.yaml` wires the streams as collectors only, and
+these numbers are in their events, where modelling can draft from them; once ergostat records free series from a
+collector, these are the series to record.
+
+## The hidden quantity
+
+One quantity the world keeps drives what is printed and is printed by no stream, on purpose, so that a structure
+finder can be scored on whether it finds it: **the queries waiting for a connection in each service's pools**
+(`world.db.wait`, per api and checkout; OpenTelemetry would call it `db.client.connections.pending_requests`). It is a
+stock: queries arrive at the service's requests × its queries a request; it fills only while every connection is in
+use (the pools' size, `db_client_connections_max`, over the database's latency, is what they can serve), and empties
+as connections free up and as its queries give up after 2 s. It is zero most of the time, and fills in a
+dependency-outage (or a load spike that the pools cannot serve). Its neighbours, all printed: the connections in use
+pinned at the pools' size (`db_client_connections_usage{state="used"}` = `db_client_connections_max`), the database's
+ReadLatency and WriteLatency (its outflow's rate), the service's requests (its inflow), and the p95 and 5xx at the load
+balancer (its wait, and its give-ups). `reference.yaml` names it (`api-pool-waiting`, `checkout-pool-waiting`,
+marked `hidden`).
+
+## The volume, measured
+
+Seed 6, a week in batch at `--speed 1`, which is what `live` prints minute by minute (`check_streams.py` counts the
+series):
+
+| Stream | Lines a minute, mean | Busiest hour | Quietest hour | Bytes a line | A day | Series | Points a minute |
+|---|---|---|---|---|---|---|---|
+| world (load, app metrics) | 8.0 | 8.0 | 8.0 | 410 | 4.7 MB | 14 | 14 |
+| k8s | 21 | 57 | 14 | 540 | 17 MB | 31 at a time (1,426 pods' over the week) | 31 |
+| lb | 88 | 176 | 30 | 870 | 111 MB | 40 | 40 |
+| ec2 | 7.8 | 17 | 6.0 | 360 | 4.0 MB | 8 at a time (208 over the week) | 7.7 |
+| ebs | 12 | 25 | 9.0 | 350 | 5.9 MB | 12 at a time (312 over the week) | 12 |
+| rds | 8.0 | 8.0 | 8.0 | 360 | 4.2 MB | 8 | 8.0 |
+| ecs | 0.2 | 0.6 | 0.1 | 1,320 | 0.3 MB | | |
+| deploy | 0.04 | 0.6 | 0 | 400 | 0.02 MB | | |
+| paging | 0.01 | 0.2 | 0 | 700 | 0.01 MB | | |
+| helpdesk (`--speed 1`) | 0.3 | 7.0 | 0.1 | 650 | 0.2 MB | 7 | 0.7 |
+
+About 146 lines a minute together (2.4 a second), up to about 300 at the day's peak; the access log is most of it
+(`--sample 0.001` makes it a fifth). **The metrics: about 114 points a minute from about 114 series at any moment**
+(about 6,800 an hour, 163,000 a day); over a week 2,015 series in all, as pods, nodes and volumes come and go (a pod's
+two series end with it). Over that week: 716 pods, 104 nodes (the autoscaler adds and drains about 15 a day, each an
+instance and a volume), 189 batch tasks, 49 CI runs (2 failed their tests, 2 rolled back), 20 alerts and pages, 7
+backups. A batch of a week takes about 12 s for the load balancer (its access log), 2 s for each of the rest, and
+a fresh tick (a day of world) 0.2 s; a stream's state file is 16 to 31 kB (lb: 170 kB, its access log's five minutes held).
 
 ## The helpdesk: customers and their tickets
 
@@ -264,96 +316,67 @@ The four purposes the world was made for, each a different reader of the same co
 
 ## Time
 
-The simulation has its own clock, and every event is stamped with the real time that clock maps to. The state file
-keeps an anchor: simulated time S0 is real time R0, and real = R0 + (sim − S0) / speed. A tick runs the simulation
-only up to the simulated time that maps to now, so:
+Each simulation has its own clock, and every line is stamped with the real time that clock maps to: real = R0 +
+(sim − S0) / speed, the anchor kept in the world's definition (`.world.json`) or, for the helpdesk, its state file. A
+tick runs the simulation only up to the simulated time that maps to now, so:
 
-- **no event is stamped later than when it is printed.** A delivery delay is also in real seconds, and an event is
-  printed only once its stamp plus its delay has passed;
-- **`--speed` compresses lifecycles**: at 60, an instance that runs ten hours in AWS runs ten minutes. A
-  resource's next step always comes at least one real second after its last, because EventBridge stamps whole
-  seconds and a 20-second transition at speed 60 would otherwise lose its order;
-- **a restart catches up**: the anchor is in the state file, so after a stop the next tick simulates the gap and
-  prints its events stamped when they happened (up to `--catch-up` of it). A new `--speed` re-anchors at the
-  clock's present: nothing is restamped;
-- **`--backfill D`** sets R0 to now − D on a first start. The first tick then prints D of history at once, in about
-  the order it happened (EventBridge's delays still apply), so modelling has whole lifecycles to work from at once.
-
-The EBS feed never runs ahead of the EC2 fleet: each tick goes no further than the time the EC2 state file has
-reached. It attaches a volume only to an instance that was running at that moment, in the same account and region,
-and detaches it when that instance is terminated. Until the EC2 state file exists, it waits and prints nothing.
-
-## The defaults, measured
-
-The defaults (`--speed 60`, `--backfill 6h`, the sizes below) are chosen so that a fresh start gives every state
-of every lifecycle at least about 10 completions within the backfill, while keeping each feed's first tick under
-8,000 lines. A shorter backfill falls short on the rare branches: at `2h`, EBS's failed creates came to 2 and RDS's
-stops to 13. A fresh start of all four with the defaults (seed 7), measured with `check_streams.py`:
-
-| Feed | Size | First tick | Objects | Completions per state (fewest) |
-|---|---|---|---|---|
-| EC2 | 20 | 3,982 lines, 2.8 MB, 0.1 s | 232 instances | pending 617, running 571, stopping 386, stopped 385, shutting-down 202, terminated 202 |
-| EBS | 20 | 3,537 lines, 2.9 MB | 176 volumes | available 868, attaching 724, in-use 709, detaching 590, creating 176, deleting 143, deleted 143, failed 11 |
-| ECS | 20 | 7,995 lines, 10.7 MB, 0.2 s | 875 tasks | each of the eight states 827 to 875 |
-| RDS | 12 | 1,275 lines, 1.3 MB | 133 DBs | available 382, creating 133, deleted 118, modifying 116, rebooting 101, stopping 47, stopped 47, starting 47 |
-
-After the first tick, each feed prints about a sixth of its backfill per hour (about 2,700 lines an hour for the
-four). EBS's failed creates vary with the seed: 10 to 18 for seeds 1 to 5. Through ergostat (the four `serve`
-daemons of `ergostat.example.yaml`, without `uses:`), the first runs recorded 17,508 events in under a minute,
-none dropped. A restart after a minute's stop left no gap in the events' times. A state file is 60 to 650 kB:
-finished resources are forgotten a day after they end, and their ids stay in its used set.
+- **no line is stamped later than when it is printed.** A delivery delay is also in real seconds, and a line is
+  printed only once its stamp plus its delay has passed (EventBridge's 0 to 10 s, CloudTrail's 5 to 120 s, a
+  metric stream's minute or three after its minute, the load balancer's metrics a minute or two after theirs);
+- **`--speed` compresses the world**: at 60, a simulated hour is a real minute, every stream at the one speed the
+  world was made with;
+- **a restart catches up**: after a stop the next tick simulates the gap and prints what happened in it stamped when
+  it happened (up to `--catch-up` of it);
+- **`--backfill D`**, on a first start, prints D of history at once, in about the order it happened, so modelling has
+  whole lifecycles to work from at once.
 
 ## What is realistic, and what is not here
 
 Kept, because real streams do it:
 
-- **at-least-once delivery**: about 2% of events are delivered twice, with the same `id`, up to 10 minutes apart;
+- **at-least-once delivery**: about 2% of AWS events are delivered twice, with the same `id`, up to 10 minutes apart;
+  about 1% of pages and helpdesk webhooks too;
 - **out-of-order delivery**: a service's own event arrives 0 to 10 s after its time, a CloudTrail record 5 to 120 s
-  after, and about 1% of either 2 to 15 minutes after;
-- **failures**: about 5% of instances never get past pending (1% on a restart) and go to terminated; about 8% of
-  volume creates fail; about 5% of tasks fail in PENDING (CannotPullContainerError) and go to STOPPED;
-- EC2's CreateTags tags volumes as well as instances; instances are tagged in RunInstances, later, or never;
-- RDS's own events carry the DB's identifier only, never its `dbiResourceId`, and its status is not a field (the
-  EventID and Message say what happened); the instance an EBS notification concerns is only in `resources`.
+  after, and about 1% of either 2 to 15 minutes after; a metric arrives a minute or more after the events of its
+  minute;
+- **failures**: about 3% of batch tasks fail in PENDING (CannotPullContainerError) and go to STOPPED; about 6% of CI
+  runs fail their tests;
+- **names in only one place**: the instance an EBS notification concerns is only in `resources`; an RDS event names
+  its DB by its identifier only, and its status is not a field (the EventID and Message say what happened); a node's
+  instance is in its Kubernetes Node's `spec.providerID` and nowhere else on the Kubernetes side.
 
-Not here, on purpose: nothing is planted to trip up a drafter.
+Not here, on purpose: nothing is planted to trip up a drafter. **Every identity is unique**: an instance id, a volume
+id, a task id, a pod's name and uid, a node's, a CI run, an alert's fingerprint, a page and an incident are each never
+given to a second object. **No field is missing at random**: every CloudTrail record has `userIdentity.arn`, every
+RDS event its `SourceArn`, every ECS task event its `group`.
 
-- **Every identity is unique.** EC2 instance ids, reservation ids, volume ids and task ids are drawn at random and
-  checked against a used set in the state file, so none recurs in any account, across restarts too. An RDS
-  identifier is `APP-ENV-N`, N counting up, never used twice in any account or region. Each DB also has a
-  `dbiResourceId` (`db-` and 26 base32 characters) in every CloudTrail `responseElements`, the DBInstance
-  structure that AWS returns.
-- **No field is missing at random.** Every CloudTrail record has `userIdentity.arn`, every RDS event its
-  `SourceArn`, every ECS task event its `group`.
-
-`check_streams.py` checks the first: for every object it finds no second owner (an EC2 id in two accounts, an RDS
-identifier with two `dbiResourceId`s or one created twice, a `dbiResourceId` on two identifiers) and no second
-creation. It also checks that no event is stamped later than it was printed, and counts each state's completions:
+`check_streams.py` checks it: for every object no second owner (an instance in two accounts, a volume attached to a
+second instance) and no second creation; no line stamped later than it was printed; no object going on after its
+lifecycle ended (an instance after terminated, a volume after deleted, a task after STOPPED, a pod after DELETED, ...);
+a metric series' minute delivered once; and, with the Kubernetes stream beside the EC2 one, every instance launched is
+a node of the cluster. It counts each state's completions and the metric series and their points:
 
 ```sh
-python3 ec2_stream.py live --every 2 | python3 check_streams.py stamp > ec2.tsv     # each line with when it came
-python3 check_streams.py ec2.tsv ebs.jsonl ...                                     # exits 1 on a fault
+python3 world.py live --every 2 | python3 check_streams.py stamp > world.tsv     # each line with when it came
+python3 check_streams.py world.tsv k8s.jsonl ...                                 # exits 1 on a fault
 ```
 
 ## Changes from the earlier simulators
 
-These replace the blind-test simulators, which set traps on purpose. The following were removed:
+**One world** (2026-12-01). The four AWS streams were fleets of their own, random, sharing nothing with the world
+(EC2 instances launched, stopped, rebooted, resized and terminated by people at random; EBS volumes attached to them;
+ECS tasks of four services; RDS instances created and deleted); the world's own orders database was printed by no
+stream. They are now views of the world: the cluster's nodes are the EC2 instances, their root volumes the EBS
+volumes, the batch jobs the ECS tasks, the orders database the RDS instance, each with its CloudWatch metrics; the
+database is part of the queueing model (its latency drives the api's and checkout's, through their connection pools);
+the services print their own metrics, the pods their usage, the helpdesk its views' counts; and one quantity is kept
+hidden. What went with the fleets: their options (`--size`, `--expected`, `--ec2`, `--speed 60` and `--backfill 6h`
+by default; the world's streams' options apply), the people's stops, starts, reboots and resizes, failed volume
+creates, RDS's creations, modifications and deletions, and `dbiResourceId`. A dependency-outage now makes every query
+40 to 140 ms slower (it was a 250 to 700 ms wait added to each request, with a 3% error share by fiat): its errors now
+come from the pools' give-ups.
 
-- the EC2 instance id reused in a second account;
-- the RDS identifier reused after a deletion, and the random `app-db-1..999` names that could collide;
-- the 3% of CloudTrail records without `userIdentity.arn`, the 3% of RDS events without `SourceArn`, and the 3% of
-  ECS task events without `group`;
-- the simulated clock stamped onto events. That clock ran at `--speed` times real time, so after 8 hours at 60 the
-  events were stamped about 20 days in the future.
-
-The following were added:
-
-- the anchor to real time, `--backfill` and `--catch-up`;
-- `serve` for ergostat's daemon protocol;
-- RDS stop and start, and AWS's own RDS EventIDs for each change;
-- `dbiResourceId`;
-- CloudTrail's other fields (`eventID`, `requestID`, `userIdentity`'s account and user);
-- EBS tags, and detachment when an instance is terminated;
-- ECS `stopCode`, `stoppingAt` and exit codes.
-
-EC2 now uses `sim_common.py` like the other three.
+Earlier, these replaced the blind-test simulators, which set traps on purpose: an EC2 instance id reused in a second
+account, an RDS identifier reused after a deletion, 3% of CloudTrail records without `userIdentity.arn` (and of RDS
+events without `SourceArn`, of ECS task events without `group`), and the simulated clock stamped onto events (at
+`--speed 60`, 20 days in the future after 8 hours).

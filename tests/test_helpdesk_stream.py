@@ -61,7 +61,9 @@ def test_a_seed_gives_the_same_stream_and_it_passes_the_checks(tmp_path):
     ea, ta = batch(a, "--seed", "3", days="7")
     eb, tb = batch(b, "--seed", "3", days="7")
     assert ea == eb and ta == tb
-    assert all(x["event"] == "helpdesk.webhook" for x in ea)
+    assert {x["event"] for x in ea} == {"helpdesk.webhook", "helpdesk.views"}
+    views = [x["data"]["views"] for x in ea if x["event"] == "helpdesk.views"]
+    assert any(v["count"] for vs in views for v in vs if v["title"].startswith("Escalated to Engineering"))
     kinds = {x["data"]["type"] for x in ea}
     assert {"organization.created", "user.created", "ticket.created", "ticket.updated", "ticket.comment_added",
             "ticket.satisfaction_rated", "ticket.sla_breached"} <= kinds
@@ -167,8 +169,9 @@ def test_the_world_s_bad_deploy_brings_tickets_linked_to_its_incident(tmp_path):
     assert bad and len(incs) == 1
     [inc] = incs
     events, truth = batch(tmp_path, "--world", "world.jsonl", days="2")
-    hit = {k: t for k, t in truth.items() if t["cause"] == "outage"}
-    assert len(hit) >= 5 and {t["service"] for t in hit.values()} == {"api"}
+    hit = {k: t for k, t in truth.items() if t["cause"] == "outage" and t["service"] == "api"}
+    # (another service's minute of trouble may bring its own tickets: a node drained with all its pods on it)
+    assert len(hit) >= 5 and all(t["incident"] in (None, inc) for t in truth.values() if t["service"] != "api")
     assert all(t["incident"] == inc for t in hit.values())
     first = min(r["t"] for r in bad)
     threads = by_ticket(events)

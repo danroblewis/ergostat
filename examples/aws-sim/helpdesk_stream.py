@@ -29,6 +29,11 @@ Shapes (a vendor-neutral helpdesk's webhooks; one line each, {"event": "helpdesk
   {id, author_id, author_role, public, body}; a breach's "sla" {metric: first_reply_time | next_reply_time, due_at};
   a rating's "satisfaction" {score: good | bad, comment}.
 
+- {"event": "helpdesk.views", "data": {id, type: views.counted, time, actor, views: [{id, title, count}]}}: the
+  counts of the helpdesk's views every ten simulated minutes, as a collector polls them: the work escalated to
+  engineering by status ("Escalated to Engineering: new | open | pending | solved") and the unsolved tickets by status
+  ("Unsolved tickets: new | open | pending").
+
 Lifecycle: new -> open -> (pending -> open)* -> solved -> closed, a solved ticket sometimes reopened (-> open).
 
 --world FILE: the world's minutes (world.py; default .world.jsonl beside --state, or in the folder for batch). Each
@@ -423,7 +428,7 @@ class Helpdesk(Sim):
 
     # ---- envelope and delivery
     def line(self, e):
-        return {"event": "helpdesk.webhook", "data": e}
+        return {"event": "helpdesk.views" if e["type"] == "views.counted" else "helpdesk.webhook", "data": e}
 
     def event(self, rng, out, t, kind, actor=None, role="system", **about):
         at = self.real(t)
@@ -997,9 +1002,28 @@ class Helpdesk(Sim):
             for _ in range(self.poisson(rng, self.baseline_rate(t0))):
                 heapq.heappush(x["arrivals"], [t0 + rng.uniform(0, 60), "ordinary", None, None, None])
             self.minute(rng, out, t0)
+            if m % 10 == 9:
+                self.views(out, t0 + 60, m)
             x["minute"] = m + 1
         self.clock = max(self.clock, until)
         return sorted(out, key=lambda e: e[0])
+
+    def views(self, out, t, m):
+        """The helpdesk's views of the work escalated to engineering, counted by status, as a collector polls its
+        views' counts every ten (simulated) minutes; and the unsolved tickets, by status. (Its own generator, so the
+        tickets are what they were without it.)"""
+        rng = random.Random(f"helpdesk:{self.seed}:views:{m}")
+        eng, unsolved = {s: 0 for s in ("new", "open", "pending", "solved")}, {s: 0 for s in ("new", "open", "pending")}
+        for r in self.res.values():
+            if r["group"] == "Engineering" and r["status"] in eng:
+                eng[r["status"]] += 1
+            if r["status"] in unsolved:
+                unsolved[r["status"]] += 1
+        views = ([{"id": 360001 + i, "title": f"Escalated to Engineering: {s}", "count": n}
+                  for i, (s, n) in enumerate(eng.items())] +
+                 [{"id": 360101 + i, "title": f"Unsolved tickets: {s}", "count": n}
+                  for i, (s, n) in enumerate(unsolved.items())])
+        self.event(rng, out, t, "views.counted", None, "system", views=views)
 
     def rates(self):
         self.extra["rate_cache"] = sum(self.weight(o) for o in self.extra["orgs"].values() if o["status"] == "active")

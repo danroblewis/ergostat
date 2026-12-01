@@ -1,9 +1,12 @@
 # A REFERENCE ANSWER, never loaded: what a good modeller would draft from these streams, for comparing with what
-# ergostat's modelling drafts (README.md, "What modelling should find"). Run the collectors of ergostat.example.yaml;
+# ergostat's modelling drafts (README.md). Run the collectors of ergostat.example.yaml;
 # do not copy this file in. It declares by hand what modelling is meant to find: systems infra, delivery and support,
 # each service's ready pods (a stock the HPA controls) and its offered load, p95 and 5xx share (auxiliaries), the
 # helpdesk's unsolved tickets and a person's role answering them. Its sensors are pushed by the streams'
-# --sensors / --sensor options, which only a model that declares these parts should turn on.
+# --sensors / --sensor options, which only a model that declares these parts should turn on. It also writes down the
+# world's true structure (README.md, "What relates to what"): the orders database, the connection pools in front of it,
+# the nodes and the batch jobs; and THE HIDDEN QUANTITY, the pools' waiting queries (api-pool-waiting and
+# checkout-pool-waiting, below), which no stream prints, to score a structure finder on.
 name: chirp
 
 uses:
@@ -14,17 +17,17 @@ uses:
 
 daemons:                     # each a collector: started once, its events recorded as it prints them
   ec2-feed:
-    run: python3 ec2_stream.py live --state .ec2-sim.json --speed 60 --every 10 --backfill 6h --seed 1
-    description: a simulated EC2 fleet
+    run: python3 ec2_stream.py live --state .ec2-sim.json --every 10 --seed 6
+    description: the shop's EC2 instances, its cluster's nodes (simulated)
   ebs-feed:
-    run: python3 ebs_stream.py live --state .ebs-sim.json --speed 60 --every 10 --backfill 6h --seed 2 --ec2 .ec2-sim.json
-    description: simulated EBS volumes, on the EC2 fleet's instances
+    run: python3 ebs_stream.py live --state .ebs-sim.json --every 10 --seed 6
+    description: the nodes' EBS volumes (simulated)
   ecs-feed:
-    run: python3 ecs_stream.py live --state .ecs-sim.json --speed 60 --every 10 --backfill 6h --seed 3
-    description: simulated ECS tasks
+    run: python3 ecs_stream.py live --state .ecs-sim.json --every 10 --seed 6
+    description: the shop's batch jobs, ECS tasks (simulated)
   rds-feed:
-    run: python3 rds_stream.py live --state .rds-sim.json --speed 60 --every 10 --backfill 6h --seed 4
-    description: simulated RDS DB instances
+    run: python3 rds_stream.py live --state .rds-sim.json --every 10 --seed 6
+    description: the shop's orders database, an RDS instance (simulated)
   world-feed:                # the load on the shop, and world.jsonl, which the helpdesk reads
     run: python3 world.py live --state .world-sim.json --world .world.jsonl --every 10 --seed 6
     description: the simulated shop's load (requests offered to each service), and its world
@@ -57,6 +60,15 @@ stocks:
   api-pods: {unit: pods, system: infra, description: "api's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
   checkout-pods: {unit: pods, system: infra, description: "checkout's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
   search-pods: {unit: pods, system: infra, description: "search's ready pods (the HPA's)", sensor: {daemon: k8s-feed, push: true}}
+  # THE HIDDEN QUANTITY (README.md, "The hidden quantity"): each service's queries waiting for a connection in its
+  # pools. A stock the world keeps (world.py: World.db["wait"]) and no stream prints, on purpose, so a structure
+  # finder can be scored on whether it finds it from its neighbours: the connections in use pinned at the pools' size,
+  # the database's latency, the requests, and the p95 and 5xx at the load balancer.
+  api-pool-waiting: {unit: queries, system: infra, description: "HIDDEN: the api's queries waiting for a connection (never printed)"}
+  checkout-pool-waiting: {unit: queries, system: infra, description: "HIDDEN: checkout's queries waiting for a connection (never printed)"}
+  nodes: {unit: instances, system: infra, description: "the cluster's nodes, each an EC2 instance with an EBS root volume"}
+  orders-db-storage-used: {unit: GB, system: infra, cumulative: true, description: "the orders database's storage used (its allocated 500 GB less FreeStorageSpace)"}
+  escalated-tickets: {unit: tickets, system: support, description: "tickets escalated to engineering, not yet closed, by status (helpdesk.views)"}
   unsolved-tickets:          # pushed by the helpdesk feed after each tick: its tickets not yet solved
     unit: tickets
     system: support
@@ -69,16 +81,45 @@ auxiliaries:                 # pushed by the lb feed each minute: what each serv
   web-p95: {unit: ms, system: infra, description: "web's 95th percentile response time", driven-by: [+auxiliary.web-rps, -stock.web-pods], sensor: {daemon: lb-feed, push: true}}
   web-errors: {unit: "%", system: infra, description: "web's 5xx share", driven-by: [+auxiliary.web-rps, -stock.web-pods], sensor: {daemon: lb-feed, push: true}}
   api-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to api", sensor: {daemon: lb-feed, push: true}}
-  api-p95: {unit: ms, system: infra, description: "api's 95th percentile response time", driven-by: [+auxiliary.api-rps, -stock.api-pods], sensor: {daemon: lb-feed, push: true}}
-  api-errors: {unit: "%", system: infra, description: "api's 5xx share", driven-by: [+auxiliary.api-rps, -stock.api-pods], sensor: {daemon: lb-feed, push: true}}
+  api-p95: {unit: ms, system: infra, description: "api's 95th percentile response time", driven-by: [+auxiliary.api-rps, -stock.api-pods, +auxiliary.orders-db-latency, +stock.api-pool-waiting], sensor: {daemon: lb-feed, push: true}}
+  api-errors: {unit: "%", system: infra, description: "api's 5xx share", driven-by: [+auxiliary.api-rps, -stock.api-pods, +stock.api-pool-waiting], sensor: {daemon: lb-feed, push: true}}
   checkout-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to checkout", sensor: {daemon: lb-feed, push: true}}
-  checkout-p95: {unit: ms, system: infra, description: "checkout's 95th percentile response time", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods], sensor: {daemon: lb-feed, push: true}}
-  checkout-errors: {unit: "%", system: infra, description: "checkout's 5xx share", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods], sensor: {daemon: lb-feed, push: true}}
+  checkout-p95: {unit: ms, system: infra, description: "checkout's 95th percentile response time", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods, +auxiliary.orders-db-latency, +stock.checkout-pool-waiting], sensor: {daemon: lb-feed, push: true}}
+  checkout-errors: {unit: "%", system: infra, description: "checkout's 5xx share", driven-by: [+auxiliary.checkout-rps, -stock.checkout-pods, +stock.checkout-pool-waiting], sensor: {daemon: lb-feed, push: true}}
   search-rps: {unit: requests/s, system: infra, exogenous: true, description: "requests offered to search", sensor: {daemon: lb-feed, push: true}}
   search-p95: {unit: ms, system: infra, description: "search's 95th percentile response time", driven-by: [+auxiliary.search-rps, -stock.search-pods], sensor: {daemon: lb-feed, push: true}}
   search-errors: {unit: "%", system: infra, description: "search's 5xx share", driven-by: [+auxiliary.search-rps, -stock.search-pods], sensor: {daemon: lb-feed, push: true}}
 
+  # The world's true structure beyond what the streams' --sensors push (README.md, "What relates to what"): the orders
+  # database and the pools in front of it, the machines, and the jobs. Measured from the streams' events (CloudWatch's
+  # metric stream records, app.metrics, k8s.metrics); no sensor here, since ergostat has no way yet to record those
+  # series (README.md, "Metrics").
+  batch-queries: {unit: queries/s, system: infra, exogenous: true, description: "the running batch tasks' queries (ECS: orders-export hourly, reports-nightly at 02:00 UTC)"}
+  orders-db-queries: {unit: queries/s, system: infra, description: "the orders database's load: api requests x 2.5, checkout requests x 6, the batch tasks'", driven-by: [+auxiliary.api-rps, +auxiliary.checkout-rps, +auxiliary.batch-queries]}
+  orders-db-cpu: {unit: "%", system: infra, description: "RDS CPUUtilization: 4 + 88 u, u its queries over 4,000 a second", driven-by: [+auxiliary.orders-db-queries]}
+  orders-db-latency: {unit: ms, system: infra, description: "RDS ReadLatency and WriteLatency: a query's own time / (1 - u), plus a dependency-outage's 40 to 140 ms", driven-by: [+auxiliary.orders-db-queries]}
+  orders-db-connections: {unit: connections, system: infra, description: "RDS DatabaseConnections: each api pod's pool of 8, each checkout pod's 6 (held open), 2 a running batch task", driven-by: [+stock.api-pods, +stock.checkout-pods, +auxiliary.batch-queries]}
+  api-pool-max: {unit: connections, system: infra, description: "the api's pools' size (db_client_connections_max): 8 a ready pod", driven-by: [+stock.api-pods]}
+  checkout-pool-max: {unit: connections, system: infra, description: "checkout's pools' size: 6 a ready pod", driven-by: [+stock.checkout-pods]}
+  api-pool-used: {unit: connections, system: infra, description: "the api's connections in use (db_client_connections_usage, used): its queries a second x the database's latency, at most its pools' size", driven-by: [+auxiliary.api-rps, +auxiliary.orders-db-latency, +auxiliary.api-pool-max]}
+  checkout-pool-used: {unit: connections, system: infra, description: "checkout's connections in use", driven-by: [+auxiliary.checkout-rps, +auxiliary.orders-db-latency, +auxiliary.checkout-pool-max]}
+  node-cpu: {unit: "%", system: infra, description: "each node's EC2 CPUUtilization: its pods' work", driven-by: [+auxiliary.web-rps, +auxiliary.api-rps, +auxiliary.checkout-rps, +auxiliary.search-rps]}
+  volume-queue: {unit: operations, system: infra, description: "each node's EBS VolumeQueueLength: its pods' disk operations x their latency", driven-by: [+auxiliary.web-rps, +auxiliary.api-rps, +auxiliary.checkout-rps, +auxiliary.search-rps]}
+
 flows:
+  # THE HIDDEN QUANTITY's flows: queries arriving to wait for a connection while the pools are full, granted one, or
+  # giving up after 2 s (each failing its request with a 5xx)
+  api-pool-queued: {to: api-pool-waiting, unit: queries, system: infra, description: "the api's queries that find every connection in use", driven-by: [+auxiliary.api-rps, +auxiliary.orders-db-latency, -auxiliary.api-pool-max]}
+  api-pool-granted: {from: api-pool-waiting, unit: queries, system: infra, description: "waiting queries given a connection as one frees up"}
+  api-pool-gave-up: {from: api-pool-waiting, unit: queries, system: infra, description: "waiting queries that gave up after 2 s: the api's 5xx"}
+  checkout-pool-queued: {to: checkout-pool-waiting, unit: queries, system: infra, description: "checkout's queries that find every connection in use", driven-by: [+auxiliary.checkout-rps, +auxiliary.orders-db-latency, -auxiliary.checkout-pool-max]}
+  checkout-pool-granted: {from: checkout-pool-waiting, unit: queries, system: infra, description: "waiting queries given a connection"}
+  checkout-pool-gave-up: {from: checkout-pool-waiting, unit: queries, system: infra, description: "waiting queries that gave up after 2 s: checkout's 5xx"}
+  nodes-launched: {to: nodes, unit: instances, system: infra, description: "instances launched for the cluster autoscaler (RunInstances)"}
+  nodes-terminated: {from: nodes, unit: instances, system: infra, description: "instances terminated: drained, or a failed node replaced"}
+  orders-written: {to: orders-db-storage-used, unit: GB, system: infra, description: "storage taken by the orders' writes (FreeStorageSpace falling)", driven-by: [+auxiliary.orders-db-queries]}
+  tickets-escalated: {to: escalated-tickets, unit: tickets, system: support, description: "tickets support escalates to engineering"}
+  escalated-closed: {from: escalated-tickets, unit: tickets, system: support, description: "escalated tickets closed"}
   web-scaling: {to: web-pods, two-way: true, unit: pods, system: infra, description: "web's pods started and stopped"}
   api-scaling: {to: api-pods, two-way: true, unit: pods, system: infra, description: "api's pods started and stopped"}
   checkout-scaling: {to: checkout-pods, two-way: true, unit: pods, system: infra, description: "checkout's pods started and stopped"}
