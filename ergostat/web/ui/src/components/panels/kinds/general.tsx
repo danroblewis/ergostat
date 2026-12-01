@@ -504,7 +504,8 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
         const labels: string[] = Array.isArray(d.marks?.label) ? d.marks.label.map(String) : [String(d.marks?.label || "label")];
         const markWords = (r: Row) => { const k = labels.find((x) => r[x] != null && r[x] !== ""); return k != null ? String(r[k]) : undefined; };
         const lit = (r: Row) => !!d.marks?.emphasis && !!r[d.marks.emphasis] && r[d.marks.emphasis] !== "0" && r[d.marks.emphasis] !== "false";
-        const marks: Mark[] = markRows.filter((r) => num(r.time ?? r.start) != null).map((r) => ({ time: Number(r.time ?? r.start), label: markWords(r), row: r, lit: lit(r) }));
+        const marks: Mark[] = markRows.filter((r) => num(r.time ?? r.start) != null).map((r) => ({ time: Number(r.time ?? r.start), label: markWords(r), row: r, lit: lit(r) }))
+          .sort((a, b) => Number(!!b.lit) - Number(!!a.lit));    // (a bad event's words first: never crowded out by the moves')
         // (range: {query: ID}: the times that query's rows cover, as a Spans panel of them draws its own: range: spans)
         const covered = asQuery(d.range) != null ? coverOf(rowsOf(c.by.get(String(asQuery(d.range)))).rows, nowS()) : null;
         const effort: Span[] | undefined = d.u?.effort != null ? rowsOf(c.by.get(String(d.u.effort))).rows

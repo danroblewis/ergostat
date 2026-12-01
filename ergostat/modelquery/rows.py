@@ -2033,7 +2033,8 @@ def counted(a: Asker, graph, projections: list[str]) -> Rows:
         for t in fp["taken_by"]:
             rows.append({"projection": k, "kind": "block", "name": t["block"], "why": t["says"], "system": t.get("system"),
                          "state": None, "link": f"/diagrams?view=blocks&around={q('block/' + t['block'], safe='/')}"})
-        for g in fp["goals"]:
+        for g in sorted(fp["goals"], key=lambda g: URGENCY.get((loops.get(g["goal"]) or {}).get("word") or "unmeasured", 2)):
+            # (the stuck first: an item page repeats a chart a goal, the one that brought the owner there first)
             now = loops.get(g["goal"]) or {}
             node = graph.nodes.get(f"goal.{g['goal']}")
             keeps = (_keeps(a, node) if node is not None else None) or f"{g['of'].split('.', 1)[-1]} {g['hold']}"

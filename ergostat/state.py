@@ -1100,8 +1100,8 @@ def record_delays(project, snap: dict) -> None:
     key, now = id(project.events), float(snap.get("at") or time.time())
     with _WORDS_LOCK:
         for name, lp in snap["loops"].items():
-            w = lp.get("word")
-            if lp.get("status") != "off" or w not in ("stuck", "correcting"):
+            w = lp.get("word")                       # (missed: an open loop past its setpoint too, status open)
+            if not (lp.get("status") == "off" or lp.get("missed")) or w not in ("stuck", "correcting"):
                 continue
             last = query(project, "loop.*", n=1, item=name, unvoided=True)
             if not last or last[-1]["type"] != "loop.off":

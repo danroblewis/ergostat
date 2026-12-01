@@ -127,6 +127,29 @@ def test_a_goal_missed_past_its_on_delay_is_recorded_once_and_is_a_bad_event(sit
     assert spans[-1]["bad"] and not spans[0]["bad"]
 
 
+def test_an_open_loop_missed_past_its_on_delay_is_recorded_too():
+    """A goal nothing acts for is an open loop (status open, word stuck): missed past its on-delay, it is late too."""
+    from types import SimpleNamespace
+
+    from ergostat import state
+    added, off = [], {"id": "off1", "time": 1000.0, "type": "loop.off"}
+
+    class Events:
+        def query(self, n=None, item=None, type=None, **kw):
+            return [off] if type == "loop.*" else []
+
+        def add(self, t, **kw):
+            added.append((t, kw))
+
+    spec = SimpleNamespace(goals={"g": SimpleNamespace(on_delay=60.0)})
+    p = SimpleNamespace(events=Events(), model=SimpleNamespace(spec=spec))
+    snap = {"at": 1100.0, "loops": {"g": {"status": "open", "missed": True, "word": "stuck", "value": 5}}}
+    state.record_delays(p, snap)
+    assert [t for t, _ in added] == [state.DELAYED] and added[0][1]["causedby"] == "off1" and added[0][1]["at"] == 1100.0
+    state.record_delays(p, snap)                         # (once a spell)
+    assert len(added) == 1
+
+
 def test_an_on_delay_defaults_from_its_loop_s_measured_return():
     """None declared: the slowest it came back in the window (at least 5 minutes); never back: an hour."""
     from ergostat.state import DELAY_DEFAULT, DELAY_FLOOR, on_delay
