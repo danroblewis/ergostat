@@ -329,9 +329,14 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                          "initial": sum(initial.get(k, Counter()).values()),
                          "moved": {f"{a or 'arrived'} -> {b}": n for (a, b), n in window_moves.get(k, Counter()).most_common(24)}}
         if k not in built:
-            if need is None and n_moves:
-                stocked = sorted({s for st in spec.stocks.values() for x in st.sensors.values()
-                                  if x.items and x.items.get("kind") == k for s in (x.items.get("state") or [])})
+            stocked = sorted({s for st in spec.stocks.values() for x in st.sensors.values()
+                              if x.items and x.items.get("kind") == k for s in (x.items.get("state") or [])})
+            kd = spec.items.get(k)
+            leave = set(kd.final) | set(kd.lost) if kd is not None else set()
+            waits = {a for a, _ in window_moves.get(k, Counter()) if a and a not in leave}   # (where they move on from)
+            if waits and waits <= set(stocked):
+                pass                                    # one state where they wait, and its stock: as chained as it can be
+            elif need is None and n_moves:
                 found.append(Finding("process-dynamics", "projection-not-chained", k, f"projections.{k}",
                                      f"projection {k}: {n_moves} moves of {n_items} items in the window, but "
                                      + (f"only {', '.join(stocked)} has a stock" if stocked else "no stock counts its states")

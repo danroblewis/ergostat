@@ -266,6 +266,10 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
     waiting = [s for s in states if s in reached and s not in ends]
     if not waiting:
         raise NoChain(f"every state {kind}'s items reach is where they leave ({', '.join(ends)}): nothing waits")
+    counted = {x for st in spec.stocks.values() for q in st.sensors.values()
+               if q.items and q.items.get("kind") == kind for x in (q.items.get("state") or [])}
+    if set(waiting) <= counted:                         # (drafted again under free names, it was a copy: -2, -3, ...)
+        raise NoChain(f"every state {kind}'s items wait in ({', '.join(waiting)}) has its stock already")
     word = items_word(kind)
     one = word[:-1] if word.endswith("s") else word
     taken = _taken(spec)

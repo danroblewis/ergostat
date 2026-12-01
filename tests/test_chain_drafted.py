@@ -328,3 +328,52 @@ def test_with_accept_auto_the_drafted_chain_and_with_control_auto_its_goals_are_
     (y,) = [pr.stored(p)[i] for i in ids if pr.stored(p)[i]["state"] == "accepted"]
     assert y["applied"]["policy"] == "by policy (accept: control: auto), written by judge"
     assert "goals:" in p.model.path.read_text()
+
+
+JOB = """\
+name: jobs
+projections:
+  job:
+    description: a job, from its start and end
+    query: type.startswith('job.')
+    key: [job]
+    fields:
+      state: {values: [running, ran, failed]}
+      job: text
+    lost: [failed]
+    events:
+      started: {when: "type == 'job.started'", state: "'running'", job: data.job}
+      ran: {when: "type == 'job.ran'", state: "'ran'", job: data.job}
+      failed: {when: "type == 'job.failed'", state: "'failed'", job: data.job}
+"""
+
+
+@pytest.mark.slow
+def test_a_chain_of_one_waiting_state_is_drafted_once_never_again_under_free_names(tmp_path):
+    """The owner (2026-12-01): sessions-running, sessions-running-2, -3 and -4, the same chain four times. A projection
+    whose items wait in one state (running; ran is where they leave, never declared final) was still "not chained" with
+    its one stock, so the rule tier drafted it again under free names and accept: all wrote each."""
+    p = project(tmp_path / "m", JOB + MODELLING)
+    now = time.time()
+    rows = []
+    for n in range(40):
+        t0 = now - 7200 + 150 * n
+        rows.append({"type": "job.started", "source": "t", "data": {"job": f"j{n}"}, "at": t0})
+        if n < 37:
+            rows.append({"type": "job.failed" if n % 9 == 0 else "job.ran", "source": "t", "data": {"job": f"j{n}"},
+                         "at": t0 + 20 + n % 13})
+    p.events.add_many(rows)
+    rq.sync(p)
+    (r,) = [r for r in rq.current(p) if r["code"] == "projection-not-chained"]
+    (pid,) = rule_tier(p)
+    jd.run(p, "judge")
+    rv.run(p, call=passing)
+    pr.accept(p, pid, {"at": time.time(), "window": 600})
+    p = again(p)
+    assert "jobs-running" in p.model.spec.stocks and "jobs-running-2" not in p.model.spec.stocks
+    rq.sync(p)
+    assert rq.stored(p)[r["id"]]["state"] == "answered"                    # its one waiting state has its stock
+    assert not [x for x in rq.current(p) if x["code"] == "projection-not-chained"]
+    from ergostat.numbers import chaindraft as cd
+    with pytest.raises(cd.NoChain, match="has its stock already"):         # and asked anyway, it drafts no copy
+        cd.draft(p, p.model.spec, "job")
