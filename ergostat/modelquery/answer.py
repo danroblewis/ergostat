@@ -653,9 +653,16 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         # an item's AI sessions (item I | sessions; or its row's, items | sessions): a session itself, a run's
         # sessions, an agent's latest run's that started any (sessionlog.sessions_of: read by the run's id and the
         # agent's item, indexed, never the record through)
+        # agent's item, indexed, never the record through); and the sessions that name it, by the relation a session
+        # declares to it (a session's task: its inverse sessions, item_links), as items | follow sessions reaches them
         from ..sessionlog import sessions_of
+        from ..spec.ir import SESSION
+        from .related import follow
         whose = _ids_of(prev)[:R.MOST_IDS] if prev is not None else [sel.item]
-        ids = list(dict.fromkeys(x for i in whose for x in sessions_of(a.p.events, i)))
+        named = [(x, r.get("projection") or prev.projection) for x, r in zip(whose, prev.rows, strict=False)] \
+            if prev is not None else [(sel.item, sel.projections[0] if sel.projections else None)]
+        related = [x for _, x, k in follow(a, [(x, k) for x, k in named if k], "sessions")[0] if k == SESSION]
+        ids = list(dict.fromkeys([*(x for i in whose for x in sessions_of(a.p.events, i)), *related]))
         st.rows = R.sessions(a, None, ids)
     elif s.name in ("runs", "sessions"):
         if prev is not None:

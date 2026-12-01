@@ -152,3 +152,17 @@ def test_sort_by_what_no_part_holds_says_so(seeded):
     with pytest.raises(QueryError) as e:
         ask(seeded, "chirp | where kind = stock | sort -nope | as table")
     assert e.value.reason.startswith("nope is not a reading of these parts")
+
+
+# ---- 5. item X | sessions and items | follow sessions agree
+def test_an_items_sessions_agree_with_follow_sessions(seeded):
+    followed = col(ask(seeded, "all | item $item | items | follow sessions | as table"), "id")
+    assert followed == [story1.WORKED]
+    assert col(ask(seeded, "all | item $item | sessions | as table"), "id") == followed
+    assert col(ask(seeded, "all | item $item | items | sessions | as table"), "id") == followed
+    log = ask(seeded, "all | item $item | sessions | events | as log")
+    assert log["events"] and {e["item"] for e in log["events"]} == {story1.WORKED}
+
+
+def test_a_session_and_an_agent_still_have_their_own(seeded):
+    assert col(ask(seeded, f"all | item {story1.WORKED} | sessions | as table"), "id") == [story1.WORKED]

@@ -840,6 +840,9 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     goal's own row (answer._goal_itself), and the editor offers it so.
   - `sort` orders by any reading the rows carry, shown or not: parts' readings are read for the sort when no `show`
     asked them (and a later `show` may name them); items' fields were already read for it.
+  - An item's `sessions` (`item I | sessions`, `items | sessions`) are those a session names it by (its relation, as
+    `items | follow sessions` reaches them: `item_links`) and those `sessionlog.sessions_of` finds (a session itself,
+    a run's, an agent's latest run's); before, a task's were none, as no run of it started one.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

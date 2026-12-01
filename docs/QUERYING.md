@@ -314,7 +314,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `follow FIELD` | item a relation names (either way) | the target projection's `items` columns | `all \| projection session \| items \| follow task` |
 | `with REL, ...` | the item itself, and the items each relation names | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
 | `field PATH` | element of a list or map field | its keys, or `value` | `all \| projection ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
-| `sessions` | AI session of the item (or of its runs) | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
+| `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
 
 `items` reads any field the projection declares, and these besides, each only when you name it:
