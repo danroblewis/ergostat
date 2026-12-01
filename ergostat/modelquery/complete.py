@@ -18,7 +18,7 @@ None reads the record or a store: the graph is built once a model load, so typin
 from __future__ import annotations
 
 from .graph import EDGE_KINDS, NODE_KINDS, graph_of
-from .parse import EXPAND, SELECT, SHAPE_STEPS, SHAPES, QueryError, parse
+from .parse import EXPAND, PANELS, SELECT, SHAPE_STEPS, SHAPES, QueryError, parse
 from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
@@ -52,7 +52,7 @@ def vocabulary(model) -> dict:
               "inferred": [], "in": systems, "scope": systems, "system": systems, "name": [], "id": []}
     return {"systems": systems, "steps": {"select": list(SELECT), "expand": list(EXPAND), "shape": list(SHAPE_STEPS),
                                           "as": ["as"]},
-            "shapes": list(SHAPES), "edges": list(EDGE_KINDS), "kinds": list(NODE_KINDS),
+            "shapes": list(SHAPES), "panels": dict(PANELS), "edges": list(EDGE_KINDS), "kinds": list(NODE_KINDS),
             "props": {p: values.get(p, []) for p in PROPS}, "parts": {k: v for k, v in parts.items() if v}}
 
 
@@ -212,4 +212,9 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
             elif count > 1:
                 ok, hint = False, f"one row; these are {count}: narrow them first ({narrow(rows)})"
         shapes.append({"name": sh, "ok": ok, **({"hint": hint} if hint else {})})
+    # a kind of panel's name, where it draws one shape plainly (as stat: a table, Stat tiles chosen): as its shape is
+    ok_ = {x["name"]: x for x in shapes}
+    shapes += [{"name": pn, "ok": ok_[sh]["ok"], "panel": True,
+                "hint": ok_[sh].get("hint") or f"as {sh}, drawn by this kind of panel"}
+               for pn, sh in PANELS.items() if sh in ok_]
     return {"rows": rows, "steps": steps, "shapes": shapes, "count": count, "narrow": narrow(rows)}

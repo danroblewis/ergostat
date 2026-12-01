@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { stringify } from "yaml";
 import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
 import { viewOfQuery } from "../../components/diagram/model";
 import { PanelBox, type PanelDef } from "../../components/panels";
 import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFrame, KindHead, kindChanged, PLACEHOLDER, SOURCES,
-  drawnBy, fittingKind, isComponent, whyNot, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
+  drawnBy, fittingKind, isComponent, namedKind, whyNot, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
 import { answeredOf, QueryEditor } from "../../components/query";
@@ -153,7 +153,14 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     change({ kind: k === KINDS_FIRST[source] ? null : k, draw: Object.keys(d).length ? JSON.stringify(d) : null }, false);
   };
   // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
+  // (the kind a model query names after its `as`, as stat: followed once a text, so a kind chosen after it is kept)
+  const followed = useRef<string | null>(null);
   useEffect(() => {
+    const named = namedKind(answers.results, panel.query);
+    if (named && followed.current !== text) {
+      followed.current = text;
+      if (named !== kind) { onKind(named); return; }
+    }
     const k = fittingKind(kind, answers.results, draw, panel.query);
     if (k !== kind) onKind(k);
   }, [answers.results]); // eslint-disable-line react-hooks/exhaustive-deps

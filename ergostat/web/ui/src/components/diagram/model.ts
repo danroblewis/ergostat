@@ -3,7 +3,7 @@
    (section 7: ?view=, around=, item=, projection=, open=), as modelquery.from_address reads it. Plain functions. */
 import type { ViewKey } from "./useLayout";
 
-const AS = /\|\s*as\s+([a-z]+)\s*$/;
+const AS = /\|\s*as\s+([a-z-]+)\s*$/;
 
 /** Why a diagram cannot draw this query, when it cannot (none when it can): a diagram draws one model query as a
  *  view (dynamics, blocks or process: its answer's shape, given ``results``, else its `as`), never another shape (`as series` drew "Loading…" for ever: usersim3). A query

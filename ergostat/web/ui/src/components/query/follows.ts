@@ -7,7 +7,8 @@
 export interface Follows {
   rows: string | null;
   steps: string[];
-  shapes: { name: string; ok: boolean | null; hint?: string }[];
+  /** (`panel`: a kind of panel's name, as stat, that means its shape) */
+  shapes: { name: string; ok: boolean | null; hint?: string; panel?: boolean }[];
   count: number | null;
   narrow: string;
 }
@@ -27,7 +28,7 @@ const same =(a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replac
 /** ``f`` with the page's own answer to the same prefix where the model alone could not count: `as document` decided. */
 export function withAnswered(f: Follows, prefix: string, answered: Answered | null): Follows {
   if (f.count != null || !answered || answered.count == null) return f;
-  const text = answered.text.replace(/\|\s*as\s+[a-z]+\s*$/, "");        // (its `as` is how it was drawn, not its rows)
+  const text = answered.text.replace(/\|\s*as\s+[a-z-]+\s*$/, "");        // (its `as` is how it was drawn, not its rows)
   if (!same(text, prefix)) return f;
   const n = answered.count;
   return { ...f, count: n, shapes: f.shapes.map((s) => s.name !== "document" || s.ok !== null ? s

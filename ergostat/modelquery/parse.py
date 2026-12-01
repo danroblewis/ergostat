@@ -20,7 +20,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
     shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
                | "first" int ;
-    as         = "as" shape-name ;
+    as         = "as" ( shape-name | panel-name ) ;   (* as stat: as table, drawn by Stat tiles (PANELS) *)
     along      = "along" kinds ;   kinds = edgekind { "," edgekind } ;
     cond       = conj { "or" conj } ;   conj = term { "and" term } ;
     term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ) value
@@ -47,6 +47,14 @@ SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "cont
           "document", "points", "response")
 STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as")
 RENAMED = {"blocks": "control", "parts": "table"}      # revision 3's words, revision 4's shapes
+# a kind of panel's name after as, where it draws one shape plainly: that shape, the kind to draw it with (the panel
+# follows it); a kind that draws several (MANY) is an error naming the shapes to write
+PANELS = {"stat": "table", "bars": "table", "spans": "table", "decisions": "table", "time-chart": "series",
+          "candlestick": "series", "xy": "points", "frequency": "response", "transcript": "log"}
+MANY = {"heatmap": ("table", "points", "graph"), "diagram": ("dynamics", "control", "process")}
+PANEL_WORDS = {"stat": "Stat tiles", "bars": "Bars", "spans": "Spans", "decisions": "Decisions", "time-chart": "Time chart",
+               "candlestick": "Candlestick", "xy": "XY", "frequency": "Frequency", "transcript": "Transcript",
+               "heatmap": "Heatmap", "diagram": "Diagram"}
 MOST_TEXT = 4000
 MOST_STEPS = 40
 MOST_WITHIN = 20
@@ -353,9 +361,18 @@ class _Parser:
             s = self.tok
             if s.kind == "word" and s.text in RENAMED:
                 raise QueryError(f"as {s.text} is as {RENAMED[s.text]} now: as names a data shape", (s.at, s.end))
-            if s.kind != "word" or s.text not in SHAPES:
-                self.fail(f"a data shape goes here ({', '.join(SHAPES)})")
-            a["shape"] = self.next().text
+            if s.kind == "word" and s.text in MANY:
+                *some, last = MANY[s.text]
+                raise QueryError(f"{s.text} is a kind of panel that draws several shapes: write the one you want, "
+                                 f"{', '.join(f'as {x}' for x in some)} or as {last}, and choose {PANEL_WORDS[s.text]} "
+                                 "to draw it", (s.at, s.end))
+            if s.kind == "word" and s.text in PANELS:          # (as stat: a table, Stat tiles chosen to draw it)
+                a["shape"], a["panel"] = PANELS[s.text], self.next().text
+            elif s.kind != "word" or s.text not in SHAPES:
+                self.fail(f"a data shape goes here ({', '.join(SHAPES)}), or a kind of panel that draws one "
+                          f"({', '.join(PANELS)})")
+            else:
+                a["shape"] = self.next().text
         return Step(name, (t.at, self.toks[self.i - 1].end), a)
 
     def query(self) -> Query:

@@ -21,6 +21,8 @@ export interface Vocabulary {
   systems: string[];
   steps: { select: string[]; expand: string[]; shape: string[]; as: string[] };
   shapes: string[];
+  /** a kind of panel's name `as` takes, and the shape it means (as stat: a table) */
+  panels?: Record<string, string>;
   edges: string[];
   kinds: string[];
   props: Record<string, string[]>;
@@ -182,8 +184,11 @@ export function modelCompletion(get: () => Vocabulary, variables: () => string[]
       : (v.props[prop] || []).map((x) => opt(x, prop)));
     if (step === "as") {                                                       // as ...  the shapes that draw its rows
       if (seg.length !== 1) return null;
-      const shapes = (f: Follows | null): Completion[] => !f ? v.shapes.map((s) => opt(s, "a data shape"))
-        : f.shapes.filter((s) => s.ok !== false && v.shapes.includes(s.name)).map((s) => opt(s.name, s.hint || "a data shape"));
+      const panels = v.panels || {};
+      const shapes = (f: Follows | null): Completion[] => !f
+        ? [...v.shapes.map((s) => opt(s, "a data shape")), ...Object.entries(panels).map(([p, s]) => opt(p, `a kind of panel: as ${s}`))]
+        : f.shapes.filter((s) => s.ok !== false && (v.shapes.includes(s.name) || s.name in panels))
+          .map((s) => opt(s.name, s.name in panels ? `a kind of panel: as ${panels[s.name]}` : s.hint || "a data shape"));
       if (!follows) return list(shapes(null));
       return known(beforeLastPipe(before)).then((f) => list(shapes(f)));
     }

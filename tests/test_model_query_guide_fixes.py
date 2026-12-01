@@ -199,3 +199,38 @@ def test_inbox_is_narrowed_by_the_selection(seeded):
 
 def test_the_whole_model_is_the_whole_inbox(seeded):
     assert col(ask(seeded, "all | inbox | as table"), "id") == col(ask(seeded, "$system | inbox | as table", system=""), "id")
+
+
+# ---- 9. a panel kind's name after as
+@pytest.mark.parametrize("panel, shape", [("stat", "table"), ("bars", "table"), ("time-chart", "series"),
+                                          ("xy", "points"), ("frequency", "response"), ("transcript", "log")])
+def test_as_takes_a_panel_kind_that_draws_one_shape(panel, shape):
+    from ergostat.modelquery.parse import PANELS
+    a = parse(f"chirp | as {panel}").steps[-1].args
+    assert PANELS[panel] == shape and a == {"shape": shape, "panel": panel}
+
+
+def test_as_stat_answers_a_table_naming_its_kind(seeded):
+    got = ask(seeded, "chirp | where kind = goal | show state | as stat")
+    assert got["shape"] == "table" and got["panel"] == "stat" and got["rows"]
+    got = ask(seeded, "chirp | where kind = stock | as time-chart")
+    assert got["shape"] == "series" and got["panel"] == "time-chart"
+    assert "panel" not in ask(seeded, "chirp | where kind = goal | as table")
+
+
+def test_a_panel_kind_of_several_shapes_names_them(seeded):
+    with pytest.raises(QueryError) as e:
+        ask(seeded, "chirp | where kind = goal | as heatmap")
+    assert "as table, as points or as graph" in e.value.reason and "Heatmap" in e.value.reason
+    with pytest.raises(QueryError) as e:
+        ask(seeded, "chirp | as diagram")
+    assert "as dynamics, as control or as process" in e.value.reason
+
+
+def test_the_editor_offers_the_panel_kinds_after_as(seeded):
+    from ergostat.modelquery.complete import follows, vocabulary
+    assert vocabulary(seeded[0].model)["panels"]["stat"] == "table"
+    f = {x["name"]: x for x in follows(seeded[0].model, "chirp | where kind = goal")["shapes"]}
+    assert f["stat"]["ok"] is True and f["stat"]["panel"] and f["time-chart"]["ok"] is True
+    f = {x["name"]: x for x in follows(seeded[0].model, "all | keep block.ecs-feed | events")["shapes"]}
+    assert "transcript" in f and "frequency" not in f and "time-chart" in f

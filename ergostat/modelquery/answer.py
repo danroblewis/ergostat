@@ -2202,6 +2202,9 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         raise QueryError(f"as {shape}: this shape is not answered by a model query yet "
                          f"(it answers {', '.join(ANSWERED)})", at)
     notes = [*st.sel.notes, *a.notes]
+    named = q.steps[-1].args.get("panel") if q.steps and q.steps[-1].name == "as" else None
+    if named:                                        # (as stat: the kind of panel the query named, to draw it with)
+        got = {**got, "panel": named}
     return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, a.spec, st.sel.start)),
             **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}

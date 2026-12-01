@@ -118,6 +118,14 @@ export function fittingKind(kind: string, results: Result[] | undefined, draw: R
   return kind;
 }
 
+/** The kind of panel a model query named after its `as` (`as stat`: Stat tiles, its answer a table), when the answer
+ *  carries one and that kind draws it; null otherwise. The kind follows it once a query (`once`: the text it last
+ *  followed), so a kind chosen after is kept. */
+export function namedKind(results: Result[] | undefined, query: unknown): string | null {
+  const k = results?.length === 1 && !results[0].error && typeof results[0].panel === "string" ? results[0].panel : null;
+  return k && KINDS[k] && !whyNot(k, results, {}, query) ? k : null;
+}
+
 /** The kinds that draw this answer, by label (the answer line's "Drawn by"). */
 export function drawnBy(results: Result[] | undefined, query: unknown): string[] {
   if (!results) return [];
@@ -633,8 +641,16 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
     setYamlKey((n) => n + 1);
   };
   const [results, setResults] = useState<Result[] | undefined>(undefined);
-  // an answer of a shape the kind cannot draw: the next kind in the list that can (fittingKind)
+  const followed = useRef<string | null>(null);
+  // the kind a query named (as stat), once a query; an answer of a shape the kind cannot draw: the next kind in the
+  // list that can (fittingKind)
   useEffect(() => {
+    const named = namedKind(results, d.query);
+    const asked = JSON.stringify(d.query ?? null);
+    if (named && followed.current !== asked) {
+      followed.current = asked;
+      if (named !== d.panel) { onKind(named); return; }
+    }
     const k = fittingKind(d.panel, results, d.draw as Record<string, unknown> | undefined, d.query);
     if (k !== d.panel) onKind(k);
   }, [results]); // eslint-disable-line react-hooks/exhaustive-deps

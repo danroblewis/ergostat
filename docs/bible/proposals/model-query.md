@@ -848,6 +848,12 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   - `inbox` is narrowed by the selection: the entries whose parts (as `about` reads them: what it names, and the loop
     of a goal among them) meet the parts kept; `all` (the whole model) the whole Inbox. Its fields read in one ask of
     `item_fields`.
+  - The editor's "Drawn by" lists the Diagram only for an answer whose own shape is a diagram's view (dynamics,
+    control, process); a query with no `as` that ends in rows is a table.
+  - `as` takes a kind of panel's name where it draws one shape plainly (parse.PANELS: `stat`, `bars`, `spans`,
+    `decisions` a table; `time-chart`, `candlestick` series; `xy` points; `frequency` a response; `transcript` a log):
+    the answer is that shape and says the kind (`panel`), which the page then chooses, once a query. A kind of
+    several shapes (`heatmap`, `diagram`) is an error naming the shapes to write. The editor offers them after `as`.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

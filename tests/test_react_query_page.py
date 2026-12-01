@@ -233,3 +233,17 @@ def test_a_table_with_no_as_is_not_drawn_by_the_diagram(browser, site):
     assert pg.get_by_label("Kind of panel").input_value() == "table"
     assert settled(pg) == []
     pg.close()
+
+
+
+def test_as_a_panel_kind_chooses_that_kind_once(browser, site):
+    """`as stat` is a table drawn by Stat tiles: the kind follows the query once, and a kind chosen after is kept."""
+    url, _ = site
+    pg = opened(browser, url + "/query?q=" + quote("all | where kind = goal | show name | as stat"))
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'stat'", timeout=WAIT)
+    pg.locator(".query-drawn .panel-kind-stat").wait_for(timeout=WAIT)
+    pg.get_by_label("Kind of panel").select_option("table")
+    pg.locator(".query-drawn .panel-kind-table").wait_for(timeout=WAIT)
+    assert asked(pg).get("kind") in (None, "table")
+    assert settled(pg) == []
+    pg.close()

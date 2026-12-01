@@ -396,6 +396,23 @@ kept. `sort` orders by any reading the rows carry, whether or not a `show` names
 | `document` | one row's fields, or a definition's text | `all \| keep goal.tasks-running-held \| definition \| as document` | Document, Table, Stat tiles, Bars |
 | `response` | a goal's frequency response | `chirp \| goal tasks-running-held \| as response` | Frequency |
 
+**A kind of panel's name after `as`.** Where a kind of panel draws one shape plainly, `as` takes its name: the answer
+is that shape, and the page chooses that kind to draw it.
+
+| `as` | means | drawn by |
+|---|---|---|
+| `stat`, `bars`, `spans`, `decisions` | `as table` | Stat tiles, Bars, Spans, Decisions |
+| `time-chart`, `candlestick` | `as series` | Time chart, Candlestick |
+| `xy` | `as points` | XY |
+| `frequency` | `as response` | Frequency |
+| `transcript` | `as log` | Transcript |
+
+```query
+chirp | where kind = goal | show state | as stat
+```
+
+A kind that draws several shapes (`heatmap`, `diagram`) is not taken: write the shape, and choose the kind.
+
 You may leave `as` out. Parts are drawn as `dynamics`, events as a `log`, a definition as a `document`, other rows as
 a `table`.
 
@@ -936,11 +953,12 @@ chirp | as blocks
 **"as blocks is as control now: as names a data shape".** `as` names a shape, not a component or a view.
 
 ```query-fails
-chirp | where kind = goal | show state | as stat
+chirp | where kind = goal | show state | as heatmap
 ```
 
-**"a data shape goes here (series, table, ...)".** `stat` is a kind of panel, not a shape. Ask `as table`, then
-choose Stat tiles.
+**"heatmap is a kind of panel that draws several shapes ...".** It names them: `as table`, `as points` or `as graph`,
+then choose Heatmap. `as` takes a kind of panel's name only where it means one shape (`as stat` is
+`as table`). Write the shape, then choose the kind.
 
 ```query-fails
 chirp | projection task | items | where events > soon
