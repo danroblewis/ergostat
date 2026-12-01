@@ -162,7 +162,9 @@ def cmd_run(args) -> int:
     if not args.no_web:                                 # the page first, so its address is known at once
         from ..store import Project
         from ..web import serve
-        server, url = serve(Project(p.model, p.dir), args.port)   # its own Project: the page never hands the runner a model
+        # its own Project: the page never hands the runner a model; the record it shares (one in memory: a Segments
+        # record keeps its head, up to SEAL events, in memory, and two copies were most of a long run's memory)
+        server, url = serve(Project(p.model, p.dir, events=p.events), args.port)
         print(f"web: {url}", flush=True)
         print(f"push: POST {url}/api/events (token: {p.dir / 'intake.token'})", flush=True)
         if server.mtls_said:                            # web: mtls: where it listens, or why it does not

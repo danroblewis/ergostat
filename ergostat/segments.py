@@ -45,6 +45,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SEAL = 32768              # events per sealed segment
+HEAD_BYTES = 8 << 20      # the head's text at most; past it, sealed whole, whatever its count (each event kept in memory
+                          # as a dict is many times its line: AI transcripts' long lines made a head of hundreds of MB)
 BLOCK = 512               # lines per gzip block
 BLOCK_BYTES = 32 << 20    # blocks kept read, by the size of their text (a demo's events can be kilobytes each)
 BLOOM_BITS = 10           # per id: about one false hit in a hundred, with K hashes
@@ -379,13 +381,13 @@ class Segments:
 
     name = "segments"
 
-    def __init__(self, directory: Path, seal: int = SEAL):
+    def __init__(self, directory: Path, seal: int = SEAL, head_bytes: int = HEAD_BYTES):
         self.dir = directory / "events"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.head_path = self.dir / "head.jsonl"
         if not self.head_path.exists():                     # made once; a reader opening it leaves it as it was
             self.head_path.touch()
-        self.seal = seal
+        self.seal, self.head_bytes = seal, head_bytes
         self._lock = threading.RLock()
         self._head = _Head()
         self._head_off, self._head_ino = 0, None
@@ -736,7 +738,7 @@ class Segments:
         for e in evs:
             self._head.add(e)
         self._head_off += len(body)
-        if len(self._head) >= self.seal:
+        if len(self._head) >= self.seal or self._head_off >= self.head_bytes:
             self._seal()
         from .notify import written
         written(self._nkey)
@@ -750,6 +752,12 @@ class Segments:
         return b
 
     def _seal(self) -> None:
+        if len(self._head) < self.seal and self._head_off >= self.head_bytes and len(self._head):   # by its size
+            write_segment(self.dir, self._head.evs)
+            self._relayout()
+            self._rewrite_head([])
+            self._sync()
+            return
         while len(self._head) >= self.seal:
             part, rest = self._head.evs[:self.seal], self._head.evs[self.seal:]
             write_segment(self.dir, part)

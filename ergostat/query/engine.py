@@ -30,10 +30,22 @@ LOG_AT_ONCE = 2             # reads of the event log at once, in all: the web se
 log = logging.getLogger("ergostat")
 
 
-def _cells(value: dict) -> int:
-    """How many numbers an answer holds, whatever its shape."""
-    lists = [*(value.get("frequency") or {}).values(), *(x for s in value.get("series", ()) for x in s.values())]
-    return 1 + sum(len(x) for x in lists if isinstance(x, list))
+def _cells(value) -> int:
+    """How many values an answer holds, whatever its shape: every number, word and null in it, at any depth (a table's
+    rows, a graph's nodes and edges, a log's events, a series' points), and one for each text beyond 64 characters.
+    Counted were only a series' and a frequency's lists, so a model query's table, graph or log was one cell: kept by
+    the hundred thousand under MOST_CELLS, one per poll as the record moved, it grew a long run's page server ~15 MB
+    a minute."""
+    n, stack = 0, [value]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            stack.extend(x.values())
+        elif isinstance(x, (list, tuple)):
+            stack.extend(x)
+        else:
+            n += 1 + (len(x) // 64 if isinstance(x, str) else 0)
+    return max(1, n)
 
 
 class Kept:

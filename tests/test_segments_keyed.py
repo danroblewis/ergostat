@@ -208,3 +208,17 @@ def test_caused_by_on_a_million_events_reads_only_the_segments_holding_it(tmp_pa
     assert len(big.caused_by("run")) == 4 and len(small.caused_by("run")) == 3   # (the 4th in the big one's head)
     assert big.cost == small.cost and big.cost["rows"] == 3 and big.cost["blocks"] <= 3, (big.cost, small.cost)
     print(f"caused_by: {small.took * 1e3:.1f} ms on 100k events, {big.took * 1e3:.1f} ms on 1M")
+
+
+def test_a_head_of_long_lines_is_sealed_by_its_size_not_only_its_count(tmp_path):
+    """The head is kept in memory, each event a dict many times its line: past ``head_bytes`` of text it is sealed
+    whole, whatever its count (AI transcripts' long lines made a head of hundreds of MB), and reads see every event."""
+    sg = Segments(tmp_path / "seg", seal=10_000, head_bytes=20_000)
+    t = time.time()
+    for i in range(100):
+        sg.add("session.message", item=f"s/{i % 3}", data={"text": "x" * 1000, "n": i}, at=t + i)
+    assert len(sg._head) < 20 and len(sg._segs) >= 4                # sealed by size, many times over
+    assert [e["data"]["n"] for e in sg.query(n=None)] == list(range(100))
+    assert [e["data"]["n"] for e in sg.query(n=None, item="s/1")] == list(range(1, 100, 3))
+    other = Segments(tmp_path / "seg", seal=10_000, head_bytes=20_000)   # another process sees the same
+    assert other.count() == 100 and other.last_seq() == sg.last_seq()

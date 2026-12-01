@@ -657,7 +657,9 @@ def vacuum(store) -> int:
 class Project:
     """A repository's model and its two stores."""
 
-    def __init__(self, model, directory: Path | None = None, note: bool = True):
+    def __init__(self, model, directory: Path | None = None, note: bool = True, events=None):
+        """``events``: another Project's record of the same directory, shared rather than opened again (the page served
+        by ``ergostat run``: one record in memory, not one each for the runner and the page)."""
         self.model = model
         self.dir = directory or state_dir(model.name, model.path.parent if model.path else None)
         if model.path and note:                             # so `ergostat projects` can find the repository again
@@ -667,7 +669,7 @@ class Project:
                 note.write_text(want)
         from .storage import Storage, open_events, open_measurements
         self.storage = getattr(model, "storage", None) or Storage()
-        self.events = open_events(self.storage, self.dir)
+        self.events = events if events is not None else open_events(self.storage, self.dir)
         self.measurements = open_measurements(self.storage, self.dir)
         if hasattr(self.measurements, "spec_of"):         # (its readings named for the model as it is: promnames.py)
             self.measurements.spec_of = lambda: getattr(self.model, "spec", None)

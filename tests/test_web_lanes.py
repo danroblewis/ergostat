@@ -299,3 +299,26 @@ def test_a_closed_page_ends_its_background_work_and_holds_its_project_no_more(pr
     fits[0].join(5)
     assert not fits[0].is_alive()
     assert live.work._stop.is_set()
+
+
+def test_the_page_ergostat_run_serves_shares_the_runner_s_record(tmp_path):
+    """The page has a Project of its own (it never hands the runner a model) but the runner's record, never one opened
+    again: a record kept in segments holds its head (up to SEAL events) in memory, and a second copy for the page was
+    most of a long run's memory (the stand-in's server grew ~0.5 MB/s with pages open)."""
+    import inspect
+    import textwrap
+
+    from ergostat import model as mdl
+    from ergostat.cli import running
+    from ergostat.store import Project
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
+        name: shared
+        stocks:
+          s: {unit: things}
+        """))
+    p = Project(mdl.load(tmp_path))
+    page = Project(p.model, p.dir, events=p.events)
+    assert page.events is p.events and page.measurements is not None
+    p.events.add("a.thing", item="x/1")
+    assert page.events.last_seq() == p.events.last_seq()
+    assert "Project(p.model, p.dir, events=p.events)" in inspect.getsource(running.cmd_run)

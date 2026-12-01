@@ -353,3 +353,20 @@ def test_a_factory_sized_record_answers_each_source_within_100_ms_without_the_lo
             best = min(best, time.perf_counter() - t)
         assert "error" not in got and got["read_log"] is False
         assert best < 0.100, (a, best)
+
+
+def test_the_answers_kept_are_bounded_by_every_value_they_hold_whatever_their_shape(monkeypatch):
+    """A model query's table, graph or log was one cell to the answers' cache, so with the record moving (a new key
+    each poll) it kept them by the hundred thousand: a long run's page server grew ~15 MB a minute. Every value an
+    answer holds counts now, so what is kept is bounded by MOST_CELLS whatever the answers are."""
+    from ergostat.query import engine as qe
+    table = {"shape": "table", "columns": ["id", "state", "note"],
+             "rows": [[f"j{i}", "running", "x" * 200] for i in range(500)]}
+    graph = {"shape": "graph", "nodes": {"id": list("abcd"), "fields": [{"name": "n", "values": [1, 2, 3, 4]}]},
+             "edges": {"source": ["a"], "target": ["b"], "n": [3]}}
+    assert qe._cells(table) >= 500 * 3 and qe._cells(graph) >= 13 and qe._cells({}) == 1
+    monkeypatch.setattr(qe, "MOST_CELLS", 50_000)
+    kept = qe.Kept()
+    for v in range(1000):                                   # a poll a version, as the record moves
+        kept.put(("model", "all | items | as table", v), table)
+    assert kept.cells <= 50_000 and len(kept.got) <= 50_000 // qe._cells(table) + 1
