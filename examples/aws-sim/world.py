@@ -1140,11 +1140,12 @@ def advance(st: dict, view: View, until_real: float, render_from: float) -> None
     w: World = st["_world"]
     while w.real((w.m + 1) * MIN) <= until_real:
         m = w.m
+        show = w.real(m * MIN) >= render_from
+        if show and not st["started"]:
+            view.start(w, st["held"])                            # (the world as the first minute shown starts)
+            st["started"] = True
         haps = w.step()
-        if w.real(m * MIN) >= render_from:
-            if not st["started"]:
-                view.start(w, st["held"])
-                st["started"] = True
+        if show:
             view.render(w, m, haps, random.Random(f"{view.name}:{w.seed}:{m}"), st["held"])
 
 
