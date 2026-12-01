@@ -360,7 +360,7 @@ correcting).
 | `loops` | feedback loop through them | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
 | `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
 | `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
-| `inbox` | Inbox entry (the whole Inbox for now) | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `all \| inbox \| where state = waiting` |
+| `inbox` | Inbox entry about the parts selected (what it names, or a goal whose loop holds them); after `all`, the whole Inbox | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `chirp \| goal tasks-running-held \| inbox` |
 | `costs` | block or daemon of the start system, with what it consumed | `name`, `kind`, `line`, `spend`, `cpu`, `memory`, `link` | `all \| costs` |
 
 ### Shape steps
@@ -735,6 +735,15 @@ all | inbox | where state = waiting | sort -age | as table
 ```
 
 Decisions.
+
+**The decisions about one goal's loop.**
+
+```query
+$system | goal tasks-running-held | inbox | as table
+```
+
+Decisions. `inbox` keeps the entries about what the steps before it selected: `$system | inbox` this system's,
+`goal NAME | inbox` that goal's loop's (its goal, its stock, the blocks that fill its roles).
 
 **What a projection takes from the record.**
 

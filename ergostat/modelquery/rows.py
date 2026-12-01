@@ -3449,9 +3449,7 @@ def inbox(a: Asker, state: str | None, ids: list[str] | None = None) -> Rows:
         except (TypeError, ValueError):
             r["asked"] = None
     got.columns.append(col("verbs", "list", "actions", COMPUTED))
-    if ids is None:
-        a.note("inbox: the entries of the whole Inbox; narrowing them to the parts selected is not answered yet")
-    return got
+    return got                  # (narrowed to the parts selected by answer._inbox_within)
 
 
 # ---- what asks for the owner's attention (state.attention, the status's list), as rows: each entry its group, its

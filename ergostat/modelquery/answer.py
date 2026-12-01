@@ -178,7 +178,11 @@ def about_parts(a: Asker, g: ModelGraph, entry: str) -> list[str]:
     eid = entry if entry.startswith(f"{INBOX}/") else f"{INBOX}/{entry}"
     got = a.sql("select field, value from item_fields where projection = :k and id = :id and field in "
                 "('subject', 'goal', 'block', 'about')", {"k": INBOX, "id": eid})
-    fields = {r[0]: r[1] for r in (got[1] if got else [])}
+    return _named(g, {r[0]: r[1] for r in (got[1] if got else [])})
+
+
+def _named(g: ModelGraph, fields: dict) -> list[str]:
+    """The parts an Inbox entry's fields name (about_parts), from its fields as read."""
     out: list[str] = []
     for f in ABOUT:
         v = fields.get(f)
@@ -217,6 +221,38 @@ def about(a: Asker, g: ModelGraph, entry: str) -> tuple[set[str], list[str]]:
                 if gname not in goals:
                     goals.append(gname)
     return parts, goals
+
+
+def _inbox_within(st: State, rows: R.Rows) -> None:
+    """``inbox`` after a selection (``$system | inbox``, ``goal X | inbox``): the entries about a part the selection
+    kept, each entry's parts as ``about`` reads them (what it names, and the loop of a goal among them); an entry about
+    nothing in the model is about no selection. The whole model selected: the whole Inbox. The entries' fields read in
+    one ask of the item index (``item_fields``, the Inbox's own), never the record."""
+    a, g, sel = st.a, st.g, st.sel
+    if sel.parts == set(g.nodes) or not rows.rows:
+        return
+    from ..spec.ir import INBOX
+    ids = [str(r["id"]) for r in rows.rows]
+    got = a.sql("select id, field, value from item_fields where projection = :k and field in "
+                "('subject', 'goal', 'block', 'about') and id in (" + ", ".join(f":e{i}" for i in range(len(ids))) + ")",
+                {"k": INBOX, **{f"e{i}": x for i, x in enumerate(ids)}})
+    fields: dict[str, dict] = {}
+    for i, f, v in (got[1] if got else []):
+        fields.setdefault(str(i), {})[f] = v
+    loops: dict | None = None
+    keep = []
+    for r in rows.rows:
+        named = _named(g, fields.get(str(r["id"]), {}))
+        about_ = set(named)
+        if named and not about_ & sel.parts:
+            if loops is None:
+                loops = {n.name: goal_loop(g, a.model, n.name) for n in g.nodes.values() if n.kind == "goal"}
+            for gname, lp in loops.items():
+                if any(x == f"goal.{gname}" or x in lp for x in named):
+                    about_ |= lp
+        if about_ & sel.parts:
+            keep.append(r)
+    rows.rows = keep
 
 
 MOST_ROOTS = 24                    # waiting entries given their goal's root (the Inbox list's why line), at most
@@ -748,6 +784,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             elif c.op == "cmp" and c.prop == "id" and c.value[0] == "=" and not b.any(c.value[1]):
                 ids, took = [b.text(c.value[1])], 1
         st.rows = R.inbox(a, state, ids)
+        _inbox_within(st, st.rows)
         _inbox_roots(st, st.rows)
     return took
 

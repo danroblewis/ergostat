@@ -845,6 +845,9 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     a run's, an agent's latest run's); before, a task's were none, as no run of it started one.
   - `projection NAME | definition` and `goal NAME | definition` are that projection's or goal's own definition, not
     every definition of the parts the step brings (a bug: the stopper block's YAML came first).
+  - `inbox` is narrowed by the selection: the entries whose parts (as `about` reads them: what it names, and the loop
+    of a goal among them) meet the parts kept; `all` (the whole model) the whole Inbox. Its fields read in one ask of
+    `item_fields`.
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

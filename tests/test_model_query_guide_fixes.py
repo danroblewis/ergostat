@@ -182,3 +182,20 @@ def test_a_goals_definition_is_its_own_and_kept_parts_still_each_theirs(seeded):
     assert len(got["rows"]) == 1 and got["text"].startswith("tasks-running-held:")
     both = ask(seeded, "all | keep block.stopper, goal.tasks-running-held | definition")
     assert "stopper:" in both["text"] and "tasks-running-held:" in both["text"]
+
+
+# ---- 7. inbox narrowed by the selection
+def test_inbox_is_narrowed_by_the_selection(seeded):
+    whole = col(ask(seeded, "all | inbox | as table"), "id")
+    assert len(whole) >= 2
+    got = ask(seeded, "chirp | goal tasks-running-held | inbox | as table")
+    assert col(got, "id") == ["ergostat.inbox/change/d4e8a7"] and not got.get("notes")
+    assert not ask(seeded, "chirp | goal tasks-provisioning-held | inbox | as table")["rows"]
+    assert not ask(seeded, "modelling | inbox | as table")["rows"]
+    assert set(col(ask(seeded, "$system | inbox | as table"), "id")) <= set(whole)
+    assert col(ask(seeded, "all | keep block.stopper | inbox | where state = waiting | as table"), "id") == \
+        ["ergostat.inbox/change/d4e8a7"]
+
+
+def test_the_whole_model_is_the_whole_inbox(seeded):
+    assert col(ask(seeded, "all | inbox | as table"), "id") == col(ask(seeded, "$system | inbox | as table", system=""), "id")
