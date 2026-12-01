@@ -72,7 +72,7 @@ def test_variables_and_behaviours_check_and_reach_the_page(tmp_path):
     ("    variables: {a: {values: {sql: 1}}}\n    panels: [{panel: document, draw: {text: x}}]\n", "values: none"),
     ("    variables: {a: {values: {promql: 'sum(up)'}}}\n    panels: [{panel: document, draw: {text: x}}]\n", "label_values"),
     ("    variables: {a: {values: none, default: all}}\n    panels: [{panel: document, draw: {text: x}}]\n", "default: all"),
-    ("    variables: {a: {default: [x]}}\n    panels: [{panel: document, draw: {text: x}}]\n", "all, latest, none"),
+    ("    variables: {a: {default: [x]}}\n    panels: [{panel: document, draw: {text: x}}]\n", "all, latest, first, none"),
     ("    variables: {" + ", ".join(f"v{i}: {{}}" for i in range(9)) + "}\n    panels: [{panel: document, draw: {text: x}}]\n",
      "at most 8"),
     ("    panels: [{panel: table, query: {sql: select 1}, on: {click: {set: nope, from: id}}}]\n",

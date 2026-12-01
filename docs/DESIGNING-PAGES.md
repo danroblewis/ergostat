@@ -24,7 +24,7 @@ model query's steps, readings and shapes, with a cookbook).
   said, the `note:` is shown). Any panel takes it; `check` reads it (`spec/dashboards.py` `_says`); the page fills it
   (`web/ui/src/lib/says.ts`). It is a template, never code:
   - `{column}` is the row's value as the page writes it; `{column|FORMAT}` in one of `number`, `duration`, `ago`,
-    `time`, `clock`, `share`, `text`; `{#rows}` the number of rows; `{sum(column)}`, `{min(column)}`,
+    `time`, `clock`, `share`, `text`, `usd` (dollars); `{#rows}` the number of rows; `{sum(column)}`, `{min(column)}`,
     `{max(column)}`, `{mean(column)}` over the rows, a format allowed after it (`{sum(cost)|number}`). A column may
     be several words (`{stuck at}`); a name is letters, digits, `_` and spaces. Nothing else goes between braces.
   - A template is said only when the row has a value for every `{...}` in it. Write a list and the first that can
@@ -227,7 +227,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `{set: VARIABLE, from: id | label}`), `empty`.
 - **`log`**: `fold`, `compact`, `empty`, `address` (the filter kept in the page's address, so a link opens the same
   view), `read` (the line saying how its query was read: how many match, from the index, how long), `filter` (the filter bar: any of query, unexplained, scope, runs, remotes),
-  `changes` (each event's move and field changes: an item's history), `page` (N events a page, with Prev and Next).
+  `changes` (each event's move and field changes: an item's history), `page` (N events a page, with Prev and Next),
+  `open` (a work log's rows opened in place: `{session: transcript, run: log}`), `order` (newest, oldest: the oldest
+  first, as a diary reads).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).

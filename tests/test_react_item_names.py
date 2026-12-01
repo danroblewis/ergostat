@@ -1,5 +1,6 @@
 """An object's name on the page (SPEC §5a, *An object's name*): a projection's list shows each item's name with its key
-small, and the item's page is titled by its name, the key under it."""
+small, and the item's page names it in its head: its projection and key in the heading, its name under it (story 4's
+item page, docs/stories/04-item-work-log.md)."""
 
 from __future__ import annotations
 
@@ -38,8 +39,8 @@ def test_the_list_shows_the_name_and_the_key(site, browser):
 
 def test_the_item_page_is_titled_by_its_name(site, browser):
     pg = opened(browser, site + "/instance/eu/i-1")
-    pg.wait_for_function("() => document.querySelector('#main h1')?.textContent === 'web-1'", timeout=WAIT)
-    assert pg.get_by_test_id("item-key").inner_text() == "eu/i-1"
+    pg.wait_for_function("() => document.querySelector('#main [data-under]')?.textContent === 'web-1'", timeout=WAIT)
+    assert heading(pg) == "instance eu/i-1"                              # its projection, then its key (story 4)
     assert settled(pg) == []
     pg.close()
 

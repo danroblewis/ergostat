@@ -312,7 +312,9 @@ def test_only_known_start_paths():
         scan(ast.parse(f.read_text()), [])
     assert found == {"agent.started": {"spec/engine.py:Engine.run_block", "spec/engine.py:Engine.judge",
                                        "runner.py:run_agent.write",      # (its writer, called inside the permit)
-                                       "ladder/engine.py:decide.write"},  # (a candidate deciding: inside the permit)
+                                       "ladder/engine.py:decide.write",  # (a candidate deciding: inside the permit)
+                                       # the query and page drafters, and assist: each call held within modelling's ai-daily
+                                       "query/drafter.py:draft", "query/pagedrafter.py:_started", "assist.py:_ask"},
                      "lease.taken": {"leases/dispatch.py:Dispatcher.take"}}
 
 

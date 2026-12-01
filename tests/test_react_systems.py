@@ -148,11 +148,11 @@ def test_a_projection_and_its_item_in_a_subsystem_and_a_deeper_address_redirects
     pg.locator(".panel-kind-table:has(input[type=search]) table tbody tr", has_text="factory/qa/note/7").wait_for(timeout=WAIT)
     pg.close()
     pg = opened(browser, url + "/factory/qa/note/7")
-    assert heading(pg) == "factory/qa/note/7"
+    assert heading(pg) == "note factory/qa/note/7"                         # its projection, then its key (story 4)
     pg.close()
     pg = opened(browser, url + "/factory/intake/ticket/1")                  # in factory too: its top-most address
     pg.wait_for_url(lambda u: u.endswith("/factory/ticket/1"), timeout=WAIT)
-    assert heading(pg) == "factory/intake/ticket/1"
+    assert heading(pg) == "ticket factory/intake/ticket/1"
     pg.close()
     pg = opened(browser, url + "/note")                                     # an old top-level address: where it is
     pg.wait_for_url("**/factory/qa/note", timeout=WAIT)

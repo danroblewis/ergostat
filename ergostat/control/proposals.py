@@ -603,7 +603,7 @@ def accept(p, pid: str, by: str = "owner", expect: str | None = None, offer: dic
         raise ProposalError(str(e)) from None
     for f, text in new.items():
         Path(f).write_text(text, encoding="utf-8")
-    _, problems = read(p.model.path)
+    _, problems = read(p.model.path, extremes=False)     # (errors only: never the extremes)
     errors = [str(e) for e in problems if e.level == "error"]
     if errors:
         for f, text in old.items():

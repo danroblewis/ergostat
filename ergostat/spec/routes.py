@@ -47,6 +47,7 @@ The table is plain JSON, served at GET /api/route-table; the page reads it with 
 
 from __future__ import annotations
 
+import functools
 import re
 from urllib.parse import quote, unquote
 
@@ -305,6 +306,7 @@ def _segs(s: str) -> str:
     return "/".join(_enc(x) for x in s.split("/"))
 
 
+@functools.lru_cache(maxsize=1024)       # (a link per inbox entry asks each projection's glob: compiled once)
 def _glob_re(g: str) -> re.Pattern:
     """fnmatch's glob, as lib/routes.ts reads it: ``*`` anything (a / too), ``?`` one character, ``[...]`` one of
     them."""

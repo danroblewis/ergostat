@@ -1065,7 +1065,7 @@ def _accept(p, pid: str, snap: dict, by: str = "owner", expect: str | None = Non
     try:                                             # every file written, or (on any failure) every one put back
         for f, text in new_text.items():
             _write(Path(f), text)
-        _, problems = read(p.model.path)
+        _, problems = read(p.model.path, extremes=False)     # (errors only: the extremes are never errors, and waiting for them held the answer ~10 s)
         errors = [str(e) for e in problems if e.level == "error"]
         if errors:
             raise ProposalError("the edit would leave the model with errors, so it was not made:\n  " + "\n  ".join(errors))

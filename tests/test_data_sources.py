@@ -273,7 +273,9 @@ def test_each_source_offers_query_and_reads_only():
         mod = datasources._module(name)
         own = {n for n, v in vars(mod).items() if not n.startswith("_") and callable(v)
                and getattr(v, "__module__", None) == mod.__name__}
-        assert "query" in own and own <= {"query", "suggest", "values", "rows"}, name
+        assert "query" in own and own <= {"query", "suggest", "values", "rows",
+                                          # a sensor's reading of SQL (a goal from a query): read only, as rows
+                                          "reading", "one_number", "unreadable", "uncommented"}, name
 
 
 PUBLIC = "dash.example.org"
