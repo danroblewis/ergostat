@@ -72,12 +72,13 @@ def kinds_of(spec, system: str | None) -> list[str]:
 def view_kinds(spec, system: str | None) -> list[str]:
     """The projections of a system's view (docs/proposals/hierarchical-views.md 3.1; the top level ``""`` or None): those
     it contains (spec/scope.py: defined there, or brought in by a part that counts them; through a system with nothing
-    of its own to its lone child), in their declared order, never one that stays inside a subsystem, nor ergostat's
-    own built-in ones."""
+    of its own to its lone child), in their declared order, never one that stays inside a subsystem. Ergostat's own
+    built-in ones are in a system's view when a part there counts them (the ``interventions`` template's stocks count
+    ``ergostat.intervention-class``: drawn in that system's map), never the top level's (as ``kinds_of``)."""
     from .modelquery.select import scoped_in
     from .spec.item_systems import BUILT_IN
     return [k for k in (getattr(spec, "items", None) or {})
-            if not k.startswith(BUILT_IN + ".") and (system or "") in scoped_in(spec, "projection", k)]
+            if (system or not k.startswith(BUILT_IN + ".")) and (system or "") in scoped_in(spec, "projection", k)]
 
 
 def _kind(spec, kinds: list[str], id: str | None) -> str | None:
