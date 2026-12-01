@@ -661,18 +661,21 @@ other word is an error `check` says. The same holds for `redesign:` and `review:
   new page. An investigation is shown on its page when you open it, and saved only by your Save.
 
 **Projections grouped into systems.** A model drafted from its events soon has many projections, and each one defined
-at the top level is a request (`projection-top-level`) once there are two. The rule tier groups them into systems, one
-to five projections each, from what links them: a relation one declares to the other, a key field they share by value
-(an instance's and its volume's `instance_id`), the same collector in their queries. A projection linked to none is a
-system of its own, named for its items; the system a projection's chain made is reused; a projection already in a
-system is never moved. Each system is one change: its entry with a description of what it holds and why these belong
-together, each projection's `system:`, and the parts about them at the top level (their chains' stocks, flows,
-parameters and goals) moved with them. The judge passes it when its systems hold more links than cross them and the
-model's dynamics are unchanged part for part; `accept: all` (or `{structure: auto}`) writes it. When all that links
-some projections is a collector too many share, the AI tier (with `ai: true`) is asked to group them, and its answer
-is held to the same checks. A projection the drafter drafts is placed in a system as it is drafted. Moving a
-projection moves its pages to `/SYSTEM/NAME`; its old address still opens it. Nesting systems in systems is the
-architect's, later (`docs/SPEC.md` §12e, *Projections grouped into systems*).
+at the top level is a request (`projection-top-level`) once there are two. A system's size is its stocks: each
+projection fans out into 3 or 4 (counted once its chain is drafted), so a leaf system holds one or two projections, about
+10 stocks. The rule tier finds the families of projections that belong together (a relation one declares to the other,
+a key field they share by value such as an instance's and its volume's `instance_id`, the same collector in their
+queries). A family that fits is one system, named for its items; a larger one is a parent system (named for the
+collector its projections come from, `k8s`) with a subsystem for each leaf, the strongest links kept together, no
+projection left out. The system a projection's chain made is reused; a projection already in a system is never moved.
+Each family is one change: the systems' entries with descriptions of what each holds and why, `within:` the parent,
+each projection's `system:`, and the parts about them at the top level moved with them. The judge passes it when, at
+each level, its systems hold more links than cross them and the model's dynamics are unchanged part for part;
+`accept: all` (or `{structure: auto}`) writes it. When only a collector ties a projection to a family too big for one
+system, which subsystem it belongs in is the AI tier's to say (with `ai: true`), held to the same checks. Two
+projections that seem one (the same key, states and fields) are a note for the redesigner, never merged by modelling.
+A projection the drafter drafts is placed in a system as it is drafted. Moving a projection moves its pages to
+`/SYSTEM/NAME`; its old address still opens it (`docs/SPEC.md` §12e, *Projections grouped into systems*).
 
 The whole loop, the model's error as a stock, the goal on it, the improver and the judge, is one line in any model:
 `uses: {modelling: {use: modelling}}` (the template `modelling`; `with: {accept: {parameter: auto}}` for the policy
