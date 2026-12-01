@@ -26,7 +26,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -196,7 +196,7 @@
       {
        "id": "work",
        "group": "Its work",
-       "model": "$system | where kind = projection | drop where internal | drop where name = session | where objects | show name, title, by state, objects, open | as table"
+       "model": "all | where kind = projection and scope = $system | drop where internal | where objects | show name, title, by state, objects, open | as table"
       },
       {
        "id": "inbox",
@@ -596,7 +596,7 @@
       "blocks"
      ],
      "query": {
-      "model": "$system | where kind = goal | show name, state, keeps, r, value, unit | as table"
+      "model": "$system | where kind = goal and scope = $system | show name, state, keeps, r, value, unit | as table"
      },
      "draw": {
       "columns": [
@@ -814,7 +814,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal and scope = $system | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [

@@ -231,6 +231,75 @@ class _Scope:
         return out
 
 
+# ---- a system's view (docs/proposals/hierarchical-views.md 3.1): what it contains, and a box for each child
+
+def _views(spec: Spec) -> dict:
+    """``{"own": {SYSTEM: True}, "lone": {PARENT: CHILD}}``, worked out once per version of the model (with its scope)."""
+    from .ir import collector
+    got = scope(spec)
+    kept = spec.lookups().kept
+    held = kept.get("views")
+    if held is not None and held[0] is got:
+        return held[1]
+    own: dict[str, bool] = {}
+    for t in (spec.stocks, spec.flows, spec.auxiliaries, spec.goals):
+        for x in t.values():
+            own[getattr(x, "system", None) or TOP] = True
+    for b in spec.blocks.values():
+        if not b.implied and not collector(b):
+            own[b.system or TOP] = True
+    uses = getattr(spec, "uses", None) or {}
+    remotes = getattr(spec, "remotes", None) or {}
+    lone_: dict[str, str] = {}
+    for parent in [TOP, *spec.systems]:
+        if own.get(parent):
+            continue
+        kids = spec.subsystems(parent or None)
+        mine = [k for k in kids if not (uses.get(k) or {}).get("once")] or \
+            [k for k in kids if not (uses.get(k) or {}).get("internal")]
+        if len(mine) == 1 and mine[0] not in remotes:
+            lone_[parent] = mine[0]
+    out = {"own": own, "lone": lone_}
+    kept["views"] = (got, out)
+    return out
+
+
+def transparent(spec: Spec, system: str | None) -> bool:
+    """The system defines no stock, flow, auxiliary, goal or block of its own (collectors, agents, projections and
+    ancillary parts do not count): a box of it beside nothing would say nothing."""
+    return not _views(spec)["own"].get(system or TOP)
+
+
+def lone(spec: Spec, system: str | None) -> str | None:
+    """The one child a transparent system is seen through (3.1): its only subsystem that is not a ``once`` template's
+    (nor, with none such, ergostat's own upkeep) and not a remote; None when it has parts of its own or more children."""
+    return _views(spec)["lone"].get(system or TOP)
+
+
+def seen_through(spec: Spec, system: str | None) -> list[str]:
+    """The systems the view of ``system`` opens because each one above is transparent with it alone inside, outermost
+    first (Story 1: the top level and ``chirp`` define nothing, so both are seen through to ``tasks``)."""
+    out: list[str] = []
+    s = lone(spec, system)
+    while s is not None and s not in out:
+        out.append(s)
+        s = lone(spec, s)
+    return out
+
+
+def seers(spec: Spec, system: str) -> list[str]:
+    """The systems whose view sees through to ``system`` (``seen_through`` the other way), innermost first."""
+    out: list[str] = []
+    s = system
+    while s != TOP:
+        parent = spec.within.get(s) or TOP
+        if lone(spec, parent) != s or parent in out or parent == system:
+            break
+        out.append(parent)
+        s = parent
+    return out
+
+
 def ancillary(spec: Spec, system: str) -> list[tuple[str, dict]]:
     """The system's ancillary things, each ``(kind, row)``."""
     got = scope(spec).get(system, {}).get("contains", {})

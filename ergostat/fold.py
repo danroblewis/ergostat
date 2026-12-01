@@ -52,23 +52,14 @@ def internal_below(spec, focus: str | None) -> set[str]:
 
 
 def default_open(spec, focus: str | None) -> set[str]:
-    """A system that is alone at its level is opened: a box with nothing beside it says nothing. A ``once``
-    library template's system (``use: modelling``) is not counted beside it: it is the template's, not the model's.
-    ergostat's own upkeep (``upkeep``: modelling) is never opened of itself, even alone: a model with no part of its own
-    yet opens on that, not on modelling's pipeline (round 3: Diagrams opened on "AI block improver" with AI off)."""
-    out: set[str] = set()
-    level = [focus]
-    while level:
-        nxt = []
-        for parent in level:
-            kids = spec.subsystems(parent)
-            own = [k for k in kids if not ((getattr(spec, "uses", None) or {}).get(k) or {}).get("once")] or \
-                [k for k in kids if not upkeep(spec, k)]
-            if len(own) == 1 and own[0] not in (getattr(spec, "remotes", None) or {}):   # a remote starts closed
-                out.add(own[0])
-            nxt += [k for k in kids if k in out]
-        level = nxt
-    return out
+    """A system alone in a parent with nothing of its own is opened: a box with nothing beside it says nothing
+    (docs/proposals/hierarchical-views.md 3.1, ``scope.seen_through``). A parent that defines a stock, flow, auxiliary,
+    goal or block of its own opens none: its own parts are beside the box. A ``once`` library template's system
+    (``use: modelling``) is not counted beside it: it is the template's, not the model's. ergostat's own upkeep
+    (``upkeep``: modelling) is never opened of itself, even alone: a model with no part of its own yet opens on that,
+    not on modelling's pipeline (round 3: Diagrams opened on "AI block improver" with AI off). A remote starts closed."""
+    from .spec.scope import seen_through
+    return set(seen_through(spec, focus))
 
 
 def chain_of(spec, model, node_id: str) -> list[str]:

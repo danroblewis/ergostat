@@ -3829,15 +3829,24 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     from .select import scoped_in, start_parts
     whole = sel.parts == start_parts(g, a.spec, sel.start)      # a system's whole (or all), not parts chosen in it
     top = whole and sel.start is None
+    here = "" if getattr(sel, "top", False) else sel.start
 
     def mine(kind: str, name: str) -> bool:
-        """Selected: chosen, or (a system's whole) contained by it (defined there, or ancillary)."""
-        return f"{kind}.{name}" in sel.parts or (whole and sel.start in scoped_in(a.spec, kind, name))
+        """Selected: chosen, or (a system's whole) contained by it (defined there, or ancillary, or in a child it is
+        seen through to); never only below it: what a subsystem keeps to itself stays on its own pages."""
+        if whole:
+            return here in scoped_in(a.spec, kind, name)
+        return f"{kind}.{name}" in sel.parts
     out: dict[str, list[dict]] = {k: [] for k in ATTENTION_GROUPS}
     for x in got:
         part = _attention_part(x)
         item = x.get("item") or (x["what"][5:] if str(x.get("what") or "").startswith("item ") else None)
-        if top:
+        if top and x.get("goal") and getattr(sel, "top", False) and a.spec is not None:
+            # (the top level's goals are its own and what crosses into it: a goal stuck below that nothing here
+            # depends on stays on its own system's pages, the owner's decision of 2026-12-01)
+            if not mine("goal", x["goal"]):
+                continue
+        elif top:
             pass
         elif part is not None:
             if not mine(*part.split(".", 1)):
@@ -3859,7 +3868,8 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
                            "says": re.sub(r"\. ergostat inbox .*$", "", str(x.get("says") or "")),
                            "stops at": x.get("stuck"), "stops at link": stops,
                            "acting": x.get("acting"), "diagnosis in": x.get("diagnosis_in"),
-                           "modelling": bool(x.get("modelling"))})
+                           "modelling": bool(x.get("modelling")),
+                           "system": (g.nodes[part].system or "") if part in g.nodes else None})
     for k in ("stuck", "correcting"):                    # (modelling's own goals after the system's)
         out[k].sort(key=lambda r: r["modelling"])
     rows = []
@@ -3872,7 +3882,8 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
             col("word", cls=COMPUTED), col("what", cls=COMPUTED), col("about", role="link", cls=COMPUTED),
             col("link", cls=COMPUTED), col("says", cls=COMPUTED), col("stops at", cls=COMPUTED),
             col("stops at link", cls=COMPUTED), col("acting", cls=COMPUTED),
-            col("diagnosis in", "duration", cls=COMPUTED, unit="s"), col("modelling", "bool", cls=COMPUTED)]
+            col("diagnosis in", "duration", cls=COMPUTED, unit="s"), col("modelling", "bool", cls=COMPUTED),
+            col("system", cls=COMPUTED)]
     return Rows("attention", cols, rows[:MOST_ROWS])
 
 

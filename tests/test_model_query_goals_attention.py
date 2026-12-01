@@ -101,19 +101,23 @@ def test_the_attention_step_of_a_system_is_what_it_contains_and_about_no_part_on
     monkeypatch.setattr(st, "attention", lambda snap, running=True, model=None: list(fake))
     at = lambda system: [(r["group"], r["what"]) for r in table(ask(p, "$system | attention | as table",  # noqa: E731
                                                                    {"system": system}))]
+    # (modelling's goal is its own: nothing at the top level depends on it, so it stays on modelling's pages; the
+    # owner's decision of 2026-12-01, docs/proposals/hierarchical-views.md; tasks' is the top level's, seen through)
     assert at("") == [("stuck", "goal tasks-running-on-time"), ("housekeeping", "message m1"),
-                      ("housekeeping", "agent ec2-feed"), ("suggestion", "goal model-fits")]
+                      ("housekeeping", "agent ec2-feed")]
+    assert ("suggestion", "goal model-fits") in [(r["group"], r["what"]) for r in table(ask(p, "all | attention | as table"))]
     assert at("tasks") == [("stuck", "goal tasks-running-on-time")]
     assert at("modelling") == [("suggestion", "goal model-fits")]
     assert "message m1" not in {w for _g, w in at("chirp")}                         # (about no part: the top level's)
 
 
 def test_scope_is_the_systems_that_contain_a_part(story1):
-    from ergostat.spec.scope import scope
+    from ergostat.spec.scope import scope, seen_through
     p = story1
     sc = scope(p.model.spec)
-    for system, x in sc.items():
-        want = sorted(r["name"] for r in x["contains"].get("goals", []))
+    for system in sc:                     # (and what a system with nothing of its own is seen through to)
+        want = sorted({r["name"] for s in (system, *seen_through(p.model.spec, system))
+                       for r in sc[s]["contains"].get("goals", [])})
         got = table(ask(p, "all | where kind = goal and scope = $system | as table", {"system": system}))
         assert sorted(r["name"] for r in got) == want, system
     with pytest.raises(AssertionError):

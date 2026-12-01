@@ -148,7 +148,7 @@ In a panel's YAML it is a string, as SQL and PromQL are:
   on: {click: {stock: {set: stock, from: id}}}
 ```
 
-The start is a system (`chirp`, `modelling`, `$system`: its members and what it contains) or `all`. Steps apply in
+The start is a system (`chirp`, `modelling`, `$system`) or `all`. Today a system's start is the parts defined in it and in every system within it, at every depth, and `$system` at the top level (`""`) is everything, as `all` is (the hierarchical views' phase 2 makes it the system's view: docs/proposals/hierarchical-views.md); what a system itself contains (defined there, crossing into it, or in the one child a system with nothing of its own is seen through to) is `where scope = $system`. Steps apply in
 order, each to what the last left. With no steps, a system is today's whole diagram of it. Line breaks are spaces;
 `#` starts a comment.
 
@@ -706,8 +706,8 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
   through the parts selected, a row each: `loop` its R1/B1 tag, `name`, `polarity`, `closes`, `drawn` named or minor,
   `parts`, `goals`, `systems`; computed once per model, never from the record) and `attention` (the status's attention
   list as rows: `group`, `heading`, `word`, `what`, `link`, `says`, `stops at` and its link, `acting`, `diagnosis in`;
-  a whole system's what it contains, what is about no part at the top level only); the `where` property `scope`
-  (`where scope = $system`: the parts the system contains, its ancillary ones too); a goal's readings `behaviour`
+  a whole system's what it contains (`scope`), never what stays inside a subsystem, the top level's goals too; `all` every entry; what is about no part at the top level only; a row's `system` where its part is defined); the `where` property `scope`
+  (`where scope = $system`: the parts the system contains, its ancillary ones too, and those of the one child a system that defines nothing of its own is seen through to, at any depth); a goal's readings `behaviour`
   (the background's loop analysis, held a while before a new word shows; "being worked out" until ready), `open loop`,
   `urgency` (stuck first), `allowed lo` and `allowed hi`, `law`, `settling`, `saturation`; a projection's `by state`
   (its objects in each state now, in its states' order) and `arrived` (arrived in the window, a count); one item's

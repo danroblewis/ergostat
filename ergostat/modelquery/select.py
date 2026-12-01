@@ -50,6 +50,7 @@ class Selection:
     projections: list[str] = field(default_factory=list)
     goals: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    top: bool = False                       # started from the top level ($system there), not from all
 
 
 class _All:
@@ -349,19 +350,23 @@ SCOPED = {"stock": "stocks", "flow": "flows", "auxiliary": "auxiliaries", "param
 
 def scoped_in(spec, kind: str, name: str) -> tuple[str, ...]:
     """The systems that contain a part (spec/scope.py: those it is defined in, and those an edge brings it into,
-    ancillary there; ``""`` the top level), from the scope worked out once per version of the model."""
+    ancillary there; ``""`` the top level), from the scope worked out once per version of the model; and each system
+    whose view sees through to one of those (a transparent parent with it alone inside: ``scope.seers``)."""
     if spec is None or kind not in SCOPED:
         return ()
-    from ..spec.scope import scope
+    from ..spec.scope import scope, seers
     got = scope(spec)
     kept = spec.lookups().kept
     index = kept.get("scoped_in")
     if index is None or index[0] is not got:
         held: dict = {}
+        seen = {system: seers(spec, system) for system in got}
         for system, x in got.items():
             for plural, rows in (x.get("contains") or {}).items():
                 for r in rows:
-                    held.setdefault((plural, r["name"]), []).append(system)
+                    for s in (system, *seen[system]):
+                        if s not in held.setdefault((plural, r["name"]), []):
+                            held[(plural, r["name"])].append(s)
         index = kept["scoped_in"] = (got, {k: tuple(v) for k, v in held.items()})
     return index[1].get((SCOPED[kind], name), ())
 

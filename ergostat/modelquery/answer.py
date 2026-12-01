@@ -1001,6 +1001,7 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     start = _start(q, g, a, b)
     a.start = start
     st = State(a, g, b, Selection(start, start_parts(g, a.spec, start)))
+    st.sel.top = start is None and (b.values.get(q.start.text) == "" if q.start.kind == "var" else q.start.text == "")
     steps = _unfiltered_steps(q.steps, b)
     i = 0
     while i < len(steps):

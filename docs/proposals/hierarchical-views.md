@@ -1,11 +1,54 @@
 # A system's view is about that system
 
-Proposal, 2026-12-01. It changes no code. It answers the owner's request of 2026-12-01: the top-level diagram, and
+Proposal, 2026-12-01; decided the same day (*The owner's decisions*, below), phases 1 to 3 built. It answers the owner's request of 2026-12-01: the top-level diagram, and
 the page when a system is chosen, should be about that system first, at every level of the tree, with each subsystem
 showing its parent only what crosses between them and what it says represents it, while the math stays one flat
 model. The inputs are an audit of the code (every claim below was checked against `main` at 086d216b1) and a survey
 of the textbook practice. The sources in §2 are cited from memory and were not fetched, so check chapters before
 quoting them.
+
+## The owner's decisions (2026-12-01)
+
+The owner answered §5's questions; phases 1 to 3 are built on these, phase 4 waits.
+
+1. **A system's view is what it contains plus one box (or row) per child: yes.** `$system` changes meaning (phase 2).
+2. **What a subsystem exposes is the subsystem's: its `show:` alone.** *"The subsystem, that makes more sense, a
+   subsystem knows the most about it; the parent system can show what parts of the subsystem it cares about by using
+   it in flows and goals."* The parent's interest is said structurally: a parent's flow, goal, sensor or block that
+   reads a child's part brings it into the parent (an edge, `scope.py`), already shown there. No separate list on the
+   parent.
+3. **`modelling` is one closed box on the top-level diagrams: yes.** Dashed as upkeep, drawn last; its measures only
+   when the model writes its `show:`.
+4. **A stuck goal below percolates up only when the parent depends on it** (changed from the proposal, which had every
+   stuck goal on every ancestor). The owner: *"it makes sense for stuck goals to be percolated up, but for goals that
+   are working just fine, no. Also, if a goal is failing but the parent system is working fine by its own means of
+   determining availability / success, then why would I need to see the stuck goal in the parent system? ... This is
+   like alerting in SRE: if a service has pods that crash every 12 hours, but the service is otherwise healthy, it's an
+   issue but not one we need to fix urgently ... showing it on the subsystem pages is the equivalent of sending that
+   alert to the developer team, and showing it on the parent system is having it go to SRE."* So a child's goal is a
+   row in a parent's goal table and attention only when the parent's own definition of correct depends on it: today,
+   when an edge brings it into the parent (a parent's goal on the child's part, a parent's block that reads or sets it,
+   a flow across: §3.2's crossings), or when it crosses into the parent's own loops. Otherwise it stays on its own
+   system's pages, and its box in the parent says only a quiet count in the child's own words ("1 goal stuck inside"),
+   in ink, never as the parent failing. Met goals never percolate. §2's principle 2 and §3.4 are rewritten below.
+   - **A declared dependency, proposed (not built; for the owner):** the smallest syntax that is not a crossing is a
+     system's `needs:`, a list of goals inside it its definition of correct includes, for a goal the parent has no
+     part of its own to hang on:
+
+     ```yaml
+     systems:
+       shop:
+         needs: [goal.checkout-latency]      # a goal of a subsystem: shop is not correct while it is stuck
+     needs: [goal.sessions-running-held]     # the top level's, written at the top of the model
+     ```
+
+     Each named goal is then in the parent by an edge like any other (`scope.py`: "shop needs goal checkout-latency"),
+     so it is a row of the parent's goal table, in its attention, and counted in its box's state, with no other code.
+     A goal named that is not inside the system is a finding. Until the owner says yes, a parent depends on a child's
+     goal only through a crossing: a goal of the parent's own on the child's exposed part (`stock: sessions-running`)
+     is the way to say it today.
+5. **Whether modelling drafts a chain `within:` the projection's system** (§5's question 4) is the other builder's,
+   who is making modelling nest projections into systems. The views here work at any depth either way.
 
 ## 1. The problem
 
@@ -88,8 +131,16 @@ default panels and the diagrams' opening rule use them, and one panel went back.
 1. *One flat model.* Simulation, fitting, loops and dominance run on the whole graph. A system is a tag and a place in
    the tree, never a boundary in the math. Every number a box shows is computed from the flat run; a reduced model
    (an aggregate stock, a time constant) is an explanation, marked inferred, never what a run uses.
-2. *A stuck goal is never hidden.* Wherever it is, it shows on every ancestor's view, through the box it is in, saying
-   where its loop is stuck, one click from it. Roll-ups take the worst state, so "met" above means met everywhere below.
+2. *A stuck goal is told to whoever depends on it* (rewritten on the owner's decision 4, 2026-12-01). This is
+   symptom-based alerting (Google's *Site Reliability Engineering*, ch. 6, *Monitoring Distributed Systems*: page on
+   what users of the service see, send the causes to whoever owns them). A goal is the alert of the system it is in:
+   stuck, it is on that system's own pages, its goal table and attention, and the Inbox when it asks a decision. It
+   reaches a parent's goal table and attention only when the parent's own definition of correct depends on it (an
+   edge brings it in: a parent's goal, flow, sensor or block on the child's part; or, if the owner says yes, the
+   parent's `needs:`). Beer's *algedonic* signal, the alarm that bypasses the attenuation, becomes exactly that: what
+   the parent declared it depends on reaches it, at once, whatever the depth. Everything else below it is never
+   hidden, only quiet: the child's box and row say "1 goal stuck inside" in ink, one click from the goal, never drawn
+   as the parent failing. Met goals never percolate. "Met" on a parent means its own goals and those it depends on.
 3. *Faults, status and unmeasured stay apart.* An unmeasured child is grey, never failing.
 4. *Defined and inferred stay apart* (invariant 11). What a subsystem exposes by declaration says so; anything ergostat
    suggests is marked inferred and is never applied silently.
@@ -121,16 +172,19 @@ for each direct child. "S and everything below it at every depth" stays expressi
 
 A child's interface has four parts, in this order:
 
-1. **Its goals' state, always, worst first.** The worst of every goal at any depth inside it, in `fold.WORST`'s order
-   (stuck, correcting, unmeasured, met), with the stuck ones named and where each loop is stuck. Nobody can hide this,
-   not even with `show:`.
+1. **Its goals' state, always, quietly.** How many goals inside it, at any depth, are stuck or correcting, said in
+   its own words ("1 goal stuck inside: sessions-running-held"), in ink, one click from each. Nobody can hide this, not
+   even with `show:`; but it is the child's news, not the parent's state (the owner's decision 4): the box's outline
+   and the parent's goal table and attention carry only the goals the parent depends on (2. below).
 2. **What crosses**, worked out from the graph, never written: its ports (`SPEC.md:882-893`), and the goals and parts
    an edge carries into the parent (already in the parent's view by 3.1).
 3. **What it says represents it**: its `show:` (`SPEC.md:870`), the measures its box shows. Without one, the
    measures its own goals hold, as today. Two small extensions:
-   - `show:` may also name a goal (`goal.NAME`) inside the system: that goal is then a row in the parent's goal
-     tables, drawn greyer as ancillary, saying "shown by sessions". This is "which goals the subsystem considers most
-     representative of itself".
+   - `show:` may also name a goal (`goal.NAME`) inside the system: its box then shows that goal's measure with its
+     setpoint and state, among its measures. This is "which goals the subsystem considers most representative of
+     itself". It is what the child says of itself, not what the parent depends on: it puts no row in the parent's
+     goal table (the owner's decision 4: a parent depends on a child's goal by a crossing, or its `needs:` if
+     accepted).
    - The model may declare any template instance's system to give it `show:`, as it already may for a `once` one
      (`SPEC.md:147`).
 4. **What ergostat suggests** (later, phase 4): `explain system.NAME` may list candidates for `show:` (the total held
@@ -163,11 +217,13 @@ is what `default_open`'s own reason says.
 
 ### 3.4 Keeping the hiding honest
 
-- **Stuck goals surface.** A goal stuck at any depth shows on every ancestor: on the box that holds it (its state, the
-  goal named), as a row in the ancestor's goal table (marked with its system), and in attention, which is deep at
-  every level (attention is what needs you, wherever it is). Today it is deep only at the top level: in a system it
-  tests `scoped_in`, which is shallow (`rows.py:3627-3640`), so a goal stuck in `tasks` is missing from `chirp`'s
-  attention; phase 1 fixes that. The Inbox stays unscoped: it is your decisions, all of them.
+- **Stuck goals go to whoever depends on them** (the owner's decision 4, replacing "stuck goals surface
+  everywhere"). A stuck goal is a row of its own system's goal table and attention, and of every ancestor whose
+  definition of correct depends on it (an edge brings it there; `needs:` if accepted). Attention is the system's
+  contents at every level, the top level's too (it was everything there): `all | attention` is everything. In every
+  other ancestor it is a quiet line on the child's box and row ("1 goal stuck inside"), in ink, never the parent's
+  outline or a red word. A transparent system (3.1) depends on what it is seen through to: Story 1's `/` and `/chirp`
+  list `tasks`' goals. The header's stuck count and the Inbox stay unscoped: they are the owner's, all of them.
 - **Faults and unmeasured apart.** The roll-up's state words are goal states; a fault (a sensor failing, a daemon
   down) is the box's fault line, not its state, and unmeasured is grey.
 - **A residual when a summary stops explaining** (phase 4). Two checks, each shown on the box as a residual, never
@@ -204,19 +260,21 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
 - **`scope = S` sees through a transparent system.** In `modelquery/select.py:297-300`, `scope = S` also holds for what
   the children S opens by that rule contain, so `/` and `/chirp` in Story 1 still list `tasks`' goals, and the panels
   already written with `scope = $system` (charts, runs, Agents) follow too.
-- **Attention deep at every level.** In `rows.py:3627-3640` the stuck and off groups test the goal's whole chain of
-  systems, not `scoped_in`; attention rows get a `system` column (today `show system` there is an error).
-- **The goal tables** (`current.json` 29, 599, 817): undo eaedce1d9's widening, keeping stuck goals below visible:
-  `$system | where kind = goal and (scope = $system or state = stuck) | show system, ...`. With today's start this is
-  the system's own and crossing goals, plus any goal stuck at any depth below it, with its system.
+- **Attention is the system's at every level** (changed by the owner's decision 4; was "deep at every level"). A
+  whole system's attention tests `scope` only (it also admitted every part below, at every depth), and the top
+  level's goals do too (it was everything); `all | attention` stays everything. Attention rows get a `system`
+  column (today `show system` there is an error).
+- **The goal tables** (`current.json` 29, 599, 817): undo eaedce1d9's widening: `$system | where kind = goal and
+  scope = $system | ...`, the system's own goals and those an edge brings into it (decision 4: no `or state = stuck`).
 - **The projections table** (199): `all | where kind = projection and scope = $system | drop where internal | where
   objects | ...`; the `session` patch removed.
 - **Docs:** SPEC.md:2174 and model-query.md:151 say what the start does today (every depth); corrected again in phase 2.
 - **Tests**, each seen failing on main first: in `tests/test_spec_systems.py`, a top level with its own stock and goal,
   a drafted `sessions` system and `modelling` opens nothing, and one with nothing of its own and one system still opens
-  it. On the aws-sim copy: the top level's goal table holds the top-level goal and a goal made stuck in `sessions`
-  (with its system), and none of `sessions`' or `modelling`'s other goals; at `sessions` it holds `sessions`' goals; a
-  goal stuck two levels down is in the middle system's attention. On `tests/fixtures/story1`: `/` and `/chirp` list both
+  it. On the aws-sim copy: the top level's goal table and attention hold the top-level goal and not a goal made stuck
+  in `sessions` (decision 4), nor `modelling`'s; with a top-level goal on `sessions`' stock, that goal is there; at
+  `sessions` they hold `sessions`' goals; a goal stuck two levels down is in its own system's attention and not the
+  middle system's (tests/test_hierarchical_views.py). On `tests/fixtures/story1`: `/` and `/chirp` list both
   of `tasks`' goals, as today, and the story's named tests pass. Then the unit and browser suites.
 
 ### Phase 2: one meaning of "this system" (two to three days)

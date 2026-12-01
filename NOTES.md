@@ -361,6 +361,15 @@ a disturbance is added to the model.
 - **Control-theory diagrams are a primary part of the product.**
 - **One big control system**: pan, zoom, and group parts into systems. Truly disconnected parts can
   be found by graph analysis and drawn apart.
+- **A system's view is about that system** (2026-12-01, the owner's decisions on docs/proposals/hierarchical-views.md).
+  A system's view is what it contains plus one box (or row) per child; a system with nothing of its own and one child
+  is seen through to it. What a child exposes is its own `show:`; the parent's interest is structural (its own flows,
+  goals and blocks on the child's parts). `modelling` is one closed box at the top level. **A stuck goal goes to whoever
+  depends on it**: on its own system's pages always; on a parent's goal table and attention only when the parent's own
+  definition of correct depends on it (an edge brings it there); elsewhere only a quiet count on the child's box ("1 goal
+  stuck inside"), never as the parent failing; met goals never percolate (the owner: "showing it on the subsystem pages
+  is the equivalent of sending that alert to the developer team, and showing it on the parent system is having it go to
+  SRE"). A declared dependency (`needs:`) is proposed there, not built.
 - **A block's `function:`** (2026-11-29, the owner's decision: yes): an optional short verb on a block (and on a flow
   drawn as a valve), the word the Blocks diagram writes inside its box ("draft", "test", "review", "write"); checked
   one short word; left out, guessed from the name as before. The modelling template sets its own.
