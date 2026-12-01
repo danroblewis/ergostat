@@ -136,7 +136,7 @@ def test_the_last_point_is_now_as_the_projections_own_count_is(tmp_path):
     from ergostat.query.buckets import grid
     p, live = _chirp(tmp_path / "chirp")
     last = grid(NOW - 3600, NOW, 60).times[-1]
-    p.events.add("task.arrived", item="task/9", at=max(last + 1, NOW - 1))      # after the last bucket's start
+    p.events.add("task.arrived", item="task/9", at=(last + NOW) / 2)   # in the last bucket, never past the window's end
     got = ask((p, live), "chirp | projection task | states | show stage, items | as series")
     waiting = next(s["values"] for s in got["series"] if s["name"] == "waiting")
     row = ask((p, live), "all | where kind = projection and name = task | show not finished | as table")["rows"][0]

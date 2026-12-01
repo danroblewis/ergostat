@@ -41,8 +41,11 @@ def kill(eng, run: str, why: str, item: str | None = None, fence: int | None = N
         if proc is None or proc.poll() is not None or run in eng.killing:
             return False
         eng.killing[run] = why
-    threading.Thread(target=_stop, args=(eng, proc, run, why, item, fence, block), daemon=True,
-                     name="lease-kill").start()
+    t = threading.Thread(target=_stop, args=(eng, proc, run, why, item, fence, block), daemon=True, name="lease-kill")
+    stopping = getattr(eng, "stopping", None)
+    if stopping is not None:
+        stopping[:] = [x for x in stopping if x.is_alive()] + [t]
+    t.start()
     return True
 
 

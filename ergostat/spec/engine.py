@@ -44,6 +44,7 @@ from ..costs import budget
 from ..costs import record as costs_record
 from ..costs.sampler import SAMPLER, Measured
 from ..leases import gone as run_gone
+from ..leases import kill as run_kill
 from ..library import bounds, reap
 from ..reports import crash as reports_crash
 from ..reports import lines as report_lines
@@ -162,6 +163,7 @@ class Engine:
         self.stopping_runs: set[str] = set()           # blocks whose run the owner asked to stop
         self.live: dict[str, subprocess.Popen] = {}    # run id → its process, while it runs (leases/kill.py)
         self.killing: dict[str, str] = {}              # run id → why it is being killed (its lease expired)
+        self.stopping: list[threading.Thread] = []     # the threads stopping those runs (close waits for them)
         self.ingester = None
         self.journals = None                           # the journal sensors it owns, followed on a thread (SPEC §6)
         self.lease_seq = 0                             # the newest lease event taken to the workspace pools (SPEC §12k)
@@ -2300,6 +2302,8 @@ class Engine:
             for proc in mine:
                 if not isinstance(proc, keeper.Kept):    # (one its keeper holds goes on: SPEC §9.1)
                     old._kill(proc)
+        for t in list(self.stopping):           # (a kill records its signal before the record closes)
+            t.join(run_kill.grace() + 5)
         self.daemons.close()
         if self.compute is not None:
             self.compute.close()                # every session ended: no ssh or worker child left
