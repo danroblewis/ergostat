@@ -222,7 +222,16 @@ a disturbance is added to the model.
   `pages-dropped`. **One role, "answer a question with a page"**: the valve proposes a page and never writes the model;
   the owner's Save does (recorded as kept, at its level, and as `person` when they changed the panels by hand), Cancel
   drops it. Its blocks fill it down the ladder, the lowest rung that can answer first; each answer is a recorded run of
-  its block and says its rung. The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
+  its block and says its rung, and each rung's answers are a flow of their own into `pages-proposed` (`pages-served`,
+  `-found`, `-adapted`, `-drafted`: one block sets a flow). **Rule** (`page-rule`, agent `saved-pages`): a page kept for
+  an alike question at the same place, saved where it applies here (for every such page, or for this item) and still
+  in the model, is the answer: drawn already, nothing new, no AI. **Program** (`page-finder`, agent `kept-pages`): the
+  page kept for the most alike question at the same place (the page's words, or the Inbox entry's kind; words shared
+  ≥ 0.6, read through the item views by the place's field, never a scan) is offered first, each panel run again, with
+  Draft new beside it. **Narrow AI** (`page-adapter`, haiku, a small brief, 3 calls): a page kept for a nearby question
+  (≥ 0.25) adapted to this one. **AI** (`page-drafter`): the whole draft. **Person**: the owner's own edit, recorded as
+  kept by `person`. Regenerate asks the rung above the last answer; Draft new the AI rung. With AI off the rungs below
+  it still answer, and when none does it says AI is off. The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
   and checked as the query drafter checks one (one that fails is retried, then dropped), with the page's words
   (`$item`, `$goal`, `$system`) so a saved draft is parametric; bounded (8 calls, 5 minutes, $0.40 a call, in
   `ai-daily`), no tools, read-only. Regenerate asks the same question again (the rung above), the last five answers kept

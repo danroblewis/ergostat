@@ -460,16 +460,55 @@ flows:
       projection: ergostat.question
       entering: asked
       over: ${over}
-  pages-drafted:
+  pages-served:
     if: ${pages} == ask
     from: questions-open
     to: pages-proposed
-    function: propose                 # (the valve: a page proposed, never written to the model)
-    description: pages proposed for the questions asked, by whichever rung answered (each answer says its rung)
+    function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
+    description: pages a saved page answers where it applies (the rule rung, drawn already, no AI)
     driven-by: +stock.questions-open
     sensor:
       projection: ergostat.question
       entering: drafted
+      where: {rung: rule}
+      over: ${over}
+  pages-found:
+    if: ${pages} == ask
+    from: questions-open
+    to: pages-proposed
+    function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
+    description: pages kept for an alike question at the same place, offered as they are (the program rung, no AI)
+    driven-by: +stock.questions-open
+    sensor:
+      projection: ergostat.question
+      entering: drafted
+      where: {rung: program}
+      over: ${over}
+  pages-adapted:
+    if: ${ai}
+    unless: ${pages} != ask
+    from: questions-open
+    to: pages-proposed
+    function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
+    description: pages kept for a nearby question, adapted by the page adapter (the narrow AI rung)
+    driven-by: +stock.questions-open
+    sensor:
+      projection: ergostat.question
+      entering: drafted
+      where: {rung: narrow-ai}
+      over: ${over}
+  pages-drafted:
+    if: ${ai}
+    unless: ${pages} != ask
+    from: questions-open
+    to: pages-proposed
+    function: propose                 # (a valve: a page proposed, never written to the model; the owner's Save does)
+    description: pages the page drafter drafted whole (the AI rung)
+    driven-by: +stock.questions-open
+    sensor:
+      projection: ergostat.question
+      entering: drafted
+      where: {rung: ai}
       over: ${over}
   pages-kept:
     if: ${pages} == ask
@@ -523,6 +562,21 @@ goals:
     stock: model-error
     hold: "<= ${fit}"
     description: the model follows the record (its replay's scaled error at most ${fit})
+agents:                               # the rungs that fill "answer a question with a page", below the AI agent
+  saved-pages:
+    if: ${pages} == ask
+    kind: rule
+    description: a page the owner saved where it applies (for every such page, or for this item) is the answer, drawn already
+  kept-pages:
+    if: ${pages} == ask
+    kind: program
+    description: the page kept for the most alike question asked at the same place, offered as it is, each panel run again
+  page-adapter:
+    if: ${ai}
+    unless: ${pages} != ask
+    kind: narrow-ai
+    model: haiku
+    description: a cheap model with a small brief that adapts a page kept for a nearby question to this one
 blocks:
   improver:
     if: ${rung} != person
@@ -640,6 +694,33 @@ blocks:
     prompt: ${folder}/query-drafter.md
     run: ${lib} modelling query --model ${ai-model} --daily ${ai-daily}   # (no schedule: the page asks it, in its own process)
     model: ${ai-model}
+  page-rule:
+    if: ${pages} == ask
+    type: program
+    agent: saved-pages
+    function: serve
+    description: 'the rule rung of "answer a question with a page": a page the owner saved where it applies here, for an alike question, is the answer (drawn already); no AI'
+    run: ${lib} modelling page --rung rule   # (no schedule: asked on the page)
+    out: flow.pages-served
+  page-finder:
+    if: ${pages} == ask
+    type: program
+    agent: kept-pages
+    function: find
+    description: 'the program rung: the page kept for the most alike question at the same place (the page, or the Inbox entry''s kind), offered first with Draft new beside it; no AI'
+    run: ${lib} modelling page --rung program   # (no schedule: asked on the page)
+    out: flow.pages-found
+  page-adapter:
+    if: ${ai}
+    unless: ${pages} != ask
+    type: ai
+    agent: page-adapter
+    function: adapt
+    description: 'the narrow AI rung: a cheap model (haiku) with a small brief adapts the page kept for a nearby question to this one, its panels checked as the drafter''s are; asked only'
+    prompt: ${folder}/page-adapter.md
+    run: ${lib} modelling page --rung narrow-ai --model haiku --daily ${ai-daily}   # (no schedule: asked on the page)
+    model: haiku
+    out: flow.pages-adapted
   page-drafter:
     if: ${ai}
     unless: ${pages} != ask

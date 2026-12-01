@@ -129,5 +129,11 @@ def test_investigate_with_ai_drafts_panels_below_an_inbox_entry_s_parts_saved_fo
     assert kept["level"] == "item" and kept["rung"] == "ai"
     (asked,) = questions(p, "asked")
     assert asked["place"] == "ergostat.inbox:change" and asked["investigated"] == "ergostat.inbox/change/d4e8a7"
+    # asked again: the page saved for this entry answers by rule, drawn already, no AI
+    calls = Path(str(script) + ".n").read_text()
+    pg.get_by_role("button", name="Investigate with AI").click()
+    pg.get_by_test_id("page-draft").get_by_text(re.compile("Already answered by a rule: 0 panels")).wait_for(timeout=WAIT)
+    assert pg.get_by_test_id("page-draft").get_by_text("drawn on this page already").count() == 1
+    assert Path(str(script) + ".n").read_text() == calls
     assert settled(pg) == []
     pg.close()

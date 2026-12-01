@@ -45,7 +45,12 @@ def test_the_template_declares_the_loop_and_its_blocks(tmp_path):
     assert {"query-drafter", "page-drafter"} <= set(spec.blocks)
     assert spec.blocks["page-drafter"].type == "ai"
     assert {"questions-open", "pages-proposed"} <= set(spec.stocks)
-    assert {"questions-asked", "pages-drafted", "pages-kept", "pages-dropped"} <= set(spec.flows)
+    assert {"questions-asked", "pages-served", "pages-found", "pages-adapted", "pages-drafted", "pages-kept",
+            "pages-dropped"} <= set(spec.flows)
+    assert {"page-rule", "page-finder", "page-adapter"} <= set(spec.blocks)
+    from ergostat.claims.record import rung_of
+    assert [rung_of(spec, b) for b in ("page-rule", "page-finder", "page-adapter", "page-drafter")] == \
+        ["rule", "program", "narrow-ai", "ai"]
     assert pd.PROJECTION in spec.items
     off = project(tmp_path / "off", pages=None).model.spec
     assert "page-drafter" not in off.blocks and "pages-proposed" not in off.stocks and "query-drafter" in off.blocks
@@ -120,17 +125,82 @@ def test_regenerate_drafts_the_same_question_again_and_kept_and_dropped_are_reco
     assert pd.post(live, "page/kept", json.dumps({"of": "x", "level": "somewhere"}).encode(), 3600)[0] == 400
 
 
-def test_with_ai_off_or_pages_off_it_says_so_and_nothing_runs(tmp_path, monkeypatch):
-    for ai, pages, words in ((False, "ask", "AI is off in this project: ai: false"),
-                             (True, None, "Pages are off in this project: pages: ask")):
-        d = tmp_path / f"{ai}{pages}"
-        p = project(d, ai, pages)
-        f = scripted(d, monkeypatch, ["never asked"])
-        with pytest.raises(pd.qd.Off, match=words):
-            pd.answer(Live(p), p, {"question": "how many prs"})
-        assert prompts(f) == [] and not p.events.query(n=None, item="page-drafter")
-        assert not p.events.query(n=None, type="ergostat.question.*")
-        assert pd.post(Live(p), "page/draft", json.dumps({"question": "how many prs"}).encode(), 3600)[0] == 409
+def test_with_ai_off_or_pages_off_it_says_so_and_no_ai_runs(tmp_path, monkeypatch):
+    p = project(tmp_path / "pages-off", True, None)
+    f = scripted(tmp_path / "pages-off", monkeypatch, ["never asked"])
+    with pytest.raises(pd.qd.Off, match="Pages are off in this project: pages: ask"):
+        pd.answer(Live(p), p, {"question": "how many prs"})
+    assert not p.events.query(n=None, type="ergostat.question.*")
+    assert pd.post(Live(p), "page/draft", json.dumps({"question": "how many prs"}).encode(), 3600)[0] == 409
+    # AI off, pages on: the rungs below AI still look (nothing kept here), and it says AI is off; no AI is called
+    p = project(tmp_path / "ai-off", False, "ask")
+    f = scripted(tmp_path / "ai-off", monkeypatch, ["never asked"])
+    got = pd.answer(Live(p), p, {"question": "how many prs", "place": "new"})
+    assert not got["ok"] and "AI is off in this project: ai: false" in got["error"]
+    assert prompts(f) == [] and not p.events.query(n=None, item="page-drafter")
+    assert "page-adapter" not in p.model.spec.blocks and "page-finder" in p.model.spec.blocks
+
+
+def keep(p, live, question, place, panels, level="one", investigate=""):
+    """A question asked and its page kept, as the page records them."""
+    of = pd.asked(p, question, "/x", place, investigate, "owner")
+    p.events.add("ergostat.question.drafted", item=of, source="ergostat", data={"rung": "ai", "drafts": 1})
+    assert pd.post(live, "page/kept", json.dumps({"of": of, "level": level, "rung": "ai", "panels": panels}).encode(),
+                   3600)[0] == 200
+    return of
+
+
+PAGE = [{"panel": "stat", "title": "How many prs are open", "size": "s", "query": {"sql": COUNT}},
+        {"panel": "table", "title": "Which prs", "size": "l", "query": {"sql": GOOD}}]
+
+
+def test_the_ladder_a_kept_page_answers_first_then_adapted_then_drafted_anew(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    live = Live(p)
+    f = scripted(tmp_path, monkeypatch, [dashboard(
+        {"title": "How many prs are open now", "source": "sql", "query": COUNT, "kind": "stat"},
+        {"title": "Which prs, newest first", "source": "sql", "query": GOOD + " order by last desc", "kind": "table"},
+        title="Open prs now")])
+    was = keep(p, live, "which prs are open", "dashboard:prs", PAGE, level="new")
+    # program: the page kept for an alike question at the same place, offered as it is; no AI
+    got = pd.answer(live, p, {"question": "which prs are open now?", "place": "dashboard:prs"})
+    assert got["ok"] and got["rung"] == "program" and got["block"] == "page-finder" and got["higher"]
+    assert [x["title"] for x in got["panels"]] == ["How many prs are open", "Which prs"]
+    assert got["similar"]["of"] == was and got["cost_usd"] == 0 and prompts(f) == []
+    assert p.events.query(n=None, item="page-finder", type="agent.ran")
+    # elsewhere, or a question not alike: no kept page answers, so the AI agent drafts
+    assert pd.answer(live, p, {"question": "which prs are open now?", "place": "dashboard:other"})["rung"] == "ai"
+    # Regenerate: the rung above, the narrow AI agent adapting the kept page (a cheap model, a small brief)
+    n = len(prompts(f))
+    again = pd.answer(live, p, {"question": "which prs are open now?", "of": got["of"], "after": "program",
+                                "place": "dashboard:prs"})
+    assert again["ok"] and again["rung"] == "narrow-ai" and again["block"] == "page-adapter"
+    assert again["session"].startswith("session/page-adapter-")
+    brief = prompts(f)[n]
+    assert "adapt" in brief and "which prs are open" in brief and "How many prs are open" in brief
+    assert p.model.spec.blocks["page-adapter"].params.get("model") == "haiku"
+    # Draft new: the AI agent, past the pages kept
+    fresh = pd.answer(live, p, {"question": "which prs are open now?", "of": got["of"], "fresh": True})
+    assert fresh["rung"] == "ai" and not fresh["higher"]
+    q = its.one(p.events, p.model.spec, got["of"])
+    assert q.fields["drafts"] == 3 and q.fields["regenerations"] == 2 and q.fields["rung"] == "ai"
+
+
+def test_a_page_saved_where_it_applies_answers_by_rule_with_nothing_new(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    live = Live(p)
+    f = scripted(tmp_path, monkeypatch, ["never asked"])
+    keep(p, live, "why was I asked this", "ergostat.inbox:change", PAGE, level="one",
+         investigate="ergostat.inbox/change/abc")
+    a = {"investigated": "ergostat.inbox/change/def", "question": "why was I asked that", "place": "ergostat.inbox:change",
+         "of": "", "window": 3600, "system": "", "bind": {}, "by": "owner", "about": ""}
+    assert pd._rule(live, p, p.model.spec, a) is None                    # (its panels are not in the model yet)
+    with open(p.model.path, "a") as fh:                                   # the owner's Save wrote them
+        fh.write("dashboards:\n  prs:\n    panels:\n" + "".join(
+            f"      - {{panel: {x['panel']}, title: {x['title']}, query: {{sql: \"{x['query']['sql']}\"}}}}\n" for x in PAGE))
+    got = pd._rule(live, p, p.model.spec, a)
+    assert got["ok"] and got["panels"] == [] and "drawn on this page already" in got["said"]
+    assert p.events.query(n=None, item="page-rule", type="agent.ran") and prompts(f) == []
 
 
 def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monkeypatch):

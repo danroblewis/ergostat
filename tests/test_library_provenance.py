@@ -297,7 +297,7 @@ def test_builtin_run_slots_take_narrow_values_only_as_arguments(tmp_path):
 
 ARGVS = [["collect"], ["each"], ["ping"], ["due"], ["report"], ["modelling", "requests"], ["modelling", "rules"],
          ["modelling", "ai"], ["modelling", "redesign"], ["modelling", "review"], ["modelling", "events"],
-         ["modelling", "draft"], ["upkeep", "tidy"],
+         ["modelling", "draft"], ["modelling", "query"], ["modelling", "page"], ["upkeep", "tidy"],
          ["upkeep", "rollup"], ["standin", "act"], ["standin", "level"], ["standin", "load"], ["standin", "signal"],
          ["todo", "batches"]]
 

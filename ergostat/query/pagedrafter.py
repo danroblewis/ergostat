@@ -32,7 +32,10 @@ import uuid
 from . import drafter as qd
 
 PROJECTION = "ergostat.question"
-LADDER = (("ai", "page-drafter"),)   # (rung, block), lowest rung first
+LADDER = (("rule", "page-rule"), ("program", "page-finder"), ("narrow-ai", "page-adapter"), ("ai", "page-drafter"))
+#                                    (rung, block), lowest rung first: the one role's blocks, as the template declares them
+ALIKE, NEAR = 0.6, 0.25      # words shared (of all), for a kept page to answer as it is (program), or adapted (narrow AI)
+KEPT_MOST = 20               # kept questions at one place read, the newest first
 RUNG = qd.RUNG
 TURNS = 8                    # calls in one draft, at most
 ROUNDS = 3                   # dashboards it may give: the first, then again with the failing panels fixed or left out
@@ -318,7 +321,128 @@ def _ai(live, p, spec, a: dict) -> dict | None:
                     model, daily)
 
 
-RUNS = {"ai": _ai}
+# ---- the rungs below AI: the pages the owner kept before, read as the projection folds them (never a scan)
+
+QUIET = {"a", "an", "the", "of", "to", "is", "are", "was", "were", "be", "and", "or", "what", "which", "how", "why",
+         "who", "i", "my", "me", "we", "our", "do", "does", "did", "for", "in", "on", "at", "it", "its", "this", "that",
+         "should", "about", "with", "from", "by", "so", "now", "there", "any", "all", "show", "me"}
+
+
+def words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9._-]*", (text or "").lower()) if w not in QUIET}
+
+
+def alike(a: str, b: str) -> float:
+    """How alike two questions' words are: those shared, of all of them (0 to 1)."""
+    x, y = words(a), words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
+
+
+def kept_at(live, p, a: dict) -> list[dict]:
+    """The questions kept at ``a``'s place, the newest first (``KEPT_MOST``), each with how alike it is to this one:
+    ``{of, question, level, panels, investigated, alike}``. Read through the item views by the place's field (one
+    indexed lookup), then each one's own events by its id."""
+    if not a["place"]:
+        return []
+    r = qd.run_query(live, p, "sql", "select f.id from item_fields f join item_list l on l.id = f.id "
+                     "where f.projection = 'ergostat.question' and f.field = 'place' and f.value = :q "
+                     f"and l.state = 'kept' order by l.last desc limit {KEPT_MOST}", "", a["window"], {"q": a["place"]})
+    out = []
+    for row in r.get("rows") or []:
+        of = row[0] if isinstance(row, list) else row
+        if of == a["of"]:
+            continue
+        evs = p.events.query(n=None, item=of, type=f"{PROJECTION}.asked,{PROJECTION}.kept")
+        ask = next((e["data"] for e in evs if e["type"].endswith(".asked")), {})
+        kept = next((e["data"] for e in reversed(evs) if e["type"].endswith(".kept")), None)
+        if not kept or not isinstance(kept.get("kept"), list) or not kept["kept"]:
+            continue
+        same = 1.0 if a["investigated"] and ask.get("investigated") else alike(a["question"], str(ask.get("question") or ""))
+        out.append({"of": of, "question": str(ask.get("question") or ""), "level": kept.get("level"), "panels": kept["kept"],
+                    "investigated": ask.get("investigated"), "alike": round(same, 3)})
+    return sorted(out, key=lambda x: -x["alike"])
+
+
+def _model_text(p) -> str:
+    """The model's YAML as written (its files), to tell a kept page still saved there from one since taken out."""
+    from pathlib import Path
+    d = Path(p.model.path).parent
+    return "".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted(d.glob("*.yaml"))[:50])
+
+
+def _queries(panels: list) -> list[str]:
+    out = []
+    for x in panels:
+        q = x.get("query") if isinstance(x, dict) else None
+        out += [str(v) for k, v in (q.items() if isinstance(q, dict) else []) if k in (*qd.SOURCES, "text") and isinstance(v, str)]
+    return out
+
+
+def _rule(live, p, spec, a: dict) -> dict | None:
+    """The rule rung: a page kept for an alike question at this place, saved where it applies here (for every such page,
+    or for this item), and still in the model: it is drawn here already, with no AI and nothing new."""
+    began = time.monotonic()
+    found = [k for k in kept_at(live, p, a) if k["alike"] >= ALIKE and (k["level"] in ("one", "every") or (
+        k["level"] == "item" and k["investigated"] and k["investigated"] == a["investigated"]))]
+    if not found:
+        return None
+    text = _model_text(p)
+    k = next((k for k in found if _queries(k["panels"]) and all(q in text for q in _queries(k["panels"]))), None)
+    if k is None:
+        return None
+    run = _started(p, "page-rule", "rule", None, a["question"], a["by"])
+    where = {"one": "for every such page", "every": "for every such page in the project", "item": "for this item"}[k["level"]]
+    _ended(p, "page-rule", run, True, began, None)
+    return {"ok": True, "title": "", "panels": [], "similar": {"of": k["of"], "question": k["question"], "level": k["level"]},
+            "said": f"It is drawn on this page already: the page kept {where} for “{k['question']}”."}
+
+
+def _program(live, p, spec, a: dict) -> dict | None:
+    """The program rung: the page kept for the most alike question at this place, offered as it is (each panel run and
+    checked again with this page's words), with Draft new beside it."""
+    began = time.monotonic()
+    found = [k for k in kept_at(live, p, a) if k["alike"] >= ALIKE]
+    if not found:
+        return None
+    run = _started(p, "page-finder", "program", None, a["question"], a["by"])
+    for k in found:
+        passed, failed = [], []
+        for d in k["panels"]:
+            x = as_asked(d)
+            got, why = check_panel(live, p, x, a["system"], a["window"], a["bind"]) if x else (None, "not one query")
+            if got is None:
+                failed.append({"title": str(d.get("title") or "a panel")[:120], "why": why})
+            else:
+                passed.append({**got, **{k2: d[k2] for k2 in ("fit", "quiet", "on", "axis", "repeat", "live", "views")
+                                         if k2 in d}})
+        if passed:
+            _ended(p, "page-finder", run, True, began, None)
+            return {"ok": True, "title": k["question"][:120], "panels": passed, "dropped": failed,
+                    "similar": {"of": k["of"], "question": k["question"], "level": k["level"]},
+                    "said": "Offered first: Draft new asks for a new page."}
+    _ended(p, "page-finder", run, False, began, "no kept page's panels answer here")
+    return None
+
+
+def _narrow(live, p, spec, a: dict) -> dict | None:
+    """The narrow AI rung: the page adapter, a cheap model with a small brief, adapts the page kept for a nearby
+    question at this place to this one (its words, a panel swapped), its panels checked as the drafter's are."""
+    found = [k for k in kept_at(live, p, a) if k["alike"] >= NEAR]
+    if not found:
+        return None
+    model, daily = qd.ai_of(spec, "page-adapter")
+    k = found[0]
+    shown = json.dumps([x for x in (as_asked(d) for d in k["panels"]) if x], ensure_ascii=False)
+    brief = _brief(spec, a["question"], a["system"], a["bind"], a["about"], "page-adapter", "page-adapter.md")
+    brief = brief.replace("KEPT_QUESTION", k["question"], 1).replace("KEPT_PANELS", shown, 1)
+    got = converse(live, p, spec, "page-adapter", brief, a["question"], a["system"], a["bind"], a["window"], a["by"],
+                   model, daily, rung="narrow-ai", turns_most=3, rounds_most=2)
+    if got.get("ok"):
+        got["similar"] = {"of": k["of"], "question": k["question"], "level": k["level"]}
+    return got
+
+
+RUNS = {"rule": _rule, "program": _program, "narrow-ai": _narrow, "ai": _ai}
 
 
 # ---- answering: the ladder
@@ -375,7 +499,7 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     if not of:
         of = asked(p, question, str(ask.get("where") or ""), place, item, by)
     a = {"question": question, "system": system, "bind": bind, "window": window, "about": about, "by": by,
-         "place": place, "of": of}
+         "place": place, "of": of, "investigated": item}
     got, rung, block, passed = None, None, None, []
     for r, b in tried:
         try:
@@ -388,6 +512,13 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
             break
     rung = rung or (passed[-1] if passed else tried[-1][0])
     block = block or dict(LADDER)[rung]
+    if got is None or not got.get("ok"):
+        if not any(r == "ai" for r, _ in ladder):
+            try:
+                qd.ai_of(spec, "page-drafter")
+            except qd.Off as e:
+                got = {"ok": False, "why": f"no page kept before answers it here. {e}",
+                       "panels": [], "dropped": []}
     got = got or {"ok": False, "why": "no rung could answer it", "panels": [], "dropped": []}
     ok = bool(got.get("ok"))
     panels = got.get("panels") or []
