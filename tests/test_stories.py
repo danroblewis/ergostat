@@ -111,3 +111,50 @@ def test_a_story_marked_built_has_tests_and_one_without_is_not_built():
     by = {s["n"]: s for s in helpdocs.stories()}
     assert by[5]["state"] == "mockup" and by[5]["tests"] == []        # awaiting the owner's approval (2026-12-01)
     assert {by[n]["state"] for n in (2, 3, 4)} == {"built"}
+
+
+# ---- check says a built story the model makes impossible, where the model alone tells it: story 4's sessions
+
+SESSION = """  session:
+    query: key.startswith('session/')
+    description: one item per Claude Code session
+    formats: {transcript: claude-session}
+    fields:
+      state: {values: [running, ran]}
+    events:
+      started: {when: "type == 'session.started'", '...': data, state: set('running')}
+      ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
+"""
+TASK = """  task:
+    query: key.startswith('task/')
+    description: the owner's tasks
+    fields:
+      state: {values: [open, done]}
+    events:
+      opened: {when: "type == 'task.opened'", state: set('open')}
+      done: {when: "type == 'task.done'", state: set('done')}
+"""
+
+
+def _notes(tmp_path, *projections):
+    from ergostat.spec import read
+    (tmp_path / "ergostat.yaml").write_text("name: x\nprojections:\n" + "".join(projections))
+    spec, problems = read(tmp_path / "ergostat.yaml")
+    assert not [p for p in problems if p.level == "error"], [str(p) for p in problems if p.level == "error"]
+    return [p for p in problems if p.code == "sessions-unrelated"]
+
+
+def test_check_notes_sessions_related_to_no_item(tmp_path):
+    from ergostat.numbers.requests import NOT_MODELLING
+    got = _notes(tmp_path, SESSION, TASK)
+    assert [(p.level, p.about) for p in got] == [("note", "projections.session")]
+    assert "story 4" in got[0].message and "projection: task, inverse: sessions" in got[0].message
+    assert "sessions-unrelated" in NOT_MODELLING                     # the owner's to say: never guessed by modelling
+
+
+def test_no_note_where_story_4_is_possible_or_has_nothing_to_relate(tmp_path):
+    related = SESSION + "    relations:\n      task: {projection: task, inverse: sessions}\n"
+    assert _notes(tmp_path, related, TASK) == []
+    assert _notes(tmp_path, SESSION, TASK + "    relations:\n      sessions: {projection: session}\n") == []
+    assert _notes(tmp_path, SESSION) == []                            # nothing to relate them to
+    assert _notes(tmp_path, TASK) == []                               # the built-in session: ergostat's own runs'

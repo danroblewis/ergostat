@@ -7036,6 +7036,15 @@ change only through the use's `with:`):
   modelling request is raised for it (§12e);
 - **process-not-identified**: a goal's `process:` with no `identified:`.
 
+**The owner's stories** (notes, `ergostat/spec/stories.py`; `docs/stories`, `ergostat help stories`). A built story
+the model makes impossible, where the model alone tells it, as a note naming the story; said by check only, no
+modelling request (§12e):
+
+- **sessions-unrelated** (story 4, an item's work log): a projection the model declares whose items are AI sessions
+  (a field shown as `claude-session`) relates them to nothing and nothing relates to them, while the model has other
+  projections: no session of it is in any item's work log. Declare the relation on the field naming the item a session
+  worked on (`relations: {task: {projection: task, inverse: sessions}}`).
+
 **A projection's states, chained** (findings, `ergostat/spec/chains.py`). When two or more stocks count the items of one
 projection in different states (`projection: K, state: S`), the moves between those states are flows from one stock to the
 next: arrivals from outside into the first state's stock, a flow from each state's stock to the next, completions

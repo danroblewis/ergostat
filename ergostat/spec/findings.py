@@ -110,6 +110,8 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
     architecture(spec, lambda code, msg, where, about: out.append(Problem("note", msg, where, code, about)))
     from .craft import notes as craft  # the craft of a model (docs/MODELLING-WELL.md): notes
     craft(spec, lambda code, msg, where, about: out.append(Problem("note", msg, where, code, about)))
+    from .stories import notes as stories  # a built story the model makes impossible (docs/stories): notes
+    stories(spec, lambda code, msg, where, about: out.append(Problem("note", msg, where, code, about)))
     if extremes:
         out += late(spec)
     return out              # (the items about parts are check's alone, after all of these: about.findings)

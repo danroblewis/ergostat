@@ -45,7 +45,8 @@ is about*):
   folded from what the session's events carry (a hook's data, or a `functions:` entry reading the branch or folder).
   The item's projection gains the inverse and declares nothing. Ergostat guesses nothing: a session naming no item is in
   no work log. A field that names the item but is not a relation (`task_id: text`) is migrated to one; a structural
-  change never drops or renames this relation away.
+  change never drops or renames this relation away. `check` notes a sessions projection related to nothing
+  (`sessions-unrelated`).
 - **The blocks that work items take them** (`takes:`), so each run names the item it took (`ergostat.run`'s `item`,
   inverse `runs`); nothing else to declare.
 - **The item's projection declares its states** (section 3, *Declare the states*), for the head's band of its states.
