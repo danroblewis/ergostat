@@ -148,8 +148,10 @@ def corrected(p, role, about, action, by, at=None) -> dict:
     return _add(p, "corrected", role, {"about": about, "action": action}, by=by, at=at)
 
 
-def moved(p, role, frm: dict, to: dict, why: str, by: str, returned: bool = False, at=None) -> dict:
-    return _add(p, "returned" if returned else "moved", role, {"from": frm, "to": to, "why": why}, by=by, at=at)
+def moved(p, role, frm: dict, to: dict, why: str, by: str, returned: bool = False, at=None, was=None) -> dict:
+    """``was``: a move to alone's, what it takes away (``moves.kept``), so a return can write it back."""
+    return _add(p, "returned" if returned else "moved", role, {"from": frm, "to": to, "why": why,
+                                                                **({"was": was} if was else {})}, by=by, at=at)
 
 
 def dismissed(p, role, to: dict, why: str, by: str, at=None) -> dict:

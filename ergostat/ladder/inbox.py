@@ -43,10 +43,10 @@ def entries(p, spec, now: float | None = None) -> list[dict]:
     now = time.time() if now is None else now
     out = []
     for name, b in spec.blocks.items():
-        if getattr(b, "moving", None) is None:
-            continue
         s = rd.fold(p, name)
-        for h in s["held"].values():
+        if getattr(b, "moving", None) is None and s["alone"] is None:
+            continue                                          # (a candidate alone: its outcomes may return it)
+        for h in (s["held"].values() if b.moving is not None else ()):
             inc = h.get("incumbent")
             person = _person(spec, name)
             said = (f"{b.moving.to} would do {core.said(h['decision'])} on {h['about']}"
@@ -85,7 +85,7 @@ def answer(p, spec, e: dict, verb: str, n: float | None = None, note: str | None
     key = e["id"].split("/", 1)[1]
     role, _, about = key.partition("~")
     b = spec.blocks.get(role)
-    if b is None or b.moving is None:
+    if b is None or (b.moving is None and (about or rd.fold(p, role)["alone"] is None)):
         raise mv.MoveError(f"{role} is no longer moving")
     if not about:
         asked = e.get("asked") or mv.assess(p, spec, role)

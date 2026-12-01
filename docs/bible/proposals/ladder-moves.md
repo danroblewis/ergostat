@@ -194,7 +194,10 @@ never runs on its own; its runs are recorded and charged; a shadow is sampled at
 reserve); the readings, folded from the role's own events (`readings.py`) and read as the model query's block readings
 (`ladder`, `agreement`, `agreement said`, `sampled`, `skipped`, `held`, `ladder phase`, `moving to`, `decision cost`,
 `ladder outcomes`, `moves`); the moves and returns as Inbox decisions (kind `ladder`) and held actions answered there
-(`moves.py`, `inbox.py`); each accepted move written as the owner's model change; the agents' ladder and an agent's
+(`moves.py`, `inbox.py`); each accepted move written as the owner's model change; a candidate alone whose goals are met less of
+the time than in the same span before it stood alone (judged once it has stood a day; after a dismissal, a day later)
+returned to approval at `sample: 1`, the incumbent it replaced written back from what its `ladder.moved` kept (`was`:
+the candidate's name and the incumbent's lines; a move to alone made before that was kept is not asked about); the agents' ladder and an agent's
 "Its place" show the role mid-move; and a simulation of a whole walk (`scripts/ladder_sim.py`,
 `tests/test_ladder_sim.py`), with the engine's own path tested in `tests/test_ladder_engine.py`.
 
@@ -204,6 +207,5 @@ Left:
 - an action held for a person and answered in the Inbox is taken there for a flow or an auxiliary; a command to a block
   or a goal's setpoint held that way is refused (it needs the running engine to take it).
 - an item-taking role's decision is its output lines; the state it moves its item to is not compared yet.
-- **alone** has no comparison, so no return proposed from it; outcomes are read, not yet acted on.
 - the role's ladder over time as its own chart (agreement by day) on its page: its object's page
   (`/item/ergostat.ladder/ROLE`) has its history; a time series of `ladder.compared` is the next panel.

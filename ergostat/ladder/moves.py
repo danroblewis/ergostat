@@ -16,6 +16,8 @@ RETURN_N, RETURN = 20, 0.75   # agreement over the last RETURN_N below which the
 WORSE = 0.05                  # outcomes: the goals met this much less of the time is worse
 CHECK_MIN = 86400.0           # the retired check's least span (and MIN_N runs it would have had)
 SAMPLES = (1.0, 0.5, 0.2, 0.1)   # approval's samples, in turn, before it stands alone
+ALONE_MIN = CHECK_MIN         # a candidate alone is judged by its outcomes once it has stood this long (and again
+                              # this long after a return the owner dismissed)
 
 
 class MoveError(ValueError):
@@ -65,6 +67,8 @@ def assess(p, spec, role: str, now: float | None = None) -> dict | None:
     now = time.time() if now is None else now
     b = spec.blocks.get(role)
     mv = b.moving if b else None
+    if b is not None and mv is None:
+        return alone(p, spec, role, now)
     if mv is None:
         return None
     s = rd.fold(p, role)
@@ -115,11 +119,38 @@ def assess(p, spec, role: str, now: float | None = None) -> dict | None:
             "evidence": evidence, "summary": f"{role}: {ag['said']}: {ask}"}
 
 
+def alone(p, spec, role: str, now: float | None = None) -> dict | None:
+    """A candidate standing alone in a role (moved there in the Inbox) whose outcomes are worse than before it stood
+    alone: a return to approval of every action proposed (section 6), the incumbent it replaced written back as the
+    role and the candidate as its own block again, acting only as the incumbent approves. None while it has stood
+    less than ``ALONE_MIN``, while nothing judges it, or soon after the owner kept it alone."""
+    from ..claims.record import rung_of
+    now = time.time() if now is None else now
+    s = rd.fold(p, role)
+    a = s["alone"]
+    if a is None or not a.get("was") or now - a["since"] < ALONE_MIN:
+        return None                                           # (a move made before its incumbent was kept: not asked)
+    dt = s["dismissed_time"]
+    if dt is not None and dt >= a["since"] and now - dt < ALONE_MIN:
+        return None                                           # kept alone by the owner: not asked again so soon
+    out = rd.outcomes(p, spec, role, a["since"], now)
+    if out["now"] is None or out["before"] is None or out["now"] >= out["before"] - WORSE:
+        return None
+    was, cand = a["was"], a["was"]["candidate"]
+    inc = (a.get("from") or {}).get("rung")
+    frm = {"rung": rung_of(spec, role), "phase": "alone"}
+    since = time.strftime("%Y-%m-%d %H:%M", time.localtime(a["since"]))
+    return {"kind": "return", "from": frm, "to": {"rung": inc, "phase": "approval", "sample": 1.0}, "restore": was,
+            "evidence": f"standing alone since {since}, {out['said']}",
+            "summary": f"{role} returns to approval: since {cand} ({frm['rung']}) stood alone, {out['said']}. "
+            f"Bring back its {inc or 'incumbent'} to check every action?"}
+
+
 def pending(p, spec, now: float | None = None) -> list[dict]:
-    """Every role with something to ask, each ``{role, ...assess}``."""
+    """Every role with something to ask, each ``{role, ...assess}``: a role moving, or a candidate standing alone."""
     out = []
     for name, b in spec.blocks.items():
-        if getattr(b, "moving", None) is None:
+        if getattr(b, "moving", None) is None and rd.fold(p, name)["alone"] is None:
             continue
         try:
             got = assess(p, spec, name, now)
@@ -132,9 +163,26 @@ def pending(p, spec, now: float | None = None) -> list[dict]:
 
 # ---- an answer
 
-def edit_for(spec, role: str, to: dict):
+def kept(spec, role: str) -> dict:
+    """What a move to alone takes away, kept with its ``ladder.moved`` so a return can write it back: the candidate's
+    name and the incumbent's definition (the role's lines, ``moving:`` left out)."""
+    from ..numbers import yamledit as ye
+    b = spec.blocks[role]
+    path = b.where.file
+    ls = ye.lines_of(path)
+    at = ye.name_line(path, b.where.line, role)
+    rend, _ = ye.children(ls, at)
+    k = ye.key_line(ls, at, "moving")
+    kend = ye.children(ls, k)[0] if k else None
+    lines = [x for i, x in enumerate(ls[at:rend], start=at + 1) if k is None or not k <= i <= kend]
+    return {"candidate": b.moving.to, "lines": lines}
+
+
+def edit_for(spec, role: str, to: dict, restore: dict | None = None):
     """The YAML edit a move makes: ``moving:`` set; for alone, the candidate's definition in the role's place (its own
-    entry removed); for retired, the role's block removed; for ``stays``, ``moving:`` removed."""
+    entry removed); for retired, the role's block removed; for ``stays``, ``moving:`` removed. A candidate alone
+    returned to approval (``restore``: what ``kept`` kept): the incumbent's definition written back in the role's place
+    with ``moving:`` to the candidate, and the candidate's (the role's lines now) as its own block after it."""
     from ..numbers import yamledit as ye
     b = spec.blocks[role]
     mv = b.moving
@@ -144,6 +192,15 @@ def edit_for(spec, role: str, to: dict):
     path = b.where.file
     at = ye.name_line(path, b.where.line, role)
     ph = to["phase"]
+    if mv is None:
+        if not restore or ph != "approval":
+            raise MoveError(f"{role} is not moving, and what it stood alone in place of was not kept")
+        ls = ye.lines_of(path)
+        rend, child = ye.children(ls, at)
+        pad, cand = " " * (child if child is not None else ye.indent(ls[at - 1]) + 2), restore["candidate"]
+        body = ([f"{pad}moving: {{to: {cand}, phase: approval, sample: {to.get('sample', 1.0):g}}}"]
+                + list(restore["lines"]) + [f"{' ' * ye.indent(ls[at - 1])}{cand}:"] + ls[at:rend])
+        return [ye.Edit(str(path), [ye.Hunk(at + 1, ls[at:rend], body)])]
     if ph == "stays":
         e = ye.remove_key(path, at, "moving")
         if e is None:
@@ -182,8 +239,10 @@ def accept(p, role: str, asked: dict, by: str = "owner", now: float | None = Non
     from ..numbers import yamledit as ye
     from ..numbers.improve import kind_of
     spec = p.model.spec
+    b = spec.blocks.get(role)
     try:
-        edits = edit_for(spec, role, asked["to"])
+        was = kept(spec, role) if asked["to"].get("phase") == "alone" and b is not None and b.moving else None
+        edits = edit_for(spec, role, asked["to"], asked.get("restore"))
         texts = tr.texts_after(edits)
     except (ye.EditError, tr.TrialError, KeyError) as e:
         raise MoveError(f"not moved: {e}") from None
@@ -210,7 +269,7 @@ def accept(p, role: str, asked: dict, by: str = "owner", now: float | None = Non
         got = pr.accept(p, pid, snap, by=by)
     except pr.ProposalError as e:
         raise MoveError(f"not moved: {e}") from None
-    core.moved(p, role, asked["from"], asked["to"], asked["evidence"], by, returned=returned, at=now)
+    core.moved(p, role, asked["from"], asked["to"], asked["evidence"], by, returned=returned, at=now, was=was)
     return {**got, "role": role, "to": asked["to"]}
 
 

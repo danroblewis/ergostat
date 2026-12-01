@@ -20,7 +20,7 @@ def blank() -> dict:
     return {"seq": 0, "phase": None, "since": None, "window": deque(maxlen=N), "compared": 0, "agreed": 0,
             "compared_all": 0, "skipped": {}, "decided": 0, "approved": {}, "corrected": 0, "held": {},
             "cost": {"candidate": [0.0, 0], "incumbent": [0.0, 0]}, "moves": [], "dismissed_at": None,
-            "dismissed_to": None, "last": None, "first": None}
+            "dismissed_to": None, "dismissed_time": None, "alone": None, "last": None, "first": None}
 
 
 def step(s: dict, e: dict) -> None:
@@ -32,12 +32,13 @@ def step(s: dict, e: dict) -> None:
         s["moves"].append({"time": t, "kind": what, "from": d.get("from"), "to": d.get("to"), "why": d.get("why"),
                            "by": e.get("source")})
         s["phase"], s["since"] = (d.get("to") or {}).get("phase"), t
+        s["alone"] = ({"since": t, "from": d.get("from"), "was": d.get("was")} if s["phase"] == "alone" else None)
         s["window"].clear()
         s.update(compared=0, agreed=0, skipped={}, decided=0, approved={}, corrected=0, held={},
                  cost={"candidate": [0.0, 0], "incumbent": [0.0, 0]})
         return
     if what == "dismissed":
-        s["dismissed_at"], s["dismissed_to"] = s["compared_all"], d.get("to")
+        s["dismissed_at"], s["dismissed_to"], s["dismissed_time"] = s["compared_all"], d.get("to"), t
         return
     ph = d.get("phase")
     if ph and ph != s["phase"] and what in ("decided", "skipped"):   # the phase changed by hand: counted afresh
@@ -78,14 +79,17 @@ def step(s: dict, e: dict) -> None:
 
 
 def fold(p, role: str) -> dict:
-    """The role's state now: its events read once, then only those after the last seq folded."""
+    """The role's state now: its events read once, then only those after the last seq read (a role with none read
+    again only from there: a block never moved costs one look at the newest events)."""
     key = (str(p.dir), role)
     with _LOCK:
+        top = p.events.last_seq() or 0
         s = _CACHE.get(key)
-        if s is None or s["seq"] > (p.events.last_seq() or 0):       # (a record replaced under us: again)
+        if s is None or s["seq"] > top:                                 # (a record replaced under us: again)
             s = _CACHE[key] = blank()
         for e in p.events.query(n=None, item=core.item_of(role), type="ladder.*", after_seq=s["seq"] or None):
             step(s, e)
+        s["seq"] = max(s["seq"], top)
         return s
 
 
