@@ -170,7 +170,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     in hours: its value, setpoint range and ends said as durations: `15m, its setpoint range 0 to 21m`; the band from
     a goal's `allowed lo` and `allowed hi`).
   - `group`: the pivot's hierarchy, rows headed by these columns' values (`source: ec2-feed`), outermost first, each
-    heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading;
+    heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading; `folded`: with
+    `group`, each heading starts folded, its count said beside it (an agent's What it made, by projection);
     `group_head`: a heading's words filled from its first row (none: `COLUMN: VALUE`).
   - `join`, `answer` (above); `rows`: the id of the query whose answer is its rows (the others: its caption's head);
     `caption`: words above it, filled from the head query's one row; `key`: the head's column naming the key fields,
