@@ -385,6 +385,36 @@ def modelling_systems(spec) -> set[str]:
     return {i for i, u in (getattr(spec, "uses", None) or {}).items() if isinstance(u, dict) and u.get("template") == "modelling"}
 
 
+# The fields ergostat's own events write a time into (seconds since the epoch: a fault's since, a run's started, an
+# Inbox entry's asked) and a duration into (a fault's lasted). Ergostat's projections declare no fields: their objects'
+# fields stay open, so their types are said here, once, by name. A value is read by its type only when it is one (a
+# number of the epoch's range, or ISO text; a number for a duration), never by its name alone.
+OWN_TIMES = frozenset({
+    "since", "until", "at", "started", "ended", "raised", "cleared", "asked", "answered", "made", "created", "decided",
+    "testing", "judged", "checked", "sent", "taken", "began", "expires", "renewed", "first_seen", "resolved_at",
+    "gone_at", "last_run", "probe_at", "held", "kept", "when", "first", "last", "latest_at", "seen"})
+OWN_DURATIONS = frozenset({"lasted", "seconds"})
+
+
+def own_type(kind: str, name: str, values) -> str | None:
+    """A field of ergostat's own projection ``kind`` as a time (``time``) or a duration (``duration``) when its name is
+    one of ``OWN_TIMES`` / ``OWN_DURATIONS`` and every value it holds here (``values``) reads as one; None otherwise
+    (and for the model's own projections, which say their fields' types: ``fields:``)."""
+    if not (kind.startswith("ergostat.") or kind == SESSION):
+        return None
+    vs = [v for v in values if v is not None]
+    if not vs:
+        return None
+    if name in OWN_TIMES:
+        from .fields import seconds
+        ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) and 1e8 < v < 1e11
+                 or isinstance(v, str) and seconds(v) is not None for v in vs)
+        return "time" if ok else None
+    if name in OWN_DURATIONS:
+        return "duration" if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vs) else None
+    return None
+
+
 def modelling_request_kind() -> ItemKind:
     on = {f"{MODELLING_REQUEST}.raised": "open", f"{MODELLING_REQUEST}.reopened": "open", f"{MODELLING_REQUEST}.proposed": "proposed",
           f"{MODELLING_REQUEST}.held": "held", f"{MODELLING_REQUEST}.answered": "answered",

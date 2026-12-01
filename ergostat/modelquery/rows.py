@@ -2909,9 +2909,11 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
         ty = types.get(n)
         for r in rows:
             r[n] = _typed(r.get(n), ty)
-        if ty is None:                              # (untyped: a number when every value it holds is one)
-            vals = [r[n] for r in rows if r.get(n) is not None]
-            ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
+        if ty is None:                              # (untyped: ergostat's own time or duration, by its name and values;
+            vals = [r[n] for r in rows if r.get(n) is not None]     # else a number when every value it holds is one)
+            from ..spec.ir import own_type
+            ty = own_type(k, n, vals) or ("number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool)
+                                                                   for v in vals) else "text")
         if n in shown:
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None,
                             unit="s" if n == "took" and n not in item_fields(a.spec, k)[0] else ""))
@@ -3215,8 +3217,12 @@ def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
     every = ((getattr(kind, "events", None) or {}).get("*") or {}) if isinstance(getattr(kind, "events", None), dict) else {}
     fold = getattr(kind, "fold", None) or {}
     cols = []
+    from ..spec.ir import own_type
+    declared = item_fields(a.spec, k)[0]
     for f in order:
-        c = col(f, _typed_of(fields[f]), cls=COMPILED)
+        ty = (declared.get(f) if declared.get(f) in ("time", "duration") and _number_or_text(fields[f]) else None) \
+            or own_type(k, f, [fields[f]]) or _typed_of(fields[f])       # (a time as one: its type, said or ergostat's)
+        c = col(f, ty, cls=COMPILED)
         rule = None if built_in else every.get(f) or fold.get(f)
         if rule:
             c["note"] = str(rule)
@@ -3227,6 +3233,10 @@ def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
     known = (lambda v: isinstance(v, str) and v != i and re.fullmatch(r"[^\s/]+/\S+", v) is not None
              and bool(projections_of(a.spec, v)))
     return Rows("fields", cols, [{f: _linked(fields[f], known) for f in order}], projection=k)
+
+
+def _number_or_text(v) -> bool:
+    return isinstance(v, (int, float, str)) and not isinstance(v, bool)
 
 
 def _typed_of(v) -> str:
