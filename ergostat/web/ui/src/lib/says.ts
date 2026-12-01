@@ -1,4 +1,4 @@
-import { ago, clock, dur, fmt, shareText, stamp, wordsOf } from "./format";
+import { ago, clock, dur, fmt, shareText, stamp, usd, wordsOf } from "./format";
 
 /* Words filled from a query's answer (the Design Bible 4.3: a panel's `says:`, a stat's `of`, a table column's `text`):
    a template, never code. `{column}` is the row's value as the page says it; `{column|FORMAT}` in one of the page's
@@ -10,7 +10,7 @@ import { ago, clock, dur, fmt, shareText, stamp, wordsOf } from "./format";
    else can be. */
 
 export type Row = Record<string, any>;
-export const SAY_FORMATS = ["number", "duration", "ago", "time", "clock", "share", "text"] as const;
+export const SAY_FORMATS = ["number", "duration", "ago", "time", "clock", "share", "text", "usd"] as const;
 
 /** How a panel declares its words (`says:`): a template, a list of them, or the map with its own query and row. */
 export interface SaysDef {
@@ -50,6 +50,7 @@ export function sayValue(v: unknown, format?: string): string | null {
     case "clock": return n == null ? String(v) : clock(n);
     case "share": return n == null ? String(v) : shareText(n);
     case "number": return n == null ? String(v) : numberSaid(n);
+    case "usd": return n == null ? String(v) : usd(n);
     case "text": return typeof v === "string" ? v : JSON.stringify(v);
     default:
       if (typeof v === "number") return numberSaid(v);

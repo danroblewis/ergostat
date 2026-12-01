@@ -2228,17 +2228,19 @@ def with_related(a: Asker, prev: Rows, names: list[str], at) -> Rows:
     """``with REL, ...`` (docs/stories/04-item-work-log.md gap 2): the rows kept (``via`` itself), and the items each
     relation names from each row before it, either way (related.follow: by the relation, or by its inverse), one hop
     each, a relation at a time, so ``with runs, sessions`` reads an item's runs and then the sessions of the item and
-    of those runs. A row whose projection has no relation of that name either way is left as it is; a relation none of
-    them has is an error. Each item once, at most ``related.MOST`` in all (past that cut, and said in ``notes``); each
-    added row its ``projection``, ``via`` (the relation it came by), ``from`` (the row it came from), and its state and
-    times from the item index (a run past the cap on its block's runs has none: its events are read by its id). Read
-    through the links the item index keeps, never the record."""
-    from .related import MOST, follow, refused, ways
+    of those runs. A row whose projection has no relation of that name either way is left as it is (an item with no
+    relations: itself alone); a relation no projection of the model has either way is an error. Each item once, at
+    most ``related.MOST`` in all (past that cut, and said in ``notes``); each added row its ``projection``, ``via`` (the
+    relation it came by), ``from`` (the row it came from), and its state and times from the item index (a run past the
+    cap on its block's runs has none: its events are read by its id). Read through the links the item index keeps,
+    never the record."""
+    from .related import MOST, follow, names_of, refused
     base = prev.projection
+    known = {n for k in (getattr(a.spec, "items", None) or {}) for n in names_of(a.spec, k)}
     rows = [{**r, "projection": r.get("projection") or base, "via": r.get("via") or "itself"} for r in prev.rows]
     seen = {str(r["id"]) for r in rows}
     for name in names:
-        if not any(ways(a.spec, k, name) for k in {r["projection"] for r in rows}):
+        if name not in known:
             raise refused(a.spec, base if len({r["projection"] for r in rows}) == 1 else None, name, at)
         got, cut = follow(a, [(str(r["id"]), r["projection"]) for r in rows], name, MOST - len(rows) + len(prev.rows))
         new = [(src, i, k) for src, i, k in got if i not in seen]
@@ -2246,9 +2248,9 @@ def with_related(a: Asker, prev: Rows, names: list[str], at) -> Rows:
             new = new[:max(0, MOST - len(seen))]
             a.note(f"with {name}: cut at {MOST} items in all")
         seen |= {i for _, i, _ in new}
-        known = _listed_rows(a, [i for _, i, _ in new])
-        rows += [{"id": i, "projection": k or (known.get(i) or {}).get("projection"), "via": name, "from": src,
-                  **{c: (known.get(i) or {}).get(c) for c in ("state", "first", "last")}} for src, i, k in new]
+        listed = _listed_rows(a, [i for _, i, _ in new])
+        rows += [{"id": i, "projection": k or (listed.get(i) or {}).get("projection"), "via": name, "from": src,
+                  **{c: (listed.get(i) or {}).get(c) for c in ("state", "first", "last")}} for src, i, k in new]
     cols = [c for c in prev.columns if c["name"] not in WITH]
     head = [col("id", role="link"), col("projection", role="dim"), col("via", role="dim"), col("from"),
             col("state", role="dim"), col("first", "time"), col("last", "time")]

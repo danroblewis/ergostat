@@ -157,6 +157,34 @@ def test_an_item_s_sessions_runs_and_cost_counted(work):
     assert other == {"sessions n": 1, "runs n": 0, "cost": pytest.approx(1.5)}
 
 
+def test_a_model_with_no_relations_reads_an_item_s_work_log_as_its_own_history(tmp_path):
+    (tmp_path / "ergostat.yaml").write_text("name: w\nprojections:\n  task:\n    query: key.startswith('task/')\n")
+    p = Project(mdl.load(tmp_path))
+    p.events.add("task.created", item="task/1", source="intake", at=NOW - 60, data={"title": "one"})
+    got = answer(Live(p), p, "all | item $item | items | with runs | with sessions | events | as log", {"item": "task/1"},
+                 NOW - 3600, NOW, 60, time.monotonic() + 20, False)
+    assert [e["via"] for e in got["events"]] == ["itself"] and got["total"] == 1
+
+
+# ---- gap 7: a variable's values written out
+@pytest.mark.parametrize("values, ok", [("[itself, sessions, runs]", True), ("[]", False), ("[[a]]", False),
+                                        ("{sql: select 1}", True)])
+def test_a_variable_s_values_may_be_written_out_as_a_list(tmp_path, values, ok):
+    (tmp_path / "ergostat.yaml").write_text(MODEL + f"""
+dashboards:
+  work:
+    variables:
+      show: {{values: {values}, default: all}}
+    panels:
+      - {{panel: log, title: Its work log, query: {{model: "all | item task/42 | items | with runs | events | where via = $show | as log"}}}}
+""")
+    if ok:
+        assert not [str(x) for x in mdl.load(tmp_path).problems if x.level == "error"]
+    else:
+        with pytest.raises(mdl.ModelError, match="show.values: a list of 1 to 50 words"):
+            mdl.load(tmp_path)
+
+
 # ---- gap 2: with, the rows kept and what each relation names, either way
 def test_with_keeps_the_item_and_adds_its_runs_then_their_and_its_sessions(work):
     got = table(ask(work, T + " | with runs, sessions | as table"))
@@ -169,7 +197,7 @@ def test_with_keeps_the_item_and_adds_its_runs_then_their_and_its_sessions(work)
 
 
 def test_with_a_relation_no_row_has_either_way_is_an_error(work):
-    with pytest.raises(QueryError, match="colour is not a relation of task"):
+    with pytest.raises(QueryError, match="colour is not a relation of task either way"):
         ask(work, T + " | with colour")
 
 

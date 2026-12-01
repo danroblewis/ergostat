@@ -312,6 +312,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "model query of one item's events)"),
         "page": ("number", "events a page, newest first, with Prev and Next past the newest: an event query asked with "
                            "n and offset, a model query with the page's words n and offset (through the record's index)"),
+        "open": ("data", "a work log's rows opened in place: {session: transcript (its conversation, as the Transcript "
+                         "draws it), run: log (its log's last lines)}; a row of a kind not named opens its page"),
+        "order": ("choice", "newest (none): the newest first; oldest: the oldest first, as a diary reads"),
     },
     "graph": {
         "layout": ("choice", "right (none): layered left to right in the order items pass, a move back drawn under "
@@ -527,7 +530,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
                    "controls": ("expand", "thinking", "raw", "follow")},
     "decisions": {"answer": ANSWERS, "link": ("entry",)},
     "table": {"answer": ANSWERS},
-    "log": {"filter": LOG_FILTER},
+    "log": {"filter": LOG_FILTER, "order": ("newest", "oldest")},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
     "table": ("key", "emphasis", "flex", "group", "totals", "join"),
@@ -981,8 +984,8 @@ HOVERED = {*COMPONENTS, "diagram"}
 SHARED_AXIS = {"spans", "time-chart"}            # a time axis a crosshair is shown on
 LIVE = {"table", "log", "transcript"}                     # a live tail: a log, a table, a transcript
 MOST_REPEATS = MOST                                       # copies of a repeated panel drawn, at most
-# ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, or
-# none: set only by a panel's click) and kept in the address (var-NAME=VALUE). A query reads one as SQL's bound
+# ``variables:`` NAME → {values, default, title}: chosen in the dashboard's top row (values: a query of its names, a
+# list of them written out, or none: set only by a panel's click) and kept in the address (var-NAME=VALUE). A query reads one as SQL's bound
 # :NAME, PromQL's $NAME (written in escaped) and the event query's $NAME (a value of its parse): never text spliced
 VARIABLE = __import__("re").compile(r"[a-z][a-z0-9_]{0,63}\Z")
 VARIABLE_KEYS = {"values", "default", "title"}
@@ -991,6 +994,7 @@ VARIABLE_KEYS = {"values", "default", "title"}
 NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "finished", "at"}
 DEFAULTS_WORDS = ("all", "latest", "first", "none")       # every value; the first its values (or a panel) offers (first: the
 #                                                         same, said as a list's first row: the one waiting longest); none
+MOST_LISTED = 50                                          # a variable's values written out, at most
 MOST_VARIABLES = 8                                        # (query/parse.py MOST_VARS: a query is sent at most so many)
 
 
@@ -1260,10 +1264,17 @@ def _variables(c, m, what: str, binds: tuple) -> dict:
         values = x.get("values", "none")
         if values in (None, "none"):
             values = None
+        elif isinstance(values, list):               # (its values written out: the words are the configuration's)
+            if not values or len(values) > MOST_LISTED or not all(
+                    isinstance(x, str | int | float) and not isinstance(x, bool) and str(x).strip() for x in values):
+                c.err(f"{at}.values: a list of 1 to {MOST_LISTED} words or numbers ([itself, sessions, runs])", w,
+                      "bad-dashboard")
+                continue
+            values = [str(x) for x in values]
         elif not _values_query(values):
-            c.err(f"{at}.values: none (set by a panel's click: on: {{click: {{set: {name}, from: COLUMN}}}}), or a "
-                  "query of its values: {sql: SELECT one column} or {promql: label_values(selector, label)}", w,
-                  "bad-dashboard")
+            c.err(f"{at}.values: none (set by a panel's click: on: {{click: {{set: {name}, from: COLUMN}}}}), a list "
+                  "of its values written out ([itself, sessions, runs]), or a query of its values: {sql: SELECT one "
+                  "column} or {promql: label_values(selector, label)}", w, "bad-dashboard")
             continue
         default = x.get("default", "none")
         if not isinstance(default, str | int | float) or isinstance(default, bool) or not str(default).strip():
@@ -1989,7 +2000,7 @@ def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = Non
 # says.ts): ``{column}`` or ``{column|FORMAT}`` in one of the page's formats, ``{#rows}`` the rows' number,
 # ``{sum(column)}`` (min, max, mean) over the rows. A template,
 # never code: what is not one of these is said at its line.
-SAY_FORMATS = ("number", "duration", "ago", "time", "clock", "share", "text")
+SAY_FORMATS = ("number", "duration", "ago", "time", "clock", "share", "text", "usd")
 SAYS_KEYS = {"text", "query", "from", "row"}
 _FIELD = re.compile(r"\{([^{}]*)\}")
 _SAID = re.compile(r"(#rows|(?:sum|min|max|mean)\([A-Za-z_][A-Za-z0-9_ ]*\)|[A-Za-z_][A-Za-z0-9_ ]*?)(?:\|([a-z]+))?")

@@ -7,12 +7,12 @@ import { useTime } from "./time";
 /* A dashboard's variables and what its panels share while they are used (the component sheets' behaviours, approved
    2026-11-29; spec/dashboards.py `variables:`): each variable's value chosen in the dashboard's top row or set by a
    panel's click (B2), kept in the address (var-NAME=VALUE) so a link opens the same view; its values asked of its
-   `values:` query; a value no one chose its default (all, latest: the first its values or a panel offers, none, or a
+   `values:` query, or written out as a list (`values: [itself, sessions, runs]`); a value no one chose its default (all, latest: the first its values or a panel offers, none, or a
    value). And the time hovered on a panel whose axis is shared (B5), held outside React's state so a hover redraws
    only what draws it. A query reads a variable as a value, never as text: SQL as `:NAME`, PromQL `$NAME`, the event
    query `$NAME` (the server binds each). */
 
-export interface Variable { values: { sql?: string; promql?: string } | null; default: string; title?: string }
+export interface Variable { values: { sql?: string; promql?: string } | string[] | null; default: string; title?: string }
 export type Variables = Record<string, Variable>;
 
 /** What a query is sent of each variable it names: the values chosen (none: null in SQL), and whether that is all. */
@@ -58,12 +58,13 @@ const key = (name: string) => `var-${name}`;
 /** The values of the variables whose `values:` is SQL, in one ask; PromQL's label_values each of its own. */
 function useOptions(declared: Variables): Record<string, string[] | undefined> {
   const { seconds, span, at } = useTime();
-  const sql = Object.entries(declared).filter(([, v]) => v.values?.sql);
+  const asked = (v: Variable) => (v.values && !Array.isArray(v.values) ? v.values : null);
+  const sql = Object.entries(declared).filter(([, v]) => asked(v)?.sql);
   const q = sql.length ? encodeQuery({ since: span, until: at, points: 2,
-    queries: sql.map(([n, v]) => ({ id: n, source: "sql", text: v.values!.sql })) }) : null;
+    queries: sql.map(([n, v]) => ({ id: n, source: "sql", text: asked(v)!.sql! })) }) : null;
   const got = useApi<Answer>(q ? "query" : null, { q }, { window: false });
-  const prom = Object.entries(declared).find(([, v]) => v.values?.promql);   // (one: a dashboard rarely has more)
-  const pq = prom ? encodeQuery({ source: "promql", text: prom[1].values!.promql, since: seconds, until: at }) : null;
+  const prom = Object.entries(declared).find(([, v]) => asked(v)?.promql);   // (one: a dashboard rarely has more)
+  const pq = prom ? encodeQuery({ source: "promql", text: asked(prom[1])!.promql!, since: seconds, until: at }) : null;
   const listed = useApi<{ values?: string[] }>(pq ? "query/values" : null, { q: pq }, { window: false });
   return useMemo(() => {
     const out: Record<string, string[] | undefined> = {};
@@ -71,8 +72,10 @@ function useOptions(declared: Variables): Record<string, string[] | undefined> {
       out[r.id] = r.error ? [] : (r.rows || []).map((row) => String((row as unknown[])[0] ?? "")).filter((x) => x !== "");
     }
     if (prom) out[prom[0]] = listed.data ? listed.data.values || [] : undefined;
+    // (a list written out: its own words, asked of nothing)
+    for (const [n, v] of Object.entries(declared)) if (Array.isArray(v.values)) out[n] = v.values.map(String);
     return out;
-  }, [got.data, listed.data, prom?.[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [got.data, listed.data, prom?.[0], declared]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** The variables as declared, a `values: none` (the word) read as no values: set only by a panel's click. */

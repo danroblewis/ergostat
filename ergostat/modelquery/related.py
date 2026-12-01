@@ -138,6 +138,16 @@ def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -
                 for t, s in (got[1] if got else []):
                     if not add(t, s, w.source):
                         return out, cut
+    if name == "sessions" and RUN in by and a.p is not None and not a.dry:
+        # a run links its sessions when it ends; one still running (or one that linked none) has the sessions its start
+        # caused (sessionlog.sessions_of: by the run's id, indexed), as a block's runs read them
+        from ..sessionlog import sessions_of
+        from ..spec.ir import SESSION
+        k = next((x for x in (getattr(a.spec, "items", None) or {}) if x == SESSION), SESSION)
+        for run in by[RUN]:
+            for s in sessions_of(a.p.events, run):
+                if not add(run, s, k):
+                    return out, cut
     return out, cut
 
 

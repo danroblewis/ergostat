@@ -94,7 +94,7 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "fields": (frozenset({None, "items"}), "fields"), "steps": (frozenset({None, "items"}), "steps"),
     "sessions": (frozenset({None, "items"}), "sessions"),
     "events": (frozenset({None, "items", "sessions", "runs"}), "events"),
-    "follow": (_ITEMS, "items"), "field": (_ITEMS, "field"), "stays": (_ITEMS, "stays"),
+    "follow": (_ITEMS, "items"), "with": (_ITEMS, "items"), "field": (_ITEMS, "field"), "stays": (_ITEMS, "stays"),
     **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets")},
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
