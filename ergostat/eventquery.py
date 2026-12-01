@@ -5,7 +5,9 @@ A query is an expression of the event, in the handlers' language (``spec/handler
 (``<state>/eventquery.db``) holds, per event, a posting for each value at the paths queries and ``when:``s use (the
 event's ``type``, ``source`` and ``key``, and its data's paths to three levels deep, at most ``POSTINGS`` of them), kept
 up to date as events are recorded (caught up from the record's last indexed ``seq`` before each answer: a constant cost
-per event). A query is planned over its expression: ``path == value``, ``path != value``, ``path.startswith(text)``,
+per event, at most ``STEP_MOST`` events an answer). Made on a long record, it never indexes the whole record at once
+under its lock: it starts with the newest ``STEP_MOST`` and fills the rest back in the background, a chunk at a time
+(``fill``); an answer meanwhile says ``indexing`` and the time it holds events from (``indexed_since``). A query is planned over its expression: ``path == value``, ``path != value``, ``path.startswith(text)``,
 ``glob(path, pattern)``, ``has(text)`` (from a trigram index of each event's text values, lower-cased: exact for text
 of three characters or more), ``not``, ``and`` and ``or`` of them read their candidates from the index; a candidate set
 that the index answers exactly (every part of the expression one of those, on an indexed path) needs no event read but
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import random
 import re
 import sqlite3
@@ -32,12 +35,14 @@ import time
 import weakref
 from pathlib import Path
 
+log = logging.getLogger(__name__)
 INDEX = "eventquery.db"
 VERSION = 2
 POSTINGS = 64              # the most postings one event writes (its paths beyond are not indexed)
 DEPTH = 3                  # data paths indexed: data.a, data.a.b, data.a.b.c
 TEXT_MOST = 100            # text longer than this is indexed by its first TEXT_MOST characters (as a prefix)
-CHUNK = 20_000             # events indexed per transaction while catching up
+CHUNK = 2_000              # events indexed per transaction (the lock held for one, then let go)
+STEP_MOST = 20_000         # events an answer's own catch-up indexes at most; the rest are its fill's (fill)
 EVALUATE_MOST = 100_000    # candidates an expression is evaluated on, at most (the newest)
 SCAN_MOST = 50_000         # events a query the index cannot answer reads, at most (the newest)
 LIMIT_MOST = 500           # events an answer lists, at most
@@ -171,29 +176,80 @@ class Index:
         self._fresh()
 
     def catch_up(self) -> int:
-        """Every event recorded since the last one indexed, indexed; how many. The record gone back (a fresh one,
-        events taken out) rebuilds it."""
+        """What the record holds that the index does not, indexed, a bounded amount (``STEP_MOST``) a call: never the
+        whole record under the lock. The index holds the events of seq (``floor``, ``last``]: made new, it starts with
+        the newest ``STEP_MOST``; far behind, it takes the next ``STEP_MOST`` and the rest are its ``fill``'s (a
+        thread, a chunk at a time, the lock let go between: forward to the record's end, then back to its start).
+        The record gone back (a fresh one, events taken out) starts it again. Returns how many it indexed."""
         gen = getattr(self.events, "generation", lambda: 0)()
         self._fresh()
         if self._meta("version") != VERSION or self._meta("generation", gen) != gen:
             self._reset(RESET)
         last = int(self._meta("last", 0) or 0)
-        if last > self.events.last_seq():
+        top = self.events.last_seq()
+        if last > top:
             self._reset(RESET + UNEXPLAINED_RESET)
             last = 0
+        if last == 0 and self._meta("floor") is None and top > STEP_MOST:     # made new on a long record: its newest
+            self._set(floor=top - STEP_MOST, last=top - STEP_MOST, gen=gen)
+        n = self._forward(gen, STEP_MOST)
+        if self.behind():
+            fill(self)
+        return n
+
+    def _set(self, **kw) -> None:
+        gen = kw.pop("gen")
+        self.db.executemany("insert or replace into meta(key, value) values (?, ?)",
+                            [*kw.items(), ("version", VERSION), ("generation", gen)])
+        self.db.commit()
+
+    def floor(self) -> int:
+        """The seq the index holds every event after (0: from the record's start)."""
+        return int(self._meta("floor", 0) or 0)
+
+    def behind(self) -> bool:
+        """Whether some of the record is not indexed yet: before its floor, or after its last."""
+        ev = self.events
+        return ev is not None and (self.floor() > 0 or int(self._meta("last", 0) or 0) < ev.last_seq())
+
+    def covers(self) -> dict | None:
+        """What a partial index says of an answer: the earliest time it holds while it fills back (else None)."""
+        if self.floor() <= 0:
+            return None
+        t = self.db.execute("select min(time) from ev").fetchone()[0]
+        return {"indexing": True, "indexed_since": t}
+
+    def _forward(self, gen, most: int) -> int:
+        """At most ``most`` events after ``last``, indexed in chunks of ``CHUNK``."""
         n = 0
-        while True:
+        while n < most:
+            last = int(self._meta("last", 0) or 0)
             if not self.events.query(n=None, after_seq=last, first=1):
                 break
-            t0 = time.perf_counter()
-            self.db.execute("begin immediate")
-            try:
-                self._fresh()
-                last = int(self._meta("last", 0) or 0)      # another process may have indexed these meanwhile
-                evs = self.events.query(n=None, after_seq=last, first=CHUNK)
-                if not evs:
-                    self.db.execute("commit")
-                    break
+            got = self._index(gen, lambda last: self.events.query(n=None, after_seq=last, first=min(CHUNK, most - n)),
+                              forward=True)
+            if not got:
+                break
+            n += got
+        return n
+
+    def _back(self, gen, most: int) -> int:
+        """The ``most`` events before the floor, indexed; the floor moved down to them (0 when none are left)."""
+        floor = self.floor()
+        if floor <= 0:
+            return 0
+        return self._index(gen, lambda _: self.events.query(n=most, before_seq=floor + 1), forward=False)
+
+    def _index(self, gen, read, forward: bool) -> int:
+        t0 = time.perf_counter()
+        self.db.execute("begin immediate")
+        try:
+            self._fresh()
+            last = int(self._meta("last", 0) or 0)      # another process may have indexed these meanwhile
+            evs = read(last)
+            if forward:
+                evs = [e for e in evs if e["seq"] > last]
+            if evs:
                 self.db.executemany("insert or replace into ev(seq, id, time, type, item, source, data) values (?,?,?,?,?,?,?)",
                                     [(e["seq"], e["id"], e["time"], e["type"], e.get("item"), e.get("source"),
                                       json.dumps(e.get("data") or {}, separators=(",", ":"), default=str)) for e in evs])
@@ -203,18 +259,18 @@ class Index:
                         rows.append((self._pid(p), v, e["seq"]))
                 self.db.executemany("insert into post(p, v, seq) values (?,?,?)", rows)
                 self.db.executemany("insert into txt(rowid, t) values (?, ?)", [(e["seq"], text_of(e)) for e in evs])
-                last = evs[-1]["seq"]
-                self.db.executemany("insert or replace into meta(key, value) values (?, ?)",
-                                    [("last", last), ("version", VERSION), ("generation", gen)])
-                self.db.execute("commit")
-            except BaseException:
-                self.db.execute("rollback")
-                self._paths = {}                              # ids it cached in the rolled-back transaction are gone
-                raise
-            self.upkeep["events"] += len(evs)
-            self.upkeep["seconds"] += time.perf_counter() - t0
-            n += len(evs)
-        return n
+            meta = [("last", evs[-1]["seq"])] if forward and evs else \
+                [] if forward else [("floor", max(0, evs[0]["seq"] - 1) if len(evs) else 0)]
+            self.db.executemany("insert or replace into meta(key, value) values (?, ?)",
+                                [*meta, ("version", VERSION), ("generation", gen)])
+            self.db.execute("commit")
+        except BaseException:
+            self.db.execute("rollback")
+            self._paths = {}                              # ids it cached in the rolled-back transaction are gone
+            raise
+        self.upkeep["events"] += len(evs)
+        self.upkeep["seconds"] += time.perf_counter() - t0
+        return len(evs)
 
     # ---- reading it
 
@@ -314,6 +370,33 @@ def index_for(events) -> Index:
             ix = _OPEN[k] = Index(events)
         ix.catch_up()
         return ix
+
+
+_FILLING: set[int] = set()
+
+
+def fill(ix: Index) -> None:
+    """Index the rest of the record in the background, a chunk (``CHUNK``) at a time under the lock, letting it go
+    between: forward to the record's end first, then back from the floor to the record's start. One thread an index;
+    it ends when nothing is left, the index is closed, or its record is gone."""
+    if id(ix) in _FILLING:
+        return
+    _FILLING.add(id(ix))
+
+    def run():
+        try:
+            while True:
+                with _LOCK:
+                    if ix.events is None:
+                        return
+                    gen = getattr(ix.events, "generation", lambda: 0)()
+                    if ix not in _OPEN.values() or not (ix._forward(gen, CHUNK) or ix._back(gen, CHUNK)):
+                        return
+        except Exception as e:                       # (a closed index, a record rewritten: the next answer starts again)
+            log.debug("ergostat: the events index's fill stopped: %s", e)
+        finally:
+            _FILLING.discard(id(ix))
+    threading.Thread(target=run, name="eventquery-fill", daemon=True).start()
 
 
 # ---- planning
@@ -569,7 +652,7 @@ def _run(events, ask: dict) -> dict:
     seqs = m.pop("seqs")
     shown = ix.events_of(seqs[:limit])
     out = {"query": q.text, "total": m.pop("total"), "events": shown, "shown": len(shown), **m,
-           "record": ix.count()}
+           "record": ix.count(), **(ix.covers() or {})}
     if ask.get("compare") not in (None, ""):
         c = compile_query(ask["compare"])
         old = matches(ix, c, since, until, sample)
@@ -790,7 +873,7 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
         if taken:
             ix.db.executemany("delete from unexplained where seq = ?", [(s,) for s in taken])
             ix.db.commit()
-        out = {"query": asked, "total": max(0, m.pop("total") - dropped), **m, "walked": read, "record": ix.count(),
+        out = {"query": asked, "total": max(0, m.pop("total") - dropped), **m, "walked": read, "record": ix.count(), **(ix.covers() or {}),
                "offset": offset}
         if ux is not None:
             out.update(rechecked=rechecked, dropped=dropped)

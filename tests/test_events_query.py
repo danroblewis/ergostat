@@ -255,3 +255,36 @@ def test_the_open_indexes_never_keep_a_gone_projects_record_alive(tmp_path):
     q = project(tmp_path / "b")
     eq.index_for(q.events)
     assert key not in eq._OPEN
+
+
+def test_a_long_record_is_never_indexed_whole_under_the_lock_and_fills_back_in_the_background(tmp_path, monkeypatch):
+    """The first ask of a long record indexes its newest STEP_MOST events and answers, saying it is still indexing and
+    from when; the rest is filled back a chunk at a time by a thread that lets the lock go between chunks, and then the
+    answers are the whole record's. A record of transcripts made the first ask a minutes-long build under the
+    process-wide lock, every events answer waiting behind it."""
+    import threading
+    monkeypatch.setattr(eq, "STEP_MOST", 300)
+    monkeypatch.setattr(eq, "CHUNK", 100)
+    p = project(tmp_path)
+    t = time.time() - 3600
+    p.events.add_many([{"type": "tick", "source": "ec2-feed", "at": t + i, "data": {"n": i, "odd": i % 2}}
+                       for i in range(1000)], new=True)
+    filled = []
+    monkeypatch.setattr(eq, "fill", filled.append)
+    got = eq.run(p.events, {"query": "data.odd == 1", "limit": 500})
+    ix = eq.index_for(p.events)
+    assert ix.count() == 300 and ix in filled and got["indexing"] and got["indexed_since"] == t + 700
+    assert got["total"] == 150                                         # the newest 300 alone, said as such
+    monkeypatch.setattr(eq, "fill", FILL)
+    held = []
+    real = eq.Index._index
+    monkeypatch.setattr(eq.Index, "_index", lambda self, *a, **k: held.append(eq._LOCK._is_owned()) or real(self, *a, **k))
+    eq.fill(ix)
+    for th in [x for x in threading.enumerate() if x.name == "eventquery-fill"]:
+        th.join(10)
+    assert ix.count() == 1000 and all(held) and len(held) >= 7          # a chunk a time, each under the lock
+    got = eq.run(p.events, {"query": "data.odd == 1", "limit": 500})
+    assert got["total"] == 500 and "indexing" not in got
+
+
+FILL = eq.fill
