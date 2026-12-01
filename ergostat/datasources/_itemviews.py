@@ -65,11 +65,13 @@ a temp view over the index's tables and reads of only those tables are allowed (
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import json
 import math
 import re
 import sqlite3
+import threading
 import time
 
 from .. import stages
@@ -398,15 +400,41 @@ def check(spec, deadline: float, text: str, params: dict, why: list, forecast: d
     index's own tables, empty, in its ``main`` (so a name resolves as on the index, and is refused by the same words)
     and an empty temp table per view (its name and columns), bounded and authorized as a query is. Returns, only if the
     text passed, the names it may read with no database: the views, and its ``WITH`` names that name nothing else (so
-    each read of one is a ``WITH``'s, wherever it is); raises otherwise (a refusal's words in ``why``)."""
+    each read of one is a ``WITH``'s, wherever it is); raises otherwise (a refusal's words in ``why``).
+
+    A text that passed is remembered with what it passed on (the stand-in's schema, the views and their columns, the
+    words bound, whether the forecast's functions were there): the same text checked again on the same is passed at
+    once, never prepared again. A page asks the same few dozen texts every few seconds, and building the stand-in each
+    time was a third of what a page's poll cost."""
     from ..spec import itemindex, projections
+    schema = itemindex.SCHEMA + layout(getattr(spec, "items", None) or {}) + projections.SCHEMA
+    every = views(spec)
+    key = (schema, tuple(every.items()), text, tuple(sorted(params)), forecast is not None)
+    with _PASSED_LOCK:
+        if (got := _PASSED.get(key)) is not None:
+            _PASSED.move_to_end(key)
+            return set(got)
+    own = _check(spec, deadline, text, params, why, forecast, schema, every)
+    with _PASSED_LOCK:
+        _PASSED[key] = frozenset(own)
+        while len(_PASSED) > PASSED_MOST:
+            _PASSED.popitem(last=False)
+    return own
+
+
+PASSED_MOST = 512               # the texts remembered as passed (check), the least recently asked forgotten first
+_PASSED: collections.OrderedDict = collections.OrderedDict()
+_PASSED_LOCK = threading.Lock()
+
+
+def _check(spec, deadline: float, text: str, params: dict, why: list, forecast: dict | None, schema: str,
+           every: dict) -> set[str]:
     c = sqlite3.connect(":memory:", isolation_level=None)
     try:
-        c.executescript(itemindex.SCHEMA + layout(getattr(spec, "items", None) or {}) + projections.SCHEMA)
+        c.executescript(schema)
         _bounded(c, deadline, why)
         if forecast is not None:            # (the group functions, as on the index: only their names are checked)
             _group_functions(c, forecast, why)
-        every = views(spec)
         for view, cols in every.items():
             c.execute(f'create temp table "{view}" ({", ".join(chr(34) + x + chr(34) for x in cols)})')
         names = {v.lower() for v in every}
@@ -565,8 +593,9 @@ def opened(ix, spec, deadline: float, text: str | None = None, why: list | None 
     of a refusal, the authorizer's or an aggregate's. A text is run here only after it passed ``check``: SQLite does
     not tell the authorizer which view a read is for, so here a query's own read of ``main.items`` would pass.
 
-    The stages' and the forecast's views, made in Python, are copied into temp tables, only when ``text`` (every one,
-    for None) names one.
+    The views over the index are made only when ``text`` (every one, for None) names them, as the stages' and the
+    forecast's, made in Python and copied into temp tables, are: a page's poll opens dozens of these connections, and
+    making every view on each was a fifth of what it cost.
     The states each kind's items finish in (``reason``) and the query are read in one read transaction, committed on
     leaving, so a catch-up committed meanwhile is not seen, and a query joining two views sees each item the same in
     both."""
@@ -579,6 +608,8 @@ def opened(ix, spec, deadline: float, text: str | None = None, why: list | None 
         finished = _finished(c, spec)
         names = set()
         for view, select in _definitions(spec, finished).items():
+            if words is not None and view.lower() not in words:    # (only the views its text names: each reads the
+                continue                                           # index's tables alone, never another view)
             c.execute(f'create temp view "{view}" as {select}')
             names.add(view.lower())
         if words is None or words & set(stages.COLUMNS):

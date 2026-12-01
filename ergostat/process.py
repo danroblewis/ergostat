@@ -164,7 +164,13 @@ class Window:
     def __init__(self, events, spec, kinds: list[str], since: float, until: float, by: str):
         self.events, self.spec, self.kinds, self.since, self.until, self.by = events, spec, kinds, since, until, by
         self.capped: dict[str, bool] = {"events": False, "items": False}
-        self.evs = [e for e in events.query(n=MOST_EVENTS, since=since, until=until, skip=SKIP)]
+        # Drawn by states, every kind's steps are its moves from the item index; the window's events are read only for
+        # the items the map draws (an id one of its kinds' patterns matches: kind_of, and what caused what between
+        # them), never the rest of the record (a collector's runs, events no projection takes, a keyed projection's
+        # events, which name no item): those were up to MOST_EVENTS events read, each poll, for nothing.
+        by_states = by == "states" and all(stated(spec.items[k]) for k in kinds if k in spec.items)
+        scoped = ((tuple(spec.items[k].id for k in kinds if k in spec.items), ()) if by_states else None)
+        self.evs = [e for e in events.query(n=MOST_EVENTS, since=since, until=until, skip=SKIP, scoped=scoped)]
         self.capped["events"] = len(self.evs) >= MOST_EVENTS
         self.evs.sort(key=lambda e: (e["time"], e.get("seq") or 0))
         self.by_id = {e["id"]: e for e in self.evs}

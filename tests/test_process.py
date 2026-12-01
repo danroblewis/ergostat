@@ -507,3 +507,24 @@ def test_a_keyed_item_s_page_reads_its_events_through_the_index_never_the_record
     assert h["total"] == 2 and [e["move"]["to"] for e in h["events"]] == ["running", "pending"]
     d = its.detail(p.events, p.model.spec, "i-7", kind="instance")
     assert d["state"] == "running" and d["events"] == 2
+
+
+def test_a_map_by_states_reads_only_the_events_of_the_items_it_draws(p):
+    """Drawn by states, a map's steps are its items' moves from the item index; of the window's events it reads only
+    those about the items it draws (what caused what between them), never the rest of the record: a collector's runs,
+    a keyed projection's events, which name no item, events no projection takes. The Overview asks for its map every
+    few seconds; reading the newest 50,000 events each time was most of what a long run's page cost, and grew with
+    the record until the page timed out (a job system's collectors, 2026-11-30)."""
+    now = time.time()
+    seed(p, now)
+    want = pm.process(p.events, p.model.spec, ["flag", "facet"], now - 24 * H, now, "states")
+    for i in range(1500):                                       # what a busy collector's record holds besides
+        run = p.events.add("agent.started", item="feed", source="ergostat", at=now - 2 * H + i)
+        p.events.add("session.message", source="feed", causedby=run["id"], at=now - 2 * H + i,
+                     data={"session": f"s{i % 40}", "text": "x" * 200})
+        p.events.add("agent.ran", item="feed", source="ergostat", causedby=run["id"], at=now - 2 * H + i + 0.5)
+    w = pm.Window(p.events, p.model.spec, ["flag", "facet"], now - 24 * H, now, "states")
+    assert w.evs and all(str(e.get("item")).startswith(("flag/", "facet/")) for e in w.evs)
+    assert pm.process(p.events, p.model.spec, ["flag", "facet"], now - 24 * H, now, "states") == want
+    every = pm.Window(p.events, p.model.spec, ["flag"], now - 24 * H, now, "events")   # by events: every event, as before
+    assert len(every.evs) > 4500

@@ -351,3 +351,21 @@ def test_item_list_says_its_own_time_arrival_beside_when_its_events_were_recorde
     [[_, first, last, arrived, entered]] = got                 # (a row with a time column: its label first)
     assert (first, last) == (T + 600, T + 600) and (arrived, entered) == (T + 10, T + 70)
     assert rows(p, "select arrived from box")[0][-1] == T + 10
+
+
+def test_a_text_that_passed_its_check_is_not_prepared_again_and_a_refused_one_always_is(p, monkeypatch):
+    """A page asks the same few dozen texts every few seconds: one that passed the check on these views passes again
+    at once, without building the stand-in again (a third of what each of a page's polls cost on a long run); a
+    refused one is refused every time, and a text the views changed under is checked again."""
+    built = []
+    real = _itemviews._check
+    monkeypatch.setattr(_itemviews, "_check", lambda *a, **k: built.append(a[2]) or real(*a, **k))
+    _itemviews._PASSED.clear()
+    text = "select projection, count(*) as n from transitions group by projection"
+    assert rows(p, text) == [["ticket", 16]] and rows(p, text) == [["ticket", 16]]
+    assert built.count(text) == 1
+    for _ in range(2):
+        assert ask(p, "select * from main.items").get("error_kind") == "refused"
+    assert built.count("select * from main.items") == 2
+    monkeypatch.setattr(_itemviews, "views", lambda spec, real=_itemviews.views: {**real(spec), "extra": ("n",)})
+    assert rows(p, text) == [["ticket", 16]] and built.count(text) == 2

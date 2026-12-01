@@ -786,7 +786,14 @@ class Segments:
               before_seq: int | None = None, first: int | None = None,
               scoped: tuple[tuple[str, ...], tuple[str, ...]] | None = None) -> list[dict]:
         tests = []
-        if scoped is not None:                     # a system's: its projections' items, its blocks' and agents' own
+        item_test = None
+        if scoped is not None and not scoped[1]:   # items alone: told by the columns, before any event is read
+            import fnmatch
+            globs = tuple(scoped[0])
+
+            def item_test(it, globs=globs):
+                return it is not None and any(fnmatch.fnmatchcase(it, g) for g in globs)
+        elif scoped is not None:                   # a system's: its projections' items, its blocks' and agents' own
             import fnmatch
             globs, sources = scoped
 
@@ -806,7 +813,7 @@ class Segments:
             return []
         return self._scan(n=None if first is not None else n, item=item if item is not None else ..., type=type,
                           skip=tuple(skip), since=since, until=until, after_seq=after_seq, before_seq=before_seq,
-                          test=test, limit=first, key=None if source is None else ("source", source))
+                          item_test=item_test, test=test, limit=first, key=None if source is None else ("source", source))
 
     def moments(self, *, n: int, type: str | None = None, since: float | None = None, until: float | None = None,
                 skip: tuple[str, ...] = ()) -> list[tuple[float, str]]:
