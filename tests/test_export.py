@@ -104,17 +104,32 @@ def test_the_dynamics_document_has_a_row_per_part_drawn_and_the_side_lists_loops
     g = api(live, "graph", {"view": ["dynamics"]})
     rows = {r["name"]: r for r in t["Variables"]}
     assert sorted(rows) == drawn_parts(g) and len(t["Variables"]) == len(rows)
-    assert rows["inbox"]["kind"] == "stock" and rows["inbox"]["unit"] == "files"
-    assert "sensor main, every 5 s" in rows["inbox"]["equation or sensor"], rows["inbox"]
     assert rows["pressure"]["kind"] == "auxiliary" and rows["pressure"]["equation or sensor"] == "stock.inbox * 2"
-    flows = {n["label"]: n for n in g["nodes"] if n["kind"] in ("valve", "disturbance")}
-    assert rows["processed"]["equation or sensor"] == flows["processed"]["equation"]      # the panel's words
-    assert rows["arrivals"]["equation or sensor"] == "2 per hour, declared: a constant"
     assert any(r["kind"] == "goal" for r in t["Variables"])
-    assert t["Flows per stock"] == [{"stock": "inbox", "in": "arrivals", "out": "processed"}]
+    # the top level draws what it contains and desk as one box (docs/proposals/hierarchical-views.md, the owner's
+    # decision 1): desk's stock and flows are rows of desk's document, the loop through desk drawn "inside desk" here
+    assert "inbox" not in rows and any(n["kind"] == "system" and n["label"] == "desk" for n in g["nodes"])
+    assert t["Flows per stock"] == []
     loops = [r["name"] for r in t["Feedback loops"]]
     assert loops and loops == [c["name"] for c, _ in side_list(g)]
     assert all(r["goal it closes"] == "inbox-short" and r["polarity"] in ("R", "B", "?") for r in t["Feedback loops"])
+    assert all(r["drawn"] == "inside desk" for r in t["Feedback loops"])
+
+    got = api(live, "export", {"view": ["dynamics"], "format": ["json"], "system": ["desk"]})
+    md, t = got["markdown"], tables(got["markdown"])
+    assert "- System: desk" in md and re.fullmatch(r"small-desk-dynamics-\d{4}-\d\d-\d\d\.md", got["file"])
+    g = api(live, "graph", {"view": ["dynamics"], "system": ["desk"]})
+    rows = {r["name"]: r for r in t["Variables"]}
+    assert sorted(rows) == drawn_parts(g) and len(t["Variables"]) == len(rows)
+    assert rows["inbox"]["kind"] == "stock" and rows["inbox"]["unit"] == "files"
+    assert "sensor main, every 5 s" in rows["inbox"]["equation or sensor"], rows["inbox"]
+    flows = {n["label"]: n for n in g["nodes"] if n["kind"] in ("valve", "disturbance")}
+    assert rows["processed"]["equation or sensor"] == flows["processed"]["equation"]      # the panel's words
+    assert rows["arrivals"]["equation or sensor"] == "2 per hour, declared: a constant"
+    assert t["Flows per stock"] == [{"stock": "inbox", "in": "arrivals", "out": "processed"}]
+    loops = [r["name"] for r in t["Feedback loops"]]
+    assert loops and loops == [c["name"] for c, _ in side_list(g)]
+    assert all(r["polarity"] in ("R", "B", "?") for r in t["Feedback loops"])
 
 
 def test_the_blocks_document_has_a_row_per_goal_in_view_with_the_panels_law(tmp_path):
