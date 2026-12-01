@@ -35,6 +35,8 @@ GONE = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)    # the 
 EVENTS_MOST = 1000                   # the most events one answer carries (``n``); page through with ``after``
 FILE_LIMIT = 20 * 1024 * 1024        # a file an item names is shown up to this size
 KEPT_MOST = 256                      # the answers kept (Live.keep): the least recently used goes first
+SNAP_FRESH = 1.5                     # a live snapshot is made again when it is older than this (Live.moment) ...
+SNAP_STALE = 30.0                    # ... and, while one request makes it, the others take the last up to this old
 # every path but the server's own (/api, /static, /remote: spec/dashboards.py RESERVED) is the page, whose routes the
 # model names: its dashboards, its projections and their items, then ergostat's own pages (web/ui/src/lib/routes.ts, SPEC §4f)
 UNCOUNTED = ("ergostat.unexplained",)   # built-ins whose objects only a stock that lists them makes (modelling's events
@@ -254,7 +256,10 @@ class Live:
         every few seconds, and each would otherwise estimate it all again. Kept 1.5s; a past
         moment (``at``) is kept until the model changes. Made once however many ask at once: on a
         long record, requests that each made their own (and kept making it after their clients gave
-        up) were what left every later answer waiting."""
+        up) were what left every later answer waiting. While one request makes the next, the others
+        answer from the last (at most SNAP_STALE old) rather than wait: on a long run's record a
+        snapshot took longer to make than it was kept, so every panel of a page waited on one in turn
+        (2026-12-01: half of the page's request time was spent waiting here)."""
         return self.moment(p, window, at)[0]
 
     def moment(self, p, window: float, at: float | None):
@@ -265,12 +270,14 @@ class Live:
         while True:
             with self._lock:
                 got = self._snaps.get(key)
-                if got and (at is not None or time.time() - got[0] < 1.5):
+                if got and (at is not None or time.time() - got[0] < SNAP_FRESH):
                     return got[1], got[2]
                 busy = self._making.get(key)
                 if busy is None:                       # this request makes it; the others asking meanwhile wait for it
                     busy = self._making[key] = threading.Event()
                     break
+                if got and time.time() - got[0] < SNAP_STALE:   # (or take the last, a few seconds old, meanwhile)
+                    return got[1], got[2]
             busy.wait(120)
         try:
             snap = st.snapshot(p, window, at)

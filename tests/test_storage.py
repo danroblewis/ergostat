@@ -110,6 +110,37 @@ def test_one_snapshot_is_made_however_many_ask_at_once(project, monkeypatch):
     assert len(made) == 1 and len(got) == 8 and all(g is got[0] for g in got)
 
 
+def test_while_the_next_snapshot_is_made_the_others_answer_from_the_last(project, monkeypatch):
+    """Past its 1.5 s, one request makes the next snapshot and the others asking meanwhile take the last one, never
+    waiting for it: on a long run's record a snapshot took longer to make than it was kept, so a page's panels queued
+    behind one making after another. One with none yet to take still waits for the one being made."""
+    import threading
+
+    from ergostat import state as st
+    from ergostat.web import server as ws
+    real, made, go = st.snapshot, [], threading.Event()
+
+    def slow(*a, **k):
+        made.append(1)
+        if len(made) > 1:
+            go.wait(10)
+        return real(*a, **k)
+    monkeypatch.setattr(st, "snapshot", slow)
+    live = ws.Live(project)
+    first = live.snapshot(project, 3600.0, None)
+    monkeypatch.setattr(ws, "SNAP_FRESH", 0.0)              # (it is past its time at once)
+    maker = threading.Thread(target=lambda: live.snapshot(project, 3600.0, None))
+    maker.start()
+    while len(made) < 2:
+        time.sleep(0.01)
+    t = time.monotonic()
+    others = [live.snapshot(project, 3600.0, None) for _ in range(5)]
+    assert time.monotonic() - t < 1.0 and all(o is first for o in others) and len(made) == 2
+    go.set()
+    maker.join()
+    assert live.snapshot(project, 3600.0, None) is not first    # (none being made: this one makes its own)
+
+
 def test_a_record_made_before_the_segmented_log_stays_on_sqlite(tmp_path):
     """Upgrading never hides a project's history: an existing events.db is read unless the YAML names a backend."""
     from ergostat.storage import Storage, events_backend, parse
