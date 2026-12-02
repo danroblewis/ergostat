@@ -415,6 +415,58 @@ def pytest_unconfigure(config):
     _vm_stop()
 
 
+_RAN: set[str] = set()          # the run's tests (its controller's, under xdist): to name one that left a process
+
+
+def pytest_runtest_logreport(report):
+    _RAN.add(report.nodeid)
+
+
+def _tests_of(path: str, basetemp: Path) -> list[str]:
+    """The tests whose tmp folder holds ``path``: pytest names it for the test (\\W as _, 30 characters at most) and a
+    number; under xdist it is in the worker's folder (popen-gwN)."""
+    import re
+    try:
+        rel = Path(path).resolve().relative_to(basetemp.resolve()).parts
+    except ValueError:
+        return [path]
+    rel = rel[1:] if rel and rel[0].startswith("popen-gw") else rel
+    if not rel:
+        return [path]
+    names = [n for n in _RAN if (m := re.sub(r"\W", "_", n.rpartition("::")[2])[:30])
+             and rel[0].startswith(m) and rel[0][len(m):].isdigit()]
+    return sorted(names) or [rel[0]]
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session, exitstatus):
+    """Nothing a test started outlives the run: in the run's own process (under xdist its controller, once its
+    workers are down, so a worker killed mid-test is covered too), every process still naming a path under the run's
+    tmp folder is killed with its group. A compute worker's keeper among them fails the run, naming its test: it is
+    in a session of its own, and waits a day for its ``done`` (tests/leftovers.py)."""
+    from tests import leftovers
+    basetemp = getattr(getattr(session.config, "_tmp_path_factory", None), "_basetemp", None)
+    if hasattr(session.config, "workerinput") or basetemp is None:
+        return
+    left = leftovers.killed(basetemp)
+    if not left:
+        return
+    keep = leftovers.keepers(left)
+    roots = {c.partition("--root ")[2].split()[0] for c in (x["cmd"] for x in keep) if "--root " in c}
+    tests = sorted({t for r in roots for t in _tests_of(r, basetemp)})
+    head = (f"{len(left)} process(es) left going under this run's tmp folder ({basetemp}), killed with their groups"
+            + (f"; compute workers among them, left by: {', '.join(tests)}" if keep else ""))
+    rep = session.config.pluginmanager.get_plugin("terminalreporter")
+    if rep:
+        rep.write_sep("=", "processes left going", red=bool(keep), yellow=not keep)
+        rep.write_line(head)
+        rep.write_line(leftovers.said(left))
+    else:
+        print(head, leftovers.said(left), sep="\n", file=sys.stderr)
+    if keep:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 @pytest.fixture(scope="session", autouse=True)
 def vm():
     """This run's VictoriaMetrics (``_vm_start``), its URL: every test's record keeps its readings there, each under

@@ -25,6 +25,7 @@ from ergostat.spec import adopt, read
 from ergostat.spec import items as its
 from ergostat.spec.engine import Engine
 from ergostat.store import Project
+from tests import leftovers
 
 PY = shlex.quote(sys.executable)
 
@@ -87,6 +88,19 @@ blocks:
 def _stopping_cleared():
     yield
     runner.STOPPING.clear()
+
+
+@pytest.fixture(autouse=True)
+def _nothing_left(tmp_path):
+    """After the test and its ``daemons`` (torn down first): no process naming its folder goes on, a keeper above all
+    (in a session of its own, it outlives the test and its worker). One still going 10 s on is killed with its group,
+    and the test fails: its own stop path left it. (A worker killed mid-test: tests/conftest.py's session guard.)"""
+    yield
+    if leftovers.gone(tmp_path):
+        left = leftovers.killed(tmp_path)
+        if left:
+            pytest.fail(f"{len(left)} process(es) left going, killed with their groups:\n{leftovers.said(left)}",
+                        pytrace=False)
 
 
 def wait_for(cond, seconds=30.0):
