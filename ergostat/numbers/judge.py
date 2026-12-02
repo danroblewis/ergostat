@@ -524,7 +524,7 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 out[verdict] += 1
                 out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
                 continue
-            if x.get("explains") and x["state"] in ("checked", "testing"):   # events no projection takes: judged
+            if (x.get("explains") or x.get("widens")) and x["state"] in ("checked", "testing"):   # events no projection takes: judged
                 from . import unexplained as ux                              # on what it takes (unexplained.judged)
                 try:
                     verdict, why, ev = ux.judged(p, x, spec)

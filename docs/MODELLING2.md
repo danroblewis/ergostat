@@ -27,7 +27,7 @@ Remove the `with:` settings only `modelling` takes (`ai`, `ai-daily`, `model`, `
 | `coverage` | 0.05 | the share of events read that may stay unexplained before the candidate finder stops drafting |
 | `backfill` | 100000 | the first read starts this many events back from the record's end; never the whole record |
 | `ignore-events` | [] | events left unexplained on purpose (`'debug.*'`, `'collector-x debug.*'`) |
-| `every` | 15s | how often new events are folded, and the least time between each step's runs |
+| `every` | 10s | how often new events are folded, and the least time between each step's runs |
 
 Then `ergostat check`, and restart (or let the engine reload).
 

@@ -672,7 +672,7 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
     said = (f"of {t['read']} events it targets, {t['before']} unexplained before and {t['after']} with it")
     if worse:
         return "failed", f"{said}; but it adds " + "; ".join(worse[:4]), ev
-    if fell <= 0:
+    if fell <= 0 and not x.get("widens"):     # (a widening, modelling2: judged on what it keeps explained)
         return "failed", f"{said}: it explains none of them", ev
     warns = [g for g in ev["findings"] if g["level"] == "warn"]
     return "passed", f"{said}: it explains {fell}, and adds no event with no key, no refusal, contradiction, split " \

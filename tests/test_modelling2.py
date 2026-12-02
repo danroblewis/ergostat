@@ -131,18 +131,13 @@ def test_a_stream_becomes_a_written_projection_under_accept_all(tmp_path, monkey
     assert m2.main(["keys"]) == 0
     keyed = [e["data"] for e in p.events.query(n=None, type="ergostat.key.keyed")]
     assert any(k["key"] == "data.order_id" for k in keyed), keyed
-    assert m2.main(["candidates"]) == 0
-    assert m2.main(["validate"]) == 0
-    (v,) = [e for e in p.events.query(n=None, type="ergostat.candidate.validated")]
-    assert v["data"]["fitness"] >= 0.95 and v["data"]["violations"] == 0
-    assert m2.main(["write"]) == 0
-    got = jd.run(again(p), "judge")
-    assert got["accepted"] == 1, got["verdicts"]
+    # the key finder's pass ran the rest back to back: candidate, validated, proposed, judged and written, at once
+    v = [e for e in p.events.query(n=None, type="ergostat.candidate.validated") if e["data"].get("fitness") is not None]
+    assert v and v[0]["data"]["fitness"] >= 0.95 and v[0]["data"]["violations"] == 0
     text = (tmp_path / "ergostat.yaml").read_text()
     assert "  order:" in text and "# inferred:" in text      # marked inferred (invariant 11)
     p = again(p)
     assert "order" in p.model.spec.items
-    assert m2.main(["write"]) == 0
     assert p.events.query(n=1, type="ergostat.candidate.written")
     # never twice: inferred again, the candidate duplicates the projection the model has now
     assert m2.main(["keys"]) == 0 and m2.main(["candidates"]) == 0
@@ -185,3 +180,120 @@ def test_the_store_value_index_and_sample_stay_bounded(tmp_path, monkeypatch):
     with st.opened(None, tmp_path / "db") as c:
         assert c.execute("select count(*) from sample").fetchone()[0] <= 3 * 20
         assert c.execute("select count(*) from vc").fetchone()[0] <= 50
+
+
+def test_several_validated_candidates_are_written_in_one_change(tmp_path, monkeypatch):
+    """Two kinds of object at once: one change, judged and written once, the model reloaded once."""
+    p = project(tmp_path)
+    orders(p, 40)
+    t = time.time() - 1800
+    for i in range(30):
+        for k, s in enumerate(["booked", "boarded", "landed"]):
+            p.events.add(f"flight.{s}", source="airline", at=t + i * 20 + k * 5,
+                         data={"flight": f"FL{300 + i}", "gate": f"g{i % 5}", "phase": s})
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    made = [e for e in p.events.query(n=None, type="ergostat.model-change.made")]
+    assert len(made) == 1 and "2 projections" in made[0]["data"]["title"], [e["data"]["title"] for e in made]
+    accepted = p.events.query(n=None, type="ergostat.model-change.accepted")
+    assert len(accepted) == 1
+    p = again(p)
+    assert {"order", "flight"} <= set(p.model.spec.items)
+    assert len(p.events.query(n=None, type="ergostat.candidate.written")) == 2
+
+
+# ---- lifecycles longer than the backfill window (the owner's feature flags, 2026-12-02)
+
+FLAG_TYPES = ("flag.created", "flag.updated", "flag.done")
+
+
+def flags(p: Project, n: int = 300, days: float = 60.0, life: float = 20.0, noise: int = 6, key: str = "flag") -> None:
+    """Feature flags, each created, updated now and then, and done about ``life`` days later, created evenly over
+    ``days``; with other work's events between, so the newest events cover only the last stretch: the flags created
+    there mostly not done yet, those done there mostly created before it."""
+    rng = random.Random(11)
+    end = time.time() - 60
+    start = end - days * 86400
+    evs = []
+    for i in range(n):
+        born = start + days * 86400 * i / n + days * 86400 / n * rng.random()
+        fid = f"ff-{4000 + i}"
+        evs.append((born, "flag.created", {key: fid, "owner": f"team-{i % 5}", "title": f"flag-{i}"}))
+        for k in range(2):
+            evs.append((born + life * 86400 * (k + 1) / 3, "flag.updated", {key: fid, "percent": 25 * (k + 1)}))
+        evs.append((born + life * 86400 * (0.9 + 0.2 * rng.random()), "flag.done", {key: fid, "owner": f"team-{i % 5}"}))
+    for j in range(n * noise):
+        evs.append((start + days * 86400 * rng.random(), "build.finished", {"build": f"b{j}", "ms": 1000 + j % 97}))
+    for t, typ, data in sorted(evs, key=lambda x: x[0]):
+        if t < end:
+            p.events.add(typ, source="flags" if typ.startswith("flag.") else "ci", at=t, data=data)
+
+
+def takers(spec, types, source) -> dict:
+    return {n: [t for t in types if k.reads({"type": t, "source": source, "data": {}})]
+            for n, k in spec.items.items() if not n.startswith("ergostat.")}
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("key", ["flag", "name"])
+def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_object(tmp_path, monkeypatch, key):
+    """Named for its object: the key field's stem (flag), or, when the key is a generic word (name), the family its
+    types share (flag of flag.created), never a state (created)."""
+    p = project(tmp_path)
+    flags(p, key=key)
+    total = p.events.last_seq()
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold", "--backfill", str(total // 5)]) == 0       # the newest fifth: about the last 12 days
+    assert m2.main(["keys"]) == 0
+    got = {n: t for n, t in takers(again(p).model.spec, FLAG_TYPES, "flags").items() if t}
+    assert got == {"flag": list(FLAG_TYPES)}, got
+
+
+def test_two_written_halves_are_widened_into_one(tmp_path, monkeypatch):
+    """The owner's model already holds the flags split in two (written before the join was fixed): the search over the
+    newest events proposes the one projection that takes all three, in place of the better-named half, and the other
+    half taken away, one change through the judge (written under accept: all)."""
+    p = project(tmp_path)
+    flags(p)
+    text = (tmp_path / "ergostat.yaml").read_text() + textwrap.dedent("""\
+        projections:
+          flag:
+            query: (source == 'flags' and type == 'flag.done')
+            key: flag
+            fields: {flag: null}
+            events:
+              done: {when: source == 'flags' and type == 'flag.done', flag: data.flag}
+          created:
+            query: (source == 'flags' and type == 'flag.created')
+            key: flag
+            fields: {flag: null}
+            events:
+              created: {when: source == 'flags' and type == 'flag.created', flag: data.flag}
+        """)
+    (tmp_path / "ergostat.yaml").write_text(text)
+    p = again(p)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold", "--backfill", str(p.events.last_seq() // 5)]) == 0
+    assert m2.main(["keys"]) == 0
+    got = {n: t for n, t in takers(again(p).model.spec, FLAG_TYPES, "flags").items() if t}
+    assert got == {"flag": list(FLAG_TYPES)}, got
+
+
+def test_two_objects_sharing_an_id_stay_apart(tmp_path, monkeypatch):
+    """A CI run and the rollout named by the same run: other type families, other shapes: never joined."""
+    p = project(tmp_path)
+    t = time.time() - 3600
+    for i in range(40):
+        rid = f"run-{900 + i}"
+        for k, s in enumerate(["queued", "running", "passed"]):
+            p.events.add("ci.run", source="deploy", at=t + i * 40 + k * 3,
+                         data={"run": rid, "status": s, "author": f"dev{i % 4}", "commit": f"c{i:04x}"})
+        for k, s in enumerate(["Progressing", "Complete"]):
+            p.events.add("cd.rollout", source="deploy", at=t + i * 40 + 12 + k * 5,
+                         data={"run": rid, "phase": s, "service": f"svc{i % 3}", "replicas": 3})
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    got = {n: t for n, t in takers(again(p).model.spec, ("ci.run", "cd.rollout"), "deploy").items() if t}
+    assert sorted(map(tuple, got.values())) == [("cd.rollout",), ("ci.run",)], got

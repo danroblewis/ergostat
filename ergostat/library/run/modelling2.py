@@ -167,12 +167,32 @@ def keys_due(argv: list[str]) -> int:
 def keys(argv: list[str]) -> int:
     """The inference over the sample: key items written, drafts kept for the candidate finder."""
     ap = argparse.ArgumentParser(prog="modelling2 keys")
-    ap.parse_args(argv)
+    ap.add_argument("--fitness", type=float, default=0.95)
+    a = ap.parse_args(argv)
     drain()
     p = project()
     got = search(p)
     note(f"keys: {got['classes']} classes, {got['keys']} keys written, {got['drafts']} drafts in {got['seconds']:.1f}s")
+    onward(p, a.fitness)
     return 0
+
+
+def onward(p, fitness: float, path=None) -> dict:
+    """The steps that hand work to each other run back to back in one pass (the owner, 2026-12-02: "It takes a
+    while"): what the key search drafted is made candidates, validated, proposed, judged and written now, not each a
+    sensor's reading and a block's start later. Each step's own block still runs on its goal, for what this pass
+    leaves (a candidate drafted while the record was too thin, a change the judge could not decide yet)."""
+    t = time.perf_counter()
+    said = {}
+    said["candidates"] = draft_candidates(p, path)
+    said["validated"] = validate_all(p, fitness, most=50, path=path)
+    said["write"] = write_all(p, path)
+    if said["write"]["proposed"]:
+        from ...numbers import judge as jd
+        said["judge"] = {k: v for k, v in jd.run(p, "judge").items() if k in ("passed", "failed", "accepted")}
+        said["written"] = write_all(p, path)
+    note("onward: " + "; ".join(f"{k} {v}" for k, v in said.items()) + f" ({time.perf_counter() - t:.1f}s)")
+    return said
 
 
 def search(p, path=None) -> dict:
@@ -273,14 +293,15 @@ def measured(pj: dict, rows: list[dict]) -> bool:
     from ...numbers.projinfer import infer as inf
     keys = {k for v in pj["classes"].values() for k in v["key"]}
     ix = [i for v in pj["_item_rows"].values() for i in v][:2000]
-    if not ix or len(ix) < 2 * max(1, pj["items"]):
+    if not ix:
         return False
     share = []
     for i in ix:
         vals = [x for p_, x in rows[i].items() if p_ not in keys and p_.startswith("data.") and not p_.endswith("~last")]
         if vals:
-            share.append(sum(1 for x in vals if inf.numeric(x) and not isinstance(x, bool)) / len(vals))
-    if not share or sum(share) / len(share) < 0.4:
+            share.append(sum(1 for x in vals if (inf.numeric(x) or (isinstance(x, str) and inf.QTY_RE.match(x)))
+                             and not isinstance(x, bool)) / len(vals))
+    if not share or sum(share) / len(share) < (0.4 if len(ix) >= 2 * max(1, pj["items"]) else 0.6):
         return False
     return not pj.get("state_field")
 
@@ -303,6 +324,9 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
         size[fam] = len(ix)
         shape[fam] = set().union(*(rows[i].keys() for i in ix[:200])) if ix else set()
     fams = [f for f in by if size[f] >= LEAST]
+    kin = {f: (str(inf.FAM_ST.get(f, ("", ""))[0]), str(inf.FAM_ST.get(f, ("", ""))[1]).rsplit(".", 1)[0]) for f in by}
+    if len({kin[f] for f in fams}) < 2:
+        return [pj]                                  # one source's one family of types: one lifecycle, never split
     if len(fams) < 2 or any(len(shape[a] & shape[b]) / max(1, len(shape[a] | shape[b])) >= 0.5
                             for a in fams for b in fams if a < b):
         return [pj]
@@ -329,6 +353,69 @@ def inherit(evs: list[dict]) -> list[dict]:
                 e = {**e, "item": cause["item"]}
         out.append(e)
     return out
+
+
+def takers(spec, evs: list[dict], families: list) -> dict:
+    """The model's own projections that take (read, with a key) most of the candidate's sampled events of one of its
+    families: each with the families it takes."""
+    out: dict = {}
+    for s_, t in families:
+        mine = [e for e in evs if e.get("source") == s_ and e.get("type") == t][:300]
+        if not mine:
+            continue
+        for name, k in (spec.items or {}).items():
+            if name.startswith("ergostat.") or getattr(k, "where", None) is None:
+                continue
+            n = 0
+            for e in mine:
+                try:
+                    n += bool(k.reads(e) and k.keys_of(e))
+                except Exception:                    # noqa: BLE001
+                    continue
+            if n >= 0.5 * len(mine):
+                out.setdefault(name, set()).add((s_, t))
+    return out
+
+
+def widening(spec, evs: list[dict], x: dict) -> dict | None:
+    """A candidate that takes what projections of the model take, and more of one lifecycle (their families all its
+    own, and it more than any one of them): ``{keep, remove}``, the projection it is written over (the one of its
+    name, else the one taking most) and the others it supersedes. None when it widens none."""
+    fams = {tuple(f) for f in x.get("families") or []}
+    got = takers(spec, evs, list(fams))
+    if not got or any(not v <= fams for v in got.values()) or max(len(v) for v in got.values()) >= len(fams):
+        return None
+    keep = x["name"] if x["name"] in got else max(got, key=lambda n: (len(got[n]), n))
+    return {"keep": keep, "remove": sorted(n for n in got if n != keep)}
+
+
+def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
+    """The change that writes the widened projection over the one it keeps and takes the others away: one edit,
+    stamped inferred, citing the unexplained groups it takes (``widens`` lets the judge pass it on what it keeps
+    explained, when none is unexplained)."""
+    from ...numbers import display
+    from ...numbers import yamledit as ye
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    name, body = trying.body_of(w["keep"], x["yaml"])
+    said = f"# inferred: {PENDING} (widened by modelling2's programs: {', '.join(['the kinds of event of ' + n for n in w['remove']] or ['more kinds of event'])})\n"
+    edit, _, _ = trying.placed(p, spec, w["keep"], said + body)
+    edits = [edit]
+    for n in w["remove"]:
+        f, at = display._projection_line(spec, n)
+        edits.append(ye.remove_entry(f, at))
+    files: dict = {}
+    for e in edits:
+        files.setdefault(e.file, []).append(e)
+    merged = [ye.merge(es).as_dict() for es in files.values()]
+    says = (f"projection {w['keep']} widened to every kind of event of its objects' lifecycle"
+            + (f", superseding {', '.join(w['remove'])}" if w["remove"] else "")
+            + f": validated on {x.get('events')} sampled events, fitness {x.get('fitness')}, no violation")
+    return {"kind": "structure", "parts": [f"items.{w['keep']}", *(f"items.{n}" for n in w["remove"])],
+            "title": f"projection {w['keep']} widened" + (f" (superseding {', '.join(w['remove'])})" if w["remove"] else ""),
+            "edit": {"files": merged}, "drafted": {w["keep"]: said + body}, "confidence": 0.7,
+            "widens": {"keep": w["keep"], "remove": w["remove"]},
+            "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}]}
 
 
 def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None) -> str | None:
@@ -385,10 +472,11 @@ def draft_candidates(p, path=None) -> dict:
                 name, i = f"{base}-{i}", i + 1
             names.add(name)
         why = d["why"] or (f"too little evidence yet: {d['events']} of its events sampled (it needs {LEAST})"
-                           if d["events"] < LEAST else None) or (
-                           f"duplicates projection {dup}: it takes {ident}'s events with a key already"
-                           if (dup := _model_overlap(p, spec, evs, set(d["target"]),
-                                                     old["name"] if old and old.get("was_written") else None)) else None)
+                           if d["events"] < LEAST else None)
+        if why is None:
+            dup = _model_overlap(p, spec, evs, set(d["target"]), old["name"] if old and old.get("was_written") else None)
+            if dup and not widening(spec, evs, {"name": name, "families": d["families"]}):
+                why = f"duplicates projection {dup}: it takes {ident}'s events with a key already"
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
                 "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why}
@@ -522,12 +610,16 @@ def write_all(p, path=None) -> dict:
     before = snapshot(cands)
     changes = pr.stored(p) if any(x.get("change") for x in cands.values()) else {}
     reqs = None
+    ready: list = []
     for x in cands.values():
         if x["state"] != "validated":
             continue
         if x.get("change"):                                   # proposed: follow its change
             ch = changes.get(x["change"]) or {}
             s = ch.get("state")
+            if s in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
+                x.update(change=None, alone=True, batch=None)  # a change of several that failed: each tried alone
+                continue
             if s in ("accepted", "verified"):
                 x["state"] = "written"
                 put(p, CANDIDATE, x["item"], "written", {"change": pr.item_of(x["change"]), "why": None})
@@ -537,6 +629,30 @@ def write_all(p, path=None) -> dict:
                 x.update(state="rejected", why=f"its change was {s}: {why}"[:400], change=None)
                 put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
                 out["rejected"] += 1
+            continue
+        w = widening(spec, evs, x)
+        if w is not None:
+            if reqs is None:
+                ux.sync(p, spec)
+                reqs = [r for r in rq.stored(p).values() if r.get("source") == ux.SOURCE
+                        and r.get("state") in ("open", "held", "proposed")]
+            fams = {(s_, t) for s_, t in x["families"]}
+            ids = [r["id"] for r in reqs if ((r.get("group") or {}).get("source"), (r.get("group") or {}).get("type")) in fams]
+            try:
+                raw = widened(p, spec, x, w, ids)
+                got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "candidate-writer", raw,
+                                run=os.environ.get("ERGOSTAT_RUN") or None)
+            except Exception as e:                   # noqa: BLE001 - one that cannot be made is said, the rest go on
+                got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
+            if got["status"] == "not-proposed":
+                x.update(state="rejected", why=f"its widening of {w['keep']} not proposed: {got['why']}"[:400])
+                put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+                out["rejected"] += 1
+                continue
+            x.update(change=got["id"], batch=1, name=w["keep"], was_written=True)
+            put(p, CANDIDATE, x["item"], "validated", {"change": pr.item_of(got["id"]), "widens": w,
+                                                       "why": f"widens {w['keep']}" + (f", superseding {', '.join(w['remove'])}" if w["remove"] else "")})
+            out["proposed"] += 1
             continue
         mine = x["name"] if x.get("was_written") else None    # drifting: drafted again, in place of its own
         dup = _model_overlap(p, spec, evs, set(x["target"]), mine)
@@ -556,23 +672,59 @@ def write_all(p, path=None) -> dict:
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
-        raw = ux.proposal_of(p, spec, {"name": x["name"], "yaml": x["yaml"], "requests": mine,
-                                       "title": f"projection {x['name']} inferred from the record",
-                                       "says": f"a projection {x['name']} inferred by modelling2's programs (no AI): "
-                                               f"fitness {x.get('fitness')} on {x.get('events')} sampled events, "
-                                               f"no violation", "confidence": 0.7})
-        by = os.environ.get("ERGOSTAT_BLOCK") or "candidate-writer"
+        ready.append((x, mine))
+    together = [r for r in ready if not r[0].get("alone")]
+    groups = ([together] if len(together) > 1 else [[r] for r in together]) + [[r] for r in ready if r[0].get("alone")]
+    by = os.environ.get("ERGOSTAT_BLOCK") or "candidate-writer"
+    for group in groups:
+        if len(group) == 1:
+            x, mine = group[0]
+            raw = ux.proposal_of(p, spec, {"name": x["name"], "yaml": x["yaml"], "requests": mine,
+                                           "title": f"projection {x['name']} inferred from the record",
+                                           "says": f"a projection {x['name']} inferred by modelling2's programs (no "
+                                                   f"AI): fitness {x.get('fitness')} on {x.get('events')} sampled "
+                                                   f"events, no violation", "confidence": 0.7})
+        else:
+            raw = several(p, [g[0] for g in group], sorted({i for g in group for i in g[1]}))
         got = im.submit(p, by, raw, run=os.environ.get("ERGOSTAT_RUN") or None)
-        if got["status"] == "not-proposed":
-            x.update(state="rejected", why=f"not proposed: {got['why']}"[:400])
-            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
-            out["rejected"] += 1
-            continue
-        x["change"] = got["id"]
-        put(p, CANDIDATE, x["item"], "validated", {"change": pr.item_of(got["id"]), "why": "with the judge"})
-        out["proposed"] += 1
+        for x, _ in group:
+            if got["status"] == "not-proposed":
+                if len(group) > 1:                          # tried alone next time
+                    x["alone"] = True
+                    continue
+                x.update(state="rejected", why=f"not proposed: {got['why']}"[:400])
+                put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+                out["rejected"] += 1
+                continue
+            x["change"], x["batch"] = got["id"], len(group)
+            put(p, CANDIDATE, x["item"], "validated", {"change": pr.item_of(got["id"]), "why": "with the judge"})
+            out["proposed"] += 1
     saved(p, path, cands, before)
     return out
+
+
+def several(p, xs: list[dict], ids: list[str]) -> dict:
+    """Several validated candidates as one change to the projections: each added at the end of ``projections:`` in
+    the main file, stamped inferred (invariant 11), citing every unexplained group they take; judged as one (each
+    projection reviewed as the workbench reviews it), written as one, the model reloaded once."""
+    from pathlib import Path
+
+    from ...numbers import yamledit as ye
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    said = f"# inferred: {PENDING} (drafted by modelling2's programs for events no projection took)"
+    entries, drafted = [], {}
+    for x in xs:
+        name, body = trying.body_of(x["name"], x["yaml"])
+        lines = [x_.rstrip() for x_ in body.strip("\n").splitlines()]
+        entries.append([f"  {name}:", f"    {said}", *(("    " + y) if y else "" for y in lines)])
+        drafted[name] = said + "\n" + body
+    edit = ye.add_entries(Path(p.model.path), "projections", entries)
+    names = ", ".join(x["name"] for x in xs)
+    return {"kind": "structure", "parts": [], "title": f"{len(xs)} projections inferred from the record ({names})"[:200],
+            "edit": {"files": [edit.as_dict()]}, "drafted": drafted, "confidence": 0.7,
+            "reasons": [{"says": f"projections {names} inferred by modelling2's programs (no AI), each validated on its "
+                                 f"sampled events with no violation", "evidence": f"request:{i}"} for i in ids]}
 
 
 def drift(argv: list[str]) -> int:

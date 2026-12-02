@@ -33,6 +33,7 @@ from .flat import values
 
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
 NUM_RE = re.compile(r"^-?\d+(\.\d+)?$")
+MEASURE_RE = re.compile(r"(?i)(count|sum|total|bytes|size|latency|duration|ms$|seconds|percent|ratio|avg|mean|max|min$|p\d\d)")
 QTY_RE = re.compile(r"^-?\d+(\.\d+)?(n|u|m|k|Ki|Mi|Gi|Ti|K|M|G|T|ms|s|%)$")
 
 
@@ -413,7 +414,7 @@ def cadence(rows, times, idx, path, most=60) -> float:
     return steady / len(vals)
 
 
-def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | None:
+def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str | None = None) -> dict | None:
     """The field(s) class idx is about, with the evidence for it."""
     n = len(idx)
     present = Counter(p for i in idx for p in rows[i])
@@ -432,11 +433,14 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
             continue          # it names another event (caused-by): a link between events, not an object
         if all(NUM_RE.match(v) for v in distinct) and sorted(len(v) for v in distinct)[len(distinct) // 2] < 3:
             continue          # small whole numbers: counts, not names
+        if all(NUM_RE.match(v) for v in distinct) and MEASURE_RE.search(p.rsplit(".", 1)[-1]):
+            continue          # a number named as a measure (a count, bytes, a latency): never an object's name
         rec = sum(1 for v in vals if vc[vkey(p, v)] >= 2) / len(vals)
         once = len(distinct) >= 0.98 * len(vals) and len(vals) >= 3 and p not in envelope
-        if rec < 0.5 and not once:
+        if rec < 0.5 and not once and p != forced:
             continue          # the event's own id: seen once, it names no object
-        cands.append({"path": p, "card": len(distinct), "rec": rec, "once": rec < 0.5,
+        cands.append({"path": p, "card": len(distinct), "rec": rec, "once": rec < 0.5 and p != forced,
+                      "forced": p == forced,
                       "numeric": all(NUM_RE.match(v) for v in distinct),
                       "boolean": distinct <= {"true", "false"},
                       "reach": sum(vc[vkey(p, v)] for v in distinct) / len(distinct)})
@@ -468,7 +472,9 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
     tried = []
     for c in cands:
         why = None
-        if c["det"] >= 0.98 or c["card"] <= 1 or c["once"]:
+        if c.get("forced"):
+            why = "the key its family of types shares (each kind of event of it names the same objects by it)"
+        elif c["det"] >= 0.98 or c["card"] <= 1 or c["once"]:
             why = "its groups agree on the class's other fields"
         elif CHANCE and c["det"] >= 0.9 and c["gain"] >= 0.8 and "[]" not in c["path"]:
             why = f"its groups agree beyond chance ({c['det']:.2f} against {c['base']:.2f})"
@@ -477,6 +483,8 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
         elif CHANCE and c["lifetime"] is not None and c["lifetime"] <= 0.5 and c["card"] >= 3 and c["rec"] >= 0.9 \
                 and "[]" not in c["path"] and not c.get("numeric"):
             why = f"its values come and go (each lives {c['lifetime']:.2f} of the record) and recur: objects"
+        if why is None and c["path"] in prefer and c["rec"] >= 0.9 and not c.get("numeric") and c["card"] >= 2:
+            why = "the field its source's other kinds of event are keyed by, its values recurring there"
         c["passed"], c["why"] = why is not None, why or (
             f"its groups agree no more than chance ({c['det']:.2f} against {c['base']:.2f})")
         tried.append(c)
@@ -491,7 +499,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
               and 2 <= len({str(rows[i].get(p)) for i in idx}) <= 12
               and all(token_like(rows[i].get(p)) for i in idx[:200] if rows[i].get(p) is not None)]
     # highest cardinality; on a tie the value reaching more events (it is found elsewhere), then the shorter path
-    pool.sort(key=lambda c: (-c["card"], c["once"], -c["reach"], len(c["path"]), c["path"]))
+    pool.sort(key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], len(c["path"]), c["path"]))
     if pool[0]["once"] and any(not c["once"] and lifecycle(rows, idx, c["path"], tokens) for c in pool):
         pool = [c for c in pool if not c["once"]]
     s = pool[0]
@@ -606,6 +614,80 @@ def keyval(row, key):
     return tuple(str(scalar(row.get(p))) for p in key)
 
 
+def family_keys(rows, cls) -> dict:
+    """The key each family of types shares (the owner's feature flags, 2026-12-02: flag.created, flag.updated and
+    flag.done, each keyed by ``flag``), found across its classes rather than within one, where a lifecycle longer than
+    the record read leaves each id seen once: a field every class of the family holds (90% of its rows), id-shaped and
+    of one shape across them, most of each class's values distinct, and some of its values named by two of its
+    classes (the same objects: an event's own id never recurs so)."""
+    by = defaultdict(list)
+    for c in cls:
+        f = type_family(c)
+        if f is not None:
+            by[f].append(c)
+    out = {}
+    for f, cs in by.items():
+        types = {FAM_ST.get(LABELS.get(c, (c,))[0], (None, None))[1] for c in cs}
+        if len(types) < 2:
+            continue
+        common = None
+        for c in cs:
+            ix = cls[c]
+            have = Counter(p for i in ix for p in rows[i])
+            here = {p for p, k in have.items() if k >= 0.9 * len(ix) and p.startswith("data.") and "[" not in p
+                    and not p.endswith("~last")}
+            common = here if common is None else common & here
+        best = None
+        for p in sorted(common or ()):
+            vals = {c: {str(scalar(rows[i].get(p))) for i in cls[c]} for c in cs}
+            if not all(v and all(keyable(x) for x in list(v)[:200]) for v in vals.values()):
+                continue
+            if any(all(NUM_RE.match(x) for x in v) for v in vals.values()):
+                continue
+            if any(len(v) < 0.5 * len(cls[c]) for c, v in vals.items()):
+                continue
+            shapes = {Counter(value_shape(x) for x in list(v)[:300]).most_common(1)[0][0] for v in vals.values()}
+            if len(shapes) != 1:
+                continue
+            shared = sum(1 for a in cs for b in cs if a < b and len(vals[a] & vals[b]) >= 2)
+            if not shared:
+                continue
+            n = sum(len(v) for v in vals.values())
+            if best is None or n > best[0]:
+                best = (n, p)
+        if best:
+            out[f] = best[1]
+    return out
+
+
+def type_family(c: str) -> tuple[str, str] | None:
+    """A class's source and the family of its type (``flag`` of ``flag.created``); None when its type has no family."""
+    fam = LABELS.get(c, (c, ()))[0]
+    src, typ = FAM_ST.get(fam, (None, None))
+    typ = str(typ or "")
+    if "." not in typ:
+        return None
+    return str(src or ""), typ.rsplit(".", 1)[0]
+
+
+def value_shape(v: str) -> str:
+    """A value's shape: its letters a, its digits 9, runs collapsed (ff-4012 and ff-17 are both a-9)."""
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[0-9]", "9", re.sub(r"[A-Za-z]", "a", str(v))))
+
+
+def lifecycle_kin(a: str, b: str, subj: dict, core: dict) -> bool:
+    """Two classes of one object's lifecycle: one source and one family of types, other types, keyed by the same
+    field, their values of one shape (the most common shape of each, the same)."""
+    fa, fb = type_family(a), type_family(b)
+    if fa is None or fa != fb or LABELS.get(a, (a,))[0] == LABELS.get(b, (b,))[0]:
+        return False
+    if subj[a]["key"][0] != subj[b]["key"][0] or len(core[a]) < 2 or len(core[b]) < 2:
+        return False
+    sa = Counter(value_shape(v.split("=", 1)[-1]) for v in list(core[a])[:500]).most_common(1)[0][0]
+    sb = Counter(value_shape(v.split("=", 1)[-1]) for v in list(core[b])[:500]).most_common(1)[0][0]
+    return sa == sb
+
+
 def join(rows, cls, subj, min_mutual=0.3):
     """Projections: classes joined where their subjects' values overlap both ways; mention classes routed by value."""
     # a class's values: those of its key and of the key's own derived names (an item and the id inside it, a list and
@@ -632,6 +714,15 @@ def join(rows, cls, subj, min_mutual=0.3):
         edges[(a, b)] = (ca, cb)
         if min(len(core[a]), len(core[b])) >= 2 and ((ca >= min_mutual and cb >= min_mutual) or max(ca, cb) >= 0.8):
             d.union(a, b)
+    # one lifecycle cut by the window (the owner's feature flags, 2026-12-02): classes of one source and one family of
+    # types (flag.created, flag.done), keyed by the same field, whose values have the same shape, are one kind of object
+    # even when the window shares few of their values (the flags created in it mostly not done yet, those done in it
+    # mostly created before it): the overlap that is there is far above chance for values of one shape, and none is
+    # needed when they come from one family's lifecycle. Another family (ci.run beside cd.rollout) never joins so.
+    for a in names:
+        for b in names:
+            if a < b and d.find(a) != d.find(b) and lifecycle_kin(a, b, subj, core):
+                d.union(a, b)
     # siblings: classes of one source and type split by a discriminator, keyed by the same field, and of nearly the
     # same shape, are one kind of object (an alert per alert name), even when no value is shared
     shape = {c: set().union(*(rows[i].keys() for i in cls[c][:200])) for c in names}
@@ -881,12 +972,14 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
         have = Counter(p for ix in ixs for p in set().union(*(rows[i].keys() for i in ix[:50])))
         envelope |= {p for p, k in have.items() if k >= 0.5 * len(ixs)}
     subj = {}
+    fam_keys = family_keys(rows, cls)
     votes = defaultdict(Counter)          # (source, type) -> subject paths chosen, by rows
     for c, ix in sorted(cls.items(), key=lambda kv: -len(kv[1])):
         fam = c.split("[")[0]
         src = "@" + c.split("/")[0]               # and its source's: a small type keyed as its source's others are
         s = subject(rows, times, ix, vc, frozenset(envelope),
-                    [p for p, _ in votes[fam].most_common()] + [p for p, _ in votes[src].most_common()])
+                    [p for p, _ in votes[fam].most_common()] + [p for p, _ in votes[src].most_common()],
+                    fam_keys.get(type_family(c)))
         if s:
             subj[c] = s
             votes[fam][s["key"][0]] += len(ix)

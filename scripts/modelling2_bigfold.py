@@ -3,7 +3,7 @@ stream, research/projection-inference/make_aws_data.py's, repeated with fresh id
 then the first folds (the bounded backfill, from the record's end), an incremental fold of a thousand new events, the
 key search over the bounded sample, the unexplained tally's first read, and the state's size. Run it in the container:
 
-    scripts/in_container.sh uv run python scripts/modelling2_bigfold.py EVENTS.jsonl [--events 1000000]
+    scripts/in_container.sh uv run python scripts/modelling2_bigfold.py EVENTS.jsonl [--total 1000000]
 
 Standard library and ergostat only; nothing runs but these steps (no engine, no metrics store)."""
 
@@ -27,21 +27,22 @@ def cpu() -> float:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("events")
-    ap.add_argument("--events", type=int, default=1_000_000)
+    ap.add_argument("--total", type=int, default=1_000_000)
     a = ap.parse_args()
+    with open(a.events) as fh:                      # (read before the project is opened)
+        base = [json.loads(line) for line in fh]
     work = Path(tempfile.mkdtemp(prefix="m2-big-"))
     os.environ["ERGOSTAT_HOME"] = str(work / "home")
     (work / "ergostat.yaml").write_text("name: big\nuses:\n  modelling:\n    use: modelling2\n    with: {accept: all}\n")
     from ergostat import model as mdl
     from ergostat.store import Project
     p = Project(mdl.load(work))
-    base = [json.loads(line) for line in open(a.events)]
     span = base[-1]["time"] - base[0]["time"] + 60
     t0, n, rnd = time.time(), 0, 0
-    while n < a.events:
+    while n < a.total:
         batch = []
         for e in base:
-            if n >= a.events:
+            if n >= a.total:
                 break
             batch.append({"id": f"{e['id']}-{rnd}", "at": e["time"] + rnd * span, "type": e["type"],
                           "source": e["source"], "item": e.get("item"), "data": e["data"]})

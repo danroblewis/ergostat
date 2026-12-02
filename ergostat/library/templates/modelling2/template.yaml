@@ -66,7 +66,7 @@ params:
     description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
   every:
     type: duration
-    default: 15s
+    default: 10s
     description: how often the record is folded, and the least time between each step's runs while its goal is off
 stocks:
   fields-waiting:
@@ -252,7 +252,7 @@ blocks:
     function: key
     description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
     goal: keys-searched
-    run: ${lib} modelling2 keys
+    run: ${lib} modelling2 keys --fitness ${fitness}
     every: ${every}
     timeout: 5m
     in: +stock.keys-due

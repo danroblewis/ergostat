@@ -9325,7 +9325,7 @@ uses:
       coverage: 0.05              # the unexplained share the goal events-covered allows
       backfill: 100000            # the first read starts this many events from the record's end
       ignore-events: ['debug.*']  # left unexplained on purpose
-      every: 15s                  # how often the record is folded, and each step's least interval
+      every: 10s                  # how often the record is folded, and each step's least interval
 ```
 
 **The state, never a rescan** (`projinfer/store.py`, `<state>/modelling2/infer.db`). A cursor over the record (its
@@ -9371,8 +9371,10 @@ families, `key:` each kind's key path as an expression (an id inside an ARN: its
 element), `fields:` the state (a word field the events carry, or the kind of event) with its values in order, and up to
 12 attributes and changing fields, `events:` one kind a class, its `when:` the class's source, type and
 discriminators. Its finished states are left to the record (declared, `check`'s `wait-unexplained` would ask why its
-items wait in its first state). Rejected at once: **readings** (every class a series at a steady interval: shown as
-metrics, never items, unless the owner writes one), **records** (one event an object), a key the expression language
+items wait in its first state). Rejected at once: **readings** (every class a series at a steady interval, each
+object's own; or events that carry measurements, most of their values numbers, with no word changing state within an
+object: shown as metrics, never items, unless the owner writes one; a quantity with its unit, `128Mi`, is never a
+name), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
 cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key), and too
 little evidence (fewer than 8 sampled events; drafted again once its events grow by a quarter). One-event objects whose
 ids other events name (a person, an organization) are kept. **Split**: an inferred projection whose families of event

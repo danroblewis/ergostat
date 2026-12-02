@@ -131,8 +131,29 @@ def name_of(p: dict, key_path: str, cls: list[str]) -> str:
         w = parts[-2] if len(parts) >= 2 else (kind_word(cls) or (class_word(cls[0]) if cls else "object"))
         if w in ("event", "other", "involvedObject"):
             w = kind_word(cls) or (class_word(cls[0]) if cls else "object")
+    fam = family_word(cls)
+    if fam and (w in ("event", "other") or slug(w) in states_of(p) or (cls and w == class_word(cls[0]))):
+        w = fam                         # the family its types share (flag of flag.created): never a state's word
     s = slug(w) or "object"
     return s if s[0].isalpha() else "p-" + s
+
+
+def family_word(cls: list[str]) -> str | None:
+    """The family its classes' types share, when they are two types or more of one (flag.created, flag.done: flag)."""
+    fams = {inf.type_family(c) for c in cls}
+    types = {inf.FAM_ST.get(inf.LABELS.get(c, (c,))[0], (None, None))[1] for c in cls}
+    if len(fams) == 1 and None not in fams and len(types) >= 2:
+        return next(iter(fams))[1].rsplit(".", 1)[-1]
+    return None
+
+
+def states_of(p: dict) -> set:
+    """The words of the projection's states (its state field's values, or its kinds of event), as names are slugged."""
+    out = set()
+    for st in (p.get("states") or {}, p.get("class_states") or {}):
+        for k in ("first", "last"):
+            out |= {slug(str(x).rsplit(".", 1)[-1].rsplit("=", 1)[-1].rstrip("]")) for x in st.get(k) or {}}
+    return out
 
 
 def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) -> list[str] | None:
