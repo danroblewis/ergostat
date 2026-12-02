@@ -195,13 +195,18 @@ def test_the_key_search_finds_a_composite_key(tmp_path):
 
 
 def test_the_store_value_index_and_sample_stay_bounded(tmp_path, monkeypatch):
-    monkeypatch.setattr(st, "SAMPLE", 20)
+    monkeypatch.setattr(st, "OBJECTS", 40)
+    monkeypatch.setattr(st, "RESERVOIR", 20)
+    monkeypatch.setattr(st, "RESERVOIR_FAMILY", 10)
     monkeypatch.setattr(st, "VALUES", 50)
     evs = [{"id": f"e{i}", "seq": i + 1, "time": float(i), "type": "x.y", "source": "s",
-            "data": {"req": f"r{i}", "n": i % 3}} for i in range(500)]
+            "data": {"req": f"r{i % 200}", "n": i % 3}} for i in range(500)]
+    evs += [{"id": f"m{i}", "seq": 1000 + i, "time": float(i), "type": "x.m", "source": "s", "data": {"v": i % 5}}
+            for i in range(300)]
     st.fold(None, events=evs, path=tmp_path / "db")
     with st.opened(None, tmp_path / "db") as c:
-        assert c.execute("select count(*) from sample").fetchone()[0] <= 3 * 20
+        assert c.execute("select count(*) from sample where h is not null").fetchone()[0] <= 40
+        assert c.execute("select count(*) from sample where r is not null").fetchone()[0] <= 20
         assert c.execute("select count(*) from vc").fetchone()[0] <= 50
 
 
@@ -394,3 +399,110 @@ def test_a_profile_merges_as_if_read_at_once():
     m = pf.Profile.load(a.dump()).merge(pf.Profile.load(b.dump()))
     assert m.kmv == whole.kmv and m.n == whole.n
     assert 500 < m.distinct() < 950                            # 700, estimated from the sketch
+
+
+def _lives(n: int = 300, seed: int = 9):
+    """``n`` objects, each created, touched a few times (its id under another field) and closed, over a long record;
+    a reading every 50 seconds with no id."""
+    rng = random.Random(seed)
+    evs = []
+    for k in range(n):
+        oid, t = f"ob-{k:05d}", rng.uniform(0, 100_000)
+        evs.append({"type": "ob.created", "source": "s", "time": t, "data": {"oid": oid, "state": "new"}})
+        for _ in range(rng.randint(1, 6)):
+            t += rng.expovariate(1 / 2000)
+            evs.append({"type": "ob.touched", "source": "s", "time": t,
+                        "data": {"ref": oid, "by": f"u{rng.randint(1, 9)}"}})
+        evs.append({"type": "ob.closed", "source": "s", "time": t + 500, "data": {"oid": oid, "state": "closed"}})
+    evs += [{"type": "cpu", "source": "m", "time": float(t), "data": {"pct": rng.randint(1, 99)}}
+            for t in range(0, 100_000, 50)]
+    evs.sort(key=lambda e: e["time"])
+    return [{**e, "id": f"e{i}", "seq": i + 1} for i, e in enumerate(evs)]
+
+
+def test_the_sample_keeps_whole_objects_and_drops_them_wholesale(tmp_path, monkeypatch):
+    """Sampled by the hash of an object's values, whatever field they sit in: each sampled object's events are all
+    kept, the first and the last, when the sample is cut to its budget; the readings are a small uniform reservoir."""
+    monkeypatch.setattr(st, "OBJECTS", 600)
+    monkeypatch.setattr(st, "RESERVOIR", 100)
+    monkeypatch.setattr(st, "RESERVOIR_FAMILY", 50)
+    evs = _lives()
+    for i in range(0, len(evs), 700):                          # folded in chunks, as the record grows
+        st.fold(None, events=evs[i:i + 700], path=tmp_path / "db")
+    with st.opened(None, tmp_path / "db") as c:
+        kept = st.sample_events(c)
+        assert st.meta(c, "m") < st.TOP and st.span(c) == (evs[0]["time"], evs[-1]["time"])
+
+    def oid(e):
+        return e["data"].get("oid") or e["data"].get("ref")
+    every, mine = {}, {}
+    for e in evs:
+        if oid(e):
+            every.setdefault(oid(e), []).append(e["id"])
+    for e in kept:
+        if oid(e):
+            mine.setdefault(oid(e), []).append(e["id"])
+    assert 30 <= len(mine) < len(every)                         # a share of the objects, bounded
+    assert all(sorted(v) == sorted(every[k]) for k, v in mine.items())    # each one whole
+    assert sum(1 for e in kept if e["type"] == "cpu") <= 100
+    assert sum(1 for e in kept if oid(e)) <= 600
+
+
+def test_start_and_finished_states_come_from_objects_seen_whole():
+    """Objects cut by the record read's edges are censored: one that began before it is not evidence of where objects
+    start, one that goes on after it not evidence of where they finish (uncensored, the thousand seen from their
+    middle would leave no state a start)."""
+    rows, times = [], []
+
+    def ev(i, k, s, t):
+        rows.append(flat.flatten({"id": i, "type": "t", "source": "s", "data": {"k": k, "s": s}}))
+        times.append(t)
+    for k in range(40):                                        # whole lives: open, review, done
+        for j, s in enumerate(("open", "review", "done")):
+            ev(f"a{k}-{j}", f"x{k:03d}", s, 10_000 + k * 1000 + j * 100)
+    for k in range(1000):                                      # cut by the start, most of them: seen from review on
+        ev(f"b{k}", f"y{k:04d}", "review", 1 + k * 0.04)
+        ev(f"c{k}", f"y{k:04d}", "done", 101 + k * 0.04)
+    for k in range(40):                                        # cut by the end: seen to review
+        for j, s in enumerate(("open", "review")):
+            ev(f"d{k}-{j}", f"z{k:03d}", s, 60_000 - 150 + k + j * 100)
+    order = sorted(range(len(rows)), key=lambda i: times[i])
+    rows, times = [rows[i] for i in order], [times[i] for i in order]
+    res = inf.infer(times, rows, window=(0.0, 60_000.0))
+    (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+    stt = pj["states"] if pj["state_field"] else pj["class_states"]
+    assert stt["censored"]["left"] >= 1000 and stt["censored"]["right"] >= 40, stt["censored"]
+    assert stt["start"] == ["open"] and stt["finished"] == ["done"], stt
+
+
+def test_an_infer_db_from_before_is_upgraded(tmp_path):
+    """An infer.db written before the sample was of objects (no handle hashes, no ``field.ident``) opens, its sample
+    given handle hashes, and folds on."""
+    import sqlite3
+    db = tmp_path / "infer.db"
+    c = sqlite3.connect(db)
+    c.executescript("""
+        create table meta(k text primary key, v text);
+        create table sample(seq integer primary key, fam text, stratum text, ev text);
+        create index sample_fam on sample(fam, seq);
+        create index sample_stratum on sample(stratum, seq);
+        create table fam(fam text primary key, n integer, searched integer default 0);
+        create table vc(v text primary key, n integer, last integer);
+        create table field(path text primary key, n integer, keyable integer, numeric integer,
+            tokens integer, vals text, many integer, types text, first real, last real, profiled integer default 0,
+            state text);
+        create table prof(path text primary key, p text);
+    """)
+    evs = _lives(60)
+    vals = {f"ob-{k:05d}": [0, 0, 2] for k in range(60)}
+    c.execute("insert into field(path, n, keyable, numeric, tokens, vals, many, types, first, last) values "
+              "('data.oid', 120, 120, 0, 0, ?, 0, '{}', 0, 1)", (json.dumps(vals),))
+    c.executemany("insert into sample(seq, fam, stratum, ev) values (?, ?, ?, ?)",
+                  [(e["seq"], f"{e['source']}/{e['type']}", "x", json.dumps(e)) for e in evs[:500]])
+    c.commit()
+    c.close()
+    with st.opened(None, db) as c:
+        assert c.execute("select ident from field where path = 'data.oid'").fetchone()[0] == 1
+        assert c.execute("select count(*) from sample where h is null and r is null").fetchone()[0] == 0
+        assert c.execute("select count(*) from sample where h is not null").fetchone()[0] > 0
+    assert st.fold(None, events=evs[500:], path=db)["read"] == len(evs) - 500

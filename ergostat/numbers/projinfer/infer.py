@@ -88,6 +88,15 @@ def fingerprint(vals) -> str:
     return hashlib.blake2b("\x1f".join(sorted({str(v) for v in vals})).encode(), digest_size=8).hexdigest()
 
 
+def spread(seq, n: int) -> list:
+    """At most ``n`` of ``seq``, spread evenly over all of it (a time-sorted list read across its whole span, never only
+    its oldest part)."""
+    seq = list(seq)
+    if len(seq) <= n:
+        return seq
+    return [seq[k * len(seq) // n] for k in range(n)]
+
+
 def entropy(counter: Counter) -> float:
     n = sum(counter.values())
     return -sum(c / n * math.log2(c / n) for c in counter.values() if c) if n else 0.0
@@ -157,6 +166,7 @@ def classes(rows: list[dict]) -> dict[str, list[int]]:
 
 
 CHANCE = True              # the key test against chance and the lifetime test (off: the spike's FD gate alone)
+WINDOW: tuple | None = None   # the record read's first and last times (the store's span): its edges censor lives
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
 EVENT_IDS: set = set()
@@ -263,20 +273,47 @@ def chance(rows, idx, key, f) -> tuple[float, float]:
     return d, (agree / tot if tot else 1.0)
 
 
-def lifetime(rows, times, idx, path, span) -> float | None:
-    """The median share of the class's span one of the field's values (seen twice or more) lives; None when none
-    recurs or the class has no span."""
+def margin(gaps: list) -> float:
+    """How near an edge of the record read an object's first or last event must be for its life to be censored there:
+    the 90th percentile of the gaps between one object's events (a next event is likely within it); 0 with no gaps."""
+    g = sorted(x for x in gaps if x > 0)
+    return g[min(len(g) - 1, 9 * len(g) // 10)] if g else 0.0
+
+
+def edges(times, idx) -> tuple[float, float]:
+    """The record read's first and last times (``WINDOW``, the store's span), else those of the rows."""
+    if WINDOW:
+        return WINDOW
+    ts = [times[i] for i in idx]
+    return (min(ts), max(ts)) if ts else (0.0, 0.0)
+
+
+def lifetimes(rows, times, idx, path, span) -> tuple[float | None, float | None]:
+    """The median share of the class's span one of the field's values (seen twice or more) lives: over the values whose
+    lives are seen whole (neither first nor last seen within a typical gap of the record read's edges: censoring), and
+    over all (a lower bound for those cut by an edge). None when none recurs or the class has no span."""
     if span <= 0:
-        return None
+        return None, None
     at = {}
     for i in idx:
         v = str(scalar(rows[i].get(path)))
         a = at.get(v)
-        at[v] = (times[i], times[i], 1) if a is None else (min(a[0], times[i]), max(a[1], times[i]), a[2] + 1)
-    lives = sorted((b - a) / span for a, b, k in at.values() if k >= 2)
-    return lives[len(lives) // 2] if lives else None
+        at[v] = [times[i], times[i], 1, [times[i]]] if a is None else \
+            [min(a[0], times[i]), max(a[1], times[i]), a[2] + 1, a[3] + [times[i]]]
+    gaps = []
+    for a in at.values():
+        ts = sorted(a[3])
+        gaps += [y - x for x, y in zip(ts, ts[1:])]
+    mg = margin(gaps)
+    lo, hi = edges(times, idx)
+    lives = sorted((b - a) / span for a, b, k, _ in at.values() if k >= 2)
+    whole = sorted((b - a) / span for a, b, k, _ in at.values() if k >= 2 and a - lo >= mg and hi - b >= mg)
+    return (whole[len(whole) // 2] if whole else None), (lives[len(lives) // 2] if lives else None)
 
 
+def lifetime(rows, times, idx, path, span) -> float | None:
+    """The median share of the class's span one of the field's uncensored values lives (``lifetimes``)."""
+    return lifetimes(rows, times, idx, path, span)[0]
 
 
 def sequential(rows, times, idx, coarse, fine) -> float:
@@ -344,7 +381,7 @@ def composite(rows, times, idx, key, cands, tokens, most: int = 3) -> list | Non
     got = list(key)
     while len(got) < most and r0 >= 0.5:
         best = None
-        others = [p for p in {q for i in idx[:200] for q in rows[i]} if p not in ("source", "type", "id")]
+        others = [p for p in {q for i in spread(idx, 200) for q in rows[i]} if p not in ("source", "type", "id")]
         for c in sorted(cands, key=lambda c: (c["card"], c["depth"], c["fp"])):
             if c["path"] in got or c.get("boolean"):
                 continue
@@ -489,7 +526,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             ((d, b, (d - b) / max(1e-9, 1 - b)) for p in ps for d, b in [chance(rows, idx, c["path"], p)]),
             key=lambda x: x[2])
         c["det"], c["base"], c["gain"] = best
-        c["lifetime"] = lifetime(rows, times, idx, c["path"], span)
+        c["lifetime"], c["lifetime_seen"] = lifetimes(rows, times, idx, c["path"], span)
         c["rows"] = n
     for c in cands:
         c["cadence"] = cadence(rows, times, idx, c["path"]) if c["det"] < 0.98 and not c["once"] else 0.0
@@ -521,7 +558,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
     # rather than each row's own one-event id (a webhook delivery's id beside its incident's id)
     tokens = [p for p, c in present.items() if c >= 0.9 * n and p not in ("source", "type")
               and 2 <= len({str(rows[i].get(p)) for i in idx}) <= 12
-              and all(token_like(rows[i].get(p)) for i in idx[:200] if rows[i].get(p) is not None)]
+              and all(token_like(rows[i].get(p)) for i in spread(idx, 200) if rows[i].get(p) is not None)]
     # highest cardinality; on a tie the value reaching more events (it is found elsewhere), then the shallower path,
     # then by its values (never by its name)
     pool.sort(key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], c["depth"], c["fp"], c["path"]))
@@ -536,9 +573,9 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
     # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
     if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)
         for c in pool:
-            if c is s or c["card"] < 2 or c["card"] >= s["card"] or c["once"] or c["lifetime"] is None:
+            if c is s or c["card"] < 2 or c["card"] >= s["card"] or c["once"] or c["lifetime_seen"] is None:
                 continue
-            if c["lifetime"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99 \
+            if c["lifetime_seen"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99 \
                     and sequential(rows, times, idx, c["path"], s["path"]) >= 0.8 \
                     and not lifecycle(rows, idx, s["path"], tokens):   # versions in turn, with no life of their own
                 s = c
@@ -764,7 +801,7 @@ def join(rows, cls, subj, min_mutual=0.3):
                 d.union(a, b)
     # siblings: classes of one source and type split by a discriminator, keyed by the same field, and of nearly the
     # same shape, are one kind of object (an alert per alert name), even when no value is shared
-    shape = {c: set().union(*(rows[i].keys() for i in cls[c][:200])) for c in names}
+    shape = {c: set().union(*(rows[i].keys() for i in spread(cls[c], 200))) for c in names}
     for a in names:
         for b in names:
             if a < b and a.split("[")[0] == b.split("[")[0] and subj[a]["key"][0] == subj[b]["key"][0] \
@@ -907,36 +944,60 @@ cls_of_row: list = []
 
 
 def state_stats(rows, times, item_rows, life_set, span_end, field):
-    """Start and finished states, the directly-follows counts, and how items end: by the class label, or field."""
-    first, last, occ, dfg = Counter(), Counter(), Counter(), Counter()
-    moved = 0
-    tail_gap = defaultdict(list)       # state -> how long before the record's end the item's last event was
+    """Start and finished states, the directly-follows counts, and how items end: by the class label, or field.
+    Censoring: an object whose first event is within a typical gap (``margin``) of the record read's start may have
+    begun before it (left-censored), one whose last is that near its end may go on (right-censored); the start states
+    are read from the objects not left-censored, the finished from those not right-censored (all of them when fewer
+    than three are), while every object counts as evidence for the order of states."""
+    seqs = []
+    gaps = []
     for it, ix in item_rows.items():
         ix = [i for i in sorted(ix, key=lambda i: (times[i], i)) if cls_of_row[i] in life_set]
         if field:
-            seq = [str(rows[i][field]) for i in ix if rows[i].get(field) is not None]
+            ix = [i for i in ix if rows[i].get(field) is not None]
+            seq = [str(rows[i][field]) for i in ix]
         else:
             seq = [COARSE.get(cls_of_row[i], cls_of_row[i]) for i in ix]
         if not seq:
             continue
+        gaps += [times[b] - times[a] for a, b in zip(ix, ix[1:])]
+        seqs.append((seq, times[ix[0]], times[ix[-1]]))
+    mg = margin(gaps)
+    lo, hi = WINDOW or ((min(t for _, t, _ in seqs), span_end) if seqs else (0.0, span_end))
+    left = [s_ for s_ in seqs if s_[1] - lo < mg]
+    right = [s_ for s_ in seqs if hi - s_[2] < mg]
+    use_l = len(seqs) - len(left) >= 3
+    use_r = len(seqs) - len(right) >= 3
+    first, last, occ, dfg = Counter(), Counter(), Counter(), Counter()
+    occ_l, occ_r = Counter(), Counter()
+    moved = 0
+    for seq, t0, t1 in seqs:
         comp = [v for k, v in enumerate(seq) if k == 0 or seq[k - 1] != v]
         moved += len(comp) > 1
-        first[comp[0]] += 1
-        last[comp[-1]] += 1
+        lc, rc = use_l and t0 - lo < mg, use_r and hi - t1 < mg
+        if not lc:
+            first[comp[0]] += 1
+        if not rc:
+            last[comp[-1]] += 1
         for v in set(comp):
             occ[v] += 1
+            if not lc:
+                occ_l[v] += 1
+            if not rc:
+                occ_r[v] += 1
         for a, b in zip(comp, comp[1:]):
             dfg[(a, b)] += 1
-        tail_gap[comp[-1]].append(span_end - times[ix[-1]])
     n = sum(first.values())
-    start = [v for v, c in first.items() if c >= 0.1 * n and c >= 0.9 * occ[v]]
+    start = [v for v, c in first.items() if c >= 0.1 * n and c >= 0.9 * occ_l[v]]
     finished = []
     for v, c in last.items():
         out = sum(k for (a, b), k in dfg.items() if a == v)
-        if c >= 3 and out <= 0.05 * occ[v] and c >= 0.8 * occ[v]:
+        if c >= 3 and out <= 0.05 * occ[v] and c >= 0.8 * occ_r[v]:
             finished.append(v)
     return {"start": sorted(start), "finished": sorted(finished), "first": dict(first), "last": dict(last),
-            "dfg": {f"{a} -> {b}": k for (a, b), k in dfg.most_common(40)}, "n": n, "moved": moved / n if n else 0.0}
+            "dfg": {f"{a} -> {b}": k for (a, b), k in dfg.most_common(40)}, "n": n, "seen": dict(occ),
+            "moved": moved / len(seqs) if seqs else 0.0,
+            "censored": {"left": len(left) if use_l else 0, "right": len(right) if use_r else 0, "of": len(seqs)}}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -976,16 +1037,19 @@ def validate(rows, times, item_rows, fold_, life_set):
 # The whole
 
 
-def infer(times: list[float], rows: list[dict], vc=None, profiles=None) -> dict:
+def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None) -> dict:
     """The projections the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
     numbers by field: ``vkey(p, x, {})``); else counted over the rows. ``profiles``: each field's value profile over
     the whole record read (the store's, ``profile.py``); else made from the rows. The fields' domains are found from
-    the profiles first (``domains.py``), and numbers are indexed by their domain."""
+    the profiles first (``domains.py``), and numbers are indexed by their domain. ``window``: the record read's first
+    and last times (the store's span; else the rows'): an object's life cut by either is censored there."""
     import time as _t
     tm = {}
     LABELS.clear()
     COARSE.clear()
     FAM_ST.clear()
+    global WINDOW
+    WINDOW = tuple(window) if window else ((min(times), max(times)) if times else None)
     t0 = _t.perf_counter()
     cls = classes(rows)
     global cls_of_row
@@ -1022,7 +1086,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None) -> dict:
     for src, ixs in by_src.items():
         if len(ixs) < 2:
             continue
-        have = Counter(p for ix in ixs for p in set().union(*(rows[i].keys() for i in ix[:50])))
+        have = Counter(p for ix in ixs for p in set().union(*(rows[i].keys() for i in spread(ix, 50))))
         envelope |= {p for p, k in have.items() if k >= 0.5 * len(ixs)}
     subj = {}
     fam_keys = family_keys(rows, cls)
@@ -1097,7 +1161,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None) -> dict:
         links = Counter()
         for c in used:
             key = subj[c]["key"]
-            for i in cls[c][:2000]:
+            for i in spread(cls[c], 2000):
                 for p, v in rows[i].items():
                     if p in key:
                         continue

@@ -202,7 +202,7 @@ def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) 
 def _order(st: dict) -> list[str]:
     """The states in their usual order: the start states first, then as the moves lead, the finished last."""
     names = list(dict.fromkeys([*st["start"], *st["first"], *(x for k in st["dfg"] for x in k.split(" -> ")),
-                                *st["last"]]))
+                                *st["last"], *st.get("seen", ())]))
     nxt: dict = {}
     for k, n in st["dfg"].items():
         a, b = k.split(" -> ")

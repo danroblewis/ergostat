@@ -215,11 +215,12 @@ def search(p, path=None) -> dict:
         vc = st.value_index(c)
         profs = st.profiles(c)
         kept = st.meta(c, "keys", {})
+        window = st.span(c)
     evs = [e for e in evs if not str(e.get("type") or "").startswith("ergostat.")]
     evs = inherit(evs)
     rows = [flat.flatten(e) for e in evs]
     times = [float(e.get("time") or 0.0) for e in evs]
-    res = inf.infer(times, rows, vc, profs or None)
+    res = inf.infer(times, rows, vc, profs or None, window)
     vc = res["vc"]
     wrote = 0
     now_keys = {}
@@ -303,7 +304,8 @@ def measured(pj: dict, rows: list[dict]) -> bool:
     object, and several events an object."""
     from ...numbers.projinfer import infer as inf
     keys = {k for v in pj["classes"].values() for k in v["key"]}
-    ix = [i for v in pj["_item_rows"].values() for i in v][:2000]
+    sel = inf.spread(pj["_item_rows"].values(), 500)          # whole objects, spread over the sample
+    ix = [i for v in sel for i in v]
     if not ix:
         return False
     share = []
@@ -312,7 +314,7 @@ def measured(pj: dict, rows: list[dict]) -> bool:
         if vals:
             share.append(sum(1 for x in vals if (inf.numeric(x) or (isinstance(x, str) and inf.QTY_RE.match(x)))
                              and not isinstance(x, bool)) / len(vals))
-    if not share or sum(share) / len(share) < (0.4 if len(ix) >= 2 * max(1, pj["items"]) else 0.6):
+    if not share or sum(share) / len(share) < (0.4 if len(ix) >= 2 * max(1, len(sel)) else 0.6):
         return False
     cs = pj.get("class_states") or {}
     if sum(1 for v in pj["classes"].values() if not v["reading"]) >= 2 and cs.get("moved", 0) >= 0.5 \
@@ -366,7 +368,7 @@ def own_lifecycle(items: dict, rows: list[dict], keys: set) -> bool:
     if not items or sum(len(v) for v in items.values()) < 1.5 * len(items) or not multi:
         return False
     from ...numbers.projinfer import infer as inf
-    paths = {p_ for v in multi[:50] for i in v for p_, x in rows[i].items()
+    paths = {p_ for v in inf.spread(multi, 50) for i in v for p_, x in rows[i].items()
              if p_.startswith("data.") and p_ not in keys and isinstance(x, str) and inf.token_like(x)}
     for p_ in paths:
         moved = [v for v in multi if len({str(rows[i].get(p_)) for i in v}) > 1]
@@ -385,7 +387,7 @@ def relation(items: dict, rows: list[dict], keys: set) -> bool:
     n = len(items)
     if n < 3:
         return False
-    for p_ in {p_ for v in list(items.values())[:50] for i in v for p_ in rows[i] if p_.startswith("data.")
+    for p_ in {p_ for v in inf.spread(items.values(), 50) for i in v for p_ in rows[i] if p_.startswith("data.")
                and p_ not in keys and "[" not in p_ and not p_.endswith("~last")}:
         vals = Counter(str(inf.scalar(rows[i].get(p_))) for v in items.values() for i in v if rows[i].get(p_) is not None)
         if not vals or not all(inf.keyable(x) for x in list(vals)[:100]) or all(inf.NUM_RE.match(x) for x in vals):
@@ -413,9 +415,10 @@ def inherit(evs: list[dict]) -> list[dict]:
 def takers(spec, evs: list[dict], families: list) -> dict:
     """The model's own projections that take (read, with a key) most of the candidate's sampled events of one of its
     families: each with the families it takes."""
+    from ...numbers.projinfer import infer as inf
     out: dict = {}
     for s_, t in families:
-        mine = [e for e in evs if e.get("source") == s_ and e.get("type") == t][:300]
+        mine = inf.spread([e for e in evs if e.get("source") == s_ and e.get("type") == t], 300)
         if not mine:
             continue
         for name, k in (spec.items or {}).items():
@@ -475,7 +478,8 @@ def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
 
 def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None) -> str | None:
     """A projection of the model that already takes half the candidate's events with a key: its name."""
-    mine = [e for e in evs if e["id"] in target][:2000]
+    from ...numbers.projinfer import infer as inf
+    mine = inf.spread([e for e in evs if e["id"] in target], 2000)
     if not mine:
         return None
     for name, k in (spec.items or {}).items():

@@ -7,9 +7,22 @@ value's first and last time, its event types, keyable and numeric values), per v
 hold it, in any field: a word or id as itself, a number with its field, ``infer.vkey(p, x, {})``; at most ``VALUES``
 kept, the oldest seen once dropped first), per family (source and type), and per field its value profile
 (``profile.py``: a mergeable value sketch with times, its distinct count, shape and behaviour over time; the domains
-are found from these, never from the fields' names), merged with each fold's. The event itself is kept in a bounded sample, the newest ``SAMPLE`` of each stratum (its
-family and its shape: the set of its paths, so a family's rare kinds of event are never crowded out by its frequent
-readings), ``SAMPLE_MOST`` in all, which the inference reads. ergostat's own events are counted and left out (``unexplained.own``).
+are found from these, never from the fields' names), merged with each fold's. ergostat's own events are counted and
+left out (``unexplained.own``).
+
+**The sample is of whole objects, not of recent events** (``sample``). An event's *handles* are its values in the
+fields that could name objects (``field.ident``, ``is_ident``: keyable, ``IDENT`` distinct values or more, recurring, not small
+numbers: never a state, a host, a constant, an event's own id; whatever the fields are called; once a field's values
+are handles they stay so); its handle hash is the smallest of their hashes (``profile.h64``, the value
+sketches' own hash, so the sample and the sketches are coordinated). An event is kept when its handle hash is under
+the threshold ``m``: every event holding a chosen value is kept, whatever field it sits in, so each chosen object's
+events are all there, early and late, frequent and rare kinds alike. Events with no handle (readings, constants) are
+kept in a small reservoir of each family instead, whole series at a time (by the hash of their word values, a
+reading's labels, so readings keep their cadence; a family of few events, a handful of
+runs whose ids are too few to be handles yet, is kept whole). When the objects' sample passes ``OBJECTS`` events,
+``m`` is lowered to the hash that keeps ``SHRINK`` of them, deterministically: objects are dropped wholesale, never
+parts of them; each family's reservoir likewise past its share of ``RESERVOIR``. The record read's first and last times are kept
+(``span``) so the inference can tell which objects are censored by its edges.
 
 **First run on a big record**: the cursor starts ``backfill`` events back from the record's end (the newest events),
 never at its start; from then on it is incremental.
@@ -28,10 +41,14 @@ from pathlib import Path
 
 from . import flat
 from . import profile as pf
-from .infer import keyable, numeric, token_like, vkey
+from .infer import NUM_RE, keyable, numeric, token_like, vkey
 
-SAMPLE = 1500             # events kept a stratum (family and shape), the newest
-SAMPLE_MOST = 150_000     # events kept in all (past this, the largest strata are cut)
+OBJECTS = 30_000          # events of sampled objects kept at most (past this, the threshold is lowered)
+RESERVOIR = 6_000         # events with no handle (readings, constants), whole series of each family, in all
+RESERVOIR_FAMILY = 300    # ... and at least this many a family (a family of fewer is kept whole)
+SHRINK = 0.8              # the share of the sample a lowered threshold keeps
+IDENT = 24                # distinct values a field needs before its values are handles (fewer: a state, a host)
+NOT_HANDLES = ("id", "causedby", "seq", "time")   # the event's own id, and the id of another event: never an object
 DISTINCT = 256            # distinct values kept a field, with their first and last time
 VALUES = 400_000          # values kept in the index
 FIELDS = 5000             # fields counted at most (past this, new paths are not counted)
@@ -55,16 +72,17 @@ def opened(p, path: Path | None = None):
         c.execute("pragma journal_mode=wal")
         c.executescript("""
             create table if not exists meta(k text primary key, v text);
-            create table if not exists sample(seq integer primary key, fam text, stratum text, ev text);
+            create table if not exists sample(seq integer primary key, fam text, stratum text, ev text, h integer,
+                r integer);
             create index if not exists sample_fam on sample(fam, seq);
-            create index if not exists sample_stratum on sample(stratum, seq);
             create table if not exists fam(fam text primary key, n integer, searched integer default 0);
             create table if not exists vc(v text primary key, n integer, last integer);
             create table if not exists field(path text primary key, n integer, keyable integer, numeric integer,
                 tokens integer, vals text, many integer, types text, first real, last real, profiled integer default 0,
-                state text);
+                state text, ident integer default 0);
             create table if not exists prof(path text primary key, p text);
         """)
+        _upgrade(c)
         yield c
         c.commit()
     finally:
@@ -82,13 +100,6 @@ def set_meta(c, k: str, v) -> None:
 
 def family(e: dict) -> str:
     return f"{e.get('source') or ''}/{e.get('type') or ''}"
-
-
-def stratum(fam: str, row: dict) -> str:
-    """The event's stratum: its family and its shape (its paths, lists' indexes and derived names left out)."""
-    import hashlib
-    shape = sorted({k.replace("[]", "").replace("[0]", "") for k in row if not k.endswith("~last")})
-    return fam + "#" + hashlib.sha256("|".join(shape).encode()).hexdigest()[:8]
 
 
 def raw(e: dict) -> dict:
@@ -111,8 +122,9 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
             if last < cursor:                                   # a record made again: from its end, as at first
                 cursor = max(0, last - backfill)
             evs = p.events.query(n=None, after_seq=cursor, first=chunk, skip=(TRANSCRIPT_TYPES,))
-        else:
-            evs, last = list(events), None
+        else:                                                   # (left out as the record's query leaves them)
+            import fnmatch
+            evs, last = [e for e in events if not fnmatch.fnmatchcase(str(e.get("type") or ""), TRANSCRIPT_TYPES)], None
         fields: dict[str, list] = {}
         fams: dict[str, int] = {}
         vcs: dict[str, list] = {}
@@ -162,25 +174,14 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
                 else:
                     g[0] += 1
                     g[1] = int(e.get("seq") or 0)
-            rows_in.append((int(e["seq"]) if e.get("seq") is not None else None, fam, stratum(fam, r),
-                            json.dumps(raw(e), default=str)))
+            rows_in.append((e, fam, r))
         _merge_fields(c, fields)
         _merge_profiles(c, prof.p)
         for fam, n in fams.items():
             c.execute("insert into fam(fam, n) values (?, ?) on conflict(fam) do update set n = n + excluded.n", (fam, n))
         c.executemany("insert into vc(v, n, last) values (?, ?, ?) on conflict(v) do update set n = n + excluded.n, "
                       "last = excluded.last", [(k, a, b) for k, (a, b) in vcs.items()])
-        c.executemany("insert or replace into sample(seq, fam, stratum, ev) values (?, ?, ?, ?)", rows_in)
-        for s_ in {r[2] for r in rows_in}:
-            c.execute("delete from sample where stratum = ? and seq < coalesce((select seq from sample where stratum = ? "
-                      "order by seq desc limit 1 offset ?), -1)", (s_, s_, SAMPLE - 1))
-        total = c.execute("select count(*) from sample").fetchone()[0]
-        while total > SAMPLE_MOST:                     # the largest strata cut by a tenth each, the oldest first
-            big = c.execute("select stratum, count(*) n from sample group by stratum order by n desc limit 1").fetchone()
-            cut = max(1, big[1] // 10)
-            c.execute("delete from sample where seq in (select seq from sample where stratum = ? order by seq limit ?)",
-                      (big[0], cut))
-            total -= cut
+        _sample(c, rows_in)
         n_vc = c.execute("select count(*) from vc").fetchone()[0]
         if n_vc > VALUES:
             c.execute("delete from vc where v in (select v from vc order by (n > 1), last limit ?)", (n_vc - VALUES,))
@@ -191,6 +192,10 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
                 cursor = max(cursor, last)
             set_meta(c, "cursor", cursor)
             set_meta(c, "behind", max(0, last - cursor))
+        ts = [float(e.get("time") or 0.0) for e, _, _ in rows_in]
+        if ts:
+            lo, hi = meta(c, "span", [None, None])
+            set_meta(c, "span", [min(ts) if lo is None else min(lo, min(ts)), max(ts) if hi is None else max(hi, max(ts))])
         set_meta(c, "read", int(meta(c, "read", 0)) + len(evs) - own_n)
         set_meta(c, "own", int(meta(c, "own", 0)) + own_n)
         took = time.perf_counter() - t0
@@ -200,6 +205,129 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
     return {"read": len(evs), "own": own_n, "seconds": took, "fields_waiting": waiting}
 
 
+TOP = 2 ** 63               # the hashes' range (63 bits: SQLite's integers are signed)
+
+
+def hv(x) -> int:
+    """A value's hash, as the value sketches hash it (``profile.h64``), in 63 bits."""
+    return pf.h64(pf.text(x)) >> 1
+
+
+def idents(c) -> set:
+    """The fields whose values are handles: keyable, with ``IDENT`` distinct values or more (``field.ident``)."""
+    return {r[0] for r in c.execute("select path from field where ident = 1")}
+
+
+def handle(row: dict, ident: set) -> int | None:
+    """The event's handle hash: the smallest hash of its values in the fields that could name objects; None when it
+    has none (a reading, a constant)."""
+    got = None
+    for path_, v in row.items():
+        if path_ in ident and path_ not in NOT_HANDLES:
+            for x in flat.values(v):
+                if keyable(x):
+                    h = hv(x)
+                    got = h if got is None or h < got else got
+    return got
+
+
+def series(fam: str, row: dict) -> int:
+    """An event with no handle, by the series it belongs to: the hash of its family and its word values (a reading's
+    labels: a metric's name, its volume, its job), so the reservoir keeps or drops a series whole and its readings keep
+    their cadence. Numbers (the readings themselves) and lists are left out."""
+    words = sorted(f"{p}={x}" for p, x in row.items() if p not in NOT_HANDLES and isinstance(x, str) and keyable(x)
+                   and not NUM_RE.match(x))
+    return hv("\x00" + fam + "\x1f" + "\x1f".join(words))
+
+
+def _sample(c, rows_in: list) -> None:
+    """The fold's events into the sample: an event with a handle under ``m`` (every event of a chosen object), one with
+    no handle under its family's reservoir threshold (by its series' hash, ``series``, ``rf``: whole series of each
+    family, so a family of few events, a handful of runs whose ids are not handles yet, is kept whole); then bounded
+    (``_bound``)."""
+    ident = idents(c)
+    m, rf = int(meta(c, "m", TOP)), meta(c, "rf", {})
+    out = []
+    for e, fam, row in rows_in:
+        h = handle(row, ident)
+        rh = None if h is not None else series(fam, row)
+        if (h is not None and h < m) or (rh is not None and rh < int(rf.get(fam, TOP))):
+            out.append((int(e["seq"]) if e.get("seq") is not None else None, fam, fam, json.dumps(raw(e), default=str),
+                        h, rh))
+    c.executemany("insert or replace into sample(seq, fam, stratum, ev, h, r) values (?, ?, ?, ?, ?, ?)", out)
+    _bound(c)
+
+
+def _bound(c) -> None:
+    """Past ``OBJECTS`` events of objects, ``m`` lowered to the handle hash that keeps ``SHRINK`` of them: objects
+    dropped wholesale. Each family's reservoir held to its share of ``RESERVOIR`` (``RESERVOIR_FAMILY`` at least):
+    past it, its threshold lowered to the hash that keeps ``SHRINK`` of its share."""
+    n = c.execute("select count(*) from sample where h is not null").fetchone()[0]
+    if n > OBJECTS:
+        cut = c.execute("select h from sample where h is not null order by h limit 1 offset ?",
+                        (int(SHRINK * OBJECTS),)).fetchone()[0]
+        set_meta(c, "m", min(int(meta(c, "m", TOP)), int(cut)))
+        c.execute("delete from sample where h >= ?", (int(cut),))
+    per = dict(c.execute("select fam, count(*) from sample where r is not null group by fam"))
+    if not per:
+        return
+    share = max(RESERVOIR_FAMILY, RESERVOIR // len(per))
+    rf = meta(c, "rf", {})
+    for fam, k in per.items():
+        if k <= share:
+            continue
+        cut = c.execute("select r from sample where fam = ? and r is not null order by r limit 1 offset ?",
+                        (fam, int(SHRINK * share))).fetchone()[0]
+        if cut == c.execute("select min(r) from sample where fam = ?", (fam,)).fetchone()[0]:
+            # one series past the share alone (a heartbeat): its newest kept, its threshold left
+            c.execute("delete from sample where fam = ? and r is not null and seq not in (select seq from sample where "
+                      "fam = ? and r is not null order by seq desc limit ?)", (fam, fam, int(SHRINK * share)))
+            continue
+        rf[fam] = min(int(rf.get(fam, TOP)), int(cut))
+        c.execute("delete from sample where fam = ? and r >= ?", (fam, int(cut)))
+    set_meta(c, "rf", rf)
+
+
+def _upgrade(c) -> None:
+    """An infer.db from before the sample was of whole objects: the field's ``ident`` column added and set, and the
+    sample kept so far (the newest events of each stratum) given its handle hashes, then bounded as a fold bounds it."""
+    cols = {r[1] for r in c.execute("pragma table_info(field)")}
+    if "ident" not in cols:
+        c.execute("alter table field add column ident integer default 0")
+        for path_, n, k, num, vals, many in c.execute("select path, n, keyable, numeric, vals, many from field").fetchall():
+            c.execute("update field set ident = ? where path = ?", (is_ident(path_, n, k, num, json.loads(vals), many),
+                                                                   path_))
+    cols = {r[1] for r in c.execute("pragma table_info(sample)")}
+    if "h" not in cols:
+        c.execute("alter table sample add column h integer")
+        c.execute("alter table sample add column r integer")
+        c.execute("drop index if exists sample_stratum")
+        ident = idents(c)
+        out = []
+        for seq, ev in c.execute("select seq, ev from sample").fetchall():
+            e = json.loads(ev)
+            row = flat.flatten(e)
+            h = handle(row, ident)
+            out.append((h, None if h is not None else series(family(e), row), seq))
+        c.executemany("update sample set h = ?, r = ? where seq = ?", out)
+        _bound(c)
+        c.commit()
+
+
+def is_ident(path_: str, n: int, keyable_n: int, numeric_n: int, vals: dict, many: int) -> int:
+    """A field whose values could name objects, from its values only: keyable, ``IDENT`` distinct values or more (a
+    state, a host, a constant have fewer), not small whole numbers (counts, percentages), and recurring (a third of
+    its values seen twice or more: an event's own id or a random measurement is not a handle). ``vals``: its values
+    kept (``DISTINCT`` at most) with their first and last time and count."""
+    if path_ in NOT_HANDLES or n <= 0 or keyable_n < 0.9 * n or (len(vals) < IDENT and not many):
+        return 0
+    if numeric_n >= 0.5 * n:
+        lens = sorted(len(x) for x in vals)
+        if not lens or lens[len(lens) // 2] < 3:
+            return 0
+    return int(sum(1 for v in vals.values() if v[2] >= 2) >= 0.3 * len(vals))
+
+
 def _merge_fields(c, fields: dict) -> None:
     if not fields:
         return
@@ -207,7 +335,7 @@ def _merge_fields(c, fields: dict) -> None:
     names = list(fields)
     for i in range(0, len(names), 500):
         part = names[i:i + 500]
-        for r in c.execute(f"select path, n, keyable, numeric, tokens, vals, many, types, first, last from field "
+        for r in c.execute(f"select path, n, keyable, numeric, tokens, vals, many, types, first, last, ident from field "
                            f"where path in ({','.join('?' * len(part))})", part):
             have[r[0]] = r
     count = c.execute("select count(*) from field").fetchone()[0]
@@ -218,7 +346,8 @@ def _merge_fields(c, fields: dict) -> None:
             if count >= FIELDS:
                 continue
             count += 1
-            out.append((path_, f[0], f[1], f[2], f[3], json.dumps(f[4]), f[5], json.dumps(f[6]), f[7], f[8]))
+            out.append((path_, f[0], f[1], f[2], f[3], json.dumps(f[4]), f[5], json.dumps(f[6]), f[7], f[8],
+                        is_ident(path_, f[0], f[1], f[2], f[4], f[5])))
             continue
         vals = json.loads(r[5])
         many = r[6] + f[5]
@@ -234,11 +363,13 @@ def _merge_fields(c, fields: dict) -> None:
         for k, n in f[6].items():
             types[k] = types.get(k, 0) + n
         out.append((path_, r[1] + f[0], r[2] + f[1], r[3] + f[2], r[4] + f[3], json.dumps(vals), many,
-                    json.dumps(types), r[8], f[8]))
-    c.executemany("insert into field(path, n, keyable, numeric, tokens, vals, many, types, first, last) values "
-                  "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(path) do update set n = excluded.n, keyable = excluded.keyable, "
-                  "numeric = excluded.numeric, tokens = excluded.tokens, vals = excluded.vals, many = excluded.many, "
-                  "types = excluded.types, first = excluded.first, last = excluded.last", out)
+                    json.dumps(types), r[8], f[8], max(r[10] or 0, is_ident(path_, r[1] + f[0], r[2] + f[1],
+                                                                            r[3] + f[2], vals, many))))
+    c.executemany("insert into field(path, n, keyable, numeric, tokens, vals, many, types, first, last, ident) values "
+                  "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(path) do update set n = excluded.n, "
+                  "keyable = excluded.keyable, numeric = excluded.numeric, tokens = excluded.tokens, vals = excluded.vals, "
+                  "many = excluded.many, types = excluded.types, first = excluded.first, last = excluded.last, "
+                  "ident = excluded.ident", out)
 
 
 def _merge_profiles(c, got: dict) -> None:
@@ -278,6 +409,12 @@ def families_due(c) -> list[str]:
     """Families due a key search: new with enough events, or grown by a quarter since their last search."""
     return [r[0] for r in c.execute("select fam from fam where (searched = 0 and n >= ?) or (searched > 0 and n >= ? * searched)",
                                     (FAMILY_MIN, GROW))]
+
+
+def span(c) -> tuple[float, float] | None:
+    """The first and last times of the record read: the edges past which an object's life is censored."""
+    got = meta(c, "span")
+    return tuple(got) if got and got[0] is not None else None
 
 
 def sample_events(c, fams: list[str] | None = None) -> list[dict]:

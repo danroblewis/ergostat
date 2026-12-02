@@ -9333,8 +9333,18 @@ uses:
 flattens each new event into fields (`flat.py`) and counts: per field its events, distinct values (256 kept, each with
 its first and last time and count), event types, keyable and numeric values; per value the events that hold it (the
 value index, 400,000 values at most, the oldest seen once dropped first); per family (source and type) its events. The
-event is kept in a bounded sample: the newest 1,500 of each stratum (its family and its shape, so a family's rare
-kinds of event are not crowded out by its frequent readings), 150,000 in all. ergostat's own events are left out.
+sample is of whole objects, not of recent events: an event is kept when one of its values in a field that could name
+objects (keyable, 24 distinct values or more, recurring, not small numbers; found from the values, never the names) has
+a hash under a threshold, so every event of a chosen object is kept, in whatever field the value sits, its first and
+its last, its rare kinds and its frequent ones; events with no such value (readings, constants) are kept in a
+reservoir of each family, whole series at a time (by the hash of their word values, a reading's labels, so readings
+keep their cadence; a family of few events is kept whole). Past 30,000 events of objects (6,000 in the reservoirs, 300
+a family at least) the threshold is lowered, deterministically, so objects and series are dropped whole, never in
+part. The record read's first and last times are kept: an
+object whose first event lies within a typical gap of the start of what was read, or whose last lies that near its
+end, is censored there, and the inference reads start and finished states (and how long values live) only from the
+objects seen whole. ergostat's own events are left out: those it marks as its own (its source, its built-in items, the
+types only it may write), never guessed from a type's name.
 
 **Built-in projections, only under the use** (invariant 12): `ergostat.field` (`new → profiled → identifier | value |
 constant`: events seen, distinct values, empty rate, value lifetime, event types), `ergostat.key` (`proposed → grouped
