@@ -299,6 +299,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| projection task \| counted \| as table` |
 | `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| projection task \| readers \| as table` |
 | `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| projection task \| writers \| as table` |
+| `associations` | association between the projections kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = projection \| drop where internal \| associations \| as graph` |
 
 **From items** (after `items`):
 
@@ -338,6 +339,13 @@ An expand step follows a link the model holds, and turns what you have into rows
 - `sessions n`, `runs n`, `cost`: its work through its relations.
 
 `item ID | items` is that one item's row, in its projection.
+
+**The projections as entities** (docs/stories/09-how-do-my-kinds-of-things-relate.md, docs/proposals/associations.md):
+`associations` reads each projection's `relations:` (with `role:`, `cardinality:`, `from:` and `inferred:`) and the
+item index's counts of each association's links, kept as it folds (the SQL view `association_counts`): one read for
+every association and one count of items a projection, never the record. `as graph` draws a node a projection (its
+`name`, `objects`, `open`, `key`, `system`, `states`, and `says`, "150 items, no states") and an edge an association,
+its columns as the edge's fields; a subsystem one level in is grouped (`group`), a deeper one folded to one node.
 
 **An item as a node** (docs/stories/07-an-item-as-a-node.md). An item sits in four graphs, and a step reads each:
 its lifecycle (`next`: the states its projection's items are known to move to from where it is, each with its share

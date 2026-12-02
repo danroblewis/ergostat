@@ -658,6 +658,17 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         else:
             st.rows = node.readers(a, g, prev, [], s.at)
         return 0
+    if s.name == "associations":                    # (the projections as entities and their links: story 9)
+        from . import associations as AS
+        if prev is not None and prev.kind == "items":
+            st.rows = AS.item_associations(a, prev, s.at)
+        elif prev is not None:
+            raise QueryError(f"associations follows projections ($system | where kind = projection | associations) or "
+                             f"one item's row (item I | items | associations), not rows of {prev.kind}", s.at)
+        else:
+            st.rows = AS.associations(a, g, sel.parts, s.at)
+            st.rows.doc = {"start": sel.start}
+        return 0
     if s.name in ("next", "lineage", "causes", "caused", "neighbours"):   # (one item as a node: story 7)
         from . import node
         if prev is None or prev.kind != "items":
@@ -1627,6 +1638,9 @@ def as_graph(st: State, at) -> dict:
     if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
         from .node import neighbours_graph
         return neighbours_graph(st.rows)
+    if st.rows is not None and st.rows.kind == "associations" and not st.rows.projection:   # (story 9: the ER diagram)
+        from . import associations as AS
+        return AS.graph(st.a, st.g, st.rows, (st.rows.doc or {}).get("start"))
     if st.rows is not None:
         raise QueryError("as graph draws parts, a projection's moves (projection P | moves | as graph) or an item's "
                          "neighbours (item I | items | neighbours | as graph): it comes before other rows are expanded",

@@ -21,6 +21,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
                | "compared"   (* a role's comparisons on its move down the ladder: incumbent and candidate, run by run *)
                | "next" | "lineage" | "causes" | "caused" | "neighbours"   (* one item as a node: docs/stories/07 *)
                | "writers" | "readers"   (* who writes and who reads an item, or a projection's items *)
+               | "associations"   (* the projections kept as entities, the links between them: docs/stories/09 *)
                | "assist" | "questions"   (* an Inbox entry's: its role's candidate's help (item $item | assist) *) ;
     path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
     shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
@@ -47,7 +48,7 @@ SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "proj
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
-          "next", "lineage", "writers", "readers", "causes", "caused", "neighbours")
+          "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")

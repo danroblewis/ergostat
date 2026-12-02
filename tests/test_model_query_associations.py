@@ -1,0 +1,109 @@
+"""The ``associations`` step (story 9): the projections a select step leaves as entities, an association a row, with
+its role, cardinality, the multiplicity at each end, its source, declared or inferred, and its links; ``as table`` and
+``as graph`` (S5: a node a projection, an edge an association), read from the model and the item index's kept counts,
+never the record."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from ergostat import model as mdl
+from ergostat.modelquery.answer import answer
+from ergostat.store import Project
+from ergostat.web.server import Live
+from tests import iris_model as iris
+
+NOW = time.time()
+TABLE = "all | where kind = projection | drop where internal | associations | as table"
+GRAPH = "all | where kind = projection | drop where internal | associations | as graph"
+
+
+def ask(p, text, values=None):
+    return answer(Live(p), p, text, values or {}, NOW - 3600, NOW + 5, 60, time.monotonic() + 10, False)
+
+
+def rows(got):
+    assert not got.get("error"), got
+    names = [c["name"] for c in got["columns"]]
+    return [dict(zip(names, r, strict=False)) for r in got["rows"]]
+
+
+@pytest.fixture
+def lab(tmp_path):
+    iris.write(tmp_path)
+    p = Project(mdl.load(tmp_path))
+    iris.record(p.events, NOW - 2000)
+    return p
+
+
+def test_a_row_an_association_with_its_ends_counted(lab):
+    got = {r["relation"]: r for r in rows(ask(lab, TABLE))}
+    assert set(got) == {"flowers", "experiment"}
+    f = got["flowers"]
+    assert (f["from"], f["role"], f["to"], f["inverse"]) == ("run", "evaluates", "flower", "runs")
+    assert (f["cardinality"], f["source"], f["declared"], f["links"]) == ("N:M", "event run.predicted", "declared", 11)
+    # a run evaluates 1..* flowers (every run evaluated some); a flower is evaluated by 0..* runs (two never were)
+    assert (f["from end"], f["to end"], f["from linked"], f["to linked"], f["most"]) == ("0..*", "1..*", 3, 4, "4 · 3")
+    assert f["link"] == "/projections/run?with=flowers"
+    e = got["experiment"]
+    # counted, not written: many runs to one experiment; an experiment with no run (iris-wide): 0..*
+    assert (e["role"], e["cardinality"], e["source"], e["from end"], e["to end"]) == (
+        "part of", "N:1", "field run.experiment", "0..*", "1")
+
+
+def test_one_projection_keeps_its_associations_either_way_the_far_end_a_stub(lab):
+    got = rows(ask(lab, "all | projection flower | associations | as table"))
+    assert [(r["from"], r["to"]) for r in got] == [("run", "flower")]
+    got = rows(ask(lab, "all | projection experiment | associations | as table"))
+    assert [r["relation"] for r in got] == ["experiment"]
+
+
+def test_as_graph_a_node_a_projection_an_edge_an_association(lab):
+    g = ask(lab, GRAPH)
+    assert not g.get("error"), g
+    assert sorted(g["nodes"]["id"]) == ["projection.experiment", "projection.flower", "projection.run"]
+    fields = {f["name"]: f["values"] for f in g["nodes"]["fields"]}
+    at = {i: n for n, i in enumerate(g["nodes"]["id"])}
+    assert fields["says"][at["projection.flower"]] == "6 items, no states"
+    assert fields["says"][at["projection.run"]] == "3 items, 1 open"
+    assert fields["key"][at["projection.run"]] == "run"
+    e = {f["name"]: f["values"] for f in g["edges"]["fields"]}
+    i = e["relation"].index("flowers")
+    assert (e["role"][i], e["cardinality"][i], e["from end"][i], e["to end"][i]) == ("evaluates", "N:M", "0..*", "1..*")
+    assert g["edges"]["source"][i] == "projection.run" and g["edges"]["target"][i] == "projection.flower"
+    assert any("3 kinds of thing, 2 associations" in x for x in g.get("said", []))
+
+
+def test_an_inferred_association_and_a_written_cardinality_before_any_link(tmp_path):
+    text = iris.MODEL.replace("{projection: experiment, inverse: runs, role: part of}",
+                              "{projection: experiment, inverse: runs, role: part of, cardinality: N:1, inferred: true}")
+    iris.write(tmp_path, text)
+    p = Project(mdl.load(tmp_path))
+    got = {r["relation"]: r for r in rows(ask(p, TABLE))}
+    assert got["experiment"]["declared"] == "inferred" and got["experiment"]["cardinality"] == "N:1"
+    assert got["experiment"]["links"] == 0 and got["experiment"]["to end"] == "0..1"
+    assert got["flowers"]["cardinality"] == "N:M" and got["flowers"]["links"] == 0
+    g = ask(p, GRAPH)
+    assert "inferred" in g["edges"]["evidence"]
+
+
+def test_a_model_with_no_relations_has_none(tmp_path):
+    text = iris.MODEL.split("    relations:")[0] + iris.MODEL.split("facts: [predicted]}")[1]
+    iris.write(tmp_path, text.replace("        experiment: data.experiment\n        state: set('started')",
+                                      "        state: set('started')"))
+    p = Project(mdl.load(tmp_path))
+    assert rows(ask(p, TABLE)) == []
+    g = ask(p, GRAPH)                                # (the entities drawn all the same, no line between them)
+    assert len(g["nodes"]["id"]) == 3 and g["edges"]["id"] == []
+
+
+def test_subsystems_one_level_in_grouped_deeper_folded():
+    from ergostat.modelquery.associations import _scope
+    assert _scope("chat", "chat") == ("", None)
+    assert _scope("chat", "chat/incidents") == ("chat/incidents", None)
+    assert _scope("chat", "chat/incidents/pager") == ("chat/incidents", "chat/incidents/pager")
+    assert _scope(None, "") == ("", None)
+    assert _scope(None, "chat") == ("chat", None)
+    assert _scope("all", "chat/incidents/pager") == ("chat", "chat/incidents")

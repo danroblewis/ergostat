@@ -265,6 +265,10 @@ def _fields(m: dict, n: int, what: str) -> list[dict]:
     for x in _maps(m.get("fields") or [], f"{what}.fields", 20):
         if x.get("role") is not None and x["role"] not in FIELD_ROLES:
             raise Bad(f"{what} field {x.get('name')!r} has the role {x['role']!r}; a role is one of {', '.join(FIELD_ROLES)}")
+        if x.get("type") == "text":                  # (words: an association's role, its source; a node's key)
+            out.append({"name": str(x.get("name", "")), "unit": "", "role": None, "type": "text",
+                        "values": [None if v is None else str(v) for v in _column(x, "values", n, what)]})
+            continue
         out.append({"name": str(x.get("name", "")), "unit": str(x.get("unit") or ""), "role": x.get("role"),
                     "values": [_number(v) for v in _column(x, "values", n, what)]})
     return out

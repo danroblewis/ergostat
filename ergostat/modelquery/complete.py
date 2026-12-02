@@ -100,12 +100,13 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next",
                                 "lineage", "causes", "caused", "neighbours")},
     "writers": (frozenset({None, "items"}), "writers"), "readers": (frozenset({None, "items"}), "readers"),
+    "associations": (frozenset({None, "items"}), "associations"),
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
 SHAPE_FOLLOWS: dict[str, frozenset] = {
     "dynamics": _PARTS, "control": _PARTS, "process": _PARTS, "response": _PARTS,
-    "graph": frozenset({None, "moves", "neighbours"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
+    "graph": frozenset({None, "moves", "neighbours", "associations"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
     "series": frozenset({None, "states", "events", "numbers", "buckets", "costs"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),
     "document": frozenset({None, ANY}),
