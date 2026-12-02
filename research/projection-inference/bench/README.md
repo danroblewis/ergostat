@@ -44,8 +44,14 @@ constants, a unique id on every event, a host with a few values, and a float.
 
 **The real datasets**:
 
-- `aws`: every examples/aws-sim simulator run in batch mode. The answer key is the simulators' own checker. It holds
-  no key paths, so keys are scored by how events are grouped into objects.
+- `aws`: every examples/aws-sim simulator run in batch mode. The answer key is every object kind the simulators emit
+  (`real.aws_truth`): the simulators' own checker (`check_streams.py`) for the kinds it folds, and, read from the
+  simulators' code, Kubernetes Deployments, ReplicaSets and HorizontalPodAutoscalers (keyed by uid), a Kubernetes
+  Event as an event about its involvedObject, TerminateInstances, every instance or task a call starts, and an
+  organization's updates. Readings (metric series, the access log's requests) are about no object. It holds no key
+  paths, so keys are scored by how events are grouped into objects. (Before 2026-12-02 the key had the checker's kinds
+  only: 13 to 15 kinds where it now has 17 or 18, and the autoscalers, each a status every minute, are now most of its
+  events about objects. The baseline table below is from before.)
 - `dev`: the factory project's own ergostat record, 30,209 events, scored against the projections ergostat folds it
   into (by `item`). It is the owner's record. It is read from `~/.ergostat/ergostat-factory-*/events/head.jsonl` (or
   `--record`) and is never committed.

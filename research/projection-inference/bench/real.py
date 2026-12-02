@@ -1,9 +1,11 @@
 """The real datasets of the benchmark, in its format (``events.jsonl``, ``truth.jsonl``, ``key.json``; see gen.py),
 made with the spike's own data makers and answer keys (research/projection-inference/):
 
-- ``aws``: every examples/aws-sim simulator in batch mode (``make_aws_data.py``: seed, days), the key the simulators'
-  own checker (``score.aws_truth``: each event's object kind, id and state; each kind's final states). It has no key
-  paths: key correctness is scored by grouping only.
+- ``aws``: every examples/aws-sim simulator in batch mode (``make_aws_data.py``: seed, days), the key every object kind
+  the simulators emit (``aws_truth`` here: the simulators' own checker, ``check_streams.py``, for the kinds it folds;
+  the rest read from the simulators' code: Kubernetes Deployments, ReplicaSets and HorizontalPodAutoscalers, a
+  Kubernetes Event as an event about its involvedObject, TerminateInstances, every instance or task a call starts, an
+  organization's updates). It has no key paths: key correctness is scored by grouping only.
 - ``dev``: an ergostat record (by default the factory project's own, ``~/.ergostat/ergostat-factory-*/``), the key the
   projections ergostat itself folds it into (``truth_dev.py`` over a compiled model, then ``score.dev_truth``: each
   event's projection by its ``item``). It is never committed: it is the owner's record.
@@ -38,9 +40,106 @@ def _spike_score():
 def _write(out: Path, truth: list, ids: list, key: dict) -> int:
     with open(out / "truth.jsonl", "w") as fh:
         for eid, t in zip(ids, truth):
-            fh.write(json.dumps({"id": eid, "of": [list(t)] if t else []}) + "\n")
+            fh.write(json.dumps({"id": eid, "of": [list(x) for x in t]}) + "\n")
     (out / "key.json").write_text(json.dumps(key, indent=1))
     return len(ids)
+
+
+def _check_streams():
+    spec = importlib.util.spec_from_file_location("check_streams", REPO / "examples/aws-sim/check_streams.py")
+    cs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cs)
+    return cs
+
+
+# a series' points, and the access log (a line a request, its trace id never seen again: a record, not an object)
+READINGS = {"aws.metricstream", "k8s.metrics", "lb.metrics", "app.metrics", "load.minute", "helpdesk.views",
+            "lb.access"}
+K8S = {"Deployment": "k8s deployment", "ReplicaSet": "k8s replicaset", "HorizontalPodAutoscaler": "k8s hpa",
+       "Pod": "k8s pod", "Node": "k8s node"}
+
+
+def _k8s_state(kind: str, typ: str, o: dict) -> str | None:
+    """A Kubernetes object's state after a watch event, from the fields k8s_stream.py writes: a Deployment's rollout
+    (its Progressing condition's reason), a ReplicaSet scaled to none or not, an autoscaler at its maximum or not."""
+    if typ == "DELETED":
+        return "deleted"
+    st, sp = o.get("status") or {}, o.get("spec") or {}
+    if kind == "Deployment":
+        why = {c.get("type"): c.get("reason") for c in st.get("conditions") or []}.get("Progressing")
+        return {"ReplicaSetUpdated": "progressing"}.get(why, "available")
+    if kind == "ReplicaSet":
+        return "active" if sp.get("replicas") else "scaled-down"
+    if kind == "HorizontalPodAutoscaler":
+        return "at-max" if st.get("currentReplicas", 0) >= sp.get("maxReplicas", 1 << 30) else "active"
+    return None
+
+
+def aws_truth(path: Path):
+    """Per event, every object it is about, [(kind, id, its state after the event)]; and each kind's finished states.
+
+    The kinds check_streams.py folds, as it folds them (as ``score.aws_truth`` did); and the objects it does not fold,
+    from the simulators' code: a Deployment, ReplicaSet or HorizontalPodAutoscaler (k8s_stream.py; keyed by uid, as a
+    pod and a node are); a Kubernetes Event about its involvedObject (in that object's state at the time: the Event
+    itself is new on every line, a record); TerminateInstances about its instances; RunInstances and RunTask about
+    every instance or task they start, in the state the call returns; organization.updated about its organization (an
+    organization in its status). Readings (metric series, the access log's requests) are about no object here."""
+    cs = _check_streams()
+    now: dict = {}                       # (kind, id) -> its state so far
+    truth = []
+    with open(path) as fh:
+        for raw in fh:
+            e = json.loads(raw)
+            typ, d = e["type"], e["data"]
+            got: list = []
+            try:
+                if typ in READINGS:
+                    pass
+                elif typ == "k8s.watch":
+                    o, wt = d["object"], d["type"]
+                    kind = o["kind"]
+                    if kind == "Event":
+                        io = o["involvedObject"]
+                        k = K8S.get(io.get("kind"))
+                        if k:
+                            got = [(k, io["uid"], now.get((k, str(io["uid"]))))]
+                    elif kind in ("Pod", "Node"):
+                        f, _ = cs.world({"_event": typ, **d})
+                        got = [f] if f else []
+                    elif kind in K8S:
+                        got = [(K8S[kind], o["metadata"]["uid"], _k8s_state(kind, wt, o))]
+                elif typ in cs.WORLD:
+                    f, _ = cs.world({"_event": typ, **d})
+                    got = [f] if f else []
+                elif d.get("detail-type") == "AWS API Call via CloudTrail" and d["detail"]["eventName"] in (
+                        "RunInstances", "TerminateInstances", "RunTask"):
+                    name, resp = d["detail"]["eventName"], d["detail"].get("responseElements") or {}
+                    if name == "RunInstances":
+                        got = [("ec2", i["instanceId"], (i.get("instanceState") or {}).get("name") or "pending")
+                               for i in resp["instancesSet"]["items"]]
+                    elif name == "TerminateInstances":
+                        got = [("ec2", i["instanceId"], (i.get("currentState") or {}).get("name") or "shutting-down")
+                               for i in resp["instancesSet"]["items"]]
+                    else:
+                        got = [("ecs", t["taskArn"], t.get("lastStatus") or "PROVISIONING") for t in resp["tasks"]]
+                elif d.get("type") in ("organization.created", "organization.updated"):
+                    org = d["organization"]
+                    got = [("helpdesk organization", org["id"], org.get("status") or "active")]
+                elif d.get("type") == "user.created":
+                    got = [("helpdesk person", d["user"]["id"], "created")]
+                else:
+                    f, _ = cs.observe(d)
+                    got = [f] if f else []
+            except (KeyError, TypeError, IndexError):
+                got = []
+            got = [(k, str(i), None if s is None else str(s).lower()) for k, i, s in got if i is not None]
+            for k, i, s in got:
+                if s is not None:
+                    now[(k, i)] = s
+            truth.append(got)
+    end = {k: {s.lower() for s in v} for k, v in cs.END.items()}
+    end["rds"] = {"deleted"}
+    return truth, end
 
 
 def _ids(path: Path) -> list:
@@ -55,17 +154,21 @@ def make_aws(out: Path, seed: int = 6, days: float = 4) -> int:
                    check=True, capture_output=True)
     shutil.move(str(raw / "events.jsonl"), str(out / "events.jsonl"))
     shutil.rmtree(raw, ignore_errors=True)
-    truth, end = _spike_score().aws_truth(str(out / "events.jsonl"))
+    return aws_key(out)
+
+
+def aws_key(out: Path) -> int:
+    """The answer key of an aws dataset's events.jsonl (truth.jsonl, key.json), written beside it."""
+    truth, end = aws_truth(out / "events.jsonl")
     states: dict = {}
     for t in truth:
-        if t:
-            states.setdefault(t[0], set()).add(str(t[2]))
+        for k, _, st in t:
+            states.setdefault(k, set()).add(str(st))
     key = {"types": {k: {"keys": {}, "states": sorted(v), "start": [], "finished": sorted(end.get(k, ())),
-                         "attributes": [], "note": "examples/aws-sim/check_streams.py's own fold"}
-                     for k, v in states.items()},
-           "non_objects": {"*": "readings (metric streams) and what the checker does not fold"}}
-    return _write(out, [(t[0], str(t[1]), str(t[2]).lower()) if t else None for t in truth],
-                  _ids(out / "events.jsonl"), key)
+                         "attributes": [], "note": "the simulators' own: check_streams.py's fold, and real.aws_truth"}
+                     for k, v in sorted(states.items())},
+           "non_objects": {"*": "readings (metric streams, the access log's requests)"}}
+    return _write(out, truth, _ids(out / "events.jsonl"), key)
 
 
 def default_record() -> str | None:
@@ -96,7 +199,7 @@ def make_dev(out: Path, record: str | None = None, model: str | None = None) -> 
                          "attributes": sorted(fields.get(k, ())), "note": "ergostat's own projection, by item"}
                      for k in seen},
            "non_objects": {"*": "ergostat's events no projection of the model folds"}}
-    return _write(out, [(t[0], str(t[1]), str(t[2]).lower()) if t else None for t in truth],
+    return _write(out, [[(t[0], str(t[1]), str(t[2]).lower())] if t else [] for t in truth],
                   _ids(out / "events.jsonl"), key)
 
 
