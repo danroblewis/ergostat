@@ -135,7 +135,8 @@ def test_v3_a_goal_as_the_steps_of_its_loop(browser, site):
     little.locator("td", has_text="before Draft").wait_for(timeout=WAIT)          # its steps, as the model names them
     steps = panel(pg, "Its steps now")
     steps.get_by_text("Judge", exact=True).first.wait_for(timeout=WAIT)
-    assert panel(pg, "item's journey").get_by_text("source: rds-feed").count() >= 1
+    panel(pg, "item's journey").get_by_text("source: rds-feed").first.wait_for(timeout=WAIT)   # (its own answer: drawn
+    # before it comes, so waited for, never counted at once)
     assert settled(pg) == []
     pg.close()
 

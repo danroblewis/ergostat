@@ -401,13 +401,14 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     by = {i["id"]: i for i in api(live, "items", {"projection": [AGENT], "n": ["50"]})["items"]}
     assert by[f"{AGENT}/drafter"]["running_since"] == d["running_since"]
     assert "running_since" not in by[f"{AGENT}/fixer"]
+    asked = time.time()                   # its "running for" is as of the moment asked (until), however long it takes
     got = answer(live, p, "all | where kind = block | show name, state, running since, running for | as table", {},
-                 now - 3600, time.time(), 60, time.monotonic() + 30)
+                 now - 3600, asked, 60, time.monotonic() + 30)
     names = [c["name"] for c in got["columns"]]
     rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
     assert rows["drafter"]["state"].startswith("running for ") and "(since " in rows["drafter"]["state"]
     assert rows["drafter"]["running since"] == pytest.approx(d["running_since"])
-    assert rows["drafter"]["running for"] == pytest.approx(time.time() - d["running_since"], abs=5)
+    assert rows["drafter"]["running for"] == pytest.approx(asked - d["running_since"])
     assert rows["fixer"]["state"] == "idle" and rows["fixer"]["running since"] is None
     got = answer(live, p, f"all | projection {AGENT} | items | show id, state | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its objects' list (the Agents page's items)
