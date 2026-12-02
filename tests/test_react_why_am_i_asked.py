@@ -85,6 +85,8 @@ def test_the_inbox_list_says_why_each_is_asked_and_links_its_page(browser, site)
     pg.close()
 
 
+@pytest.mark.serial      # accepting the change writes the model and reads it again (1 s quiet); under a loaded parallel
+                         # run its answer and the page after it passed WAIT, before the associations work as since
 def test_an_answer_stays_on_the_entry_s_page_with_the_rest_as_it_is_now(browser, site):
     """Question 4: after an answer, the answer on top (by whom, when) where the buttons were, the four parts as now.
     (Last: it answers the fixture's entry.)"""
