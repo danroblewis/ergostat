@@ -1325,6 +1325,16 @@ class Relation:
     # a group's: a finished state of the item's: the fields it counts as done work in, for each group's progress
     # (spec/grouptally.py); an item in that state that does not match leaves its group's total
     done_when: dict[str, dict] = field(default_factory=dict)
+    # an association's words and its source (docs/proposals/associations.md section 4): what the link means read from
+    # this end (evaluates; its inverse: inverse), the cardinality written (1:1, 1:N, N:1, N:M; "" counted from the
+    # links), the kind of event whose naming both makes a link (``from: run.predicted``; "" a field holding the key),
+    # the event's fields each link keeps as its own facts (``facts: [predicted]``), and inferred: the model change
+    # that drafted it (or "true"), None declared
+    role: str = ""
+    cardinality: str = ""
+    source: str = ""
+    facts: list[str] = field(default_factory=list)
+    inferred: str | None = None
 
 
 @dataclass

@@ -214,10 +214,11 @@ def test_the_views_survive_an_index_layout_change(p, monkeypatch):
     assert set(before) == {"transitions", "item_fields", "item_spans", "item_list", "item_numbers", "item_labels",
                            "events", "ticket", "session",                       # (session: the built-in kind's own)
                            "item_stages", "stage_estimates", "item_progress",   # (the stages': tests/test_stages.py)
-                           "item_state_groups", "item_links", "projection_steps", "projection_events",
-                           *_itemviews.MODEL}                                   # (the model's: test_model_views)
+                           "item_state_groups", "item_links", "association_counts", "projection_steps",
+                           "projection_events", *_itemviews.MODEL}                                   # (the model's: test_model_views)
     assert {v: cols for v, (cols, _) in before.items() if v != "session" and v not in _itemviews.MODEL} == {
-        "item_links": ["id", "projection", "relation", "target"],
+        "item_links": ["id", "projection", "relation", "target", "facts"],
+        "association_counts": ["projection", "relation", "links", "from_linked", "to_linked", "from_most", "to_most"],
         "projection_steps": ["projection", "from_state", "to_state", "n"],
         "projection_events": ["projection", "kind", "at", "n"],
         "transitions": ["id", "projection", "at", "from_state", "to_state", "event", "type"],
@@ -317,7 +318,7 @@ def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_
     r = ask(p, "select id, first, last, entered, events, 3 as at from ticket order by id limit 2")
     assert [c["type"] for c in r.get("columns", [])] == ["text", "time", "time", "time", "number", "number"], r
     got = datasources.suggest("sql", "metrics", project=p)
-    assert got == {"suggestions": ["events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_projections",
+    assert got == {"suggestions": ["association_counts", "events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_projections",
                                    "forecast_stages", "item_fields", "item_labels", "item_links", "item_list",
                                    "item_numbers", "item_progress", "item_spans", "item_stages", "item_state_groups",
                                    "model_contains", "model_fields", "model_goals", "model_projections", "model_states",

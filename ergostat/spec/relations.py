@@ -31,7 +31,10 @@ INVERSES = {"blocked_by": "blocks", "after": "before", "depends_on": "dependents
             "duplicates": "duplicated_by", "relates_to": "related_from"}
 GROUPS = ("parent",)
 REL_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
-REL_KEYS = {"projection", "precedence", "inverse", "group", "starts_at", "done_when", "description"}
+REL_KEYS = {"projection", "precedence", "inverse", "group", "starts_at", "done_when", "description", "role",
+            "cardinality", "from", "facts", "inferred"}
+CARDINALITIES = ("1:1", "1:N", "N:1", "N:M")                # an association's, written (docs/proposals/associations.md)
+EVENT_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$")  # ``from:``: a kind of event or an event's type
 REL_FOLDS = ("relation", "union", "replace")                # how a relation's field may fold: a set of ids
 
 
@@ -106,14 +109,42 @@ def compile_relations(c, m, what: str, rules: dict) -> dict[str, Relation]:
             c.err(f"{what}.relations.{name}.done_when: a group's, a map of the item's state to the fields it counts as "
                   f"done work in ({{closed: {{end: done}}}}: each a value, or a list of them)", at, "bad-relation")
             continue
+        role, card, src, facts = (opts.get("role") or "", opts.get("cardinality") or "", opts.get("from") or "",
+                                  opts.get("facts") or [])
+        facts = [facts] if isinstance(facts, str) else facts
+        if not isinstance(role, str) or (role and not re.fullmatch(r"[a-z][a-z0-9 _-]*", role)):
+            c.err(f"{what}.relations.{name}.role: what the link means read from this end, in words (evaluates)", at,
+                  "bad-relation")
+            continue
+        if card and str(card) not in CARDINALITIES:
+            c.err(f"{what}.relations.{name}.cardinality: one of {', '.join(CARDINALITIES)} (N:M: many at each end)", at,
+                  "bad-relation")
+            continue
+        if not isinstance(src, str) or (src and not EVENT_NAME.match(src)):
+            c.err(f"{what}.relations.{name}.from: the kind of event whose naming both makes a link (run.predicted)", at,
+                  "bad-relation")
+            continue
+        if not isinstance(facts, list) or not all(isinstance(f, str) and f for f in facts) or (facts and not src):
+            c.err(f"{what}.relations.{name}.facts: the fields of its from: event each link keeps ([predicted]); only a "
+                  f"relation made from events keeps them", at, "bad-relation")
+            continue
+        if src and (prec or group or remote):
+            c.err(f"{what}.relations.{name}.from: a link made from events is neither precedence, a group nor a "
+                  f"remote's", at, "bad-relation")
+            continue
+        inferred = c.inferred_value(opts.get("inferred"), at, f"{what}.relations.{name}") \
+            if isinstance(v, dict) and "inferred" in opts and hasattr(c, "inferred_value") else None
         rule = rules.get(name)
-        if rule is None:
+        if src:                                     # (no field: its links are written as its events fold)
+            pass
+        elif rule is None:
             rules[name] = "relation"
         elif rule not in REL_FOLDS:
             c.err(f"{what}.fold.{name}: a relation folds as a set of ids ({', '.join(REL_FOLDS)}), not {rule}", at,
                   "bad-fold")
         out[name] = Relation(name, [str(k) for k in kinds], prec, inv, group, remote, there, list(starts),
-                             {s: dict(w) for s, w in done_when.items()})
+                             {s: dict(w) for s, w in done_when.items()}, role=role, cardinality=str(card), source=src,
+                             facts=list(facts), inferred=inferred)
     return out
 
 
@@ -193,7 +224,33 @@ def links_of(kind, fields: dict) -> list[tuple[str, str]]:
     """(relation, target id) for each link an item's fields hold, by its projection's relations."""
     if kind is None or not kind.relations:
         return []
-    return [(r, t) for r in kind.relations for t in ids_in(fields.get(r))]
+    return [(r, t) for r, x in kind.relations.items() if not x.source for t in ids_in(fields.get(r))]
+
+
+def from_events(kind) -> list:
+    """A projection's relations whose links its events make (``from:``), not a field."""
+    return [r for r in (getattr(kind, "relations", None) or {}).values() if r.source]
+
+
+def names_event(kind, r, e: dict) -> bool:
+    """Whether event ``e``, folded into an item of ``kind``, is of the kind relation ``r``'s ``from:`` names: its type,
+    or the projection's kind of event that takes it (``predicted``, ``run.predicted``)."""
+    if e.get("type") == r.source:
+        return True
+    if getattr(kind, "handlers", None) is None:
+        return False
+    try:
+        ek = kind.kind_of(e)
+    except Exception:                                # (an expression that fails on it: no kind took it)
+        return False
+    return ek is not None and r.source in (ek.name, f"{kind.name}.{ek.name}")
+
+
+def link_facts(r, e: dict) -> dict | None:
+    """The facts a link made by event ``e`` keeps of its own (``facts:``): those of its data it has."""
+    d = e.get("data") if isinstance(e.get("data"), dict) else {}
+    got = {f: d[f] for f in r.facts if f in d}
+    return got or None
 
 
 def any_relations(spec) -> bool:

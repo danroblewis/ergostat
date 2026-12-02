@@ -33,7 +33,12 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
 - ``events(type, source, at, n)``: how many events of each type and source were recorded in the minute ending ``at``
   (every event, about an item or not, by its own time; transcript lines aside), as the index counts them as they
   arrive: ``select source, sum(n) as n from events where at > :since group by source`` is the events per source.
-- ``item_links(id, projection, relation, target)``: each item's relations to other items (a relation field's).
+- ``item_links(id, projection, relation, target, facts)``: each item's relations to other items (a relation field's, or
+  one made by its events: ``from:``), and the facts a link made by an event keeps (JSON; null for a field's).
+- ``association_counts(projection, relation, links, from_linked, to_linked, from_most, to_most)``: per association
+  (the declaring projection and its relation), its links, the items at each end with at least one, and the most links
+  one item has at each end, as the index keeps them while it folds (docs/proposals/associations.md): a read, never a
+  count over the links.
 - ``projection_steps(projection, from_state, to_state, n)``: how many times a projection's items moved from one state to
   another (``from_state`` null: arrived), as the index counts them while it folds.
 - ``projection_events(projection, kind, at, n)``: how many of a projection's events each of its kinds of event took
@@ -87,7 +92,8 @@ STABLE = {
     "item_numbers": ("id", "projection", "field", "at", "value", "delta"),
     "item_labels": ("id", "projection", "label", "value"),
     "events": ("type", "source", "at", "n"),
-    "item_links": ("id", "projection", "relation", "target"),
+    "item_links": ("id", "projection", "relation", "target", "facts"),
+    "association_counts": ("projection", "relation", "links", "from_linked", "to_linked", "from_most", "to_most"),
     "projection_steps": ("projection", "from_state", "to_state", "n"),
     "projection_events": ("projection", "kind", "at", "n"),
     **stages.COLUMNS,                                   # (made from the items' stages, here: _stage_tables)
@@ -215,9 +221,15 @@ def _definitions(spec, finished: dict[str, list[str]]) -> dict[str, str]:
         "select null as id, null as projection, null as label, null as value where 0")
     out["events"] = "select e.type as type, e.source as source, e.at as at, e.n as n from main.event_counts e"
     out["item_links"] = each(lambda k, q, t: (
-        f"select i.id as id, {q} as projection, r.name as relation, l.dst as target from {t} i "
+        f"select i.id as id, {q} as projection, r.name as relation, l.dst as target, l.facts as facts from {t} i "
         "join main.links l on l.rid = i.rid join main.names r on r.id = l.rel"),
-        "select null as id, null as projection, null as relation, null as target where 0")
+        "select null as id, null as projection, null as relation, null as target, null as facts where 0")
+    out["association_counts"] = (
+        "select k.name as projection, r.name as relation, c.links as links, c.linked0 as from_linked, "
+        "c.linked1 as to_linked, (select max(e.n) from main.link_ends e where e.kind is c.kind and e.rel = c.rel "
+        "and e.side = 0) as from_most, (select max(e.n) from main.link_ends e where e.kind is c.kind and e.rel = c.rel "
+        "and e.side = 1) as to_most from main.link_counts c left join main.names k on k.id = c.kind "
+        "join main.names r on r.id = c.rel")
     out["projection_steps"] = ("select k.name as projection, f.name as from_state, d.name as to_state, s.n as n "
                                "from main.steps s join main.names k on k.id = s.kind join main.names d on d.id = s.dst "
                                "left join main.names f on f.id = s.frm where s.n > 0")
@@ -624,6 +636,7 @@ def opened(ix, spec, deadline: float, text: str | None = None, why: list | None 
         names |= _model_tables(c, spec, finished, words)
         c.execute("pragma query_only = 1")
         tables = {"items", "moves", "names", "number_log", "event_counts", "json_each", "links", "steps", "kind_events",
+                  "link_counts", "link_ends",
                   UNPROJECTED,
                   *(table_of(k)[1:-1].replace('""', '"').lower() for k in getattr(ix, "kinds", None) or {})}
         #             (what the definitions read: the projections' tables, through ``items`` or each its own; json_each

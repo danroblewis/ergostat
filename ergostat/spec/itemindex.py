@@ -23,6 +23,12 @@ folds only what is newer than it.
   relation, the id it names), indexed both ways, so an item's links and the links to it (the inverse: ``blocks``,
   ``children``) are both one lookup. A kind that declares ``about:`` keeps there too, as relation ``@about``, each
   part of the model its items name (``goal.x``), as its field now holds them: "the items about goal.x" is one lookup.
+  A relation made from events (``from: run.predicted``, docs/proposals/associations.md) keeps a link for each pair of
+  items one event of that kind folds into (``ev``: its kind of event; ``facts``: the fields of it the link keeps), as
+  the fold takes the event, never found later by a scan.
+- ``link_ends`` and ``link_counts``: per association (the declaring projection and its relation), how many links each
+  item at each end has, and the links in all and the items at each end with at least one, kept as links are added and
+  taken out: an association's cardinality (``association_counts``) is a read, never a count over its links.
 - ``run_links``: each run's item (``ergostat.run``'s relation ``item``, inverse ``runs``: the item a run took), one
   small row a run (the item, the run, when it started), kept when the run's own row goes past its block's newest
   ``runitems.KEPT`` and pruned with the record (its start gone): an old item's runs are still one lookup.
@@ -82,7 +88,7 @@ from . import codec, emit, itemnumbers, projections
 from .about import parts_named
 from .items import SNAPSHOT, TRANSCRIPT_TYPES, Item, fold, projections_of, reads_all, routes, text_of
 from . import runitems
-from .relations import links_of
+from .relations import from_events, link_facts, links_of, names_event
 from .runitems import MARK as RUN_MARK
 from . import modelitems
 from .modelitems import MARK as OWN_MARK
@@ -90,7 +96,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 22                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 23                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -103,7 +109,8 @@ VERSION = 22                # of the index's layout: a different one is rebuilt 
 #                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
 #                             recorded, about an item or not; 20: run_links, a run's item kept past the cap; 21: stays, each
 #                             state's entries and closed stays in log-spaced buckets, folded as moves are;
-#                             22: ladder.* kept in marks, each role's ladder events read from there)
+#                             22: ladder.* kept in marks, each role's ladder events read from there; 23: links from
+#                             events (from:) with their facts, and each association's counts, link_ends and link_counts)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -128,8 +135,13 @@ create index if not exists moves_frm on moves(kind, frm, t);
 create table if not exists steps (kind integer, frm integer, dst integer, n integer, primary key (kind, frm, dst)) without rowid;
 create table if not exists left (kind integer, state integer, primary key (kind, state)) without rowid;
 create table if not exists reached (kind integer, state integer, primary key (kind, state)) without rowid;
-create table if not exists links (rid integer, rel integer, dst text);
-create index if not exists links_rid on links(rid);
+create table if not exists links (rid integer, rel integer, dst text, kind integer, ev integer, facts text);
+create unique index if not exists links_one on links(rid, rel, dst);
+create table if not exists link_ends (kind integer, rel integer, side integer, key, n integer,
+    primary key (kind, rel, side, key)) without rowid;
+create index if not exists link_ends_n on link_ends(kind, rel, side, n);
+create table if not exists link_counts (kind integer, rel integer, links integer, linked0 integer, linked1 integer,
+    primary key (kind, rel)) without rowid;
 create index if not exists links_dst on links(dst);
 create table if not exists number_log (kind integer, field integer, t real, rid integer, value real, delta real,
     primary key (kind, field, t, rid)) without rowid;
@@ -265,7 +277,8 @@ def kinds_key(spec) -> tuple:
     """What a fold depends on in the model: its projections (a change being tried shares the index
     when it leaves them as they are)."""
     return tuple((k.name, k.id, tuple(k.states), tuple(sorted(k.on.items())), tuple(sorted(k.fold.items())),
-                  tuple(sorted(getattr(k, "relations", None) or {})), getattr(k, "about", None),
+                  tuple(sorted((n, r.source, tuple(r.facts)) for n, r in (getattr(k, "relations", None) or {}).items())),
+                  getattr(k, "about", None),
                   *((tuple(sorted(k.moves_from.items())),) if getattr(k, "moves_from", None) else ()),
                   *((("if-unchanged", tuple(k.if_unchanged)),) if getattr(k, "if_unchanged", None) else ()),
                   *((("final", tuple(sorted(k.final))),) if getattr(k, "final", None) else ()),
@@ -484,6 +497,8 @@ class Index:
     def __init__(self, path: Path, spec, transcript: bool, idle: float = IDLE):
         self.path, self.spec, self.transcript, self.idle = path, spec, transcript, idle
         self.kinds = dict(getattr(spec, "items", None) or {})
+        # each projection's relations made from events (from:): their links written as the fold takes those events
+        self._from = {n: rs for n, k in self.kinds.items() if (rs := from_events(k))}
         self.lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
         self._tl = threading.local()                  # this thread's read connection and its read transaction (snapshot)
@@ -851,7 +866,7 @@ class Index:
         return finished
 
     def _reset(self) -> None:
-        for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "run_links", "number_log", "numbers", "names", "meta", "event_counts",
+        for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "link_ends", "link_counts", "run_links", "number_log", "numbers", "names", "meta", "event_counts",
                   "carried", "kind_events", "emits", *projections.TABLES):
             self.db.execute(f"delete from {t}")
         self.names, self.rnames = {None: None}, {None: None}
@@ -885,7 +900,7 @@ class Index:
             carry(self.db, [r[0] for r in gone], self.name, time.time())   # what they counted, kept (and their move to (gone))
             self._unstep([r[0] for r in gone])
             self.db.executemany("delete from moves where rid = ?", gone)
-            self.db.executemany("delete from links where rid = ?", gone)
+            self._unlink(gone)
             self.db.executemany("delete from number_log where rid = ?", gone)
             self.db.executemany("delete from numbers where rid = ?", gone)
             self.db.executemany("delete from item_events where rid = ?", gone)
@@ -935,10 +950,14 @@ class Index:
     def _fold(self, new: list[dict]) -> None:
         by: dict[tuple, list[dict]] = {}                     # an item: (projection, id), and its events
         left: dict[tuple, int] = {}                          # (projection, minute): its remainder's events counted
+        made: dict[tuple, dict] = {}                         # an item: the links its events of a from: make
         for e in new:
             rest: list = []
-            for k, key in self.routes(e, rest):
+            got = self.routes(e, rest)
+            for k, key in got:
                 by.setdefault((k.name if k else None, key), []).append(e)
+            if self._from and len(got) and any(k is not None and k.name in self._from for k, _ in got):
+                self._event_links(e, got, made)
             for k in rest:
                 m = (self.nid(k.name), math.floor(e["time"] / 60) * 60.0, REMAINDER)
                 left[m] = left.get(m, 0) + 1
@@ -1022,11 +1041,10 @@ class Index:
                 self.db.execute("insert or ignore into run_links(item, run, t) values (?,?,?)",
                                 (it.fields["item"], id, it.fields.get("started") or it.first))
             if k is not None and (k.relations or k.about):     # its links, as its fields now hold them
-                self.db.execute("delete from links where rid = ?", (rid,))
                 got = links_of(k, it.fields) + [(ABOUT, t) for t in parts_named(it.fields.get(k.about) if k.about else None)]
-                if got:
-                    self.db.executemany("insert into links(rid, rel, dst) values (?,?,?)",
-                                        [(rid, self.nid(r), t) for r, t in got])
+                self._relink(rid, self.nid(k.name), {(self.nid(r), t) for r, t in got})
+            if key in made:                                  # and those its events of a from: made
+                self._event_link(rid, self.nid(key[0]), made[key])
             if it.moves:
                 kn = self.nid(it.kind)
                 self._count_moves(rid, kn, [(self.nid(m["from"]), self.nid(m["to"])) for m in it.moves])
@@ -1055,6 +1073,117 @@ class Index:
         if published:                                       # its outbox, in this transaction: the engine records them
             self.db.executemany("insert into emits(projection, ev) values (?, ?)",
                                 [(x["data"]["projection"], json.dumps(x, default=str)) for x in published])
+
+    def _event_links(self, e: dict, got: list[tuple], made: dict) -> None:
+        """The links event ``e`` makes (``from:``): for each item it folds into whose projection has a relation made from
+        events of its kind, a link to each item of the projection the relation names it also folds into (else the one
+        its data names by that projection's name: ``{run, flower}``), with the facts it keeps; kept in ``made`` by the
+        item, written once its row's number is known."""
+        for k, key in got:
+            for r in self._from.get(k.name if k is not None else None, ()):
+                if not names_event(k, r, e):
+                    continue
+                far = [x for kk, x in got if kk is not None and kk.name in r.kinds and x != key]
+                if not far:
+                    d = e.get("data") if isinstance(e.get("data"), dict) else {}
+                    far = [d[t] for t in r.kinds if isinstance(d.get(t), str) and d[t] and d[t] != key]
+                facts = link_facts(r, e)
+                ev = r.source
+                for x in dict.fromkeys(far):
+                    made.setdefault((k.name, key), {})[(r.name, x)] = (ev, facts)
+
+    def _event_link(self, rid: int, kn: int | None, links: dict) -> None:
+        """Item ``rid``'s links made by its events (``_event_links``): a new one written and counted, one it had its
+        facts replaced by the latest event's."""
+        added = set()
+        for (r, dst), (ev, facts) in links.items():
+            rel = self.nid(r)
+            f = json.dumps(facts, default=str, sort_keys=True) if facts else None
+            had = self.db.execute("select 1 from links where rid = ? and rel = ? and dst = ?", (rid, rel, dst)).fetchone()
+            if had:
+                if f is not None:
+                    self.db.execute("update links set facts = ? where rid = ? and rel = ? and dst = ?", (f, rid, rel, dst))
+            else:
+                self.db.execute("insert into links(rid, rel, dst, kind, ev, facts) values (?,?,?,?,?,?)",
+                                (rid, rel, dst, kn, self.nid(ev), f))
+                added.add((rel, dst))
+        self._tally(kn, rid, added, 1)
+
+    def _relink(self, rid: int, kn: int | None, now: set[tuple]) -> None:
+        """Item ``rid``'s links from its fields as they now hold them (``now``: (relation, id) pairs): those gone taken
+        out and those new written, each counted; its links made by events left as they are."""
+        had = set(self.db.execute("select rel, dst from links where rid = ? and ev is null", (rid,)).fetchall())
+        gone, new = had - now, now - had
+        if gone:
+            self.db.executemany("delete from links where rid = ? and rel = ? and dst = ?", [(rid, r, d) for r, d in gone])
+            self._tally(kn, rid, gone, -1)
+        if new:
+            self.db.executemany("insert or ignore into links(rid, rel, dst, kind) values (?,?,?,?)",
+                                [(rid, r, d, kn) for r, d in new])
+            self._tally(kn, rid, new, 1)
+
+    def _unlink(self, gone: list[tuple]) -> None:
+        """Every link of the items ``gone`` (their rows' numbers) taken out, and its association's counts with them."""
+        for (rid,) in gone:
+            got = self.db.execute("select kind, rel, dst from links where rid = ?", (rid,)).fetchall()
+            if got:
+                self.db.execute("delete from links where rid = ?", (rid,))
+                by: dict = {}
+                for kn, r, d in got:
+                    by.setdefault(kn, set()).add((r, d))
+                for kn, pairs in by.items():
+                    self._tally(kn, rid, pairs, -1)
+
+    def _tally(self, kn: int | None, rid: int, pairs, sign: int) -> None:
+        """An association's counts (``link_ends``, ``link_counts``) as links ``pairs`` (relation, id) of item ``rid``
+        are added (``sign`` 1) or taken out (-1): each end's links an item, the items at each end with any, the links.
+        The ``@about`` links are not an association's."""
+        about = self.names.get(ABOUT)
+        ends: dict[tuple, int] = {}
+        per: dict[int, int] = {}
+        for r, d in pairs:
+            if r == about or r is None:
+                continue
+            ends[(r, 0, rid)] = ends.get((r, 0, rid), 0) + sign
+            ends[(r, 1, d)] = ends.get((r, 1, d), 0) + sign
+            per[r] = per.get(r, 0) + sign
+        if not per:
+            return
+        linked: dict[tuple, int] = {}
+        for (r, side, key), dn in ends.items():
+            row = self.db.execute("select n from link_ends where kind is ? and rel = ? and side = ? and key = ?",
+                                  (kn, r, side, key)).fetchone()
+            was = row[0] if row else 0
+            n = max(0, was + dn)
+            if n == 0:
+                if row:
+                    self.db.execute("delete from link_ends where kind is ? and rel = ? and side = ? and key = ?",
+                                    (kn, r, side, key))
+            elif row:
+                self.db.execute("update link_ends set n = ? where kind is ? and rel = ? and side = ? and key = ?",
+                                (n, kn, r, side, key))
+            else:
+                self.db.execute("insert into link_ends(kind, rel, side, key, n) values (?,?,?,?,?)", (kn, r, side, key, n))
+            if (was == 0) != (n == 0):
+                linked[(r, side)] = linked.get((r, side), 0) + (1 if n else -1)
+        for r, dn in per.items():
+            a, b = linked.get((r, 0), 0), linked.get((r, 1), 0)
+            self.db.execute("insert into link_counts(kind, rel, links, linked0, linked1) values (?,?,?,?,?) "
+                            "on conflict(kind, rel) do update set links = max(0, links + excluded.links), "
+                            "linked0 = max(0, linked0 + excluded.linked0), linked1 = max(0, linked1 + excluded.linked1)",
+                            (kn, r, dn, a, b))
+
+    @_reading
+    def association_counts(self) -> list[dict]:
+        """Each association's counts as kept (``link_counts``): its projection, relation, links, the items at each end
+        with at least one and the most one item has at each end (each an indexed read of ``link_ends``)."""
+        out = []
+        for kn, r, links, a, b in self.db.execute("select kind, rel, links, linked0, linked1 from link_counts").fetchall():
+            most = [self.db.execute("select max(n) from link_ends where kind is ? and rel = ? and side = ?",
+                                    (kn, r, side)).fetchone()[0] or 0 for side in (0, 1)]
+            out.append({"projection": self.name(kn), "relation": self.name(r), "links": links, "from linked": a,
+                        "to linked": b, "from most": most[0], "to most": most[1]})
+        return out
 
     def _count_kinds(self, by: dict) -> None:
         """``kind_events``: each projection's events of each kind per minute (a snapshot and ergostat's own lease

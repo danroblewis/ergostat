@@ -3072,6 +3072,11 @@ messages:
 | `group` | true or false | true for `parent` | A parent: the Graph view hangs its children off it, and the critical path treats it as their summary |
 | `starts_at` | a list of states | none | Precedence only: the target's states, besides finished, in which it no longer blocks (start-to-start: `depends_on: {projection: gap, starts_at: [approved]}`) |
 | `done_when` | a map of state → fields | none | A group only: in its groups' progress, an item in that finished state counts as done work only when its fields match (each a value or a list of them); else it leaves the total (*Progress per group*, below) |
+| `role` | words | the relation's name | What the link means read from this end (`evaluates`), drawn on its line in the diagram of associations (story 9) |
+| `cardinality` | `1:1`, `1:N`, `N:1` or `N:M` | counted from the links | The association's cardinality as written; else read from the links the item index counts |
+| `from` | a kind of event, or an event's type | none: a field holds the ids | An association with no field: each event of this kind folded into an item of this projection and one of the projection it names writes a link between them (`from: run.predicted`), as the fold takes it |
+| `facts` | a list of fields | none | With `from:` only: the event's fields each link keeps as its own facts (`facts: [predicted]`), the latest event's |
+| `inferred` | the model change that drafted it, or true | none: declared | Drafted by modelling2 (docs/proposals/associations.md); drawn dashed until written without it |
 
 **Starting before a target finishes.** A precedence relation's `starts_at` names states of the projections it names: a
 target in one of them does not block, so the item's status is *unblocked* (not *blocked*), it is not waited on, and
