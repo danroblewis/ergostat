@@ -31,7 +31,7 @@ The owner answered §5's questions; phases 1 to 3 are built on these, phase 4 wa
    a flow across: §3.2's crossings), or when it crosses into the parent's own loops. Otherwise it stays on its own
    system's pages, and its box in the parent says only a quiet count in the child's own words ("1 goal stuck inside"),
    in ink, never as the parent failing. Met goals never percolate. §2's principle 2 and §3.4 are rewritten below.
-   - **A declared dependency, proposed (not built; for the owner):** the smallest syntax that is not a crossing is a
+   - **A declared dependency: the owner said yes (2026-12-01), built on systems** (*As built*, below). As proposed: the smallest syntax that is not a crossing is a
      system's `needs:`, a list of goals inside it its definition of correct includes, for a goal the parent has no
      part of its own to hang on:
 
@@ -136,7 +136,7 @@ default panels and the diagrams' opening rule use them, and one panel went back.
    what users of the service see, send the causes to whoever owns them). A goal is the alert of the system it is in:
    stuck, it is on that system's own pages, its goal table and attention, and the Inbox when it asks a decision. It
    reaches a parent's goal table and attention only when the parent's own definition of correct depends on it (an
-   edge brings it in: a parent's goal, flow, sensor or block on the child's part; or, if the owner says yes, the
+   edge brings it in: a parent's goal, flow, sensor or block on the child's part; or (built, while stuck) the
    parent's `needs:`). Beer's *algedonic* signal, the alarm that bypasses the attenuation, becomes exactly that: what
    the parent declared it depends on reaches it, at once, whatever the depth. Everything else below it is never
    hidden, only quiet: the child's box and row say "1 goal stuck inside" in ink, one click from the goal, never drawn
@@ -219,7 +219,7 @@ is what `default_open`'s own reason says.
 
 - **Stuck goals go to whoever depends on them** (the owner's decision 4, replacing "stuck goals surface
   everywhere"). A stuck goal is a row of its own system's goal table and attention, and of every ancestor whose
-  definition of correct depends on it (an edge brings it there; `needs:` if accepted). Attention is the system's
+  definition of correct depends on it (an edge brings it there; its `needs:`, while stuck). Attention is the system's
   contents at every level, the top level's too (it was everything there): `all | attention` is everything. In every
   other ancestor it is a quiet line on the child's box and row ("1 goal stuck inside"), in ink, never the parent's
   outline or a red word. A transparent system (3.1) depends on what it is seen through to: Story 1's `/` and `/chirp`
@@ -331,6 +331,18 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
   parent's goal table (decision 4); a goal outside the system is an error, `show-outside`. The model may declare any
   instance's system; its declaration takes the use's place whole (its `within:` too). `modelling` is one dashed box on
   the top-level Overview's Dynamics and Blocks (no `drop where internal` there), with no measures unless its `show:`.
+- **`needs:` (the owner's yes of 2026-12-01):** on a system, a list of goals inside it at any depth (`goal.NAME`),
+  declared, never inferred. Differences from the proposal: a needed goal is shown up there **only while stuck** (met,
+  correcting or unmeasured, it is on its own system's pages only: met goals never percolate), where the proposal had it
+  a row like any crossing whatever its state; a goal not inside is an **error** (`needs-outside`), not a finding, and
+  one of the system's own is the finding (`needs-own`). The recursive rule: a goal reaches each ancestor that needs it,
+  directly, and no other (`scope.py` 4: it is in exactly the systems that name it, ancillary, "shop needs goal x
+  (payments)"; never in a system between, never carried up by being needed by one). While stuck it is a row of the
+  system's goal table and attention, said "in payments" beside its name (a goal's and an attention row's `from`), in
+  its stuck count, the box it is inside heavy (`fold.py`), and a row of its Blocks view; `check` says each system's
+  needs in a line, `explain system.NAME` under *Needs*, a system row reads `needs`. **The top level's `needs:` (the
+  proposal's second example) was not built**: the brief was a system's; the top level depends on a child's goal by a
+  crossing, as before. The implicit dependence (an edge) is unchanged and shows its goal whatever its state.
 
 ### Phase 4: honesty and suggestions (two to three days; can wait)
 

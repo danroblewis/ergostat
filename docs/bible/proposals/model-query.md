@@ -234,7 +234,7 @@ two parts (`connecting` of two is that), a direction on `around`, `open`.
 
 Examples: `drop where internal`, `where kind = block and rung in (ai, narrow-ai)`, `drop where in modelling`.
 
-A `system` part's readings (phase 2): `goals inside` (its goals' state in its own words, quietly: "1 goal stuck inside: x", "3 goals met"), `stuck` (those stuck), `state`, `inside` (what it hides: "inside: 2 stocks, 4 flows, 3 goals, 1 subsystem"), `shows` (its `show:` parts, else what its own goals hold), `goals`, `quiet`, `description`.
+A `system` part's readings (phase 2): `goals inside` (its goals' state in its own words, quietly: "1 goal stuck inside: x", "3 goals met"), `stuck` (those stuck), `state`, `inside` (what it hides: "inside: 2 stocks, 4 flows, 3 goals, 1 subsystem"), `shows` (its `show:` parts, else what its own goals hold), `needs` (its `needs:`: the goals inside it its own working depends on, `goal.NAME` each), `goals`, `quiet`, `description`. A goal's `from` is the system it is in when the view's start has it from elsewhere (an edge, or the start system's `needs:`), none for its own and from `all`; an `attention` row's `from` the same. A goal in a system's view only by its `needs:` is in the start only while stuck (met goals never percolate); `where scope = S` is the structure and holds for it always.
 
 ### 5.6 The readings each part carries
 

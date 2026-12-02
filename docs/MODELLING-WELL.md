@@ -172,6 +172,21 @@ Do not split one chain across systems to make frames smaller: the chain is the s
 becomes a cross-system signal in the Blocks view (below). Give each system a `description` and a `show:` list of
 the two or three parts that tell its state at a glance.
 
+**What a parent depends on inside its subsystems: `needs:`.** A goal stuck in a subsystem stays on that subsystem's
+pages, the way a crashing pod's alert goes to the team that owns the service. When the parent is not working unless a
+goal inside one of its subsystems is met (the shop is down while checkout's p95 is off), say so on the parent:
+
+```yaml
+systems:
+  shop:
+    needs: [goal.checkout-p95-held]     # a goal of payments, inside shop: shop is not working while it is stuck
+```
+
+That goal, while stuck, is then a row of the shop's goals and attention (marked "in payments") and its box is drawn
+heavy there; met, it stays on its own pages. Name the few goals a person responsible for the parent would be paged
+for, not every goal inside: the rest is the subsystem's own business. Do not copy a subsystem's goal onto the parent
+(a second goal holding the same part to the same line) to make it show: need it.
+
 **The boundary** is what you chose not to model. Write it down: the head comment of `ergostat.yaml` (or the
 system's description) says what is endogenous (the chains and loops), what is exogenous (arrivals, the pool cap the
 owner sets, `exogenous: true` auxiliaries), and what is deliberately left out (the services that fire the alerts,

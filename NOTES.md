@@ -402,7 +402,9 @@ a disturbance is added to the model.
   definition of correct depends on it (an edge brings it there); elsewhere only a quiet count on the child's box ("1 goal
   stuck inside"), never as the parent failing; met goals never percolate (the owner: "showing it on the subsystem pages
   is the equivalent of sending that alert to the developer team, and showing it on the parent system is having it go to
-  SRE"). A declared dependency (`needs:`) is proposed there, not built.
+  SRE"). A system's declared dependency, `needs: [goal.NAME]` (the owner's yes, 2026-12-01): a goal inside it, while
+  stuck, is the system's own there (a row, marked with where it is; its box heavy); it reaches each ancestor that needs
+  it directly, never one between.
 - **A block's `function:`** (2026-11-29, the owner's decision: yes): an optional short verb on a block (and on a flow
   drawn as a valve), the word the Blocks diagram writes inside its box ("draft", "test", "review", "write"); checked
   one short word; left out, guessed from the name as before. The modelling template sets its own.

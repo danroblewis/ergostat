@@ -868,6 +868,7 @@ systems:
 | `description` | string | none | |
 | `within` | system name | the top level | The system it is part of. A system within itself, at any depth, is an error |
 | `show` | stock, flow, auxiliary or goal references | its goals' | The measures its box shows when it is drawn as one part: its control panel. A goal (`goal.NAME`) shows what it holds with its setpoint and state; it must be inside the system (**show-outside**, an error), and it puts no row in the parent's goal table: what the system says represents it, not what the parent depends on |
+| `needs` | goal references | none | The goals inside it, at any depth, its own idea of working depends on (declared, never inferred): each, while stuck, a row of its goal table and attention marked with the system it is in, and the box it is inside drawn heavy; not shown there while met (below, *What a system contains*). A goal not inside it is an error (**needs-outside**); one of its own a finding (**needs-own**: already its own). `check` says what each system needs in one line, `explain system.NAME` under *Needs* |
 
 A system named by a part and not described here is a top-level system.
 
@@ -978,8 +979,15 @@ of 2026-12-01). A system (or the top level) that defines no stock, flow, auxilia
 = S` holds for what that child contains, recursively (`scope.seen_through`). Story 1's top level and `chirp` define
 nothing, so both are about `tasks`. A system with parts of its own opens no child of itself: each is a closed box
 beside its parts. A goal a subsystem keeps to itself is on that subsystem's pages, never on its parent's goal table or
-attention: it reaches the parent only when the parent's own definition of correct depends on it, which today is an
-edge that brings it into the parent (a parent's goal, flow or block on a child's part).
+attention: it reaches the parent only when the parent's own definition of correct depends on it: an edge that brings
+it into the parent (a parent's goal, flow or block on a child's part), or the parent's `needs:` (declared: like routing
+an alert to SRE while the rest goes to the team that owns the subsystem). A needed goal is in exactly the systems that
+name it: while stuck it is a row of that system's goal table and attention, marked with the system it is in ("in
+review"), counted among its stuck goals, and the box it is inside drawn heavy; met (or correcting, or unmeasured) it is
+not shown there, only on its own system's pages (met goals never percolate). It reaches each ancestor that needs it
+directly; a system between them that does not need it keeps it to its child, and being needed by one system never
+carries it further up. In `explain --contains` it is ancillary there, "shop needs goal checkout-p95-held (payments)";
+`where scope = S` holds for it whatever its state (the structure; the view shows it only while stuck).
 
 `ergostat explain --contains` (`--contains NAME`: one system; `--json` the same as below) says, for the top level and
 each system, what it defines and each ancillary thing with why; `ergostat explain system.NAME` says it under
