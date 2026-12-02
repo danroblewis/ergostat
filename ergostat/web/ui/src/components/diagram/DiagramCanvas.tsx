@@ -16,6 +16,8 @@ export interface DiagramCanvasProps {
   g: any | undefined;
   view: ViewKey;
   acts: Acts;
+  /** a reduced drawing (a dashboard cell): no values on its wires and no Values button */
+  plain?: boolean;
   /** the Process view's numbers: "" counts, "times" times */
   show?: string;
   scope: string;
@@ -62,7 +64,7 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
 /** Where a viewer's Values (on or off) is kept for a diagram: by what it draws. */
 export const valuesKey = (scope: string) => `ergostat:blocks-values:${scope}`;
 
-export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow }: DiagramCanvasProps) {
+export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow, plain = false }: DiagramCanvasProps) {
   const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
   const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
   // the Blocks view's values (owner, 2026-12-02: on, like the stocks diagram, and a toggle): the panel's `values` its
@@ -70,7 +72,8 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   // nothing kept, nothing breaks); off, the textbook drawing alone, as it was
   const [chosen, setChosen] = useState<boolean | null>(() => keptGet<boolean>(valuesKey(scope)));
   useEffect(() => { setChosen(keptGet<boolean>(valuesKey(scope))); }, [scope]);
-  const values = view === "blocks" && (chosen ?? draw?.values !== "none");
+  // (a reduced drawing, plain: no signals named on its wires, so no values under them and no Values to offer)
+  const values = view === "blocks" && !plain && (chosen ?? draw?.values !== "none");
   const toggleValues = () => { setChosen(!values); keptSet(valuesKey(scope), !values); };
   const laid = useDiagramLayout(g, view, show, snake, values);
   const { key, error } = laid;
@@ -125,7 +128,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
         <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => pz.zoomBy(1 / 1.2)}>−</button>
         <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
         <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => pz.zoomBy(1.2)}>+</button>
-        {view === "blocks" && (
+        {view === "blocks" && !plain && (
           <>
             <span className="sep" />
             <button type="button" className="diagram-values" aria-pressed={values} onClick={toggleValues}

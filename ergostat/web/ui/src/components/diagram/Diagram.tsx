@@ -89,7 +89,7 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
 
   return (
     <figure className={`diagram-embed${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`} style={grow ? undefined : { height }}>
-      <DiagramCanvas grow={grow} g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`}
+      <DiagramCanvas grow={grow} g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`} plain={reduced}
         labelledBy={title ? captionId : undefined}
         acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" || view === "blocks" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
         waiting={error ? error : "Loading…"}>
