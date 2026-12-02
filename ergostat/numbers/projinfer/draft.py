@@ -25,6 +25,25 @@ TOP = {"data": "data", "item": "key", "source": "source", "type": "type"}
 LEAF_GENERIC = {"id", "name", "key", "uid", "arn", "number", "value", "ref"}
 FIELDS_MOST = 12
 SKIPPED: list = []          # (class, why, what): the classes a draft left out, for its log
+NUMBERS: dict = {}          # (class, path) -> whether its values are numbers, while a search runs (``_numbers``)
+
+
+def texted(e: str) -> str:
+    """An expression whose value names items (a key, a relation's field) said as text: an id may be a number in the
+    events (an invoice 1001), and an item's id, and a relation's link, are text (the fold refuses a number there).
+    ``str()`` keeps text as it is and null as null; a list (``each(...)``) is named element by element already."""
+    return e if "each(" in e or e.startswith("str(") else f"str({e})"
+
+
+def _numbers(rows: list[dict], c: str, path: str) -> bool:
+    """Whether class ``c``'s values under ``path`` are numbers (any of the rows' that hold it, at most 500 read)."""
+    k = (c, path)
+    if k not in NUMBERS:
+        ix = [i for i, x in enumerate(inf.cls_of_row) if x == c and rows[i].get(path) is not None] \
+            if len(inf.cls_of_row) == len(rows) else []
+        NUMBERS[k] = any(isinstance(rows[i].get(path), (int, float)) and not isinstance(rows[i].get(path), bool)
+                         for i in inf.spread(ix, 500))
+    return NUMBERS[k]
 
 
 def _path(parts: list[str]) -> str | None:
@@ -320,6 +339,8 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             kexpr = [None] if any(x is None or "each(" in x for x in each) else [f"each([{', '.join(each)}])"]
         else:
             kexpr = [expr_of(k) for k in classes[c]["key"][:arity]]
+            kexpr = [texted(x) if x is not None and _numbers(rows, c, k) else x
+                     for x, k in zip(kexpr, classes[c]["key"][:arity])]
         if any(x is None for x in kexpr) or sum("each(" in x for x in kexpr) > (1 if arity == 1 else 0):
             SKIPPED.append((c, "its key cannot be said", classes[c]["key"]))
             continue
@@ -409,6 +430,9 @@ def related(text: str, links: list[dict]) -> str:
                 rel[name] = {"projection": x["to"], "role": "named with", "from": x["from"], "inferred": PENDING}
             continue
         if x["field"] in fields and x["field"] not in rel:
+            for ev in (body.get("events") or {}).values():       # (its links text: an id may be a number)
+                if isinstance(ev, dict) and isinstance(ev.get(x["field"]), str):
+                    ev[x["field"]] = texted(ev[x["field"]])
             r = {"projection": x["to"], "precedence": False, "inferred": PENDING}
             card = MEASURED.get(x.get("relation")) or ("1:1" if "(1:1)" in str(x.get("why") or "")
                                                        or "one each" in str(x.get("why") or "") else None)

@@ -1064,3 +1064,50 @@ def test_an_id_inside_a_message_is_a_key_drafted_and_folded(tmp_path, monkeypatc
     assert "data.msg.split()[1]" in text and "data.msg.split()[2] == 'started'" in text, text
     items, *_ = wb.fold_all(kind, p.events.query(n=None, source="worker"))
     assert len(items) == 120
+
+
+def test_a_numeric_key_and_a_relation_to_it_are_drafted_as_text_and_fold(tmp_path):
+    """aws-sim's ids are numbers: an item's id and a relation's link are text (the fold refuses a number there), so a
+    drafted key whose values are numbers, and a drafted relation's field, read them with str()."""
+    import yaml as y
+
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.spec import workbench as wb
+    from ergostat.spec.itemindex import index_for
+    rng = random.Random(6)
+    evs = [("customer.created", j * 5.0, {"cid": 500 + j, "tier": rng.choice(["gold", "basic"])}) for j in range(20)]
+    for k in range(200):
+        inv, cust = 1000 + k, 500 + k % 20
+        for j, typ in enumerate(("invoice.issued", "invoice.sent", "invoice.paid")):
+            data = {"id": inv, "customer": cust, "amount": rng.randint(10, 900)} if j == 0 else {"id": inv}
+            evs.append((typ, 200 + k * 60.0 + j * 20 + rng.random(), data))
+    evs.sort(key=lambda x: x[1])
+    rows = [flat.flatten({"id": f"e{n}", "type": typ, "source": "billing", "data": data})
+            for n, (typ, _, data) in enumerate(evs)]
+    times = [t for _, t, _ in evs]
+    res = inf.infer(times, rows)
+    pj = next(x for x in res["projections"] if any("invoice." in c for c in x["classes"]))
+    d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
+    body = y.safe_load(d["yaml"])
+    keyf = body["key"]
+    assert all(str(e[keyf]).startswith("str(") for e in body["events"].values()), d["yaml"]
+    cust = d["paths"]["data.customer"]
+    text = dr.related(d["yaml"], [{"field": cust, "to": "customer", "relation": "reference"}])
+    body = y.safe_load(text)
+    assert body["relations"][cust]["projection"] == "customer"
+    assert any(str(e.get(cust, "")).startswith("str(") for e in body["events"].values()), text
+    model = {"projections": {"invoice": body, "customer": {
+        "query": "type == 'customer.created'", "key": "customer", "fields": {"customer": None},
+        "events": {"created": {"when": "true", "customer": "str(data.cid)"}}}}}
+    (tmp_path / "ergostat.yaml").write_text(y.safe_dump(model, sort_keys=False))
+    m = mdl.load(tmp_path)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    p = Project(m)
+    for typ, t, data in evs:
+        p.events.add(typ, source="billing", at=1.7e9 + t, data=data)
+    items, *_ = wb.fold_all(p.model.spec.items["invoice"], p.events.query(n=None, source="billing"))
+    assert len(items) == 200 and not any(it.refused for it in items.values())
+    assert items["1000"].fields[keyf] == "1000", items["1000"].fields
+    ix = index_for(p.events, p.model.spec, False)
+    ix.catch_up(p.events)
+    assert ("1000", cust, "500") in ix.links_from(["1000"])

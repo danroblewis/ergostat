@@ -1078,6 +1078,7 @@ def reset() -> None:
     WINDOW, UNIT, cls_of_row = None, None, []
     joins._CLS_SET.clear()
     draft.SKIPPED.clear()
+    draft.NUMBERS.clear()
 
 
 def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None) -> dict:
