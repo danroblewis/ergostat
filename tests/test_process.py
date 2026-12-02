@@ -634,3 +634,37 @@ def test_asking_for_an_index_with_nothing_new_to_fold_never_waits_for_its_lock(p
         t.join()
     late.join(10)
     assert {i.id: i.state for i in its.project(p.events, p.model.spec)}["flag/1"] == "researching"
+
+
+def test_a_fold_whose_last_chunk_is_not_committed_is_waited_for(p):
+    """Mid-fold the index's ``seq`` already says the record's last event (it is set before the chunk commits): asking
+    for the index then waits for the fold, as what it compares is what the last fold committed, never ``seq`` (a
+    request that took it as done read the index on its own connection without that chunk)."""
+    import threading
+
+    from ergostat.spec import itemindex
+    p.events.add("flag.asked", item="flag/1", at=time.time() - 60)
+    ix = itemindex.index_for(p.events, p.model.spec, False)
+    p.events.add("flag.researching", item="flag/1", at=time.time() - 30)
+    held, done = threading.Event(), threading.Event()
+
+    def mid_fold():
+        with ix.lock:
+            was = ix.seq
+            ix.seq = p.events.last_seq()                              # (as _step leaves it, before the commit)
+            held.set()
+            done.wait(10)
+            ix.seq = was
+    t = threading.Thread(target=mid_fold)
+    t.start()
+    held.wait(10)
+    asker = threading.Thread(target=lambda: itemindex.index_for(p.events, p.model.spec, False))
+    try:
+        asker.start()
+        asker.join(0.5)
+        assert asker.is_alive()                                       # waits for the fold under way
+    finally:
+        done.set()
+        t.join(10)
+    asker.join(10)
+    assert not asker.is_alive()

@@ -1,6 +1,6 @@
 """The item index's readers (spec/itemindex.py ``_reading``, ``snapshot``): each reads on its own connection in one read
 transaction, never waiting for the index's lock (held by the engine's fold, or a write), and sees a fold whole or not
-at all; a page's GET (``may_lag``) reads what is folded when another thread is folding, never waiting to fold it."""
+at all; a page's GET (``may_lag``) is still of the record as folded now."""
 
 import textwrap
 import threading
@@ -114,25 +114,14 @@ def test_a_snapshot_s_reads_are_of_one_moment(p):
     assert ix.count("flag", ["asked"]) == 0
 
 
-def test_a_page_s_read_takes_what_is_folded_while_another_folds_and_anyone_else_waits(p):
+def test_a_page_s_read_is_of_the_record_as_folded_now_never_of_an_item_missing(p):
+    """A page's read (``may_lag``) still has the index caught up first: read what was folded while another thread
+    folded, a new item's own page asked of it found the item missing (seen on the item page under a loaded run)."""
     ix = itemindex.index_for(p.events, p.model.spec, False)
-    p.events.add("flag.researching", item="flag/1", at=time.time())
-    t, go = _holding(ix)
-    try:
-        def page():
-            with itemindex.may_lag():
-                return {i.id: i.state for i in its.project(p.events, p.model.spec, "flag")}["flag/1"]
-        assert _answered(page) == "asked"                            # what was folded: the engine folds the rest
-        engine = threading.Thread(target=lambda: itemindex.index_for(p.events, p.model.spec, False))
-        engine.start()
-        engine.join(0.5)
-        assert engine.is_alive()                                      # the engine's own read: caught up first
-    finally:
-        go.set()
-        t.join(10)
-    engine.join(10)
-    with itemindex.may_lag():                                         # no one else folding: caught up as ever
-        assert {i.id: i.state for i in its.project(p.events, p.model.spec, "flag")}["flag/1"] == "researching"
+    p.events.add("flag.researching", item="flag/new", at=time.time())
+    with itemindex.may_lag():
+        got = {i.id: i.state for i in its.project(p.events, p.model.spec, "flag")}
+    assert got["flag/new"] == "researching" and ix is itemindex.index_for(p.events, p.model.spec, False)
 
 
 def test_a_reader_opens_the_file_again_after_it_was_closed(p):
@@ -239,3 +228,7 @@ def test_a_page_s_reads_follow_the_record_files_at_most_every_moment(tmp_path, m
     time.sleep(segments.SYNC_FRESH + 0.05)
     with itemindex.may_lag():
         assert sg.last_seq() == other.last_seq()
+        other.add("x.made", item="x/3", at=1002.0)                   # a write within the moment (a page's read that
+        mine = sg.add("x.made", item="x/4", at=1003.0)                #  records, as the inbox's sync does) follows
+    seqs = [e["seq"] for e in sg.query(n=None)]                       #  the files first: never a seq twice
+    assert len(seqs) == len(set(seqs)) == 4 and mine["seq"] == max(seqs)

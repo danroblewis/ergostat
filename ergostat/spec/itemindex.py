@@ -403,10 +403,10 @@ def lagging() -> bool:
 
 @contextlib.contextmanager
 def may_lag():
-    """Within it, on this thread (a page's GET), asking for an index whose lock another thread holds (the engine
-    folding what it just recorded, or writing) reads what is folded and committed now instead of waiting to fold the
-    newest events itself: the page asks again in a few seconds, and the engine folds them meanwhile. Elsewhere (the
-    engine, a command, a write) the index is always caught up first."""
+    """Within it, on this thread (a page's GET), what a page may take a moment old: the record's files as followed a
+    moment ago (segments), a kind's stays as kept a minute, the snapshot as last made while the next is made behind it.
+    The item index is still caught up first (read what was folded while the engine folded, a new item's page asked of
+    it read the item as missing)."""
     was = getattr(_LAG, "on", False)
     _LAG.on = True
     try:
@@ -501,6 +501,7 @@ class Index:
         self.rnames: dict[int | None, str | None] = {None: None}
         self.cache: OrderedDict[str, tuple[Item, int, float | None]] = OrderedDict()   # id: (fold state, raw, raw_first)
         self.seq, self.gen = -1, None
+        self._committed = (None, -1)                  # (gen, seq) as the last fold committed them (caught_up)
         self._next = 0
         self._left: dict[str, set[str]] = {}
 
@@ -701,16 +702,10 @@ class Index:
         """``catch_up``, but first, without the index's lock, whether there is anything to fold: a page's requests
         each ask for the index, and while the engine and the other requests held the lock (to read, or to fold), every
         one waited for it only to find nothing new (2026-12-01: most of a page's request time, sampled, on a long run).
-        The numbers are read again under the lock before anything is folded."""
-        if events is self._events and events.generation() == self.gen and events.last_seq() == self.seq:
-            return
-        if getattr(_LAG, "on", False):               # a page's read: what is folded now, when another is folding
-            if not self.lock.acquire(blocking=False):
-                return
-            try:
-                self.catch_up(events)
-            finally:
-                self.lock.release()
+        The numbers are read again under the lock before anything is folded. What it compares is what the last fold
+        committed (``_committed``), never ``seq``: that is set before a fold's last chunk commits, so a request that took
+        it as done read the index on its own connection (the SQL source's) without that chunk."""
+        if events is self._events and (events.generation(), events.last_seq()) == self._committed:
             return
         self.catch_up(events)
 
@@ -729,6 +724,7 @@ class Index:
                     gen, last = events.generation(), events.last_seq()     # read again under the lock: another process
                     done = self._step(events, gen, last, skip)             # may have folded what came after
                     self.db.execute("commit")
+                    self._committed = (self.gen, self.seq)
                 except BaseException:
                     try:
                         self.db.execute("rollback")

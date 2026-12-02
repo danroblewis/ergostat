@@ -420,8 +420,11 @@ class Segments:
 
     # ---- following the files
 
-    def _sync(self) -> None:
-        if time.monotonic() - self._synced < SYNC_FRESH and _page_read():
+    def _sync(self, fresh: bool = False) -> None:
+        """The files followed: the segments listed again when their layout changed, the head's new lines read. A page's
+        read (``_page_read``) takes them as followed up to ``SYNC_FRESH`` ago; ``fresh``, always (a write, which must
+        number its events after every one recorded, and anything after the files were rewritten)."""
+        if not fresh and time.monotonic() - self._synced < SYNC_FRESH and _page_read():
             return                                      # (a page's read: what was followed a moment ago)
         with self._lock:
             for _ in range(20):
@@ -494,7 +497,7 @@ class Segments:
         with self._lock, open(self.dir / "lock", "a+") as lf:
             fcntl.flock(lf, fcntl.LOCK_EX)
             try:
-                self._sync()
+                self._sync(fresh=True)
                 yield
             finally:
                 fcntl.flock(lf, fcntl.LOCK_UN)
@@ -776,14 +779,14 @@ class Segments:
             write_segment(self.dir, self._head.evs)
             self._relayout()
             self._rewrite_head([])
-            self._sync()
+            self._sync(fresh=True)
             return
         while len(self._head) >= self.seal:
             part, rest = self._head.evs[:self.seal], self._head.evs[self.seal:]
             write_segment(self.dir, part)
             self._relayout()            # before the head: a reader between the two sees the segment, then the head
             self._rewrite_head(rest)    # (after it, it would see the head without the sealed part, and not the segment)
-            self._sync()
+            self._sync(fresh=True)
 
     def _rewrite_head(self, evs: list[dict]) -> None:
         tmp = self.dir / f"head.{uuid.uuid4().hex[:8]}.tmp"
@@ -952,7 +955,7 @@ class Segments:
     def _resync(self) -> bool:
         with self._lock:
             self._dir_stamp = None
-        self._sync()
+        self._sync(fresh=True)
         return True
 
     def times(self, items: list[str], type: str, since: float, until: float) -> dict[str, list[tuple[float, str, int]]]:
@@ -1221,7 +1224,7 @@ class Segments:
             head.sort(key=lambda e: e["seq"])
             self._rewrite_head(head)
         self._dir_stamp = None
-        self._sync()
+        self._sync(fresh=True)
         return gone
 
     def replace(self, changes: list[tuple[str, list[int], dict]]) -> None:
