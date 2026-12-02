@@ -290,7 +290,25 @@ def search(p, path=None) -> dict:
                          "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
                          "group": pj["_group"],
                          "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
-                                         for k in pj["_item_rows"]})[:3000]}
+                                         for k in pj["_item_rows"]})[:3000],
+                         "_of": pj["id"], "_links": pj.get("links") or [], "_paths": d.get("paths", {}) if d else {}}
+    # the links between them (joins.py: a relation, a parent, a reference): the field of its own holding the other's ids,
+    # and the draft of the other kind of object (the largest drafted from its group)
+    of = {}
+    for ident, d in sorted(drafts.items(), key=lambda kv: kv[1]["events"]):
+        if not d["why"]:
+            of[d["_of"]] = ident
+    for ident, d in drafts.items():
+        links = []
+        for x in d.pop("_links"):
+            at = x["field"] or (d["key"][0] if d["key"] else None)
+            name = d["_paths"].get(at)
+            to = of.get(x["to"])
+            if name and to and to != ident and (name, to) not in {(y["field"], y["to"]) for y in links}:
+                links.append({"field": name, "path": at, "to": to, "relation": x["relation"], "why": x.get("why")})
+        d["links"] = links
+        d.pop("_of")
+        d.pop("_paths")
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -320,9 +338,10 @@ def measured(pj: dict, rows: list[dict]) -> bool:
     if not share or sum(share) / len(share) < (0.4 if len(ix) >= 2 * max(1, len(sel)) else 0.6):
         return False
     cs = pj.get("class_states") or {}
-    if sum(1 for v in pj["classes"].values() if not v["reading"]) >= 2 and cs.get("moved", 0) >= 0.5 \
-            and cs.get("finished"):
-        return False                     # its objects move through its kinds of event to an end: a lifecycle
+    kinds = sum(1 for v in pj["classes"].values() if not v["reading"])
+    if kinds >= 2 and cs.get("moved", 0) >= 0.5 and (cs.get("finished") or kinds >= 3):
+        return False                     # its objects move through its kinds of event, to an end or through three or
+                                         # more of them (an account opened, frozen, closed, its transfers): a lifecycle
     return not pj.get("state_field")
 
 
@@ -337,7 +356,7 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
     from ...numbers.projinfer import infer as inf
     by: dict[str, list[str]] = {}
     for c, v in pj["classes"].items():
-        if not v["reading"]:
+        if not v["reading"] and v.get("via") != "reference":    # (the kinds naming its objects beside their own: its)
             by.setdefault(inf.LABELS.get(c, (c,))[0], []).append(c)
     if len(by) < 2:
         return [pj]
@@ -360,7 +379,8 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
         return [pj]
     out = []
     for group in [[f for f in by if f not in apart], *[[f] for f in apart]]:
-        cset = {c for f in group for c in by[f]} | ({c for c, v in pj["classes"].items() if v["reading"]}
+        cset = {c for f in group for c in by[f]} | ({c for c, v in pj["classes"].items()
+                                                     if v["reading"] or v.get("via") == "reference"}
                                                     if main in group else set())
         items = {k: [i for i in v if inf.cls_of_row[i] in cset] for k, v in pj["_item_rows"].items()}
         items = {k: v for k, v in items.items() if v}
@@ -420,10 +440,30 @@ def inherit(evs: list[dict]) -> list[dict]:
     return out
 
 
-def takers(spec, evs: list[dict], families: list) -> dict:
-    """The model's own projections that take (read, with a key) most of the candidate's sampled events of one of its
-    families: each with the families it takes."""
+def keys_text(keys) -> set | None:
+    """A candidate's object keys (``keys``: its search's, a key of several fields its values joined by the inference's
+    separators) as a projection's ``keys_of`` says them (``a/b``); None when it has none."""
     from ...numbers.projinfer import infer as inf
+    if not keys:
+        return None
+    return {"/".join(x.split(inf.SEP, 1)[-1] for x in str(k).split(inf.SEP2)) for k in keys}
+
+
+def names_one(k, e: dict, keys: set | None) -> bool:
+    """Whether projection ``k`` takes event ``e`` with a key naming one of ``keys`` (any key when None): one event
+    may be about several objects, each its own projection's (an assignment's order, courier and vehicle), so a
+    projection taking it names the candidate's objects only when its keys are theirs."""
+    got = k.reads(e) and k.keys_of(e)
+    if not got or keys is None:
+        return bool(got)
+    return any(x in keys or x.split("/", 1)[0] in keys for x in got)
+
+
+def takers(spec, evs: list[dict], families: list, keys=None) -> dict:
+    """The model's own projections that take (read, with a key naming the candidate's objects, ``keys``) most of the
+    candidate's sampled events of one of its families: each with the families it takes."""
+    from ...numbers.projinfer import infer as inf
+    keys = keys_text(keys)
     out: dict = {}
     for s_, t in families:
         mine = inf.spread([e for e in evs if e.get("source") == s_ and e.get("type") == t], 300)
@@ -435,7 +475,7 @@ def takers(spec, evs: list[dict], families: list) -> dict:
             n = 0
             for e in mine:
                 try:
-                    n += bool(k.reads(e) and k.keys_of(e))
+                    n += names_one(k, e, keys)
                 except Exception:                    # noqa: BLE001
                     continue
             if n >= 0.5 * len(mine):
@@ -448,7 +488,7 @@ def widening(spec, evs: list[dict], x: dict) -> dict | None:
     own, and it more than any one of them): ``{keep, remove}``, the projection it is written over (the one of its
     name, else the one taking most) and the others it supersedes. None when it widens none."""
     fams = {tuple(f) for f in x.get("families") or []}
-    got = takers(spec, evs, list(fams))
+    got = takers(spec, evs, list(fams), x.get("keys"))
     if not got or any(not v <= fams for v in got.values()) or max(len(v) for v in got.values()) >= len(fams):
         return None
     keep = x["name"] if x["name"] in got else max(got, key=lambda n: (len(got[n]), n))
@@ -484,9 +524,11 @@ def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
             "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}]}
 
 
-def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None) -> str | None:
-    """A projection of the model that already takes half the candidate's events with a key: its name."""
+def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None, keys=None) -> str | None:
+    """A projection of the model that already takes half the candidate's events with a key naming its objects
+    (``keys``: the candidate's; any key when None): its name."""
     from ...numbers.projinfer import infer as inf
+    keys = keys_text(keys)
     mine = inf.spread([e for e in evs if e["id"] in target], 2000)
     if not mine:
         return None
@@ -496,7 +538,7 @@ def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None
         n = 0
         for e in mine:
             try:
-                if k.reads(e) and k.keys_of(e):
+                if names_one(k, e, keys):
                     n += 1
             except Exception:                        # noqa: BLE001 - an event a query cannot read is not taken
                 continue
@@ -525,10 +567,17 @@ def draft_candidates(p, path=None) -> dict:
         evs = st.sample_events(c)
     before = snapshot(cands)
     names = {x["name"] for x in cands.values()}
+    from ...numbers.projinfer import draft as dr
     for ident, d in drafts.items():
         old = cands.get(ident)
         if old and old["state"] in ("written", "validated"):
             continue                                       # the writer and the drift checker have it
+        # its links to the kinds of object the model holds already, as relations (to one drafted beside it: said on the
+        # candidate only, until that one is written)
+        links = [{**x, "to": cands[x["to"]]["name"] if x["to"] in cands else x["to"]} for x in d.get("links") or []]
+        written = [x for x, y in zip(links, d.get("links") or []) if (cands.get(y["to"]) or {}).get("state") == "written"
+                   and x["to"] in (spec.items or {})]
+        d = {**d, "variants": {v: dr.related(t, written) for v, t in d["variants"].items()}}
         if old and old.get("variants") == d["variants"] and old.get("why") == d["why"] and \
                 old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected"):
             continue                                       # nothing new since it was drafted (or a quarter more)
@@ -541,14 +590,16 @@ def draft_candidates(p, path=None) -> dict:
         why = d["why"] or (f"too little evidence yet: {d['events']} of its events sampled (it needs {LEAST})"
                            if d["events"] < LEAST else None)
         if why is None:
-            dup = _model_overlap(p, spec, evs, set(d["target"]), old["name"] if old and old.get("was_written") else None)
+            dup = _model_overlap(p, spec, evs, set(d["target"]), old["name"] if old and old.get("was_written") else None,
+                                 d.get("keys"))
             if dup and old and dup == old["name"] and old.get("change"):
                 continue                                   # its own, written: the writer marks it so
-            if dup and not widening(spec, evs, {"name": name, "families": d["families"]}):
+            if dup and not widening(spec, evs, {"name": name, "families": d["families"], "keys": d.get("keys")}):
                 why = f"duplicates projection {dup}: it takes {ident}'s events with a key already"
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
-                "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why}
+                "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why,
+                "links": [{k: x[k] for k in ("field", "to", "relation", "why")} for x in links]}
         iid = f"{name}-{ident[:6]}"
         if not old:
             put(p, CANDIDATE, iid, "suspected", info)
@@ -725,7 +776,7 @@ def write_all(p, path=None) -> dict:
             out["proposed"] += 1
             continue
         mine = x["name"] if x.get("was_written") else None    # drifting: drafted again, in place of its own
-        dup = _model_overlap(p, spec, evs, set(x["target"]), mine)
+        dup = _model_overlap(p, spec, evs, set(x["target"]), mine, x.get("keys"))
         if dup or (x["name"] in (spec.items or {}) and not mine):
             x.update(state="rejected", why=f"duplicates projection {dup or x['name']} of the model")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})

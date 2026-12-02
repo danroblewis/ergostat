@@ -8,6 +8,7 @@ transitions and splits, as the judge counts them)."""
 from __future__ import annotations
 
 import hashlib
+import keyword
 import re
 from collections import Counter
 
@@ -16,7 +17,7 @@ import yaml
 from . import infer as inf
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-RESERVED = {"and", "or", "not", "in", "is", "if", "else", "true", "false", "null", "lambda", "for", "None", "True", "False"}
+RESERVED = {"true", "false", "null", *keyword.kwlist}    # (data.from does not parse: data["from"])
 TOP = {"data": "data", "item": "key", "source": "source", "type": "type"}
 # Field names only label what was found here (field_name, name_of, kind_word, family_word: the projection's and its
 # fields' names): what is a key, what joins and what is drafted is decided from the values alone (infer.py).
@@ -224,11 +225,12 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``nostate`` (no state field), or
     ``main`` (its largest class alone)): ``{name, yaml, body, key, families, kinds, ...}``; None when it cannot be
     said."""
-    classes = {c: v for c, v in p["classes"].items()          # (a class mentioning others, most of it its own)
-               if not v["reading"] and (not v["mention"] or v["rows"] >= 0.5 * max(1, v["of"]))}
+    classes = {c: v for c, v in p["classes"].items() if not v["reading"]}
     if not classes:
         return None
-    order = sorted(classes, key=lambda c: -classes[c]["rows"])
+    # (the kinds of event keyed by the objects' own key first: they name the projection; then those naming its objects
+    # beside their own, an assignment's courier, each([from, to]) for two of them)
+    order = sorted(classes, key=lambda c: (classes[c].get("via") == "reference", -classes[c]["rows"]))
     if variant == "main":
         order = order[:1]
     keyp = classes[order[0]]["key"]
@@ -241,7 +243,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             SKIPPED.append((c, f"its key is not the projection's {arity} fields", classes[c]["key"]))
         order = [c for c in order if len(classes[c]["key"]) == arity]
     else:                       # a key refined by a second field in some kinds: the fields every kind says
-        arity = min(len(classes[c]["key"]) for c in order)
+        arity = min(1 if classes[c].get("any") else len(classes[c]["key"]) for c in order)
     taken = set()
     key_fields = [field_name(classes[order[0]]["key"][i], taken) for i in range(arity)]
     sf = p["state_field"] if variant == "full" else None
@@ -269,7 +271,11 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         if cond is None:
             SKIPPED.append((c, "its when: cannot be said", inf.LABELS.get(c)))
             continue
-        kexpr = [expr_of(k) for k in classes[c]["key"][:arity]]
+        if classes[c].get("any") and arity == 1:   # one event about several of its objects (a transfer's two accounts)
+            each = [expr_of(k) for k in classes[c]["key"]]
+            kexpr = [None] if any(x is None or "each(" in x for x in each) else [f"each([{', '.join(each)}])"]
+        else:
+            kexpr = [expr_of(k) for k in classes[c]["key"][:arity]]
         if any(x is None for x in kexpr) or sum("each(" in x for x in kexpr) > (1 if arity == 1 else 0):
             SKIPPED.append((c, "its key cannot be said", classes[c]["key"]))
             continue
@@ -326,7 +332,25 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     ident = hashlib.sha256(f"{inf.LABELS.get(order[0], (order[0],))[0]}|{keyp[0]}".encode()).hexdigest()[:10]
     return {"id": ident, "name": name, "yaml": text, "key": keyp[:arity], "families": used_fams,
             "kinds": [k for k, _ in kinds], "classes": order, "states": values or [], "state_field": sf,
-            "fields": [f for f in fields if f not in key_fields], "variant": variant}
+            "fields": [f for f in fields if f not in key_fields], "variant": variant,
+            "paths": {**{p: f for p, _, f in attrs if f in fields},
+                      **{k: f for k, f in zip(classes[order[0]]["key"][:arity], key_fields)}}}
+
+
+def related(text: str, links: list[dict]) -> str:
+    """A drafted projection's YAML with its links to the model's projections (``links``: each ``{field, to}``, the
+    field of its own that holds the other's ids: a run's rollout named by its run, a step's run, a pod's node) said as
+    relations (SPEC §5a, *Relations*: no precedence, only that the field names the other's items)."""
+    if not links:
+        return text
+    body = yaml.safe_load(text)
+    rel = body.setdefault("relations", {})
+    for x in links:
+        if x["field"] in (body.get("fields") or {}) and x["field"] not in rel:
+            rel[x["field"]] = {"projection": x["to"], "precedence": False}
+    if not rel:
+        body.pop("relations")
+    return yaml.safe_dump(body, sort_keys=False, width=200, allow_unicode=True)
 
 
 def _conditions_fam(fam: str) -> list[str]:

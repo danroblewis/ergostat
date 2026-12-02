@@ -13,9 +13,12 @@ ergostat's `item` are fields like the rest. The stages, each small and countable
                 found level by level (keys.py: pairs, triples, at most four, as
                 HyUCC and TANE search unique column combinations); refined by a second field when that field splits
                 each object's events into consecutive objects (a version within a service).
- 3. projections join the classes whose subjects share values (the id found under any field name: the owner's "expand
-                the id across all events"); a class whose values belong to several projections (an event about a pod
-                or a node) is a mention class and each of its rows goes to the projection that owns its value.
+ 3. projections the classes as kinds of object by inclusion dependencies between their keys' values, found from
+                the values, beyond chance (joins.py: the id found under any field name, the owner's "expand the id
+                across all events"); a kind contained one way in another is a step of its objects or another kind of
+                object named by its ids (a relation, a link); a field naming another kind's objects makes the event
+                about them too (an assignment about an order, its courier and its vehicle: in several projections),
+                or is a link.
  4. folds       per projection: scope fields (constant per object, few values: account, region, namespace: the
                 composite key's prefix), attributes (constant per object), changing fields (set by later events),
                 readings (periodic numeric classes), the state signal (a class label or a field), start and finished
@@ -579,7 +582,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             key = [s["path"], t]
             break
     return {"key": key, "equivalent": equivalent, "card": s["card"], "rec": s["rec"], "refined": refined,
-            "cands": cands, "tried": tried}
+            "once": bool(s["once"]), "cands": cands, "tried": tried}
 
 
 def rows_has(v) -> bool:
@@ -588,14 +591,6 @@ def rows_has(v) -> bool:
 
 # ---------------------------------------------------------------------------------------------------------------
 # Stage 3: projections
-
-
-def alone(d, names, a, subj=None):
-    """a's group holds only a, or only siblings of a's family keyed by the same field."""
-    r = d.find(a)
-    fam, key = a.split("[")[0], subj[a]["key"][0] if subj else None
-    return all(x.split("[")[0] == fam and (subj is None or subj[x]["key"][0] == key)
-               for x in names if d.find(x) == r)
 
 
 class DSU:
@@ -742,67 +737,16 @@ def lifecycle_kin(a: str, b: str, subj: dict, core: dict) -> bool:
     return sa == sb
 
 
-def join(rows, cls, subj, min_mutual=0.3):
-    """Projections: classes joined where their subjects' values overlap both ways; mention classes routed by value."""
+def join(rows, times, cls, subj, universe):
+    """Projections: the classes as kinds of object by inclusion dependencies between their key domains
+    (``joins.object_types``: contained both ways, one lifecycle cut by the record read, siblings; a group contained one
+    way a step of the other's objects, or another kind of object it names: a relation)."""
+    from . import joins as jn
     # a class's values: those of its key and of the key's own derived names (an item and the id inside it, a list and
     # its first), so that two classes keyed by different names of one id still meet
     core = {c: {v for i in cls[c] for v in names_of(rows[i], subj[c])} for c in subj}
-    names = sorted(subj)
-    d = DSU()
-    for c in names:
-        d.find(c)
-    inv = defaultdict(set)
-    for c in names:
-        for v in core[c]:
-            inv[v].add(c)
-    pairs = Counter()
-    for v, cs in inv.items():
-        if len(cs) > 1:
-            cs = sorted(cs)
-            for a in range(len(cs)):
-                for b in range(a + 1, len(cs)):
-                    pairs[(cs[a], cs[b])] += 1
-    edges = {}
-    for (a, b), k in pairs.items():
-        ca, cb = k / len(core[a]), k / len(core[b])
-        edges[(a, b)] = (ca, cb)
-        if min(len(core[a]), len(core[b])) >= 2 and ((ca >= min_mutual and cb >= min_mutual) or max(ca, cb) >= 0.8):
-            d.union(a, b)
-    # one lifecycle cut by the window (the owner's feature flags, 2026-12-02): classes of one source (flag.created,
-    # flag.done), keyed by fields of one domain, whose values have the same shape, are one kind of object even when the
-    # window shares few of their values (the flags created in it mostly not done yet, those done in it mostly created
-    # before it). Two kinds of object named by one id (a CI run and its rollout) are put apart again after, by their
-    # own lifecycles (modelling2's split).
-    for a in names:
-        for b in names:
-            if a < b and d.find(a) != d.find(b) and lifecycle_kin(a, b, subj, core):
-                d.union(a, b)
-    # siblings: classes of one source and type split by a discriminator, keyed by the same field, and of nearly the
-    # same shape, are one kind of object (an alert per alert name), even when no value is shared
-    shape = {c: set().union(*(rows[i].keys() for i in spread(cls[c], 200))) for c in names}
-    for a in names:
-        for b in names:
-            if a < b and a.split("[")[0] == b.split("[")[0] and subj[a]["key"][0] == subj[b]["key"][0] \
-                    and (d.find(a) == d.find(b) or (alone(d, names, a, subj) and alone(d, names, b, subj))) \
-                    and len(core[a]) >= 2 and len(core[b]) >= 2 \
-                    and len(shape[a] & shape[b]) / len(shape[a] | shape[b]) >= 0.7:
-                d.union(a, b)
-    groups = defaultdict(list)
-    for c in names:
-        groups[d.find(c)].append(c)
-    # a class whose values fall into another group's values as well is a mention class there too
-    gvals = {g: set().union(*(core[c] for c in cs)) for g, cs in groups.items()}
-    mention = defaultdict(set)      # class -> other groups it reaches
-    for c in names:
-        g0 = d.find(c)
-        for g, vs in gvals.items():
-            if g == g0:
-                continue
-            own = set().union(*(core[x] for x in groups[g]))
-            hit = len(core[c] & own)
-            if hit >= 2 and hit >= 0.05 * len(core[c]):
-                mention[c].add(g)
-    return groups, core, edges, mention
+    got = jn.object_types(rows, times, cls, subj, core, universe, dict(UNIT.fields) if UNIT is not None else {})
+    return got["groups"], core, got
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1100,26 +1044,26 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
     for c, ix in cls.items():
         for i in ix:
             cls_of_row[i] = c
+    from . import joins as jn
+    universe = jn.universes(rows)         # (how many values of each kind the sample holds: the chance tests' draws)
+    UNIT.__init__(rows, times, cls, cls_of_row, token_like)
+    subj.update(jn.named_elsewhere(rows, cls, subj, UNIT, universe, EVENT_IDS, fingerprint))   # (keyed by what
+    # other kinds of event give their objects: a courier's shifts)
     tm["subjects"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
-    groups, core, edges, mention = join(rows, cls, subj)
+    groups, core, joined = join(rows, times, cls, subj, universe)
     tm["join"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
+    from . import joins as jn
     span_end = max(times) if times else 0.0
-    # each group's owning values: those of its classes that are not mention classes of another group
-    owner = {}
+    # each group's objects: its classes' rows by their key's value; one object under several names (an item, the id
+    # inside it): the names a row gives together are one object
+    built = {}
     for g, cs in groups.items():
-        for c in cs:
-            if not mention.get(c):
-                for v in core[c]:
-                    owner.setdefault(v, g)
-    projections = []
-    for g, cs in sorted(groups.items(), key=lambda kv: -sum(len(cls[c]) for c in kv[1])):
         item_rows = defaultdict(list)
         used = defaultdict(int)
-        # one object under several names (an item, the id inside it): the names a row gives together are one object
         same = DSU()
         for c in cs:
             for i in cls[c]:
@@ -1129,18 +1073,10 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
         for c in cs:
             for i in cls[c]:
                 v, rest = ident(rows[i], subj[c])
-                if v is None or mention.get(c) and owner.get(v, g) != g:
+                if v is None:
                     continue
                 item_rows[(same.find(v),) + rest].append(i)
                 used[c] += 1
-        # mention rows from other groups' classes whose value this group owns
-        for c2, gs in mention.items():
-            if g in gs:
-                for i in cls[c2]:
-                    v, rest = ident(rows[i], subj[c2])
-                    if v is not None and owner.get(v) == g:
-                        item_rows[(same.find(v),) + rest].append(i)
-                        used[c2] += 1
         labels = {}
         for c in used:
             per = defaultdict(list)
@@ -1149,31 +1085,66 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
                     if cls_of_row[i] == c:
                         per[it].append(i)
             labels[c] = {"reading": is_reading(rows, times, per), "rows": used[c]}
-        # links: a field of this group's rows whose values are another group's owned keys
-        links = Counter()
-        for c in used:
-            key = subj[c]["key"]
-            for i in spread(cls[c], 2000):
-                for p, v in rows[i].items():
-                    if p in key:
+        built[g] = (item_rows, used, labels, same)
+    # the fields naming other kinds' objects: the events about several objects (overlap), or links (joins.references)
+    # (the kinds of object events can be about: a lifecycle, or several kinds of event of one object, each on a beat (a
+    # courier's shift started and ended every day); never one series of readings alone)
+    life = {g for g, (_, used, labels, _) in built.items()
+            if any(not labels[c]["reading"] for c in used) or len(used) >= 2}
+    once = {c for c, s in subj.items() if s.get("once")}
+    refs = jn.references(rows, times, cls, subj, groups, {g: b[0] for g, b in built.items()}, life,
+                         dict(UNIT.fields) if UNIT is not None else {}, universe, once, EVENT_IDS)
+    via = defaultdict(dict)                          # group -> class -> the fields naming the group's objects
+    for h, cs in refs["members"].items():
+        for c, ps in cs.items():
+            if h in groups:
+                own = list(subj[c]["key"][:1]) if c in groups[h] else []    # (its own key and the other object's)
+                via[h][c] = own + sorted(p for p in ps if p not in own)
+    projections = []
+    for g, cs in sorted(groups.items(), key=lambda kv: -sum(len(cls[c]) for c in kv[1])):
+        item_rows, used, labels, same = built[g]
+        for c, ps in via.get(g, {}).items():
+            took = 0
+            for i in cls[c]:
+                hit = set()
+                for p in ps:
+                    x = scalar(rows[i].get(p))
+                    if x is None or not keyable(x):
                         continue
-                    for x in values(v):
-                        o = owner.get(vkey(p, x))
-                        if o is not None and o != g:
-                            links[(p, o)] += 1
-        named = {}
-        f = fold(rows, times, cls, subj, list(used), item_rows, labels, span_end,
-                 [{"field": p, "to": o, "rows": k} for (p, o), k in links.most_common(8) if k >= 3])
+                    v = same.find(vkey(p, x))
+                    if (v,) in item_rows and v not in hit:
+                        hit.add(v)
+                        if c not in groups[g] or p != ps[0]:
+                            item_rows[(v,)].append(i)
+                took += bool(hit)
+            used[c] = took
+            labels.setdefault(c, {"reading": False, "rows": took})
+        links = [{"field": x["field"], "to": x["to"], "relation": x["relation"], "class": x["class"],
+                  "contained": x["contained"], "why": x["why"]} for x in refs["links"].get(g, [])]
+        links += [{"field": None, "to": r["to"], "relation": "child", "contained": r["contained"],
+                   "why": "its key's values are the other's, one way, and it lives a life of its own"}
+                  for r in joined["relations"] if r["from"] == g]
+        used = {c: k for c, k in used.items() if k}
+        f = fold(rows, times, cls, subj, list(used), item_rows, labels, span_end, links)
         f["validation"] = validate(rows, times, item_rows, f, {c for c in used if not labels[c]["reading"]})
         f["id"] = g
-        f["classes"] = {c: {"key": subj[c]["key"], "equivalent": subj[c]["equivalent"], "rows": used[c],
-                            "of": len(cls[c]), "reading": labels[c]["reading"], "refined": subj[c]["refined"],
-                            "mention": sorted(mention.get(c, ()))} for c in used}
-        f["events"] = sum(used.values())
+        f["classes"] = {}
+        for c in used:
+            if c in via.get(g, {}):
+                ps = via[g][c]
+                f["classes"][c] = {"key": ps, "equivalent": [], "rows": used[c], "of": len(cls[c]),
+                                   "reading": labels[c]["reading"], "refined": None, "mention": [],
+                                   "via": "reference", "any": len(ps) > 1}
+            else:
+                f["classes"][c] = {"key": subj[c]["key"], "equivalent": subj[c]["equivalent"], "rows": used[c],
+                                   "of": len(cls[c]), "reading": labels[c]["reading"], "refined": subj[c]["refined"],
+                                   "mention": [], "via": "key"}
+        f["events"] = len({i for ix in item_rows.values() for i in ix})
         f["item_keys"] = list(item_rows)[:5]
         f["_item_rows"] = item_rows
         projections.append(f)
     tm["folds"] = _t.perf_counter() - t0
     unexplained = [c for c in cls if c not in subj]
     return {"classes": {c: len(ix) for c, ix in cls.items()}, "subjects": subj, "projections": projections,
-            "unkeyed": unexplained, "timing": tm, "edges": edges, "domains": kept, "vc": vc}
+            "unkeyed": unexplained, "timing": tm, "joins": joined["tests"], "relations": joined["relations"],
+            "references": refs["tests"], "domains": kept, "vc": vc}

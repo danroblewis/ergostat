@@ -9405,7 +9405,33 @@ against the same statistic over the combination's values shuffled, at a false di
 combination tried (Benjamini-Hochberg) and at least half the way from chance to a perfect order. Of the keys of the
 fewest fields, the strongest evidence wins, then the parts that tell more objects apart. Such a key is drafted whole,
 every field of it (`key: [seq, cluster, region]`, each kind saying each), and a kind of event that does not carry them
-all is left out. A small type is keyed as its source's others are.
+all is left out. A small type is keyed as its source's others are. A class no field of its own shows a key for (a
+courier's shifts: one field, no attribute, every day) is keyed by a field whose values are those another kind of event
+gives its objects, the same through each object's events beyond chance (each order's courier), never a value drawn
+for each event (a host).
+
+**Joins** (`projinfer/joins.py`): inclusion dependencies between key values, found from the values. A set is
+contained in another when they share more values than two random sets of their sizes would, drawn from the values the
+sample holds of that kind (every text value; every number; every combination, for a key of several fields): the
+hypergeometric tail, at a false discovery rate of 1% over every pair tested (Benjamini-Hochberg), and most of its
+values the other's; pairs found from each side's values of smallest hash, then counted exactly. Classes whose keys'
+values contain each other are one kind of object (OCEL's object types); so are one lifecycle's classes cut by the
+record read (below), and a class split by a discriminator from its siblings keyed by the same field, the fields of one
+within the other's, its values of one shape (an alert per alert name). A kind contained one way in another is a step
+of its objects (one kind of event: a flag done) or, when it lives a life of its own (several kinds of event, its
+objects several events each, of more than one kind), another kind of object the other's ids name: a **relation**,
+drafted apart and linked, never merged (a rollout named by the CI run that built it). Distinct objects numbered from
+one sequence share no values and stay apart. **Overlap**: a field of a class, not its key, whose values are contained
+in another kind's key values names those objects, and the class's events are theirs too, each projection taking them
+by the field naming its objects, when the field names other objects of the class's own kind, each named by several
+(a transfer's two accounts: `each([data.to, data['from']])`; never a chain, a version's previous one), or when the objects of
+the class naming one value follow one another in time, beyond chance at the same false discovery rate and half the
+way from chance to always, and several name each (a courier delivers one order, then the next). Otherwise it is a
+link: a part of the class's own key (a step's run: 1:N), one object each (a node's instance: 1:1), several at once
+(a node's pods), or named by one-event objects (a person created in an organization); a value most kinds of event of
+several sources carry (a host), or a second name of the event's own object, is never one. A link to a
+projection the model has is drafted as a relation (`relations: {run: {projection: run, precedence: false}}`); one to
+a candidate drafted beside it is said on the candidate (`links`) until that one is written.
 
 **Candidates.** Each inferred projection is drafted in the workbench's syntax (`projinfer/draft.py`): `query:` its
 families, `key:` each kind's key path as an expression (an id inside an ARN: its last segment; a list's first
@@ -9417,7 +9443,8 @@ object's own, a series seen only three or four times counting when its gaps keep
 a volume that lived a quarter of an hour, read as often as the others; or events that carry measurements, most of their values numbers, with no word changing state within an
 object: shown as metrics, never items, unless the owner writes one; a quantity with its unit, `128Mi`, is never a
 name), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
-cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key), and too
+cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key naming its
+objects: an order's projection taking the assignments does not make a courier's a duplicate), and too
 little evidence (fewer than 8 sampled events; drafted again once its events grow by a quarter). One-event objects whose
 ids other events name (a person, an organization) are kept. **Split**: an inferred projection's families of event
 types stay one projection, as steps of one lifecycle, unless a family is a 1:N relation (its events name objects of

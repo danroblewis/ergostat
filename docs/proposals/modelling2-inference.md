@@ -202,7 +202,10 @@ held-out suite without getting worse elsewhere.
 3. **Composite keys,** level-wise with pruning. *Expected:* composite2 and composite3 found. *Built 2026-12-02*
    (`projinfer/keys.py`): both found, keyed right, under both conditions and both splits, tuning and held-out.
 4. **Joins as inclusion dependencies, with overlap allowed** (an event about several objects). *Expected:* overlap,
-   shared's 1:N.
+   shared's 1:N. *Built 2026-12-02* (`projinfer/joins.py`): overlap's four kinds found and keyed right, F1 0.99 to
+   1.00 on held-out under both conditions and both splits (0.42 to 0.84 before); shared's run and rollout apart (a
+   relation), F1 1.00. aws-sim's event precision slightly lower on some seeds (a spurious projection of Kubernetes
+   events about deployments, now kept apart from those about replica sets).
 5. **The score:** prior and windowed predictive likelihood, with conservation and invariants as constraints;
    candidates compared by it instead of thresholds.
 6. **Particles and moves:** shadow candidates folding live events, resampled by posterior.

@@ -579,3 +579,141 @@ def test_a_short_series_read_at_the_beat_of_the_long_ones_is_a_reading():
     assert inf.is_reading(None, times, idx)
     steps = {f"run{v}": [3 * v, 3 * v + 1, 3 * v + 2] for v in range(40)}
     assert not inf.is_reading(None, [100.0 * v + 3 * k for v in range(40) for k in range(3)], steps)
+
+
+# ---- joins as inclusion dependencies, with overlap allowed (docs/proposals/modelling2-inference.md, step 4)
+
+def _dispatch(seed: int = 5, days: int = 6, hashed: bool = False):
+    """Couriers on shifts (one field: the courier; no attribute; every day), each delivering one order at a time: an
+    assignment names the order, its courier and its vehicle; a delivery its order and courier. Accounts with transfers
+    between two of them. A host drawn for every event (an envelope: never what an event is about)."""
+    import hashlib
+    rng = random.Random(seed)
+    nm = (lambda x: "f" + hashlib.sha256(x.encode()).hexdigest()[:7]) if hashed else (lambda x: x)
+    evs = []
+    couriers = [f"c-{k:03d}" for k in range(1, 7)]
+    k = 0
+    for day in range(days):
+        for j, cr in enumerate(rng.sample(couriers, 4)):
+            v = f"v{j + 1:03d}"
+            t = day * 86400 + 8 * 3600 + rng.uniform(0, 1800)
+            evs.append((t, "courier.shift_started", {"courier": cr}))
+            evs.append((t + 60, "vehicle.checked_out", {"vehicle": v, "courier": cr}))
+            t += 600
+            while t < day * 86400 + 17 * 3600:
+                k += 1
+                o = f"o{day:03d}{k:06d}"
+                evs.append((t, "order.placed", {"order": o, "items": rng.randint(1, 5)}))
+                t += rng.uniform(60, 900)
+                evs.append((t, "order.assigned", {"order": o, "courier": cr, "vehicle": v}))
+                t += rng.uniform(600, 3600)
+                evs.append((t, "order.delivered", {"order": o, "courier": cr, "proof": f"p{rng.getrandbits(40):x}"}))
+                t += rng.uniform(60, 1200)
+            evs.append((t, "vehicle.returned", {"vehicle": v, "km": rng.randint(10, 300)}))
+            evs.append((t + 60, "courier.shift_ended", {"courier": cr}))
+    accounts = [f"AC{rng.randint(10 ** 7, 10 ** 8 - 1)}" for _ in range(40)]
+    for a in accounts:
+        evs.append((rng.uniform(0, 3600), "account.opened", {"account": a, "holder": f"h{rng.randint(1, 9)}"}))
+    for _ in range(600):
+        f, to = rng.sample(accounts, 2)
+        evs.append((rng.uniform(3600, days * 86400), "transfer.posted", {"from": f, "to": to,
+                                                                          "amount": round(rng.uniform(1, 900), 2)}))
+    evs.sort(key=lambda x: x[0])
+    rows = []
+    for i, (_, typ, data) in enumerate(evs):
+        data = {nm(a): b for a, b in {**data, "host": f"h{rng.randint(1, 3)}"}.items()}
+        src = "bank" if typ.split(".")[0] in ("account", "transfer") else "dispatch"
+        rows.append(flat.flatten({"id": f"e{i}", "type": typ, "source": src, "data": data}))
+    return [t for t, _, _ in evs], rows, nm
+
+
+def _types_of(pj) -> dict:
+    return {c.split("/")[1]: v for c, v in pj["classes"].items()}
+
+
+def test_an_event_about_several_objects_is_in_each_of_their_projections():
+    """An assignment is about its order, its courier and its vehicle; a delivery about its order and its courier: each
+    in every one of those projections, by the field naming that object; a courier's shifts keyed by the courier (no
+    field of their own shows it: the values are those the orders are given); the host never anything's. The same with
+    every field name hashed."""
+    for hashed in (False, True):
+        times, rows, nm = _dispatch(hashed=hashed)
+        res = inf.infer(times, rows)
+        by = {}
+        for pj in res["projections"]:
+            t = _types_of(pj)
+            if "order.placed" in t:
+                by["order"] = t
+            elif "courier.shift_started" in t:
+                by["courier"] = t
+            elif "vehicle.returned" in t:
+                by["vehicle"] = t
+        assert set(by) == {"order", "courier", "vehicle"}, [sorted(_types_of(p)) for p in res["projections"]]
+        assert set(by["order"]) == {"order.placed", "order.assigned", "order.delivered"}, by["order"]
+        assert {"courier.shift_started", "courier.shift_ended", "order.assigned", "order.delivered"} <= set(by["courier"])
+        assert by["courier"]["order.assigned"]["key"] == ["data." + nm("courier")]
+        assert by["courier"]["order.assigned"]["via"] == "reference"
+        assert by["vehicle"]["order.assigned"]["key"] == ["data." + nm("vehicle")]
+        assert not any(r["member"] and r["field"] == "data." + nm("host") for r in res["references"])
+
+
+def test_a_transfer_is_about_both_its_accounts_and_is_drafted_so(tmp_path):
+    """A transfer names two accounts, each of its own kind: the account projection takes it once for each, drafted as
+    each([from, to]), and the workbench folds it into both accounts."""
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.spec import workbench as wb
+    times, rows, _ = _dispatch()
+    res = inf.infer(times, rows)
+    (pj,) = [p for p in res["projections"] if "account.opened" in _types_of(p)]
+    v = _types_of(pj)["transfer.posted"]
+    assert v["any"] and sorted(v["key"]) == ["data.from", "data.to"], v
+    d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
+    assert "each([data.to, data['from']])" in d["yaml"] or "each([data['from'], data.to])" in d["yaml"], d["yaml"]
+    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  account:\n"
+                                            + textwrap.indent(d["yaml"], "    "))
+    kind = mdl.load(tmp_path).spec.items["account"]
+    e = {"id": "x", "time": 1.0, "source": "bank", "type": "transfer.posted", "data": {"from": "A1", "to": "B2"}}
+    assert sorted(kind.keys_of(e)) == ["A1", "B2"]
+    items, *_ = wb.fold_all(kind, [e])
+    assert sorted(items) == ["A1", "B2"]
+
+
+def test_a_kind_named_by_anothers_ids_with_a_life_of_its_own_is_a_relation_not_a_merge():
+    """A rollout named by the run that built it (its run's number, from another source), most runs rolled out:
+    contained one way, and it lives a life of its own (started, progressing, completed): a relation, two projections.
+    A run's finishing, also contained one way (not every run finished yet), is one kind of event: a step of the run."""
+    rng = random.Random(8)
+    evs = []
+    for run in range(100, 260):
+        t = run * 900.0
+        evs.append((t, "ci", "run.started", {"run": run, "sha": f"{rng.getrandbits(40):x}"}))
+        if run < 250:
+            evs.append((t + 300, "ci", "run.finished", {"run": run, "ok": "yes"}))
+            if rng.random() < 0.6:
+                evs.append((t + 400, "cd", "rollout.started", {"run": run, "replicas": rng.randint(2, 9)}))
+                for k in range(rng.randint(1, 3)):
+                    evs.append((t + 450 + 30 * k, "cd", "rollout.progress", {"run": run, "pct": rng.randint(10, 95)}))
+                evs.append((t + 600, "cd", "rollout.completed", {"run": run}))
+    evs.sort(key=lambda x: x[0])
+    rows = [flat.flatten({"id": f"e{i}", "type": typ, "source": src, "data": d}) for i, (_, src, typ, d) in enumerate(evs)]
+    res = inf.infer([x[0] for x in evs], rows)
+    kinds = sorted(sorted(_types_of(p)) for p in res["projections"])
+    assert kinds == [["rollout.completed", "rollout.progress", "rollout.started"], ["run.finished", "run.started"]], kinds
+    (rel,) = res["relations"]
+    assert rel["from"].startswith("cd/") and rel["to"].startswith("ci/"), rel
+    (ro,) = [p for p in res["projections"] if "rollout.started" in _types_of(p)]
+    assert [(x["relation"], x["to"]) for x in ro["links"]] == [("child", rel["to"])]
+    from ergostat.numbers.projinfer import draft as dr
+    text = dr.related("key: run\nfields: {run: null}\n", [{"field": "run", "to": "run"}, {"field": "nope", "to": "x"}])
+    assert "relations:\n  run:\n    projection: run\n    precedence: false" in text and "nope" not in text, text
+
+
+def test_the_chance_of_an_overlap_is_the_hypergeometric_tail():
+    from math import comb
+
+    from ergostat.numbers.projinfer import joins as jn
+    for U, K, n in ((30, 8, 6), (50, 20, 12), (12, 12, 5)):
+        for x in range(0, min(K, n) + 1):
+            exact = sum(comb(K, k) * comb(U - K, n - k) for k in range(x, min(K, n) + 1)) / comb(U, n)
+            assert abs(jn.tail(x, U, K, n) - exact) < 1e-9, (U, K, n, x)
+    assert jn.bh([0.001, 0.2, 0.004, 0.03], q=0.05) == {0, 2, 3}
