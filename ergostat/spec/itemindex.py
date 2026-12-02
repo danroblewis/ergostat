@@ -393,6 +393,7 @@ def _touched(p: Path) -> float:
 
 _GUARD = threading.local()
 _LAG = threading.local()
+STAYS_FRESH = 60.0          # seconds a kind's stays (a statistic over its newest items) are kept for now (Index.stays)
 
 
 def lagging() -> bool:
@@ -487,6 +488,7 @@ class Index:
         self._db: sqlite3.Connection | None = None
         self._tl = threading.local()                  # this thread's read connection and its read transaction (snapshot)
         self._opened = 0                              # counted each time the file is closed: a reader opens it again
+        self._stays_kept: dict = {}                   # stays' answers: (when, opened, answer) by their question
         self._held: int | None = None                 # the shared lock on ``<file>.lock`` while open
         self._events = None                           # the record last followed (to build it again from)
         self._kinds_of: dict[str, list] = {}
@@ -1587,9 +1589,29 @@ class Index:
             sql += f" limit {int(limit)}"
         return [(a, self.name(r), d) for a, r, d in self.db.execute(sql, args)]
 
-    @_reading
     def stays(self, kind: str, most: int = 2000, finished=(), until: float | None = None
               ) -> tuple[dict[str, list[float]], dict[str, int], int]:
+        """``_stays``, kept: the stays of a kind's newest ``most`` items are a statistic (a median, a 90th percentile,
+        how often a state is visited), read by every question an item page asks (its usual stay, what it waits on, its
+        expected finish), and reading them walks thousands of moves (0.8 to 2.3 s a time on a long run, measured). Kept
+        until the index folds something new; for a page's read (``may_lag``), ``STAYS_FRESH`` seconds whatever the engine
+        folds meanwhile. Each caller gets its own copy."""
+        key = (kind, most, tuple(sorted(finished or ())), until)
+        kept = self._stays_kept.get(key)
+        now, mark = time.monotonic(), (self._opened, self.gen, self.seq)
+        fresh = kept is not None and kept[1][0] == self._opened and (
+            kept[1] == mark or (getattr(_LAG, "on", False) and now - kept[0] <= STAYS_FRESH))
+        if not fresh:
+            got = self._stays(kind, most, finished, until)
+            kept = self._stays_kept[key] = (now, mark, got)
+            while len(self._stays_kept) > 64:
+                self._stays_kept.pop(next(iter(self._stays_kept)), None)
+        out, visits, n = kept[2]
+        return {k: list(v) for k, v in out.items()}, dict(visits), n
+
+    @_reading
+    def _stays(self, kind: str, most: int = 2000, finished=(), until: float | None = None
+               ) -> tuple[dict[str, list[float]], dict[str, int], int]:
         """How long ``kind``'s items stayed in each state they left (a lease's hold, ``leased``, is a state of its own
         here: the work), over the moves of its ``most`` latest items; and, of those now in a ``finished`` state, how
         many stays each state had and how many such items there are (how often an item visits each state). With
