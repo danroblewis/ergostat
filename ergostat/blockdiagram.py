@@ -1810,7 +1810,8 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
                 if gl.system and n["system_name"] in spec.chain(gl.system):
                     by.setdefault(((snap or {}).get("loops", {}).get(name) or {}).get("word") or "unmeasured", []).append(name)
             n["inside"] = inside_words(by)
-    return g
+    from . import activity                  # what moved in the window: drawn in ink, the rest grey, with the values
+    return activity.blocks(g, snap, spec)
 
 
 def process_text(pr: dict) -> tuple[str, str]:

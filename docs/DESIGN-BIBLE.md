@@ -647,6 +647,16 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   its name a link to it; never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
   named without its chain's prefix, its full name on hover), `per` (min, h or day: every flow's rate in that one
   unit, the number and /UNIT alone, so a diagram says one rate unit). `spark: level` (design v5: each stock's level over the window drawn under the chain at its x, stepped in ink, its range and value now in 11 px; from the answer's own points).
+- **What moved, C9 and C10** (owner, 2026-12-02: "when we do show numbers, can we do something to show which parts
+  are active?"). Not an option: while a drawing shows its numbers (Dynamics always; Blocks with Values on), a part
+  where nothing moved in the page's window is drawn in the muted grey (`--ancillary`), still legible and in place,
+  and the rest in ink: de-emphasis by tone, never hue (DESIGN.md §8.1). Pointed at or chosen, it is ink again.
+  Active: a flow that moved anything; a stock whose level changed or that holds something; a block that ran, is
+  running or decided; a sensor that read; a goal whose error is not 0 or that is off; a disturbance whose rate is not
+  0; a wire or connector whose ends both are, or whose signal moved. Not known (nothing read) is active: what is not
+  measured is never greyed. Each node and edge of the answer carries `active` (activity.py, from the snapshot of the
+  window the numbers are read over); the legend says "grey: nothing moved in the window". With the numbers off, the
+  drawing is as before.
 - **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
   row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry
   for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each

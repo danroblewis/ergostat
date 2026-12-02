@@ -844,6 +844,17 @@ svg.sd .edge.lit .sd-head, svg.sd .edge.in-loop .sd-head { fill: var(--accent-2)
 svg.sd .edge.lit .polarity, svg.sd .edge.in-loop .polarity { fill: var(--accent); }
 svg.sd .node.in-loop .hit { stroke: var(--accent); stroke-width: 2.2; }
 svg.sd .edge.lit .pipe-head, svg.sd .edge.in-loop .pipe-head, svg.sd .edge.lit .pipe-tail, svg.sd .edge.in-loop .pipe-tail { stroke: var(--accent); }
+/* nothing moved in the window (activity.py; Dynamics with its numbers, Blocks with Values on): the part de-emphasised
+   by tone, never hue, in the muted grey, still legible and in place; pointed at, chosen, lit or traced, as it was.
+   An idle pipe's head takes its ink from here (Dynamics.tsx leaves it no inline fill) */
+svg.sd .edge.idle .pipe-head, svg.sd .edge.idle .pipe-tail { fill: var(--sd-ink); }
+svg.canvas :is(.node, .edge).idle:not(:hover):not(.sel):not(.lit):not(.in-loop):not(.bd-lit) :is(text, tspan):not(.s-off):not(.sys-btn text) { fill: var(--ancillary); }
+svg.canvas :is(.node, .edge).idle:not(:hover):not(.sel):not(.lit):not(.in-loop):not(.bd-lit)
+  :is(.sd-stock, .sd-pipe-out, .pipe-out, .sd-cloud, .sd-module, .sd-leader, .sd-connector, .sys-spark, .sd-measured path,
+      .sd-shadow-stock, .bd-line, .bd-wire, .bd-slash) { stroke: var(--ancillary); }
+svg.canvas :is(.node, .edge).idle:not(:hover):not(.sel):not(.lit):not(.in-loop):not(.bd-lit)
+  :is(.sd-valve, .sd-head, .pipe-head, .pipe-tail, .bd-head, .bd-bar, .bd-dot) { fill: var(--ancillary); }
+svg.sd .node.inferred.idle:not(:hover):not(.sel):not(.in-loop) .sd-valve { fill: var(--sd-paper); stroke: var(--ancillary); }
 .loop-marker { cursor: pointer; }
 .loop-marker .marker-hit { fill: var(--sd-paper); fill-opacity: 0.85; stroke: none; }
 .loop-marker .marker-arc { fill: none; stroke: var(--sd-ink); stroke-width: 1.4; }

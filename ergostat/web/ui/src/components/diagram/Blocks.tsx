@@ -4,7 +4,7 @@ import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath } from "./geom";
 import { bdCaption, endValue, rowNum, sensorLines, sigValue, UPKEEP, type Layout } from "./layout";
-import type { Acts } from "./Dynamics";
+import { idle, type Acts } from "./Dynamics";
 
 /* The Blocks view: the control system as a block diagram (blocks.js's bdNode, simplified: no fractions, sketches,
    mux bars' counts or frames around each system). */
@@ -98,6 +98,8 @@ function SumSign({ pts, sign }: { pts: { x: number; y: number }[]; sign: string 
 
 const symOf = (s: any) => `${s?.sym || ""}${s?.sub ? `_${s.sub}` : ""}`;
 
+/** With values on, a part where nothing moved in the window (the server's `active`) is drawn in the muted grey, in
+ *  place (`idle`); off, the drawing is the textbook one alone. */
 export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: Layout; acts: Acts; values?: boolean }) {
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const edgeById: Record<string, any> = Object.fromEntries(g.edges.map((e: any) => [e.id, e]));
@@ -113,7 +115,7 @@ export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: L
           const at = lb ? { x: lb.x + lb.width / 2, y: lb.y + (values ? 12 : lb.height - 4) } : null;
           const val = values && at ? sigValue(sig) : null;
           return (
-            <g key={le.id} className="edge bd-edge" data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
+            <g key={le.id} className={`edge bd-edge${values && idle(e) ? " idle" : ""}`} data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
               <path d={roundedPath(pts, 4)} className="bd-wire" />
               <path d={arrowHead(pts, 8)} className="bd-head" />
               {e.sign && byId[e.target]?.kind === "sum" && <SumSign pts={pts} sign={e.sign} />}
@@ -135,7 +137,7 @@ export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: L
           const n = byId[c.id];
           if (!n) return null;
           return (
-            <g key={n.id} className={`node bd-node bd-${n.kind} bd-${n.role || n.kind}${acts.sel === n.id ? " sel" : ""}`}
+            <g key={n.id} className={`node bd-node bd-${n.kind} bd-${n.role || n.kind}${acts.sel === n.id ? " sel" : ""}${values && idle(n) ? " idle" : ""}`}
               transform={`translate(${c.x},${c.y})`} data-id={n.id} onClick={() => acts.pick(n)}
               onDoubleClick={() => { if (n.role === "subsystem") acts.toggleSystem(n.system || n.label); }}>
               <title>{n.says || n.label}</title>

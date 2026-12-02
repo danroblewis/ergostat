@@ -16,12 +16,14 @@ const LEGEND: Record<string, [string, string][]> = {
     ["found, not declared (dashed)", "what the structure finder inferred from the readings that the model lacks: a flow between two stocks, or a stock nobody measures (its box dashed); a hint the improver may propose, drawn solid once the model has it"],
     ["connector, + / − / ?", "the cause rises, the effect rises above (+) or falls below (−) what it would have been; ? not known"],
     ["module", "a system closed: its connection points are what crosses its edge (Open draws its parts in place; Into draws it alone)"],
+    ["grey", "nothing moved in the window"],
   ],
   blocks: [
     ["a block", "its function inside: C a controller, P a process (1/s a stock, an integrator), G how a stock's flows follow their inputs, H a sensor; click it for its definition"],
     ["a system as one block", "C_name when it acts on another system's process, P_name when acted on; p×m its outputs by its inputs"],
     ["a summing junction", "+ or − at each input where it enters: e = r − y_m"],
     ["r e u y d q", "reference, error (r − y_m), control signal, output, disturbance, flow (a stock's input); y_m the output as measured; subscripts name the loop or the part"],
+    ["grey", "nothing moved in the window"],
   ],
   process: [
     ["a box", "a state items entered, or an event about them; darker the more often"],
@@ -41,6 +43,8 @@ const GLYPH: Record<string, ReactNode> = {
   "a block": <rect x={3} y={4} width={20} height={12} fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
   "a summing junction": <circle cx={13} cy={10} r={7} fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
   "a system as one block": <rect x={2} y={3} width={22} height={14} fill="none" stroke="var(--ink)" strokeWidth={1.6} />,
+  // (with the numbers: a part where nothing moved in the window, in the muted grey; activity.py)
+  grey: <rect x={3} y={4} width={20} height={12} fill="none" stroke="var(--ancillary)" strokeWidth={1.4} />,
   "a box": <rect x={2} y={4} width={22} height={12} rx={3} fill="none" stroke="var(--ink)" strokeWidth={1.2} />,
   "a line": <path d="M2,10 H20 M16,6 L22,10 L16,14" fill="none" stroke="var(--ink)" strokeWidth={2} />,
 };

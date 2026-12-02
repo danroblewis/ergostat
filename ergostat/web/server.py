@@ -651,6 +651,9 @@ def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str |
             if n.get("kind") == "system":
                 n["quiet"] = st.quiet(p, snap, n["label"])
         from ..shown import shorten  # a part inside its own system's box: its short name (SPEC §2a)
+        if sd:                                   # what moved in the window: ink, the rest grey (activity.py)
+            from ..activity import dynamics as moved
+            moved(g, snap, m.spec)
         return {**shorten(g, m.spec), "attention": att}
     sel = graph.select(m, system) if parts is None else parts
     g = graph.control(m, snap, sel, graph.readings(p, at))
@@ -660,7 +663,10 @@ def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str |
             n["path"] = sub["numbers"][what]
         elif n["kind"] == "valve" and what in sub["attempts"]:
             n["attempts"] = sub["attempts"][what]
-    return {**(dynamics(g, m) if sd else g), "attention": att, **({"subset": sub["about"]} if sub else {})}
+    if sd:                                       # what moved in the window: ink, the rest grey (activity.py)
+        from ..activity import dynamics as moved
+        g = moved(dynamics(g, m), snap, getattr(m, "spec", None))
+    return {**g, "attention": att, **({"subset": sub["about"]} if sub else {})}
 
 
 def _estimates(p, m, snap: dict, whatif: str | None) -> dict | None:

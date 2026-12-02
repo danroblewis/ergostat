@@ -465,7 +465,9 @@ def _snapshot(project, window: float, now: float | None) -> dict:
     snap = {"at": now, "live": live, "window": window, "recorded": max(0.0, now - start) if oldest else 0.0,
             "starts": oldest, "before_record": bool(oldest and now < oldest),
             "stocks": stocks, "flows": flows, "loops": loops, "residuals": residuals,
-            "agents": agents, "discovery": _discovered(project)}
+            "agents": agents, "discovery": _discovered(project),
+            # when each sensor last read (none: never): which read in the window (activity.py, the drawings' marks)
+            "sensors_read": {s: (got[0] if (got := _latest(project, f"sensor/{s}", now)) else None) for s in m.sensors}}
     snap["sensors_failing"] = sensors_failing(project, now)
     snap["sensors_unmeasurable"] = sensors_unmeasurable(project, now)
     snap["hints"] = ladder_hints(project, snap)

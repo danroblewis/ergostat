@@ -439,7 +439,9 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   two greys of its own (`--fan-90`, `--fan-50`, darker than the gridlines so it never reads as one): nine
   in ten of its runs, and half. A run forward too short to see on the window's axis gets the last
   quarter of the chart, on a time axis of its own past now (+20s, +40s). A loop's dominance draws it in
-  ink and the loops competing at the same stock in the muted grey.
+  ink and the loops competing at the same stock in the muted grey. In the same way, while the Dynamics or Blocks
+  drawing shows its numbers, a part where nothing moved in the window is drawn in the muted grey, in place, and what
+  moved in ink; a part not measured is never greyed, and one pointed at is ink again (activity.py).
 
   The diagrams' colour rules, written here once (every view, legend and later change keeps to them):
 

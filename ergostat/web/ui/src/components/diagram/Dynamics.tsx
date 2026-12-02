@@ -17,6 +17,9 @@ const sign = (p: string | null) => (p === "+" ? "+" : p === "-" ? MINUS : null);
 /* heavy outline: a goal inside it that the view depends on is stuck (the server's status: hierarchical views 3.4);
    the rest of its goals are its quiet "inside" line, never the parent failing */
 const goalsOff = (n: any) => n.status === "stuck";
+/* nothing moved in the window (the server's `active`, activity.py): drawn in the muted grey, in place, while the
+   drawing shows its numbers (the Dynamics drawing always does: its levels and rates); pointed at or chosen, in ink */
+export const idle = (x: any) => x?.active === false;
 
 export interface Acts {
   pick: (n: any) => void;
@@ -235,13 +238,14 @@ function Edge({ e, le, g }: { e: any; le: any; g: any }) {
   const pts = edgePoints(le);
   if (pts.length < 2) return null;
   const loopSt = (e.loops || []).map((k: string) => g.loops?.[k]?.status).find(Boolean);
-  const cls = ["edge", e.kind, loopSt ? "loop-" + loopSt : "", e.inferred ? "inferred" : ""].filter(Boolean).join(" ");
+  const cls = ["edge", e.kind, loopSt ? "loop-" + loopSt : "", e.inferred ? "inferred" : "", idle(e) ? "idle" : ""].filter(Boolean).join(" ");
   if (e.kind === "pipe") {
     const two = e.twoWay && !e.arrow;
     let body = e.arrow ? shortened(pts, 14) : pts;
     if (two) body = shortened(body.slice().reverse(), 14).reverse();
     const bd = roundedPath(body, 10);
-    const head = { fill: "var(--sd-ink)", stroke: "none" };     // a filled head (v1's proposal 9)
+    // a filled head (v1's proposal 9); an idle pipe's from the stylesheet: grey unless pointed at
+    const head = idle(e) ? { stroke: "none" } : { fill: "var(--sd-ink)", stroke: "none" };
     return (
       <g className={cls} data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
         <path d={bd} className="pipe-out" />
@@ -297,7 +301,7 @@ export function DynamicsDrawing({ g, lay, acts, draw }: { g: any; lay: Layout; a
           const lb = ln.labels?.[0];
           const lines = lb ? sdLabelLines(n) : [];
           return (
-            <g key={n.id} className={`node k-${n.kind}${n.inferred ? " inferred" : ""}${acts.sel === n.id ? " sel" : ""}${failing(n) ? " unmeasured" : notYet(n) ? " unmeasurable" : ""}`} transform={`translate(${ln.x},${ln.y})`} data-id={n.id}
+            <g key={n.id} className={`node k-${n.kind}${n.inferred ? " inferred" : ""}${acts.sel === n.id ? " sel" : ""}${failing(n) ? " unmeasured" : notYet(n) ? " unmeasurable" : ""}${idle(n) ? " idle" : ""}`} transform={`translate(${ln.x},${ln.y})`} data-id={n.id}
               onClick={() => acts.pick(n)} onDoubleClick={(ev) => { if (n.kind === "system") { ev.stopPropagation(); acts.toggleSystem(n.label); } }}>
               <title>{n.label}{failing(n) ? `: unmeasured, ${failing(n)}` : notYet(n) ? `: unmeasured, ${notYet(n)}` : ""}</title>
               <Part n={n} w={ln.width} h={ln.height} acts={acts} vertical={(ln as any).vertical} />
