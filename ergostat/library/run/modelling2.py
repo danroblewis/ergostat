@@ -46,6 +46,7 @@ import time
 
 from .common import note, project
 
+REDRAFT = True              # a validated candidate not yet proposed, its draft now of other kinds of event: drafted again
 LEAST = 8                   # sampled events a candidate needs before it is validated
 GROW = 1.25                 # its evidence grown by a quarter: a rejected one drafted again
 FIELD = "ergostat.field"
@@ -601,8 +602,13 @@ def draft_candidates(p, path=None) -> dict:
     from ...numbers.projinfer import draft as dr
     for ident, d in drafts.items():
         old = cands.get(ident)
-        if old and old["state"] in ("written", "validated"):
-            continue                                       # the writer and the drift checker have it
+        if old and old["state"] in ("written", "validated") and not (
+                REDRAFT and old["state"] == "validated" and not old.get("change") and old.get("classes") is not None
+                and not set(old["classes"]) & set(d["classes"])):
+            continue                                       # the writer and the drift checker have it (one validated,
+            #                                                not yet proposed, whose draft now holds none of its kinds of
+            #                                                event: another object drafted under its family and key, is
+            #                                                drafted again)
         # its links to the kinds of object the model holds already, as relations (to one drafted beside it: said on the
         # candidate only, until that one is written)
         links = [{**x, "to": cands[x["to"]]["name"] if x["to"] in cands else x["to"]} for x in d.get("links") or []]
@@ -612,8 +618,12 @@ def draft_candidates(p, path=None) -> dict:
         if old and old.get("variants") == d["variants"] and old.get("why") == d["why"] and \
                 old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected"):
             continue                                       # nothing new since it was drafted (or a quarter more)
-        name = old["name"] if old else d["name"]
-        if not old:
+        other = REDRAFT and bool(old and old["state"] not in ("written", "drifting") and not old.get("change")
+                                 and not old.get("was_written") and old.get("classes") is not None
+                                 and not set(old["classes"]) & set(d["classes"]))
+        name = old["name"] if old and not other else d["name"]     # (another object under its id: named as drafted)
+        if not old or other and name != old["name"]:
+            names.discard(old["name"] if old else None)
             base, i = name, 2
             while name in names or name in (spec.items or {}):
                 name, i = f"{base}-{i}", i + 1
@@ -631,7 +641,7 @@ def draft_candidates(p, path=None) -> dict:
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
                 "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why,
                 "links": [{k: x.get(k) for k in ("field", "to", "relation", "why", "from")} for x in links]}
-        iid = f"{name}-{ident[:6]}"
+        iid = old["item"] if old and old.get("item") else f"{name}-{ident[:6]}"
         if not old:
             put(p, CANDIDATE, iid, "suspected", info)
             if d["key"]:
@@ -647,6 +657,7 @@ def draft_candidates(p, path=None) -> dict:
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
                         "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"),
+                        "classes": d.get("classes"),
                         "was_written": bool(old and old.get("was_written"))}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
         if ident not in drafts and x["state"] in ("suspected", "keyed", "folded", "rejected") or \

@@ -9415,7 +9415,10 @@ the editors who update it at random, a vehicle, its plate determined by it, over
 mix-202 name-blind lost overlap's vehicle into its courier, -1 kind, event F1 0.88 -> 0.85, and states -3 (documents,
 keyed right, validated as their main kind of event alone); so off); a coarser
 field whose values live as long as the record, into which the chosen one's (coming and going) fall, is chosen instead
-(the object, not its versions). **Keys of several fields** are searched level by level, pairs, then triples, at most
+(the object, not its versions). One too coarse whose key of several fields would be taken gives way first to an
+equivalent name of the same objects (each fixing the other) that is not coarse across its source's kinds of event: an
+autoscaler and its deployment both called `web`, the autoscaler's uid its own (`infer.SAME_NAMES`; else its changing
+replica count would be taken as a key's part, each object cut at its status). **Keys of several fields** are searched level by level, pairs, then triples, at most
 four (`projinfer/keys.py`, as HyUCC and TANE search unique column combinations), when no single field names the
 objects cleanly (none passed, the one chosen is too coarse, or its events are of one kind only), each combination
 judged on the events of every kind of its source that carries all its fields: its parts never a constant, a list, text,
@@ -9479,7 +9482,12 @@ items wait in its first state). Rejected at once: **readings** (every class a se
 object's own, a series seen only three or four times counting when its gaps keep the beat of the class's long series:
 a volume that lived a quarter of an hour, read as often as the others; or events that carry measurements, most of their values numbers, with no word changing state within an
 object: shown as metrics, never items, unless the owner writes one; a quantity with its unit, `128Mi`, is never a
-name), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
+name; but a periodic class whose objects **report a status on a beat** is not a reading (`infer.status_stats`,
+`reports_status`, from the values only: over its objects of five events or more, a field fixed within each object
+with two values or more across them, an attribute beside its names, and a whole number or word changing within three
+objects in ten or more, each value held for two events or more on average, a status; a metric series' fields are its
+key and measurements new at every reading: a Kubernetes autoscaler's every-minute status, not its target group's
+request counts), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
 cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key naming its
 objects: an order's projection taking the assignments does not make a courier's a duplicate), and too
 little evidence (fewer than 8 sampled events; drafted again once its events grow by a quarter). One-event objects whose
@@ -9559,7 +9567,10 @@ unexplained events it takes; the judge judges it on them (`unexplained.judged`: 
 explained and it adds no event with no key, refusal, contradiction, split or failing finding) and writes it as
 `accept` allows (`all`: at once, by policy; `owner`: waits in the Inbox). The candidate is `written` when its change is
 accepted, `rejected` with the judge's why when it fails. Never twice: a candidate that duplicates a projection of the
-model (by its events, or its name) is rejected, before it is proposed and again before it is written.
+model (by its events, or its name) is rejected, before it is proposed and again before it is written. A validated
+candidate not yet proposed whose newest draft (under the same family and key) holds none of its kinds of event is
+another object: drafted again and named as drafted (`modelling2.REDRAFT`; an autoscaler keyed by its name early, the
+pods keyed by theirs later).
 
 **Drift.** Every minute the written candidates are held against the newest sample: one whose fitness falls a tenth
 under `fitness`, or that has violations, is `drifting`, drafted again from the newest sample, validated and proposed as

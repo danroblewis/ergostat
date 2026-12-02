@@ -191,6 +191,9 @@ KEY_EVIDENCE = None        # bits of object-ness evidence (score.objectness) a p
                            # name-blind lost a kind (overlap's vehicle merged into its courier) and 3 states: off
 KEY_CHANCE = 1.0           # ... only when the chosen one's own evidence is this many bits or fewer (no better than a
                            # random field's)
+STATUS_OBJECT = True       # a periodic class whose objects report a status (reports_status) is no reading
+RUN = 2                    # events a status's value holds for in a row, on average, at least (status_stats)
+SAME_NAMES = True          # a coarse key traded for an equivalent name of the object that is not coarse (subject())
 WINDOW: tuple | None = None   # the record read's first and last times (the store's span): its edges censor lives
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
@@ -602,6 +605,21 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
                               "rows": e["rows"], "passed": e is comp, "det": e.get("gain", 0.0),
                               "base": round(e.get("p", 1.0), 6), "lifetime": e.get("life"),
                               "why": e.get("why") or "not tried: a part of it is enough"})
+            if SAME_NAMES and comp is not None and one is not None and one.get("coarse", 0.0) >= ks.COARSE:
+                # one object, several names (a name, a uid, a label), each fixing the others here: the name also given
+                # to other kinds' objects of the source (an autoscaler and its deployment both called web) is coarse
+                # across them; a name of its own is not, and is the key before the key of several fields found (which
+                # would cut each object at its changing status: an episode, not an object)
+                for c in pool:
+                    if c is s or c["card"] != s["card"] or c["once"] or c.get("forced"):
+                        continue
+                    if fd_strength(rows, idx, [s["path"]], c["path"]) <= 0.99 or \
+                            fd_strength(rows, idx, [c["path"]], s["path"]) <= 0.99:
+                        continue
+                    e = ks.evaluate(UNIT, src, (c["path"],), *args)
+                    if not e["per_event"] and e.get("coarse", 0.0) < ks.COARSE and e["kinds"] >= 2:
+                        s, one, comp = c, e, None
+                        break
     if comp is not None:
         key = list(comp["combo"])
         return {"key": key, "equivalent": [], "card": comp["groups"], "rec": 1.0,
@@ -857,6 +875,70 @@ def is_reading(rows, times, idx_by_item) -> bool:
     med = gaps[len(gaps) // 2]
     q1, q3 = gaps[len(gaps) // 4], gaps[3 * len(gaps) // 4]
     return med > 0 and (q3 - q1) / med < 0.6
+
+
+def status_stats(rows, times, idx_by_item, key, most: int = 200) -> dict:
+    """How a periodic class's fields behave within its objects (values only, never names), to tell an object reporting
+    its status on a beat (an autoscaler: its name, spec and labels fixed, its replicas held for a while, then changed)
+    from a metric series (its values new at every reading). Over its objects of five events or more (``most`` of them,
+    spread), each field carried by nine in ten of their events and not of the key:
+    - ``attrs``: fixed within nine objects in ten, with two values or more across them (an attribute of the object);
+    - ``meas``: changing at almost every event (runs under ``RUN`` events on average), or a float, a quantity, a time:
+      a measurement;
+    - ``state``: a whole number or a word, changing within three objects in ten or more, each value held for ``RUN``
+      events or more on average: a status."""
+    objs = [ix for ix in idx_by_item.values() if len({times[i] for i in ix}) >= 5]
+    objs = spread(sorted(objs, key=lambda ix: (len(ix), min(ix))), most)
+    out = {"objects": len(objs), "attrs": 0, "meas": 0, "state": 0, "fields": 0}
+    if len(objs) < 2:
+        return out
+    n = sum(len(ix) for ix in objs)
+    have = Counter(p for ix in objs for i in ix for p in rows[i])
+    keys = set(key)
+    for p, k in have.items():
+        if k < 0.9 * n or p in keys or p in ("source", "type", "id", "item", "causedby", "seq"):
+            continue
+        out["fields"] += 1
+        fixed = changed = runs = cnt = 0
+        across = set()
+        kind_ok = True
+        for ix in objs:
+            seq = [rows[i].get(p) for i in sorted(ix, key=lambda i: (times[i], i))]
+            seq = [str(v) for v in seq if v is not None]
+            if not seq:
+                continue
+            across.update(seq[:1])
+            if len(set(seq)) == 1:
+                fixed += 1
+            else:
+                changed += 1
+                runs += 1 + sum(1 for a, b in zip(seq, seq[1:]) if a != b)
+                cnt += len(seq)
+        for ix in spread(objs, 20):
+            for i in spread(ix, 10):
+                v = rows[i].get(p)
+                if v is None:
+                    continue
+                if isinstance(v, (float, tuple)) or isinstance(v, int) and not isinstance(v, bool) and v > 10 ** 9 or \
+                        isinstance(v, str) and (TIME_RE.match(v) or QTY_RE.match(v) or NUM_RE.match(v) and "." in v
+                                                or not token_like(v) and not NUM_RE.match(v)):
+                    kind_ok = False
+        m = fixed + changed
+        if not m:
+            continue
+        if fixed >= 0.9 * m:
+            out["attrs"] += len(across) >= 2
+        elif kind_ok and changed >= 0.3 * m and cnt >= RUN * runs:
+            out["state"] += 1
+        else:
+            out["meas"] += 1
+    return out
+
+
+def reports_status(st: dict) -> bool:
+    """An object reporting its status on a beat, not a metric series: a status field changing, and an attribute of
+    the object besides its names (a metric series' labels are its key; its values are measurements)."""
+    return st["state"] >= 1 and st["attrs"] >= 1
 
 
 def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, links_from):
@@ -1195,6 +1277,12 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
                     if cls_of_row[i] == c:
                         per[it].append(i)
             labels[c] = {"reading": is_reading(rows, times, per), "rows": used[c]}
+            if labels[c]["reading"]:
+                # (an object reporting its status on a beat is no metric series: its events are about it)
+                s_ = status_stats(rows, times, per, list(subj[c]["key"]) + list(subj[c].get("equivalent") or []))
+                labels[c]["status"] = s_
+                if STATUS_OBJECT and reports_status(s_):
+                    labels[c]["reading"] = False
         built[g] = (item_rows, used, labels, same)
     # the fields naming other kinds' objects: the events about several objects (overlap), or links (joins.references)
     # (the kinds of object events can be about: a lifecycle, or several kinds of event of one object, each on a beat (a
@@ -1248,6 +1336,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
             else:
                 f["classes"][c] = {"key": subj[c]["key"], "equivalent": subj[c]["equivalent"], "rows": used[c],
                                    "of": len(cls[c]), "reading": labels[c]["reading"], "refined": subj[c]["refined"],
+                                   "status": labels[c].get("status"),
                                    "mention": [], "via": "key"}
         f["events"] = len({i for ix in item_rows.values() for i in ix})
         f["item_keys"] = list(item_rows)[:5]

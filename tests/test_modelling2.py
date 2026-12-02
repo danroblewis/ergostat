@@ -1111,3 +1111,57 @@ def test_a_numeric_key_and_a_relation_to_it_are_drafted_as_text_and_fold(tmp_pat
     ix = index_for(p.events, p.model.spec, False)
     ix.catch_up(p.events)
     assert ("1000", cust, "500") in ix.links_from(["1000"])
+
+
+def _statuses(seed: int = 8, minutes: int = 240):
+    """Four autoscalers posting their status every minute (a uid, a name their deployment shares, a fixed spec, a
+    replica count held for a while then changed), their deployments now and then under the same names, and a metric
+    series every minute (a target group's request counts and latencies, new at every reading)."""
+    rng = random.Random(seed)
+    names = ["web", "api", "search", "checkout"]
+    uid = {n: f"{rng.getrandbits(64):016x}-hpa" for n in names}
+    dep = {n: f"{rng.getrandbits(64):016x}-dep" for n in names}
+    reps = {n: 3 for n in names}
+    rows, times = [], []
+
+    def add(t, typ, data):
+        rows.append(flat.flatten({"id": f"e{len(rows)}", "type": typ, "source": "k8s", "data": data}))
+        times.append(t)
+    rv = 1
+    for m in range(minutes):
+        for n in names:
+            if rng.random() < 0.08:
+                reps[n] = max(2, min(12, reps[n] + rng.choice([-1, 1])))
+            rv += 1
+            add(m * 60.0 + rng.random(), "watch", {"type": "MODIFIED" if m else "ADDED", "object": {
+                "kind": "HorizontalPodAutoscaler", "metadata": {"name": n, "uid": uid[n], "resourceVersion": str(rv)},
+                "spec": {"maxReplicas": 10 + 5 * names.index(n), "target": n},
+                "status": {"currentReplicas": reps[n], "cpu": rng.randint(20, 90)}}})
+            if rng.random() < 0.05:
+                rv += 1
+                add(m * 60.0 + 5 + rng.random(), "watch", {"type": "MODIFIED", "object": {
+                    "kind": "Deployment", "metadata": {"name": n, "uid": dep[n], "resourceVersion": str(rv)},
+                    "spec": {"replicas": reps[n], "image": f"{n}:v{rng.randint(1, 3)}"},
+                    "status": {"updatedReplicas": reps[n]}}})
+            add(m * 60.0 + 30 + rng.random(), "metrics", {"group": f"tg-{n}", "requests": rng.randint(100, 9000),
+                                                          "p50": round(rng.uniform(0.01, 0.2), 4),
+                                                          "errors": rng.randint(0, 40)})
+    order = sorted(range(len(rows)), key=lambda i: times[i])
+    return [times[i] for i in order], [rows[i] for i in order]
+
+
+def test_an_object_reporting_its_status_on_a_beat_is_not_a_metric_series():
+    """Values only: the autoscalers post a status every minute, as a metric series does, but one key each (their uid,
+    not the name a deployment shares), their spec fixed and a replica count held for a while: objects, their every
+    status event theirs. The target groups' readings stay readings."""
+    times, rows = _statuses()
+    res = inf.infer(times, rows)
+    hpa = [pj for pj in res["projections"] for c, v in pj["classes"].items() if "HorizontalPodAutoscaler" in c]
+    assert hpa, res["subjects"]
+    c, v = next((c, v) for c, v in hpa[0]["classes"].items() if "HorizontalPodAutoscaler" in c)
+    assert not v["reading"] and v["key"] == ["data.object.metadata.uid"], (v["key"], v.get("status"))
+    assert hpa[0]["items"] == 4
+    reads = [v for pj in res["projections"] for c, v in pj["classes"].items() if c.startswith("k8s/metrics")]
+    assert reads and all(v["reading"] for v in reads), reads
+    st_ = inf.status_stats(rows, times, {k: ix for k, ix in hpa[0]["_item_rows"].items()}, v["key"])
+    assert inf.reports_status(st_) and st_["state"] >= 1 and st_["attrs"] >= 1, st_

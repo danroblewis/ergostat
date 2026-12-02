@@ -250,6 +250,24 @@ held-out suite without getting worse elsewhere.
    right; users found but their logouts keyed by a random host); held-out types 100 -> 105 blind, 87 -> 93 names, keys
    +4 each, event F1 0.741 -> 0.814 and 0.732 -> 0.803. Worse: aws-11 names (event F1 -0.02: its pods' projection
    takes other events), aws-8 blind all (a ReplicaSet lost, -1 kind).
+   *8b, 2026-12-02: objects reporting a status on a beat* (`infer.status_stats`, `reports_status`, `SAME_NAMES`). On
+   aws-sim the autoscalers post a status every minute (most of its events about objects) and were taken for readings.
+   From the values only: a periodic class is an object's status, not a metric series, when a field is fixed within each
+   object with two values or more across them (an attribute beside its names) and a whole number or word changes within
+   three objects in ten or more, each value held for two events or more on average (a status); a metric series' fields
+   are its key and measurements new at every reading. And a name too coarse (an autoscaler and its deployment both
+   called `web`) gives way to an equivalent name of its own (its uid) before a key of several fields cuts each object
+   at its replica count. A validated candidate not yet proposed whose newest draft under its family and key holds none
+   of its kinds of event is drafted again (`modelling2.REDRAFT`: else the autoscaler keyed by its name in an early
+   search kept the pods' later draft out). Bench (small, each dataset alone, PYTHONHASHSEED=0, main -> this): tuning
+   types 94 -> 97 of 104, keys 79 -> 82, F1 0.893 -> 0.958 (aws-6 0.44 -> 0.96), states +2, finished +2; extra
+   (103, 104, aws-7, aws-8) types +3/+2, keys +5/+2, F1 0.891 -> 0.950 blind, 0.893 -> 0.923 names; extra2 types
+   unchanged, keys +2/+0, F1 +0.005; held-out (run at the end) blind keys 87 -> 89, F1 0.814 -> 0.889, states +1;
+   names types 93 -> 95, keys 76 -> 78, F1 0.803 -> 0.804, states -1. Worse: aws-11 blind all -1 kind (its
+   Deployments merged with their Events, F1 0.80 -> 0.49), aws-11 names time states -1 (helpdesk). Where the store's
+   sample holds no autoscaler (four objects of ~1,450 events each, sampled by hash: aws-8 and aws-9 names, aws-11),
+   nothing changes. Measured and not kept: the redraft on any change of the draft's kinds (held-out states -3/-5,
+   mix-202 time).
 9. **Healing:** change-point detection and the cheapest compatible repair.
 10. **The medium and large sizes** of the bench (up to 1M events), for speed: a batch of 1,000 events should cost well
     under a second.
