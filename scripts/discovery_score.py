@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import os
 import shutil
 import signal
@@ -169,6 +170,9 @@ def live(a) -> int:
                 if x.is_file() and "structure-finder" in str(x) and x.stat().st_size < 50_000_000]
         (out / "finder.log").write_text("\n".join(said))
         (out / "until").write_text(str(time.time()))
+        ex = subprocess.run([sys.executable, str(Path(__file__).resolve()), "export", str(sim), str(out)], cwd=sim,
+                            env=env, capture_output=True, text=True)
+        print(f"recorded: {ex.stdout.strip()} {ex.stderr.strip()[-400:]}", flush=True)
         return 0
     finally:
         try:
@@ -176,6 +180,29 @@ def live(a) -> int:
             p.wait(30)
         except (ProcessLookupError, subprocess.TimeoutExpired):
             os.killpg(p.pid, signal.SIGKILL)
+        state = (out / "statedir").read_text().strip() if (out / "statedir").exists() else ""
+        if state and Path(state).is_dir():                      # the record, copied once the run has stopped
+            shutil.copytree(state, out / "state", dirs_exist_ok=True,
+                            ignore=lambda d, names: [n for n in names if n.endswith((".sock", ".lock"))])
+
+
+# ---- the recording: what a replay reads in place of the live stores
+
+def export(a) -> int:
+    """The project's every reading in VictoriaMetrics (its own series and the free series under labels of their own),
+    as exported, one series a line: ``metrics.jsonl``; and where its record (events, the item index) is kept."""
+    sys.path.insert(0, str(ROOT))
+    from ergostat import model as mdl
+    from ergostat.store import Project
+    p = Project(mdl.load(Path(a.sim)))
+    m = p.measurements
+    rows = m._rows("{" + f'project="{m.project}"' + "}", 0, time.time() + 60)
+    with open(Path(a.out) / "metrics.jsonl", "w") as fh:
+        for metric, pts in rows:
+            fh.write(json.dumps({"metric": metric, "points": pts}) + "\n")
+    (Path(a.out) / "statedir").write_text(str(p.dir))
+    print(f"{len(rows)} series, {sum(len(x) for _, x in rows)} readings; record at {p.dir}")
+    return 0
 
 
 # ---- the finder's command: the vendored search, unchanged, its request and answer kept
@@ -324,6 +351,235 @@ def research(a) -> int:
     return 0
 
 
+# ---- the replay: the finder run offline against a recording, as ergostat runs it live
+
+class Recorded:
+    """A recording's readings (``metrics.jsonl``) in place of VictoriaMetrics: what the structure finder reads of them
+    (``discovery.searches``: ``observe.measured``, ``free_series``), each worked out from the readings one by one, as
+    ``Victoria`` does for a series of fewer than ``RAW_MOST`` readings."""
+
+    name = "recorded"
+
+    def __init__(self, path: Path):
+        self.own: dict[str, list] = {}
+        self.free: list[tuple[dict, list]] = []
+        for line in path.read_text().splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            pts = sorted((float(t), float(v)) for t, v in r["points"])
+            if r["metric"].get("series"):
+                self.own.setdefault(r["metric"]["series"], []).extend(pts)
+            else:
+                self.free.append((r["metric"], pts))
+        for s, pts in self.own.items():                          # (of readings at one time, the later: ``_export``)
+            pts.sort()
+            self.own[s] = [p for i, p in enumerate(pts) if i + 1 == len(pts) or pts[i + 1][0] != p[0]]
+
+    def _in(self, series, since, until):
+        return [p for p in self.own.get(series) or [] if (since is None or since <= p[0]) and p[0] <= until]
+
+    def count(self, series=None, since=None, until=None) -> int:
+        until = until if until is not None else float("inf")
+        return sum(len(self._in(s, since, until)) for s in ([series] if series else list(self.own)))
+
+    def bucketed(self, series, since, until, n):
+        w = max((until - since) / max(n, 1), 0.001)
+        acc: dict[int, list] = {}
+        for t, v in self._in(series, since, until):
+            a = acc.setdefault(min(max(int((t - since) / w), 0), n - 1), [0.0, 0, t, v])
+            a[0], a[1] = a[0] + v, a[1] + 1
+            if t >= a[2]:
+                a[2], a[3] = t, v
+        return [(b, a[0] / a[1], a[2], a[3]) for b, a in sorted(acc.items())]
+
+    def first(self, series, since, until):
+        got = self._in(series, since, until)
+        return got[0] if got else None
+
+    def latest(self, series, before=None):
+        got = self._in(series, None, before if before is not None else float("inf"))
+        return got[-1] if got else None
+
+    def range(self, series, since, until=None, last=None):
+        got = self._in(series, since, until if until is not None else float("inf"))
+        return got[-last:] if last else got
+
+    def labelled(self, since, until, most, skip=lambda labels: False, marker=None):
+        got = []
+        for m, pts in self.free:
+            if marker and not m.get(marker):
+                continue
+            inside = [p for p in pts if since <= p[0] <= until]
+            if inside and not skip(m):
+                got.append((inside[-1][0], m, inside))
+        got.sort(key=lambda x: -x[0])
+        return [({k: v for k, v in m.items() if k != "project"}, pts) for _, m, pts in got[:most]]
+
+
+def recorded_project(d: Path, work: Path):
+    """The recording's model and record, copied to ``work`` (a replay writes nothing to the recording), with its
+    readings served by ``Recorded``."""
+    sys.path.insert(0, str(ROOT))
+    from ergostat import model as mdl
+    from ergostat.store import Project
+    if work.exists():
+        shutil.rmtree(work)
+    (work / "model").mkdir(parents=True)
+    (work / "model" / "ergostat.yaml").write_text((d / "ergostat.yaml").read_text())
+    if (d / "state").is_dir():
+        shutil.copytree(d / "state", work / "state")
+    else:
+        (work / "state").mkdir()
+    os.environ["ERGOSTAT_HOME"] = str(work / "home")
+    p = Project(mdl.load(work / "model"), directory=work / "state", note=False)
+    p.measurements = Recorded(d / "metrics.jsonl")
+    return p
+
+
+def sdlab_search(req: dict) -> tuple[dict, dict]:
+    """The same levels searched the way sdlab runs kalman_lna: its own entry point (``api.discover``, strategy
+    ``kalman_lna``) and defaults: no declared boundary (every outside flow a priced claim), no free series, its own
+    budget. Its answer as sdlab gives it, with what ergostat would read of it beside (``hidden_of``, ``gains``,
+    ``limits``), so ergostat's acceptance can be applied to the same answer."""
+    sys.path.insert(0, str(SEARCH))
+    import run as R
+    from sdlab.discovery import api
+    from sdlab.discovery.strategies import kalman_lna
+    got: dict = {}
+    real = kalman_lna.identify
+
+    def keep(*x, **k):
+        r = real(*x, **k)
+        got["r"] = r or {}
+        return r
+    kalman_lna.identify = keep
+    try:
+        ans = api.discover({"stocks": req["stocks"], "run": {"t": req["run"]["t"], "levels": req["run"]["levels"]},
+                            "strategy": "kalman_lna"})
+    finally:
+        kalman_lna.identify = real
+    r = got.get("r") or {}
+    stocks = req["stocks"]
+    run = {"t": req["run"]["t"], "levels": req["run"]["levels"]}
+    ans["sdlab_hidden"] = list(ans.get("hidden") or [])
+    ans["hidden"] = R.hidden_of(r, [s["id"] for s in stocks], {})
+    ans["gains"] = R.gains(ans.get("flows") or [], stocks, run, None)
+    ans["limits"] = R.limits(ans.get("flows") or [], stocks, run, None, r.get("inferred_levels") or {})
+    return api.jsonable(ans), r.get("inferred_levels") or {}
+
+
+def _replay_one(job: tuple[dict, dict, str]) -> tuple[dict, dict, float]:
+    req, info, mode = job
+    began = time.time()
+    try:
+        if mode == "ergostat":
+            ans, levels = run_search(req)
+        else:
+            signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("past 600 s")))
+            signal.alarm(600)
+            try:
+                ans, levels = sdlab_search(req)
+            finally:
+                signal.alarm(0)
+        ans["inferred_levels"] = levels
+    except BaseException as e:                                   # (its budget too: said, as run.py says it)
+        ans = {"error": f"{type(e).__name__}: {e}"[:2000]}
+    return ans, info, time.time() - began
+
+
+def judged(x: dict, rows: list[dict], label_control: bool) -> str:
+    """A recorded finding against the world's truth: ``true`` (the pool's queue or its cap, or the outage's latency
+    driving connections), ``false`` (structure the world lacks), or ``drift`` (an unexplained change, said apart)."""
+    if x["what"] == "drift":
+        return "drift"
+    if x["what"] == "flow" and re.fullmatch(r"(\w+)-requests-queued → \1-requests-in-flight", x["title"]):
+        return "coupling"                                        # (a request does wait, then run: real, not the queue)
+    if label_control:
+        return "false"
+    about = " ".join(x.get("about") or [])
+    if x["what"] in ("hidden", "limit") and "connections-used" in about:
+        return "true"
+    if x["what"] == "driver" and "connections-used" in about and any("latency" in s for s in x.get("series") or []):
+        return "true"
+    return "false"
+
+
+def replay(a) -> int:
+    """Every search one run of the finder would have made, every ``--every`` seconds of the recording, made offline
+    from the recorded readings as ergostat makes them live (``discovery.searches``, ``findings``: the same request, the
+    same doubts), run in parallel, and scored against the world's truth."""
+    from concurrent.futures import ProcessPoolExecutor
+    began = time.time()
+    d = Path(a.dir).resolve()
+    w = json.loads((d / "world.json").read_text())
+    control = w["scenarios"] == ["none"]
+    p = recorded_project(d, Path(a.work or (d.parent / f".replay-{d.name}")).resolve())
+    from ergostat.numbers import discovery as dv
+    spec = p.model.spec
+    names = dv.stocks_of(spec)
+    width = dv.width(spec, names)
+    first = min(pts[0][0] for s, pts in p.measurements.own.items() if pts)
+    last = max(pts[-1][0] for s, pts in p.measurements.own.items() if pts)
+    nows = [float(x) for x in a.at.split(",")] if a.at else []
+    t = first + a.points * width * dv.COVERED + 60
+    while not a.at and t <= last + 1:
+        nows.append(t)
+        t += a.every
+    jobs, why = [], []
+    for now in nows:
+        todo, no = dv.searches(p, a.points, a.most, a.free, a.budget, now=now)
+        why += [f"{(now - w['origin']) / 60:.1f} min: {x}" for x in no]
+        if a.mode == "sdlab-all" and todo:                        # every stock in one search, as sdlab takes a system
+            req = {"stocks": [s for r, _ in todo for s in r["stocks"]], "budget": a.budget,
+                   "run": {"t": todo[0][0]["run"]["t"], "levels": {k: v for r, _ in todo for k, v in r["run"]["levels"].items()}}}
+            info = {**todo[0][1], "stocks": [s["id"] for s in req["stocks"]], "free": {}, "system": "all",
+                    "steps": min(i["steps"] for _, i in todo)}
+            todo = [(req, info)]
+        elif a.mode == "sdlab":
+            todo = [(r, {**i, "free": {}}) for r, i in todo]
+        if a.boundary == "none":                                 # (sdlab's default: every outside flow a priced claim)
+            todo = [({**r, "run": {k: v for k, v in r["run"].items() if k != "boundary"}}, i) for r, i in todo]
+        jobs += [({**req, "at": now}, info, a.mode) for req, info in todo]
+    built = time.time() - began
+    with ProcessPoolExecutor(max_workers=a.jobs) as ex:
+        done = list(ex.map(_replay_one, jobs))
+    rows = truth(w, last + 60)
+    out, rec = [], []
+    for (req, info, _m), (ans, _, took) in zip(jobs, done, strict=True):
+        doubted: list[str] = []
+        found = [] if ans.get("error") else dv.findings(ans, info, spec, why=doubted)
+        s = score_one(req, {**ans, "took": took}, rows)
+        s.update(minute=round((req["at"] - w["origin"]) / 60, 1), system=info.get("system"),
+                 free=[x["name"] for x in info["free"].values()],
+                 limits=[{k: c.get(k) for k in ("from", "to", "expr", "limit", "binds", "gain")} for c in ans.get("limits") or []],
+                 found=[{"what": x["what"], "title": x["title"], "gain": x.get("gain"),
+                         "judged": judged(x, rows, control)} for x in found], doubted=doubted,
+                 raw=[f"{f.get('from')}->{f.get('to')}" for f in ans.get("flows") or [] if f.get("from") and f.get("to")],
+                 sdlab_hidden=ans.get("sdlab_hidden"))
+        out.append(s)
+        rec += [x for x in s["found"]]
+    pools = {svc: any(x["judged"] == "true" and x["what"] == "hidden" and svc in x["title"]
+                      for s in out for x in s["found"]) for svc in ("api", "checkout")}
+    summary = {"label": d.name, "control": control, "windows": len(nows), "searches": len(jobs),
+               "errors": sum(1 for s in out if s["error"]), "took_max": max([s["took"] for s in out] or [0]),
+               "hidden_recall": f"{sum(pools.values())} of 2",
+               "true": sorted({x["title"] for x in rec if x["judged"] == "true"}),
+               "false": sorted({x["title"] for x in rec if x["judged"] == "false"}),
+               "drifts": sorted({x["title"] for x in rec if x["judged"] == "drift"}),
+               "coupling": sorted({x["title"] for x in rec if x["judged"] == "coupling"}),
+               "limits_proposed": sum(len(s["limits"]) for s in out), "not_searched": why[:6],
+               "built_s": round(built, 1), "wall_s": round(time.time() - began, 1)}
+    (d.parent / f"replay-{d.name}{a.tag}.json").write_text(json.dumps({"summary": summary, "searches": out}, indent=1))
+    for s in out:
+        print(f"{s['minute']:6.1f} {s['system'] or '-':17} {s['took']:6.1f}s free={len(s['free'])} "
+              f"hidden={s['hidden']} limits={len(s['limits'])} between={s['raw']} "
+              f"found={[(x['title'], x['judged']) for x in s['found']]}"
+              + (f" ERROR {s['error'][:120]}" if s["error"] else ""))
+    print(json.dumps(summary, indent=1))
+    return 0
+
+
 def plan(a) -> int:
     """The world a live run would make now, and its true waiting over the run: checked before a run is started."""
     now = time.time()
@@ -352,6 +608,25 @@ def main() -> int:
     lv.add_argument("--points", type=int, default=240, help="discover-points")
     lv.add_argument("--most", type=int, default=4, help="discover-most")
     lv.add_argument("--free", type=int, default=4, help="discover-free")
+    rp = sub.add_parser("replay")
+    rp.add_argument("dir", help="a recording: .scoring/LABEL")
+    rp.add_argument("--every", type=float, default=300.0, help="seconds between the finder's runs replayed")
+    rp.add_argument("--at", default=None, help="the runs' times instead (epoch seconds, comma-separated)")
+    rp.add_argument("--points", type=int, default=240)
+    rp.add_argument("--most", type=int, default=4)
+    rp.add_argument("--free", type=int, default=4)
+    rp.add_argument("--budget", type=float, default=100.0)
+    rp.add_argument("--jobs", type=int, default=6, help="searches run at once")
+    rp.add_argument("--work", default=None)
+    rp.add_argument("--tag", default="", help="a suffix for the replay's file")
+    rp.add_argument("--boundary", choices=("declared", "none"), default="declared",
+                    help="none: the model's boundary not declared to the search")
+    rp.add_argument("--mode", choices=("ergostat", "sdlab", "sdlab-all"), default="ergostat",
+                    help="ergostat: as discovery.py and run.py search; sdlab: the same stocks by sdlab's own entry "
+                         "point and defaults; sdlab-all: that, every stock in one search")
+    ex = sub.add_parser("export")
+    ex.add_argument("sim")
+    ex.add_argument("out")
     s = sub.add_parser("search")
     s.add_argument("--save", required=True)
     sc = sub.add_parser("score")
@@ -364,7 +639,8 @@ def main() -> int:
     rs.add_argument("--no-boundary", action="store_true")
     rs.add_argument("--budget", type=float, default=100.0)
     a = ap.parse_args()
-    return {"plan": plan, "live": live, "search": search, "score": score, "research": research}[a.cmd](a)
+    return {"plan": plan, "live": live, "search": search, "score": score, "research": research,
+            "export": export, "replay": replay}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -552,3 +552,93 @@ def test_a_flow_held_at_a_limit_is_a_finding_of_its_own(tmp_path):
     p = Project(mdl.load(tmp_path))
     assert dv.duplicate(dv.cited(p, iid).fields, p.model.spec) == "flow.fill"
     assert dv.findings(POOL, info, p.model.spec) == []
+
+
+COUNTED = """
+name: jobs
+projections:
+  job:
+    query: key.startswith('job/')
+    fields:
+      state:
+        values: [a, h, b, gone]
+    events:
+      arrived:
+        when: type == 'job.arrived'
+        state: set('a')
+      sent:
+        when: type == 'job.sent'
+        state: set('h')
+      received:
+        when: type == 'job.received'
+        state: set('b')
+      done:
+        when: type == 'job.done'
+        state: set('gone')
+stocks:
+  a: {{unit: jobs, sensor: {{run: echo 1, every: 10s}}}}
+  b: {{unit: jobs, sensor: {{run: echo 1, every: 10s}}}}
+flows:
+  a-in: {{to: a, sensor: {{projection: job, entering: a}}}}
+  a-out: {{from: a, sensor: {{projection: job, leaving: a}}}}
+  b-in: {{to: b, sensor: {{projection: job, entering: b}}}}
+  b-out: {{from: b, sensor: {{projection: job, entering: gone}}}}
+uses:
+  modelling:
+    use: modelling
+    with:
+      discover: true
+      discover-points: 120
+      discover-search: {python} {fake} {seen} {answer}
+"""
+
+
+def test_counted_flows_are_given_as_data_and_their_balance_finds_the_stock_nobody_measures(tmp_path):
+    """Events as evidence (docs/research/discovery-scoring.md, section 9): jobs arrive in a, are sent on to h, which no
+    part of the model counts, are received in b and leave. The model reads a's and b's levels, and counts all four of
+    their flows from the item index. Their mass balance finds the stock between a and b: what a sends out less what b
+    receives, which b's arrivals follow, its level that running difference (exact up to its start). The search is not
+    given them (test_discovery_search.py, ``test_a_counted_flow_given_as_an_input_side_is_not_told_apart``)."""
+    d = tmp_path / "jobs"
+    d.mkdir()
+    (d / "fake.py").write_text(FAKE)
+    (d / "answer.json").write_text(json.dumps({"strategy": "kalman_lna", "flows": [], "hidden": []}))
+    (d / "ergostat.yaml").write_text(textwrap.dedent(COUNTED.format(
+        python=sys.executable, fake=d / "fake.py", seen=d / "seen.json", answer=d / "answer.json")))
+    m = mdl.load(d)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    p = Project(m)
+    now = time.time()
+    rng = random.Random(5)
+    at, rows, true_h, k = {"a": [], "h": [], "b": []}, [], [], 0
+    for i in range(N):
+        t0 = now - (N - i) * W + 1
+        for _ in range(rng.choice((2, 3, 3, 4))):              # arrivals into a
+            p.events.add("job.arrived", item=f"job/{k}", at=t0 + rng.random())
+            at["a"].append(f"job/{k}")
+            k += 1
+        for src, typ, dst, share in (("b", "job.done", None, 0.3), ("h", "job.received", "b", 0.15),
+                                     ("a", "job.sent", "h", 0.2)):
+            go = [x for x in at[src] if rng.random() < share]
+            for x in go:
+                p.events.add(typ, item=x, at=t0 + 2 + rng.random() * 6)
+                at[src].remove(x)
+                if dst:
+                    at[dst].append(x)
+        rows += [("sensor/a.main", t0 + 8.5, float(len(at["a"]))), ("sensor/b.main", t0 + 8.5, float(len(at["b"])))]
+        true_h.append(len(at["h"]))
+    p.measurements.add_many(rows)
+    req, info = dv.request(p, points=N, free=0, now=now + 1)
+    est = ["estimate"]                                 # (not given to the search: it cannot tell its inputs apart)
+    assert req["run"]["boundary"] == {"a": {"in": est, "out": est}, "b": {"in": est, "out": est}} and "inputs" not in req
+    assert set(info["counted"]) == {"a-in", "a-out", "b-in", "b-out"}
+    assert info["counted"]["a-out"]["side"] == "out" and "leaving a" in info["counted"]["a-out"]["how"]
+    (bal,) = info["balances"]                                     # (b's leavers and a's arrivals: no stock between)
+    assert (bal["a"], bal["b"], bal["out"], bal["in"]) == ("a", "b", "a-out", "b-in")
+    lv, mean = bal["level"], sum(true_h) / N                      # its movement exact, its start estimated
+    assert abs((lv["last"] - lv["mean"]) - (true_h[-1] - mean)) < 0.5 and abs(lv["mean"] - mean) <= 3
+    assert 30 <= bal["delay_s"] <= 140                                            # 10 s / 0.15, about 67
+    found = dv.findings({"strategy": "kalman_lna", "flows": [], "hidden": []}, info, p.model.spec)
+    (x,) = [f for f in found if f["what"] == "hidden"]
+    assert x["about"] == ["stock.a", "stock.b"] and x["how"] == "counted" and x["flows"] == ["flow.a-out", "flow.b-in"]
+    assert "a stock nobody measures between a and b" in x["says"]

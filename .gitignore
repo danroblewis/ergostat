@@ -7,3 +7,6 @@ __pycache__/
 /run/
 /factory.local.toml
 ergostat.local.yaml
+
+# discovery scoring recordings and replays (scripts/discovery_score.py)
+.scoring/

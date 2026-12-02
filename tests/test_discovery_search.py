@@ -244,3 +244,26 @@ def test_a_flow_between_two_stocks_must_conserve():
     assert asked(flows, real) is None
     said = asked([*flows, real], false)
     assert said is not None and said.startswith("it does not conserve: a gains")
+
+
+def test_a_counted_flow_given_as_an_input_side_is_not_told_apart():
+    """Why ergostat keeps the flows the record counts to itself (``discovery.counted``, read by their mass balance) and
+    does not give them to the search: kalman_lna's declared ``input`` side takes whichever input prices best, and its
+    stock's own outflow's counts match its inflow's on average. Given a's counted inflow and outflow, it fixed a's
+    inflow at exactly 1 x the outflow's counts and kept no outflow. A side that names its own input is an sdlab change
+    (docs/research/discovery-scoring.md, section 9); when it comes, this test is turned round."""
+    rng, a, A, ins, outs = random.Random(4), 20.0, [], [], []
+    for _ in range(240):
+        A.append(a)
+        i, o = _poisson(rng, 3.0), min(a, _poisson(rng, 0.15 * a))
+        a += i - o
+        ins.append(i)
+        outs.append(o)
+    got = search({"stocks": [{"id": "a", "unit": "items"}], "budget": 60,
+                  "run": {"t": list(range(240)), "levels": {"a": A},
+                          "boundary": {"a": {"in": ["input"], "out": ["measured"]}}},
+                  "inputs": {"flow.a-in": ins, "flow.a-out": outs}})
+    assert "error" not in got, got.get("error")
+    rates = {(f.get("from"), f.get("to")): f["rate"] for f in got["flows"]}
+    assert rates[(None, "a")]["stock"] == "flow.a-out" and rates[(None, "a")]["k"] == 1.0    # its outflow, as inflow
+    assert ("a", None) not in rates

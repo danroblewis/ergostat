@@ -30,7 +30,7 @@ What is found (``findings``), each one item, the same item when found again (its
 |---|---|---|
 | ``flow`` | a flow from one searched stock to another, which the model lacks | both stocks |
 | ``driver`` | a stock's outside flow moving with a free series | the stock (and the series by name) |
-| ``hidden`` | a stock nobody measures between two that are | both |
+| ``hidden`` | a stock nobody measures between two that are (the search's; or, ``how: counted``, the running difference of two flows the record counts, by mass balance: ``balances``) | both |
 | ``drift`` | a stock's persistent unexplained change, with the flows found | the stock |
 | ``limit`` | held at a limit: a stock's flow the search wrote as an expression with a ``min`` (connections in use held at a pool's size while latency rises), with its limit, where it binds and what rises then | the stock (both, a flow between two) |
 
@@ -370,11 +370,95 @@ def _one(p, spec, g, w: float, points: int, data, resid: dict, chosen: list[str]
            "budget": budget}
     if frees:
         req["inputs"] = {a: x["values"] for a, x in zip(alias, frees, strict=True)}
+    # The flows the record counts (events as evidence) stay here, read exactly by their mass balance (``balances``).
+    # They are not given to the search: kalman_lna's declared "input" side takes whichever input fits it best, and
+    # cannot be told which series is its own (an inflow took its stock's own outflow's counts, which match it on
+    # average); that is an sdlab change (docs/research/discovery-scoring.md, section 9).
+    known = counted(spec, data, g, chosen)
     info = {"stocks": chosen, "width": w, "since": g.since, "until": g.until, "points": points, "steps": full,
             "free": {a: {k: v for k, v in x.items() if k != "values"} for a, x in zip(alias, frees, strict=True)},
-            "free_said": free_said,
+            "free_said": free_said, "counted": {n: {k: v for k, v in x.items() if k != "amounts"} for n, x in known.items()},
+            "balances": balances(spec, known, w),
             "boundary": boundary}
     return req, info
+
+
+# ---- events as evidence: flows the record counts
+
+def counted(spec, data, g, chosen: list[str]) -> dict[str, dict]:
+    """Each flow into or out of a searched stock, from or to outside the search, that the record counts move by move
+    (``observe.measured``'s ``counted``: items entering or leaving a state, read from the item index; a valve's
+    openings): ``{flow: {stock, side, how, amounts}}``, ``amounts`` what it moved in each step of the window: exact,
+    not estimated."""
+    out: dict[str, dict] = {}
+    edges = g.edges()
+    for n in chosen:
+        for f in spec.flows_of(n):
+            side = ("in" if f.target == n and (f.source is None or f.source not in chosen) else
+                    "out" if f.source == n and (f.target is None or f.target not in chosen) else None)
+            c = data.counted.get(f"flow.{f.name}")
+            if side is None or c is None or f.name in out:
+                continue
+            out[f.name] = {"stock": n, "side": side, "how": data.how.get(f"flow.{f.name}"),
+                           "amounts": [c.between(edges[i], edges[i + 1]) for i in range(g.n)]}
+    return out
+
+
+BALANCE_TURNS = 4.0     # a stock between two counted flows turns over at least this many times in the window
+
+
+def balances(spec, known: dict[str, dict], w: float) -> list[dict]:
+    """A stock nobody measures, by mass balance: what one stock's counted outflow sends outside and another's (of its
+    unit) counted inflow receives from outside, when the running difference behaves as a stock between them. Its level
+    is that difference (``H = H0 + cumsum(out_A - in_B)``), exact up to where it starts; it is a stock between them when
+    B's arrivals follow it (``in_B = k H``, the same k throughout: a regression of B's arrivals on the difference a step
+    before, past BIC's price over a constant), its start is no lower than keeps it at or above 0, and it turns over
+    (``BALANCE_TURNS``). Two flows that only share a load make a difference that wanders, which B's arrivals do not
+    follow. Each ``{a, b, out, in, k, h0, gain, points, level: {mean, max, last}, delay_s}``, strongest first."""
+    outs = [(f, x) for f, x in known.items() if x["side"] == "out" and spec.flows[f].target is None]
+    ins = [(f, x) for f, x in known.items() if x["side"] == "in" and spec.flows[f].source is None]
+    found = []
+    for fo, xo in outs:
+        for fi, xi in ins:
+            a, b = xo["stock"], xi["stock"]
+            if a == b or (spec.stocks[a].unit or "") != (spec.stocks[b].unit or ""):
+                continue
+            sent, got = xo["amounts"], xi["amounts"]
+            n = len(sent)
+            if n < MIN_POINTS or sum(sent) < MIN_POINTS / 2 or sum(got) < MIN_POINTS / 2:
+                continue
+            c, run = [], 0.0
+            for s, r in zip(sent, got, strict=True):
+                run += s - r
+                c.append(run)
+            # in_B(t) = k (H0 + C(t-1)) = k H0 + k C(t-1): least squares on the steps after the first
+            xs, ys = c[:-1], got[1:]
+            m = len(xs)
+            mx, my = sum(xs) / m, sum(ys) / m
+            sxx = sum((x - mx) ** 2 for x in xs)
+            if sxx <= 0:
+                continue
+            k = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / sxx
+            if k <= 0:
+                continue
+            i0 = my - k * mx
+            h0 = i0 / k
+            floor = -min(0.0, min(c))
+            if h0 < floor - max(1.0, 0.1 * floor):           # (a start that sends the stock below 0: no such stock)
+                continue
+            h0 = max(h0, floor)
+            sse0 = sum((y - my) ** 2 for y in ys)
+            sse1 = sum((y - i0 - k * x) ** 2 for x, y in zip(xs, ys, strict=True))
+            gain = 0.5 * m * math.log(max(sse0, 1e-12) / max(sse1, 1e-12))
+            level = [h0 + x for x in c]
+            mean = sum(level) / n
+            turns = sum(got) / mean if mean > 0 else float("inf")
+            if gain < math.log(max(m, 2)) / 2 or turns < BALANCE_TURNS:
+                continue
+            found.append({"a": a, "b": b, "out": fo, "in": fi, "k": round(k, 6), "h0": round(h0, 3),
+                          "gain": round(gain, 3), "points": m, "turns": round(turns, 2), "delay_s": round(w / k, 3),
+                          "level": {"mean": round(mean, 3), "max": round(max(level), 3), "last": round(level[-1], 3)}})
+    return sorted(found, key=lambda x: -x["gain"])
 
 
 def search(req: dict, command: list[str] | None = None, timeout: float | None = None) -> dict:
@@ -465,6 +549,18 @@ def findings(answer: dict, info: dict, spec, why: list[str] | None = None) -> li
                     "delay_s": round(w / k, 3) if k > 0 else None,
                     "says": f"a stock nobody measures between {a} and {b}" + (f", holding what passes for about "
                                                                               f"{w / k / 60:.3g} min" if k > 0 else "")})
+    for bal in info.get("balances") or []:                 # (events as evidence: counted flows, by mass balance)
+        a, b = bal["a"], bal["b"]
+        if a not in chosen or b not in chosen or any(x["identity"] == f"hidden:{a}~{b}" for x in out):
+            continue
+        lv = bal["level"]
+        out.append({**common, "identity": f"hidden:{a}~{b}", "what": "hidden", "about": [f"stock.{a}", f"stock.{b}"],
+                    "title": f"{a} → ? → {b}", "gain": bal["gain"], "delay_s": bal["delay_s"], "how": "counted",
+                    "flows": [f"flow.{bal['out']}", f"flow.{bal['in']}"], "level": lv,
+                    "says": f"a stock nobody measures between {a} and {b}: what {bal['out']} counts leaving {a} and "
+                            f"{bal['in']} counts arriving in {b} differ by a stock that {b}'s arrivals follow, holding "
+                            f"about {lv['mean']:.3g} (at most {lv['max']:.3g}, {lv['last']:.3g} now) for about "
+                            f"{bal['delay_s'] / 60:.3g} min each"})
     named = {a: x["name"] for a, x in alias.items()}
     for c in answer.get("limits") or []:
         ends = [x for x in (c.get("from"), c.get("to")) if x in chosen]
@@ -657,7 +753,8 @@ def for_improver(p, spec=None, most: int = 12) -> list[dict]:
     """What the improver's input carries (``discovery``): the standing findings the model does not already have
     (``duplicate``), strongest first, each with its id (to cite as ``discovery:<id>``) and its evidence."""
     spec = spec or p.model.spec
-    keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "drift_per_hour", "limit", "expression",
+    keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "how", "flows", "level", "drift_per_hour",
+            "limit", "expression",
             "binds", "rises", "runs", "lag", "window",
             "first_seen", "seen")
     return [{"id": i.id, "state": i.state, **{k: i.fields[k] for k in keep if i.fields.get(k) is not None},
