@@ -508,6 +508,64 @@ def test_an_infer_db_from_before_is_upgraded(tmp_path):
     assert st.fold(None, events=evs[500:], path=db)["read"] == len(evs) - 500
 
 
+# ---- keys of several fields by a level-wise search (docs/proposals/modelling2-inference.md, step 3)
+
+def _jobs(p: Project | None = None, n: int = 160, seed: int = 7):
+    """Jobs named by (region, cluster, seq) together: the clusters' names reused in each region, the sequence
+    restarting in each cluster, so no field alone and no pair is unique; each job queued, started and finished, its
+    image set once; every event also carrying a constant and a host drawn at random."""
+    rng = random.Random(seed)
+    nxt: dict = {}
+    evs = []
+    t0 = time.time() - 7200
+    for k in range(n):
+        region, cluster = f"r{rng.randint(1, 3)}", f"c{rng.randint(1, 4)}"
+        seq = nxt[(region, cluster)] = nxt.get((region, cluster), 0) + 1
+        t = t0 + k * 30 + rng.random()
+        for step in ("queued", "started", "finished"):
+            data = {"region": region, "cluster": cluster, "seq": seq, "env": "prod", "host": f"h{rng.randint(1, 6)}"}
+            if step == "queued":
+                data["image"] = f"img-{rng.randint(1, 40)}"
+            evs.append((t, f"job.{step}", data))
+            t += rng.uniform(20, 400)
+    evs.sort(key=lambda x: x[0])
+    if p is not None:
+        for t, typ, data in evs:
+            p.events.add(typ, source="sched", at=t, data=data)
+    return [t for t, _, _ in evs], [flat.flatten({"id": f"e{i}", "type": typ, "source": "sched", "data": data})
+                                    for i, (_, typ, data) in enumerate(evs)]
+
+
+def test_a_key_of_three_fields_is_found_level_by_level_and_never_a_constant():
+    times, rows = _jobs()
+    res = inf.infer(times, rows)
+    keys = {c: tuple(s["key"]) for c, s in res["subjects"].items()}
+    assert set(keys) == {"sched/job.queued", "sched/job.started", "sched/job.finished"}, keys
+    assert all(set(k) == {"data.region", "data.cluster", "data.seq"} for k in keys.values()), keys
+    tried = {t["path"]: t for s in res["subjects"].values() for t in s["tried"]}
+    assert tried["data.env"]["passed"] is False                   # a constant is never a key
+    (pj,) = res["projections"]
+    assert pj["items"] == 160 and pj["events"] == 480              # each job one object, its three kinds of event
+
+
+def test_a_key_of_several_fields_is_drafted_whole_and_folds(tmp_path, monkeypatch):
+    """The draft keeps every field of the key (never cut to one or two), each kind of event saying each, and the
+    projection written folds the record into one object a job."""
+    p = project(tmp_path)
+    _jobs(p)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    p = again(p)
+    from ergostat.spec import workbench as wb
+    got = [(n, k) for n, k in p.model.spec.items.items() if not n.startswith("ergostat.") and k.key is not None]
+    assert len(got) == 1, [n for n, _ in got]
+    name, kind = got[0]
+    assert len(kind.key) == 3, kind.key
+    evs = p.events.query(n=None, source="sched")
+    items, *_ = wb.fold_all(kind, evs)
+    assert len(items) == 160
+
+
 def test_a_short_series_read_at_the_beat_of_the_long_ones_is_a_reading():
     """A volume that lived a quarter of an hour, read three times every four minutes, beside volumes read all day at
     that beat: readings, all of them. Three steps of one life a few seconds apart are not."""

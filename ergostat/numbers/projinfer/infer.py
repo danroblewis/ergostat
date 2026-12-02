@@ -7,11 +7,12 @@ ergostat's `item` are fields like the rest. The stages, each small and countable
 
  1. classes     split the record into event classes: (source, type) and, inside, the few low-cardinality fields that
                 best explain which fields an event has (its shape): detail-type, eventName, kind, a webhook's type.
- 2. subjects    per class, the field (or composite of fields) the events are about: the highest-cardinality
-                identifier-shaped field whose values recur in other events of the record (an id seen once is the
-                event's own id, never an object's); refined by a second field when that field splits each object's
-                events into consecutive objects (a version within a service) or interleaved ones (a name reused in
-                two namespaces), and kept apart from a state field (whose values every object passes through).
+ 2. subjects    per class, the field (or fields) the events are about: an identifier-shaped field whose values recur
+                in other events of the record (an id seen once is the event's own id, never an object's), the most
+                values; else, or when it is too coarse or seen in one kind of event only, a key of several fields
+                found level by level (keys.py: pairs, triples, at most four, as
+                HyUCC and TANE search unique column combinations); refined by a second field when that field splits
+                each object's events into consecutive objects (a version within a service).
  3. projections join the classes whose subjects share values (the id found under any field name: the owner's "expand
                 the id across all events"); a class whose values belong to several projections (an event about a pod
                 or a node) is a mention class and each of its rows goes to the projection that owns its value.
@@ -166,11 +167,15 @@ def classes(rows: list[dict]) -> dict[str, list[int]]:
 
 
 CHANCE = True              # the key test against chance and the lifetime test (off: the spike's FD gate alone)
+# (switches for measuring each part of the key search alone on the benchmark; all on in use)
+SEVERAL = True             # keys of several fields by the level-wise search (keys.py)
+STRICT = True              # a constant never a key, no pass by groups of one row (off: as before step 3)
 WINDOW: tuple | None = None   # the record read's first and last times (the store's span): its edges censor lives
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
 EVENT_IDS: set = set()
 COARSE: dict = {}
+UNIT = None                # the record's classes by source, for the key search over combinations (keys.Unit)
 
 
 def unsplit(rows, times, cls, subj, vc, envelope):
@@ -331,89 +336,6 @@ def sequential(rows, times, idx, coarse, fine) -> float:
     return ok / len(multi)
 
 
-def repeats(rows, idx, key, tokens, times=None) -> float:
-    """The share of key's groups (of two rows or more) in which some token field, in time order, comes back to a
-    value it left: one object passes through a state once, so states that return in a group say it holds several
-    objects interleaved."""
-    groups = defaultdict(list)
-    for i in idx:
-        groups[tuple(str(scalar(rows[i].get(p))) for p in key)].append(i)
-    multi = [sorted(g, key=lambda i: (times[i] if times else 0, i)) for g in groups.values() if len(g) >= 2]
-    if not multi or not tokens:
-        return 0.0
-    best = 0.0
-    for t in tokens:
-        if t in key:
-            continue
-        r = sum(1 for g in multi if not runs_no_return([str(rows[i].get(t)) for i in g])) / len(multi)
-        best = max(best, r)
-    return best
-
-
-def groups_of(rows, idx, key) -> dict:
-    out = defaultdict(list)
-    for i in idx:
-        out[tuple(str(scalar(rows[i].get(p))) for p in key)].append(i)
-    return out
-
-
-def fd_multi_k(rows, idx, key, f) -> float:
-    """``fd_multi`` for a key of several fields."""
-    by = defaultdict(Counter)
-    for i in idx:
-        by[tuple(str(scalar(rows[i].get(p))) for p in key)][str(rows[i].get(f))] += 1
-    tot = agree = 0
-    for c in by.values():
-        m = sum(c.values())
-        if m >= 2:
-            tot += m
-            agree += c.most_common(1)[0][1]
-    return agree / tot if tot else 1.0
-
-
-def composite(rows, times, idx, key, cands, tokens, most: int = 3) -> list | None:
-    """The key's composite (up to ``most`` fields): each field added when it takes the repeated states out of the
-    groups (they repeat in half the key's groups or more, in under half as many of the finer ones, and the finer
-    groups still hold 1.5 rows each); None when the key alone names the objects."""
-    r0 = repeats(rows, idx, key, tokens, times)
-    if r0 < 0.5:
-        return None
-    got = list(key)
-    while len(got) < most and r0 >= 0.5:
-        best = None
-        others = [p for p in {q for i in spread(idx, 200) for q in rows[i]} if p not in ("source", "type", "id")]
-        for c in sorted(cands, key=lambda c: (c["card"], c["depth"], c["fp"])):
-            if c["path"] in got or c.get("boolean"):
-                continue
-            # a value most of the key's groups pass through is a state's, never a key part's (the spike's rule)
-            occ = Counter(v for g in groups_of(rows, idx, got).values() for v in {str(rows[i].get(c["path"])) for i in g})
-            ng = max(1, len(groups_of(rows, idx, got)))
-            wide = {v for v, k_ in occ.items() if k_ > 0.3 * ng}
-            if ng >= 3 and sum(1 for i in idx if str(rows[i].get(c["path"])) in wide) > 0.3 * len(idx):
-                continue
-            k = got + [c["path"]]
-            nk = len({tuple(str(scalar(rows[i].get(p))) for p in k) for i in idx})
-            if len(idx) / max(1, nk) < 1.5:
-                continue
-            r = repeats(rows, idx, k, tokens, times)
-            if r > 0.5 * r0:
-                continue
-            # what an object is stays the same within it: the finer groups that keep more fields constant are objects
-            # (a state added instead leaves its object's attributes mixed)
-            # (a field the added one determines alone tells nothing new: its twin; a field of many values constant
-            # by chance is rarer than one of few, so each counts by the log of its values)
-            const = sum(math.log(max(2, len({str(rows[i].get(f)) for i in idx}))) for f in others
-                        if f not in k and fd_multi_k(rows, idx, k, f) >= 0.98
-                        and fd_multi(rows, idx, c["path"], f) < 0.98)
-            if best is None or (r, -const) < best[:2]:
-                best = (r, -const, c["path"])
-        if best is None:
-            break
-        got.append(best[2])
-        r0 = best[0]
-    return got if len(got) > len(key) else None
-
-
 def runs_no_return(seq: list) -> bool:
     """Each value of seq forms one consecutive run (a value, once left, never comes back)."""
     seen, last = set(), object()
@@ -476,6 +398,35 @@ def cadence(rows, times, idx, path, most=60) -> float:
     return steady / len(vals)
 
 
+def pick(rows, times, idx, pool, tokens, prefer) -> dict:
+    """The single field chosen among those that passed: the one its family's bigger kinds of event agreed on, else the
+    most values (on a tie the value reaching more events, then the shallower path, then by its values, never its
+    name); a lifecycle's key before an event's own id; and a field whose values live as long as the record, each
+    holding the chosen one's values in turn (versions), before it."""
+    n = len(idx)
+    pool = sorted(pool, key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], c["depth"], c["fp"],
+                                       c["path"]))
+    if pool[0]["once"] and any(not c["once"] and lifecycle(rows, idx, c["path"], tokens) for c in pool):
+        pool = [c for c in pool if not c["once"]]
+    s = pool[0]
+    for c in pool:
+        if c["path"] in prefer and c["card"] >= 0.8 * s["card"]:
+            s = c                        # the subject its bigger siblings agreed on
+            break
+    # the lifetime test (the spike's improvement 2, its error 5): a coarser candidate whose values live as long as the
+    # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
+    if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)
+        for c in pool:
+            if c is s or c["card"] < 2 or c["card"] >= s["card"] or c["once"] or c["lifetime_seen"] is None:
+                continue
+            if c["lifetime_seen"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99 \
+                    and sequential(rows, times, idx, c["path"], s["path"]) >= 0.8 \
+                    and not lifecycle(rows, idx, s["path"], tokens):   # versions in turn, with no life of their own
+                s = c
+                break
+    return s
+
+
 def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str | None = None) -> dict | None:
     """The field(s) class idx is about, with the evidence for it."""
     n = len(idx)
@@ -505,8 +456,6 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
                       "boolean": distinct <= {"true", "false"},
                       "reach": sum(vc[vkey(p, v)] for v in distinct) / len(distinct),
                       "depth": depth_of(p), "fp": fingerprint(distinct)})
-    if not cands:
-        return None
     # an identifier determines its object's attributes: some few-valued field of the class (an app, an image, a
     # node) agrees within each of its groups; a measurement that recurs by chance (a byte count, a memory reading)
     # leaves every such field mixed
@@ -526,6 +475,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             ((d, b, (d - b) / max(1e-9, 1 - b)) for p in ps for d, b in [chance(rows, idx, c["path"], p)]),
             key=lambda x: x[2])
         c["det"], c["base"], c["gain"] = best
+        c["multi"] = sum(1 for k in Counter(str(scalar(rows[i].get(c["path"]))) for i in idx).values() if k >= 2)
         c["lifetime"], c["lifetime_seen"] = lifetimes(rows, times, idx, c["path"], span)
         c["rows"] = n
     for c in cands:
@@ -533,10 +483,16 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
     tried = []
     for c in cands:
         why = None
-        if c.get("forced"):
+        if c["card"] <= 1 and STRICT:
+            pass                        # one value for every event: a constant of these events, never a key
+        elif c.get("forced"):
             why = "the key its family of types shares (each kind of event of it names the same objects by it)"
-        elif c["det"] >= 0.98 or c["card"] <= 1 or c["once"]:
+        elif c["once"]:
+            why = "one event each, its own: a record"
+        elif (c["multi"] >= 2 or not STRICT) and c["det"] >= 0.98 or c["card"] <= 1:
             why = "its groups agree on the class's other fields"
+        elif c["multi"] < 2 and c["rec"] >= 0.9:
+            why = "its values recur in other events: each object once here"   # (no pass by groups of one row each)
         elif CHANCE and c["det"] >= 0.9 and c["gain"] >= 0.8 and "[]" not in c["path"]:
             why = f"its groups agree beyond chance ({c['det']:.2f} against {c['base']:.2f})"
         elif c["cadence"] >= 0.6:
@@ -547,56 +503,56 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
         if why is None and c["path"] in prefer and c["rec"] >= 0.9 and not c.get("numeric") and c["card"] >= 2:
             why = "the field its source's other kinds of event are keyed by, its values recurring there"
         c["passed"], c["why"] = why is not None, why or (
+            "a constant of these events" if c["card"] <= 1 else
             f"its groups agree no more than chance ({c['det']:.2f} against {c['base']:.2f})")
         tried.append(c)
     cands = [c for c in cands if c["passed"]]
-    if not cands:
-        return None
-    multi = [c for c in cands if c["card"] >= 2]
-    pool = multi or cands
     # an object with a lifecycle in this class (its rows move through a verb or status) is what the class is about,
     # rather than each row's own one-event id (a webhook delivery's id beside its incident's id)
     tokens = [p for p, c in present.items() if c >= 0.9 * n and p not in ("source", "type")
               and 2 <= len({str(rows[i].get(p)) for i in idx}) <= 12
               and all(token_like(rows[i].get(p)) for i in spread(idx, 200) if rows[i].get(p) is not None)]
-    # highest cardinality; on a tie the value reaching more events (it is found elsewhere), then the shallower path,
-    # then by its values (never by its name)
-    pool.sort(key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], c["depth"], c["fp"], c["path"]))
-    if pool[0]["once"] and any(not c["once"] and lifecycle(rows, idx, c["path"], tokens) for c in pool):
-        pool = [c for c in pool if not c["once"]]
-    s = pool[0]
-    for c in pool:
-        if c["path"] in prefer and c["card"] >= 0.8 * s["card"]:
-            s = c                        # the subject its bigger siblings agreed on
-            break
-    # the lifetime test (the spike's improvement 2, its error 5): a coarser candidate whose values live as long as the
-    # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
-    if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)
-        for c in pool:
-            if c is s or c["card"] < 2 or c["card"] >= s["card"] or c["once"] or c["lifetime_seen"] is None:
-                continue
-            if c["lifetime_seen"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99 \
-                    and sequential(rows, times, idx, c["path"], s["path"]) >= 0.8 \
-                    and not lifecycle(rows, idx, s["path"], tokens):   # versions in turn, with no life of their own
-                s = c
-                break
-    equivalent = [c["path"] for c in pool[1:] if c["card"] == s["card"]
+    pool = [c for c in cands if c["card"] >= 2] or cands
+    s = pick(rows, times, idx, pool, tokens, prefer) if pool else None
+    # keys of several fields (keys.py, the level-wise search) when no single field names the class's objects cleanly:
+    # none passed, or the one chosen is too coarse (its groups hold several objects: the kinds of event come back)
+    comp = None
+    if SEVERAL and UNIT is not None and idx:
+        from . import keys as ks
+        src = str(rows[idx[0]].get("source"))
+        lo, hi = WINDOW or edges(times, idx)
+        args = (hi - lo, (lo, hi), margin)
+        one = None if s is None or s["once"] or s.get("forced") else ks.evaluate(UNIT, src, (s["path"],), *args)
+        # (a single field seen with one kind of event only shows no life: a key of several fields whose events are of
+        # several kinds, in order, is better evidence of objects)
+        if s is None or one is not None and (one.get("coarse", 0.0) >= ks.COARSE or one["kinds"] < 2):
+            got = ks.search(UNIT, src, idx, *args, keyable, fingerprint, EVENT_IDS)
+            comp = got["key"]
+            if comp is not None and s is not None and one["coarse"] < ks.COARSE and comp["kinds"] < 2:
+                comp = None                       # (no better evidence than the single field's)
+            for e in [x for lv in got["levels"][1:] for x in lv][:12]:
+                tried.append({"path": "+".join(e["combo"]), "fields": list(e["combo"]), "card": e["groups"],
+                              "rows": e["rows"], "passed": e is comp, "det": e.get("gain", 0.0),
+                              "base": round(e.get("p", 1.0), 6), "lifetime": e.get("life"),
+                              "why": e.get("why") or "not tried: a part of it is enough"})
+    if comp is not None:
+        key = list(comp["combo"])
+        return {"key": key, "equivalent": [], "card": comp["groups"], "rec": 1.0,
+                "refined": {"path": key[1:], "composite": True, "evidence": comp.get("evidence"),
+                            "gain": comp.get("gain"), "p": comp.get("p")},
+                "cands": cands, "tried": tried}
+    if s is None:
+        return None
+    equivalent = [c["path"] for c in pool if c is not s and c["card"] == s["card"]
                   and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99
                   and fd_strength(rows, idx, [c["path"]], s["path"]) > 0.99]
     key = [s["path"]]
     refined = None
-    # composite keys (the lattice, up to 3 fields): an object passes through each of its states once, so a field that
-    # names it with the key leaves the states repeating within the key's groups and not within the finer ones
-    comp = composite(rows, times, idx, key, [c for c in tried if c["path"] not in equivalent and not c["once"]
-                                             and c["card"] >= 2], tokens)
-    if comp:
-        key = comp
-        refined = {"path": comp[1:], "composite": True}
     # a second field that splits each object's events into several objects
     groups = defaultdict(list)
     for i in idx:
         groups[str(scalar(rows[i].get(s["path"])))].append(i)
-    if len(groups) < n and not comp:
+    if len(groups) < n:
         for c in sorted(cands, key=lambda c: -c["card"]):
             t = c["path"]
             if t in key or t in equivalent or c["card"] < 2 or c["once"]:
@@ -657,8 +613,30 @@ class DSU:
         self.p[self.find(a)] = self.find(b)
 
 
+SEP2 = "\x1e"
+
+
+def composite_key(s) -> bool:
+    return bool((s.get("refined") or {}).get("composite"))
+
+
+def ident(row, s) -> tuple:
+    """The row's object under its class's subject ``s``: its core value (the one the classes are joined by) and the
+    rest of its key. A key of several fields found together (``keys.py``) is one value, all its fields joined; a key
+    refined by a second field (a version within a service) is joined by its first."""
+    if composite_key(s):
+        vs = [scalar(row.get(p)) for p in s["key"]]
+        if any(v is None for v in vs):
+            return None, ()
+        return SEP2.join(vkey(p, v) for p, v in zip(s["key"], vs)), ()
+    return coreval(row, s["key"]), keyval(row, s["key"][1:])
+
+
 def names_of(row, s):
     """The row's values for its class's key and the key's derived names (X~last, X[0]) equivalent to it."""
+    if composite_key(s):
+        v = ident(row, s)[0]
+        return [v] if v is not None else []
     out = []
     base = s["key"][0].replace("~last", "").replace("[0]", "[]")
     for p in [s["key"][0]] + [q for q in s["equivalent"] if q.replace("~last", "").replace("[0]", "[]") == base]:
@@ -1067,6 +1045,9 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
     for c, ix in cls.items():
         for i in ix:
             cls_of_row[i] = c
+    from . import keys as ks
+    global UNIT
+    UNIT = ks.Unit(rows, times, cls, cls_of_row, token_like)
     tm["classes"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
@@ -1111,6 +1092,8 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
                     fam_keys.get(c))
         if s:
             subj[c] = s
+            if composite_key(s):
+                continue                          # (a key of several fields is no single field's vote)
             votes[fam][s["key"][0]] += len(ix)
             votes[src][s["key"][0]] += len(ix)
     unsplit(rows, times, cls, subj, vc, frozenset(envelope))
@@ -1144,20 +1127,19 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
                 for x in ns[1:]:
                     same.union(x, ns[0])
         for c in cs:
-            key = subj[c]["key"]
             for i in cls[c]:
-                v = coreval(rows[i], key)
-                if mention.get(c) and owner.get(v, g) != g:
+                v, rest = ident(rows[i], subj[c])
+                if v is None or mention.get(c) and owner.get(v, g) != g:
                     continue
-                item_rows[(same.find(v),) + keyval(rows[i], key[1:])].append(i)
+                item_rows[(same.find(v),) + rest].append(i)
                 used[c] += 1
         # mention rows from other groups' classes whose value this group owns
         for c2, gs in mention.items():
             if g in gs:
                 for i in cls[c2]:
-                    v = coreval(rows[i], subj[c2]["key"])
-                    if owner.get(v) == g:
-                        item_rows[(same.find(v),) + keyval(rows[i], subj[c2]["key"][1:])].append(i)
+                    v, rest = ident(rows[i], subj[c2])
+                    if v is not None and owner.get(v) == g:
+                        item_rows[(same.find(v),) + rest].append(i)
                         used[c2] += 1
         labels = {}
         for c in used:

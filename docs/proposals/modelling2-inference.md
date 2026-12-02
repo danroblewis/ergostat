@@ -199,7 +199,8 @@ held-out suite without getting worse elsewhere.
    field names in the inference. *Expected on the bench:* numeric found name-blind; with-names and name-blind scores
    converge.
 2. **Object-based sampling and censoring.** *Expected:* longlife found; shared's runs found.
-3. **Composite keys,** level-wise with pruning. *Expected:* composite2 and composite3 found.
+3. **Composite keys,** level-wise with pruning. *Expected:* composite2 and composite3 found. *Built 2026-12-02*
+   (`projinfer/keys.py`): both found, keyed right, under both conditions and both splits, tuning and held-out.
 4. **Joins as inclusion dependencies, with overlap allowed** (an event about several objects). *Expected:* overlap,
    shared's 1:N.
 5. **The score:** prior and windowed predictive likelihood, with conservation and invariants as constraints;

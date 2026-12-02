@@ -229,10 +229,11 @@ def search(p, path=None) -> dict:
         chosen = "+".join(s["key"])
         for cnd in s.get("tried") or []:
             path_ = cnd["path"]
-            state = "keyed" if path_ == s["key"][0] else ("grouped" if cnd.get("passed") else "rejected")
+            is_key = path_ == chosen or (not inf.composite_key(s) and path_ == s["key"][0])
+            state = "keyed" if is_key else ("grouped" if cnd.get("passed") else "rejected")
             k = hid(cname, path_)
-            data = {"name": f"{path_} in {cname}", "key": path_ if path_ != s["key"][0] else chosen,
-                    "fields": s["key"] if path_ == s["key"][0] else [path_], "class": cname, "family": fam,
+            data = {"name": f"{path_} in {cname}", "key": chosen if is_key else path_,
+                    "fields": s["key"] if is_key else (cnd.get("fields") or [path_]), "class": cname, "family": fam,
                     "groups": cnd["card"], "group_size": round(cnd.get("rows", 0) / max(1, cnd["card"]), 2),
                     "consistency": round(cnd.get("det", 0.0), 4), "chance": round(cnd.get("base", 0.0), 4),
                     "lifetime": cnd.get("lifetime"), "types": [fam], "rung": "program", "by": "key-finder",
@@ -287,7 +288,9 @@ def search(p, path=None) -> dict:
                          "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                          "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
                          "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
-                         "group": pj["_group"], "keys": sorted({str(k[0]).split(inf.SEP, 1)[-1] for k in pj["_item_rows"]})[:3000]}
+                         "group": pj["_group"],
+                         "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
+                                         for k in pj["_item_rows"]})[:3000]}
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -346,7 +349,12 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
         rows_of[fam] = {k: v for k, v in rows_of[fam].items() if v}
         size[fam] = sum(len(v) for v in rows_of[fam].values())
     main = max(size, key=size.get)
-    apart = [f for f in by if f != main and size[f] >= LEAST
+    # a family keyed by the key of several fields its main family is keyed by, found over both together by the order
+    # of their events (keys.py), is a step of the same objects' lives: never put apart
+    comp = {tuple(pj["classes"][c]["key"]) for c in by[main] if (pj["classes"][c].get("refined") or {}).get("composite")}
+    same = {f for f in by if comp and all((pj["classes"][c].get("refined") or {}).get("composite")
+                                          and tuple(pj["classes"][c]["key"]) in comp for c in by[f])}
+    apart = [f for f in by if f != main and f not in same and size[f] >= LEAST
              and (relation(rows_of[f], rows, keys) or own_lifecycle(rows_of[f], rows, keys))]
     if not apart:
         return [pj]

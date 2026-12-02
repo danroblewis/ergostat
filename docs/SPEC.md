@@ -9367,14 +9367,31 @@ change alone (a decision made again only when its evidence grew by a quarter: hy
 
 and `judge`, ergostat's (`type: judge`, `accept: ${accept}`).
 
-**Keys.** A class's subject (the spike's stage 2) passes when its groups agree on the class's other fields beyond
-chance (each probe's agreement within its groups against the same groups drawn at random: its values shuffled,
-seeded), when its values recur at a steady interval (a series' name), or when its values come and go within the record
-and recur (objects); a coarser field whose values live as long as the record, into which the chosen one's (coming
-and going) fall, is chosen instead (the object, not its versions). **Composite keys** (up to three fields): a field is
-added when, with it, no state comes back within a group (an object passes through each state once) where it did in
-half the key's groups, choosing the one that keeps the most other fields constant within its groups (a field the
-added one determines alone not counted). A small type is keyed as its source's others are.
+**Keys.** A class's subject (the spike's stage 2) passes when its groups (of two events or more) agree on the class's
+other fields beyond chance (each probe's agreement within its groups against the same groups drawn at random: its
+values shuffled, seeded), when its values recur elsewhere in the record while each is here once (an object's one
+event of this kind; never a pass only because every group holds one row), when its values recur at a steady interval
+(a series' name), or when its values come and go within the record and recur (objects); a constant never passes. Of
+those that pass, the one of the most values (a pick by evidence instead, a field whose events show a life before the
+most values, was measured on the benchmark, 2026-12-02, and made aws-sim worse: left out); a coarser
+field whose values live as long as the record, into which the chosen one's (coming and going) fall, is chosen instead
+(the object, not its versions). **Keys of several fields** are searched level by level, pairs, then triples, at most
+four (`projinfer/keys.py`, as HyUCC and TANE search unique column combinations), when no single field names the
+objects cleanly (none passed, the one chosen is too coarse, or its events are of one kind only), each combination
+judged on the events of every kind of its source that carries all its fields: its parts never a constant, a list, text,
+a float, one value an event or a value naming other events; a combination tried only when every part of it one field
+smaller is too coarse (the kinds of event, or a word field's states when all are of one kind, come back in half its
+groups or more: several objects a group), never when a smaller part is a key, nor when it groups no finer than a part
+of it; it names objects when those returns fall under half and to half its parts' or less, and to half what the same
+groups split at random by each part give (a field drawn at random for each event, a host, only makes smaller parts),
+when no part is a state (a field of a dozen values whose values follow one another in time within the rest's groups,
+the rest fixing the object's attributes), when its groups hold several events each, live under half the record (those
+seen whole) and show objects beyond chance: the kinds of event in a consistent order, or another field fixed (g3),
+against the same statistic over the combination's values shuffled, at a false discovery rate of 1% over every
+combination tried (Benjamini-Hochberg) and at least half the way from chance to a perfect order. Of the keys of the
+fewest fields, the strongest evidence wins, then the parts that tell more objects apart. Such a key is drafted whole,
+every field of it (`key: [seq, cluster, region]`, each kind saying each), and a kind of event that does not carry them
+all is left out. A small type is keyed as its source's others are.
 
 **Candidates.** Each inferred projection is drafted in the workbench's syntax (`projinfer/draft.py`): `query:` its
 families, `key:` each kind's key path as an expression (an id inside an ARN: its last segment; a list's first
@@ -9392,7 +9409,9 @@ ids other events name (a person, an organization) are kept. **Split**: an inferr
 types stay one projection, as steps of one lifecycle, unless a family is a 1:N relation (its events name objects of
 their own: a field, not the key, whose values recur and take more than one value a key) or has a multi-event lifecycle
 of its own (several events a key, a word changing state among them) in another family of types than the main one (a CI
-run and the rollout named by its run: ci.run, cd.rollout). How alike their fields are never decides (2026-12-02: the
+run and the rollout named by its run: ci.run, cd.rollout), and never when it is keyed by the key of several fields its
+main family is keyed by, found over both by the order of their events (a ticket's comments, several authors each, are
+steps of the ticket's life). How alike their fields are never decides (2026-12-02: the
 owner's flag.created and flag.done share few fields and were cut apart by it). **One lifecycle longer than the
 window**: within the events read, a flag created there is mostly not done and one done there was mostly created
 before, so each class sees its ids once; the key a family of types (flag.created, flag.updated, flag.done) shares is

@@ -233,7 +233,15 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         order = order[:1]
     keyp = classes[order[0]]["key"]
     kinds, used_fams, taken_names = [], [], set()
-    arity = 2 if all(len(classes[c]["key"]) == 2 for c in order) else 1
+    if (classes[order[0]].get("refined") or {}).get("composite"):
+        # a key of several fields found together (keys.py): every field of it, never cut to its first; a kind of event
+        # that does not say them all is left out
+        arity = len(keyp)
+        for c in [c for c in order if len(classes[c]["key"]) != arity]:
+            SKIPPED.append((c, f"its key is not the projection's {arity} fields", classes[c]["key"]))
+        order = [c for c in order if len(classes[c]["key"]) == arity]
+    else:                       # a key refined by a second field in some kinds: the fields every kind says
+        arity = min(len(classes[c]["key"]) for c in order)
     taken = set()
     key_fields = [field_name(classes[order[0]]["key"][i], taken) for i in range(arity)]
     sf = p["state_field"] if variant == "full" else None
