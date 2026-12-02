@@ -222,9 +222,9 @@ def _order(st: dict) -> list[str]:
 
 
 def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str], variant: str = "full") -> dict | None:
-    """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``nostate`` (no state field), or
-    ``main`` (its largest class alone)): ``{name, yaml, body, key, families, kinds, ...}``; None when it cannot be
-    said."""
+    """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``kinds`` (its states its kinds
+    of event, not its state field), ``nostate`` (no state), or ``main`` (its largest class alone)): ``{name, yaml, body,
+    key, families, kinds, ...}``; None when it cannot be said."""
     classes = {c: v for c, v in p["classes"].items() if not v["reading"]}
     if not classes:
         return None
@@ -247,7 +247,8 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     taken = set()
     key_fields = [field_name(classes[order[0]]["key"][i], taken) for i in range(arity)]
     sf = p["state_field"] if variant == "full" else None
-    st = (p["states"] if sf else p["class_states"]) if variant == "full" else None
+    st = ((p["states"] if sf else p["class_states"]) if variant == "full" else
+          p["class_states"] if variant == "kinds" else None)
     sf_expr = expr_of(sf) if sf else None
     if sf and (sf_expr is None or "each(" in sf_expr):
         sf, st = None, p["class_states"]
@@ -371,16 +372,74 @@ def presence(rows: list[dict], cls_of_row: list) -> dict:
     return {c: {k: v / n[c] for k, v in h.items()} for c, h in have.items()}
 
 
-def validate(kind, evs: list[dict], target_ids: set) -> dict:
+def validate(kind, evs: list[dict], target_ids: set, state_path: str | None = None, held: bool = False,
+             flat_of: dict | None = None) -> dict:
     """The drafted projection held against the sample's events, as the workbench reviews a draft: ``fitness`` (the
-    share of the target events it takes with a key), ``violations`` (no key, refused, rare transitions, splits), its
-    objects and events."""
+    share of the target events it takes with a key), ``violations`` (no key, refused, rare transitions, splits, and
+    merges: a field it folds by ``first`` given two values in one object), its objects and events. With ``held``, also
+    its ``score`` (``held_out``) on the events of its families: fitted on the sample's earlier events, scored on its
+    later ones, which the fit never saw; ``state_path``: the field its states are read from, when it has one;
+    ``flat_of``: the events' flattened values by id, kept across the variants of one candidate."""
     from ...spec import workbench as wb
     items, by_key, took, remainder, unkeyed = wb.fold_all(kind, evs)
     lives = wb.lifecycles(kind, list(items.values()))
     res = wb.residual(kind, items, by_key, took, remainder, unkeyed, lives)
     keyed = {e["id"] for es in by_key.values() for e in es}
     hit = len(target_ids & keyed)
-    v = {k: int(res[k]["count"]) for k in ("no_key", "refused", "contradictions", "splits")}
-    return {"fitness": round(hit / max(1, len(target_ids)), 4), "violations": sum(v.values()), "by": v,
-            "items": len(items), "events": len(keyed), "target": len(target_ids)}
+    v = {k: int(res[k]["count"]) for k in ("no_key", "refused", "contradictions", "splits", "merges")}
+    out = {"fitness": round(hit / max(1, len(target_ids)), 4), "violations": sum(v.values()), "by": v,
+           "items": len(items), "events": len(keyed), "target": len(target_ids)}
+    if held:
+        out["score"] = held_out(kind, evs, by_key, took, items, state_path, flat_of)
+    return out
+
+
+def stream(evs: list[dict], by_key: dict, took: dict, items: dict, flat_of: dict | None = None) -> tuple[list[tuple], set]:
+    """The events as ``score.code`` reads them under a folded projection: each its time, its object (its first key;
+    None when the projection does not take it), its kind of event, the object's state after it, its values; and the
+    fields that name the objects (their values the key's, or a part of it, in nine events of ten that hold them)."""
+    from . import flat
+    key_of: dict = {}
+    for k, es in by_key.items():
+        for e in es:
+            key_of.setdefault(e["id"], k)
+    after = {m["event"]: m["to"] for it in items.values() for m in it.moves}
+    out, state = [], {}
+    held, named = Counter(), Counter()
+    for e in sorted(evs, key=lambda e: (e.get("time") or 0.0, e.get("seq") or 0)):
+        k = key_of.get(e["id"])
+        kn = took.get(e["id"]) or f"{e.get('source')}/{e.get('type')}"
+        if k is not None and e["id"] in after:
+            state[k] = after[e["id"]]
+        vals = flat_of.get(e["id"]) if flat_of is not None else None
+        if vals is None:
+            vals = {p: str(x) for p, x in flat.flatten(e).items() if not isinstance(x, tuple)}
+            if flat_of is not None:
+                flat_of[e["id"]] = vals
+        if k is not None:
+            parts = set(str(k).split("/")) | {str(k)}
+            for p, x in vals.items():
+                held[p] += 1
+                named[p] += x in parts
+        # (an object the projection gives no state is in none: its kinds of event are predicted with nothing of its life)
+        out.append((float(e.get("time") or 0.0), k, kn, state.get(k, "") if k is not None else None, vals))
+    return out, {p for p, n in named.items() if n >= 0.9 * held[p]}
+
+
+def held_out(kind, evs, by_key, took, items, state_path=None, flat_of: dict | None = None) -> dict:
+    """The projection's score on held-out time (``score.code``): its bits an event scored, the same events' bits left
+    unexplained (raw), its prior, what it saves an event over raw, and the constraints counted on them."""
+    from . import score as sc
+    st, keys = stream(evs, by_key, took, items, flat_of)
+    got = sc.code(st, key_fields=keys, state_field=state_path)
+    n = max(1, got["events"])
+    nfields = len({f for x in st[:: max(1, len(st) // 500)] for f in x[4]})
+    # (states read from the kinds of event are the kinds: nothing more to write down; a state field is a field named,
+    # its values states)
+    named = len([f for f in kind.declared or {} if f != "state"]) + (state_path is not None)
+    pri = sc.prior(1, len(kind.kinds), named, len(kind.states or []) if state_path else 0, len({x[2] for x in st}),
+                   nfields)
+    return {"events": got["events"], "objects": got["objects"], "bits": round(got["bits"], 1),
+            "raw": round(got["raw"], 1), "prior": round(pri, 1), "per_event": round(got["bits"] / n, 3),
+            "saved": round((got["raw"] - got["bits"] - pri) / n, 3), "constraints": got["constraints"],
+            "parts": got["parts"]}

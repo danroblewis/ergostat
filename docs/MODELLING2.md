@@ -34,8 +34,11 @@ Then `ergostat check`, and restart (or let the engine reload).
 ## What you will see, and where
 
 - **Projections pages** (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`, the nav's projections): each
-  candidate projection with its key, event types, states, fields, fitness, violations and why it was rejected
-  (readings, one-event records, a duplicate of a projection you have, short of fitness, or the judge's why); each key
+  candidate projection with its key, event types, states, fields, its confidence (its posterior, scored on the
+  sample's later events after fitting on the earlier: against its other variants and against leaving its events
+  unexplained), the bits an event it saves, fitness, violations and why it was rejected (readings, one-event records,
+  a duplicate of a projection you have or of another candidate, short of fitness, a broken constraint, or the judge's
+  why); each key
   tested (keyed, grouped, rejected) with its consistency against chance; each field of the record with its class
   (identifier, value, constant), distinct values, empty rate and the event types it is on.
 - **`/ergostat.unexplained`**: the groups of events no projection takes, as with `modelling`.

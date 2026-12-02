@@ -504,9 +504,12 @@ def key_kind() -> ItemKind:
 def candidate_kind() -> ItemKind:
     """A candidate projection inferred by modelling2: suspected, keyed, folded, validated, written, then drifting or
     retired; rejected from any step."""
-    return _inferred_kind(CANDIDATE, CANDIDATE_STATES, ["key", "items", "events", "fitness", "violations", "why"],
+    return _inferred_kind(CANDIDATE, CANDIDATE_STATES, ["key", "items", "events", "confidence", "fitness", "violations",
+                                                        "why"],
                           "a candidate projection inferred from the record: its key, event types, states, fields, "
-                          "fitness and violations on the sampled events, who drafted it and its rung (program); "
+                          "its confidence (its posterior against its other variants and against leaving its events "
+                          "unexplained, scored on held-out time), fitness and violations on the sampled events, who "
+                          "drafted it and its rung (program); "
                           "written through the judge as accept: allows", ["retired", "rejected"])
 
 

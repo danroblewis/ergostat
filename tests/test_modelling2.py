@@ -717,3 +717,92 @@ def test_the_chance_of_an_overlap_is_the_hypergeometric_tail():
             exact = sum(comb(K, k) * comb(U - K, n - k) for k in range(x, min(K, n) + 1)) / comb(U, n)
             assert abs(jn.tail(x, U, K, n) - exact) < 1e-9, (U, K, n, x)
     assert jn.bh([0.001, 0.2, 0.004, 0.03], q=0.05) == {0, 2, 3}
+
+
+def _lifecycles(n: int = 300, seed: int = 2):
+    """Orders through placed, paid, shipped (a tenth cancelled), each with its customer and region, interleaved."""
+    rng = random.Random(seed)
+    evs = []
+    for i in range(n):
+        t = i * 20.0 + rng.random() * 5
+        cust, region = f"c{rng.randrange(40)}", rng.choice(["eu", "us", "ap"])
+        steps = ["placed", "cancelled"] if i % 10 == 0 else ["placed", "paid", "shipped"]
+        for s in steps:
+            t += rng.expovariate(1 / 60)
+            evs.append((t, f"o{i}", s, {"data.order": f"o{i}", "data.customer": cust, "data.region": region,
+                                        "data.amount": str(rng.randrange(10, 500)), "data.req": f"r{rng.random()}"}))
+    return sorted(evs)
+
+
+def test_the_score_prefers_the_true_objects_to_a_merge_a_split_and_no_key():
+    """The score (score.py): fitted on the earlier events, scored on the later; the true key codes them shortest, and
+    each wrong key (one object for all, one an event, two objects merged, each cut in two) longer."""
+    from ergostat.numbers.projinfer import score as sc
+    evs = _lifecycles()
+
+    def bits(obj, keys=()):                 # (keys: the fields the alternative names its objects by)
+        return sc.code([(t, obj(o, n), k, None, v) for n, (t, o, k, v) in enumerate(evs)], key_fields=set(keys))
+    truth = bits(lambda o, n: o, ["data.order"])
+    assert truth["events"] and truth["bits"] < truth["raw"]
+    for name, wrong in {"one object": lambda o, n: "x", "one an event": lambda o, n: n,
+                        "two merged": lambda o, n: str(int(o[1:]) // 2), "cut in two": lambda o, n: f"{o}/{n % 2}",
+                        "left unexplained": lambda o, n: None}.items():
+        assert bits(wrong, ["data.order"] if name == "cut in two" else [])["bits"] > truth["bits"], name
+    # the constraints hold the later events to what the earlier showed: ids reused once the fit is over (numbers that
+    # restart) are objects born twice, their customer changed
+    reused = bits(lambda o, n: f"o{int(o[1:]) % 165}", ["data.order"])["constraints"]
+    assert reused.get("second birth", 0) > 50 and reused.get("merges", 0) > 50, reused
+    assert not truth["constraints"].get("second birth") and not truth["constraints"].get("merges"), truth
+    got = sc.posterior({"a": 10.0, "b": 11.0})
+    assert abs(got["a"] - 2 / 3) < 1e-9 and sc.best({"a": 10.0, "b": 11.0})[0] == "a"
+
+
+def test_a_state_field_is_chosen_by_what_it_predicts():
+    """One kind of event whose status field moves each object through its life: it is the state, never a field drawn
+    at random; and the score (infer.SCORE_STATE, off in use) chooses it too, coding the events shorter."""
+    rng = random.Random(4)
+    rows, times = [], []
+    for i in range(200):
+        t = i * 30.0
+        for s in ("open", "review", "done"):
+            t += rng.random() * 40 + 1
+            rows.append(flat.flatten({"id": f"e{len(rows)}", "type": "ticket.changed", "source": "desk",
+                                      "data": {"ticket": f"T-{i}", "status": s, "lane": rng.choice("abcde"),
+                                               "who": f"u{i % 9}"}}))
+            times.append(t)
+    order = sorted(range(len(rows)), key=lambda i: times[i])
+    for score in (False, True):
+        inf.SCORE_STATE = score
+        try:
+            res = inf.infer([times[i] for i in order], [rows[i] for i in order])
+        finally:
+            inf.SCORE_STATE = False
+        (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+        assert pj["state_field"] == "data.status", (score, pj["state_field"], pj["state_alternatives"])
+        assert pj["states"]["start"] == ["open"] and pj["states"]["finished"] == ["done"]
+
+
+def test_a_validated_candidate_says_its_confidence_and_score_held_out(tmp_path, monkeypatch):
+    """The validator scores each variant on the sample's later events, fitted on its earlier ones, and records the
+    chosen one's posterior against the others and against leaving the events unexplained."""
+    p = project(tmp_path, "{accept: owner}")
+    orders(p, 60)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    (v,) = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.validated") if "confidence" in e["data"]]
+    assert 0 < v["confidence"] <= 1 and v["held_out"]["events"] > 0, v
+    assert v["saved_per_event"] > 0 and v["bits_per_event"] > 0, v
+    assert "confidence" in p.model.spec.items["ergostat.candidate"].show
+
+
+def test_two_candidates_taking_the_same_events_with_the_same_keys_are_one():
+    """The validator's check across candidates: one taking most of another's events with mostly its keys is the same
+    projection again, and the one predicting its held-out events less well is turned away; two naming one id but
+    taking other events (a CI run, the rollout named by it) are two."""
+    a = {"id": "a", "name": "order", "state": "validated", "keys": list("abcdef"), "target": [f"e{i}" for i in range(20)],
+         "score": {"saved": 5.0}}
+    b = {**a, "id": "b", "name": "order-2", "target": [f"e{i}" for i in range(15)], "score": {"saved": 3.0}}
+    c = {**b, "id": "c", "name": "rollout", "target": [f"r{i}" for i in range(15)]}
+    assert m2.duplicate(b, [a, b])["name"] == "order"
+    assert m2.duplicate(a, [a, b]) is None                   # (the better one is kept)
+    assert m2.duplicate(c, [a, c]) is None                   # other events: another kind of object named by one id

@@ -207,7 +207,19 @@ held-out suite without getting worse elsewhere.
    relation), F1 1.00. aws-sim's event precision slightly lower on some seeds (a spurious projection of Kubernetes
    events about deployments, now kept apart from those about replica sets).
 5. **The score:** prior and windowed predictive likelihood, with conservation and invariants as constraints;
-   candidates compared by it instead of thresholds.
+   candidates compared by it instead of thresholds. *Built 2026-12-02* (`projinfer/score.py`): a prequential code,
+   fitted on the first half of the events' time and scored on five windows after it (which object and when, its kind
+   given its state, its values given the object, an event not taken raw), a description-length prior, and the
+   constraints held against the candidate's own fit. The validator now scores each variant on held-out time, chooses
+   the one of fewest bits (a new variant: states read from the kinds instead of a state field), counts merges, records
+   the candidate's confidence (its posterior against its variants and the null), and rejects a candidate taking another
+   one's events with its keys. On the bench (each dataset alone, the hash seed fixed) held-out kinds, keys and event F1
+   are unchanged, states +4 and finished states -4; tuning F1 +0.001 (aws-6 +0.02). Measured and not kept: rejecting
+   a candidate no better than the null (accounts, subscriptions turned away: -11 kinds), a class's key chosen by the
+   score (keys right 73 -> 67), a family split from its lifecycle by the score (a rollout merged into its run: the
+   score cannot tell one object from the next named by its id) and a state field chosen by it (-1 kind, -4 finished);
+   these stay with the tests against chance. The score's weakness: an object whose events say little beyond its id
+   (an account transfers name at random) compresses no better than leaving its events unexplained.
 6. **Particles and moves:** shadow candidates folding live events, resampled by posterior.
 7. **Promotion by sequential test**, with the change-kind bars; versions beside old ones for breaking changes.
 8. **Template mining** for strings. *Expected:* logtext.

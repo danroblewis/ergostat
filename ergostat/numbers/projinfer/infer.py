@@ -173,6 +173,13 @@ CHANCE = True              # the key test against chance and the lifetime test (
 # (switches for measuring each part of the key search alone on the benchmark; all on in use)
 SEVERAL = True             # keys of several fields by the level-wise search (keys.py)
 STRICT = True              # a constant never a key, no pass by groups of one row (off: as before step 3)
+# a projection's state field (or none) chosen by the score (score.py: prior and held-out code length) instead of fold's
+# formula. Off: measured on the benchmark, 2026-12-02, each dataset alone, it lost a kind of the tuning suite (longlife's
+# documents, taken before by a candidate whose formula-chosen state field kept it from being read as measurements), 4
+# finished states and 2 states, mean event F1 0.850 -> 0.847. A class's key chosen by the score among the fields that
+# pass was measured too, and was worse still (keys right 73 -> 67 of 98, aws-sim's worst): removed; the key search's
+# own tests against chance decide keys.
+SCORE_STATE = False
 WINDOW: tuple | None = None   # the record read's first and last times (the store's span): its edges censor lives
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
@@ -861,10 +868,35 @@ def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, lin
                  * (1 + 0.05 * min(nstates, 10)))
         st["score"] = round(score, 3)
         scored.append((score, p is None, p, st))
-    scored.sort(key=lambda x: (-x[0], not x[1]))
+    if SCORE_STATE and len(options) > 1:
+        # the score (score.py): each option's prior and its held-out code of the lifecycle's events, the kind of each
+        # given the object's state and the state field's values by their transitions; the fewest bits wins
+        from . import score as sc
+        keys = {k for c in group_classes for k in (subj.get(c) or {}).get("key") or ()}
+        base = [(times[i], it, COARSE.get(cls_of_row[i], cls_of_row[i]),
+                 {p: str(v) for p, v in rows[i].items() if not isinstance(v, tuple)})
+                for it, ix in item_rows.items() for i in ix if cls_of_row[i] in life_set]
+        nf = len({p for x in base[:: max(1, len(base) // 300)] for p in x[3]})
+        bits = {}
+        for _, _, p, st in scored:
+            # (a guard, not a choice: a field most of the lifecycle's events do not carry cannot be its state, as each
+            # kind of event says its state by it; carried by nine in ten, as a class's fields are)
+            if p is not None and sum(1 for x in base if p in x[3]) < 0.9 * len(base):
+                bits[p] = math.inf
+                continue
+            s_ = [(t, it, k, v.get(p) if p else None, v) for t, it, k, v in base]
+            got = sc.code(s_, key_fields=keys, state_field=p)
+            # (states read from the kinds of event are the kinds: nothing more to write; a state field's are its values)
+            nst = len(st["seen"]) if p else 0
+            bits[p] = got["bits"] + sc.prior(1, len(life), len(keys) + (p is not None), nst, len(cls), nf)
+            st["bits"] = round(bits[p], 1)
+        if any(bits.values()):
+            scored.sort(key=lambda x: (bits[x[2]], not x[1]))
+    else:
+        scored.sort(key=lambda x: (-x[0], not x[1]))
     _, _, state_field, states = scored[0]
     cls_states = next(st for _, _, p, st in scored if p is None)
-    alternatives = [{"field": p, "score": sc} for sc, _, p, _ in scored[1:4]]
+    alternatives = [{"field": p, "score": sc_, "bits": st.get("bits")} for sc_, _, p, st in scored[1:4]]
     links = links_from
     return {"items": nitems, "lifecycle_classes": life, "reading_classes": readings, "scope": sorted(scope),
             "attributes": sorted(attrs), "changing": sorted(changing), "state_field": state_field,

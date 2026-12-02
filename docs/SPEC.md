@@ -9364,7 +9364,8 @@ types only it may write), never guessed from a type's name.
 constant`: events seen, distinct values, empty rate, value lifetime, event types), `ergostat.key` (`proposed → grouped
 → keyed | rejected`: groups, typical group size, consistency against chance, event types), `ergostat.candidate`
 (`suspected → keyed → folded → validated → written`, then `drifting` or `retired`; `rejected` from any step: key,
-event types, states, fields, fitness, violations, items, who drafted it and its rung, program, and why), and the same
+event types, states, fields, its confidence (its posterior on held-out time, below), fitness, violations, items, who
+drafted it and its rung, program, and why), and the same
 `ergostat.unexplained` as modelling's (the tally of `numbers/unexplained.py`). Only ergostat writes them, each on a
 change alone (a decision made again only when its evidence grew by a quarter: hysteresis).
 
@@ -9468,10 +9469,26 @@ never a state or an event type's word. A candidate the newest search no longer f
 there) never swap to a coarser field: the lifetime swap needs several events a value, values in turn (each one's
 events after the last of the one before) and no lifecycle of their own.
 
-**Validation.** The draft compiled with the model (`trying.compiled`), its sampled events folded as the workbench folds
-them (`workbench.fold_all`, `residual`): `fitness` the share of its events it takes with a key, `violations` its events
-with no key, refused, rare transitions and splits (what the judge fails a draft on). Validated at `fitness` or better
-with none; else the draft without its state, then its largest class alone; else rejected, saying why.
+**Validation.** Each variant of the draft (in full; its states its kinds of event, not its state field; without
+states; its largest class alone) compiled with the model (`trying.compiled`), the sampled events of its families
+folded as the workbench folds them (`workbench.fold_all`, `residual`): `fitness` the share of its events it takes with
+a key, `violations` its events with no key, refused, rare transitions, splits and merges (a field it folds by `first`
+given two values in one object). A variant at `fitness` or better with none is then **scored on held-out time**
+(`projinfer/score.py`, modelling2 step 5): its description length, a prior (the projection, each kind of event, each
+field it names, a state field's values) and a prequential code of its events, fitted on the sample's earlier half and
+scored on its later events in five windows, each with counts frozen at its start (each event: a new object or which
+one, by its last kind of event and the time since it or by its key's frequency, mixed; its kind given the object's
+state; its values given the object's last; an event it does not take, raw). The variant of fewest bits is validated
+(a tie keeps the fuller), its **confidence** recorded on the candidate: its posterior (`2^-bits`, normalised) against
+the other variants and against leaving its events unexplained, with its bits an event and the bits it saves an event
+over raw. Its **constraints**, held against what the fit showed of its own objects: objects born where none starts,
+born twice, moved out of a finished state, or an attribute (constant in ten objects of the fit or more) changed in one;
+half the held-out objects breaking one, three at least, rejects the variant (a guard against a few objects' noise).
+A candidate that predicts its events no better than leaving them unexplained is still validated, at a low confidence
+(rejecting it was measured on the benchmark, 2026-12-02, and turned away true kinds whose events say little beyond
+their ids: accounts that transfers name at random). **Across candidates**, at once: of two validated candidates taking
+half the fewer's events with half the fewer's key values, the one saving fewer bits an event is the same projection
+again, and is rejected (two naming one id but taking other events, a CI run and the rollout named by it, are two).
 
 **Writing.** A validated candidate is proposed (`improve.submit`, made by `candidate-writer`, program rung) as a
 drafted projection (`unexplained.proposal_of`, stamped `# inferred:` with the change's id: invariant 11) citing the

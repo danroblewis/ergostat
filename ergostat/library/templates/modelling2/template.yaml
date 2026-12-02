@@ -15,8 +15,11 @@ reading: |
   same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
   inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
   one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
-  validator: validated at fitness or better with no violation (no key, refusals, rare transitions, splits, as the
-  judge counts them), else tried without its state, then its main class alone, else rejected. candidates-validated
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (its posterior against the others and against leaving its events
+  unexplained), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
   is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
   takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
   as accept allows (marked inferred); the candidate is written when its change is. The drift checker holds the written
@@ -270,7 +273,7 @@ blocks:
   validator:
     type: program
     function: validate
-    description: holds each drafted candidate against the sample; validated at fitness with no violation, else tried without its state, then its main class alone, else rejected
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
     goal: candidates-checked
     run: ${lib} modelling2 validate --fitness ${fitness}
     every: ${every}

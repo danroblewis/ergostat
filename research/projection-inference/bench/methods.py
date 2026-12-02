@@ -55,6 +55,7 @@ def modelling2(events: list[dict], apply_to: list[dict] | None = None, chunk: in
     with tempfile.TemporaryDirectory(prefix="projbench-") as tmp:
         out = Path(tmp)
         (out / "ergostat.yaml").write_text("name: projbench\n")
+        (out / "state").mkdir()
         p = Project(mdl.load(out), out / "state")      # (its record in the temporary folder, never ~/.ergostat)
         db = out / "infer.db"
         t0 = time.perf_counter()

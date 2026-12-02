@@ -273,11 +273,13 @@ def search(p, path=None) -> dict:
             why = "its key cannot be said in the expression language"
         ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
         name = d["name"] if d else "unkeyed"
-        variants = {}
-        for v in ("full", "nostate", "main"):
+        variants, state_path = {}, None
+        for v in ("full", "kinds", "nostate", "main"):
             x = dr.candidate(pj, rows, pres, allc, v)
             if x is not None:
                 variants[v] = x["yaml"]
+                if v == "full":
+                    state_path = x.get("state_field")
         fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
         if ident in drafts:                                # two of one family keyed alike: the larger keeps the name
             if drafts[ident]["events"] >= len(target):
@@ -287,6 +289,7 @@ def search(p, path=None) -> dict:
         drafts[ident] = {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                          "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                          "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
+                         "state_path": state_path,
                          "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
                          "group": pj["_group"],
                          "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
@@ -615,7 +618,7 @@ def draft_candidates(p, path=None) -> dict:
             put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
-                        "keys": d.get("keys") or [], "group": d.get("group"),
+                        "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"),
                         "was_written": bool(old and old.get("was_written"))}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
         if ident not in drafts and x["state"] in ("suspected", "keyed", "folded", "rejected") or \
@@ -647,23 +650,75 @@ def saved(p, path, cands: dict, before: dict) -> None:
 
 
 def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dict]:
+    """The candidate's variants (full; its states its kinds of event; without states; its main kind of event alone)
+    each folded over the sample's events of its families and scored on held-out time (``draft.held_out``): of those that
+    compile, take ``fitness`` of its events with a key with no violation and keep the constraints (``broken``), the one
+    of fewest bits (its prior and its held-out code) is validated, with its posterior against the others and against
+    the same events left unexplained (``confidence``; rejected when that null wins only under ``NULL``)."""
     from ...numbers.projinfer import draft as dr
+    from ...numbers.projinfer import score as sc
     from ...spec import trying
     target = set(x["target"])
     mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
-    best = None
+    tried, texts, flat_of = {}, {}, {}
     for v, text in x["variants"].items():
+        if text in texts.values():
+            continue                                  # (a variant the same as one before it: not two alternatives)
         after, _, errors = trying.compiled(p, x["name"], text)
         if errors or after is None or x["name"] not in after.items:
             got = {"variant": v, "fitness": 0.0, "violations": None, "errors": [e["message"] for e in errors][:3]}
         else:
-            got = {"variant": v, **dr.validate(after.items[x["name"]], mine, target)}
+            got = {"variant": v, **dr.validate(after.items[x["name"]], mine, target,
+                                               x.get("state_path") if v == "full" else None, held=True,
+                                               flat_of=flat_of)}
+        tried[v], texts[v] = got, text
+    ok = {v: g for v, g in tried.items() if g["violations"] == 0 and g["fitness"] >= fitness}
+    kept = {v: g for v, g in ok.items() if broken(g["score"]) is None}
+    lengths = {v: g["score"]["prior"] + g["score"]["bits"] for v, g in kept.items() if g["score"]["events"]}
+    if kept and not lengths:                          # (too few events after the fit to score: the first that passed)
+        v = next(iter(kept))
+        return "validated", {**kept[v], "yaml": texts[v], "confidence": None}
+    if lengths:
+        order = list(lengths)                         # (full, kinds, nostate, main: an equal score keeps the fuller)
+        v = min(order, key=lambda k: (round(lengths[k], 6), order.index(k)))
+        lengths[None] = next(iter(kept.values()))["score"]["raw"]     # (the null: its events left unexplained)
+        post = sc.posterior(lengths)
+        if NULL and lengths[None] < lengths[v]:
+            v = None
+        if v is not None:
+            return "validated", {**kept[v], "yaml": texts[v], "confidence": round(post[v], 4),
+                                 "posterior": {str(k): round(q, 4) for k, q in post.items()}}
+        best = min(kept.values(), key=lambda g: g["score"]["prior"] + g["score"]["bits"])
+        return "rejected", {**best, "why": f"it predicts its events no better than leaving them unexplained (held out: "
+                                           f"{best['score']['per_event']} bits an event, "
+                                           f"{-best['score']['saved']:+.2f} over raw)"}
+    if ok:
+        best = min(ok.values(), key=lambda g: g["score"]["prior"] + g["score"]["bits"])
+        return "rejected", {**best, "why": broken(best["score"])}
+    best = None
+    for got in tried.values():
         if best is None or (got["violations"] is not None and (best["violations"] is None or
                                                                (got["violations"], -got["fitness"]) < (best["violations"], -best["fitness"]))):
             best = got
-        if got["violations"] == 0 and got["fitness"] >= fitness:
-            return "validated", {**got, "yaml": text}
     return "rejected", best or {}
+
+
+TOLERANCE = 0.5              # the share of held-out objects breaking a constraint that breaks the candidate
+NULL = False                 # a candidate predicting its events no better than leaving them unexplained rejected (off:
+                             # measured, it turned away true kinds whose events carry little beyond their ids, accounts)
+
+
+def broken(s: dict) -> str | None:
+    """The hard constraints on held-out time: objects born where none starts (away from the read's edge: one object
+    cut in two), born twice (two merged), moved out of a finished state, or an attribute changed within one (merged):
+    broken when ``TOLERANCE`` of the objects scored or more do it, three at least (a guard against the noise of a few
+    objects: a sample's held-out objects are often few, and the fit's start and finished states are read from it)."""
+    c = s.get("constraints") or {}
+    n = max(1, s.get("objects") or 0)
+    bad = {k: v for k, v in c.items() if v >= max(3, TOLERANCE * n)}
+    if not bad:
+        return None
+    return "breaks " + ", ".join(f"{k} ({v} of {n} objects held out)" for k, v in bad.items())
 
 
 def validate(argv: list[str]) -> int:
@@ -687,17 +742,35 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
     todo = [x for x in cands.values() if x["state"] in ("folded",)][:most]
     for x in todo:
         state, got = _validate_one(p, x, evs, fitness)
+        s = got.get("score") or {}
         x.update(state=state, fitness=got.get("fitness"), violations=got.get("violations"), yaml=got.get("yaml"),
-                 checked=time.time())
-        why = None if state == "validated" else (
+                 checked=time.time(), confidence=got.get("confidence"), score=s or None, variant=got.get("variant"),
+                 posterior=got.get("posterior"))
+        why = None if state == "validated" else got.get("why") or (
             f"fitness {got.get('fitness')} under {fitness}" if (got.get("violations") or 0) == 0 else
             f"{got.get('violations')} violations ({', '.join(f'{k} {v}' for k, v in (got.get('by') or {}).items() if v)})"
             if got.get("violations") is not None else "it does not compile: " + "; ".join(got.get("errors") or []))
         x["why"] = why
         put(p, CANDIDATE, x["item"], state, {"fitness": got.get("fitness"), "violations": got.get("violations"),
                                              "violations_by": got.get("by"), "variant": got.get("variant"),
-                                             "objects": got.get("items"), "yaml": got.get("yaml"), "why": why})
+                                             "objects": got.get("items"), "yaml": got.get("yaml"), "why": why,
+                                             "confidence": got.get("confidence"),
+                                             "bits_per_event": s.get("per_event"), "saved_per_event": s.get("saved"),
+                                             "held_out": {k: s.get(k) for k in ("events", "objects", "constraints")}
+                                             if s else None})
         out[state] += 1
+    # the cross-candidate check: two validated candidates taking the same events with the same keys are one projection
+    # (``duplicate``): the one predicting its held-out events less well turned away
+    for x in todo:
+        if x["state"] != "validated":
+            continue
+        same = duplicate(x, cands.values())
+        if same is not None:
+            x.update(state="rejected", why=f"it is candidate {same['name']} again: {same['_overlap']:.0%} of the fewer's "
+                                           f"events taken by both with the same keys, and it predicts them less well")
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["validated"] -= 1
+            out["rejected"] += 1
     with st.opened(p, path) as c:
         cur = st.meta(c, "candidates", {})
         for x in todo:
@@ -852,6 +925,30 @@ def alike(x: dict, cands) -> dict | None:
             continue
         both = len(mine & theirs) / min(len(mine), len(theirs))
         if both >= 0.5 and (len(theirs) > len(mine) or (len(theirs) == len(mine) and y["state"] == "written")):
+            return {**y, "_overlap": both}
+    return None
+
+
+def duplicate(x: dict, cands) -> dict | None:
+    """Another candidate, validated or written, that takes most of the same events (half of the fewer's) with mostly
+    the same key values (half of the fewer's), and predicts its held-out events as well or better (more bits saved an
+    event; a written one always): this one is the same projection again. Two candidates naming one id but taking
+    other events (a CI run and the rollout named by it) are two kinds of object, never duplicates."""
+    mine, ev = set(x.get("keys") or []), set(x.get("target") or [])
+    if not mine or not ev:
+        return None
+    for y in cands:
+        if y is x or y["state"] not in ("validated", "written") or y.get("id") == x.get("id"):
+            continue
+        theirs, tev = set(y.get("keys") or []), set(y.get("target") or [])
+        if not theirs or not tev:
+            continue
+        both = len(ev & tev) / min(len(ev), len(tev))
+        if both < 0.5 or len(mine & theirs) < 0.5 * min(len(mine), len(theirs)):
+            continue
+        a, b = (x.get("score") or {}).get("saved"), (y.get("score") or {}).get("saved")
+        if y["state"] == "written" or (a is not None and b is not None and (b, len(tev)) >= (a, len(ev))) or \
+                ((a is None or b is None) and len(tev) >= len(ev)):
             return {**y, "_overlap": both}
     return None
 
