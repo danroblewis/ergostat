@@ -705,7 +705,55 @@ def test_a_kind_named_by_anothers_ids_with_a_life_of_its_own_is_a_relation_not_a
     assert [(x["relation"], x["to"]) for x in ro["links"]] == [("child", rel["to"])]
     from ergostat.numbers.projinfer import draft as dr
     text = dr.related("key: run\nfields: {run: null}\n", [{"field": "run", "to": "run"}, {"field": "nope", "to": "x"}])
-    assert "relations:\n  run:\n    projection: run\n    precedence: false" in text and "nope" not in text, text
+    assert "relations:\n  run:\n    projection: run\n    precedence: false\n    inferred: ergostat.model-change/new" \
+        in text and "nope" not in text, text
+
+
+def test_modelling2_drafts_associations_with_their_role_cardinality_and_source(tmp_path):
+    """docs/proposals/associations.md section 4: a drafted relation is an association stamped inferred, with the
+    cardinality step 4 counted (a part of its key: N:1; one object each: 1:1; else left to the index's count), and the
+    events about objects of two kinds (overlap) an association made from them, on the kind whose own events they are."""
+    import yaml as y
+
+    from ergostat.library.run import modelling2 as m2_
+    from ergostat.numbers.projinfer import draft as dr
+    text = dr.related("key: step\nfields: {step: null, run: null, node: null, host: null}\n",
+                      [{"field": "run", "to": "run", "relation": "parent"},
+                       {"field": "node", "to": "node", "relation": "reference", "why": "one of its objects each (1:1)"},
+                       {"field": "host", "to": "host", "relation": "reference", "why": "several of its objects at once"},
+                       {"field": None, "to": "courier", "relation": "overlap", "from": "order.assigned"}])
+    rel = y.safe_load(text)["relations"]
+    assert rel["run"]["cardinality"] == "N:1" and rel["node"]["cardinality"] == "1:1"
+    assert "cardinality" not in rel["host"]                          # (not counted by step 4: the index counts it)
+    assert rel["courier"] == {"projection": "courier", "role": "named with", "from": "order.assigned",
+                              "inferred": "ergostat.model-change/new"}
+    # overlap: the dispatch's assignments are the orders' own and about couriers and vehicles too
+    times, rows, _ = _dispatch()
+    res = inf.infer(times, rows)
+    drafts = {}
+    for pj in res["projections"]:
+        t = _types_of(pj)
+        name = "order" if "order.placed" in t else "courier" if "courier.shift_started" in t else \
+            "vehicle" if "vehicle.returned" in t else pj["id"]
+        drafts[name] = {"why": None, "links": [], "_own": [c for c, x in pj["classes"].items() if x["via"] != "reference"],
+                        "_via": [c for c, x in pj["classes"].items() if x["via"] == "reference"]}
+    m2_.overlap_links(drafts)
+    made = {(x["to"], x["from"]) for x in drafts["order"]["links"] if x["relation"] == "overlap"}
+    assert ("courier", "order.assigned") in made and ("vehicle", "order.assigned") in made, drafts["order"]["links"]
+    # written, it folds: an assignment links its order to its courier
+    model = ("projections:\n  order:\n    query: type.startswith('order.')\n    key: order\n    fields:\n"
+             "      order: text\n    events:\n      any:\n        when: true\n        order: data.order\n"
+             "    relations:\n      courier: {projection: courier, role: named with, from: order.assigned, inferred: true}\n"
+             "  courier:\n    query: type == 'order.assigned'\n    key: courier\n    fields:\n      courier: text\n"
+             "    events:\n      any:\n        when: true\n        courier: data.courier\n")
+    (tmp_path / "ergostat.yaml").write_text(model)
+    from ergostat.spec.itemindex import index_for
+    from ergostat.store import Project
+    p = Project(mdl.load(tmp_path))
+    p.events.add("order.assigned", source="dispatch", data={"order": "o1", "courier": "c1"})
+    ix = index_for(p.events, p.model.spec, False)
+    ix.catch_up(p.events)
+    assert ix.links_from(["o1"]) == [("o1", "courier", "c1")]
 
 
 def test_the_chance_of_an_overlap_is_the_hypergeometric_tail():

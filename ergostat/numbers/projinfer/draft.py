@@ -381,17 +381,40 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
                       **{k: f for k, f in zip(classes[order[0]]["key"][:arity], key_fields)}}}
 
 
+# the cardinality step 4 measured of a link, where its test counted it (else left to the item index's count of its
+# links once written: docs/proposals/associations.md section 4, never assumed from the test that found it)
+MEASURED = {"parent": "N:1", "1:1": "1:1"}
+
+
 def related(text: str, links: list[dict]) -> str:
     """A drafted projection's YAML with its links to the model's projections (``links``: each ``{field, to}``, the
     field of its own that holds the other's ids: a run's rollout named by its run, a step's run, a pod's node) said as
-    relations (SPEC §5a, *Relations*: no precedence, only that the field names the other's items)."""
+    relations (SPEC §5a, *Relations*: no precedence, only that the field names the other's items), each an association
+    stamped inferred (invariant 11; docs/proposals/associations.md section 4): its role in words, its cardinality where
+    step 4 counted it (a part of its key: N:1; one object each: 1:1), and, for events about objects of both kinds
+    (``relation: overlap``, ``from``: their type), made from those events, with no field."""
     if not links:
         return text
+    from ..structural import PENDING
     body = yaml.safe_load(text)
     rel = body.setdefault("relations", {})
+    fields = body.get("fields") or {}
     for x in links:
-        if x["field"] in (body.get("fields") or {}) and x["field"] not in rel:
-            rel[x["field"]] = {"projection": x["to"], "precedence": False}
+        if x.get("relation") == "overlap" and x.get("from"):
+            name = re.sub(r"[^a-z0-9_-]", "_", str(x["to"]).lower()).strip("_-") or "named"
+            name = name if name[0].isalpha() else f"n_{name}"
+            if name in fields or name in rel:
+                name = f"{name}_named"
+            if name not in rel:
+                rel[name] = {"projection": x["to"], "role": "named with", "from": x["from"], "inferred": PENDING}
+            continue
+        if x["field"] in fields and x["field"] not in rel:
+            r = {"projection": x["to"], "precedence": False, "inferred": PENDING}
+            card = MEASURED.get(x.get("relation")) or ("1:1" if "(1:1)" in str(x.get("why") or "")
+                                                       or "one each" in str(x.get("why") or "") else None)
+            if card:
+                r["cardinality"] = card
+            rel[x["field"]] = r
     if not rel:
         body.pop("relations")
     return yaml.safe_dump(body, sort_keys=False, width=200, allow_unicode=True)

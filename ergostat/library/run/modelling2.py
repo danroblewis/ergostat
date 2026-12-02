@@ -298,7 +298,10 @@ def search(p, path=None) -> dict:
                          "group": pj["_group"],
                          "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
                                          for k in pj["_item_rows"]})[:3000],
-                         "_of": pj["id"], "_links": pj.get("links") or [], "_paths": d.get("paths", {}) if d else {}}
+                         "_of": pj["id"], "_links": pj.get("links") or [], "_paths": d.get("paths", {}) if d else {},
+                         # (its classes by how their events are its: by its key, or as the other objects they name)
+                         "_own": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") != "reference"],
+                         "_via": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") == "reference"]}
     # the links between them (joins.py: a relation, a parent, a reference): the field of its own holding the other's ids,
     # and the draft of the other kind of object (the largest drafted from its group)
     of = {}
@@ -314,8 +317,10 @@ def search(p, path=None) -> dict:
             if name and to and to != ident and (name, to) not in {(y["field"], y["to"]) for y in links}:
                 links.append({"field": name, "path": at, "to": to, "relation": x["relation"], "why": x.get("why")})
         d["links"] = links
-        d.pop("_of")
-        d.pop("_paths")
+    overlap_links(drafts)
+    for d in drafts.values():
+        for k in ("_of", "_paths", "_own", "_via"):
+            d.pop(k, None)
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -324,6 +329,25 @@ def search(p, path=None) -> dict:
         c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
     return {"classes": len(res["classes"]), "keys": wrote, "drafts": len(drafts),
             "seconds": time.perf_counter() - t0, "result": res}
+
+
+def overlap_links(drafts: dict) -> None:
+    """The events about objects of two kinds (step 4's overlap: an order, its courier and its vehicle), each an
+    association made from those events (docs/proposals/associations.md section 4): a link on the draft whose own events
+    they are (``_own``: by its key), to each draft they are also about (``_via``: as the objects they name), its kind
+    of event the events' type (``relation: overlap``, ``from: TYPE``); drafted as a relation by draft.related."""
+    from ...numbers.projinfer import infer as inf
+    own = {c: ident for ident, d in drafts.items() if not d["why"] for c in d.get("_own") or ()}
+    for ident, d in drafts.items():
+        for c in d.get("_via") or ():
+            mine = own.get(c)
+            typ = (inf.FAM_ST.get((inf.LABELS.get(c) or (c,))[0]) or (None, None))[1]
+            if not mine or mine == ident or not typ or d["why"]:
+                continue
+            ls = drafts[mine].setdefault("links", [])
+            if not any(x["to"] == ident and x.get("from") == typ for x in ls):
+                ls.append({"field": None, "path": None, "to": ident, "relation": "overlap", "from": typ,
+                           "why": "its events are about the other's objects too"})
 
 
 def measured(pj: dict, rows: list[dict]) -> bool:
@@ -606,7 +630,7 @@ def draft_candidates(p, path=None) -> dict:
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
                 "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why,
-                "links": [{k: x[k] for k in ("field", "to", "relation", "why")} for x in links]}
+                "links": [{k: x.get(k) for k in ("field", "to", "relation", "why", "from")} for x in links]}
         iid = f"{name}-{ident[:6]}"
         if not old:
             put(p, CANDIDATE, iid, "suspected", info)
