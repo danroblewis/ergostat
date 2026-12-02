@@ -110,3 +110,39 @@ def test_the_core_never_imports_the_extra():
                 [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
             found += [f"{f.relative_to(root)}: {n}" for n in names if n.split(".")[0] in ("numpy", "scipy", "numba")]
     assert found == []
+
+
+def test_a_hidden_stock_is_said_from_the_flows_and_levels_when_the_search_leaves_its_list_empty():
+    """kalman_lna's later stages (hidden_transit, rows.py) put a hidden stock on the flows and in ``inferred_levels``
+    but not in ``hidden``; run.py reads it from those too (a plain A -> H -> B was answered with ``hidden: []``)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("discover_run", RUN)
+    run = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run)                                         # (its top imports only the standard library)
+    flows = [{"from": None, "to": "a"}, {"from": "a", "to": "a~b"}, {"from": "a~b", "to": "b"},
+             {"from": "b", "to": None, "rate": {"form": "linear", "terms": [{"stock": "x", "k": 1}]}}]
+    assert run.hidden_of({"flows": flows, "inferred_levels": {"a~b": [0.0]}}, ["a", "b"], {"x": [1.0]}) == ["a~b"]
+    assert run.hidden_of({"flows": flows, "hidden": ["a~b"]}, ["a", "b"], {}) == ["a~b"]
+    assert run.hidden_of({"flows": flows[:1] + flows[3:]}, ["a", "b"], {"x": [1.0]}) == []
+
+
+@pytest.mark.slow
+def test_the_search_finds_a_stock_nobody_measures_between_two_that_are():
+    """a → H → b with counting noise, H unmeasured (a delay of about 7 steps), a fed from outside, b drained: the
+    answer names H in ``hidden`` with the flows through it (kalman_lna's own ``hidden`` is empty here: run.py reads it
+    from the flows). Not every such record gives it: seed 1's reads as a move each way between a and b."""
+    rng, a, h, b, A, B = random.Random(2), 100.0, 0.0, 0.0, [], []
+    for t in range(240):
+        into = _poisson(rng, 30.0 + (20.0 if 80 <= t < 140 else 0.0))
+        ah, hb, bo = _poisson(rng, 0.25 * a), _poisson(rng, 0.15 * h), _poisson(rng, 0.3 * b)
+        a, h, b = a + into - ah, h + ah - hb, b + hb - bo
+        A.append(a)
+        B.append(b)
+    got = search({"stocks": [{"id": "a"}, {"id": "b"}],
+                  "run": {"t": list(range(240)), "levels": {"a": A, "b": B},
+                          "boundary": {"a": {"in": ["estimate"]}, "b": {"out": ["estimate"]}}}, "budget": 60})
+    assert "error" not in got, got.get("error")
+    assert len(got["hidden"]) == 1
+    hid = got["hidden"][0]
+    assert {(f.get("from"), f.get("to")) for f in got["flows"] if hid in (f.get("from"), f.get("to"))} == \
+        {("a", hid), (hid, "b")}

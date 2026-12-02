@@ -359,8 +359,11 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
                                    " (a series no part of the model reads: a sensor for it first)")})
     for h in sorted(hidden):
         a, _, b = str(h).partition("~")
-        if a not in chosen or b not in chosen:
-            continue
+        if a not in chosen or b not in chosen:              # (a name of another shape: its ends are its flows')
+            a = next((f.get("from") for f in answer.get("flows") or [] if f.get("to") == h and f.get("from") in chosen), None)
+            b = next((f.get("to") for f in answer.get("flows") or [] if f.get("from") == h and f.get("to") in chosen), None)
+            if a is None or b is None or a == b:
+                continue
         leave = next((f for f in answer.get("flows") or [] if f.get("from") == h), None)
         k = float(((leave or {}).get("rate") or {}).get("k") or 0)
         gain = next((float(m.group(1)) for t in (answer.get("kalman") or {}).get("trace") or answer.get("trace") or []

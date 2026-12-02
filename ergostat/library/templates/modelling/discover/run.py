@@ -64,11 +64,24 @@ def discover(request: dict) -> dict:
             signal.setitimer(signal.ITIMER_REAL, 0)
     flows = r.get("flows") or []
     out = {k: v for k, v in r.items() if k not in ("matrix", "eras", "inferred_levels")}
-    out.update(flows=flows, strategy=STRATEGY, hidden=r.get("hidden") or [],
+    out.update(flows=flows, strategy=STRATEGY, hidden=hidden_of(r, [s["id"] for s in stocks], inputs),
                unexplained=api.unexplained(flows, stocks, run, inputs or None),
                gains=gains(flows, stocks, run, inputs or None),
                computeMs=round(1000 * (time.perf_counter() - began)))
     return api.jsonable(out)
+
+
+def hidden_of(r: dict, ids: list[str], inputs: dict) -> list[str]:
+    """The stocks nobody measures in an answer: kalman_lna's own ``hidden``, and every other state it gives levels
+    for or a flow runs from or to that is neither a searched stock nor an input. Its later stages (hidden_transit,
+    rows.py) put a hidden stock on the flows and in ``inferred_levels`` but not in ``hidden``: read from that alone, a
+    plain A -> H -> B was answered with ``hidden: []`` and its flows through H were no finding at all
+    (docs/research/discovery-scoring.md)."""
+    out = [h for h in r.get("hidden") or [] if h]
+    for x in [*(r.get("inferred_levels") or {}), *(f.get(k) for f in r.get("flows") or [] for k in ("from", "to"))]:
+        if x and x not in ids and x not in (inputs or {}) and x not in out:
+            out.append(x)
+    return out
 
 
 def _reads(f: dict) -> list[str]:

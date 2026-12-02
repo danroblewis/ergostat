@@ -378,3 +378,17 @@ def test_drawn_inferred_on_the_dynamics_view_and_never_a_copy(tmp_path, monkeypa
     with pytest.raises(im.ProposeError, match=r"a copy: the model already has what it says \(flow.a-onward-2\)"):
         im.Evidence(p, p.model.spec).check(f"discovery:{ids['flow']}")
     assert "flow" not in {x["what"] for x in dv.findings(ANSWER, info, p.model.spec)}   # found again: no finding
+
+
+def test_a_hidden_stock_named_otherwise_is_found_between_the_stocks_its_flows_join(tmp_path):
+    """A hidden stock whose name is not ``a~b`` (kalman_lna's later stages name their own) is still found: its ends are
+    the searched stocks its flows join (docs/research/discovery-scoring.md)."""
+    p = project(tmp_path)
+    info = {"stocks": ["a", "b"], "width": W, "since": 0, "until": 1, "points": N, "steps": N}
+    other = {**ANSWER, "hidden": ["H1"],
+             "flows": [*ANSWER["flows"], {"from": "a", "to": "H1", "rate": {"form": "proportional", "stock": "a", "k": 0.1}},
+                       {"from": "H1", "to": "b", "rate": {"form": "proportional", "stock": "H1", "k": 0.25}}]}
+    hid = [x for x in dv.findings(other, info, p.model.spec) if x["what"] == "hidden"]
+    assert [(x["about"], x["delay_s"]) for x in hid] == [(["stock.a", "stock.b"], 40.0)]     # 10 s / 0.25
+    alone = {**other, "flows": [f for f in other["flows"] if f.get("to") != "H1"]}          # fed from outside: no ends
+    assert not [x for x in dv.findings(alone, info, p.model.spec) if x["what"] == "hidden"]
