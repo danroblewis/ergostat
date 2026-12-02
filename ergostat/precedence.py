@@ -344,7 +344,7 @@ def build(events, spec, kinds: list[str], now: float, since: float, ix=None, unt
         return mine is None or rel is not None and (rel.precedence or rel.group)
     got: dict[str, object] = {}
     other: set[str] = set()                              # read, and of another system's kind: not read again
-    with ix.lock:
+    with ix.snapshot():
         for k in kinds:
             fin = info[k]["finished"]
             if spec.items[k].states:
@@ -589,7 +589,7 @@ def order_ready(events, spec, kind: str, items: list, now: float) -> list:
     for n, it in enumerate(items):
         x = by.get(it.id)
         if x is None:                                         # not in the graph (past its caps): its links read alone
-            with ix.lock:
+            with ix.snapshot():
                 prec = _prec(spec, it.kind)
                 links = [(r, d) for _, r, d in ix.links_from([it.id]) if r in prec]
                 by_id = one_each(ix.items(None, ids=[d for _, d in links]), spec,
@@ -646,7 +646,7 @@ def relation_cycles(events, spec, most: int = 50_000) -> list[list[str]]:
     ix = index_for(events, spec, False)
     if ix is None:
         return []
-    with ix.lock:
+    with ix.snapshot():
         links = ix.links(names, limit=most)
     edges = [(d, a) for a, _, d in links]
     return cycles({x for e in edges for x in e}, edges)

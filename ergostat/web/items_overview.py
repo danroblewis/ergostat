@@ -41,7 +41,7 @@ def finished_in(ix, kind: str, finished: list[str], late: list, since: float, un
     """How many of ``kind``'s items first reached one of the card's ``finished`` states (``finish_of``'s, the same the
     card counts unfinished by, so a paused, leased or queue state is never among them) between ``since`` and ``until``:
     from the index, and the items changed since from their own moves."""
-    with ix.lock:
+    with ix.snapshot():
         n = len(ix.finished(kind, finished, since, until, until_newest=until))
     for i in late:
         end = next((mv["time"] for mv in sorted(i.moves, key=lambda m: m["time"]) if mv["to"] in finished), None)
@@ -68,7 +68,7 @@ def overview(p, at: float, window: float, n: int = POINTS) -> dict:
             if ix is None:
                 read[tr] = None
             else:
-                with ix.lock:
+                with ix.snapshot():
                     late = its._late(ix, p.events, spec, None, until, tr)
                     read[tr] = None if late is None else (ix, ix.counts(until), ix.in_window(since, until), late,
                                                           {k: set(ix.left(k)) for k in kinds})
@@ -106,7 +106,7 @@ def overview(p, at: float, window: float, n: int = POINTS) -> dict:
             gone = finished_in(ix, k.name, f["finished"], mine, since, until)
             card.update({"counts": fc, "by_group": grouped(fc, sg, n), "left": gone, "rate_out": gone / hours,
                          "now_by_group": {g: v[0] for g, v in grouped({s: [now.get(s, 0)] for s in k.states}, sg, 1).items()}})
-        with ix.lock:                              # its graph of states, drawn on its card: the moves the index counted
+        with ix.snapshot():                              # its graph of states, drawn on its card: the moves the index counted
             card["moves"] = ix.steps(k.name)
         card["quiet"] = active == 0 and total - done == 0 and "why" not in card
         out.append(card)

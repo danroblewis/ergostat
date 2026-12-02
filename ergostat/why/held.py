@@ -63,7 +63,7 @@ def unfinished(ctx: Ctx) -> list:
         if kind.startswith("ergostat.") or info is None or info["lives_on"]:
             continue
         states = [s for s in dict.fromkeys([*k.states, LEASED, DEAD]) if s not in info["finished"]]
-        with ctx.ix.lock:
+        with ctx.ix.snapshot():
             out += ctx.ix.items(kind, states, moves=False)
     return out
 
@@ -71,7 +71,7 @@ def unfinished(ctx: Ctx) -> list:
 def _read(ctx: Ctx, items: list) -> None:
     """Every item, its links and what they name, read up front (three reads of the index, not one per item)."""
     ctx.cache, ctx.links, ctx.memo = {i.id: i for i in items}, {}, {}
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         got = ctx.ix.links_from(list(ctx.cache))
     for a, r, d in got:
         ctx.links.setdefault(a, []).append((r, d))

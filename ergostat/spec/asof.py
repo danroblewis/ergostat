@@ -38,6 +38,10 @@ class AsOf:
             self.cap = its.late_cap(ix)
             self._late()
 
+    def snapshot(self):
+        """Its reads of one moment: under the index's lock, as its own reads are (the late set and the rows together)."""
+        return self.lock
+
     # ---- the steps of a read
 
     def _between(self, op: str) -> None:

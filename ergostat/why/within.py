@@ -33,7 +33,7 @@ def unfinished(ctx, kind: str) -> list:
     info = ctx.info(kind)
     if info is None:
         return []
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         return ctx.ix.items(kind, [s for s in info["states"] if s not in info["finished"]], moves=False)
 
 
@@ -44,7 +44,7 @@ def waits_in(ctx, its: list) -> tuple[dict, dict]:
     while it has not come back to that state since: an item the work took from a state and moved on (approved, leased,
     then queued) is still ahead of one waiting there. Never taken, or back since: none. Moves unread: none."""
     ids = [i.id for i in its]
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         want = {(i.kind, i.id) for i in its}                 # (each its own projection's moves)
         moved = {i.id: i.moves or [] for i in ctx.ix.items(None, ids=ids) if (i.kind, i.id) in want} if ids else {}
     out, taken = {i.id: i.state for i in its}, {}
@@ -72,7 +72,7 @@ def place(ctx, it) -> dict | None:
     rels = relating(ctx.spec, it.kind)
     if not rels:
         return None
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         naming = [(a, r) for a, r, _ in ctx.ix.links_to([it.id])]
     got = ctx.items([a for a, _ in naming])
     held = []
@@ -88,7 +88,7 @@ def place(ctx, it) -> dict | None:
     for kind in dict.fromkeys(k for k, _ in rels):
         open_ = unfinished(ctx, kind)
         mine = {r for k, r in rels if k == kind}
-        with ctx.ix.lock:
+        with ctx.ix.snapshot():
             links = [(a, d) for a, r, d in ctx.ix.links_from([h.id for h in open_]) if r in mine]
         named = ctx.items([d for _, d in links])
         at, taken = waits_in(ctx, [it, *named.values()])

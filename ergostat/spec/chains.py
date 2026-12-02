@@ -116,7 +116,7 @@ def recorded(spec: Spec) -> dict[str, Counter]:
             from .itemindex import index_for
             ix = index_for(open_events(getattr(spec, "storage", None) or Storage(), d), spec, False)
             if ix is not None:
-                with ix.lock:               # the index's connection is the process's: one thread at a time on it
+                with ix.snapshot():               # the index's connection is the process's: one thread at a time on it
                     out = {k: ix.transitions(k, at_once=True) for k in kinds}
         except Exception:                   # a record that cannot be read now says nothing about the structure
             out = {}

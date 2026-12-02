@@ -78,7 +78,7 @@ def runs_of(a, ids: list[str], most: int = MOST) -> list[tuple[str, str]]:
         return []
     if ix is None:
         return []
-    with ix.lock:
+    with ix.snapshot():
         return [(i, r) for i, r, _ in ix.runs_of(ids, most)]
 
 

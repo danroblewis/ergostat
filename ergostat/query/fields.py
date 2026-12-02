@@ -27,7 +27,7 @@ def _groupable(ix, k) -> list[str]:
     from ..spec.grouptally import offered
     groups = [r for r, x in k.relations.items() if offered(k, x)]
     kn = ix.known(k.name)
-    rows = [] if kn == -1 else ix.guard(lambda: ix.db.execute(
+    rows = [] if kn == -1 else ix.read(lambda: ix.db.execute(
         f"select body from {ix.rows(k.name)} where kind = ? order by last desc limit ?", (kn, SAMPLE)).fetchall())
     seen: dict[str, list] = {}
     for (body,) in rows:

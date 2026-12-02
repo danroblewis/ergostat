@@ -98,7 +98,7 @@ def _sample(p, spec, k) -> tuple[list, int]:
         got = its.project(p.events, spec, k.name)
         got.sort(key=lambda i: -i.last)
         return got[:SAMPLE], len(got)
-    with ix.lock:
+    with ix.snapshot():
         return ix.items(k.name, n=SAMPLE, moves=False), ix.total(k.name)
 
 
@@ -180,7 +180,7 @@ def _stays(p, spec, k, until: float | None) -> dict:
                     got.setdefault(a["to"], []).append(max(0.0, b["time"] - a["time"]))
         done, read = [], None
     else:
-        with ix.lock:
+        with ix.snapshot():
             done = finish_of(spec, k.name, ix.left(k.name))["finished"]
             got = ix.stays(k.name, STAYS, done, until=until)[0]
             read = min(STAYS, ix.total(k.name))
@@ -240,7 +240,7 @@ def compare(p, spec, id: str, kind: str | None = None, now: float | None = None)
         return None
     ix = _index(p, spec, k)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             got = ix.items(k.name, ids=[id])
     else:
         got = [i for i in its.project(p.events, spec, k.name) if i.id == id]

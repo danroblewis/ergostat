@@ -96,7 +96,7 @@ def _done(spec, events, kind) -> set[str]:
     ix = _index(events, spec, False)
     left: set[str] = set()
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             left = ix.left(kind.name)
     return set(ends_of(spec, kind.name, left))
 
@@ -109,7 +109,7 @@ def _folded(events, spec, kind: str, ids) -> dict:
         return {}
     ix = its._index(events, spec, False)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             return {i.id: i for i in ix.items(kind, ids=ids)}
     return {i.id: i for i in its.project(events, spec, kind, transcript=False) if i.id in ids}
 
@@ -120,7 +120,7 @@ def _moved_ids(events, spec, kind: str, since: float, until: float) -> tuple[lis
     from .spec import items as its
     ix = its._index(events, spec, False)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             def read():
                 k = ix.known(kind)
                 if k == -1:
@@ -128,7 +128,7 @@ def _moved_ids(events, spec, kind: str, since: float, until: float) -> tuple[lis
                 return ix.db.execute(f"select i.id from moves m join {ix.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.t >= ? "
                                      "and m.t <= ? group by m.rid order by max(m.t) desc limit ?",
                                      (k, since, until, MOST_ITEMS + 1)).fetchall()
-            rows = ix.guard(read)
+            rows = ix.read(read)
             return [r[0] for r in rows[:MOST_ITEMS]], len(rows) > MOST_ITEMS
     got = [i for i in its.project(events, spec, kind, transcript=False) if any(since <= m["time"] <= until for m in i.moves)]
     got.sort(key=lambda i: -max(m["time"] for m in i.moves))
@@ -625,7 +625,7 @@ def known_moves(events, spec, kind: str) -> list[dict]:
     got: list[dict] = []
     ix = its._index(events, spec, False)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             steps = ix.steps(kind)
         got = [{"projection": kind, "from": m["from"], "to": m["to"], "n": m["n"], "how": "record"}
                for m in steps or () if m["from"] and m["to"] and LEASED not in (m["from"], m["to"])

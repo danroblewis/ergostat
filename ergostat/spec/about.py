@@ -54,7 +54,7 @@ def open_about(events, spec, parts=None) -> dict[str, list[tuple[str, str, float
         ix = index_for(events, spec, False)
         if ix is None:
             raise Unknown("the record is kept nowhere on disk, so it has no item index")
-        with ix.lock:
+        with ix.snapshot():
             links = ix.about(None if parts is None else list(parts))
             done = getattr(getattr(spec, "messages", None), "done", None)
             shown = {}

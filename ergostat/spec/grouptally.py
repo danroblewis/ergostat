@@ -114,7 +114,7 @@ def _read(ix, spec, info, k, rel) -> tuple[list, dict, dict, dict]:
     member's (row, stage): one of ``STACKS``, ``LEFT``, ``SUMMARY``, or ``ODD``. Read under the index's lock."""
     from ..precedence import starts, status
     by = rel.name if rel is not None else None
-    with ix.lock:
+    with ix.snapshot():
         if ix.count(k.name) > MOST:
             raise BadSet(f"{k.name}: more than {MOST} items; the progress per group reads every one")
         members = ix.items(k.name)

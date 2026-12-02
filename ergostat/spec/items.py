@@ -110,7 +110,7 @@ def projection_holding(events, spec: Spec, id: str) -> ItemKind | None:
     ix = _index(events, spec, False) if opened else None
     if ix is None:
         return None
-    with ix.lock:
+    with ix.snapshot():
         return next((k for k in opened if ix.known(k.name) != -1 and ix.items(k.name, ids=[id], moves=False)), None)
 
 
@@ -161,7 +161,7 @@ def events_for(events, k: ItemKind | None, id: str, until: float | None = None, 
             [e for e in evs if k.reads(e) and id in k.keys_of(e)]
     ix = _index(events, spec, asks_transcript([k])) if spec is not None else None
     if ix is not None:                     # its events through the item index (each by its id): never the record whole
-        with ix.lock:
+        with ix.snapshot():
             ids = ix.event_ids(k.name, id)
         if ids is not None:
             by = events.get_many(ids) if hasattr(events, "get_many") else {i: events.get(i) for i in ids}
@@ -453,7 +453,7 @@ def project(events, spec: Spec, kind: str | None = None, until: float | None = N
         transcript = asks_transcript(kinds, fields)
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, until, transcript)
             if late is not None:
                 out = ix.items(kind, until=until) + [i for i in late.values() if not kind or i.kind == kind]
@@ -527,7 +527,7 @@ def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: flo
     transcript = asks_transcript([k], tuple(where))
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, at, transcript, keys=tuple(where)) if where else {}
             if late is not None:                  # (the rest of those changed since ``at``: as they were then, to then)
                 got = ix.moved(kind, key, state, since, until if not where or at is None else min(until, at), came=came)
@@ -558,7 +558,7 @@ def moved_by_source(events, spec: Spec, kind: str, key: str, state: str | None, 
     transcript = asks_transcript([k], ())
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             return ix.moved_by_source(kind, key, state, since, until, came=came)
     out: dict[str | None, int] = {}
     for i in project(events, spec, kind, transcript=transcript):
@@ -580,7 +580,7 @@ def in_states(events, spec: Spec, kind: str, states=None, where: dict | None = N
     transcript = asks_transcript([k], tuple(where)) if transcript is None else transcript
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, until, transcript)
             if late is not None:
                 extra = [i for i in late.values() if i.kind == kind and (not states or i.state in states) and matches(i, where)]
@@ -592,7 +592,7 @@ def in_states(events, spec: Spec, kind: str, states=None, where: dict | None = N
                 def oldest_entered():
                     w, a = ix._where(kind, states, until)
                     return ix.db.execute(f"select min(entered) from {ix.rows(kind)}{w}", a).fetchone()[0]
-                oldest = ix.guard(oldest_entered)
+                oldest = ix.read(oldest_entered)
                 firsts = [x for x in (oldest, *(i.entered for i in extra)) if x is not None]
                 return n + len(extra), min(firsts, default=None), extra
     got = [i for i in project(events, spec, kind, until=until, fields=tuple(where), transcript=transcript)
@@ -622,7 +622,7 @@ def in_states_page(events, spec: Spec, kind: str, states=None, where: dict | Non
     transcript = asks_transcript([k], tuple(where) + tuple(k.show))
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, until, transcript)
             if late is not None:
                 extra = [i for i in late.values() if i.kind == kind and (not states or i.state in states) and matches(i, where)]
@@ -652,7 +652,7 @@ def moved_items(events, spec: Spec, kind: str, key: str, states, since: float, u
     transcript = asks_transcript([k], tuple(where) + tuple(k.show))
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, until, transcript)
             if late is not None:
                 ids = {i for s in states for i, _ in ix.moved(kind, key, s, since, until)} - {i for _, i in late}
@@ -673,7 +673,7 @@ def current(events, spec: Spec, ids, fields=()) -> dict[str, Item]:
     ix = _index(events, spec, asks_transcript([k for k in ks.values() if k], tuple(fields))) if ids else None
     if ix is None:
         return {i: it for i in ids if (it := one(events, spec, i)) is not None}
-    with ix.lock:
+    with ix.snapshot():
         return {it.id: it for it in ix.items(ids=ids, moves=False) if it.kind == (ks[it.id].name if ks[it.id] else None)}
 
 
@@ -924,7 +924,7 @@ def moves(events, spec, kind: str) -> list[dict]:
     ix = _index(events, spec, False)
     if ix is None:
         return []
-    with ix.lock:
+    with ix.snapshot():
         return ix.steps(kind)
 
 
@@ -934,7 +934,7 @@ def finishes(events, spec, kind: str) -> dict:
     from .finished import finish_of
     ix = _index(events, spec, False)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             left = set(ix.left(kind))
     f = finish_of(spec, kind, left if ix is not None else set())
     return {"finished": f["finished"], "paused": f["paused"], "dead": f["dead"], "finished_from": f["from"],
@@ -960,7 +960,7 @@ def _paged(events, spec, kind: str | None, state: str | None, until: float | Non
             all(w in text_of(i.fields) for w in ws)
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, None, until, transcript)
             if late is not None:
                 counts = ix.counts(until)
@@ -1027,7 +1027,7 @@ def kind_page(events, spec, kind: str, state: str | None = None, until: float | 
                 "cut": SORTED_MOST if sort and total > SORTED_MOST else None}
     ix = _index(events, spec, transcript)
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             late = _late(ix, events, spec, kind, until, transcript)
             if late is not None:
                 def read():
@@ -1039,7 +1039,7 @@ def kind_page(events, spec, kind: str, state: str | None = None, until: float | 
                         for i, last, st in ix.db.execute(f"select id, last, state from {ix.rows(kind)}{w}", a):
                             got[i] = (i, last, ix.name(st), None)
                     return got
-                got = ix.guard(read)
+                got = ix.read(read)
                 for i in late.values():
                     got.pop(i.id, None)
                     if i.kind == kind and (states is None or i.state in states) and _hit(i, q, ws):
@@ -1337,7 +1337,7 @@ def related(events, spec, it: Item, k) -> dict | None:
             out["out"][r] = ids_in(it.fields.get(r))
     ix = _index(events, spec, False) if any(x.relations for x in kinds_of(spec).values()) else None
     if ix is not None:
-        with ix.lock:
+        with ix.snapshot():
             for a, r, _ in ix.links_to([it.id]):
                 rel = relation_of(spec, a, r)
                 if rel is not None and (k is None or k.name in rel.kinds):

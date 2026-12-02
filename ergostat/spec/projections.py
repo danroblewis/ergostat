@@ -373,7 +373,7 @@ def index_of(p):
     try:
         ix = index_for(p.events, spec, False, made=True)
         if ix is not None:
-            ix.guard(lambda: ix.db)
+            ix.read(lambda: ix.db)
         return ix
     except (sqlite3.DatabaseError, OSError):
         return None
@@ -394,7 +394,7 @@ def stored(p, fam: str, since: float | None = None, until: float | None = None, 
     items has an event after ``until``; then the family's events up to then, folded the same way."""
     ix = index_of(p)
     if ix is not None:
-        with ix.lock:                                # (no other thread's catch-up between the check and the read)
+        with ix.snapshot():                                # (no other thread's catch-up between the check and the read)
             if until is None or not ix.newer(fam, until):
                 return ix.records(fam, states, since=since)
     return records(_Scratch(p.events.of_items([f"{FAMILIES[fam][0]}/*"], until=until), False), fam, states, since=since)

@@ -69,11 +69,11 @@ class Ctx:
         if self.cache is not None:
             want = [i for i in dict.fromkeys(ids) if i not in self.cache]
             if want:
-                with self.ix.lock:
+                with self.ix.snapshot():
                     got = one_each(self.ix.items(None, ids=want, moves=False), self.spec)
                 self.cache.update({i: got.get(i) for i in want})
             return {i: self.cache[i] for i in ids if self.cache[i] is not None}
-        with self.ix.lock:
+        with self.ix.snapshot():
             return one_each(self.ix.items(None, ids=ids, moves=False), self.spec) if ids else {}
 
     @property
@@ -92,7 +92,7 @@ def waits(ctx: Ctx, it) -> list[tuple[str, str, object]]:
     if ctx.links is not None:
         links = sorted((r, d) for r, d in ctx.links.get(it.id, ()) if r in prec)
     else:
-        with ctx.ix.lock:
+        with ctx.ix.snapshot():
             links = sorted((r, d) for _, r, d in ctx.ix.links_from([it.id]) if r in prec)
     got = ctx.items([d for _, d in links])
     out = []
@@ -113,7 +113,7 @@ def now_of(ctx: Ctx, it, info: dict | None) -> dict:
     if info is None or it.state is None or secs is None:
         out["said"] = "its projection has no states, so it is never finished" if info is None else "it has no state"
         return out
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         stays = sorted(ctx.ix.stays(it.kind, 2000, info["finished"])[0].get(it.state) or [])
     if len(stays) < FEWEST:
         out["said"] = (f"{len(stays)} stay{'s' if len(stays) != 1 else ''} in {it.state} recorded for its projection: too few "

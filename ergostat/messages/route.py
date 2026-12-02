@@ -82,7 +82,7 @@ def work_items(p, spec: Spec, text: str | None = None, ids=None) -> list[dict]:
         if name in OWN_KINDS:
             continue
         ix = index_for(p.events, spec, asks_transcript([k]))
-        with ix.lock:
+        with ix.snapshot():
             done = route_done_states(spec, k, left=ix.left(name), reached=ix.reached(name))
             still = None if not k.states else [s for s in k.states if s not in done] + [""]
             for it in ix.items(name, states=still, moves=False):

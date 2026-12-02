@@ -112,7 +112,7 @@ def _actions(ctx, iid: str) -> list:
         return []
     got = None if ctx.memo is None else ctx.memo.get("actions")
     if got is None:
-        with ctx.ix.lock:
+        with ctx.ix.snapshot():
             got = ctx.ix.items(ACTION, ["requested"], moves=False)
         if ctx.memo is not None:
             ctx.memo["actions"] = got
@@ -176,7 +176,7 @@ def _waits_none(ctx, it) -> str:
     said = f"; stuck: {stuck}" if isinstance(stuck, str) and stuck.strip() else ""
     if not prec:
         return said
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         on = sorted({d for _, r, d in ctx.ix.links_from([it.id]) if r in prec})
     return ("; what it waits on is finished (" + ", ".join(on) + ")" if on else "; it waits on nothing recorded") + said
 
@@ -239,7 +239,7 @@ def _held_by(ctx, b, it) -> dict | None:
     if gate is not None:
         return gate
     pool = poolnow.now(b, poolnow.read_at(p, ctx.spec, b, now)) if b.pool_now else b.pool
-    with ctx.ix.lock:
+    with ctx.ix.snapshot():
         mine = [i.id for i in ctx.ix.items(it.kind, [LEASED], moves=False)
                 if isinstance(i.fields.get("lease"), dict) and i.fields["lease"].get("block") == b.name]
     if len(mine) >= pool:

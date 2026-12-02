@@ -1852,7 +1852,9 @@ def handler(project):
                 try:
                     q = parse_qs(u.query)                   # (a blank search kept, to be refused: never "list all")
                     q.update({"search": [""]} if "search" not in q and "search" in parse_qs(u.query, True) else {})
-                    data = api(live, u.path.removeprefix("/api/"), q, reader=who == self.READER)
+                    from ..spec.itemindex import may_lag
+                    with may_lag():                     # (a read: never waits to fold what the engine is folding)
+                        data = api(live, u.path.removeprefix("/api/"), q, reader=who == self.READER)
                 except BadSet as e:                     # an Items filter that is not one: said, as the asker's
                     return self._send(400, json.dumps({"error": str(e)}).encode(), "application/json")
                 except RemoteRefused as e:              # a remote not named, not answering, or asked enough (SPEC §4c)

@@ -392,6 +392,26 @@ def _touched(p: Path) -> float:
 
 
 _GUARD = threading.local()
+_LAG = threading.local()
+
+
+def lagging() -> bool:
+    """Whether this thread is a page's read (``may_lag``): it may be answered from what is already made."""
+    return getattr(_LAG, "on", False)
+
+
+@contextlib.contextmanager
+def may_lag():
+    """Within it, on this thread (a page's GET), asking for an index whose lock another thread holds (the engine
+    folding what it just recorded, or writing) reads what is folded and committed now instead of waiting to fold the
+    newest events itself: the page asks again in a few seconds, and the engine folds them meanwhile. Elsewhere (the
+    engine, a command, a write) the index is always caught up first."""
+    was = getattr(_LAG, "on", False)
+    _LAG.on = True
+    try:
+        yield
+    finally:
+        _LAG.on = was
 
 
 def _healing(f):
@@ -418,6 +438,34 @@ def _healing(f):
     return run
 
 
+def _reading(f):
+    """An index method that only reads: run on this thread's own read-only connection, in one read transaction (a
+    snapshot: it sees every fold committed before it began and none after, never half of one), without the index's
+    lock, so it never waits for a fold or another reader (WAL: readers read while one writer writes). Called by a
+    thread that holds the lock (a fold, or another write), it runs on the writer's connection as before. A file that
+    cannot be read is healed as ``_healing`` does, under the lock."""
+    healed = _healing(f)
+
+    @functools.wraps(f)
+    def run(self, *a, **k):
+        if self._owns() or getattr(_GUARD, "on", False):
+            return healed(self, *a, **k)
+        try:
+            with self.snapshot():
+                return f(self, *a, **k)
+        except sqlite3.DatabaseError as e:
+            if not damaged(e, io=True) and not _unopened(e):
+                raise
+        return healed(self, *a, **k)
+    return run
+
+
+def _unopened(e: Exception) -> bool:
+    """A read-only connection opened before the writer made the file or its tables: read again under the lock."""
+    s = str(e)
+    return "unable to open" in s or "no such table" in s or "readonly" in s
+
+
 class Index:
     """One fold's index: followed by ``catch_up``, read by the queries below (each after one)."""
 
@@ -437,6 +485,8 @@ class Index:
         self.kinds = dict(getattr(spec, "items", None) or {})
         self.lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
+        self._tl = threading.local()                  # this thread's read connection and its read transaction (snapshot)
+        self._opened = 0                              # counted each time the file is closed: a reader opens it again
         self._held: int | None = None                 # the shared lock on ``<file>.lock`` while open
         self._events = None                           # the record last followed (to build it again from)
         self._kinds_of: dict[str, list] = {}
@@ -452,9 +502,70 @@ class Index:
         self._next = 0
         self._left: dict[str, set[str]] = {}
 
+    def _owns(self) -> bool:
+        """Whether this thread holds the index's lock (a fold, or a write): then it reads and writes the writer's
+        connection."""
+        return self.lock._is_owned()
+
+    @contextlib.contextmanager
+    def snapshot(self):
+        """Within it, on this thread, every read (``db``) is one read transaction on this thread's own read-only
+        connection: what was committed when it began, never a fold half done, and never waiting for the lock. Nested,
+        the outermost's. A thread holding the lock reads the writer's connection instead (what it is writing)."""
+        tl = self._tl
+        if self._owns() or getattr(tl, "depth", 0):
+            tl.depth = getattr(tl, "depth", 0) + 1
+            try:
+                yield
+            finally:
+                tl.depth -= 1
+            return
+        c = self._reader()
+        c.execute("begin")
+        tl.depth = 1
+        try:
+            yield
+        finally:
+            tl.depth = 0
+            try:
+                c.execute("commit")
+            except sqlite3.Error:
+                pass
+
+    def _reader(self) -> sqlite3.Connection:
+        """This thread's read-only connection to the file (opened again after the file was closed or moved)."""
+        tl = self._tl
+        c = getattr(tl, "c", None)
+        if c is not None and tl.opened == self._opened and tl.path == self.path:
+            return c
+        if c is not None:
+            with contextlib.suppress(sqlite3.Error):
+                c.close()
+        for attempt in (0, 1):
+            if self._db is None or attempt:             # (the writer's first: it makes the file and its tables; a
+                self.guard(lambda: self.db.execute("select 1 from meta limit 1"))   # file that cannot be read healed)
+            path = self.path
+            c = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False, timeout=600,
+                                isolation_level=None)
+            try:
+                c.execute("pragma query_only = 1")
+                c.execute("pragma cache_size=-8000")
+                c.execute("select 1 from meta limit 1").fetchall()
+            except sqlite3.DatabaseError as e:
+                c.close()
+                if attempt or not (damaged(e, io=True) or _unopened(e)):
+                    raise
+                continue
+            tl.c, tl.opened, tl.path = c, self._opened, path
+            return c
+        raise AssertionError("unreachable")
+
     @property
     def db(self) -> sqlite3.Connection:
-        """The index's connection, opened when first used (and again after ``close``). Used under ``lock``."""
+        """The index's connection: within a ``snapshot`` on a thread not holding the lock, that thread's read
+        connection; else the writer's, opened when first used (and again after ``close``), used under ``lock``."""
+        if getattr(self._tl, "depth", 0) and not self._owns():
+            return self._tl.c
         if self._db is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             if self._held is None:
@@ -480,9 +591,13 @@ class Index:
     # ---- names: kinds, states and types as numbers
 
     def _load_names(self) -> None:
-        with self.lock:                                  # (a name asked for by any thread: see ``_healing``)
-            for i, n in self.db.execute("select id, name from names"):
-                self.names[n], self.rnames[i] = i, n
+        if getattr(self._tl, "depth", 0) and not self._owns():   # (in a reader's snapshot: its own connection)
+            rows = self.db.execute("select id, name from names").fetchall()
+        else:
+            with self.lock:                              # (a name asked for by any thread: see ``_healing``)
+                rows = self.db.execute("select id, name from names").fetchall()
+        for i, n in rows:
+            self.names[n], self.rnames[i] = i, n
 
     def nid(self, name: str | None) -> int | None:
         got = self.names.get(name, -1)
@@ -587,6 +702,14 @@ class Index:
         The numbers are read again under the lock before anything is folded."""
         if events is self._events and events.generation() == self.gen and events.last_seq() == self.seq:
             return
+        if getattr(_LAG, "on", False):               # a page's read: what is folded now, when another is folding
+            if not self.lock.acquire(blocking=False):
+                return
+            try:
+                self.catch_up(events)
+            finally:
+                self.lock.release()
+            return
         self.catch_up(events)
 
     @_healing
@@ -636,6 +759,11 @@ class Index:
         """``fn()``, which reads the index's file directly, under the index's lock, healed and run again when the file
         cannot be read."""
         return _healing(lambda self: fn())(self)
+
+    def read(self, fn):
+        """``fn()``, which only reads the index's file (``db``), in a ``snapshot``: never waiting for the lock; healed
+        and run again under it when the file cannot be read."""
+        return _reading(lambda self: fn())(self)
 
     @contextlib.contextmanager
     def reading(self):
@@ -944,7 +1072,7 @@ class Index:
             self.db.executemany("insert into kind_events(kind, at, ev, n) values (?,?,?,?) "
                                 "on conflict(kind, at, ev) do update set n = n + excluded.n", [(*k, n) for k, n in per.items()])
 
-    @_healing
+    @_reading
     def kind_events(self, kind: str, since: float, until: float, size: float) -> tuple[list[str], dict[str, dict[int, int]]]:
         """``kind``'s events of each kind in ``[since, until]``, per bucket of ``size`` seconds from ``since`` (as
         minutes are counted: a minute's events in the bucket it starts in): the kinds, the most first, and each one's
@@ -1017,7 +1145,7 @@ class Index:
                                 "on conflict(kind, state, b) do update set n = n + excluded.n",
                                 [(kn, d, b, n) for (d, b), n in got.items()])
 
-    @_healing
+    @_reading
     def stay_stats(self, kind: str) -> dict[str, dict]:
         """Each state of a kind: its entries, and its closed stays as {bucket: n} (``stay_bucket``), as folded."""
         k = self.known(kind)
@@ -1089,7 +1217,7 @@ class Index:
 
     # ---- reading it (after catch_up)
 
-    @_healing
+    @_reading
     def left(self, kind: str) -> set[str]:
         """The states of ``kind`` some item has left."""
         got = self._left.get(kind)
@@ -1099,7 +1227,7 @@ class Index:
             self._left[kind] = got
         return got
 
-    @_healing
+    @_reading
     def event_ids(self, kind: str, id: str) -> list[str] | None:
         """The ids of the events projection ``kind`` (one keying its objects by their data) folded into item ``id``, in
         the record's order; None when the index does not keep them (a projection whose events name their item)."""
@@ -1109,13 +1237,13 @@ class Index:
         return [r[0] for r in self.db.execute(f"select e.ev from item_events e join {self.rows(kind)} i on i.rid = e.rid "
                                               "where i.id = ? order by e.seq", (id,))]
 
-    @_healing
+    @_reading
     def reached(self, kind: str) -> set[str]:
         """The states of ``kind`` some item has reached."""
         k = self.known(kind)
         return {self.name(s) for (s,) in self.db.execute("select state from reached where kind = ?", (k,))}
 
-    @_healing
+    @_reading
     def steps(self, kind: str) -> list[dict]:
         """How many times ``kind``'s items moved from one state to another (``from`` none: arrived in ``to``), the most
         first: the counts kept as the moves were folded (``_step``), a lease's hold taken out."""
@@ -1125,7 +1253,7 @@ class Index:
         rows = self.db.execute("select frm, dst, n from steps where kind = ? and n > 0 order by n desc", (k,)).fetchall()
         return [{"from": self.name(f) if f else None, "to": self.name(d), "n": n} for f, d, n in rows]
 
-    @_healing
+    @_reading
     def changed_after(self, t: float | None) -> bool:
         """Whether any item has an event after ``t`` (else nothing need be left out as of then)."""
         return t is not None and self.db.execute("select 1 from items where newest > ? limit 1", (t,)).fetchone() is not None
@@ -1140,11 +1268,12 @@ class Index:
             sql.append("id >= ? and id < ?")
             args += [pre, pre[:-1] + chr(ord(pre[-1]) + 1)]
         if words and self.db.execute("select 1 from items where text is null limit 1").fetchone():
-            self._set_meta(version=0)                       # a row without its text (items_textless: one lookup) is
-            #                                                 never read as no match: rebuilt
-            self.seq = -1
-            if (ev := self._events) is not None:            # (its record gone: nothing reads it any more)
-                self.catch_up.__wrapped__(self, ev)
+            with self.lock:                                 # (a write: the writer's connection, under the lock)
+                self._set_meta(version=0)                   # a row without its text (items_textless: one lookup) is
+                #                                             never read as no match: rebuilt
+                self.seq = -1
+                if (ev := self._events) is not None:        # (its record gone: nothing reads it any more)
+                    self.catch_up.__wrapped__(self, ev)
         for w in words:
             sql.append("instr(text, ?) > 0")                # a plain substring: no wildcard to escape
             args.append(w)
@@ -1165,7 +1294,7 @@ class Index:
             args.append(until)
         return (" where " + " and ".join(sql)) if sql else "", args
 
-    @_healing
+    @_reading
     def late(self, until: float, kind: str | None = None, limit: int | None = None) -> list[str]:
         """The ids with an event after ``until`` (``kind``'s only, when given)."""
         w, a = self._where(kind)
@@ -1173,7 +1302,7 @@ class Index:
         return [r[0] for r in self.db.execute(f"select distinct id from {self.rows(kind)}{w}" + (f" limit {int(limit)}" if limit else ""),
                                               (*a, until))]
 
-    @_healing
+    @_reading
     def still(self, ids, keys, at: float, kind: str | None = None) -> set[str]:
         """Of ``ids`` (``kind``'s items; with none, each id's items of every projection), those whose fields ``keys``
         (``lease.back``: ``lease``'s too) no event after ``at`` may have changed (``touches``), and whose events came in
@@ -1189,12 +1318,12 @@ class Index:
             ok[r[1]] = ok.get(r[1], True) and all(t.get(k, -1e300) <= at for k in roots) and not (d and d[0] <= at < d[1])
         return {i for i, x in ok.items() if x}
 
-    @_healing
+    @_reading
     def total(self, kind: str | None = None) -> int:
         w, a = self._where(kind)
         return self.db.execute(f"select count(*) from {self.rows(kind)}{w}", a).fetchone()[0]
 
-    @_healing
+    @_reading
     def counts(self, until: float | None = None) -> dict[str, dict[str, int]]:
         """Per kind (``""``: none), how many items in each state (``""``: none)."""
         w, a = self._where(None, until=until)
@@ -1204,7 +1333,7 @@ class Index:
             c[self.name(s) or ""] = c.get(self.name(s) or "", 0) + n
         return out
 
-    @_healing
+    @_reading
     def in_window(self, since: float, until: float) -> dict[str, tuple[int, int]]:
         """Per kind, of the items with no event after ``until``: how many arrived in ``[since, until]``, and how many had
         an event in it (the Items page's overview, ``items_overview.py``)."""
@@ -1214,12 +1343,12 @@ class Index:
                                (since, until, *a, since, until))
         return {self.name(k) or "": (int(n_in or 0), n) for k, n_in, n in rows}
 
-    @_healing
+    @_reading
     def count(self, kind: str | None, states=None, until: float | None = None, words=(), pre: str | None = None) -> int:
         w, a = self._where(kind, states, until, words, pre)
         return self.db.execute(f"select count(*) from {self.rows(kind)}{w}", a).fetchone()[0]
 
-    @_healing
+    @_reading
     def items(self, kind: str | None = None, states=None, until: float | None = None, n: int | None = None,
               offset: int = 0, moves: bool = True, ids=None, has: str | None = None, words=(),
               pre: str | None = None) -> list[Item]:
@@ -1245,7 +1374,7 @@ class Index:
         mv = self.moves_of([r[0] for r in rows]) if moves else {}
         return [self._item(r, mv.get(r[0], [])) for r in rows]
 
-    @_healing
+    @_reading
     def moves_of(self, rids: list[int]) -> dict[int, list[dict]]:
         out: dict[int, list[dict]] = {}
         if len(rids) > 2000:
@@ -1261,7 +1390,7 @@ class Index:
                                             "source": self.name(so)})
         return out
 
-    @_healing
+    @_reading
     def moved(self, kind: str, key: str, state: str | None, since: float, until: float,
               until_newest: float | None = None, came=ANY) -> list[tuple[str, float]]:
         """(item, time) of each move of ``kind``'s items into (``key`` "to") or out of ("from") ``state``,
@@ -1286,7 +1415,7 @@ class Index:
         return self.db.execute(f"select i.id, m.t from moves m join {self.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.{col} = ? "
                                f"and m.t >= ? and m.t <= ?{extra} order by m.t", args).fetchall()
 
-    @_healing
+    @_reading
     def moved_by_source(self, kind: str, key: str, state: str | None, since: float, until: float,
                         came=ANY) -> dict[str | None, int]:
         """How many of ``moved``'s moves each source made (the ``source`` of the event that moved the item: a
@@ -1306,7 +1435,7 @@ class Index:
             f"select source, count(*) from moves where kind = ? and {col} = ? and t >= ? and t <= ?{extra} group by source",
             args)}
 
-    @_healing
+    @_reading
     def arrivals(self, kind: str, since: float, until: float, until_newest: float | None = None) -> list[float]:
         """The time of each arrival of ``kind``'s items (a move from no state) with ``since <= time <= until``, in
         order; items with an event after ``until_newest`` left out."""
@@ -1322,7 +1451,7 @@ class Index:
         return [t for (t,) in self.db.execute(f"select m.t from moves m where m.kind = ? and m.frm is null and m.t >= ? "
                                               f"and m.t <= ?{extra} order by m.t", args)]
 
-    @_healing
+    @_reading
     def transitions(self, kind: str, at_once: bool = False) -> dict:
         """How many times ``kind``'s items moved from one state to another (``(None, S)``: arrivals), a lease's hold
         taken out: a move into ``leased`` and the move out of it are one move, from the state it was taken from.
@@ -1330,34 +1459,33 @@ class Index:
         reopened in the outside system, say) counts as arriving in the state that event left it in."""
         from collections import Counter
         out: Counter = Counter()
-        with self.lock:                                  # (its connection is shared by the process's threads)
-            k = self.known(kind)
-            if k == -1:
-                return out
-            rid0, back, came = None, None, None
-            for rid, f, d, ev in self.db.execute("select rid, frm, dst, event from moves where kind = ? order by rid, rowid",
-                                                 (k,)):
-                if rid != rid0:
-                    rid0, back, came = rid, None, None
-                frm, to = self.name(f), self.name(d)
-                if at_once and came is not None and ev == came[0] and frm == came[1] and to != "leased":
-                    out[(None, frm)] -= 1                 # the event it arrived by moved it on: it arrived there
-                    if not out[(None, frm)]:
-                        del out[(None, frm)]
-                    out[(None, to)] += 1
-                    came = (ev, to)
-                    continue
-                came = (ev, to) if frm is None else None
-                if to == "leased":
-                    back = frm if frm != "leased" else back
-                    continue
-                if frm == "leased":
-                    frm = back
-                if frm != to:
-                    out[(frm, to)] += 1
+        k = self.known(kind)
+        if k == -1:
+            return out
+        rid0, back, came = None, None, None
+        for rid, f, d, ev in self.db.execute("select rid, frm, dst, event from moves where kind = ? order by rid, rowid",
+                                             (k,)):
+            if rid != rid0:
+                rid0, back, came = rid, None, None
+            frm, to = self.name(f), self.name(d)
+            if at_once and came is not None and ev == came[0] and frm == came[1] and to != "leased":
+                out[(None, frm)] -= 1                 # the event it arrived by moved it on: it arrived there
+                if not out[(None, frm)]:
+                    del out[(None, frm)]
+                out[(None, to)] += 1
+                came = (ev, to)
+                continue
+            came = (ev, to) if frm is None else None
+            if to == "leased":
+                back = frm if frm != "leased" else back
+                continue
+            if frm == "leased":
+                frm = back
+            if frm != to:
+                out[(frm, to)] += 1
         return out
 
-    @_healing
+    @_reading
     def tally(self, kind: str, state: str, key: str, before: float, until_newest: float | None = None) -> int:
         """How many moves of ``kind``'s items into (or out of) ``state`` were at or before ``before``."""
         col = "dst" if key == "to" else "frm"
@@ -1371,7 +1499,7 @@ class Index:
         return self.db.execute(f"select count(*) from moves m join {self.rows(kind)} i on i.rid = m.rid where m.kind = ? and m.{col} = ? "
                                "and m.t <= ? and i.newest <= ?", (k, s, before, until_newest)).fetchone()[0]
 
-    @_healing
+    @_reading
     def finished(self, kind: str, done: list[str], since: float, until: float,
                  until_newest: float | None = None) -> list[tuple[str, float, float]]:
         """(item, when it first entered a finished state, when it arrived) for each of ``kind``'s items
@@ -1392,7 +1520,7 @@ class Index:
             f"(select m.rid from moves m where {into} and m.t >= ? and m.t <= ?){extra} group by m.rid", args).fetchall()
         return [r for r in rows if since <= r[1] <= until]
 
-    @_healing
+    @_reading
     def links_from(self, ids) -> list[tuple[str, str, str]]:
         """(item, relation, the id it names) of each link the items ``ids`` hold (the ``@about`` links are not to items);
         a link two projections' items of one id hold, once (``items.relation_of``: the relation is the one declaring
@@ -1406,7 +1534,7 @@ class Index:
                 part) if self.name(r) != ABOUT]
         return out
 
-    @_healing
+    @_reading
     def links_to(self, ids) -> list[tuple[str, str, str]]:
         """(item, relation, the id it names) of each link naming one of ``ids``: the inverse direction."""
         ids, out = list(ids), []
@@ -1418,7 +1546,7 @@ class Index:
                 part) if self.name(r) != ABOUT]
         return out
 
-    @_healing
+    @_reading
     def runs_of(self, ids, most: int = 200) -> list[tuple[str, str, float]]:
         """(item, run, when it started) of the runs that took each of ``ids`` (``ergostat.run``'s ``item``, its inverse
         ``runs``), the newest first, at most ``most`` an item: ``run_links`` by the item, kept past the cap on a block's
@@ -1429,7 +1557,7 @@ class Index:
                 "select item, run, t from run_links where item = ? order by t desc limit ?", (i, int(most)))]
         return out
 
-    @_healing
+    @_reading
     def about(self, parts=None) -> list[tuple[str, str]]:
         """(item, part) for each item that names one of the model's ``parts`` (None: any) in its kind's ``about:`` field:
         the link rows only, by the index on the part named."""
@@ -1445,7 +1573,7 @@ class Index:
             out += [tuple(r) for r in self.db.execute(f"{sql} and l.dst in ({','.join('?' * len(part))})", (*args, *part))]
         return out
 
-    @_healing
+    @_reading
     def links(self, rels=None, limit: int | None = None) -> list[tuple[str, str, str]]:
         """Every link (of the relations ``rels``, when given): (item, relation, the id it names)."""
         sql, args = "select distinct i.id, l.rel, l.dst from links l join items i on i.rid = l.rid", []
@@ -1459,7 +1587,7 @@ class Index:
             sql += f" limit {int(limit)}"
         return [(a, self.name(r), d) for a, r, d in self.db.execute(sql, args)]
 
-    @_healing
+    @_reading
     def stays(self, kind: str, most: int = 2000, finished=(), until: float | None = None
               ) -> tuple[dict[str, list[float]], dict[str, int], int]:
         """How long ``kind``'s items stayed in each state they left (a lease's hold, ``leased``, is a state of its own
@@ -1498,7 +1626,7 @@ class Index:
                     done.add(rid)
         return out, visits, len(done)
 
-    @_healing
+    @_reading
     def candidates(self) -> list[tuple[str, str | None, float]]:
         """(item, kind, the time of its first event since its snapshot) of each item with events a
         roll-up could take (``rollup.plan``)."""
@@ -1527,18 +1655,19 @@ class Index:
                 self.db.execute("rollback")
                 raise
 
-    records = _healing(projections.records)          # what the status reads (projections.py)
-    marked = _healing(projections.marked)
-    asked = _healing(projections.asked)
-    newer = _healing(projections.newer)
-    latest_of = _healing(projections.latest_of)
-    ticks_of = _healing(projections.ticks_of)
-    ticked = _healing(projections.ticked)
-    amounts = _healing(projections.amounts)
+    records = _reading(projections.records)          # what the status reads (projections.py)
+    marked = _reading(projections.marked)
+    asked = _reading(projections.asked)
+    newer = _reading(projections.newer)
+    latest_of = _reading(projections.latest_of)
+    ticks_of = _reading(projections.ticks_of)
+    ticked = _reading(projections.ticked)
+    amounts = _reading(projections.amounts)
 
     def close(self) -> None:
         """Its file closed (opened again when next used)."""
         with self.lock:
+            self._opened += 1                          # (each reader opens its own again when it next reads)
             if self._db is not None:
                 self._db.close()
                 self._db = None

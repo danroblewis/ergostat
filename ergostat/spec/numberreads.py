@@ -11,7 +11,7 @@ def fields_of(ix) -> dict[str, list[dict]]:
     def read():
         return ix.db.execute("select kind, field, count(*) from numbers group by kind, field").fetchall()
     out: dict[str, list[dict]] = {}
-    for k, f, n in ix.guard(read):
+    for k, f, n in ix.read(read):
         name = ix.name(f)
         out.setdefault(ix.name(k) or "", []).append({"field": name, "unit": unit_of(name), "items": n})
     for got in out.values():
@@ -24,6 +24,6 @@ def changes(ix, kind: str, field: str, since: float, until: float) -> list[tuple
     k, f = ix.known(kind), ix.known(field)
     if k == -1 or f == -1:
         return []
-    return ix.guard(lambda: ix.db.execute(
+    return ix.read(lambda: ix.db.execute(
         "select t, rid, value, delta from number_log where kind = ? and field = ? and t >= ? and t <= ? order by t",
         (k, f, since, until)).fetchall())

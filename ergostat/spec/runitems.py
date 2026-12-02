@@ -70,7 +70,7 @@ def open_runs(ix, blocks, until: float | None = None) -> dict[str, dict]:
     out: dict[str, dict] = {}
     if ix is None:
         return out
-    with ix.lock:
+    with ix.snapshot():
         for b in dict.fromkeys(blocks):
             got = ix.items(RUN, states=["running"], until=until, n=1, moves=False, pre=f"{RUN}/{b}/")
             if got:

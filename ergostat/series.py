@@ -432,7 +432,7 @@ def _flow_indexed(p, spec, k, since: float, until: float, ts: list[float]):
     ix = its._index(p.events, spec, tr)
     if ix is None:
         return None
-    with ix.lock:
+    with ix.snapshot():
         late = its._late(ix, p.events, spec, k.name, until, tr)
         if late is None:
             return None

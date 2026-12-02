@@ -76,7 +76,7 @@ def _walk(ix, spec, start: str, depth: int, goal: str | None = None):
 
 def near(events, spec, id: str, depth=None) -> dict:
     depth, ix = depth_of(depth), _index(events, spec)
-    with ix.lock:
+    with ix.snapshot():
         _known(ix, id)
         seen, capped, _ = _walk(ix, spec, id, depth)
     items = [{"id": b, "distance": n, "via": {"from": s[0], "relation": s[1]}} for b, (n, s) in seen.items() if s]
@@ -87,7 +87,7 @@ def path(events, spec, a: str, b: str | None) -> dict:
     if not b:
         raise Bad("path: the item it goes to (--path B, to=B)")
     ix = _index(events, spec)
-    with ix.lock:
+    with ix.snapshot():
         _known(ix, a, b)
         seen, capped, found = _walk(ix, spec, a, VISIT, goal=b) if a != b else ({a: (0, None)}, False, True)
     steps, x = [], b
@@ -112,7 +112,7 @@ def mentions(fields, token: re.Pattern) -> str | None:
 
 def about(events, spec, id: str) -> dict:
     ix, token = _index(events, spec), re.compile(rf"(?<![\w/-]){re.escape(id)}(?![\w/-])")
-    with ix.lock:
+    with ix.snapshot():
         _known(ix, id)
         got = {a: {"id": a, "how": "declared", "relation": r} for a, r, _ in sorted(ix.links_to([id]))}
         holding = ix.items(words=(id.casefold(),), n=VISIT + 1, moves=False)   # the text index: those holding it at all

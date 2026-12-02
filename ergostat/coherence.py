@@ -211,7 +211,7 @@ def _record_start(events, spec, kind: str) -> float | None:
         ix = index_for(events, spec, False)
         if ix is None:
             return None
-        with ix.lock:                                 # each state's earliest move in by the index (kind, dst, t): bounded
+        with ix.snapshot():                                 # each state's earliest move in by the index (kind, dst, t): bounded
             k = ix.known(kind)                        # however long the record grows
             ss = [x for x in (ix.known(s) for s in spec.items[kind].states) if x != -1]
             if k == -1 or not ss:
