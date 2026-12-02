@@ -212,12 +212,10 @@ def check_starts_at(c, spec, k, r) -> None:
 
 
 def ids_in(v) -> list[str]:
-    """The ids a relation's field holds, however it was folded (one id, a list; anything else is not an id)."""
-    if isinstance(v, str):
-        return [v] if v else []
-    if isinstance(v, list):
-        return [x for x in v if isinstance(x, str) and x]
-    return []
+    """The ids a relation's field holds, however it was folded (one id, a list; a whole number is its decimal text;
+    anything else is not an id)."""
+    from .changes import id_text
+    return [t for x in (v if isinstance(v, list) else [v]) if (t := id_text(x))]
 
 
 def links_of(kind, fields: dict) -> list[tuple[str, str]]:

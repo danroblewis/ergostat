@@ -28,7 +28,7 @@ import operator
 import types
 from pathlib import Path
 
-from .changes import AGGREGATES, PatchError, _num, _order, aggregate, merged, rule_ops
+from .changes import AGGREGATES, IdError, PatchError, _num, _order, aggregate, merged, rule_ops
 from .jsonpatch import apply, pointer
 
 NAMES = ("data", "time", "type", "key", "source", "current")          # what an expression may name
@@ -700,6 +700,24 @@ def _by_rule(f: str, x, fields: dict, acc: dict, kind, rule: str):
     return tmp[f] if f in tmp else UNSET
 
 
+def _texted(v) -> str:
+    """A handler's value said as text, as the projection would write it: ``str(data.id)``."""
+    t = str(getattr(v, "text", "") or "...")
+    return t if t.startswith("str(") else f"str({t})"
+
+
+def _key_field(f: str, x, d, v):
+    """A key field's value as the event names the object: a whole number taken as its decimal text where the field is
+    declared text (the object's id is that text: ``42`` names ``"42"``); another value its field's type does not take
+    (a float, a boolean) is refused, saying what to write."""
+    if d is None or d.type.fits(x):
+        return x
+    if type(x) is int and d.type.fits(str(x)):
+        return str(x)
+    raise PatchError(f"{f}: {json.dumps(x, default=str)[:60]} is not {d.type}: a key names its object by text or a whole "
+                     f"number: write {f}: {_texted(v)}")
+
+
 SEEN = "~seen"           # acc's key: the latest events' digests (an event delivered twice counts once)
 TIMES = "~t"             # acc's key: each field's event time, as last written (the fold is by event time)
 SEEN_MOST = 256          # the latest events an object remembers, to know one delivered twice
@@ -791,9 +809,12 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
                 continue
             env["current"] = (to or it.state) if f == "state" else (None if first and older else fields.get(f))
             if f in keyed:
-                new, rule = keyed[f], "set"
+                new, rule = _key_field(f, keyed[f], declared.get(f), v), "set"
             else:
-                new, rule = value_of(kind, f, v, fields, acc, env, (kind.fold or {}).get(f) if f != "state" else None)
+                try:
+                    new, rule = value_of(kind, f, v, fields, acc, env, (kind.fold or {}).get(f) if f != "state" else None)
+                except IdError as err:                # a relation's field: say what to write
+                    raise PatchError(f"{getattr(err, 'said', err)}: write {f}: {_texted(v)}") from None
             if new is KEEP:
                 continue
             if latest or first:

@@ -69,7 +69,8 @@ Work through these steps in order. Ask the person only what you cannot infer.
       object's timeline. Then Save (`/api/projections/save`), which dates what changed.
 
    **When the work is related** (a ticket blocked by another, tickets under an epic, a duplicate), declare the
-   relations on the projection and have the collector record them as fields (SPEC §5a, *Relations*):
+   relations on the projection and have the collector record them as fields (SPEC §5a, *Relations*; which things get a
+   projection of their own, the other kinds of association and how to check them: section 3p):
 
    ```yaml
    projections:
@@ -417,6 +418,10 @@ longer, then check again.
 - [ ] A **collector** (the sensor) feeds the first state.
 - [ ] Where the work is related, the **relations** are declared and recorded by the collector, and the Items
       page's Graph shows them (no item "not recorded", no cycle needing attention).
+- [ ] **One projection per thing with its own identity and lifecycle**, none holding a copy of another's data: a
+      reference is a key in a field, declared a relation (or `from:` an event naming both); the Diagrams page's
+      **How they relate** links every pair you expect, the `associations` query shows no declared relation with 0
+      links, `check` says no `ids-not-text`, and no projection is chained that no goal reads (section 3p).
 - [ ] Every block says what its work moves (`out: flow.NAME`). Without it the block has "no visible
       effect", is not drawn into any loop, and the Blocks view looks empty.
 - [ ] Every goal has a block whose `out:` moves a flow of what the goal holds (`ergostat check` says
@@ -1502,8 +1507,9 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    account, the region, the resource id), say them once under `defaults:` (beside `events:`); a kind that maps a
    field otherwise gives its own. Values come as the source writes them: a state may be `RUNNING` or `Succeeded`
    (`values:` takes any case, compared exactly), and `int(x)`, `float(x)`, `str(x)`, `json(x)` (JSON text parsed:
-   `json(data.properties.responseBody).sku`), `lower(x)`, `upper(x)` convert, each null when it cannot. A projection's
-   name may hold `_`.
+   `json(data.properties.responseBody).sku`), `lower(x)`, `upper(x)` convert, each null when it cannot. An id (a key, a
+   relation's field) that is a whole number is taken as its text; one that may be a float or a boolean, write `str(...)`.
+   A projection's name may hold `_`.
 
    **Compute a state rather than map one** (`from:` on the field, SPEC §5a, *Computed fields*) when no event carries
    it (a service's events say how many instances are wanted, how many run and that a stop was asked; none says
@@ -1602,6 +1608,77 @@ write the projections yourself:
 So a project starts from its blocks: write the agents and programs, have them emit good events (section 3o's shape);
 modelling drafts the projections that take them, then the stocks and flows of those projections; you set the goals.
 
+## 3p. Kinds of things and how they relate: one projection each, joined by associations
+
+The record is the facts; each projection is one **entity**, a kind of thing; an **association** is a kind of link
+between two of them (docs/proposals/associations.md, story 9). Get these right before any chain: they are what an item
+page, the Diagrams page and every "what is this about?" read.
+
+**The test for a separate projection: its own identity and its own lifecycle.** Identity: a key that names it and
+nothing else (an incident's `INC-42`). Lifecycle: states it moves through by events about it (opened, mitigated,
+resolved). A team and an incident pass both, so they are two projections, even when every incident event names a team.
+Identity without a lifecycle (a chat message, a flower measured once) is an event, or a projection that is never
+chained. A lifecycle without its own identity is a state of something else: a field of that thing (a team's `busy`).
+
+**Never copy one entity's data into another's fold.** A team in an incident holds `incident: INC-42`, never the
+incident's title or severity: the copy goes stale when the incident is retitled, and the same fact is then stored twice
+and can disagree. Carry the other's key in a field and declare it a relation; the page reads the title through the link
+when it is drawn. A fact with many values (the flowers a run evaluated) is a set of links, never a list in a field.
+
+**Declaring each kind of association** (SPEC §5a, *Relations*: `role:`, `cardinality:`, `from:`, `facts:`,
+`inferred:`):
+
+```yaml
+projections:
+  thread:
+    relations:
+      incident: {projection: incident, inverse: threads, role: about}   # a field holding the other's key (N:1)
+  run:
+    relations:
+      experiment: {projection: experiment, inverse: runs, role: part of}
+      # an event naming two objects: each run.predicted folded into a run and a flower links them;
+      # no field holds the flowers, and each link keeps the event's `predicted` as its own fact
+      flowers: {projection: flower, inverse: runs, role: evaluates, cardinality: N:M, from: run.predicted,
+                facts: [predicted]}
+  flower:
+    query: type == 'flower.measured' or type == 'run.predicted'   # the event folds into both ends
+```
+
+- *A field holding a key*: the handler maps the field (`incident: data.incident`), and the relation names it. Use the
+  same id the other's items have.
+- *An event naming two objects* (`from:`): both projections take that event and each finds its own key in it; the link
+  is written as the fold takes it. `from:` names the event's type or the kind of event (`predicted`, `run.predicted`).
+- *Facts on a link* (`facts:`, with `from:` only): the event's fields the link keeps (the latest event's). A link with
+  a lifecycle of its own (a prediction reviewed, disputed) is a projection keyed by both ends instead.
+- `role:` is what the link means from this end (drawn on its line); `cardinality:` (`1:1`, `1:N`, `N:1`, `N:M`) only
+  when you mean to state it: left out, it is counted from the links. `inferred:` is modelling's stamp on a relation it
+  drafted (dashed until you write it without the key); never write it yourself.
+
+**Ids are text.** An item's id and a link's target are text. A whole number in a key or a relation's field is taken as
+its decimal text (`42` names `"42"`, the same item as `"42"`); a float or a boolean is refused, and the refusal says what
+to write (`id: str(data.id)`). `ergostat check` says so (`ids-not-text`) when the newest events give a key or a
+relation's field such a value.
+
+**Check them:**
+
+- The Diagrams page's **How they relate**: a box a projection, a line an association, its ends marked by how many of
+  each one of the other has, dashed where inferred. Two boxes you expected linked and not: the field or the `from:`
+  event is not taking.
+- The model query (the Query page, or `GET /api/query?q=` with the base64url of
+  `{"queries": [{"id": "a", "source": "model", "text": "..."}]}`; there is no `ergostat query` command):
+  `all | where kind = projection | drop where internal | associations | as table` (`$system` in place of `all` on a
+  system's page) gives a row an association: `from`, `role`, `to`, `cardinality`, each end's multiplicity
+  (`0..*`, `1`), `source` (`field run.experiment`, `event run.predicted`), `declared` or `inferred`, and `links`. A
+  relation with `links` 0 is declared but not recorded.
+- One item: its page's **Related** section (a group an association, each related item with its state and the link's
+  facts), `all | item ID | items | associations | as table`, or `ergostat item ID --about`.
+
+**No chain without a goal.** A projection is an entity; a stock and its flows are drawn only where a goal reads that
+projection (section 3o, *Let the modelling subsystem draft*, step 4). Never add stocks for a projection just because it
+has states: most entities (a team, a flower, an experiment) stay boxes on **How they relate** and nothing is missing.
+With modelling on, it drafts associations too (references, parents, events naming two kinds), each stamped `inferred:`
+and waiting in the Inbox like its other drafts.
+
 ## 4. Common mistakes
 
 | Looks like | What went wrong | Fix |
@@ -1613,6 +1690,8 @@ modelling drafts the projections that take them, then the stocks and flows of th
 | A goal nobody acts on | A goal whose blocks move no flow of what it holds | Point the step's `out:` at the flow that drains the goal's stock |
 | A step that does everything | One big block hides the process | Split it into states and steps; the diagrams can then show it |
 | A step that never runs though items wait | Its goal has a tolerance (or a setpoint above 0), so it is never off | An item step's goal is `hold: "<= 0"`, `tolerance: 0` |
+| An incident's title or severity in the team's fields, stale or disagreeing | One entity's data copied into another's fold | Keep `incident: INC-42` in the team, declare it a relation, read the title through the link (section 3p) |
+| A projection whose every item is refused, or a relation with no links, where the events' ids are numbers | A float or a boolean id (a whole number is taken as text) | Write the key or the relation's field as `str(data.id)`: the refusal and `check`'s `ids-not-text` say which |
 | Two kinds of work and no dashed line between them in the Process view | The children were opened by a scheduled block, which nothing caused | Open them from the run that holds the parent's lease (MODELLING-WELL.md section 3) |
 
 ## 5. Tools

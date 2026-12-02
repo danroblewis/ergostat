@@ -3136,6 +3136,14 @@ what an item names and what names it (the inverse: `blocks`, `children`) are bot
 them both ways, each related item with its state, and what it waits on first. A link to an id that was never
 recorded is kept, and said: what it names is not known to be finished.
 
+**Ids are text.** An item's id and a link's target are text. A whole number (never a boolean) in a relation's field, or
+in a key field declared `text`, is taken as its decimal text (`42` names `"42"`, the same item as `"42"`); a key field
+declared `integer` keeps its number. A float or a boolean there is refused, and the refusal says what to write
+(`id: 44.5 is not text: ... write id: str(data.id)`; `team: a relation names items by their ids, text or a whole
+number, not true: write team: str(data.team)`). `check` reads the newest 5,000 events and gives a finding
+(**ids-not-text**) for each projection's key field or relation field they give such a value, with the `str(...)` to
+write (`cli/spec_cmds.py`, `ids_not_ids`).
+
 **A run's item.** `ergostat.run` declares `item` a relation, for every block's runs, to an item of any projection: the
 item the run took (its start's `item`), inverse `runs` (the owner, 2026-11-30, docs/stories/04-item-work-log.md). The
 item index keeps each run's item in `run_links` (the item, the run, when it started: one small row a run, layout 20),

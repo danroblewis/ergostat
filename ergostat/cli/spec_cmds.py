@@ -93,6 +93,67 @@ def order_unset(path: Path, spec) -> list:
                     f"block.{b.name}") for b, f in asked if f not in held[b.takes.kind]]
 
 
+IDS_READ = 5000      # the newest events ``ids_not_ids`` reads (its cost bounded, never the whole record)
+
+
+def ids_not_ids(path: Path, spec, n: int = IDS_READ) -> list:
+    """A finding for each projection's key field and relation field that the newest ``n`` events give a value no id
+    is (a float, a boolean: a whole number is taken as its decimal text), which the fold refuses, with what to write
+    (``str(...)``). Loose: a record not read says nothing."""
+    from ..spec.changes import id_text
+    from ..spec.handlers import Each, evaluate, env_of
+    from ..spec.load import Problem
+    from ..store import Project, state_dir
+    kinds = [k for k in (getattr(spec, "items", None) or {}).values() if k.handlers is not None and k.kinds
+             and (k.key or any(not r.source for r in (k.relations or {}).values()))]
+    if not kinds:
+        return []
+    try:
+        m = mdl.load(path.parent)
+        if not state_dir(m.name, path.parent, make=False).is_dir():
+            return []
+        evs = Project(m).events.query(n=n)
+    except Exception:  # noqa: BLE001                 # a record that cannot be read says nothing here
+        return []
+
+    def bad(x) -> list:
+        xs = list(x) if isinstance(x, Each | list) else list(x.values()) if isinstance(x, dict) else [x]
+        out = []
+        for y in xs:
+            if isinstance(y, list):
+                out += bad(y)
+            elif y is not None and y != "" and not isinstance(y, dict) and id_text(y) is None:
+                out.append(y)
+        return out
+    out = []
+    for k in kinds:
+        rels = [r for r, x in (k.relations or {}).items() if not x.source]
+        seen: dict = {}                               # field -> [count, a value, the expression]
+        for e in evs:
+            try:
+                if not k.reads(e) or (ek := k.kind_of(e)) is None:
+                    continue
+                env = env_of(e, k)
+                asked = [(f, v) for f, v in zip(k.key or [], ek.key or [], strict=False)
+                         if k.declared.get(f) is not None and not k.declared[f].type.fits(evaluate(v, env))]
+                asked += [(r, ek.fields[r]) for r in rels if r in ek.fields]
+                for f, v in asked:
+                    got = bad(evaluate(v, env))
+                    if got:
+                        s = seen.setdefault(f, [0, got[0], v.text])
+                        s[0] += 1
+            except Exception:  # noqa: BLE001         # an expression that fails on one event: the fold says it
+                continue
+        for f, (c, x, text) in seen.items():
+            what = "a key field" if f in (k.key or []) else "a relation's field"
+            out.append(Problem("finding", f"projection {k.name}: {f} ({what}): {c} of the newest {len(evs)} events give "
+                               f"it {json.dumps(x, default=str)[:40]}, which no id is (an id is text, or a whole number "
+                               f"taken as its text), so the fold refuses them: write {f}: "
+                               f"{text if str(text).startswith('str(') else f'str({text})'}",
+                               getattr(k, "where", None), "ids-not-text", f"projection.{k.name}"))
+    return out
+
+
 def item_pages_gone(path: Path, spec) -> list:
     """A warning for each item's own page (a declared projection's ``dashboards: items:``) whose item the record does
     not hold (items come and go: never an error). Loose: a record not read, or a projection the item index does not
@@ -212,7 +273,8 @@ def check_yaml(args, path: Path) -> int:
         problems += metric_clashes(path, spec)    # a sensor's free series under a name the model now takes
     errors = [p for p in problems if p.level == "error"]
     if not errors:                                # calibration on the record; the extremes kept, a few seconds for the rest
-        problems += calibration(path) + order_unset(path, spec) + item_pages_gone(path, spec) + late(spec, wait=CHECK_WAIT)
+        problems += calibration(path) + order_unset(path, spec) + item_pages_gone(path, spec) + ids_not_ids(path, spec) \
+            + late(spec, wait=CHECK_WAIT)
         about(spec, problems)                     # last: every finding above carries the items about its part
     findings = [p for p in problems if p.level != "error"]
     from ..library.fetched import line

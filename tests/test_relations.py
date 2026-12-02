@@ -206,7 +206,7 @@ def test_relation_folding_adds_removes_and_sets():
     assert doc["blocked_by"] == ["ticket/7"]
     done, why = fold_event(doc, {"data": {"blocked_by": "ticket/7"}}, rules)
     assert why is None and done == []                        # nothing new: no change
-    for bad in ({"blocked_by": 3}, {"blocked_by": {"drop": "x"}}):
+    for bad in ({"blocked_by": 3.5}, {"blocked_by": True}, {"blocked_by": {"drop": "x"}}):   # (a whole number is an id)
         before = list(doc["blocked_by"])
         assert fold_event(doc, {"data": bad}, rules)[1] is not None and doc["blocked_by"] == before   # refused whole
     assert fold_event(doc, {"patch": [{"op": "remove", "path": "/blocked_by/0"}]}, rules)[1] is None   # or patch it

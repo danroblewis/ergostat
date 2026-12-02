@@ -542,8 +542,8 @@ Ordered by what matters most. Go through each after `check` is clean.
 
 **Dynamics**
 
-1. Each projection is one chain: in from outside at its first stock, out where the work ends, every move a flow
-   from stock to stock (rework included).
+1. Each projection a goal reads is one chain: in from outside at its first stock, out where the work ends, every move a
+   flow from stock to stock (rework included). One no goal reads is an entity, never chained (AGENT-GUIDE.md 3p).
 2. Each projection arrives from a cloud once: no second inflow from outside counting the same projection into a later state
    (`projection-enters-many-times`), unless the record shows items arriving there; few clouds, each really outside
    (`many-cloud-inflows`).
@@ -599,8 +599,12 @@ mechanism, a prediction or a stock it fills)
    shown.
 4. Every field gets a value on some object: its path exists in the events that map it.
 5. Two writers of one field (or of `state`) are ordered by the event's own time (`time:`), or agree.
-6. The key is the object's identity (account, region, the thing's id), never an event's id.
-7. A description is welcome, never a reason to send it back.
+6. The key is the object's identity (account, region, the thing's id), never an event's id. An id that may be a float
+   or a boolean is said as text (`str(data.id)`); a whole number is taken as its text already.
+7. One thing per projection: a projection holds only its own thing's facts. Another thing with its own identity and
+   lifecycle (an incident beside a team) is a projection of its own; a reference to it is its key in a field declared
+   a relation (or `from:` an event naming both), never a copy of its title, severity or other fields.
+8. A description is welcome, never a reason to send it back.
 
 ## 6. What ergostat does not help with yet
 

@@ -56,7 +56,10 @@ findings. Read the YAML against them, and check these:
    projection folds by the event's own time (`time:`), or they agree; else a late, older event overwrites a newer one.
 6. **The key is the object's identity.** An account, a region and the thing's own id, not an event's or a request's id
    (an object per event is the sign).
-7. A description is welcome, but its absence is never a reason to send it back.
+7. **One thing per projection.** It holds its own thing's facts only. Another thing with its own identity and lifecycle
+   (an incident beside a team) is a projection of its own, and a reference to it is its key in a field declared a
+   relation (or `from:` an event naming both), never a copy of its title or other fields, which goes stale.
+8. A description is welcome, but its absence is never a reason to send it back.
 
 ## Your verdict
 

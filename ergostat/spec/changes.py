@@ -146,10 +146,28 @@ def rule_ops(doc: dict, key: str, value, rule: str, bound: int | None = None, ac
     raise PatchError(f"{key}: no fold rule {rule!r}")
 
 
+class IdError(PatchError):
+    """A relation's field given something that is not an id: text, or a whole number (taken as its decimal text)."""
+
+
+def id_text(x):
+    """An id as text: text as it is, a whole number (never a boolean) as its decimal text (``42`` names ``"42"``);
+    anything else None (not an id)."""
+    if isinstance(x, str):
+        return x or None
+    if type(x) is int:
+        return str(x)
+    return None
+
+
 def _ids(key: str, v) -> list[str]:
-    got = v if isinstance(v, list) else [v]
-    if not all(isinstance(x, str) and x for x in got):
-        raise PatchError(f"{key}: a relation names items by their ids (text), not {json.dumps(v, default=str)[:60]}")
+    got = [id_text(x) for x in (v if isinstance(v, list) else [v])]
+    if not all(got):
+        said = (f"{key}: a relation names items by their ids, text or a whole number, not "
+                f"{json.dumps(v, default=str)[:60]}")
+        err = IdError(f"{said}: say it as text, str(...)")
+        err.said = said
+        raise err
     return got
 
 
