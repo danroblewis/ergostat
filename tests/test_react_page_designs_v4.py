@@ -31,6 +31,12 @@ def level(pg, n: str) -> None:
     assert n in head.locator("dt", has_text="level").first.locator("xpath=following-sibling::dd").inner_text()
 
 
+def gone(pg, title: str) -> None:
+    """Not drawn once answered: a panel left out while it has nothing to say (quiet) is drawn loading until its query
+    answers, which may come after the page's other panels; waited for, never read in that moment."""
+    panel(pg, title).first.wait_for(state="detached", timeout=WAIT)
+
+
 def test_the_switch_to_v4_draws_level_1(browser, site):
     pg = opened(browser, site + "/overview")
     choice = pg.locator("#when select[aria-label='Page design']")
@@ -127,11 +133,11 @@ def test_v4_one_of_ergostats_own_projections_says_what_ergostat_does_with_it(bro
     level(pg, "3")
     present(pg, "What ergostat does with it")
     panel(pg, "What ergostat does with it").get_by_text("engine faults", exact=False).wait_for(timeout=WAIT)
-    assert panel(pg, "What the model built on it").count() == 0
+    gone(pg, "What the model built on it")
     assert pg.get_by_text("Nothing in the model reads it yet").count() == 0
     assert settled(pg) == []
     pg.close()
     pg = opened(browser, site + "/task?design=v4")                     # (the model's own: no such panel)
     present(pg, "What the model built on it")
-    assert panel(pg, "What ergostat does with it").count() == 0
+    gone(pg, "What ergostat does with it")
     pg.close()
