@@ -151,7 +151,9 @@ def pairs(sets: dict) -> set:
     out = set()
     for k, v in sets.items():
         hits = set()
-        for x in v if len(v) <= 4 * SKETCH else list(v)[:4 * SKETCH]:
+        # (past 4 sketches' worth, the values of smallest hash: coordinated with the sketches, and the same values
+        # whatever order the set holds them in)
+        for x in v if len(v) <= 4 * SKETCH else sorted(v, key=lambda x: (h64(x), x))[:4 * SKETCH]:
             hits |= inv.get(h64(x), set())
         out |= {(k, o) for o in hits if o != k}
     return out
@@ -160,13 +162,20 @@ def pairs(sets: dict) -> set:
 def test(sets: dict, U: Counter, cand: set) -> dict:
     """Each ordered pair ``(a, b)`` of ``cand`` tested for ``a ⊆ b``: ``{(a, b): {shared, contained, p, kept}}``, kept
     when beyond chance (at ``Q`` over every pair) and most of ``a``'s values ``b``'s (``FLOOR``)."""
+    from .infer import spread
     out, ps, keys = {}, [], []
+    kind: dict = {}
+
+    def space_of(k):                 # (a side's commonest kind of value, over 50 of its values spread in sorted order)
+        if k not in kind:
+            c = Counter(space(v) for v in spread(sorted(sets[k]), 50))
+            kind[k] = min(c.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+        return kind[k]
     for a, b in sorted(cand):
         A, B = sets[a], sets[b]
         if not A or not B:
             continue
-        sa = Counter(space(v) for v in list(A)[:50]).most_common(1)[0][0]
-        sb = Counter(space(v) for v in list(B)[:50]).most_common(1)[0][0]
+        sa, sb = space_of(a), space_of(b)
         if sa != sb:
             continue
         x = len(A & B)
@@ -288,9 +297,8 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
 
 
 def _shape(vals: set, value_shape) -> str:
-    from .infer import SEP
-    c = Counter(value_shape(v.split(SEP, 1)[-1]) for v in list(vals)[:500])
-    return c.most_common(1)[0][0] if c else ""
+    from .infer import commonest_shape
+    return commonest_shape(vals)
 
 
 def follow(spans: dict, of: dict, seed: int = 0) -> tuple[float, float, int]:

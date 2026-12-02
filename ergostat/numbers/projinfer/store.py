@@ -167,7 +167,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
                         f[4][sx] = [t, t, 1]
                     else:
                         f[5] += 1
-            for x in seen:
+            for x in sorted(seen):
                 g = vcs.get(x)
                 if g is None:
                     vcs[x] = [1, int(e.get("seq") or 0)]
@@ -184,7 +184,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
         _sample(c, rows_in)
         n_vc = c.execute("select count(*) from vc").fetchone()[0]
         if n_vc > VALUES:
-            c.execute("delete from vc where v in (select v from vc order by (n > 1), last limit ?)", (n_vc - VALUES,))
+            c.execute("delete from vc where v in (select v from vc order by (n > 1), last, v limit ?)", (n_vc - VALUES,))
         if events is None:
             seqs = [int(e["seq"]) for e in evs if e.get("seq") is not None]
             cursor = max([cursor, *seqs])
@@ -395,7 +395,7 @@ def _merge_profiles(c, got: dict) -> None:
 
 def profiles(c) -> dict:
     """Every field's value profile (``profile.Profile``), and the universe's."""
-    return {path_: pf.Profile.load(p) for path_, p in c.execute("select path, p from prof")}
+    return {path_: pf.Profile.load(p) for path_, p in c.execute("select path, p from prof order by path")}
 
 
 def fields_waiting(c) -> int:
@@ -407,7 +407,8 @@ def fields_waiting(c) -> int:
 
 def families_due(c) -> list[str]:
     """Families due a key search: new with enough events, or grown by a quarter since their last search."""
-    return [r[0] for r in c.execute("select fam from fam where (searched = 0 and n >= ?) or (searched > 0 and n >= ? * searched)",
+    return [r[0] for r in c.execute("select fam from fam where (searched = 0 and n >= ?) or (searched > 0 and n >= ? * searched) "
+                                    "order by fam",
                                     (FAMILY_MIN, GROW))]
 
 
@@ -430,4 +431,4 @@ def sample_events(c, fams: list[str] | None = None) -> list[dict]:
 
 def value_index(c) -> dict:
     from collections import Counter
-    return Counter(dict(c.execute("select v, n from vc")))
+    return Counter(dict(c.execute("select v, n from vc order by v")))

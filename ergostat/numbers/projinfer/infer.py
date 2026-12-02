@@ -680,7 +680,7 @@ def family_keys(rows, cls) -> dict:
                 if k < 0.9 * len(ix) or not p.startswith("data.") or "[" in p or p.endswith("~last"):
                     continue
                 vals = {str(scalar(rows[i].get(p))) for i in ix}
-                if not vals or not all(keyable(x) for x in list(vals)[:200]) or len(vals) < max(2, 0.5 * len(ix)):
+                if not vals or not all(keyable(x) for x in spread(sorted(vals), 200)) or len(vals) < max(2, 0.5 * len(ix)):
                     continue
                 if all(NUM_RE.match(x) for x in vals) and sorted(len(x) for x in vals)[len(vals) // 2] < 3:
                     continue
@@ -739,9 +739,14 @@ def lifecycle_kin(a: str, b: str, subj: dict, core: dict) -> bool:
         return False                               # (two sequences of one source, issues and pulls: never one)
     if a in FAMILY_KEYED and b in FAMILY_KEYED and ka == FAMILY_KEYED[a] and kb == FAMILY_KEYED[b]:
         return True                                # keyed by their source's key, found across them
-    sa = Counter(value_shape(v.split(SEP, 1)[-1]) for v in list(core[a])[:500]).most_common(1)[0][0]
-    sb = Counter(value_shape(v.split(SEP, 1)[-1]) for v in list(core[b])[:500]).most_common(1)[0][0]
-    return sa == sb
+    return commonest_shape(core[a]) == commonest_shape(core[b])
+
+
+def commonest_shape(vals) -> str:
+    """The commonest shape of a set of key values (``value_shape``), read over at most 500 of them spread over the set
+    in its sorted order (never a set's own order, which differs from run to run), a tie the least shape."""
+    c = Counter(value_shape(v.split(SEP, 1)[-1]) for v in spread(sorted(vals), 500))
+    return min(c.items(), key=lambda kv: (-kv[1], kv[0]))[0] if c else ""
 
 
 def join(rows, times, cls, subj, universe):
@@ -1001,6 +1006,23 @@ def validate(rows, times, item_rows, fold_, life_set):
 # The whole
 
 
+def reset() -> None:
+    """The module's state of one search (and joins' and draft's) forgotten: each inference starts from nothing, so that
+    the same events give the same projections whatever was inferred before in the process."""
+    global WINDOW, UNIT, cls_of_row
+    from . import draft, joins
+    LABELS.clear()
+    FAM_ST.clear()
+    EVENT_IDS.clear()
+    COARSE.clear()
+    FAMILY_KEYED.clear()
+    DOMAIN.clear()
+    DOMAINS.clear()
+    WINDOW, UNIT, cls_of_row = None, None, []
+    joins._CLS_SET.clear()
+    draft.SKIPPED.clear()
+
+
 def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None) -> dict:
     """The projections the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
     numbers by field: ``vkey(p, x, {})``); else counted over the rows. ``profiles``: each field's value profile over
@@ -1009,9 +1031,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
     and last times (the store's span; else the rows'): an object's life cut by either is censored there."""
     import time as _t
     tm = {}
-    LABELS.clear()
-    COARSE.clear()
-    FAM_ST.clear()
+    reset()
     global WINDOW
     WINDOW = tuple(window) if window else ((min(times), max(times)) if times else None)
     t0 = _t.perf_counter()

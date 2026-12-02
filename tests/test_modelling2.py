@@ -806,3 +806,70 @@ def test_two_candidates_taking_the_same_events_with_the_same_keys_are_one():
     assert m2.duplicate(b, [a, b])["name"] == "order"
     assert m2.duplicate(a, [a, b]) is None                   # (the better one is kept)
     assert m2.duplicate(c, [a, c]) is None                   # other events: another kind of object named by one id
+
+
+def _det_records(tmp_path: Path) -> list[list[dict]]:
+    """Two small records as a stream delivers them: orders beside jobs keyed by three fields; feature flags among builds."""
+    out = []
+    for n, fill in enumerate([lambda p: (orders(p, 60), _jobs(p, 120)), lambda p: flags(p, 80, noise=2)]):
+        (tmp_path / f"rec{n}").mkdir()
+        p = project(tmp_path / f"rec{n}")
+        fill(p)
+        out.append([{k: e.get(k) for k in ("id", "time", "type", "source", "item", "causedby", "data")}
+                    for e in p.events.query(n=None)])
+    return out
+
+
+def _det_infer(records: list[list[dict]], order: list[int]) -> dict:
+    """The inference as modelling2 runs it (the record folded in two chunks, the key search when a family is due, the
+    candidates drafted and validated), on each record of ``order`` in turn in this process: each one's drafts and
+    candidates as text, by its index."""
+    import tempfile
+    got: dict = {}
+    for k in order:
+        with tempfile.TemporaryDirectory(prefix="m2det-") as tmp:
+            d = Path(tmp)
+            (d / "ergostat.yaml").write_text("name: det\n")
+            (d / "state").mkdir()
+            p =Project(mdl.load(d), d / "state")
+            db = d / "infer.db"
+            evs = [{**e, "seq": i + 1} for i, e in enumerate(records[k])]
+            half = len(evs) // 2
+            for part in (evs[:half], evs[half:]):
+                st.fold(p, events=part, path=db)
+                with st.opened(p, db) as c:
+                    due = st.families_due(c)
+                if due:
+                    m2.search(None, db)
+                    m2.draft_candidates(p, db)
+                    m2.validate_all(p, 0.95, most=1000, path=db)
+            with st.opened(p, db) as c:
+                drafts, cands = st.meta(c, "drafts", {}), st.meta(c, "candidates", {})
+        for x in cands.values():
+            x.pop("checked", None)                     # (when it was checked: a time)
+        got.setdefault(str(k), []).append(json.dumps({"drafts": drafts, "candidates": cands}, sort_keys=True))
+    return got
+
+
+def test_the_inference_is_the_same_whatever_the_hash_seed_and_whatever_ran_before(tmp_path):
+    """Same events in, same projections out: under other hash seeds (a set's order differs with them), and with
+    another record inferred before it in the same process (nothing of one search is left for the next)."""
+    import os
+    import subprocess
+    import sys
+    records = _det_records(tmp_path)
+    assert all(len(r) > 300 for r in records)
+    f = tmp_path / "records.json"
+    f.write_text(json.dumps(records))
+    here = _det_infer(records, [0, 1, 0, 1])
+    assert here["0"][0] == here["0"][1] and here["1"][0] == here["1"][1]
+    assert '"state": "validated"' in here["0"][0] and '"state": "validated"' in here["1"][0]   # (it found something)
+    code = ("import json, sys; from tests import test_modelling2 as t; "
+            "print(json.dumps(t._det_infer(json.load(open(sys.argv[1])), json.loads(sys.argv[2]))))")
+    root = Path(__file__).resolve().parents[1]
+    for seed, order in (("1", [1, 0]), ("2", [0, 1])):
+        r = subprocess.run([sys.executable, "-c", code, str(f), json.dumps(order)], cwd=root, capture_output=True,
+                           text=True, env={**os.environ, "PYTHONHASHSEED": seed}, timeout=600)
+        assert r.returncode == 0, r.stderr[-3000:]
+        there = json.loads(r.stdout.strip().splitlines()[-1])
+        assert there["0"] == here["0"][:1] and there["1"] == here["1"][:1], seed

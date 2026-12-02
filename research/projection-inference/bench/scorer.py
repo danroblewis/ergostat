@@ -48,6 +48,12 @@ STATE_OK = 0.8
 SPLIT_SHARE = 0.1
 
 
+def top(c: Counter):
+    """A counter's commonest value and its count, a tie the least by its text: never the counter's order, which follows
+    a set's (it differs with the hash seed), so that the same output is scored the same every run."""
+    return min(c.items(), key=lambda kv: (-kv[1], str(kv[0])))
+
+
 def score(truth: dict, projections: list[dict], key: dict) -> dict:
     E_T: dict = defaultdict(set)
     objs_of: dict = {}                      # (eid, type) -> {obj: state}
@@ -70,7 +76,7 @@ def score(truth: dict, projections: list[dict], key: dict) -> dict:
             major.append(None)
             share.append(0.0)
             continue
-        t, n = c.most_common(1)[0]
+        t, n = top(c)
         major.append(t if t is not None and n >= 0.5 * len(m) else None)
         share.append(n / len(m))
     # true type -> projection hits
@@ -137,7 +143,7 @@ def _objects(t: str, es: set, m: dict, objs_of: dict) -> dict:
     """Grouping (each true object in one inferred object, each inferred object one true one's) and the states."""
     C: dict = defaultdict(Counter)
     n_a, n_x = Counter(), Counter()
-    both = [e for e in es if e in m]
+    both = [e for e in sorted(es) if e in m]
     for e in both:
         A, X = objs_of[(e, t)], m[e]
         for a in A:
@@ -150,11 +156,11 @@ def _objects(t: str, es: set, m: dict, objs_of: dict) -> dict:
     for a, c in C.items():
         for x, k in c.items():
             Cx[x][a] = k
-    complete = sum(1 for a in n_a if C[a] and C[a].most_common(1)[0][1] >= KEY_OK * n_a[a])
-    pure = sum(1 for x in n_x if Cx[x] and Cx[x].most_common(1)[0][1] >= KEY_OK * n_x[x])
+    complete = sum(1 for a in n_a if C[a] and top(C[a])[1] >= KEY_OK * n_a[a])
+    pure = sum(1 for x in n_x if Cx[x] and top(Cx[x])[1] >= KEY_OK * n_x[x])
     c_share, p_share = complete / max(1, len(n_a)), pure / max(1, len(n_x))
     # states: each true object's events through its best inferred object
-    best = {a: c.most_common(1)[0][0] for a, c in C.items() if c}
+    best = {a: top(c)[0] for a, c in C.items() if c}
     pairs = []
     for e in both:
         for a, ts in objs_of[(e, t)].items():
@@ -165,14 +171,14 @@ def _objects(t: str, es: set, m: dict, objs_of: dict) -> dict:
     for x, y in pairs:
         by_i[x][y] += 1
         by_t[y][x] += 1
-    spure = sum(c.most_common(1)[0][1] for c in by_i.values()) / len(pairs) if pairs else 0.0
-    scomp = sum(c.most_common(1)[0][1] for c in by_t.values()) / len(pairs) if pairs else 0.0
+    spure = sum(top(c)[1] for c in by_i.values()) / len(pairs) if pairs else 0.0
+    scomp = sum(top(c)[1] for c in by_t.values()) / len(pairs) if pairs else 0.0
     return {"key_complete": round(c_share, 3), "key_pure": round(p_share, 3),
             "key_ok": c_share >= KEY_OK and p_share >= KEY_OK,
             "obj_split": len(n_a) - complete, "obj_merged": len(n_x) - pure, "items": len(n_x),
             "states_purity": round(spure, 3), "states_completeness": round(scomp, 3),
             "states_ok": bool(pairs) and spure >= STATE_OK and scomp >= STATE_OK,
-            "_as_true": ({x: c.most_common(1)[0][0] for x, c in by_i.items()},
+            "_as_true": ({x: top(c)[0] for x, c in by_i.items()},
                          {s for e in es for s in objs_of[(e, t)].values() if s is not None})}
 
 
