@@ -840,14 +840,24 @@ def is_reading(rows, times, idx_by_item) -> bool:
         gaps += [b - a for a, b in zip(ts, ts[1:]) if b > a]
     if not gaps:
         return False
-    # per value (the spike's improvement 4): most objects' events recur at a steady interval, each object's own
-    steady = []
+    # per value (the spike's improvement 4): most objects' events recur at a steady interval, each object's own. A
+    # series seen three or four times counts when its gaps are all within a tenth of the interval a long steady series
+    # of the class keeps (a sample of whole series holds short ones too: a volume that lived a quarter of an hour, read
+    # every four minutes like the volumes that lived all day; three steps of one life a few seconds apart are not)
+    steady, short, beat = [], [], []
     for ix in idx_by_item.values():
         ts = sorted({times[i] for i in ix})
         if len(ts) >= 5:
             g = sorted(b - a for a, b in zip(ts, ts[1:]))
             med = g[len(g) // 2]
             steady.append(med > 0 and (g[3 * len(g) // 4] - g[len(g) // 4]) / med < 0.5)
+            if steady[-1]:
+                beat.append(med)
+        elif len(ts) >= 3:
+            short.append(sorted(b - a for a, b in zip(ts, ts[1:])))
+    for g in short:
+        if g[0] > 0 and all(any(abs(x - b) <= 0.1 * b for b in beat) for x in g):
+            steady.append(True)
     if len(steady) >= 3 and sum(steady) >= 0.6 * len(steady):
         return True
     if sorted(per)[len(per) // 2] < 8:

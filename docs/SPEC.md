@@ -9382,7 +9382,8 @@ element), `fields:` the state (a word field the events carry, or the kind of eve
 12 attributes and changing fields, `events:` one kind a class, its `when:` the class's source, type and
 discriminators. Its finished states are left to the record (declared, `check`'s `wait-unexplained` would ask why its
 items wait in its first state). Rejected at once: **readings** (every class a series at a steady interval, each
-object's own; or events that carry measurements, most of their values numbers, with no word changing state within an
+object's own, a series seen only three or four times counting when its gaps keep the beat of the class's long series:
+a volume that lived a quarter of an hour, read as often as the others; or events that carry measurements, most of their values numbers, with no word changing state within an
 object: shown as metrics, never items, unless the owner writes one; a quantity with its unit, `128Mi`, is never a
 name), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
 cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key), and too

@@ -506,3 +506,18 @@ def test_an_infer_db_from_before_is_upgraded(tmp_path):
         assert c.execute("select count(*) from sample where h is null and r is null").fetchone()[0] == 0
         assert c.execute("select count(*) from sample where h is not null").fetchone()[0] > 0
     assert st.fold(None, events=evs[500:], path=db)["read"] == len(evs) - 500
+
+
+def test_a_short_series_read_at_the_beat_of_the_long_ones_is_a_reading():
+    """A volume that lived a quarter of an hour, read three times every four minutes, beside volumes read all day at
+    that beat: readings, all of them. Three steps of one life a few seconds apart are not."""
+    times, idx = [], {}
+    for v in range(2):
+        idx[f"long{v}"] = list(range(len(times), len(times) + 50))
+        times += [v + 240.0 * k for k in range(50)]
+    for v in range(4):
+        idx[f"short{v}"] = list(range(len(times), len(times) + 3))
+        times += [1000.0 * v + 240.0 * k for k in range(3)]
+    assert inf.is_reading(None, times, idx)
+    steps = {f"run{v}": [3 * v, 3 * v + 1, 3 * v + 2] for v in range(40)}
+    assert not inf.is_reading(None, [100.0 * v + 3 * k for v in range(40) for k in range(3)], steps)
