@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from ..durations import human, parse_duration
 from ..show import ago, c, table
@@ -381,20 +382,62 @@ def cmd_residual(args) -> int:
     return 0
 
 
-RECORD = ("events.db", "events.db-shm", "events.db-wal",
-          "measurements.db", "measurements.db-shm", "measurements.db-wal", "measurements.backend",   # (an old record's)
-          "events", "archive", "measurements.forgotten.json", "run.log", "transcripts.json",   # events/: segments.py
-          "items",                                                                        # items/: the item index
-          "measurements.backfilled.db", "measurements.backfilled.db-shm", "measurements.backfilled.db-wal",
-          "itemmetrics.json")                                                             # their checkpoint: itemmetrics.py
+# What ``ergostat reset`` keeps in the state folder: what names this project to the world, or what the owner (or the
+# world) settled there; never anything worked out from the record. Everything else there is the record or derived from
+# it (the events, the item index, the query cache, modelling's state and candidates, findings, the ladder's, the
+# inbox's, the leases' and the daemons' state, the block programs' own folders, logs, snapshots, caches, locks) and is
+# forgotten: so a file a new part of ergostat writes is forgotten too, unless it is added here.
+KEEP = {
+    "repo.json": "which repository this folder is the record of (ergostat projects, compact --projects)",
+    "instance": "this ergostat's instance id, which other ergostats composing it as a remote know it by",
+    "intake.token": "the token collectors and webhooks push events with: a new one would refuse them all",
+    "remote-tokens.json": "the tokens the owner gave the consumers of this project's remote API",
+    "ai_hold.json": "the AI provider's usage limit, which a reset does not lift",
+    "stopped": "the owner's stop on purpose: the outer watcher leaves the engine stopped",
+}
+
+
+def reset_plan(d: Path) -> tuple[list[Path], list[str]]:
+    """What a reset of the state folder ``d`` forgets (every entry but ``KEEP``'s) and the names it keeps."""
+    entries = sorted(d.iterdir()) if d.is_dir() else []
+    return [x for x in entries if x.name not in KEEP], [x.name for x in entries if x.name in KEEP]
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def kept_runs_going(d: Path) -> list[str]:
+    """The runs a keeper still holds in the state folder ``d`` (``runs: outlive_engine``, and kept daemons' in
+    ``daemons/KEY/runs``) whose process group is alive: a reset would pull their folders from under them."""
+    from ..compute.worker import keeper
+    going = []
+    for root in [d, *sorted(x for x in (d / "daemons").glob("*") if x.is_dir() and not x.is_symlink())]:
+        runs = root / "runs"
+        for r in sorted(runs.iterdir()) if runs.is_dir() and not runs.is_symlink() else ():
+            if not keeper.RUN.fullmatch(r.name) or not (r / "run.json").is_file() or keeper.ended(str(r)) is not None:
+                continue
+            try:
+                pgid = int((r / "pgid").read_text().strip())
+            except (OSError, ValueError):
+                continue                                         # (never started: nothing going)
+            if _group_alive(pgid):
+                going.append(r.name)
+    return going
 
 
 def cmd_reset(args) -> int:
-    """``ergostat reset``: forget this project's record (every event, item and measurement, and the
-    agents' logs) and start from nothing. Only what ergostat wrote there is deleted, by name; the
-    project's own files (and anything its programs keep, like an example's run/) are not touched.
-    This project's series in VictoriaMetrics are deleted first; a server that is away refuses the reset, and
-    nothing is deleted."""
+    """``ergostat reset``: forget this project's record and everything worked out from it, and start from nothing.
+    Everything in the project's state folder is deleted but ``KEEP`` (what names the project to the world, and what
+    the owner settled there); the repository is never touched. This project's series in VictoriaMetrics are deleted
+    first; a server that is away refuses the reset, and nothing is deleted. Refused while the engine runs, or while
+    runs left going by their keepers still do."""
     import shutil
 
     from ..runner import running_pid
@@ -403,14 +446,25 @@ def cmd_reset(args) -> int:
     if running_pid(p):
         print("it is running: stop it first (ergostat run --stop, or Ctrl-C), then reset", file=sys.stderr)
         return 2
-    gone = [p.dir / n for n in RECORD if (p.dir / n).exists()]
-    logs = p.dir / "logs"
+    d = Path(p.dir)
+    repo = Path(p.model.path).resolve().parent if getattr(p.model, "path", None) else None
+    if repo is not None and (repo == d.resolve() or d.resolve() in repo.parents):
+        print(f"ergostat reset: the record's folder {d} holds the repository {repo}; nothing was reset", file=sys.stderr)
+        return 2
+    if going := kept_runs_going(d):
+        print(f"ergostat reset: {len(going)} run(s) left going by their keepers still run "
+              f"({', '.join(x[:8] for x in going)}): stop them first (ergostat run --stop --runs), then reset",
+              file=sys.stderr)
+        return 2
+    gone, kept = reset_plan(d)
     vm = p.measurements
+    keeps = "".join(f"\n  {n}: {KEEP[n]}" for n in kept)
     if not args.yes:
-        what = ", ".join(x.name for x in gone) + (", logs/" if logs.is_dir() else "")
-        print(f"this forgets {p.model.name}'s record in {p.dir}: {what or 'nothing is there'}"
-              + f"; and every reading of project {vm.project} in VictoriaMetrics at {vm.base}"
-              + ".\nergostat reset --yes to do it")
+        what = ", ".join(x.name + ("/" if x.is_dir() and not x.is_symlink() else "") for x in gone)
+        print(f"this forgets {p.model.name}'s record in {d}: {what or 'nothing is there'}"
+              + f"; and every reading of project {vm.project} in VictoriaMetrics at {vm.base}."
+              + (f"\nit keeps:{keeps}" if kept else "")
+              + "\nergostat reset --yes to do it")
         return 0
     try:
         vm.drop()
@@ -419,12 +473,17 @@ def cmd_reset(args) -> int:
               "nothing was reset: start the server and reset again", file=sys.stderr)
         return 1
     for f in gone:
-        shutil.rmtree(f) if f.is_dir() else f.unlink()
-    if logs.is_dir():
-        shutil.rmtree(logs)
-    print(f"forgot {p.model.name}'s record ({p.dir}); the next run starts from nothing")
+        if f.is_dir() and not f.is_symlink():
+            shutil.rmtree(f, ignore_errors=True)
+        else:
+            f.unlink(missing_ok=True)
+    left = [x.name for x in reset_plan(d)[0]]
+    print(f"forgot {p.model.name}'s record ({d}): everything in its folder but what names the project; "
+          "the next run starts from nothing" + (f"\nkept:{keeps}" if kept else ""))
+    if left:
+        print(f"ergostat reset: could not delete {', '.join(left)} in {d}", file=sys.stderr)
+        return 1
     return 0
-
 
 
 def cmd_compact(args) -> int:

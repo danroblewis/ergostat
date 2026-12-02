@@ -713,6 +713,8 @@ class Server:
 
 def serve(root: Path, inp=None, out=None) -> int:
     inp, out = inp or sys.stdin, out or sys.stdout
+    from .tempdirs import sweep_soon
+    sweep_soon()                                        # (try_use's scratch copies older than a day)
     s = Server(root)
     for line in inp:
         line = line.strip()

@@ -74,7 +74,7 @@ def load(tmp_path, text=MODEL):
 
 def project(tmp_path, text=MODEL):
     load(tmp_path, text)
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     return Project(mdl.load(tmp_path))
 
 

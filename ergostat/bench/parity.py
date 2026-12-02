@@ -22,10 +22,12 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 import time
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -132,6 +134,7 @@ class Claude:
     def __init__(self, model: str = "sonnet", timeout: float = 300.0, repo: Path | None = None):
         self.model, self.timeout, self.repo = model, timeout, repo
         self.empty = Path(tempfile.mkdtemp(prefix="ergostat-parity-"))
+        weakref.finalize(self, shutil.rmtree, self.empty, True)     # (removed with it: never left behind)
 
     def ask(self, system: str, prompt: str, tools: list | tuple = ()) -> Reply:
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:

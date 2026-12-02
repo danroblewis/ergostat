@@ -1065,6 +1065,20 @@ that is gone (its parent folder is there and it is not: an unmounted drive is no
 with their sizes; `--yes` lists them, then deletes those folders and nothing else (a symlink, a folder without a
 `repo.json`, or whose repository is there, is never touched).
 
+`ergostat reset` forgets a project's record and everything worked out from it: the state folder is emptied but for a
+short keep-list (`cli/record.py`, `KEEP`), so a file any part of ergostat writes there later is forgotten by default.
+It keeps `repo.json` (which repository the folder is), `instance` (the id other ergostats know it by as a remote),
+`intake.token` and `remote-tokens.json` (what collectors, webhooks and remote consumers hold), `ai_hold.json` (the
+provider's usage limit, which a reset does not lift) and `stopped` (a stop on purpose, so the outer watcher does not
+start it meanwhile). Everything else goes: the events, the item index, the events query cache (`eventquery.db`),
+`extremes.*`, modelling's state and candidates (`modelling/`, `modelling2/`), findings, residuals, the inbox's,
+ladder's, leases' and daemons' state, `runs/`, `library/` (a block program's own state under
+`ERGOSTAT_STATE_DIR`: it is of the record it wrote to, and starts over with it), snapshots, caches, `good/`,
+`remotes/` (fetched again), locks and logs. Without `--yes` it lists each name it would forget and each it keeps, with
+why; with `--yes` it deletes the project's series in VictoriaMetrics first (below), then the rest, and says what it
+kept. It is refused while the engine runs, while a run left going by its keeper (`runs: outlive_engine`, a kept daemon)
+is alive, and when the state folder holds the repository.
+
 **Events.** `segments` (the default) is an append-only log in `<state>/events/`: the newest events
 in `head.jsonl`, appended under a file lock by whichever process records them (the runner, the
 page, the command line); every 32,768 events sealed into a segment of gzip blocks (512 events a

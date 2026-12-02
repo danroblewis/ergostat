@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import tempfile
+import weakref
 from pathlib import Path
 
 from . import boxed, replay
@@ -102,6 +104,7 @@ def runner(code: str):
         if got.exit not in (0, None):
             raise RuntimeError(f"exited {got.exit}: {got.stderr.strip()[-200:]}")
         return replay.parsed(got.stdout)
+    weakref.finalize(decide, shutil.rmtree, d, True)     # (its folder goes with it: never left behind)
     return decide
 
 

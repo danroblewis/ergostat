@@ -70,6 +70,15 @@ def _edit(text: str, after: dict) -> dict:
 
 
 def trial(world: str, seed: int, family: str, kind: str, work: Path | None = None) -> Trial:
+    """One trial, in ``work``, or in a temporary folder of its own removed when it ends (each trial is a whole
+    record: thousands of them left behind filled the temporary folder)."""
+    if work is not None:
+        return _trial(world, seed, family, kind, work)
+    with tempfile.TemporaryDirectory(prefix="ergostat-judge-", ignore_cleanup_errors=True) as tmp:
+        return _trial(world, seed, family, kind, Path(tmp))
+
+
+def _trial(world: str, seed: int, family: str, kind: str, work: Path) -> Trial:
     case = tt.cases()[world]
     rng = random.Random(f"{world}:{seed}:{family}")
     truth = case.form()
@@ -83,7 +92,6 @@ def trial(world: str, seed: int, family: str, kind: str, work: Path | None = Non
         if delayed is None:
             raise ValueError(f"{world} has no delay")
         df.plant(written, truth, {"kind": "delay-missing", "flow": delayed})
-    work = work or Path(tempfile.mkdtemp(prefix="ergostat-judge-"))
     s = rc.prepare(case, work, seed=seed, rounds=0, train_h=TRAIN, round_h=HOLD, forecast_h=HOLD * TRIES, damaged=written)
     text = s.p.model.path.read_text(encoding="utf-8")
     after = fm.copy_of(written)

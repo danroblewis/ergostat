@@ -179,7 +179,8 @@ def test_an_estimate_far_from_the_value_written_widens_its_spread():
 def write_tmp(text):
     import tempfile
     from pathlib import Path
-    d = Path(tempfile.mkdtemp())
+    from tests.conftest import scratch_dir
+    d = scratch_dir()
     return write(d, text)
 
 

@@ -113,7 +113,8 @@ def test_the_gate_refuses_what_worsens_the_whole_or_near_what_it_touches_and_say
     from pathlib import Path
 
     from ergostat.spec import read
-    d = Path(tempfile.mkdtemp())
+    from tests.conftest import scratch_dir
+    d = scratch_dir()
     spec, _ = read(write(d, TWO))
     g = gt.check(spec, fit(0.5, queue=0.1, backlog=0.9), fit(0.5, queue=0.3, backlog=0.7), ["parameter.k"])
     assert g["whole"]["before"] == g["whole"]["after"] == pytest.approx(0.5)     # the whole no worse ...

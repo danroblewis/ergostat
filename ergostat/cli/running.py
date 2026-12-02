@@ -142,6 +142,8 @@ def cmd_run(args) -> int:
         return 0
     from ..watcher import STOPPED
     (p.dir / STOPPED).unlink(missing_ok=True)           # started: a stop on purpose is over
+    from ..tempdirs import sweep_soon
+    sweep_soon()                                        # ergostat's temporary folders left over a day
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(1))
     from ..spec.watchdog import heartbeat, startup

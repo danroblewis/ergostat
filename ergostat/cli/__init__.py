@@ -361,9 +361,18 @@ def build() -> argparse.ArgumentParser:
     cp.add_argument("--yes", action="store_true", help="with --projects: delete them")
     cp.add_argument("--reindex", action="store_true", help="fold the item index again from the record (it is rebuilt "
                                                           "whenever it is missing; the record is the truth)")
-    rs = topic("reset", cmd_reset, "Forget this project's record (events, items, logs, and its series "
-                                           "in VictoriaMetrics) and start from nothing",
-               named=False)
+    rs = topic("reset", cmd_reset, "Forget this project's record and all that is worked out from it (everything in "
+                                           "its state folder but what names the project, and its series in "
+                                           "VictoriaMetrics) and start from nothing",
+               named=False,
+               desc="Forget this project's record and everything worked out from it, and start from nothing: every "
+                    "file and folder in its state folder (~/.ergostat/NAME-HASH: the events, the item index, the query "
+                    "cache, modelling's state, findings, logs, caches, the block programs' own folders, ...) is "
+                    "deleted but repo.json (which repository it is), instance (its id to other ergostats), "
+                    "intake.token and remote-tokens.json (what collectors and consumers hold), ai_hold.json (the "
+                    "provider's limit) and stopped (a stop on purpose); and this project's series in VictoriaMetrics "
+                    "(a server that is away refuses the reset). Refused while it runs, or while runs left going by "
+                    "their keepers still do. Without --yes it lists what it would forget and what it keeps.")
     rs.add_argument("--yes", action="store_true", help="do it (without it, says what it would forget)")
     mc = sub.add_parser("mcp", parents=[common], help="Serve ergostat to an AI agent over MCP (stdio)",
                         description="An MCP server on stdin/stdout: check, explain, status, findings, residuals, fit, events, "

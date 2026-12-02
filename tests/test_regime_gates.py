@@ -122,7 +122,8 @@ def test_unwritten_cells_never_looser():
 def project_spec(acts):
     import tempfile
     from pathlib import Path
-    d = Path(tempfile.mkdtemp())
+    from tests.conftest import scratch_dir
+    d = scratch_dir()
     (d / "ergostat.yaml").write_text(model(acts))
     compiled, problems = spec_mod.read(d / "ergostat.yaml")
     assert not [x for x in problems if x.level == "error"], [x.message for x in problems]

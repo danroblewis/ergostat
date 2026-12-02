@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def factory(tmp_path):
     d = tmp_path / "software-factory"
     shutil.copytree(ROOT / "examples" / "software-factory", d, ignore=shutil.ignore_patterns("run", "__pycache__"))
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     from ergostat.web.server import Live, api
     live = Live(Project(mdl.load(d)))
     return lambda **q: api(live, "graph", {k: [v] for k, v in q.items()})
@@ -80,7 +80,7 @@ def test_every_goal_of_every_demo_has_its_gap_drawn(tmp_path):
     for ex in EXAMPLES:
         d = tmp_path / ex.replace("/", "--") / ex.rsplit("/", 1)[-1]
         shutil.copytree(ROOT / "examples" / ex, d, ignore=shutil.ignore_patterns("run", "__pycache__", ".ergostat"))
-        os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+        os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
         live = Live(Project(mdl.load(d)))
         ids = {n["id"] for n in api(live, "graph", {"view": ["dynamics"], "open": ["*"]})["nodes"]}
         goals = api(live, "loops", {})
@@ -136,7 +136,7 @@ blocks:
 
 def test_each_loop_through_a_gap_names_its_goal_and_the_goal_names_its_loops(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(SMALL)
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     from ergostat.web.server import Live, api
     live = Live(Project(mdl.load(tmp_path)))
     g = api(live, "graph", {"view": ["dynamics"], "open": ["*"]})
@@ -195,7 +195,7 @@ blocks:
 
 def test_a_loop_through_two_gaps_closes_both_goals(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(TWO)
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     from ergostat.web.server import Live, api
     live = Live(Project(mdl.load(tmp_path)))
     loops = {c["name"]: c for c in api(live, "graph", {"view": ["dynamics"], "open": ["*"]})["causalLoops"]}

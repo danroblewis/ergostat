@@ -17,6 +17,7 @@ AI. At the end the work disappears, the rule's role passes the retired check, an
 from __future__ import annotations
 
 import json
+import os
 import random
 import sys
 import textwrap
@@ -305,7 +306,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--ticks", type=int, default=6000)
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args(argv)
-    d = Path(a.dir) if a.dir else Path(tempfile.mkdtemp(prefix="ladder-sim-"))
+    if a.dir:
+        d = Path(a.dir)
+    else:                                   # a throwaway: its record in a home beside it, never the owner's ~/.ergostat
+        base = Path(tempfile.mkdtemp(prefix="ladder-sim-"))
+        d = base / "model"
+        d.mkdir()
+        os.environ["ERGOSTAT_HOME"] = str(base / "home")
     print(f"the role triage, walking down the ladder ({d}):")
     got = walk(d, a.ticks, a.seed)
     print(json.dumps({k: v for k, v in got.items() if k in ("path", "returned", "retired", "ticks", "held_answered",

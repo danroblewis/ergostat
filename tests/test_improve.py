@@ -323,7 +323,8 @@ def test_the_judge_is_on_the_program_rung():
 def read_text(text):
     import tempfile
     from pathlib import Path
-    d = Path(tempfile.mkdtemp())
+    from tests.conftest import scratch_dir
+    d = scratch_dir()
     (d / "ergostat.yaml").write_text(text)
     return read(d / "ergostat.yaml")
 

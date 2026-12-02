@@ -128,6 +128,7 @@ def pytest_configure(config):
     # the workers started after this (xdist), and the page servers' many threads in them, share two malloc arenas
     # (glibc): an arena per thread kept each one's freed pages, a browser worker's RSS the high-water of all of them
     os.environ.setdefault("MALLOC_ARENA_MAX", "2")
+    _home_start()
     _vm_start(config)
 
 
@@ -393,6 +394,23 @@ def vm_server(d: Path, retention: str = "100y"):
         shutil.rmtree(d, ignore_errors=True)
 
 
+_TESTS = ("ergostat-tests-vm-", "ergostat-tests-home-", "ergostat-tests-scratch-")
+
+
+def _home_start() -> None:
+    """The run's own ergostat home, named before anything is collected (the controller's, inherited by its workers and
+    every process they start): no import, hook or helper outside a test's ``home`` ever reaches the owner's
+    ~/.ergostat. Removed at the run's end; a killed run's, with its VictoriaMetrics data, swept by the next run a day
+    later (ergostat/tempdirs.py)."""
+    if os.environ.get("PYTEST_XDIST_WORKER") or os.environ.get("ERGOSTAT_TESTS_HOME"):
+        return
+    from ergostat.tempdirs import sweep
+    sweep(prefixes=_TESTS)
+    d = tempfile.mkdtemp(prefix="ergostat-tests-home-")
+    os.environ["ERGOSTAT_HOME"] = os.environ["ERGOSTAT_TESTS_HOME"] = d
+    _VM["home"] = d
+
+
 def _vm_start(config) -> None:
     """One VictoriaMetrics for the whole run, started by the process that runs it (under xdist, the controller,
     before its workers start, so they inherit its address in VM_ENV): one server, not one a worker, keeps a parallel
@@ -413,6 +431,8 @@ def _vm_stop() -> None:
 
 def pytest_unconfigure(config):
     _vm_stop()
+    if d := _VM.pop("home", None):
+        shutil.rmtree(d, ignore_errors=True)
 
 
 _RAN: set[str] = set()          # the run's tests (its controller's, under xdist): to name one that left a process
@@ -613,11 +633,24 @@ class FactoryState:
             srv.server_close()
 
 
+_SCRATCH: list = []
+
+
+def scratch_dir() -> Path:
+    """A temporary folder for a helper that has no ``tmp_path``, removed when this process ends (never left in the
+    system's temporary folder, as a bare ``tempfile.mkdtemp()`` is)."""
+    t = tempfile.TemporaryDirectory(prefix="ergostat-tests-scratch-", ignore_cleanup_errors=True)
+    _SCRATCH.append(t)                    # (kept: its finalizer removes it at exit, not as soon as it is collected)
+    return Path(t.name)
+
+
 def clean_env(**more: str) -> dict:
     """This process's environment without what an ergostat running the suite gave it (its socket, run, home: as the
     ``home`` fixture clears for a test), but the watchdog's tag; a session fixture is set up before ``home`` runs."""
     return {**{k: v for k, v in os.environ.items() if not k.startswith("ERGOSTAT_") or k == "ERGOSTAT_SUITE_WATCH"},
-            **({"ERGOSTAT_METRICS_URL": _VM["url"]} if "url" in _VM else {}), **more}
+            **({"ERGOSTAT_METRICS_URL": _VM["url"]} if "url" in _VM else {}),
+            **({"ERGOSTAT_HOME": os.environ["ERGOSTAT_HOME"]} if os.environ.get("ERGOSTAT_HOME") else {}),  # (this run's)
+            **more}
 
 
 def build_factory_state(out: Path, *args: str) -> dict:

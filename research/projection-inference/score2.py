@@ -43,7 +43,7 @@ def main():
     out = Path(a.out or tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
     (out / "ergostat.yaml").write_text("name: score2\n")
-    p = Project(mdl.load(out))
+    p = Project(mdl.load(out), out / "state")       # (its record beside it, never in ~/.ergostat)
     db = out / "infer.db"
     if db.exists():
         db.unlink()

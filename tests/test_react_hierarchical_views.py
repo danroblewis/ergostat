@@ -28,7 +28,7 @@ DYNAMICS = ".panel[aria-label='Stocks and flows']"
 
 @pytest.fixture
 def site(tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     p = Project(mdl.load(build(tmp_path / "sim")))
     readings(p)
     server, url = web.serve(p, 0)
@@ -58,7 +58,7 @@ def test_the_top_levels_overview_draws_each_subsystem_as_a_box_that_says_how_it_
 
 
 def test_a_goal_a_system_needs_is_a_row_of_its_goals_marked_with_where_it_is_and_its_box_heavy(browser, tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     y.write_text(y.read_text().replace("systems:\n  sessions:\n",

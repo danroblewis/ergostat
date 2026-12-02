@@ -110,7 +110,7 @@ def test_the_interface_is_what_crosses_the_boundary_and_a_cascade_is_named(tmp_p
 
 def test_the_diagram_folds_systems_into_boxes_opens_them_and_draws_one_alone(tmp_path):
     spec_of(tmp_path)
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     p = Project(mdl.load(tmp_path))
     from ergostat.web.server import Live, api
     live = Live(p)
@@ -155,7 +155,7 @@ def test_a_stock_no_flow_touches_is_pointed_out(tmp_path):
 def test_a_box_shows_its_measures_and_a_system_may_name_them(tmp_path):
     from ergostat.web.server import Live, api
     spec_of(tmp_path)
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     p = Project(mdl.load(tmp_path))
     p.measurements.add("sensor/temperature.main", 18.5)
     g = api(Live(p), "graph", {})
@@ -183,7 +183,7 @@ def test_the_page_shows_files_items_name_from_inside_the_project_only(tmp_path):
     (tmp_path / "run").mkdir()
     (tmp_path / "run" / "a.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
     (tmp_path.parent / "secret.txt").write_text("no")
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), handler(Project(mdl.load(tmp_path))))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/api/file?path="

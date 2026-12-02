@@ -658,7 +658,7 @@ def test_text_blocks_draw_an_open_loop_and_disturbances_both_ways(repo, capsys):
     assert rc == 0 and "disk-under-80" in out
 
 
-def test_reset_forgets_the_record_and_nothing_else(project, capsys):
+def test_reset_forgets_the_record_and_all_but_what_names_the_project(project, capsys):
     from ergostat.cli import main
     project.events.add("note.made", item="note/1")
     project.measurements.add("sensor/x", 1.0)
@@ -670,7 +670,8 @@ def test_reset_forgets_the_record_and_nothing_else(project, capsys):
     from ergostat.store import Project
     p = Project(mdl.load(project.repo))
     assert p.events.count() == 0 and p.measurements.latest("sensor/x") is None
-    assert (project.dir / "keep.txt").read_text() == "mine" and (project.dir / "repo.json").exists()
+    assert not (project.dir / "keep.txt").exists() and (project.dir / "repo.json").exists()   # (the folder is ergostat's)
+    assert (project.repo / "ergostat.toml").exists()                                          # (the repository untouched)
 
 
 RELATED_MODEL = """

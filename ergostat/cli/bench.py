@@ -99,22 +99,24 @@ def _improve(args) -> int:
         return 0
     out = Path(args.out or f"bench-{args.improver}")
     work = out / "work" if args.keep else Path(tempfile.mkdtemp(prefix="ergostat-bench-"))
-    imp = improvers.make(args.improver, args.model)
-    results = []
-    for c in cases:
-        before = dict(imp.cost)
-        s = recovery.prepare(c, work / c.id, seed=args.seed, rounds=args.rounds)
-        r = recovery.run(s, imp)
-        r.cost = {**{k: round(v - before.get(k, 0), 4) if isinstance(v, int | float) else v for k, v in imp.cost.items()},
-                  "rounds": r.cost["rounds"], "seconds": r.cost["seconds"]}
-        results.append(r)
-        sc = r.scores
-        print(f"{c.id:26s} fixed {sum(d['fixed'] for d in sc['defects'])}/{len(sc['defects'])}, proposals "
-              f"{sc['proposals']} ({sc['real_fixes']} real), accepted {sc['accepted']} ({sc['damage']} damaging), fit "
-              f"{_g(sc['fit']['damaged'])} → {_g(sc['fit']['final'])} (truth {_g(sc['fit']['truth'])})", file=sys.stderr)
-    j, m = recovery.save(results, out)
-    if not args.keep:
-        shutil.rmtree(work, ignore_errors=True)
+    try:
+        imp = improvers.make(args.improver, args.model)
+        results = []
+        for c in cases:
+            before = dict(imp.cost)
+            s = recovery.prepare(c, work / c.id, seed=args.seed, rounds=args.rounds)
+            r = recovery.run(s, imp)
+            r.cost = {**{k: round(v - before.get(k, 0), 4) if isinstance(v, int | float) else v for k, v in imp.cost.items()},
+                      "rounds": r.cost["rounds"], "seconds": r.cost["seconds"]}
+            results.append(r)
+            sc = r.scores
+            print(f"{c.id:26s} fixed {sum(d['fixed'] for d in sc['defects'])}/{len(sc['defects'])}, proposals "
+                  f"{sc['proposals']} ({sc['real_fixes']} real), accepted {sc['accepted']} ({sc['damage']} damaging), fit "
+                  f"{_g(sc['fit']['damaged'])} → {_g(sc['fit']['final'])} (truth {_g(sc['fit']['truth'])})", file=sys.stderr)
+        j, m = recovery.save(results, out)
+    finally:
+        if not args.keep:
+            shutil.rmtree(work, ignore_errors=True)       # (a failed run's too)
     print(j.read_text() if args.json else m.read_text())
     print(f"written: {m}, {j}", file=sys.stderr)
     return 0

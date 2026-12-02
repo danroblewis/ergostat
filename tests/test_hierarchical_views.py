@@ -47,7 +47,7 @@ def panel(dashboard: str, pid: str) -> str:
 
 @pytest.fixture
 def sim(tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     p = Project(mdl.load(build(tmp_path / "sim")))
     readings(p)
     return p
@@ -92,7 +92,7 @@ def test_the_top_levels_goals_are_its_own_and_a_subsystems_stay_on_its_pages(sim
 
 
 def test_a_goal_the_parent_depends_on_crosses_into_its_goal_table_and_attention(tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     # the top level's own goal on what sessions holds: its definition of correct depends on sessions' running count
@@ -115,7 +115,7 @@ def test_the_projections_at_a_glance_are_the_systems_own_with_no_hand_patch(sim)
 
 
 def test_story1_top_level_and_chirp_are_seen_through_to_tasks(tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     spec, _ = read(ROOT / "tests" / "fixtures" / "story1" / "ergostat.yaml")
     assert seen_through(spec, None) == ["chirp", "tasks"] and seen_through(spec, "chirp") == ["tasks"]
     assert default_open(spec, None) == {"chirp", "tasks"}
@@ -155,7 +155,7 @@ def started(p, system: str) -> set[str]:
 @pytest.mark.parametrize("which", ["sim", "story1", "example"])
 def test_the_start_of_every_system_is_what_it_contains_and_a_box_for_each_child(tmp_path, which):
     import shutil
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     if which == "sim":
         d = build(tmp_path / "sim")
     elif which == "story1":
@@ -243,7 +243,7 @@ def test_a_closed_box_says_its_measures_and_its_goals_quietly_never_the_parent_f
 
 def test_a_box_is_drawn_stuck_when_the_parent_depends_on_a_goal_stuck_inside(tmp_path):
     from ergostat.web.server import Live, api
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     # a top-level block that reads sessions' goal: the top level's work depends on it, so an edge brings it in
@@ -262,7 +262,7 @@ def test_a_box_is_drawn_stuck_when_the_parent_depends_on_a_goal_stuck_inside(tmp
 
 def test_show_names_a_goal_inside_and_a_goal_outside_is_an_error(tmp_path):
     from ergostat.web.server import Live, api
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     text = y.read_text()
@@ -285,7 +285,7 @@ def test_show_names_a_goal_inside_and_a_goal_outside_is_an_error(tmp_path):
 
 
 def test_the_model_may_declare_a_template_instances_system_to_give_it_show(tmp_path):
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     y.write_text(y.read_text().replace("systems:\n  sessions:\n", "systems:\n  modelling:\n    description: mine\n"
@@ -300,7 +300,7 @@ def test_the_model_may_declare_a_template_instances_system_to_give_it_show(tmp_p
 def shop(tmp_path, needs: str = "[goal.reviews-waiting-held]", stuck: bool = True):
     """The fixture with ``sessions`` within a system ``shop`` of its own (a stock ``orders``), ``shop`` needing ``needs``
     (review's goal: two levels down); its readings made (``stuck``: review's and sessions' goals stuck, else met)."""
-    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
     d = build(tmp_path / "sim")
     y = d / "ergostat.yaml"
     text = y.read_text().replace("systems:\n  sessions:\n", "systems:\n  shop:\n    description: the shop\n"

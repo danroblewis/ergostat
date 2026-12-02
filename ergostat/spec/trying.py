@@ -9,6 +9,7 @@ and a few of its values, so an agent reads that instead of the events themselves
 
 from __future__ import annotations
 
+import atexit
 import contextvars
 import copy
 import hashlib
@@ -714,6 +715,19 @@ _LOCK = threading.Lock()
 def _forget(d: dict) -> None:
     if d.get("dir"):
         shutil.rmtree(d["dir"], ignore_errors=True)
+
+
+@atexit.register
+def _forget_all() -> None:
+    """At this process's end, every draft's scratch record removed (they live only for the page that asked)."""
+    held = _LOCK.acquire(timeout=5)                     # (a daemon thread may hold it as the process ends)
+    try:
+        for d in list(_DRAFTS.values()):
+            _forget(d)
+        _DRAFTS.clear()
+    finally:
+        if held:
+            _LOCK.release()
 
 
 def _keep(name: str, spec, events: list[dict]) -> str:
