@@ -149,3 +149,33 @@ def test_a_record_made_before_the_segmented_log_stays_on_sqlite(tmp_path):
     named = parse({"events": "segments"}, [])
     assert events_backend(named, tmp_path) == "segments"
     assert events_backend(Storage(), tmp_path / "fresh") == "segments"
+
+
+def test_a_page_s_read_of_a_stale_snapshot_has_the_next_made_behind_it(project, monkeypatch):
+    """A page's GET (``may_lag``) finding the snapshot past its 1.5 s answers from it at once and has the next made in
+    a thread of its own: no panel pays for making it (1.2 to 2 s on a long run, measured). Asked elsewhere (a
+    command, a test), the stale one is made again first, as before."""
+    import threading
+
+    from ergostat import state as st
+    from ergostat.spec.itemindex import may_lag
+    from ergostat.web import server as ws
+    real, made, go = st.snapshot, [], threading.Event()
+
+    def slow(*a, **k):
+        made.append(threading.current_thread().name)
+        if len(made) > 1:
+            go.wait(10)
+        return real(*a, **k)
+    monkeypatch.setattr(st, "snapshot", slow)
+    live = ws.Live(project)
+    first = live.snapshot(project, 3600.0, None)
+    monkeypatch.setattr(ws, "SNAP_FRESH", 0.0)
+    t = time.monotonic()
+    with may_lag():
+        again = live.snapshot(project, 3600.0, None)
+    assert again is first and time.monotonic() - t < 1.0
+    while len(made) < 2:
+        time.sleep(0.01)
+    assert made[1] == "ergostat-snapshot"                          # made behind it, in a thread of its own
+    go.set()

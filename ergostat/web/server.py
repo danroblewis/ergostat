@@ -259,7 +259,9 @@ class Live:
         up) were what left every later answer waiting. While one request makes the next, the others
         answer from the last (at most SNAP_STALE old) rather than wait: on a long run's record a
         snapshot took longer to make than it was kept, so every panel of a page waited on one in turn
-        (2026-12-01: half of the page's request time was spent waiting here)."""
+        (2026-12-01: half of the page's request time was spent waiting here). A page's own read (``may_lag``) that
+        finds it stale has the next made in a thread of its own and answers from the last at once, so no panel pays
+        for making it (1.2 to 2 s a time on a long run, measured) unless there is none yet."""
         return self.moment(p, window, at)[0]
 
     def moment(self, p, window: float, at: float | None):
@@ -267,6 +269,8 @@ class Live:
         by equality of their number, never by their times (a dashboard's panels and its later polls, dashboard_api)."""
         key = (window, at, self.mtime)
         import threading
+
+        from ..spec.itemindex import lagging
         while True:
             with self._lock:
                 got = self._snaps.get(key)
@@ -275,10 +279,18 @@ class Live:
                 busy = self._making.get(key)
                 if busy is None:                       # this request makes it; the others asking meanwhile wait for it
                     busy = self._making[key] = threading.Event()
+                    if got and lagging() and time.time() - got[0] < SNAP_STALE:   # a page's read: made behind it, the
+                        threading.Thread(target=self._make, args=(p, window, at, key, busy), daemon=True,  # last now
+                                         name="ergostat-snapshot").start()
+                        return got[1], got[2]
                     break
                 if got and time.time() - got[0] < SNAP_STALE:   # (or take the last, a few seconds old, meanwhile)
                     return got[1], got[2]
             busy.wait(120)
+        return self._make(p, window, at, key, busy)
+
+    def _make(self, p, window: float, at: float | None, key, busy):
+        """The snapshot made and kept; whoever waits for it let go."""
         try:
             snap = st.snapshot(p, window, at)
             with self._lock:
