@@ -270,6 +270,27 @@ export function bdCaption(n: any): string {
   if (fn.name) return [n.label, fn.kind && fn.kind !== n.label && fn.kind !== tier ? fn.kind : null, tier].filter(Boolean).join(" · ");
   return tier;
 }
+/** A sensor's lines under its symbol, wrapped so its box is near a golden rectangle (about 1.6 wide to 1 high), never
+ *  a long thin strip: each line it reads wrapped at the width whose box comes closest, no word cut, nothing left out. */
+const GOLDEN = 1.618;
+const noteW = (t: string) => textWidth(t) * 0.9;
+function sensorWidth(n: any, lines: string[]): number {
+  return Math.max(84, textWidth(n.fn?.head || n.fn?.sym || n.label) + 20, ...lines.map((l) => noteW(l) + 20));
+}
+export function sensorLines(n: any): string[] {
+  const reads: string[] = [].concat(n.fn?.reads || []).map(String);
+  if (!reads.length) return reads;
+  const longest = Math.max(...reads.map((r) => r.length));
+  const word = Math.max(...reads.flatMap((r) => r.split(/\s+/).map((x) => x.length)));
+  let best = reads, bestErr = Infinity;
+  for (let room = Math.max(12, word); room <= Math.max(12, longest); room++) {
+    const lines = reads.flatMap((r) => wrapWords(r, room, 99));
+    const w = sensorWidth(n, lines), h = 28 + lines.length * 13;
+    const err = Math.abs(Math.log(w / h / GOLDEN));
+    if (err < bestErr - 1e-9) { best = lines; bestErr = err; }
+  }
+  return best;
+}
 export function bdSize(n: any): [number, number] {
   if (n.kind === "sum") return [BD.SUM, BD.SUM];
   const sideN = Math.max(n.ins?.length || 0, n.outs?.length || 0);
@@ -278,8 +299,8 @@ export function bdSize(n: any): [number, number] {
   if (n.kind === "port") return [Math.max(40, textWidth(symText(n.fn)) + 22), 22];
   if (n.kind === "sampler") return [36, 24];
   if (n.role === "sensor" || n.role === "collector") {
-    const reads = [].concat(n.fn?.reads || []).map(String);
-    return [Math.max(84, ...reads.map((r) => textWidth(r) * 0.9 + 20)), Math.max(28 + reads.length * 13, (sideN + 1) * BD.PORT)];
+    const lines = sensorLines(n);
+    return [sensorWidth(n, lines), Math.max(28 + lines.length * 13, (sideN + 1) * BD.PORT)];
   }
   const fn = n.fn || {};
   let w = Math.max(84, textWidth(symText(fn)) + 28), h = 46;

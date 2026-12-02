@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath } from "./geom";
-import { bdCaption, UPKEEP, type Layout } from "./layout";
+import { bdCaption, sensorLines, UPKEEP, type Layout } from "./layout";
 import type { Acts } from "./Dynamics";
 
 /* The Blocks view: the control system as a block diagram (blocks.js's bdNode, simplified: no fractions, sketches,
@@ -34,7 +34,7 @@ function AlarmMark({ n }: { n: any }) {
 function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
   const fn = n.fn || {};
   if (n.role === "sensor" || n.role === "collector") {
-    const reads: string[] = [].concat(fn.reads || []).map(String);
+    const reads = sensorLines(n);    // wrapped as bdSize sized it: a box near a golden rectangle
     return (
       <g>
         <rect className="hit bd-line bd-fill" width={w} height={h} />
