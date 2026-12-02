@@ -33,7 +33,6 @@ from .flat import values
 
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
 NUM_RE = re.compile(r"^-?\d+(\.\d+)?$")
-MEASURE_RE = re.compile(r"(?i)(count|sum|total|bytes|size|latency|duration|ms$|seconds|percent|ratio|avg|mean|max|min$|p\d\d)")
 QTY_RE = re.compile(r"^-?\d+(\.\d+)?(n|u|m|k|Ki|Mi|Gi|Ti|K|M|G|T|ms|s|%)$")
 
 
@@ -78,6 +77,17 @@ def scalar(v):
     return v
 
 
+def depth_of(path: str) -> int:
+    """How deep a path is nested (its structure, which hashing its names keeps): never what it is called."""
+    return path.count(".") + path.count("[") + path.count("~")
+
+
+def fingerprint(vals) -> str:
+    """A tie between two fields broken by their values, never their names: the same choice whatever they are called."""
+    import hashlib
+    return hashlib.blake2b("\x1f".join(sorted({str(v) for v in vals})).encode(), digest_size=8).hexdigest()
+
+
 def entropy(counter: Counter) -> float:
     n = sum(counter.values())
     return -sum(c / n * math.log2(c / n) for c in counter.values() if c) if n else 0.0
@@ -96,7 +106,7 @@ def split_classes(rows: list[dict], idx: list[int], depth: int = 0, max_depth: i
         return [((), idx)]
     n = len(idx)
     present = Counter(p for i in idx for p in rows[i])
-    best, best_gain = None, 0.0
+    best, best_gain, best_vals = None, 0.0, None
     for p, c in present.items():
         if c < 0.9 * n or "[]" in p:
             continue
@@ -114,8 +124,9 @@ def split_classes(rows: list[dict], idx: list[int], depth: int = 0, max_depth: i
         for v, sc in by.items():
             cond += sum(sc.values()) / n * entropy(sc)
         gain = max((h - cond) / h, (h - cond) / 0.8)     # a share of the shapes explained, or 0.25 bit of them
-        if gain > best_gain + 1e-9 or (abs(gain - best_gain) < 1e-9 and best and len(p) < len(best)):
-            best, best_gain = p, gain
+        if gain > best_gain + 1e-9 or (abs(gain - best_gain) < 1e-9 and best and
+                                       (depth_of(p), fingerprint(vals)) < (depth_of(best), fingerprint(best_vals))):
+            best, best_gain, best_vals = p, gain, vals
     if best is None or best_gain < min_gain:
         return [((), idx)]
     cnt = Counter(rows[i].get(best) for i in idx)
@@ -195,19 +206,33 @@ def value_counts(rows: list[dict]) -> Counter:
     return vc
 
 
-def vkey(p: str, x) -> str:
-    """A value as the index holds it: a word or id as itself, wherever it is; a bare number with its field's last
-    name (numbers collide by chance across fields: a byte count is not a resource version)."""
+SEP = "\x1f"
+
+
+def vkey(p: str, x, dom: dict | None = None) -> str:
+    """A value as the index holds it: a word or id as itself, wherever it is; a number with its field's domain
+    (``domains.py``: the fields whose values are the same kind of thing, found from the values), else its field
+    (numbers collide by chance across fields: a byte count is not a resource version). ``dom``: the domains (the
+    store indexes numbers by field, ``{}``; the inference reads them by domain)."""
     x = str(x)
     if NUM_RE.match(x):
-        parts = [q.rstrip("[]") for q in p.split(".")]
-        leaf = parts[-1]
-        if leaf in ("id", "number", "key") and len(parts) > 1:
-            leaf = parts[-2]
-        elif leaf.endswith("_id") or leaf.endswith("Id"):
-            leaf = leaf[:-3] if leaf.endswith("_id") else leaf[:-2]
-        return ALIAS.get(p, leaf).lower() + "=" + x
+        q = p.replace("[0]", "[]")
+        d = DOMAIN if dom is None else dom
+        return d.get(q, q) + SEP + x
     return x
+
+
+def by_domain(vc: Counter) -> Counter:
+    """The store's value index (numbers by field) as the inference reads it (numbers by domain)."""
+    if not DOMAIN:
+        return vc
+    out = Counter()
+    for k, n in vc.items():
+        if SEP in k:
+            q, x = k.split(SEP, 1)
+            k = DOMAIN.get(q, q) + SEP + x
+        out[k] += n
+    return out
 
 
 def fd_strength(rows, idx, key, f) -> float:
@@ -320,7 +345,7 @@ def composite(rows, times, idx, key, cands, tokens, most: int = 3) -> list | Non
     while len(got) < most and r0 >= 0.5:
         best = None
         others = [p for p in {q for i in idx[:200] for q in rows[i]} if p not in ("source", "type", "id")]
-        for c in sorted(cands, key=lambda c: (c["card"], c["path"])):
+        for c in sorted(cands, key=lambda c: (c["card"], c["depth"], c["fp"])):
             if c["path"] in got or c.get("boolean"):
                 continue
             # a value most of the key's groups pass through is a state's, never a key part's (the spike's rule)
@@ -433,8 +458,6 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             continue          # it names another event (caused-by): a link between events, not an object
         if all(NUM_RE.match(v) for v in distinct) and sorted(len(v) for v in distinct)[len(distinct) // 2] < 3:
             continue          # small whole numbers: counts, not names
-        if all(NUM_RE.match(v) for v in distinct) and MEASURE_RE.search(p.rsplit(".", 1)[-1]):
-            continue          # a number named as a measure (a count, bytes, a latency): never an object's name
         rec = sum(1 for v in vals if vc[vkey(p, v)] >= 2) / len(vals)
         once = len(distinct) >= 0.98 * len(vals) and len(vals) >= 3 and p not in envelope
         if rec < 0.5 and not once and p != forced:
@@ -443,7 +466,8 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
                       "forced": p == forced,
                       "numeric": all(NUM_RE.match(v) for v in distinct),
                       "boolean": distinct <= {"true", "false"},
-                      "reach": sum(vc[vkey(p, v)] for v in distinct) / len(distinct)})
+                      "reach": sum(vc[vkey(p, v)] for v in distinct) / len(distinct),
+                      "depth": depth_of(p), "fp": fingerprint(distinct)})
     if not cands:
         return None
     # an identifier determines its object's attributes: some few-valued field of the class (an app, an image, a
@@ -498,8 +522,9 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
     tokens = [p for p, c in present.items() if c >= 0.9 * n and p not in ("source", "type")
               and 2 <= len({str(rows[i].get(p)) for i in idx}) <= 12
               and all(token_like(rows[i].get(p)) for i in idx[:200] if rows[i].get(p) is not None)]
-    # highest cardinality; on a tie the value reaching more events (it is found elsewhere), then the shorter path
-    pool.sort(key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], len(c["path"]), c["path"]))
+    # highest cardinality; on a tie the value reaching more events (it is found elsewhere), then the shallower path,
+    # then by its values (never by its name)
+    pool.sort(key=lambda c: (not c.get("forced"), -c["card"], c["once"], -c["reach"], c["depth"], c["fp"], c["path"]))
     if pool[0]["once"] and any(not c["once"] and lifecycle(rows, idx, c["path"], tokens) for c in pool):
         pool = [c for c in pool if not c["once"]]
     s = pool[0]
@@ -615,19 +640,18 @@ def keyval(row, key):
 
 
 def family_keys(rows, cls) -> dict:
-    """Each class's key, found across its family of types rather than within one class (the owner's feature flags,
-    2026-12-02: flag.created keyed by ``name``, flag.done by ``flag_id``, the same ids), where a lifecycle longer than
-    the record read leaves each id seen once in each class: ``{class: path}``. For each class of a family of two types
-    or more, the field (held by 90% of its rows, id-shaped, not a measure, mostly distinct within the class) whose values
-    another class's such field names most often, of one shape, at least two and a twentieth of the fewer (an event's
-    own id never recurs so; numbers are matched by their text, whatever their fields are called)."""
+    """Each class's key, found across the other kinds of event of its source rather than within one class (the owner's
+    feature flags, 2026-12-02: flag.created keyed by one field, flag.done by another, the same ids), where a lifecycle
+    longer than the record read leaves each id seen once in each class: ``{class: path}``. For each class of a source
+    of two types or more, the field (held by 90% of its rows, id-shaped, not small numbers, mostly distinct within the
+    class) of one domain (``domains.py``) with such a field of another type's class: the one sharing most values with
+    them. What the fields or the types are called never decides."""
     by = defaultdict(list)
     for c in cls:
-        f = type_family(c)
-        if f is not None:
-            by[f].append(c)
+        src, typ = FAM_ST.get(LABELS.get(c, (c,))[0], (None, None))
+        by[str(src or "")].append(c)
     out = {}
-    for f, cs in by.items():
+    for src, cs in by.items():
         types = {FAM_ST.get(LABELS.get(c, (c,))[0], (None, None))[1] for c in cs}
         if len(types) < 2:
             continue
@@ -641,43 +665,41 @@ def family_keys(rows, cls) -> dict:
                 vals = {str(scalar(rows[i].get(p))) for i in ix}
                 if not vals or not all(keyable(x) for x in list(vals)[:200]) or len(vals) < max(2, 0.5 * len(ix)):
                     continue
-                if all(NUM_RE.match(x) for x in vals) and (MEASURE_RE.search(p.rsplit(".", 1)[-1]) or
-                                                           sorted(len(x) for x in vals)[len(vals) // 2] < 3):
+                if all(NUM_RE.match(x) for x in vals) and sorted(len(x) for x in vals)[len(vals) // 2] < 3:
                     continue
                 cand[(c, p)] = vals
         score: dict = defaultdict(float)
         for (ca, pa), va in cand.items():
-            sa = Counter(value_shape(x) for x in list(va)[:300]).most_common(1)[0][0]
             for (cb, pb), vb in cand.items():
                 if cb == ca or FAM_ST.get(LABELS.get(cb, (cb,))[0]) == FAM_ST.get(LABELS.get(ca, (ca,))[0]):
                     continue
+                if dom(pa) != dom(pb):
+                    continue
                 n = len(va & vb)
                 if n < max(2, 0.05 * min(len(va), len(vb))):
-                    continue
-                if Counter(value_shape(x) for x in list(vb)[:300]).most_common(1)[0][0] != sa:
-                    continue
+                    continue                       # (an event's own id is in every kind of event, never shared)
                 score[(ca, pa)] += n / min(len(va), len(vb))
         for c in cs:
-            mine = [(v, p) for (c_, p), v in score.items() if c_ == c]
+            mine = [(v, depth_of(p), fingerprint(cand[(c, p)]), p) for (c_, p), v in score.items() if c_ == c]
             if mine:
-                out[c] = max(mine)[1]
-    for c, p in out.items():                       # its numbers named as the family's (flag=100003 under any field)
-        ALIAS[p] = type_family(c)[1].rsplit(".", 1)[-1]
+                out[c] = max(mine, key=lambda x: (x[0], -x[1], x[2]))[3]
     return out
 
 
-FAMILY_KEYED: dict = {}    # class -> its family's key (family_keys), while a search runs
-ALIAS: dict = {}           # a family key's path -> the name its numbers are indexed under (vkey)
+FAMILY_KEYED: dict = {}    # class -> its key found across its source's kinds of event (family_keys), while a search runs
+DOMAIN: dict = {}          # a field's path -> its domain (domains.py), while a search runs
+DOMAINS: list = []         # the pairs of fields found of one domain, with their evidence
 
 
-def type_family(c: str) -> tuple[str, str] | None:
-    """A class's source and the family of its type (``flag`` of ``flag.created``); None when its type has no family."""
-    fam = LABELS.get(c, (c, ()))[0]
-    src, typ = FAM_ST.get(fam, (None, None))
-    typ = str(typ or "")
-    if "." not in typ:
-        return None
-    return str(src or ""), typ.rsplit(".", 1)[0]
+def domain_of(p: str) -> str | None:
+    """The field's domain, when it shares one with another field."""
+    return DOMAIN.get(p.replace("[0]", "[]"))
+
+
+def dom(p: str) -> str:
+    """The field's domain, or the field itself (one field is one kind of value, whatever kinds of event hold it)."""
+    q = p.replace("[0]", "[]")
+    return DOMAIN.get(q, q)
 
 
 def value_shape(v: str) -> str:
@@ -686,18 +708,22 @@ def value_shape(v: str) -> str:
 
 
 def lifecycle_kin(a: str, b: str, subj: dict, core: dict) -> bool:
-    """Two classes of one object's lifecycle: one source and one family of types, other types, keyed by the same
-    field, their values of one shape (the most common shape of each, the same)."""
-    fa, fb = type_family(a), type_family(b)
-    if fa is not None and fa == fb and a in FAMILY_KEYED and b in FAMILY_KEYED and subj[a]["key"][0] == FAMILY_KEYED[a] \
-            and subj[b]["key"][0] == FAMILY_KEYED[b]:
-        return True                                # keyed by their family's key, found across them
-    if fa is None or fa != fb or LABELS.get(a, (a,))[0] == LABELS.get(b, (b,))[0]:
+    """Two classes of one object's lifecycle, even when the window shares few of their values: one source, other
+    types, each keyed by a field of one domain (the same kind of values, found from the values), their values of one
+    shape."""
+    fa = FAM_ST.get(LABELS.get(a, (a,))[0], (None, None))
+    fb = FAM_ST.get(LABELS.get(b, (b,))[0], (None, None))
+    if fa[0] != fb[0] or fa == fb:
         return False
-    if subj[a]["key"][0] != subj[b]["key"][0] or len(core[a]) < 2 or len(core[b]) < 2:
+    ka, kb = subj[a]["key"][0], subj[b]["key"][0]
+    if dom(ka) != dom(kb):
         return False
-    sa = Counter(value_shape(v.split("=", 1)[-1]) for v in list(core[a])[:500]).most_common(1)[0][0]
-    sb = Counter(value_shape(v.split("=", 1)[-1]) for v in list(core[b])[:500]).most_common(1)[0][0]
+    if len(core[a] & core[b]) < 2:
+        return False                               # (two sequences of one source, issues and pulls: never one)
+    if a in FAMILY_KEYED and b in FAMILY_KEYED and ka == FAMILY_KEYED[a] and kb == FAMILY_KEYED[b]:
+        return True                                # keyed by their source's key, found across them
+    sa = Counter(value_shape(v.split(SEP, 1)[-1]) for v in list(core[a])[:500]).most_common(1)[0][0]
+    sb = Counter(value_shape(v.split(SEP, 1)[-1]) for v in list(core[b])[:500]).most_common(1)[0][0]
     return sa == sb
 
 
@@ -727,11 +753,11 @@ def join(rows, cls, subj, min_mutual=0.3):
         edges[(a, b)] = (ca, cb)
         if min(len(core[a]), len(core[b])) >= 2 and ((ca >= min_mutual and cb >= min_mutual) or max(ca, cb) >= 0.8):
             d.union(a, b)
-    # one lifecycle cut by the window (the owner's feature flags, 2026-12-02): classes of one source and one family of
-    # types (flag.created, flag.done), keyed by the same field, whose values have the same shape, are one kind of object
-    # even when the window shares few of their values (the flags created in it mostly not done yet, those done in it
-    # mostly created before it): the overlap that is there is far above chance for values of one shape, and none is
-    # needed when they come from one family's lifecycle. Another family (ci.run beside cd.rollout) never joins so.
+    # one lifecycle cut by the window (the owner's feature flags, 2026-12-02): classes of one source (flag.created,
+    # flag.done), keyed by fields of one domain, whose values have the same shape, are one kind of object even when the
+    # window shares few of their values (the flags created in it mostly not done yet, those done in it mostly created
+    # before it). Two kinds of object named by one id (a CI run and its rollout) are put apart again after, by their
+    # own lifecycles (modelling2's split).
     for a in names:
         for b in names:
             if a < b and d.find(a) != d.find(b) and lifecycle_kin(a, b, subj, core):
@@ -950,9 +976,11 @@ def validate(rows, times, item_rows, fold_, life_set):
 # The whole
 
 
-def infer(times: list[float], rows: list[dict], vc=None) -> dict:
+def infer(times: list[float], rows: list[dict], vc=None, profiles=None) -> dict:
     """The projections the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
-    ``vkey``'s form); else counted over the rows."""
+    numbers by field: ``vkey(p, x, {})``); else counted over the rows. ``profiles``: each field's value profile over
+    the whole record read (the store's, ``profile.py``); else made from the rows. The fields' domains are found from
+    the profiles first (``domains.py``), and numbers are indexed by their domain."""
     import time as _t
     tm = {}
     LABELS.clear()
@@ -968,7 +996,19 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
     tm["classes"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
-    vc = value_counts(rows) if vc is None else vc
+    from . import domains as dm
+    from . import profile as pf
+    if profiles is None:
+        profiles = pf.build(rows, times)
+    found, kept = dm.domains(profiles)
+    DOMAIN.clear()
+    for p_, r_ in found.items():
+        DOMAIN.setdefault(p_.replace("[0]", "[]"), r_.replace("[0]", "[]"))
+    DOMAINS[:] = kept
+    tm["domains"] = _t.perf_counter() - t0
+
+    t0 = _t.perf_counter()
+    vc = value_counts(rows) if vc is None else by_domain(vc)
     tm["value index"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
@@ -976,7 +1016,7 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
     by_src = defaultdict(list)
     for c, ix in cls.items():
         by_src[c.split("/")[0]].append(ix)
-    envelope = {"id"}                     # the record's own id is every event's: never an object's
+    envelope = set()                      # (the record's own ids name events: subject() leaves them, by their values)
     EVENT_IDS.clear()
     EVENT_IDS.update(str(r["id"]) for r in rows if "id" in r)
     for src, ixs in by_src.items():
@@ -985,7 +1025,6 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
         have = Counter(p for ix in ixs for p in set().union(*(rows[i].keys() for i in ix[:50])))
         envelope |= {p for p, k in have.items() if k >= 0.5 * len(ixs)}
     subj = {}
-    ALIAS.clear()
     fam_keys = family_keys(rows, cls)
     FAMILY_KEYED.clear()
     FAMILY_KEYED.update(fam_keys)
@@ -1081,4 +1120,4 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
     tm["folds"] = _t.perf_counter() - t0
     unexplained = [c for c in cls if c not in subj]
     return {"classes": {c: len(ix) for c, ix in cls.items()}, "subjects": subj, "projections": projections,
-            "unkeyed": unexplained, "timing": tm, "edges": edges}
+            "unkeyed": unexplained, "timing": tm, "edges": edges, "domains": kept, "vc": vc}

@@ -97,8 +97,9 @@ def fold(argv: list[str]) -> int:
 
 def classify(r: dict) -> tuple[str, dict]:
     """A field's class from its counters: constant (one value), identifier (an id-shaped value that recurs and names
-    something: few values a field never a word, many seen more than once), value (anything else), profiled (enough
-    events, not yet telling), and its profile."""
+    something: few values a field never a word, many seen more than once; a number only when its values come and go,
+    as an object's do, rather than recur all through the record, as a measurement's do), value (anything else),
+    profiled (enough events, not yet telling), and its profile. Never from the field's name."""
     import json as _j
     n, keyable, numeric, tokens = r["n"], r["keyable"], r["numeric"], r["tokens"]
     vals = _j.loads(r["vals"])
@@ -118,7 +119,7 @@ def classify(r: dict) -> tuple[str, dict]:
     if keyable >= 0.9 * n and numeric < 0.5 * n and not word and distinct >= 3 and len(recur) >= 0.3 * len(vals):
         return "identifier", prof
     if keyable >= 0.9 * n and numeric >= 0.5 * n and distinct >= 3 and len(recur) >= 0.3 * len(vals) and \
-            not any(c in r["path"].lower() for c in ("count", "bytes", "size", "ms", "percent", "value", "sum")):
+            lifetime <= 0.5:
         return "identifier", prof
     if keyable >= 0.9 * n and not word and distinct >= 3 and not recur:
         return "profiled", prof                        # ids seen once so far: an event's own, or not yet recurring
@@ -212,12 +213,14 @@ def search(p, path=None) -> dict:
         due = st.families_due(c)
         evs = st.sample_events(c)
         vc = st.value_index(c)
+        profs = st.profiles(c)
         kept = st.meta(c, "keys", {})
     evs = [e for e in evs if not str(e.get("type") or "").startswith("ergostat.")]
     evs = inherit(evs)
     rows = [flat.flatten(e) for e in evs]
     times = [float(e.get("time") or 0.0) for e in evs]
-    res = inf.infer(times, rows, vc)
+    res = inf.infer(times, rows, vc, profs or None)
+    vc = res["vc"]
     wrote = 0
     now_keys = {}
     for cname, s in res["subjects"].items():
@@ -283,7 +286,7 @@ def search(p, path=None) -> dict:
                          "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                          "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
                          "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
-                         "group": pj["_group"], "keys": sorted({str(k[0]).split("=", 1)[-1] for k in pj["_item_rows"]})[:3000]}
+                         "group": pj["_group"], "keys": sorted({str(k[0]).split(inf.SEP, 1)[-1] for k in pj["_item_rows"]})[:3000]}
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -311,6 +314,10 @@ def measured(pj: dict, rows: list[dict]) -> bool:
                              and not isinstance(x, bool)) / len(vals))
     if not share or sum(share) / len(share) < (0.4 if len(ix) >= 2 * max(1, pj["items"]) else 0.6):
         return False
+    cs = pj.get("class_states") or {}
+    if sum(1 for v in pj["classes"].values() if not v["reading"]) >= 2 and cs.get("moved", 0) >= 0.5 \
+            and cs.get("finished"):
+        return False                     # its objects move through its kinds of event to an end: a lifecycle
     return not pj.get("state_field")
 
 
@@ -319,9 +326,9 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
     spike's improvement 3: a CI run and the rollout named by its run). Families are kept together as steps of one
     lifecycle (flag.created, then flag.done, whatever fields each carries): a family is put apart only when it is a
     1:N relation (its events name several objects of their own a key: an id of theirs, recurring, more than one a
-    key) or has a multi-event lifecycle of its own (several events a key, a word changing state among them) in another
-    family of types than the projection's main one. How alike their fields are never decides (2026-12-02: created and
-    done events share few fields, and were cut apart by it)."""
+    key) or has a multi-event lifecycle of its own (several events a key, a word changing state among them). How alike
+    their fields are never decides (2026-12-02: created and done events share few fields, and were cut apart by it),
+    nor what their types are called."""
     from ...numbers.projinfer import infer as inf
     by: dict[str, list[str]] = {}
     for c, v in pj["classes"].items():
@@ -337,9 +344,8 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
         rows_of[fam] = {k: v for k, v in rows_of[fam].items() if v}
         size[fam] = sum(len(v) for v in rows_of[fam].values())
     main = max(size, key=size.get)
-    tfam = lambda f: (str(inf.FAM_ST.get(f, ("", ""))[0]), str(inf.FAM_ST.get(f, ("", ""))[1]).rsplit(".", 1)[0])  # noqa: E731
     apart = [f for f in by if f != main and size[f] >= LEAST
-             and (relation(rows_of[f], rows, keys) or (tfam(f) != tfam(main) and own_lifecycle(rows_of[f], rows, keys)))]
+             and (relation(rows_of[f], rows, keys) or own_lifecycle(rows_of[f], rows, keys))]
     if not apart:
         return [pj]
     out = []
@@ -354,7 +360,8 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
 
 
 def own_lifecycle(items: dict, rows: list[dict], keys: set) -> bool:
-    """Several events a key, and a word among their fields changing within most keys that have several (a state)."""
+    """Several events a key, and a word among their fields changing within most keys that have several, as a state
+    does: each value, once left, not coming back (a field that changes at random, a host each event, is no state)."""
     multi = [v for v in items.values() if len(v) >= 2]
     if not items or sum(len(v) for v in items.values()) < 1.5 * len(items) or not multi:
         return False
@@ -362,7 +369,9 @@ def own_lifecycle(items: dict, rows: list[dict], keys: set) -> bool:
     paths = {p_ for v in multi[:50] for i in v for p_, x in rows[i].items()
              if p_.startswith("data.") and p_ not in keys and isinstance(x, str) and inf.token_like(x)}
     for p_ in paths:
-        if sum(1 for v in multi if len({str(rows[i].get(p_)) for i in v}) > 1) >= 0.5 * len(multi):
+        moved = [v for v in multi if len({str(rows[i].get(p_)) for i in v}) > 1]
+        if len(moved) >= 0.5 * len(multi) and \
+                sum(inf.runs_no_return([str(rows[i].get(p_)) for i in sorted(v)]) for v in moved) >= 0.7 * len(moved):
             return True
     return False
 

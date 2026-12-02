@@ -4,8 +4,10 @@
 **The fold** (``fold``): the events recorded after a cursor (the record's ``seq``), at most ``chunk`` a run, each
 flattened (``flat.flatten``) and counted: per field (events seen, its distinct values up to ``DISTINCT``, each such
 value's first and last time, its event types, keyable and numeric values), per value (the value index: how many events
-hold it, in any field: ``infer.vkey``'s form, at most ``VALUES`` kept, the oldest seen once dropped first) and per
-family (source and type). The event itself is kept in a bounded sample, the newest ``SAMPLE`` of each stratum (its
+hold it, in any field: a word or id as itself, a number with its field, ``infer.vkey(p, x, {})``; at most ``VALUES``
+kept, the oldest seen once dropped first), per family (source and type), and per field its value profile
+(``profile.py``: a mergeable value sketch with times, its distinct count, shape and behaviour over time; the domains
+are found from these, never from the fields' names), merged with each fold's. The event itself is kept in a bounded sample, the newest ``SAMPLE`` of each stratum (its
 family and its shape: the set of its paths, so a family's rare kinds of event are never crowded out by its frequent
 readings), ``SAMPLE_MOST`` in all, which the inference reads. ergostat's own events are counted and left out (``unexplained.own``).
 
@@ -25,6 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import flat
+from . import profile as pf
 from .infer import keyable, numeric, token_like, vkey
 
 SAMPLE = 1500             # events kept a stratum (family and shape), the newest
@@ -60,6 +63,7 @@ def opened(p, path: Path | None = None):
             create table if not exists field(path text primary key, n integer, keyable integer, numeric integer,
                 tokens integer, vals text, many integer, types text, first real, last real, profiled integer default 0,
                 state text);
+            create table if not exists prof(path text primary key, p text);
         """)
         yield c
         c.commit()
@@ -114,12 +118,14 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
         vcs: dict[str, list] = {}
         own_n = 0
         rows_in = []
+        prof = pf.Profiler()
         for e in evs:
             if own(e):
                 own_n += 1
                 continue
             r = flat.flatten(raw(e))
             fam = family(e)
+            prof.add_row(r, float(e.get("time") or 0.0))
             fams[fam] = fams.get(fam, 0) + 1
             seen = set()
             t = float(e.get("time") or 0.0)
@@ -135,7 +141,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
                 for x in flat.values(v):
                     if keyable(x):
                         f[1] += 1
-                        seen.add(vkey(path_, x))
+                        seen.add(vkey(path_, x, {}))
                     if numeric(x):
                         f[2] += 1
                     if token_like(x):
@@ -159,6 +165,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
             rows_in.append((int(e["seq"]) if e.get("seq") is not None else None, fam, stratum(fam, r),
                             json.dumps(raw(e), default=str)))
         _merge_fields(c, fields)
+        _merge_profiles(c, prof.p)
         for fam, n in fams.items():
             c.execute("insert into fam(fam, n) values (?, ?) on conflict(fam) do update set n = n + excluded.n", (fam, n))
         c.executemany("insert into vc(v, n, last) values (?, ?, ?) on conflict(v) do update set n = n + excluded.n, "
@@ -232,6 +239,32 @@ def _merge_fields(c, fields: dict) -> None:
                   "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(path) do update set n = excluded.n, keyable = excluded.keyable, "
                   "numeric = excluded.numeric, tokens = excluded.tokens, vals = excluded.vals, many = excluded.many, "
                   "types = excluded.types, first = excluded.first, last = excluded.last", out)
+
+
+def _merge_profiles(c, got: dict) -> None:
+    """Each field's profile from this fold merged into the one kept (the fields counted, and the universe's)."""
+    if not got:
+        return
+    names = list(got)
+    have, known = {}, set()
+    for i in range(0, len(names), 500):
+        part = names[i:i + 500]
+        q = ",".join("?" * len(part))
+        have.update(dict(c.execute(f"select path, p from prof where path in ({q})", part)))
+        known.update(r[0] for r in c.execute(f"select path from field where path in ({q})", part))
+    out = []
+    for path_, p in got.items():
+        if not path_.startswith("\x00") and path_ not in known:
+            continue                                   # past FIELDS: not counted, not profiled
+        if path_ in have:
+            p = pf.Profile.load(have[path_]).merge(p)
+        out.append((path_, p.dump()))
+    c.executemany("insert or replace into prof(path, p) values (?, ?)", out)
+
+
+def profiles(c) -> dict:
+    """Every field's value profile (``profile.Profile``), and the universe's."""
+    return {path_: pf.Profile.load(p) for path_, p in c.execute("select path, p from prof")}
 
 
 def fields_waiting(c) -> int:

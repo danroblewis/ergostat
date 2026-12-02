@@ -316,3 +316,58 @@ def test_two_candidates_naming_the_same_objects_are_never_both_written():
     assert m2.alike(sibling, [big, sibling]) is None          # (a CI run and its rollout share ids on purpose)
     assert m2.alike(other, [big, other]) is None
     assert m2.alike(big, [big, small]) is None                # the larger is kept
+
+
+# ---- value profiles and domains (docs/proposals/modelling2-inference.md, step 1): never the fields' names
+
+def _invoices(names: dict, seed: int = 4):
+    """Invoices numbered 1000.., each issued, sent and paid, the number under another field on each kind of event,
+    beside amounts drawn from the numbers' own range."""
+    rng = random.Random(seed)
+    rows, times = [], []
+    for k in range(300):
+        t0 = k * 100.0
+        inv, total = 1000 + k, rng.randint(1000, 1300)
+        for j, (typ, data) in enumerate([("invoice.issued", {names["a"]: inv, names["amt"]: total}),
+                                         ("invoice.sent", {names["b"]: inv, "copies": rng.randint(1, 3)}),
+                                         ("payment.received", {names["c"]: inv, names["pay"]: rng.randint(1000, 1300)})]):
+            rows.append(flat.flatten({"id": f"e{len(rows)}", "type": typ, "source": "billing", "data": data}))
+            times.append(t0 + j * 30 + rng.random())
+    order = sorted(range(len(rows)), key=lambda i: times[i])
+    return [times[i] for i in order], [rows[i] for i in order]
+
+
+def test_numbers_under_other_fields_are_one_domain_and_amounts_are_not():
+    from ergostat.numbers.projinfer import domains as dm
+    from ergostat.numbers.projinfer import profile as pf
+    times, rows = _invoices({"a": "id", "b": "doc_no", "c": "applies_to", "amt": "total", "pay": "payment_id"})
+    rep, kept = dm.domains(pf.build(rows, times))
+    assert rep["data.id"] == rep["data.doc_no"] == rep["data.applies_to"], kept
+    assert "data.total" not in rep and "data.payment_id" not in rep, kept     # same range, other times: chance
+
+
+def test_the_inference_is_the_same_whatever_the_fields_are_called():
+    def keyed(names):
+        times, rows = _invoices(names)
+        res = inf.infer(times, rows)
+        back = {v: k for k, v in names.items()}
+        (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+        return pj["items"], sorted(back[k.split(".", 1)[1]] for c in pj["classes"].values() for k in c["key"])
+    a = keyed({"a": "id", "b": "doc_no", "c": "applies_to", "amt": "total", "pay": "payment_id"})
+    b = keyed({"a": "f3a91c2", "b": "f8820de", "c": "f01b2c3", "amt": "f77aa01", "pay": "f5e5e5e"})
+    assert a == b == (300, ["a", "b", "c"]), (a, b)
+
+
+def test_a_profile_merges_as_if_read_at_once():
+    from ergostat.numbers.projinfer import profile as pf
+    vals = [(f"v{i % 700}", float(i)) for i in range(3000)]
+    whole, a, b = pf.Profile(), pf.Profile(), pf.Profile()
+    for v, t in vals:
+        whole.add(v, t)
+    for v, t in vals[:1300]:
+        a.add(v, t)
+    for v, t in vals[1300:]:
+        b.add(v, t)
+    m = pf.Profile.load(a.dump()).merge(pf.Profile.load(b.dump()))
+    assert m.kmv == whole.kmv and m.n == whole.n
+    assert 500 < m.distinct() < 950                            # 700, estimated from the sketch

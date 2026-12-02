@@ -18,6 +18,8 @@ from . import infer as inf
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED = {"and", "or", "not", "in", "is", "if", "else", "true", "false", "null", "lambda", "for", "None", "True", "False"}
 TOP = {"data": "data", "item": "key", "source": "source", "type": "type"}
+# Field names only label what was found here (field_name, name_of, kind_word, family_word: the projection's and its
+# fields' names): what is a key, what joins and what is drafted is decided from the values alone (infer.py).
 LEAF_GENERIC = {"id", "name", "key", "uid", "arn", "number", "value", "ref"}
 FIELDS_MOST = 12
 SKIPPED: list = []          # (class, why, what): the classes a draft left out, for its log
@@ -138,9 +140,21 @@ def name_of(p: dict, key_path: str, cls: list[str]) -> str:
     return s if s[0].isalpha() else "p-" + s
 
 
+def type_family(c: str) -> tuple[str, str] | None:
+    """A class's source and the family of its type (``flag`` of ``flag.created``), to name what was found: a label,
+    never a decision. None when its type has no family."""
+    fam = inf.LABELS.get(c, (c, ()))[0]
+    src, typ = inf.FAM_ST.get(fam, (None, None))
+    typ = str(typ or "")
+    if "." not in typ:
+        return None
+    return str(src or ""), typ.rsplit(".", 1)[0]
+
+
 def family_word(cls: list[str]) -> str | None:
-    """The family its classes' types share, when they are two types or more of one (flag.created, flag.done: flag)."""
-    fams = {inf.type_family(c) for c in cls}
+    """The family its classes' types share, when they are two types or more of one (flag.created, flag.done: flag):
+    a name for display."""
+    fams = {type_family(c) for c in cls}
     types = {inf.FAM_ST.get(inf.LABELS.get(c, (c,))[0], (None, None))[1] for c in cls}
     if len(fams) == 1 and None not in fams and len(types) >= 2:
         return next(iter(fams))[1].rsplit(".", 1)[-1]
