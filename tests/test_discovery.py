@@ -464,3 +464,43 @@ def test_each_system_is_searched_on_its_own_leaves_first_within_the_budget(tmp_p
     monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
     assert modelling.main(["discover", "--points", str(N), "--budget", "100"]) == 0
     assert sent == [(["e"], 100.0), (["a", "b"], 40.0)]               # taken up where the last run stopped
+
+
+POOL = {**ANSWER, "flows": [{"from": None, "to": "a", "id": "capmin0", "rate": {
+            "form": "expr", "expr": "max(0, min(48.0, ceil(free1 / 2.39)) - a)"}}],
+        "gains": [], "unexplained": {},
+        "limits": [{"from": None, "to": "a", "expr": "max(0, min(48.0, ceil(free1 / 2.39)) - a)", "reads": ["a", "free1"],
+                    "limit": 48.0, "binds": 0.21, "bound": 50, "points": 239, "rises": ["free1"], "gain": 40.0,
+                    "ends": {"a": 40.0}}]}
+
+
+def test_a_flow_held_at_a_limit_is_a_finding_of_its_own(tmp_path):
+    """kalman_lna writes a capacity it finds as an expression (connections in use held at a pool's 48 while latency
+    rises); ergostat read a flow's inputs from its terms only, so it read nothing and was dropped. Now it is a finding of
+    its own kind, ``limit``, with its evidence, which the improver reads and may cite; one that never binds is none,
+    nor one the model already holds at a MIN."""
+    from ergostat.numbers import improve as im
+    p = project(tmp_path)
+    info = {"stocks": ["a", "b"], "width": W, "since": 0, "until": 1, "points": N, "steps": N,
+            "free": {"free1": {"name": LATENCY}}}
+    got = dv.findings(POOL, info, p.model.spec)
+    assert [x["what"] for x in got] == ["limit"]                   # (not a flow, nor a driver reading nothing)
+    x = got[0]
+    assert x["about"] == ["stock.a"] and x["title"] == "a held at a limit" and x["series"] == [LATENCY]
+    assert x["limit"] == 48.0 and x["binds"] == 0.21 and x["rises"] == [LATENCY]
+    assert x["expression"] == f"max(0, min(48.0, ceil({LATENCY} / 2.39)) - a)"
+    assert x["says"].startswith(f"a's inflow is held at a limit of 48 while {LATENCY} rises: it binds on 50 of 239 steps")
+    never = {**POOL, "limits": [{**POOL["limits"][0], "binds": 0.0, "bound": 0}]}
+    assert dv.findings(never, info, p.model.spec) == []
+    weak = {**POOL, "limits": [{**POOL["limits"][0], "gain": 0.5}]}
+    assert dv.findings(weak, info, p.model.spec) == []
+    dv.record(p, got, info, run="r1")
+    (iid,) = [i["id"] for i in dv.for_improver(p) if i["what"] == "limit"]
+    assert dv.for_improver(p)[0]["limit"] == 48.0
+    assert "a's inflow is held at a limit of 48" in im.Evidence(p, p.model.spec).check(f"discovery:{iid}")
+    text = (tmp_path / "ergostat.yaml").read_text().replace("  fill:\n    to: a\n",
+                                                            "  fill:\n    to: a\n    equation: MIN(48, 3)\n", 1)
+    (tmp_path / "ergostat.yaml").write_text(text)
+    p = Project(mdl.load(tmp_path))
+    assert dv.duplicate(dv.cited(p, iid).fields, p.model.spec) == "flow.fill"
+    assert dv.findings(POOL, info, p.model.spec) == []

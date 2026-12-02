@@ -67,6 +67,7 @@ def discover(request: dict) -> dict:
     out.update(flows=flows, strategy=STRATEGY, hidden=hidden_of(r, [s["id"] for s in stocks], inputs),
                unexplained=api.unexplained(flows, stocks, run, inputs or None),
                gains=gains(flows, stocks, run, inputs or None),
+               limits=limits(flows, stocks, run, inputs or None, r.get("inferred_levels") or {}),
                computeMs=round(1000 * (time.perf_counter() - began)))
     return api.jsonable(out)
 
@@ -127,6 +128,120 @@ def gains(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None)
         return out
     except (ValueError, KeyError, IndexError, FloatingPointError, np.linalg.LinAlgError):
         return []
+
+
+NAME = r"[\w~.\-]"         # what a stock's or an input's name is made of (they hold '-', so an expression is not Python)
+
+
+def evaluate(expr: str, columns: dict) -> tuple | None:
+    """An expression rate (kalman_lna's ``form: expr``: ``min``, ``max``, ``ceil``, ``abs``, arithmetic and comparisons
+    of names) over arrays: ``(its value each step, the names it read, the arms of its outermost min)``, or None when it
+    names something not in ``columns`` or is no such expression. The search's own answer, read in the search's process,
+    never in ergostat's."""
+    import ast
+    import re
+
+    import numpy as np
+
+    text, env, read = expr, {}, []
+    for i, n in enumerate(sorted(columns, key=len, reverse=True)):
+        pat = rf"(?<!{NAME}){re.escape(n)}(?!{NAME})"
+        if re.search(pat, text):
+            text = re.sub(pat, f"_v{i}", text)
+            env[f"_v{i}"] = np.asarray(columns[n], dtype=float)
+            read.append(n)
+    mins: list = []
+
+    def arms(a):
+        got = np.broadcast_arrays(*[np.asarray(x, dtype=float) for x in a])
+        return np.vstack([np.atleast_1d(x) for x in got])
+
+    def lo(*a):
+        s = arms(a)
+        mins.append((a, s.argmin(axis=0)))
+        return s.min(axis=0)
+    funcs = {"min": lo, "max": lambda *a: arms(a).max(axis=0), "ceil": np.ceil, "abs": np.abs}
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError:
+        return None
+    allowed = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Compare, ast.Call, ast.Name, ast.Constant, ast.Load,
+               ast.operator, ast.unaryop, ast.cmpop)
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed) or (isinstance(node, ast.Name) and node.id not in env and node.id not in funcs):
+            return None
+        if isinstance(node, ast.Call) and not (isinstance(node.func, ast.Name) and node.func.id in funcs):
+            return None
+    try:
+        with np.errstate(all="ignore"):
+            v = eval(compile(tree, "<rate>", "eval"), {"__builtins__": {}}, {**env, **funcs})   # noqa: S307 (checked)
+    except (ArithmeticError, ValueError, TypeError):
+        return None
+    return np.asarray(v, dtype=float), read, (mins[-1] if mins else None)
+
+
+def limits(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None, hidden: dict) -> list[dict]:
+    """Each flow kalman_lna wrote as an expression with a ``min`` (a capacity search's ``min(a X, b Y)``, a tracker's
+    ``max(0, min(H, ceil(X / a)) - S)``, a capped move's ``min(a X, max(0, room))``) moving a searched stock: a flow
+    held at a limit. ergostat reads a flow's inputs from its ``stock`` and ``terms`` only, so such a flow read nothing
+    and was dropped (docs/research/discovery-scoring.md); here it is said with its evidence: the expression and the
+    names it reads, the limit (its constant arm, else the min's last arm, the capacity), the share of the steps the
+    limit binds (``binds``, ``bound`` of ``points``), the names that are higher while it binds than while it does not
+    (``rises``), and what it gains on each stock it moves (its amounts against what the other flows leave of the
+    stock's one-step changes)."""
+    import math
+
+    import numpy as np
+    from sdlab.discovery.simulate import Model, levels_array
+
+    ids = [s["id"] for s in stocks]
+    A = levels_array(run["levels"], ids)
+    t = np.asarray(run["t"], dtype=float)
+    T = A.shape[1]
+    if T < 3:
+        return []
+    cols = {n: A[i, :-1] for i, n in enumerate(ids)}             # a step reads the levels at its start ...
+    for n, v in (inputs or {}).items():                          # ... and an input at its end (simulate.Model)
+        if len(v) == T:
+            cols[n] = np.nan_to_num(np.asarray(v, dtype=float)[1:])
+    for n, v in (hidden or {}).items():
+        if n not in cols and len(v) >= T - 1:
+            cols[n] = np.asarray(v, dtype=float)[:T - 1]
+    ins = {"t": run["t"], "values": inputs} if inputs else None
+    try:
+        left = A[:, 1:] - Model(flows, ids, inputs=ins).step(A[:, :-1], t[1:])   # (an expression flow moves nothing)
+    except (ValueError, KeyError, IndexError, FloatingPointError):
+        return []
+    out = []
+    for f in flows:
+        rates = [f.get("rate") or {}, *(f.get("rates") or [])]
+        expr = next((r.get("expr") for r in rates if r.get("form") == "expr" and "min(" in str(r.get("expr"))), None)
+        ends = [x for x in (f.get("from"), f.get("to")) if x in ids]
+        if expr is None or not ends:
+            continue
+        got = evaluate(expr, cols)
+        if got is None or got[2] is None:
+            continue
+        value, read, (args, which) = got
+        amount = np.maximum(0.0, np.nan_to_num(np.broadcast_to(value, (T - 1,)).astype(float)))
+        each = {}
+        for x in ends:
+            k = ids.index(x)
+            e = left[k]
+            moved = amount if x == f.get("to") else -amount
+            ok = np.isfinite(e)
+            without, with_ = float((e[ok] ** 2).sum()), float(((e - moved)[ok] ** 2).sum())
+            each[x] = 0.5 * int(ok.sum()) * math.log(max(without, 1e-12) / max(with_, 1e-12))
+        const = [i for i, a in enumerate(args) if np.ndim(a) == 0 or np.ptp(np.asarray(a, dtype=float)) == 0]
+        cap = const[0] if const else len(args) - 1
+        bound = np.broadcast_to(which, (T - 1,)) == cap
+        rises = sorted(n for n in read if n not in ends and bound.any() and (~bound).any()
+                       and float(cols[n][bound].mean()) > float(cols[n][~bound].mean()))
+        out.append({"from": f.get("from"), "to": f.get("to"), "expr": expr, "reads": sorted(read),
+                    "limit": float(np.asarray(args[cap], dtype=float).ravel()[0]) if const else None,
+                    "binds": round(float(bound.mean()), 4), "bound": int(bound.sum()), "points": T - 1,
+                    "rises": rises, "gain": round(sum(each.values()), 3), "ends": {x: round(v, 3) for x, v in each.items()}})
+    return out
 
 
 def main(argv: list[str]) -> int:

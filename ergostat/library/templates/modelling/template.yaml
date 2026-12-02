@@ -45,7 +45,7 @@ reading: |
   at most every discover-every, the structure finder (a program running sdlab's kalman_lna, vendored, with the discover extra) searches
   the stocks' last discover-points steps, each system's stocks on their own (leaves first, at most discover-most a
   search), with up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures, a stock's outside flow moving
-  with a free series, a persistent drift. Each is an item of the projection ergostat.discovery (found, still-found, gone),
+  with a free series, a persistent drift, a flow held at a limit. Each is an item of the projection ergostat.discovery (found, still-found, gone),
   inferred: the improver reads the standing ones in its input and may cite one (discovery:ID), and what it proposes
   is judged like any change; nothing the finder finds is written of itself.
   With record-use: true (off by default), the page records its use (the pages the owner opens, the queries they run,
@@ -238,7 +238,7 @@ params:
   discover:
     type: bool
     default: false
-    description: "structure discovery (off by default): the structure finder, a program (sdlab's kalman_lna, vendored, run with ergostat's own interpreter; it needs the optional extra: uv tool install 'ergostat[discover]', numpy, scipy and numba, never installed at runtime, and without it does not run and check says so; no AI, no money), searches the model's own stocks' readings and up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures between two that are, a stock's outside flow moving with a free series, a persistent unexplained drift. Each is an item of the projection ergostat.discovery, inferred, a hint for the improver (its input's discovery), never part of the model until a change built on it is judged and accepted. It runs when there are discover-after new readings since its last search, at most every discover-every"
+    description: "structure discovery (off by default): the structure finder, a program (sdlab's kalman_lna, vendored, run with ergostat's own interpreter; it needs the optional extra: uv tool install 'ergostat[discover]', numpy, scipy and numba, never installed at runtime, and without it does not run and check says so; no AI, no money), searches the model's own stocks' readings and up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures between two that are, a stock's outside flow moving with a free series, a persistent unexplained drift, a flow held at a limit (connections in use held at a pool's size while latency rises). Each is an item of the projection ergostat.discovery, inferred, a hint for the improver (its input's discovery), never part of the model until a change built on it is judged and accepted. It runs when there are discover-after new readings since its last search, at most every discover-every"
   discover-every:
     type: duration
     default: 1h

@@ -9238,6 +9238,14 @@ the same item each time it is found), every one `inferred: true`:
 | `hidden` | a stock nobody measures between two that are (kalman_lna's hidden state), with its delay | both stocks |
 | `driver` | a stock's outside flow moving with a free series (`series` names it; a series no part reads needs a sensor before a flow can read it) | the stock, and the auxiliary when it is one |
 | `drift` | a persistent change of a stock that neither the model's flows nor those found explain | the stock |
+| `limit` | **held at a limit**: a stock's flow the search wrote as an expression with a `min` (its capacity search's `min(a X, b Y)`, its tracker's `max(0, min(H, ceil(X / a)) - S)`), e.g. connections in use held at a pool's size while the latency that drives them rises; with `limit` (its constant arm, else the min's last), `expression` (free series by their names), `binds` and `bound` (the steps it binds on), `rises` (what is higher while it binds) | the stock (both, a flow between two) |
+
+A limit was dropped before (2026-12-01, the scoring run): ergostat read which inputs a flow reads from its `stock` and
+`terms` only, so an expression's flow read nothing, had no gain and was neither a driver nor a flow; the search's own
+process (`run.py`, `limits`) now reads the expression (its names, `min`, `max`, `ceil`, `abs`, arithmetic and
+comparisons, nothing else) and says its evidence; a limit is recorded when it gains BIC's price and binds on some steps
+but not all, and is a copy when a flow of the model on that side of the stock already has a `MIN` in its equation. What
+a limit holds back waits, or is turned away, somewhere the model may not say: the improver may cite it for that.
 
 with its evidence: `gain` (the log-likelihood the relationship adds to its stocks' one-step changes, every flow found
 against every flow but it), `rate` (form and numbers, per step and per hour), the search's `nll` and `lag`, the

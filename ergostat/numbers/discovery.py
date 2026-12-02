@@ -32,6 +32,7 @@ What is found (``findings``), each one item, the same item when found again (its
 | ``driver`` | a stock's outside flow moving with a free series | the stock (and the series by name) |
 | ``hidden`` | a stock nobody measures between two that are | both |
 | ``drift`` | a stock's persistent unexplained change, with the flows found | the stock |
+| ``limit`` | held at a limit: a stock's flow the search wrote as an expression with a ``min`` (connections in use held at a pool's size while latency rises), with its limit, where it binds and what rises then | the stock (both, a flow between two) |
 
 Each carries its evidence: the log-likelihood the flow gains (``gain``: the one-step changes of its stocks with and
 without it, ``run.py``), its rate (``rate``: form and numbers, per step and per hour), the reporting lag and the
@@ -399,7 +400,7 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
     hidden = set(answer.get("hidden") or [])
     for f in answer.get("flows") or []:
         a, b = f.get("from"), f.get("to")
-        if a in hidden or b in hidden:
+        if a in hidden or b in hidden or limited(f):               # (a flow held at a limit: its own kind, below)
             continue
         reads = sorted({x for x in _reads(f) if x in alias})
         g = gains.get((a, b, tuple(reads)), {})
@@ -434,6 +435,30 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
                     "delay_s": round(w / k, 3) if k > 0 else None,
                     "says": f"a stock nobody measures between {a} and {b}" + (f", holding what passes for about "
                                                                               f"{w / k / 60:.3g} min" if k > 0 else "")})
+    named = {a: x["name"] for a, x in alias.items()}
+    for c in answer.get("limits") or []:
+        ends = [x for x in (c.get("from"), c.get("to")) if x in chosen]
+        if not ends or c.get("from") in hidden or c.get("to") in hidden:
+            continue
+        a, b = c.get("from"), c.get("to")
+        what = (f"the flow from {a} to {b}" if a in chosen and b in chosen
+                else f"{b}'s inflow" if b in chosen else f"{a}'s outflow")
+        side = "between" if len(ends) == 2 else "inflow" if b in chosen else "outflow"
+        movers = [named.get(x, x) for x in c.get("rises") or []]
+        limit = c.get("limit")
+        expr = c.get("expr") or ""
+        for x, name in sorted(named.items(), key=lambda kv: -len(kv[0])):
+            expr = re.sub(rf"(?<![\w~.\-]){re.escape(x)}(?![\w~.\-])", name, expr)
+        out.append({**common, "identity": f"limit:{':'.join(ends)}:{side}", "what": "limit",
+                    "about": [f"stock.{x}" for x in ends],
+                    "series": [named[x] for x in c.get("reads") or [] if x in named],
+                    "title": f"{' → '.join(ends)} held at a limit", "gain": c.get("gain"), "ends": c.get("ends"),
+                    "limit": limit, "expression": expr, "binds": c.get("binds"), "bound": c.get("bound"),
+                    "points": c.get("points"), "rises": movers,
+                    "says": f"{what} is held at a limit" + (f" of {limit:g}" if limit is not None else "")
+                            + (f" while {', '.join(movers)} rise{'s' if len(movers) == 1 else ''}" if movers else "")
+                            + f": it binds on {c.get('bound')} of {c.get('points')} steps ({expr}); what the limit "
+                              f"holds back waits, or is turned away, where the model does not say"})
     for n, u in sorted((answer.get("unexplained") or {}).items()):
         if n in chosen and u and u.get("persistent"):
             hr = float(u["drift"]) * 3600.0 / w
@@ -442,13 +467,27 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
                         "says": f"{n} changes by {hr:+.4g} an hour that neither the model's flows nor those found explain"})
     steps = int(info.get("steps") or 2)
     return [x for x in out if duplicate(x, spec) is None          # (what the model already has, by structure: none)
-            and (x["what"] not in ("flow", "driver") or worth(x, steps))]
+            and (x["what"] not in ("flow", "driver", "limit") or worth(x, steps))
+            and (x["what"] != "limit" or held(x))]
 
 
 def worth(x: dict, steps: int) -> bool:
     """Whether a flow or a driver found pays for itself: its log-likelihood gain at least BIC's price of the one number
     it adds (ln n / 2, n the search's steps); one that explains nothing (a measured run's gain 0.0) is no finding."""
     return x.get("gain") is None or x["gain"] >= math.log(max(steps, 2)) / 2
+
+
+def limited(f: dict) -> bool:
+    """Whether a flow found is held at a limit: its rate an expression with a ``min`` (kalman_lna's capacity search, its
+    tracker, a capped move; ``run.py``'s ``limits`` says its evidence)."""
+    return any(r.get("form") == "expr" and "min(" in str(r.get("expr") or "")
+               for r in [f.get("rate") or {}, *(f.get("rates") or [])])
+
+
+def held(x: dict) -> bool:
+    """Whether a limit found holds something back: it binds on some steps and not on all (one that never binds is no
+    limit, one that always does is a constant)."""
+    return int(x.get("bound") or 0) > 0 and float(x.get("binds") or 0.0) < 1.0
 
 
 def _reads(f: dict) -> list[str]:
@@ -522,6 +561,14 @@ def duplicate(x: dict, spec) -> str | None:
                     and any(f.source == h and f.target == b for f in flows):
                 return f"stock.{h}"
         return None
+    if what == "limit" and ends:                           # a flow on that side that the model already holds at a MIN
+        side = str(x.get("identity") or "").rpartition(":")[2]
+        for f in flows:
+            on = ((f.source, f.target) == tuple(ends) if side == "between" else
+                  f.target == ends[0] if side == "inflow" else f.source == ends[0])
+            if on and f.equation is not None and "min(" in f.equation.text.lower():
+                return f"flow.{f.name}"
+        return None
     if what == "driver" and ends:
         aux = {s.removeprefix("auxiliary.") for s in x.get("series") or [] if s.startswith("auxiliary.")}
         for f in spec.flows_of(ends[0]) if aux else ():
@@ -535,7 +582,8 @@ def for_improver(p, spec=None, most: int = 12) -> list[dict]:
     """What the improver's input carries (``discovery``): the standing findings the model does not already have
     (``duplicate``), strongest first, each with its id (to cite as ``discovery:<id>``) and its evidence."""
     spec = spec or p.model.spec
-    keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "drift_per_hour", "runs", "lag", "window",
+    keep = ("what", "title", "says", "about", "series", "gain", "rate", "delay_s", "drift_per_hour", "limit", "expression",
+            "binds", "rises", "runs", "lag", "window",
             "first_seen", "seen")
     return [{"id": i.id, "state": i.state, **{k: i.fields[k] for k in keep if i.fields.get(k) is not None},
              "inferred": True} for i in standing(p, spec) if duplicate(i.fields, spec) is None][:most]

@@ -146,3 +146,43 @@ def test_the_search_finds_a_stock_nobody_measures_between_two_that_are():
     hid = got["hidden"][0]
     assert {(f.get("from"), f.get("to")) for f in got["flows"] if hid in (f.get("from"), f.get("to"))} == \
         {("a", hid), (hid, "b")}
+
+
+def _run():
+    """run.py loaded as a module, its vendored sdlab beside it on the path (numpy and the rest: the extra)."""
+    import importlib.util
+    from ergostat.numbers import discovery as dv
+    if dv.missing():
+        pytest.skip(f"the discover extra is not installed here (no {', '.join(dv.missing())}): uv sync --extra discover")
+    spec = importlib.util.spec_from_file_location("discover_run", RUN)
+    run = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run)
+    return run
+
+
+def test_a_flow_held_at_a_limit_is_said_with_its_evidence():
+    """A pool's connections in use follow the latency (ceil(latency x 1.5)) up to its 48, then are held there while the
+    latency rises: the tracker's expression, read here as the search's answer gives it (stock names hold '-', so it is
+    no Python), says the limit, where it binds (the 50-odd steps of the outage), that the latency is higher then, and
+    what it gains on the stock it moves."""
+    run = _run()
+    rng, n = random.Random(1), 240
+    lat = [2.0 + (60.0 * min(1.0, (i - 100) / 10) if 100 <= i < 160 else 0.0) + rng.gauss(0, 0.5) for i in range(n)]
+    used, U = 5.0, []
+    for i in range(n):
+        U.append(used)
+        target = min(48, math.ceil(max(lat[i], 0) * 1.5))
+        used += max(0, target - used) - 0.3 * max(0, used - target) + rng.gauss(0, 0.3)
+    flows = [{"from": None, "to": "conns-used", "rate": {"form": "expr",
+                                                         "expr": "max(0, min(48.0, ceil(lat-ms / 0.6667)) - conns-used)"}},
+             {"from": "conns-used", "to": None, "rate": {"form": "proportional", "stock": "conns-used", "k": 0.05}}]
+    (got,) = run.limits(flows, [{"id": "conns-used"}], {"t": list(range(n)), "levels": {"conns-used": U}},
+                        {"lat-ms": lat}, {})
+    assert got["limit"] == 48.0 and got["reads"] == ["conns-used", "lat-ms"] and got["rises"] == ["lat-ms"]
+    assert 40 <= got["bound"] <= 60 and got["points"] == n - 1 and got["gain"] > 10
+    assert run.limits(flows[1:], [{"id": "conns-used"}], {"t": list(range(n)), "levels": {"conns-used": U}},
+                      {"lat-ms": lat}, {}) == []                       # no expression: no limit
+    value, read, (arms, which) = run.evaluate("min(1.0 * a-b, 2 * c)", {"a-b": [1, 5], "c": [3, 1]})
+    assert list(value) == [1.0, 2.0] and read == ["a-b", "c"] and list(which) == [0, 1]
+    assert run.evaluate("__import__('os').getcwd()", {"a": [1]}) is None     # only its names, min, max, ceil, abs
+    assert run.evaluate("a.real", {"a": [1]}) is None and run.evaluate("min(a, zzz)", {"a": [1]}) is None

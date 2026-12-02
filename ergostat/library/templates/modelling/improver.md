@@ -21,7 +21,9 @@ With structure discovery on (`discover: true`), your input's `discovery` lists w
 kalman_lna, run on the stocks' recent readings and a few metric series no part of the model reads) found that the
 model lacks and that its newest search still finds: a flow between two stocks (`flow`), a stock nobody measures
 between two that are (`hidden`), a stock's outside flow moving with a free series (`driver`: the series is named; the
-model may need a sensor for it first), a persistent unexplained drift (`drift`). Each is **inferred**: a hint from
+model may need a sensor for it first), a persistent unexplained drift (`drift`), a stock's flow held at a limit
+(`limit`: its `limit`, the `expression` the search fitted, where it `binds` and what `rises` meanwhile; what a limit
+holds back waits, or is turned away, somewhere the model may not say yet). Each is **inferred**: a hint from
 the data, worth checking against the code and the docs, not the truth. Its `gain` is the log-likelihood the
 relationship adds to the stocks' one-step changes, `runs` how many searches in a row found it. Cite one as
 `discovery:<its id>`; ergostat checks it stands now and is about a part your change touches. A change built on one
