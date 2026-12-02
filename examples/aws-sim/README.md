@@ -252,6 +252,14 @@ ReadLatency and WriteLatency (its outflow's rate), the service's requests (its i
 balancer (its wait, and its give-ups). `reference.yaml` names it (`api-pool-waiting`, `checkout-pool-waiting`,
 marked `hidden`).
 
+**Score discovery on seed 4, not 6.** Seed 6, the default above, never fills a pool: its dependency-outage adds 71 ms
+for 22 minutes, the api's pools peak at 36 of their 48 connections, and the hidden quantity stays 0 throughout (seed 7
+neither, at any hour tried). A run scored on seed 6 has nothing to find. Seed 4's outage adds 120 ms for 59 minutes: the
+api's pools are full and queries wait for 52 simulated minutes (up to 223 waiting), checkout's for 12 (up to 36); seed 11
+fills them too. `scripts/discovery_score.py` runs seed 4 with the outage at 10:00 UTC on a weekday of the world's
+calendar, in its busy hours (`plan` prints the true waiting a run would have before it is started), and
+docs/research/discovery-scoring.md is its result.
+
 ## The volume, measured
 
 Seed 6, a week in batch at `--speed 1`, which is what `live` prints minute by minute (`check_streams.py` counts the
