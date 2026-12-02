@@ -153,7 +153,7 @@ def _work(p, spec, kinds, w, mark=(None,), old: dict | None = None) -> tuple[dic
         return forecast.failed(f"{type(e).__name__}: {e}", time.time(), mark[0]), None
 
 
-APART = [False]       # the forecast worked out in a process of its own: set by the page server (web.serve)
+APART = [False]       # the forecast worked out in a process of its own: set where the page shares the engine's process
 APART_MOST = 600.0    # seconds the forecast's own process may take
 
 

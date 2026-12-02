@@ -165,6 +165,8 @@ def cmd_run(args) -> int:
         # its own Project: the page never hands the runner a model; the record it shares (one in memory: a Segments
         # record keeps its head, up to SEAL events, in memory, and two copies were most of a long run's memory)
         server, url = serve(Project(p.model, p.dir, events=p.events), args.port)
+        from ..web.eta_api import APART             # beside the engine, the page's forecast worked out in a process of
+        APART[0] = True                             # its own: never in the interpreter the engine and the page share
         print(f"web: {url}", flush=True)
         print(f"push: POST {url}/api/events (token: {p.dir / 'intake.token'})", flush=True)
         if server.mtls_said:                            # web: mtls: where it listens, or why it does not

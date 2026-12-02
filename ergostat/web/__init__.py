@@ -233,8 +233,6 @@ def serve(project, port: int | None = None, mtls_port: int | None = None):
     With ``web: mtls:``, the remote API's own listener beside it (``remote/listen.py``; ``mtls_port`` overrides its
     port, 0 for any): ``server.mtls_said`` says where it listens, or why not, and the page serves either way."""
     spec = getattr(project.model, "spec", None)
-    from .eta_api import APART
-    APART[0] = True                                 # the forecast worked out in its own process, never the page's
     host = getattr(getattr(spec, "intake", None), "bind", None) or "127.0.0.1"
     if port != 0:                                   # (0: the system picks one at bind, so no other process takes it first)
         port = _free(port or DEFAULT_PORT, host)
