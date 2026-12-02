@@ -535,6 +535,17 @@ class Index:
             except sqlite3.Error:
                 pass
 
+    def _renew(self) -> None:
+        """After this thread wrote under the lock (a rebuild) inside its own ``snapshot``: the read transaction begun
+        before it is ended and a new one begun, so its reads that follow see what it wrote, not the rows it replaced."""
+        tl = self._tl
+        if not getattr(tl, "depth", 0) or self._owns():
+            return
+        with contextlib.suppress(sqlite3.Error):
+            tl.c.execute("commit")
+        c = self._reader()
+        c.execute("begin")
+
     def _reader(self) -> sqlite3.Connection:
         """This thread's read-only connection to the file (opened again after the file was closed or moved)."""
         tl = self._tl
@@ -1272,6 +1283,7 @@ class Index:
                 self.seq = -1
                 if (ev := self._events) is not None:        # (its record gone: nothing reads it any more)
                     self.catch_up.__wrapped__(self, ev)
+            self._renew()                                   # (a reader's snapshot: read what was rebuilt)
         for w in words:
             sql.append("instr(text, ?) > 0")                # a plain substring: no wildcard to escape
             args.append(w)
