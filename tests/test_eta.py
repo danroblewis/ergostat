@@ -589,3 +589,26 @@ def test_an_item_s_estimate_from_before_its_latest_event_is_not_shown_beside_its
     assert "eta" not in server.api(live, "items/ticket%2F1", {})             # worked out before it moved: not shown
     est["at"] = time.time() + 1
     assert server.api(live, "items/ticket%2F1", {})["eta"]["waits_in"] == "open"
+
+
+def test_the_page_server_works_the_forecast_out_in_a_process_of_its_own(tmp_path, monkeypatch):
+    """Asked by the page server (``APART``), the forecast is worked out by ``python -m ergostat.web.eta_apart``, never
+    in the server's own process, whose interpreter it held from every page for seconds (measured on a long run: its
+    thread had 4 to 5.6 s of the 5 to 7 s a list page took); the answer is the forecast worked out here."""
+    import time
+    from collections import OrderedDict
+
+    from ergostat.numbers.closedloop import parse_whatif
+    from ergostat.web import eta_api
+    for name in ("_CACHE", "_WANT", "_CAL", "_CAL_WANT"):
+        monkeypatch.setattr(eta_api, name, OrderedDict())
+    p = project(tmp_path, pool=3)
+    generate(p, time.time() - 3 * 3600, 3, rate=4, pool=3, backlog=10, seed=5)
+    monkeypatch.setattr(etacheck, "calibration", lambda *a, **k: None)
+    here = eta_api._work
+    monkeypatch.setattr(eta_api, "APART", [True])
+    monkeypatch.setattr(eta_api, "_work", lambda *a, **k: pytest.fail("the forecast worked out in the page's process"))
+    got = eta_api.estimates(p, p.model, wait=120)
+    assert got and got["items"] and set(got["projections"]) == {"ticket"}
+    mine, _ = here(p, p.model.spec, ["ticket"], parse_whatif(p.model.spec, {})[1], (None,))
+    assert set(mine["items"]) == set(got["items"])

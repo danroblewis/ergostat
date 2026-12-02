@@ -13,6 +13,7 @@ worker when no estimate waits, at most once an ``HOUR`` for the kinds asked, and
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -48,6 +49,7 @@ def estimates(p, m, whatif: str | None = None, wait: float = 0.0) -> dict | None
     except WhatIfError as e:
         return {"error": str(e), "items": {}, "projections": {}}
     ev = p.events
+    asked = {k: v for k, v in raw.items() if k.startswith("block.")}       # (what the forecast's own process is given)
     mark = (ev.last_seq(), ev.generation() if hasattr(ev, "generation") else None)
     key = (id(spec), tuple(sorted(w.pools.items())), tuple(sorted(w.failures.items())))
     ckey = (id(spec), tuple(kinds))
@@ -65,7 +67,7 @@ def estimates(p, m, whatif: str | None = None, wait: float = 0.0) -> dict | None
             age = time.time() - got["made"] if got else None
             if got is None or (got["mark"] != mark and age >= EVERY) or age >= KEPT:
                 _WANT.pop(key, None)
-                _WANT[key] = (p, spec, kinds, mark, w)
+                _WANT[key] = (p, spec, kinds, mark, w, asked)
             if (_WANT or _CAL_WANT) and (not _WORKER or not _WORKER[0].is_alive()):
                 _WORKER[:] = [threading.Thread(target=_worker, daemon=True, name="eta")]
                 _WORKER[0].start()
@@ -100,7 +102,7 @@ def _worker() -> None:
                 while len(_CAL) > KEEP:
                     _CAL.popitem(last=False)
             else:
-                ckey, (key, (p, spec, kinds, mark, w)) = None, _WANT.popitem(last=True)
+                ckey, (key, (p, spec, kinds, mark, w, asked)) = None, _WANT.popitem(last=True)
                 kept = _CACHE.get(key)
         if ckey is not None:
             cal = _calibrate(p, spec, kinds)
@@ -109,7 +111,7 @@ def _worker() -> None:
                     _CAL[ckey]["ans"] = cal
                 _LOCK.notify_all()
             continue
-        ans, fp = _work(p, spec, kinds, w, mark, kept)
+        ans, fp = _apart(p, spec, kinds, asked, mark, kept) if APART[0] else _work(p, spec, kinds, w, mark, kept)
         with _LOCK:                                    # (a failure kept too: said, tried again as an answer is)
             if kept is None or ans is not kept["ans"]:   # (worked out again: a new version, one counter for all)
                 _SERIAL[0] += 1
@@ -149,6 +151,39 @@ def _work(p, spec, kinds, w, mark=(None,), old: dict | None = None) -> tuple[dic
         import sys
         print(f"eta: {type(e).__name__}: {e}", file=sys.stderr)
         return forecast.failed(f"{type(e).__name__}: {e}", time.time(), mark[0]), None
+
+
+APART = [False]       # the forecast worked out in a process of its own: set by the page server (web.serve)
+APART_MOST = 600.0    # seconds the forecast's own process may take
+
+
+def _apart(p, spec, kinds, asked: dict, mark, old: dict | None) -> tuple[dict, str | None]:
+    """``_work`` in a process of its own (``python -m ergostat.web.eta_apart``, at low priority), never in the page
+    server's: the simulation is seconds of pure Python, and run in the server's process it held the interpreter from
+    every page (measured on a long run: its thread had 4 to 5.6 s of the 5 to 7 s a list page took whenever the
+    forecast was worked out again, every 30 s while the record changed). It reads the model and the record from disk as
+    the server does; with no record on disk, or the process failing (the model's files with errors): worked out here."""
+    import pickle
+    import subprocess
+    import sys
+    from ..numbers.closedloop import parse_whatif
+    w = parse_whatif(spec, asked)[1]
+    repo, d = getattr(p, "repo", None), getattr(p, "dir", None)
+    if repo is None or d is None:
+        return _work(p, spec, kinds, w, mark, old)
+    ask = {"repo": str(repo), "dir": str(d), "kinds": kinds, "whatif": asked, "mark": tuple(mark),
+           "old": {"fp": old.get("fp"), "ans": old["ans"]} if old else None}
+    try:                                            # (pickled both ways: the answer's keys and tuples kept as they are)
+        got = subprocess.run([sys.executable, "-m", "ergostat.web.eta_apart"], input=pickle.dumps(ask),
+                             capture_output=True, timeout=APART_MOST, preexec_fn=lambda: os.nice(10))
+        x = pickle.loads(got.stdout) if got.returncode == 0 and got.stdout else None
+    except (OSError, ValueError, EOFError, pickle.UnpicklingError, subprocess.TimeoutExpired):
+        x = None
+    if not x or "ans" not in x:
+        return _work(p, spec, kinds, w, mark, old)
+    if old and x["ans"] == old["ans"]:              # (the last answer again, unrun: its version kept)
+        return old["ans"], x.get("fp")
+    return x["ans"], x.get("fp")
 
 
 def _source(b, pools: dict, now) -> str:
