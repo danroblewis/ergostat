@@ -317,8 +317,13 @@ def _moved(p, spec: Spec, now: float, found: dict[str, dict], scope=None) -> dic
                                  "owner": last["state"] == "dismissed", **({"held_at": now} if mine else {})})
             moved["held"] += 1
         elif x["state"] == "proposed":                    # its change was let go (superseded): open again
-            event(p, k, "reopened", {"change": None, "version": v, "why": None, "since": now,
-                                     "because": f"its change {pr.item_of(x['change'])} was let go (superseded)"
+            back = (changes.get(x.get("change") or "") or (None, {}))[0] == "sent-back"
+            event(p, k, "reopened", {"change": None, "version": v, "why": None,
+                                     # sent back by the reviewer: the same attempt, its next round (its change, made
+                                     # before now, still the latest citing it: unexplained.object_of), never a new one
+                                     **({} if back else {"since": now}),
+                                     "because": f"its change {pr.item_of(x['change'])} was sent back: open for its next "
+                                     "round" if back else f"its change {pr.item_of(x['change'])} was let go (superseded)"
                                      if x.get("change") else "the change that cited it was let go"})
             moved["reopened"] += 1
     for k, x in have.items():
