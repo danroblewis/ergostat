@@ -210,3 +210,32 @@ def test_a_short_whole_id_is_found_by_the_filters_never_by_reading_every_segment
     assert sg.get("ev-00007")["item"] == "x/7" and sg.get("ev-00415")["item"] == "x/415"
     assert len(read) <= 2                                             # the one segment it is in, at most
     assert sg.get("ev-0001")["id"].startswith("ev-0001")              # a prefix still finds the newest it begins
+
+
+def test_a_page_s_reads_follow_the_record_files_at_most_every_moment(tmp_path, monkeypatch):
+    """Within ``may_lag`` (a page's GET), the record's files are followed again only when last followed over
+    ``SYNC_FRESH`` ago: a request asks the record's version and window dozens of times, each following the files under
+    the record's lock while the engine writes. Anyone else follows them on every read, as before."""
+    import os
+
+    from ergostat import segments
+    from ergostat.segments import Segments
+    sg = Segments(tmp_path / "seg", seal=50)
+    sg.add("x.made", item="x/1", at=1000.0)
+    stats = []
+    real = os.stat
+    monkeypatch.setattr(segments.os, "stat", lambda *a, **k: stats.append(a[0]) or real(*a, **k))
+    for _ in range(20):
+        sg.last_seq()
+    every = len(stats)
+    assert every >= 20
+    stats.clear()
+    with itemindex.may_lag():
+        for _ in range(20):                                           # (followed just now, outside: none again)
+            sg.last_seq()
+    assert len(stats) <= 4, len(stats)
+    other = Segments(tmp_path / "seg", seal=50)                       # another process's write is seen after the moment
+    other.add("x.made", item="x/2", at=1001.0)
+    time.sleep(segments.SYNC_FRESH + 0.05)
+    with itemindex.may_lag():
+        assert sg.last_seq() == other.last_seq()

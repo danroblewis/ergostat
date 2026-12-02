@@ -45,6 +45,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SEAL = 32768              # events per sealed segment
+SYNC_FRESH = 0.2          # seconds: a page's read takes the files as followed this recently (``Segments._sync``)
 ID_MAPS = 4               # sealed segments whose ids are kept in memory, each its rows by id (Segments._rows_of_ids)
 HEAD_BYTES = 8 << 20      # the head's text at most; past it, sealed whole, whatever its count (each event kept in memory
                           # as a dict is many times its line: AI transcripts' long lines made a head of hundreds of MB)
@@ -216,6 +217,15 @@ def _types_matcher(type: str | None, skip: tuple[str, ...]):
     def one(t: str, pat: str) -> bool:
         return t.startswith(pat[:-1]) if pat.endswith("*") else t == pat
     return lambda t: (not want or any(one(t, w) for w in want)) and not any(one(t, s) for s in skip)
+
+
+def _page_read() -> bool:
+    """Whether this thread is a page's read (``itemindex.may_lag``): it may take the record as followed a moment ago.
+    Following the files takes the record's lock and seven calls to the file system; a page's request asks it dozens of
+    times (each query's version, its window, the index's catch-up), and with the engine writing, the page's threads
+    queued on that lock (measured on a long run: a third of a list page's request time)."""
+    from .spec.itemindex import lagging
+    return lagging()
 
 
 class _Head:
@@ -394,6 +404,7 @@ class Segments:
         self._lock = threading.RLock()
         self._head = _Head()
         self._head_off, self._head_ino = 0, None
+        self._synced = -1e9                              # when the files were last followed (``_sync``)
         self._segs: list[Segment] = []
         self._dir_stamp = None
         self._blocks: OrderedDict = OrderedDict()          # (segment, block): (its lines, their size), at most BLOCK_BYTES
@@ -410,6 +421,8 @@ class Segments:
     # ---- following the files
 
     def _sync(self) -> None:
+        if time.monotonic() - self._synced < SYNC_FRESH and _page_read():
+            return                                      # (a page's read: what was followed a moment ago)
         with self._lock:
             for _ in range(20):
                 ino = os.stat(self.head_path).st_ino
@@ -446,6 +459,7 @@ class Segments:
                     sealed = self._segs[-1].last if self._segs else 0
                     if self._head.evs and self._head.evs[0]["seq"] <= sealed:
                         self._head = _Head(e for e in self._head.evs if e["seq"] > sealed)
+                    self._synced = time.monotonic()
                     return
 
     def _stamp(self) -> tuple:
