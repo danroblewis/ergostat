@@ -234,7 +234,22 @@ held-out suite without getting worse elsewhere.
    blind lost a kind (overlap's vehicle merged into its courier) and 3 states: built, off (`infer.KEY_EVIDENCE`).
 6. **Particles and moves:** shadow candidates folding live events, resampled by posterior.
 7. **Promotion by sequential test**, with the change-kind bars; versions beside old ones for breaking changes.
-8. **Template mining** for strings. *Expected:* logtext.
+8. **Template mining** for strings. *Expected:* logtext. *Built 2026-12-02* (`projinfer/templates.py`): Drain-style,
+   streaming, standard library. Each string field's values are mined into templates as they are folded (whitespace
+   tokens, a token with a digit a parameter at once, grouped by length and first token, joined to the most alike
+   template at 0.4 or more); a field is message-like from its values only (50 values or more, nine in ten of 3 to 40
+   tokens, many distinct values, five or more to a template, a parameter somewhere); past 50 templates it is free text
+   and its mining stops (bounded: 64 fields, 50 templates, 256 distinct values counted a field; kept in infer.db's meta).
+   A message-like field `F` gives derived fields: `F~tpl` (its template, a discriminator) and `F~tplK.J` (token J of
+   template K, an id inside the message), profiled, sampled, keyed and joined like any field (a slot's values are
+   handles when they recur in the value index, since each template says an id once). The projection language says
+   them with what it has, no new function: `F.split()[J].strip(...)` for a token, each constant token and the length
+   for a template. A class's key is an id inside its message only when none of its own fields passes (`infer.
+   DERIVED_SECOND`: a Kubernetes Event about a ReplicaSet saying "Created pod: X" stays the ReplicaSet's). On the bench
+   (small, the aws key of every kind): logtext found under both conditions and both splits, tuning and held-out (jobs
+   right; users found but their logouts keyed by a random host); held-out types 100 -> 105 blind, 87 -> 93 names, keys
+   +4 each, event F1 0.741 -> 0.814 and 0.732 -> 0.803. Worse: aws-11 names (event F1 -0.02: its pods' projection
+   takes other events), aws-8 blind all (a ReplicaSet lost, -1 kind).
 9. **Healing:** change-point detection and the cheapest compatible repair.
 10. **The medium and large sizes** of the bench (up to 1M events), for speed: a batch of 1,000 events should cost well
     under a second.

@@ -8,7 +8,9 @@ hold it, in any field: a word or id as itself, a number with its field, ``infer.
 kept, the oldest seen once dropped first), per family (source and type), and per field its value profile
 (``profile.py``: a mergeable value sketch with times, its distinct count, shape and behaviour over time; the domains
 are found from these, never from the fields' names), merged with each fold's. ergostat's own events are counted and
-left out (``unexplained.own``).
+left out (``unexplained.own``). The string fields' templates are learned as they are folded (``templates.py``, kept in
+the meta as ``templates``), and a message-like field's derived fields (the template, the ids inside the message) are
+counted, profiled and sampled by like any field.
 
 **The sample is of whole objects, not of recent events** (``sample``). An event's *handles* are its values in the
 fields that could name objects (``field.ident``, ``is_ident``: keyable, ``IDENT`` distinct values or more, recurring, not small
@@ -41,6 +43,7 @@ from pathlib import Path
 
 from . import flat
 from . import profile as pf
+from . import templates as tp
 from .infer import NUM_RE, keyable, numeric, token_like, vkey
 
 OBJECTS = 30_000          # events of sampled objects kept at most (past this, the threshold is lowered)
@@ -131,11 +134,18 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
         own_n = 0
         rows_in = []
         prof = pf.Profiler()
-        for e in evs:
-            if own(e):
+        miner = tp.Miner.load(meta(c, "templates"))
+        flats = []
+        for e in evs:                                   # the templates learned from the chunk first, then each row
+            if own(e):                                  # read by them (its derived fields)
                 own_n += 1
                 continue
             r = flat.flatten(raw(e))
+            miner.add_row(r)
+            flats.append((e, r))
+        msgs = miner.live()
+        for e, r in flats:
+            r = tp.derive(r, msgs)
             fam = family(e)
             prof.add_row(r, float(e.get("time") or 0.0))
             fams[fam] = fams.get(fam, 0) + 1
@@ -177,10 +187,12 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
             rows_in.append((e, fam, r))
         _merge_fields(c, fields)
         _merge_profiles(c, prof.p)
+        set_meta(c, "templates", miner.dump())
         for fam, n in fams.items():
             c.execute("insert into fam(fam, n) values (?, ?) on conflict(fam) do update set n = n + excluded.n", (fam, n))
         c.executemany("insert into vc(v, n, last) values (?, ?, ?) on conflict(v) do update set n = n + excluded.n, "
                       "last = excluded.last", [(k, a, b) for k, (a, b) in vcs.items()])
+        _slot_idents(c, [p_ for p_ in fields if tp.slot(p_)])
         _sample(c, rows_in)
         n_vc = c.execute("select count(*) from vc").fetchone()[0]
         if n_vc > VALUES:
@@ -328,6 +340,28 @@ def is_ident(path_: str, n: int, keyable_n: int, numeric_n: int, vals: dict, man
     return int(sum(1 for v in vals.values() if v[2] >= 2) >= 0.3 * len(vals))
 
 
+def _slot_idents(c, paths: list) -> None:
+    """An id inside a message (``templates.py``: ``F~tplK.J``) is said once in its field, which is one template's: its
+    values recur in the other templates' fields (a job queued, then started), so a slot's values are handles when they
+    recur in the value index (any field), as ``is_ident`` asks of a field's values within it."""
+    for path_ in paths:
+        r = c.execute("select n, keyable, numeric, vals, many, ident from field where path = ?", (path_,)).fetchone()
+        if r is None or r[5] or r[0] <= 0 or r[1] < 0.9 * r[0]:
+            continue
+        vals = json.loads(r[3])
+        if len(vals) < IDENT and not r[4]:
+            continue
+        if r[2] >= 0.5 * r[0] and sorted(len(x) for x in vals)[len(vals) // 2] < 3:
+            continue                                     # (small whole numbers: counts, never names)
+        keys = [vkey(path_, x, {}) for x in vals]
+        got = {}
+        for i in range(0, len(keys), 500):
+            part = keys[i:i + 500]
+            got.update(c.execute(f"select v, n from vc where v in ({','.join('?' * len(part))})", part).fetchall())
+        if sum(1 for k in keys if got.get(k, 0) >= 2) >= 0.3 * len(keys):
+            c.execute("update field set ident = 1 where path = ?", (path_,))
+
+
 def _merge_fields(c, fields: dict) -> None:
     if not fields:
         return
@@ -416,6 +450,11 @@ def span(c) -> tuple[float, float] | None:
     """The first and last times of the record read: the edges past which an object's life is censored."""
     got = meta(c, "span")
     return tuple(got) if got and got[0] is not None else None
+
+
+def miner(c) -> "tp.Miner":
+    """The templates learned so far (``templates.Miner``)."""
+    return tp.Miner.load(meta(c, "templates"))
 
 
 def sample_events(c, fams: list[str] | None = None) -> list[dict]:

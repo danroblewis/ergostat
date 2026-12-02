@@ -928,3 +928,91 @@ def test_the_inference_is_the_same_whatever_the_hash_seed_and_whatever_ran_befor
         assert r.returncode == 0, r.stderr[-3000:]
         there = json.loads(r.stdout.strip().splitlines()[-1])
         assert there["0"] == here["0"][:1] and there["1"] == here["1"][:1], seed
+
+
+# ---- ids inside strings: template mining (docs/proposals/modelling2-inference.md, step 8)
+
+from ergostat.numbers.projinfer import templates as tp  # noqa: E402
+
+
+def _logs(p: Project | None = None, n: int = 120, seed: int = 11):
+    """A worker's log lines, one kind of event: jobs queued, started on a worker and finished, their ids only inside
+    the message ("Job 4f2a1c started on w-3"); cache readings as log lines too; a host at random."""
+    rng = random.Random(seed)
+    evs = []
+    t0 = time.time() - 7200
+    for k in range(n):
+        j = "".join(rng.choice("0123456789abcdef") for _ in range(6))
+        t = t0 + k * 40 + rng.random()
+        for msg in (f"Job {j} queued by u{rng.randint(1000, 1020)}", f"Job {j} started on w-{rng.randint(1, 9)}",
+                    f"Job {j} finished in {rng.randint(5, 9000)} ms"):
+            evs.append((t, {"level": "info", "msg": msg, "host": f"h{rng.randint(1, 6)}"}))
+            t += rng.uniform(10, 300)
+        if k % 3 == 0:
+            evs.append((t0 + k * 40 + 5, {"level": "debug", "msg": f"Cache hit ratio {rng.random():.3f} over "
+                                                                 f"{rng.randint(100, 900)} lookups",
+                                          "host": f"h{rng.randint(1, 6)}"}))
+    evs.sort(key=lambda x: x[0])
+    if p is not None:
+        for t, data in evs:
+            p.events.add("log", source="worker", at=t, data=data)
+    return evs
+
+
+def test_a_message_field_is_mined_into_templates_and_its_ids():
+    m = tp.Miner()
+    for _, data in _logs():
+        m.add_row(flat.flatten({"type": "log", "source": "worker", "data": data}))
+    msgs = m.messages()
+    assert list(msgs) == ["data.msg"]                       # (the level and the host: single words, never mined)
+    got = {" ".join(t) for t in msgs["data.msg"].values()}
+    assert {"Job <*> queued by <*>", "Job <*> started on <*>", "Job <*> finished in <*> ms",
+            "Cache hit ratio <*> over <*> lookups"} == got
+    row = tp.derive({"data.msg": "Job 4f2a1c started on w-3"}, msgs)
+    (k,) = [k for k, t in msgs["data.msg"].items() if t[2] == "started"]
+    assert row["data.msg~tpl"] == f"t{k}"
+    assert row[f"data.msg~tpl{k}.1"] == "4f2a1c" and row[f"data.msg~tpl{k}.4"] == "w-3"
+    assert tp.derive({"data.msg": "something else entirely here"}, msgs) == {"data.msg": "something else entirely here"}
+    kept = tp.Miner.load(json.loads(json.dumps(m.dump())))   # (kept between folds as JSON)
+    assert kept.messages() == msgs
+
+
+def test_prose_is_not_a_message_and_its_mining_stops():
+    rng = random.Random(3)
+    words = [f"w{''.join(rng.choice('abcdefgh') for _ in range(5))}" for _ in range(400)]
+    m = tp.Miner()
+    for _ in range(600):
+        m.add("data.body", " ".join(rng.choice(words) for _ in range(rng.randint(4, 12))))
+    assert m.messages() == {}
+    assert m.f["data.body"]["free"] == 1 and m.f["data.body"]["tpl"] == []      # (bounded: nothing kept for it)
+
+
+def test_the_expressions_of_a_template_and_its_ids_read_them_in_the_projection_language():
+    from ergostat.spec import handlers as hd
+    t = ["Job", tp.WILD, "started", "on", tp.WILD]
+    env = {"data": {"msg": "Job 4f2a1c, started on w-3."}}
+    key = hd.compile_value(tp.expr("data.msg", 1))
+    assert hd.evaluate(key, env) == "4f2a1c" and hd.evaluate(hd.compile_value(tp.expr("data.msg", 4)), env) == "w-3"
+    when = hd.compile_value(" and ".join(tp.when("data.msg", t)))
+    assert hd.evaluate(when, env) is True
+    for other in ("Job 4f2a1c started on", "Job 4f2a1c started on w-3 now", "Job 4f2a1c queued on w-3", None):
+        assert not hd.evaluate(when, {"data": {"msg": other}}), other
+    assert hd.evaluate(key, {"data": {"msg": "Job"}}) is None
+
+
+def test_an_id_inside_a_message_is_a_key_drafted_and_folded(tmp_path, monkeypatch):
+    """The jobs inside one kind of log event: each template a kind of event, keyed by the id in its message, drafted
+    in the projection language (no new function) and folded into one object a job."""
+    p = project(tmp_path)
+    _logs(p)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    p = again(p)
+    from ergostat.spec import workbench as wb
+    got = [(n, k) for n, k in p.model.spec.items.items() if not n.startswith("ergostat.") and k.key is not None]
+    assert [n for n, _ in got] == ["job"], [n for n, _ in got]
+    kind = got[0][1]
+    text = (tmp_path / "ergostat.yaml").read_text()
+    assert "data.msg.split()[1]" in text and "data.msg.split()[2] == 'started'" in text, text
+    items, *_ = wb.fold_all(kind, p.events.query(n=None, source="worker"))
+    assert len(items) == 120

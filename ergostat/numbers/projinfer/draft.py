@@ -15,6 +15,7 @@ from collections import Counter
 import yaml
 
 from . import infer as inf
+from . import templates as tp
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED = {"true", "false", "null", *keyword.kwlist}    # (data.from does not parse: data["from"])
@@ -40,7 +41,14 @@ def _path(parts: list[str]) -> str | None:
 
 def expr_of(path: str) -> str | None:
     """A flattened path (``data.detail.instance-id``, ``data.resources[]~last``, ``data.items[].instanceId``) as the
-    expression that reads it; None when the language cannot say it."""
+    expression that reads it; None when the language cannot say it. A token inside a message (``F~tplK.J``,
+    templates.py) is ``F.split()[J].strip(...)``; a template (``F~tpl``) is said only as a condition (``_conditions``)."""
+    sl = tp.slot(path)
+    if sl is not None:
+        base = expr_of(sl[0])
+        return None if base is None or "each(" in base else tp.expr(base, sl[2])
+    if "~tpl" in path:
+        return None
     last = path.endswith("~last")
     base = path[:-5] if last else path
     if base.count("[]") > 1 or base.count("[0]") > 1 or ("[]" in base and "[0]" in base):
@@ -91,6 +99,8 @@ def field_name(path: str, taken: set) -> str:
     parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in path.split(".")]
     parts = [x for x in parts if x]
     leaf = parts[-1] if parts else "field"
+    if tp.slot(path):
+        leaf, parts = tp.words(path) or "token", []
     if leaf.lower() in LEAF_GENERIC and len(parts) > 2:
         leaf = f"{parts[-2]}_{leaf}"
     n = re.sub(r"[^a-z0-9_]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", leaf).lower()).strip("_") or "field"
@@ -109,6 +119,8 @@ def class_word(c: str) -> str:
     fam, label = inf.LABELS.get(c, (c, ()))
     if label:
         v = str(label[-1][1])
+        if tp.is_template(label[-1][0]) and v[1:].isdigit():
+            v = tp.words(label[-1][0], int(v[1:])) or v
         if v not in ("(other)", "None"):
             return slug(v) or "other"
         return "other"
@@ -126,6 +138,8 @@ def kind_word(cls: list[str]) -> str | None:
 
 
 def name_of(p: dict, key_path: str, cls: list[str]) -> str:
+    if tp.slot(key_path) and tp.words(key_path):
+        return slug(tp.words(key_path)) or "object"
     parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in key_path.split(".")]
     parts = [x for x in parts if x and x not in ("data", "detail", "object", "metadata")]
     leaf = parts[-1] if parts else "object"
@@ -185,6 +199,12 @@ def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) 
         return None
     out = [f"source == {lit(src)}" if src else "source == null", f"type == {lit(typ)}" if typ else "type == null"]
     for depth, (path, v) in enumerate(label):
+        if tp.is_template(path):                     # a template of a message: its constant tokens and its length
+            got = _template_conditions(path, v, depth, label, fam, all_classes)
+            if got is None:
+                return None
+            out += got
+            continue
         e = expr_of(path)
         if e is None or "each(" in e:
             return None
@@ -198,6 +218,29 @@ def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) 
         else:
             out.append(f"{e} == {lit(v)}")
     return out
+
+
+def _template_conditions(path: str, v, depth: int, label: tuple, fam: str, all_classes: list[str]) -> list[str] | None:
+    """A class's template (``F~tpl`` = ``tK``) as conditions of the projection language; ``(other)``: none of its
+    siblings' templates."""
+    base = expr_of(path[:-4])
+    tpls = tp.ACTIVE.get(path[:-4]) or {}
+    if base is None or "each(" in base:
+        return None
+
+    def of(x):
+        t = tpls.get(int(str(x)[1:])) if str(x)[1:].isdigit() else None
+        return tp.when(base, t) if t else None
+    if v != "(other)":
+        got = of(v)
+        return got
+    sib = {str(lb[depth][1]) for x in all_classes for f2, lb in [inf.LABELS.get(x, (x, ()))]
+           if f2 == fam and len(lb) > depth and lb[:depth] == label[:depth] and lb[depth][0] == path
+           and lb[depth][1] != "(other)"}
+    conds = [of(x) for x in sorted(sib)]
+    if not sib or any(c is None for c in conds):
+        return None
+    return [f"not ({' and '.join(c)})" for c in conds]
 
 
 def _order(st: dict) -> list[str]:
@@ -413,7 +456,8 @@ def stream(evs: list[dict], by_key: dict, took: dict, items: dict, flat_of: dict
             state[k] = after[e["id"]]
         vals = flat_of.get(e["id"]) if flat_of is not None else None
         if vals is None:
-            vals = {p: str(x) for p, x in flat.flatten(e).items() if not isinstance(x, tuple)}
+            vals = {p: str(x) for p, x in tp.derive(flat.flatten(e), tp.ACTIVE).items()
+                    if not isinstance(x, tuple)}
             if flat_of is not None:
                 flat_of[e["id"]] = vals
         if k is not None:

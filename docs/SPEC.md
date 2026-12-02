@@ -9422,6 +9422,17 @@ courier's shifts: one field, no attribute, every day) is keyed by a field whose 
 gives its objects, the same through each object's events beyond chance (each order's courier), never a value drawn
 for each event (a host).
 
+**Ids inside strings** (`projinfer/templates.py`): each string field's values are mined into templates as they are
+folded (Drain's way: whitespace tokens, a token with a digit a parameter, the most alike template of the same length
+and first token joined at 0.4 or more, its differing tokens made parameters). A field is message-like from its values
+only (many distinct values sharing few templates, nine in ten of 3 to 40 tokens; past 50 templates it is free text and
+its mining stops), and then gives derived fields: `F~tpl`, the template a value is of (a discriminator of the kind of
+event), and `F~tplK.J`, token J of template K (`Job 4f2a1c started on w-3`: the job and the worker), which are
+profiled, sampled, keyed and joined like any field. The draft says them with the language's own methods: a token
+`data.msg.split()[1].strip(',;:.()[]{}<>')`, a template its constant tokens in place and its length. An id inside a
+message is a class's key only when none of the class's own fields passes. Bounded (64 fields, 50 templates a field),
+kept in infer.db's meta.
+
 **Joins** (`projinfer/joins.py`): inclusion dependencies between key values, found from the values. A set is
 contained in another when they share more values than two random sets of their sizes would, drawn from the values the
 sample holds of that kind (every text value; every number; every combination, for a key of several fields): the

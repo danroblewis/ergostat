@@ -33,6 +33,7 @@ import math
 import re
 from collections import Counter, defaultdict
 
+from . import templates as tp
 from .flat import values
 
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
@@ -180,6 +181,10 @@ STRICT = True              # a constant never a key, no pass by groups of one ro
 # pass was measured too, and was worse still (keys right 73 -> 67 of 98, aws-sim's worst): removed; the key search's
 # own tests against chance decide keys.
 SCORE_STATE = False
+DERIVED_SECOND = True      # an id inside a message a class's key only when none of its own fields is (templates.py).
+                           # Measured off against on, 2026-12-02 (tuning, extra, extra2): on finds +3/+7/+0 kinds and
+                           # +1/+3..5/0..-2 keys right, event F1 -0.003 to -0.012 (a Kubernetes Event about a
+                           # ReplicaSet saying "Created pod: X" stays the ReplicaSet's)
 KEY_EVIDENCE = None        # bits of object-ness evidence (score.objectness) a passing field needs over the chosen one
                            # to be the class's key instead (None: off). Measured on the benchmark, 2026-12-02, at 2:
                            # tuning keys right +3/+4 a suite, F1 unchanged or better; held-out keys +1/+2 but mix-202
@@ -529,6 +534,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             ((d, b, (d - b) / max(1e-9, 1 - b)) for p in ps for d, b in [chance(rows, idx, c["path"], p)]),
             key=lambda x: x[2])
         c["det"], c["base"], c["gain"] = best
+        c["vacuous"] = not ps            # (no other few-valued field to agree on: its agreement says nothing)
         c["multi"] = sum(1 for k in Counter(str(scalar(rows[i].get(c["path"]))) for i in idx).values() if k >= 2)
         c["lifetime"], c["lifetime_seen"] = lifetimes(rows, times, idx, c["path"], span)
         c["rows"] = n
@@ -561,6 +567,13 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=(), forced: str |
             f"its groups agree no more than chance ({c['det']:.2f} against {c['base']:.2f})")
         tried.append(c)
     cands = [c for c in cands if c["passed"]]
+    # an id inside a message (templates.py) names what the message mentions; a field of the event's own that passes,
+    # its groups agreeing on the class's other fields, names what the event is about: the message's id is no key then
+    if DERIVED_SECOND and any(tp.slot(c["path"]) for c in cands):
+        own_ = [c for c in cands if not tp.slot(c["path"]) and "~tpl" not in c["path"] and c["card"] >= 2
+                and not c["once"] and not c.get("vacuous") and c["rec"] >= 0.9]
+        if own_:
+            cands = [c for c in cands if not tp.slot(c["path"])]
     # an object with a lifecycle in this class (its rows move through a verb or status) is what the class is about,
     # rather than each row's own one-event id (a webhook delivery's id beside its incident's id)
     tokens = [p for p, c in present.items() if c >= 0.9 * n and p not in ("source", "type")

@@ -216,9 +216,13 @@ def search(p, path=None) -> dict:
         profs = st.profiles(c)
         kept = st.meta(c, "keys", {})
         window = st.span(c)
+        msgs = st.miner(c).messages()
     evs = [e for e in evs if not str(e.get("type") or "").startswith("ergostat.")]
     evs = inherit(evs)
-    rows = [flat.flatten(e) for e in evs]
+    from ...numbers.projinfer import templates as tp
+    tp.ACTIVE.clear()
+    tp.ACTIVE.update(msgs)                          # (the ids inside messages: derived fields, as the fold made them)
+    rows = [tp.derive(flat.flatten(e), msgs) for e in evs]
     times = [float(e.get("time") or 0.0) for e in evs]
     res = inf.infer(times, rows, vc, profs or None, window)
     vc = res["vc"]
@@ -750,6 +754,10 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
     with st.opened(p, path) as c:
         cands = st.meta(c, "candidates", {})
         evs = st.sample_events(c)
+        msgs = st.miner(c).messages()
+    from ...numbers.projinfer import templates as tp
+    tp.ACTIVE.clear()
+    tp.ACTIVE.update(msgs)
     todo = [x for x in cands.values() if x["state"] in ("folded",)][:most]
     for x in todo:
         state, got = _validate_one(p, x, evs, fitness)
