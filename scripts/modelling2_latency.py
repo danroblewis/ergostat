@@ -142,7 +142,8 @@ def main() -> int:
     cands = [e for e in evs if str(e["type"]).startswith("ergostat.candidate.") and "parcel" in str(e.get("item"))]
     for s in ("suspected", "folded", "validated"):
         steps.append((f"candidate {s}", next((e["time"] for e in cands if e["type"].endswith("." + s)), None)))
-    chg = next((e["data"].get("change") for e in cands if e["type"].endswith(".validated") and e["data"].get("change")), None)
+    chg = next((e["data"].get("change") for e in cands if e["type"].endswith(".written") and e["data"].get("change")),
+               next((e["data"].get("change") for e in cands if e["type"].endswith(".validated") and e["data"].get("change")), None))
     cid = str(chg or "").rsplit("/", 1)[-1]
     mc = [e for e in evs if str(e["type"]).startswith("ergostat.model-change.") and cid and str(e.get("item")).endswith(cid)]
     for s in ("made", "testing", "passed", "accepted"):

@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import json
 import sys
 import time
@@ -520,6 +521,8 @@ def draft_candidates(p, path=None) -> dict:
                            if d["events"] < LEAST else None)
         if why is None:
             dup = _model_overlap(p, spec, evs, set(d["target"]), old["name"] if old and old.get("was_written") else None)
+            if dup and old and dup == old["name"] and old.get("change"):
+                continue                                   # its own, written: the writer marks it so
             if dup and not widening(spec, evs, {"name": name, "families": d["families"]}):
                 why = f"duplicates projection {dup}: it takes {ident}'s events with a key already"
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
@@ -536,7 +539,8 @@ def draft_candidates(p, path=None) -> dict:
         state = "rejected" if why else "folded"
         if why:
             out["rejected"] += 1
-        put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
+        if not (old and old["state"] == state and old.get("why") == why):   # said once, not on every search
+            put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
                         "keys": d.get("keys") or [], "group": d.get("group"),
@@ -740,6 +744,10 @@ def write_all(p, path=None) -> dict:
             raw = several(p, [g[0] for g in group], sorted({i for g in group for i in g[1]}))
         got = im.submit(p, by, raw, run=os.environ.get("ERGOSTAT_RUN") or None)
         for x, _ in group:
+            waiting = re.search(r"the same change is (?:waiting|passed|testing|checked|accepted)[^:]*: ergostat\.model-change/(\w+)",
+                                str(got.get("why") or ""))
+            if got["status"] == "not-proposed" and waiting:  # proposed already (by the writer's block, or this pass):
+                got = {"status": "proposed", "id": waiting.group(1)}   # followed, never turned away
             if got["status"] == "not-proposed":
                 if len(group) > 1:                          # tried alone next time
                     x["alone"] = True
