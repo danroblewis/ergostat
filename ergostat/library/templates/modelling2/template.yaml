@@ -1,0 +1,304 @@
+template: modelling2
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money) - many small, fast, frequent steps, each a loop with a goal - the record's fields profiled, keys found and tested against chance, candidate projections drafted, validated on a sample, written through ergostat's judge as accept allows, and re-checked for drift. Use it instead of modelling, not beside it.
+reading: |
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: validated at fitness or better with no violation (no key, refusals, rare transitions, splits, as the
+  judge counts them), else tried without its state, then its main class alone, else rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker holds the written
+  ones against the newest sample every minute: one that falls short is drifting, and drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling2
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 15s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling2 fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling2 keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling2 unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling2 violations
+      every: 1m
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling2 coverage
+      every: 1m
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling2 profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling2 keys
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling2 candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; validated at fitness with no violation, else tried without its state, then its main class alone, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling2 validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling2 write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: holds the written projections against the newest sampled events; one that falls short is drifting, and drafted again
+    goal: no-drift
+    run: ${lib} modelling2 drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

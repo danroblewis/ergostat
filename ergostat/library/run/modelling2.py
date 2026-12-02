@@ -1,0 +1,591 @@
+"""The modelling2 template's programs (SPEC §12e2): projections inferred from the raw event record with programs only,
+no AI, in many small, frequent steps, each a loop with a goal. Every step reads the incremental state kept by
+``numbers/projinfer/store.py`` (a cursor, counters, a bounded sample), never the whole record.
+
+    modelling2 fold [--backfill N] [--chunk N]
+        the sensor of fields-waiting: the record's new events folded into the counters and the sample (the first run
+        starts --backfill events from the record's end); prints the fields with new evidence not yet profiled
+    modelling2 profile
+        the profiler: each field with new evidence classified (new, profiled, identifier, value, constant) and written
+        as an item of ergostat.field when its class changed or its evidence grew by a quarter
+    modelling2 keys-due
+        the sensor of keys-due: the families (source and type) new or grown by a quarter since their key was searched
+    modelling2 keys
+        the key finder: the inference over the sample (classes, subjects, joins, folds), each class's key written as an
+        item of ergostat.key, each inferred projection drafted and kept for the candidate finder
+    modelling2 candidates
+        the candidate finder: each draft an item of ergostat.candidate (suspected, keyed, folded), or rejected (metric
+        readings, one-event records, a duplicate of a projection the model has)
+    modelling2 validate --fitness F
+        the validator: each folded (or drifting) candidate held against the sample: validated at fitness >= F with no
+        violation, else tried again without its state, then its main class alone, else rejected
+    modelling2 write
+        the writer: each validated candidate proposed as a change to the projections citing the unexplained events it
+        takes (the judge judges it and writes it as accept: allows); written when its change is accepted
+    modelling2 drift --fitness F
+        the drift checker: each written candidate held again against the newest sample: drifting when it falls short
+    modelling2 unexplained [--backfill N]
+        the sensor of unexplained-events: the events no projection takes (numbers/unexplained.py, the same tally as
+        modelling's), its first read --backfill events from the record's end
+    modelling2 coverage
+        the sensor of unexplained-share: the unexplained events' share of the events read
+    modelling2 violations
+        the sensor of violations: the violations the written candidates have on the newest sample
+
+Each prints its reading (a sensor's) or nothing on standard output, and a line for the log on standard error. Nothing
+here spends money or starts an AI."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+
+from .common import note, project
+
+FIELD = "ergostat.field"
+KEY = "ergostat.key"
+CANDIDATE = "ergostat.candidate"
+BY = "modelling2"
+
+
+def _store():
+    from ...numbers.projinfer import store
+    return store
+
+
+def put(p, proj: str, iid: str, state: str, data: dict) -> None:
+    if p is None:                                   # (a measurement run outside a project: nothing recorded)
+        return
+    p.events.add(f"{proj}.{state}", item=f"{proj}/{iid}", source="ergostat", data=data)
+
+
+def drain() -> None:
+    """The block's input read and left (the goal it serves; the work is in the state), when there is one."""
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            sys.stdin.read()
+    except (OSError, ValueError):
+        pass
+
+
+def hid(*parts) -> str:
+    return hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:10]
+
+
+# ---- the fold and the profile
+
+
+def fold(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 fold")
+    ap.add_argument("--backfill", type=int, default=100_000)
+    ap.add_argument("--chunk", type=int, default=25_000)
+    a = ap.parse_args(argv)
+    st = _store()
+    p = project()
+    got = st.fold(p, chunk=a.chunk, backfill=a.backfill)
+    note(f"fold: {got['read']} events read ({got['own']} ergostat's own) in {got['seconds']:.2f}s; "
+         f"{got['fields_waiting']} fields waiting")
+    print(got["fields_waiting"])
+    return 0
+
+
+def classify(r: dict) -> tuple[str, dict]:
+    """A field's class from its counters: constant (one value), identifier (an id-shaped value that recurs and names
+    something: few values a field never a word, many seen more than once), value (anything else), profiled (enough
+    events, not yet telling), and its profile."""
+    import json as _j
+    n, keyable, numeric, tokens = r["n"], r["keyable"], r["numeric"], r["tokens"]
+    vals = _j.loads(r["vals"])
+    distinct = len(vals) + (1 if r["many"] else 0)
+    many = bool(r["many"])
+    span = max(1e-9, r["last"] - r["first"])
+    recur = [v for v in vals.values() if v[2] >= 2]
+    lifetime = (sum(v[1] - v[0] for v in recur) / len(recur) / span) if recur else 0.0
+    types = _j.loads(r["types"])
+    fam_n = sum(types.values())
+    prof = {"path": r["path"], "events": n, "distinct": f"{distinct}+" if many else distinct,
+            "empty": None, "lifetime": round(lifetime, 4), "recurring": round(len(recur) / max(1, len(vals)), 4),
+            "types": sorted(types)[:20], "type_count": len(types), "keyable": round(keyable / max(1, fam_n), 4)}
+    if distinct <= 1:
+        return "constant", prof
+    word = tokens >= 0.9 * n and distinct <= 24 and not many
+    if keyable >= 0.9 * n and numeric < 0.5 * n and not word and distinct >= 3 and len(recur) >= 0.3 * len(vals):
+        return "identifier", prof
+    if keyable >= 0.9 * n and numeric >= 0.5 * n and distinct >= 3 and len(recur) >= 0.3 * len(vals) and \
+            not any(c in r["path"].lower() for c in ("count", "bytes", "size", "ms", "percent", "value", "sum")):
+        return "identifier", prof
+    if keyable >= 0.9 * n and not word and distinct >= 3 and not recur:
+        return "profiled", prof                        # ids seen once so far: an event's own, or not yet recurring
+    return "value", prof
+
+
+def profile(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 profile")
+    ap.add_argument("--most", type=int, default=2000)
+    a = ap.parse_args(argv)
+    drain()
+    st = _store()
+    p = project()
+    wrote = 0
+    with st.opened(p) as c:
+        c.row_factory = __import__("sqlite3").Row
+        rows = c.execute("select * from field where n >= ? and (profiled = 0 or n >= ? * profiled) limit ?",
+                         (st.FIELD_MIN, st.GROW, a.most)).fetchall()
+        for r in rows:
+            state, prof = classify(dict(r))
+            fam_n = 0
+            for f, k in json.loads(r["types"]).items():
+                got = c.execute("select n from fam where fam = ?", (f,)).fetchone()
+                fam_n += got[0] if got else k
+            prof["empty"] = round(1 - r["n"] / max(1, fam_n), 4)
+            if state != r["state"] or not r["profiled"] or r["n"] >= st.GROW * r["profiled"]:
+                if r["state"] is None:
+                    put(p, FIELD, hid(r["path"]), "new", {"path": r["path"], "name": r["path"]})
+                put(p, FIELD, hid(r["path"]), state, {**prof, "name": r["path"], "rung": "program", "by": "profiler"})
+                wrote += 1
+            c.execute("update field set profiled = ?, state = ? where path = ?", (r["n"], state, r["path"]))
+    note(f"profile: {len(rows)} fields profiled, {wrote} written")
+    return 0
+
+
+# ---- keys and candidates
+
+
+def keys_due(argv: list[str]) -> int:
+    st = _store()
+    p = project()
+    with st.opened(p) as c:
+        print(len(st.families_due(c)))
+    return 0
+
+
+def keys(argv: list[str]) -> int:
+    """The inference over the sample: key items written, drafts kept for the candidate finder."""
+    ap = argparse.ArgumentParser(prog="modelling2 keys")
+    ap.parse_args(argv)
+    drain()
+    p = project()
+    got = search(p)
+    note(f"keys: {got['classes']} classes, {got['keys']} keys written, {got['drafts']} drafts in {got['seconds']:.1f}s")
+    return 0
+
+
+def search(p, path=None) -> dict:
+    from ...numbers.projinfer import draft as dr
+    from ...numbers.projinfer import flat
+    from ...numbers.projinfer import infer as inf
+    st = _store()
+    t0 = time.perf_counter()
+    with st.opened(p, path) as c:
+        due = st.families_due(c)
+        evs = st.sample_events(c)
+        vc = st.value_index(c)
+        kept = st.meta(c, "keys", {})
+    evs = [e for e in evs if not str(e.get("type") or "").startswith("ergostat.")]
+    evs = inherit(evs)
+    rows = [flat.flatten(e) for e in evs]
+    times = [float(e.get("time") or 0.0) for e in evs]
+    res = inf.infer(times, rows, vc)
+    wrote = 0
+    now_keys = {}
+    for cname, s in res["subjects"].items():
+        fam = inf.LABELS.get(cname, (cname,))[0]
+        chosen = "+".join(s["key"])
+        for cnd in s.get("tried") or []:
+            path_ = cnd["path"]
+            state = "keyed" if path_ == s["key"][0] else ("grouped" if cnd.get("passed") else "rejected")
+            k = hid(cname, path_)
+            data = {"name": f"{path_} in {cname}", "key": path_ if path_ != s["key"][0] else chosen,
+                    "fields": s["key"] if path_ == s["key"][0] else [path_], "class": cname, "family": fam,
+                    "groups": cnd["card"], "group_size": round(cnd.get("rows", 0) / max(1, cnd["card"]), 2),
+                    "consistency": round(cnd.get("det", 0.0), 4), "chance": round(cnd.get("base", 0.0), 4),
+                    "lifetime": cnd.get("lifetime"), "types": [fam], "rung": "program", "by": "key-finder",
+                    "why": cnd.get("why")}
+            now_keys[k] = (state, cnd["card"])
+            old = kept.get(k)
+            if old is None or old[0] != state or cnd["card"] >= 1.25 * max(1, old[1]):
+                if old is None:
+                    put(p, KEY, k, "proposed", {"name": data["name"], "class": cname, "family": fam})
+                put(p, KEY, k, state, data)
+                wrote += 1
+    drafts = {}
+    pres = dr.presence(rows, inf.cls_of_row)
+    allc = list(res["classes"])
+    for n, pj in enumerate(res["projections"]):
+        target = {evs[i]["id"] for ix in pj["_item_rows"].values() for i in ix
+                  if not pj["classes"].get(inf.cls_of_row[i], {}).get("reading")}
+        life = [c for c, v in pj["classes"].items() if not v["reading"]]
+        why = None
+        if not life:
+            why = "readings: a metric series (its events recur at a steady interval), not objects with a lifecycle"
+        elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)):
+            why = "one event each: records, not objects that change"
+        d = None
+        for v in ("full", "nostate", "main"):
+            d = dr.candidate(pj, rows, pres, allc, v)
+            if d is not None:
+                break
+        if d is None and why is None:
+            why = "its key cannot be said in the expression language"
+        ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
+        name = d["name"] if d else "unkeyed"
+        variants = {}
+        for v in ("full", "nostate", "main"):
+            x = dr.candidate(pj, rows, pres, allc, v)
+            if x is not None:
+                variants[v] = x["yaml"]
+        fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
+        drafts[ident] = {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
+                         "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
+                         "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
+                         "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20]}
+    with st.opened(p, path) as c:
+        st.set_meta(c, "keys", now_keys)
+        st.set_meta(c, "drafts", drafts)
+        for f in due:
+            c.execute("update fam set searched = n where fam = ?", (f,))
+        c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
+    return {"classes": len(res["classes"]), "keys": wrote, "drafts": len(drafts),
+            "seconds": time.perf_counter() - t0, "result": res}
+
+
+def inherit(evs: list[dict]) -> list[dict]:
+    """An event with no item and nothing id-shaped of its own takes its object from the event that caused it
+    (``causedby``), when that is in the sample: its ``item`` is the cause's."""
+    by = {e.get("id"): e for e in evs}
+    out = []
+    for e in evs:
+        if not e.get("item") and e.get("causedby") in by:
+            cause = by[e["causedby"]]
+            if cause.get("item"):
+                e = {**e, "item": cause["item"]}
+        out.append(e)
+    return out
+
+
+def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None) -> str | None:
+    """A projection of the model that already takes half the candidate's events with a key: its name."""
+    mine = [e for e in evs if e["id"] in target][:2000]
+    if not mine:
+        return None
+    for name, k in (spec.items or {}).items():
+        if name.startswith("ergostat.") or getattr(k, "where", None) is None or name == own:
+            continue
+        n = 0
+        for e in mine:
+            try:
+                if k.reads(e) and k.keys_of(e):
+                    n += 1
+            except Exception:                        # noqa: BLE001 - an event a query cannot read is not taken
+                continue
+        if n >= 0.5 * len(mine):
+            return name
+    return None
+
+
+def candidates(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 candidates")
+    ap.parse_args(argv)
+    drain()
+    p = project()
+    got = draft_candidates(p)
+    note(f"candidates: {got['new']} new, {got['changed']} changed, {got['rejected']} rejected")
+    return 0
+
+
+def draft_candidates(p, path=None) -> dict:
+    st = _store()
+    spec = p.model.spec
+    out = {"new": 0, "changed": 0, "rejected": 0}
+    with st.opened(p, path) as c:
+        drafts = st.meta(c, "drafts", {})
+        cands = st.meta(c, "candidates", {})
+        evs = st.sample_events(c)
+    names = {x["name"] for x in cands.values()}
+    for ident, d in drafts.items():
+        old = cands.get(ident)
+        if old and old["state"] in ("written", "validated"):
+            continue                                       # the writer and the drift checker have it
+        if old and old.get("variants") == d["variants"] and old.get("why") == d["why"]:
+            continue                                       # nothing new since it was drafted
+        name = old["name"] if old else d["name"]
+        if not old:
+            base, i = name, 2
+            while name in names or name in (spec.items or {}):
+                name, i = f"{base}-{i}", i + 1
+            names.add(name)
+        why = d["why"] or (f"duplicates projection {dup}: it takes {ident}'s events with a key already"
+                           if (dup := _model_overlap(p, spec, evs, set(d["target"]),
+                                                     old["name"] if old and old.get("was_written") else None)) else None)
+        info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
+                "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
+                "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why}
+        iid = f"{name}-{ident[:6]}"
+        if not old:
+            put(p, CANDIDATE, iid, "suspected", info)
+            if d["key"]:
+                put(p, CANDIDATE, iid, "keyed", info)
+            out["new"] += 1
+        else:
+            out["changed"] += 1
+        state = "rejected" if why else "folded"
+        if why:
+            out["rejected"] += 1
+        put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
+        cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
+                        "target": d["target"], "families": d["families"], "tries": 0,
+                        "was_written": bool(old and old.get("was_written"))}
+    with st.opened(p, path) as c:
+        st.set_meta(c, "candidates", cands)
+    return out
+
+
+# ---- quality, writing, drift
+
+
+def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dict]:
+    from ...numbers.projinfer import draft as dr
+    from ...spec import trying
+    target = set(x["target"])
+    mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
+    best = None
+    for v, text in x["variants"].items():
+        after, _, errors = trying.compiled(p, x["name"], text)
+        if errors or after is None or x["name"] not in after.items:
+            got = {"variant": v, "fitness": 0.0, "violations": None, "errors": [e["message"] for e in errors][:3]}
+        else:
+            got = {"variant": v, **dr.validate(after.items[x["name"]], mine, target)}
+        if best is None or (got["violations"] is not None and (best["violations"] is None or
+                                                               (got["violations"], -got["fitness"]) < (best["violations"], -best["fitness"]))):
+            best = got
+        if got["violations"] == 0 and got["fitness"] >= fitness:
+            return "validated", {**got, "yaml": text}
+    return "rejected", best or {}
+
+
+def validate(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 validate")
+    ap.add_argument("--fitness", type=float, default=0.95)
+    ap.add_argument("--most", type=int, default=6)
+    a = ap.parse_args(argv)
+    drain()
+    p = project()
+    got = validate_all(p, a.fitness, a.most)
+    note(f"validate: {got['validated']} validated, {got['rejected']} rejected")
+    return 0
+
+
+def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
+    st = _store()
+    out = {"validated": 0, "rejected": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        evs = st.sample_events(c)
+    todo = [x for x in cands.values() if x["state"] in ("folded",)][:most]
+    for x in todo:
+        state, got = _validate_one(p, x, evs, fitness)
+        x.update(state=state, fitness=got.get("fitness"), violations=got.get("violations"), yaml=got.get("yaml"),
+                 checked=time.time())
+        why = None if state == "validated" else (
+            f"fitness {got.get('fitness')} under {fitness}" if (got.get("violations") or 0) == 0 else
+            f"{got.get('violations')} violations ({', '.join(f'{k} {v}' for k, v in (got.get('by') or {}).items() if v)})"
+            if got.get("violations") is not None else "it does not compile: " + "; ".join(got.get("errors") or []))
+        x["why"] = why
+        put(p, CANDIDATE, x["item"], state, {"fitness": got.get("fitness"), "violations": got.get("violations"),
+                                             "violations_by": got.get("by"), "variant": got.get("variant"),
+                                             "objects": got.get("items"), "yaml": got.get("yaml"), "why": why})
+        out[state] += 1
+    with st.opened(p, path) as c:
+        cur = st.meta(c, "candidates", {})
+        for x in todo:
+            cur[x["id"]] = x
+        st.set_meta(c, "candidates", cur)
+    return out
+
+
+def write(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 write")
+    ap.parse_args(argv)
+    drain()
+    p = project()
+    got = write_all(p)
+    note(f"write: {got['proposed']} proposed, {got['written']} written, {got['rejected']} rejected")
+    return 0
+
+
+def write_all(p, path=None) -> dict:
+    import os
+
+    from ...numbers import improve as im
+    from ...numbers import proposals as pr
+    from ...numbers import requests as rq
+    from ...numbers import unexplained as ux
+    st = _store()
+    spec = p.model.spec
+    out = {"proposed": 0, "written": 0, "rejected": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        evs = st.sample_events(c)
+    changes = pr.stored(p) if any(x.get("change") for x in cands.values()) else {}
+    reqs = None
+    for x in cands.values():
+        if x["state"] != "validated":
+            continue
+        if x.get("change"):                                   # proposed: follow its change
+            ch = changes.get(x["change"]) or {}
+            s = ch.get("state")
+            if s in ("accepted", "verified"):
+                x["state"] = "written"
+                put(p, CANDIDATE, x["item"], "written", {"change": pr.item_of(x["change"]), "why": None})
+                out["written"] += 1
+            elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
+                why = (ch.get("verdict") or {}).get("why") or ch.get("why") or s
+                x.update(state="rejected", why=f"its change was {s}: {why}"[:400], change=None)
+                put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+                out["rejected"] += 1
+            continue
+        mine = x["name"] if x.get("was_written") else None    # drifting: drafted again, in place of its own
+        dup = _model_overlap(p, spec, evs, set(x["target"]), mine)
+        if dup or (x["name"] in (spec.items or {}) and not mine):
+            x.update(state="rejected", why=f"duplicates projection {dup or x['name']} of the model")
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["rejected"] += 1
+            continue
+        if reqs is None:
+            ux.sync(p, spec)
+            reqs = [r for r in rq.stored(p).values() if r.get("source") == ux.SOURCE
+                    and r.get("state") in ("open", "held", "proposed")]
+        fams = {(s, t) for s, t in x["families"]}
+        mine = [r["id"] for r in reqs if ((r.get("group") or {}).get("source"), (r.get("group") or {}).get("type")) in fams]
+        if not mine:
+            x.update(state="rejected", why="none of its events is unexplained now: another projection takes them")
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["rejected"] += 1
+            continue
+        raw = ux.proposal_of(p, spec, {"name": x["name"], "yaml": x["yaml"], "requests": mine,
+                                       "title": f"projection {x['name']} inferred from the record",
+                                       "says": f"a projection {x['name']} inferred by modelling2's programs (no AI): "
+                                               f"fitness {x.get('fitness')} on {x.get('events')} sampled events, "
+                                               f"no violation", "confidence": 0.7})
+        by = os.environ.get("ERGOSTAT_BLOCK") or "candidate-writer"
+        got = im.submit(p, by, raw, run=os.environ.get("ERGOSTAT_RUN") or None)
+        if got["status"] == "not-proposed":
+            x.update(state="rejected", why=f"not proposed: {got['why']}"[:400])
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["rejected"] += 1
+            continue
+        x["change"] = got["id"]
+        put(p, CANDIDATE, x["item"], "validated", {"change": pr.item_of(got["id"]), "why": "with the judge"})
+        out["proposed"] += 1
+    with st.opened(p, path) as c:
+        cur = st.meta(c, "candidates", {})
+        for k, x in cands.items():
+            if k in cur:
+                cur[k] = x
+        st.set_meta(c, "candidates", cur)
+    return out
+
+
+def drift(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 drift")
+    ap.add_argument("--fitness", type=float, default=0.95)
+    a = ap.parse_args(argv)
+    drain()
+    p = project()
+    got = drift_all(p, a.fitness)
+    note(f"drift: {got['checked']} checked, {got['drifting']} drifting, {got['violations']} violations")
+    return 0
+
+
+def drift_all(p, fitness: float, path=None) -> dict:
+    """Each written candidate held against the newest sample, as the model has it now: drifting (back to the
+    validator, which drafts it again from the newest sample) when its fitness falls under ``fitness`` with hysteresis
+    (a tenth under), or it has violations."""
+    from ...numbers.projinfer import draft as dr
+    st = _store()
+    spec = p.model.spec
+    out = {"checked": 0, "drifting": 0, "violations": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        evs = st.sample_events(c)
+    for x in cands.values():
+        if x["state"] != "written" or x["name"] not in (spec.items or {}):
+            continue
+        mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
+        target = {e["id"] for e in mine}
+        got = dr.validate(spec.items[x["name"]], mine, target)
+        out["checked"] += 1
+        out["violations"] += got["violations"]
+        x["drift"] = got
+        if got["fitness"] < fitness - 0.1 or got["violations"] > 0:
+            x["state"], x["was_written"] = "drifting", True
+            put(p, CANDIDATE, x["item"], "drifting", {"fitness": got["fitness"], "violations": got["violations"],
+                                                      "why": "fell short on the newest events"})
+            out["drifting"] += 1
+    with st.opened(p, path) as c:
+        cur = st.meta(c, "candidates", {})
+        for k, x in cands.items():
+            if k in cur:
+                cur[k] = x
+        st.set_meta(c, "candidates", cur)
+        st.set_meta(c, "violations", out["violations"])
+    return out
+
+
+# ---- the sensors of coverage
+
+
+def _ux_start(p, backfill: int) -> None:
+    """The unexplained tally's first read starts ``backfill`` events from the record's end (a big record is never
+    read from its start)."""
+    from ...numbers import unexplained as ux
+    with ux._kept(p) as st:
+        if not st.get("seq") and not st.get("read"):
+            st["seq"] = max(0, p.events.last_seq() - backfill)
+
+
+def unexplained(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 unexplained")
+    ap.add_argument("--backfill", type=int, default=100_000)
+    a = ap.parse_args(argv)
+    from ...numbers import unexplained as ux
+    p = project()
+    _ux_start(p, a.backfill)
+    got = ux.sync(p)
+    note(f"unexplained: {got['events']} events in {got['groups']} groups ({got['ignored']} ignored)")
+    print(got["events"])
+    return 0
+
+
+def coverage(argv: list[str]) -> int:
+    from ...numbers import unexplained as ux
+    p = project()
+    with ux._kept(p) as st:
+        gs = st.get("groups") or {}
+        read = max(1, int(st.get("read") or 0) - int(st.get("own") or 0))
+    spec = p.model.spec
+    rules = ux.ignores(spec)
+    n = sum(ux.count_of(x) for x in gs.values() if not ux.ignored(spec, x, rules))
+    print(round(min(1.0, n / read), 6))
+    return 0
+
+
+def violations(argv: list[str]) -> int:
+    st = _store()
+    p = project()
+    with st.opened(p) as c:
+        print(int(st.meta(c, "violations", 0) or 0))
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    cmds = {"fold": fold, "profile": profile, "keys-due": keys_due, "keys": keys, "candidates": candidates,
+            "validate": validate, "write": write, "drift": drift, "unexplained": unexplained, "coverage": coverage,
+            "violations": violations}
+    if not argv or argv[0] not in cmds:
+        print(f"usage: modelling2 {{{','.join(cmds)}}} ...", file=sys.stderr)
+        return 2
+    return cmds[argv[0]](argv[1:])

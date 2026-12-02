@@ -1,0 +1,298 @@
+"""An inferred projection (``infer.infer``'s) as a projection definition in the workbench's syntax (SPEC §5a): its
+``query:`` (the families its classes come from), ``key:`` (each kind's key path as an expression), ``fields:`` (the
+state, with its values in order, and the attributes and changing fields), ``events:`` (one kind of event a class, its
+``when:`` the class's source, type and discriminators) and ``finished:``; and its validation on the sample (``fitness``:
+the share of its events the drafted projection takes with a key; ``violations``: events with no key, refused, rare
+transitions and splits, as the judge counts them)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections import Counter
+
+import yaml
+
+from . import infer as inf
+
+IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+RESERVED = {"and", "or", "not", "in", "is", "if", "else", "true", "false", "null", "lambda", "for", "None", "True", "False"}
+TOP = {"data": "data", "item": "key", "source": "source", "type": "type"}
+LEAF_GENERIC = {"id", "name", "key", "uid", "arn", "number", "value", "ref"}
+FIELDS_MOST = 12
+SKIPPED: list = []          # (class, why, what): the classes a draft left out, for its log
+
+
+def _path(parts: list[str]) -> str | None:
+    head = TOP.get(parts[0])
+    if head is None:
+        return None
+    out = head
+    for x in parts[1:]:
+        if not x:
+            return None
+        out += f".{x}" if IDENT.match(x) and x not in RESERVED else f"[{x!r}]"
+    return out
+
+
+def expr_of(path: str) -> str | None:
+    """A flattened path (``data.detail.instance-id``, ``data.resources[]~last``, ``data.items[].instanceId``) as the
+    expression that reads it; None when the language cannot say it."""
+    last = path.endswith("~last")
+    base = path[:-5] if last else path
+    if base.count("[]") > 1 or base.count("[0]") > 1 or ("[]" in base and "[0]" in base):
+        return None
+    if "[]" in base:
+        before, after = base.split("[]", 1)
+        e = _path(before.split("."))
+        if e is None:
+            return None
+        rest = after.lstrip(".")
+        if not last and not after:
+            return f"each({e})"
+        if not last and rest and "." not in rest and "[" not in rest:
+            return f"each({e}, {rest!r})"
+        base = before + "[0]" + after              # deeper, or an id inside it: its first element's (most hold one)
+    if "[0]" in base:
+        before, after = base.split("[0]", 1)
+        e = _path(before.split("."))
+        if e is None:
+            return None
+        e += "[0]"
+        for x in [y for y in after.split(".") if y]:
+            e += f".{x}" if IDENT.match(x) and x not in RESERVED else f"[{x!r}]"
+    else:
+        e = _path(base.split("."))
+        if e is None:
+            return None
+    if last:
+        e = f"{e}.strip('/').replace(':', '/').split('/')[-1]"
+    return e
+
+
+def lit(v) -> str:
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return repr(v)
+
+
+def slug(x: str, most: int = 40) -> str:
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", str(x))
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return s[:most].strip("-")
+
+
+def field_name(path: str, taken: set) -> str:
+    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in path.split(".")]
+    parts = [x for x in parts if x]
+    leaf = parts[-1] if parts else "field"
+    if leaf.lower() in LEAF_GENERIC and len(parts) > 2:
+        leaf = f"{parts[-2]}_{leaf}"
+    n = re.sub(r"[^a-z0-9_]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", leaf).lower()).strip("_") or "field"
+    if not n[0].isalpha():
+        n = "f_" + n
+    if n in ("state", "key", "time", "type", "source", "data", "current"):
+        n = n + "_"
+    base, i = n, 2
+    while n in taken:
+        n, i = f"{base}_{i}", i + 1
+    taken.add(n)
+    return n
+
+
+def class_word(c: str) -> str:
+    fam, label = inf.LABELS.get(c, (c, ()))
+    if label:
+        v = str(label[-1][1])
+        if v not in ("(other)", "None"):
+            return slug(v) or "other"
+        return "other"
+    typ = inf.FAM_ST.get(fam, ("", fam))[1]
+    return slug(str(typ).rsplit(".", 1)[-1].rsplit("/", 1)[-1]) or "event"
+
+
+def name_of(p: dict, key_path: str, cls: list[str]) -> str:
+    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in key_path.split(".")]
+    parts = [x for x in parts if x and x not in ("data", "detail", "object", "metadata")]
+    leaf = parts[-1] if parts else "object"
+    w = re.sub(r"(?i)[-_]?(id|name|key|uid|arn)$", "", leaf)
+    if not w or leaf.lower() in LEAF_GENERIC:
+        w = parts[-2] if len(parts) >= 2 else (class_word(cls[0]) if cls else "object")
+        if w in ("event", "other", "involvedObject"):
+            w = class_word(cls[0]) if cls else "object"
+    s = slug(w) or "object"
+    return s if s[0].isalpha() else "p-" + s
+
+
+def _conditions(c: str, all_classes: list[str]) -> list[str] | None:
+    fam, label = inf.LABELS.get(c, (c, ()))
+    src, typ = inf.FAM_ST.get(fam, (None, None))
+    if src is None and typ is None:
+        return None
+    out = [f"source == {lit(src)}" if src else "source == null", f"type == {lit(typ)}" if typ else "type == null"]
+    for depth, (path, v) in enumerate(label):
+        e = expr_of(path)
+        if e is None or "each(" in e:
+            return None
+        if v == "(other)":
+            sib = {str(lb[depth][1]) for x in all_classes for f2, lb in [inf.LABELS.get(x, (x, ()))]
+                   if f2 == fam and len(lb) > depth and lb[:depth] == label[:depth] and lb[depth][0] == path
+                   and lb[depth][1] != "(other)"}
+            if not sib:
+                return None
+            out.append(f"{e} not in [{', '.join(lit(x) for x in sorted(sib))}]")
+        else:
+            out.append(f"{e} == {lit(v)}")
+    return out
+
+
+def _order(st: dict) -> list[str]:
+    """The states in their usual order: the start states first, then as the moves lead, the finished last."""
+    names = list(dict.fromkeys([*st["start"], *st["first"], *(x for k in st["dfg"] for x in k.split(" -> ")),
+                                *st["last"]]))
+    nxt: dict = {}
+    for k, n in st["dfg"].items():
+        a, b = k.split(" -> ")
+        nxt.setdefault(a, Counter())[b] += n
+    out: list[str] = []
+    todo = list(st["start"]) or sorted(st["first"], key=lambda x: -st["first"][x])[:1]
+    while todo:
+        x = todo.pop(0)
+        if x in out:
+            continue
+        out.append(x)
+        todo += [b for b, _ in (nxt.get(x) or Counter()).most_common()]
+    out += [x for x in names if x not in out]
+    fin = [x for x in out if x in st["finished"]]
+    return [x for x in out if x not in fin] + fin
+
+
+def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str], variant: str = "full") -> dict | None:
+    """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``nostate`` (no state field), or
+    ``main`` (its largest class alone)): ``{name, yaml, body, key, families, kinds, ...}``; None when it cannot be
+    said."""
+    classes = {c: v for c, v in p["classes"].items() if not v["reading"] and not v["mention"]}
+    if not classes:
+        return None
+    order = sorted(classes, key=lambda c: -classes[c]["rows"])
+    if variant == "main":
+        order = order[:1]
+    keyp = classes[order[0]]["key"]
+    kinds, used_fams, taken_names = [], [], set()
+    arity = 2 if all(len(classes[c]["key"]) == 2 for c in order) else 1
+    taken = set()
+    key_fields = [field_name(classes[order[0]]["key"][i], taken) for i in range(arity)]
+    sf = p["state_field"] if variant == "full" else None
+    st = (p["states"] if sf else p["class_states"]) if variant == "full" else None
+    sf_expr = expr_of(sf) if sf else None
+    if sf and (sf_expr is None or "each(" in sf_expr):
+        sf, st = None, p["class_states"]
+    attrs = []
+    keypaths = {k for c in order for k in classes[c]["key"]}
+    for path in [*p["attributes"], *p["changing"]]:
+        if path in keypaths or path == sf or path.split(".")[0] not in ("data",) or "[" in path or "~" in path:
+            continue
+        e = expr_of(path)
+        if e:
+            attrs.append((path, e, field_name(path, taken)))
+        if len(attrs) >= FIELDS_MOST:
+            break
+    states_used: dict[str, str] = {}
+    for c in sorted(order, key=lambda c: (-len(inf.LABELS.get(c, (c, ()))[1]),
+                                          any(v == "(other)" for _, v in inf.LABELS.get(c, (c, ()))[1]))):
+        cond = _conditions(c, all_classes)
+        if cond is None:
+            SKIPPED.append((c, "its when: cannot be said", inf.LABELS.get(c)))
+            continue
+        kexpr = [expr_of(k) for k in classes[c]["key"][:arity]]
+        if any(x is None for x in kexpr) or sum("each(" in x for x in kexpr) > (1 if arity == 1 else 0):
+            SKIPPED.append((c, "its key cannot be said", classes[c]["key"]))
+            continue
+        w = class_word(c)
+        kn, i = w, 2
+        while kn in taken_names:
+            kn, i = f"{w}-{i}", i + 1
+        taken_names.add(kn)
+        entry = {"when": " and ".join(cond)}
+        for f, x in zip(key_fields, kexpr):
+            entry[f] = x
+        if sf:
+            entry["state"] = sf_expr
+        elif st is not None:
+            s = inf.COARSE.get(c, c)
+            states_used[s] = kn
+            entry["state"] = f"set({lit(kn)})"
+        present = cls_rows.get(c) or {}
+        for path, e, fname in attrs:
+            if present.get(path, 0) >= 0.5:
+                entry[fname] = e
+        kinds.append((kn, entry))
+        fam = inf.LABELS.get(c, (c, ()))[0]
+        if fam not in used_fams:
+            used_fams.append(fam)
+    if not kinds:
+        return None
+    fields: dict = {f: "text" for f in key_fields}
+    values = None
+    if st is not None:
+        if sf:
+            values = _order(st)
+            finished = list(st["finished"])
+        else:
+            renamed = {k: states_used[k] for k in states_used}
+            o = [renamed[x] for x in _order(st) if x in renamed]
+            values = o + [v for v in states_used.values() if v not in o]
+            finished = [renamed[x] for x in st["finished"] if x in renamed]
+        if values:
+            fields["state"] = {"values": values}
+    for path, e, fname in attrs:
+        if any(fname in k for _, k in kinds):
+            fields[fname] = None
+    query = " or ".join(f"({' and '.join(_conditions_fam(f))})" for f in used_fams)
+    name = name_of(p, keyp[0], order)
+    body = {"description": f"inferred from the record by modelling2's programs (no AI): objects keyed by "
+                           f"{' + '.join(keyp[:arity])}", "query": query,
+            "key": key_fields if arity > 1 else key_fields[0], "fields": fields,
+            "events": {k: v for k, v in kinds}}
+    # (its finished states are left to the record, which shows them: declared, the model would have to say why its
+    # items wait in its first state, check's wait-unexplained; they are said on the candidate, ``finished``)
+    text = yaml.safe_dump(body, sort_keys=False, width=200, allow_unicode=True)
+    ident = hashlib.sha256(f"{inf.LABELS.get(order[0], (order[0],))[0]}|{keyp[0]}".encode()).hexdigest()[:10]
+    return {"id": ident, "name": name, "yaml": text, "key": keyp[:arity], "families": used_fams,
+            "kinds": [k for k, _ in kinds], "classes": order, "states": values or [], "state_field": sf,
+            "fields": [f for f in fields if f not in key_fields], "variant": variant}
+
+
+def _conditions_fam(fam: str) -> list[str]:
+    src, typ = inf.FAM_ST.get(fam, (None, None))
+    return [f"source == {lit(src)}" if src else "source == null", f"type == {lit(typ)}" if typ else "type == null"]
+
+
+def presence(rows: list[dict], cls_of_row: list) -> dict:
+    """Each class's share of rows having each path."""
+    n, have = Counter(), {}
+    for i, r in enumerate(rows):
+        c = cls_of_row[i]
+        if c is None:
+            continue
+        n[c] += 1
+        h = have.setdefault(c, Counter())
+        h.update(r.keys())
+    return {c: {k: v / n[c] for k, v in h.items()} for c, h in have.items()}
+
+
+def validate(kind, evs: list[dict], target_ids: set) -> dict:
+    """The drafted projection held against the sample's events, as the workbench reviews a draft: ``fitness`` (the
+    share of the target events it takes with a key), ``violations`` (no key, refused, rare transitions, splits), its
+    objects and events."""
+    from ...spec import workbench as wb
+    items, by_key, took, remainder, unkeyed = wb.fold_all(kind, evs)
+    lives = wb.lifecycles(kind, list(items.values()))
+    res = wb.residual(kind, items, by_key, took, remainder, unkeyed, lives)
+    keyed = {e["id"] for es in by_key.values() for e in es}
+    hit = len(target_ids & keyed)
+    v = {k: int(res[k]["count"]) for k in ("no_key", "refused", "contradictions", "splits")}
+    return {"fitness": round(hit / max(1, len(target_ids)), 4), "violations": sum(v.values()), "by": v,
+            "items": len(items), "events": len(keyed), "target": len(target_ids)}

@@ -469,6 +469,47 @@ def discovery_kind() -> ItemKind:
     return k
 
 
+FIELD = "ergostat.field"           # the built-ins under use: modelling2 (projections inferred by programs, SPEC §12e2)
+FIELD_STATES = ["new", "profiled", "identifier", "value", "constant"]
+KEY = "ergostat.key"
+KEY_STATES = ["proposed", "grouped", "keyed", "rejected"]
+CANDIDATE = "ergostat.candidate"
+CANDIDATE_STATES = ["suspected", "keyed", "folded", "validated", "written", "drifting", "retired", "rejected"]
+
+
+def _inferred_kind(name: str, states: list[str], show: list[str], says: str, finished: list[str]) -> ItemKind:
+    on = {f"{name}.{s}": s for s in states}
+    k = ItemKind(name, f"{name}/*", list(states), on, show, {}, None, says + " (built in, under use: modelling2; "
+                 "inferred by its programs, never by an AI; only ergostat writes one)", sealed=True, finished=finished)
+    k.display = _words_name("name")
+    return k
+
+
+def field_kind() -> ItemKind:
+    """One field (a path into the events) seen in the record, profiled by modelling2's profiler."""
+    return _inferred_kind(FIELD, FIELD_STATES, ["path", "events", "distinct", "empty", "lifetime", "type_count"],
+                          "a field seen in the record (a path into the events): its events, distinct values, empty "
+                          "rate, value lifetime and the event types it is on, classed identifier, value or constant",
+                          [])
+
+
+def key_kind() -> ItemKind:
+    """A candidate key (a field, or fields together) of a class of events, tested by modelling2's key finder."""
+    return _inferred_kind(KEY, KEY_STATES, ["key", "class", "groups", "group_size", "consistency", "chance"],
+                          "a candidate key of a class of events (a field, or fields together): its groups, typical "
+                          "group size, consistency against chance and the event types it covers; keyed when chosen",
+                          ["keyed", "rejected"])
+
+
+def candidate_kind() -> ItemKind:
+    """A candidate projection inferred by modelling2: suspected, keyed, folded, validated, written, then drifting or
+    retired; rejected from any step."""
+    return _inferred_kind(CANDIDATE, CANDIDATE_STATES, ["key", "items", "events", "fitness", "violations", "why"],
+                          "a candidate projection inferred from the record: its key, event types, states, fields, "
+                          "fitness and violations on the sampled events, who drafted it and its rung (program); "
+                          "written through the judge as accept: allows", ["retired", "rejected"])
+
+
 def finding_kind() -> ItemKind:
     """One thing ``check`` finds (``numbers/findingobjects.py``), or a model measure counts (a goal's loop with no
     process, a stock's significant residual): its key ``CODE@ABOUT`` (``no-description@block.x``), open while it is

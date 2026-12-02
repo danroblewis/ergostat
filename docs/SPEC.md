@@ -9306,6 +9306,94 @@ judged, accepted); the improver, an `ai` block (or a stand-in program) that name
 judge. It closes the long way: the improver fills the pending changes, the judge moves them to passed and
 accepted, and what is accepted lowers the error. It is drawn, explained and checked like every loop.
 
+## 12e2. Projections inferred by programs: modelling2
+
+`use: modelling2` (2026-12-02, the owner's design) is a second way of modelling a model, beside `modelling`: its
+first and only job is to **infer projections from the raw event record with programs alone** (no AI, no money),
+through many small, fast, frequent steps, each a loop with a goal, and to keep improving them. It is used instead of
+`modelling`, never beside it: `check` says `two-modellings` ("use one of modelling and modelling2"). How to switch
+and back: docs/MODELLING2.md. The method is the research spike's (docs/research/projection-inference.md),
+productionised in `ergostat/numbers/projinfer/` and run by `ergostat/library/run/modelling2.py`.
+
+```yaml
+uses:
+  modelling:
+    use: modelling2
+    with:
+      accept: all                 # owner (default: each waits in the Inbox), auto, or all
+      fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+      coverage: 0.05              # the unexplained share the goal events-covered allows
+      backfill: 100000            # the first read starts this many events from the record's end
+      ignore-events: ['debug.*']  # left unexplained on purpose
+      every: 15s                  # how often the record is folded, and each step's least interval
+```
+
+**The state, never a rescan** (`projinfer/store.py`, `<state>/modelling2/infer.db`). A cursor over the record (its
+`seq`); the first fold starts `backfill` events from the record's end. Each fold (every `every`, at most 25,000 events)
+flattens each new event into fields (`flat.py`) and counts: per field its events, distinct values (256 kept, each with
+its first and last time and count), event types, keyable and numeric values; per value the events that hold it (the
+value index, 400,000 values at most, the oldest seen once dropped first); per family (source and type) its events. The
+event is kept in a bounded sample: the newest 1,500 of each stratum (its family and its shape, so a family's rare
+kinds of event are not crowded out by its frequent readings), 150,000 in all. ergostat's own events are left out.
+
+**Built-in projections, only under the use** (invariant 12): `ergostat.field` (`new → profiled → identifier | value |
+constant`: events seen, distinct values, empty rate, value lifetime, event types), `ergostat.key` (`proposed → grouped
+→ keyed | rejected`: groups, typical group size, consistency against chance, event types), `ergostat.candidate`
+(`suspected → keyed → folded → validated → written`, then `drifting` or `retired`; `rejected` from any step: key,
+event types, states, fields, fitness, violations, items, who drafted it and its rung, program, and why), and the same
+`ergostat.unexplained` as modelling's (the tally of `numbers/unexplained.py`). Only ergostat writes them, each on a
+change alone (a decision made again only when its evidence grew by a quarter: hysteresis).
+
+**The loops**, each a program block with a goal:
+
+| Goal | Stock it holds | Block | What it does |
+|---|---|---|---|
+| `fields-profiled` | `fields-waiting` ≤ 0 (fields with new evidence) | `profiler` | classes each field from its counters |
+| `keys-searched` | `keys-due` ≤ 0 (families new or grown by a quarter) | `key-finder` | runs the inference over the sample; writes each class's key |
+| `events-covered` | `unexplained-share` ≤ `coverage` | `candidate-finder` | drafts each inferred projection as a candidate |
+| `candidates-checked` | `candidates-folded` ≤ 0 | `validator` | holds each against the sample |
+| `candidates-placed` | `candidates-validated` ≤ 0 | `candidate-writer` | proposes each to the judge |
+| `no-drift` | `violations` ≤ 0 | `drift-checker` (every minute) | holds the written ones against the newest sample |
+
+and `judge`, ergostat's (`type: judge`, `accept: ${accept}`).
+
+**Keys.** A class's subject (the spike's stage 2) passes when its groups agree on the class's other fields beyond
+chance (each probe's agreement within its groups against the same groups drawn at random: its values shuffled,
+seeded), when its values recur at a steady interval (a series' name), or when its values come and go within the record
+and recur (objects); a coarser field whose values live as long as the record, into which the chosen one's (coming
+and going) fall, is chosen instead (the object, not its versions). **Composite keys** (up to three fields): a field is
+added when, with it, no state comes back within a group (an object passes through each state once) where it did in
+half the key's groups, choosing the one that keeps the most other fields constant within its groups (a field the
+added one determines alone not counted). A small type is keyed as its source's others are.
+
+**Candidates.** Each inferred projection is drafted in the workbench's syntax (`projinfer/draft.py`): `query:` its
+families, `key:` each kind's key path as an expression (an id inside an ARN: its last segment; a list's first
+element), `fields:` the state (a word field the events carry, or the kind of event) with its values in order, and up to
+12 attributes and changing fields, `events:` one kind a class, its `when:` the class's source, type and
+discriminators. Its finished states are left to the record (declared, `check`'s `wait-unexplained` would ask why its
+items wait in its first state). Rejected at once: **readings** (every class a series at a steady interval: shown as
+metrics, never items, unless the owner writes one), **records** (one event an object), a key the expression language
+cannot say, and a **duplicate** (a projection of the model already takes half its sampled events with a key).
+
+**Validation.** The draft compiled with the model (`trying.compiled`), its sampled events folded as the workbench folds
+them (`workbench.fold_all`, `residual`): `fitness` the share of its events it takes with a key, `violations` its events
+with no key, refused, rare transitions and splits (what the judge fails a draft on). Validated at `fitness` or better
+with none; else the draft without its state, then its largest class alone; else rejected, saying why.
+
+**Writing.** A validated candidate is proposed (`improve.submit`, made by `candidate-writer`, program rung) as a
+drafted projection (`unexplained.proposal_of`, stamped `# inferred:` with the change's id: invariant 11) citing the
+unexplained events it takes; the judge judges it on them (`unexplained.judged`: passed only when they become
+explained and it adds no event with no key, refusal, contradiction, split or failing finding) and writes it as
+`accept` allows (`all`: at once, by policy; `owner`: waits in the Inbox). The candidate is `written` when its change is
+accepted, `rejected` with the judge's why when it fails. Never twice: a candidate that duplicates a projection of the
+model (by its events, or its name) is rejected, before it is proposed and again before it is written.
+
+**Drift.** Every minute the written candidates are held against the newest sample: one whose fitness falls a tenth
+under `fitness`, or that has violations, is `drifting`, drafted again from the newest sample, validated and proposed as
+a change to the projection it wrote.
+
+**Inheriting through `causedby`.** An event with no `item` takes its cause's item when its cause is in the sample.
+
 ## 12f. Verifying the improver
 
 How we know the loop that improves the model (section 12e) works. The benchmark drives that loop's own modules

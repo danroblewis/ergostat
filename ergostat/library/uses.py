@@ -11,6 +11,8 @@ from . import trust
 from .expand import LIBRARY, MAX_DEPTH, USE_KEYS, ExpandError, Via, author, expand
 from .untrusted import FILE, LABEL, mark
 
+MODELLINGS = ("modelling", "modelling2")      # the built-in ways of modelling a model: one a model
+
 
 def as_map(x, where: Where):
     """Plain data as the loader's maps, every line the ``use:`` line."""
@@ -156,6 +158,13 @@ def plan(doc, chain: Chain, inst: str, entry, w: Where | None, defaults: dict, d
         if prior is not None:
             return err(f"{t.name} is used at most once a model (already as {prior}, at {uses[prior]['where']})", at,
                        "used-twice")
+    if t.builtin and t.name in MODELLINGS:          # two ways of modelling one model: never both (their judges, stocks)
+        uses = {**doc.uses, **{s[1]: s[2] for s in chain.steps if s[0] == "use"}}
+        other = next((n for n, u in uses.items() if u["template"] in MODELLINGS and u["template"] != t.name), None)
+        if other is not None:
+            return err(f"use one of modelling and modelling2, not both: {other} uses {uses[other]['template']} "
+                       f"(at {uses[other]['where']}); modelling2 infers projections with programs, modelling improves "
+                       f"the model with its judge, tiers and AI (docs/MODELLING2.md)", at, "two-modellings")
     offered = getattr(doc, "_offers", {}).get(name, [])
     if "/" not in name and (rec is None or rec["owners"] and not rec["library"]) and len(offered) > 1 and \
             any(s.startswith("library ") for s in offered):           # the owner's to write, so the owner's to fix

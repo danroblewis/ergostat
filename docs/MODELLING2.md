@@ -1,0 +1,57 @@
+# modelling2: projections inferred by programs, no AI
+
+`modelling2` is a second way of modelling a model. Its one job, in this version: read the raw event record and
+infer the projections it holds, with programs only (no AI, no money), in many small, frequent steps, and keep
+improving them. It is used **instead of** `modelling`, never beside it (`check` refuses both: `two-modellings`).
+The design and its parts: [SPEC §12e2](SPEC.md); the method: [docs/research/projection-inference.md](research/projection-inference.md).
+
+## Switching
+
+In your `ergostat.yaml`, change the `use:` line of your modelling entry:
+
+```yaml
+uses:
+  modelling:
+    use: modelling2
+    with:
+      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+```
+
+Remove the `with:` settings only `modelling` takes (`ai`, `ai-daily`, `model`, `pages`, `discover`, `record-use`,
+`ladder`, `review`, `redesign`, ...): `check` says which it does not know. `modelling2` takes only these:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `accept` | owner | `all`: each projection the judge passes is written at once (by policy); `auto`: the same for what modelling2 drafted; owner: each waits for you in the Inbox |
+| `fitness` | 0.95 | the least share of its sampled events a candidate must take with a key (and no violation) |
+| `coverage` | 0.05 | the share of events read that may stay unexplained before the candidate finder stops drafting |
+| `backfill` | 100000 | the first read starts this many events back from the record's end; never the whole record |
+| `ignore-events` | [] | events left unexplained on purpose (`'debug.*'`, `'collector-x debug.*'`) |
+| `every` | 15s | how often new events are folded, and the least time between each step's runs |
+
+Then `ergostat check`, and restart (or let the engine reload).
+
+## What you will see, and where
+
+- **Projections pages** (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`, the nav's projections): each
+  candidate projection with its key, event types, states, fields, fitness, violations and why it was rejected
+  (readings, one-event records, a duplicate of a projection you have, short of fitness, or the judge's why); each key
+  tested (keyed, grouped, rejected) with its consistency against chance; each field of the record with its class
+  (identifier, value, constant), distinct values, empty rate and the event types it is on.
+- **`/ergostat.unexplained`**: the groups of events no projection takes, as with `modelling`.
+- **The modelling system's diagrams** (Dynamics, Blocks): the stocks `fields-waiting`, `keys-due`,
+  `candidates-folded`, `candidates-validated`, `candidates-written`, `unexplained-events`, `violations` and the share
+  `unexplained-share`, each held by a goal; the blocks `profiler`, `key-finder`, `candidate-finder`, `validator`,
+  `candidate-writer`, `drift-checker` (each a program) and `judge`.
+- **The Inbox** (with `accept:` left as owner): each passed projection waits there, as a drafted projection does.
+- **Your `ergostat.yaml`**: each written projection under `projections:`, stamped `# inferred: <change>` (inferred,
+  not declared), in a system of its own when it needs one. `ergostat log`/the model's history has each change.
+
+A new kind of object appears as a candidate after a few dozen of its events (the next key search: its family new
+with 30 events, or grown by a quarter), and as written once the judge passes it.
+
+## Going back
+
+Change `use: modelling2` back to `use: modelling` (and its settings). The projections modelling2 wrote stay in your
+model as any projection does; remove one as you would any other. Its state (`<state>/modelling2/infer.db`) is left
+where it is and read again if you switch back; delete that folder to start afresh.

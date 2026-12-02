@@ -1658,6 +1658,13 @@ class Compiler:
                 from .ir import ASK, VISIT, ask_kind, visit_kind
                 spec.items[VISIT] = visit_kind()              # built in, with record-use: true: the owner's use of the page
                 spec.items[ASK] = ask_kind()                  # (understanding.py), never recorded without it
+        if any(u.get("template") == "modelling2" for u in d.uses.values()):
+            from .ir import (CANDIDATE, FIELD, KEY, UNEXPLAINED, candidate_kind, field_kind, key_kind,
+                             unexplained_kind)
+            spec.items[UNEXPLAINED] = unexplained_kind()      # built in, under use: modelling2 too: the same groups
+            spec.items[FIELD] = field_kind()                  # built in, under use: modelling2: its fields, keys and
+            spec.items[KEY] = key_kind()                      # candidate projections, inferred by programs (§12e2)
+            spec.items[CANDIDATE] = candidate_kind()
         if any(u.get("template") == "interventions" for u in d.uses.values()):
             from .ir import INTERVENTION_CLASS, intervention_class_kind
             spec.items[INTERVENTION_CLASS] = intervention_class_kind()  # built in, with the interventions loop (SPEC §12p)
