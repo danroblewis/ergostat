@@ -171,6 +171,25 @@ def test_the_request_the_stocks_the_boundary_and_the_free_series(tmp_path):
     assert "inputs" not in req2 and req2["run"]["boundary"]["a"] == {"in": ["estimate"]}
 
 
+def test_a_series_a_sensors_query_reads_is_no_free_series(tmp_path):
+    """A stock read as ``sum(m{service="checkout"})`` by a PromQL sensor: the series it reads are part of the model,
+    never a free series (in the scoring run they came back as one, and checkout's stocks "drove" api's)."""
+    from types import SimpleNamespace
+    q = 'sum by (service) (rate(http_server_queued_requests{service="checkout",state!="x"}[5m])) + rds_read_latency_ms'
+    spec = SimpleNamespace(sensors=lambda: [SimpleNamespace(query={"source": "promql", "promql": q})])
+    got = dv.read_by_queries(spec)
+    assert got["http_server_queued_requests"] == [{"service": "checkout"}] and got["rds_read_latency_ms"] == [{}]
+    assert "sum" not in got and "rate" not in got
+    p = project(tmp_path)
+    (tmp_path / "ergostat.yaml").write_text((tmp_path / "ergostat.yaml").read_text().replace(
+        "  b:\n    unit: items\n    sensor:\n      run: echo 1\n      every: 10s\n",
+        "  b:\n    unit: items\n    sensor:\n      query: {source: promql, promql: 'sum(rds_read_latency_ms{db=\"orders\"})'}\n"
+        "      every: 10s\n", 1))
+    p = Project(mdl.load(tmp_path))
+    skip = dv._not_free(p.model.spec)
+    assert skip(LATENCY_LABELS) and not skip({**LATENCY_LABELS, "db": "users"}) and not skip(NOISE_LABELS)
+
+
 def test_with_no_free_series_it_searches_and_says_so_plainly(tmp_path, monkeypatch, capsys):
     """No measured auxiliary and nothing in the metrics store beyond what the model declares (no sensor writes
     samples of its own): the stocks are searched alone, and the block's log says there were none, and why."""

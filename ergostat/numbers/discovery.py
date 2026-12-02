@@ -156,11 +156,38 @@ def _not_free(spec):
     taken = {f"{word(k)}_{s}" for k in spec.items for s in sfx}
     ends = tuple(f"_{s}" for s in sfx)
 
+    read = read_by_queries(spec)
+
     def skip(m: dict) -> bool:
         name = str(m.get("__name__", ""))
         return (name.startswith(ENGINE) or name in taken
-                or (name.endswith(ends) and bool({"state", "from", "to", "field", "le"} & set(m))))
+                or (name.endswith(ends) and bool({"state", "from", "to", "field", "le"} & set(m)))
+                or any(all(m.get(k) == v for k, v in eq.items()) for eq in read.get(name, ())))
     return skip
+
+
+PROMQL_WORDS = frozenset({"sum", "min", "max", "avg", "count", "stddev", "stdvar", "topk", "bottomk", "quantile",
+                          "count_values", "group", "limitk", "limit_ratio", "offset", "bool", "and", "or", "unless",
+                          "keep_metric_names"})
+
+
+def read_by_queries(spec) -> dict[str, list[dict[str, str]]]:
+    """The series the model's own PromQL sensors read, as ``{metric name: [its equality matchers, one dict a
+    selector]}`` (a bare name: no matchers, every series of it): these a part of the model reads, so they are no free
+    series. Without it a stock read as ``sum(m{service="checkout"})`` came back as the free series
+    ``m{service="checkout",...}``, and another system's stocks drove this one's (the scoring run, 2026-12-01)."""
+    out: dict[str, list[dict[str, str]]] = {}
+    for s in spec.sensors():
+        q = s.query or {}
+        text = str(q.get("promql") or "") if str(q.get("source") or "") == "promql" else ""
+        text = re.sub(r"\[[^\]]*\]|\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)", " ", text)
+        for m in re.finditer(r"([A-Za-z_:][\w:]*)\s*(\{([^}]*)\})?\s*(\(?)", text):
+            name, braces, inner, call = m.group(1), m.group(2), m.group(3) or "", m.group(4)
+            if (call and not braces) or name in PROMQL_WORDS:   # (a function, an aggregation, an operator)
+                continue
+            eq = dict(re.findall(r'([A-Za-z_]\w*)\s*=\s*"([^"]*)"', re.sub(r'([=!]~|!=)\s*"[^"]*"', "", inner)))
+            out.setdefault(name, []).append(eq)
+    return out
 
 
 def _named(m: dict) -> str:
