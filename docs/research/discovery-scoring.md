@@ -4,8 +4,15 @@
 > the container), one with a dependency-outage and one without, and the finder's searches run again offline with
 > cheap changes. The script: `scripts/discovery_score.py` (its docstring says how to run it). One code change came out
 > of it (section 5), committed separately with its tests.
+>
+> **Re-scored, 2026-12-01, after the cheap changes (section 7):** each system searched on its own, the cap it finds
+> recorded, more asked of a flow than its gain, the model's own series no longer free series. Two more pairs of live
+> runs. **Still 0 of 2**: no hidden stock, and the one limit proposed was not the pool's. But every search now fits its
+> budget (1 to 26 s, none cut off, against 3 of 5 cut off before), no flow pairs the two services, and the control's
+> false driver is gone. One false finding remains in the control: a flow from checkout's in-flight to its queued
+> requests, which conserves. The next step, the queue behind a cap, is section 8.
 
-## 0. In short
+## 0. In short (before the changes)
 
 **No.** In neither run, and in none of the changes tried, did the structure finder (SPEC §12e, *Discovery*: sdlab's
 kalman_lna, vendored) report a stock nobody measures between the pools' printed neighbours. Recall for the hidden
@@ -155,3 +162,106 @@ hidden stock named otherwise.) It changes nothing in this scoring: no search her
   hold in a window with no disturbance, or to conserve (the source's loss matching the target's gain), would.
 - **The example's default seed**: say in examples/aws-sim's README that seed 6's outage does not fill a pool (the
   hidden quantity is 0 throughout), and name a seed whose does (4).
+
+## 7. After the cheap changes (built, then re-scored)
+
+**What changed** (each committed with its tests; SPEC §12e, *Discovery*):
+
+1. **Each system searched on its own** (`discovery.searches`, `groups`, `turn`). The stocks are grouped by the system
+   each is in, the leaves first and the top level last. A search reads at most `discover-most` stocks, now 4 by
+   default, so kalman_lna's filter runs. Two systems' stocks are never in one search; they are related only through a
+   free series or a flow the model declares between them (an outside side of each search). Scheduling: one run of the
+   finder (at most every `discover-every`) makes the searches in turn, starting after the last one the previous run
+   made. `discover-budget` is the whole run's: each search gets what is left of it, a later search starts only while
+   a quarter of the budget is left, and the rest wait for the next run. The scoring model declares
+   `api-service` and `checkout-service` (a system cannot be named `api`: `/api` is the server's).
+2. **The cap: "held at a limit"**, a finding kind of its own (`limit`). The search's process (`run.py`, `limits`)
+   reads kalman_lna's expression flows with a `min` (its names, `min`, `max`, `ceil`, `abs`, arithmetic, nothing
+   else). It says the limit, the steps it binds on, what rises meanwhile, and the gain on its stock. The finding is
+   recorded when it pays BIC's price and binds on some steps but not all. The improver reads it and may cite it.
+3. **More than a gain.** A flow between two stocks must **conserve**: each stock gains past BIC's price on its own. A
+   driver must **hold**: in each half of the window its amounts move in, the same flow (its size refitted there
+   positive and within a factor of 4) gains past the price (`discovery.doubt`). The block's log says what was found
+   but not recorded, and why. On the earlier control's case (`tests/fixtures/discovery_drivers.json`) the p95 driver
+   fails: refitted, it is 14.9 times its size in the first half and -17 times in the second. The outage's latency
+   driver holds: the latency does not move before the outage, and in the half that holds it the flow is refitted at
+   1.0 and gains 140.
+4. **Found by the first re-score**: the model's own stocks came back as free series. A stock read as
+   `sum(m{service="checkout"})` left `m{service="checkout",...}` free, so api's stocks were "driven by" checkout's
+   queued and active requests (three drivers, gains 110 to 228). Item 1 meant to forbid exactly that. A series any
+   PromQL sensor of the model reads (by metric name and equality matchers) is no free series now
+   (`discovery.read_by_queries`).
+5. examples/aws-sim's README names seed 4 for discovery scoring and says seed 6 never fills a pool.
+
+**Re-scored.** The same world and settings as section 1 (seed 4, the outage at 10:00 UTC, 56 minutes, `discover-every:
+5m`, 240 steps, the default budget 100 s, 4 free series), with the two services as systems. Run **a** is after
+changes 1 to 3; run **b** adds change 4. Each pair ran side by side in two containers. Every outage window again held
+the whole outage (the api's pool waiting on 55 steps, up to 393 waiting; checkout's on 18, up to 69).
+
+| | Before (section 2) | Run a | Run b |
+|---|---|---|---|
+| Searches (outage + control) | 5 + 5, 6 stocks each | 9 + 10, 3 stocks each | 10 + 10, 3 stocks each |
+| Search time | 2 to 16 s; 3 of 5 a run past 100 s | 1 to 20 s; the outage's api searches over the whole outage 81 s, then **2 past 97 s** | **1.0 to 25.6 s, none cut off** |
+| Hidden stock (recall, 2 pools) | 0 of 2 | 0 of 2 | **0 of 2** |
+| Limits proposed | (dropped) | none | 1, not recorded (below) |
+| Outage: recorded | 4: api connections ← RDS read latency (true), checkout queued ← the same, 2 drifts | api queued → api in-flight (conserves: 247 and 93); 3 drivers reading checkout's own series (the leak) | api connections ← RDS **write** latency (gain 114: the outage's latency, true); 3 drifts |
+| Control: false structure recorded | 1 (api queued ← its own p95); with a longer budget, cross-service flows up to 919 | 1: checkout in-flight → checkout queued (gain 180; conserves, 20 and 160) | **1**: the same flow (gain 104; 16 and 87), found by 2 searches, then gone; and a drift of checkout's connections |
+| Control: free series chosen | 1 (the p95) | none past the noise band | 2 of 10 searches, neither recorded |
+
+**What the numbers say.**
+
+- **The budget is fixed by searching per system.** In run b no search was cut off. Run a's two api searches over the
+  outage ran past 97 s with three stocks too, but their free series were checkout's own stocks (change 4). Searched
+  offline with 600 s, they took 192 and 194 s and found no hidden stock and no limit.
+- **No flow pairs the two services any more**, in either run. That was the control's worst failure before (gains up
+  to 919).
+- **The control's false driver is gone.** Live, no free series moved with the control's residuals past the noise band
+  in run a, and in run b the two chosen were not recorded (gain 0.0). On the earlier control's own data, the halves
+  test turns it away.
+- **One false finding remains in the control**, in both runs: a flow from checkout's requests in flight to its queued
+  requests. The real movement goes the other way: a request waits in the queue, then runs. Both stocks gain from the
+  flow (16 and 87 in run b), so it passes the conservation test. The two stocks are coupled for real (requests do move
+  between them), and a flow fitted the wrong way round still takes from one and gives to the other. Conservation
+  cannot see direction; asking a flow to hold in each half, as a driver must, or to keep its sign under a short lag,
+  might.
+- **The one limit proposed** (run b, minute 54) was an outflow of the api's connections in use,
+  `min(0.32 × connections, 0.31 × free1)`, binding on 64 of 239 steps. Its free series was the load balancer's 5xx
+  count, not the pool's 48. It was not recorded: its gain was -95. That gain is measured against the other flows as
+  `simulate.Model` runs them, which floors that answer's negative linear inflow (-0.10 × queued, -0.69 × in flight) at
+  0. The answer is not a clean model of the pool either way. The tracker's expression, which held the pool's 48 in
+  the offline one-minute run (section 3), appeared in no live search. The tracker returns early whenever the filter
+  read the data in its own frame (`tracker.revise` on `kalman.reading`, which the first windows had: "uneven",
+  "outliers"). Whether it ran and lost on the later windows was not traced.
+- **The hidden queue is still not found** (0 of 2). That is the reason in section 4.1: the queue is not an A → H → B.
+  Making the filter run (three stocks a search) did not change it.
+
+## 8. The next step (not built): a queue behind a cap
+
+What the data show around the pool is a limit: connections in use held at the pool's size while the latency that
+drives them rises. The queue is what the limit holds back. A hypothesis of its own in sdlab's kalman_lna would say
+so: "what a capped inflow clips off accumulates in a stock nobody measures, drained into the capped stock when it is
+below its cap, and by giving up". What it would take:
+
+- **Where it goes:** a stage after the capacity search (`capsteps.offer` and `restore`) and the tracker, in the vendored
+  strategy. It would be copied in from sdlab as VENDORED.md says, never written here alone. It would run wherever a
+  `min` flow into a measured stock S wins, with the uncapped arm D (the demand: `a X`, or `ceil(X / a)` less S) and
+  the cap C (a constant, or `b Y`).
+- **The model:** a hidden state Q ≥ 0 with `Q' = max(0, D − room) − min(Q, room − D) − g Q`, where `room = C − S`. S's
+  inflow becomes `min(D + Q, room)`. One number more than the cap: g, the giving up (aws-sim's queries give up after
+  2 s, so at 10 s steps g is near 1 and Q is about arrivals × wait).
+- **Fitting it:** the filter's state augmented by Q (as `hidden.py` augments it for A → H → B), but Q is nonlinear in
+  the regime. That needs an extended or regime-switched update around the cap (the vendored `censored` module, or the
+  LNA linearised in each regime), and Q floored at 0.
+- **What makes Q observable:** with only S, Q shows only as S held at its cap a little longer than D explains (the
+  drain after the cap lifts). With g near 1 that signal is a step or two, too weak at 10 s steps. The printed
+  neighbours that see Q are the p95 at the load balancer (the wait) and the 5xx (the give-ups). So a free series must
+  be allowed as an **observation** of a hidden stock (`y = a + b Q`, or the give-up flow `g Q`), not only as a driver.
+  That is a new kind of input in the request and the answer (`inputs` are drivers only today).
+- **Priced and judged** like every hypothesis: BIC against the cap alone. On ergostat's side, a finding kind whose
+  ends are (outside, S): today `hidden` needs two measured ends. The scoring then compares Q's filtered level with
+  the true waiting (`score`: r, and the timing, zero until the pool is full).
+- **Tested first** on a synthetic capped queue (as section 3's A → H → B), then on seed 4's world at one-minute steps
+  offline, then live.
+
+Until then, a recorded `limit` on a stock is the finder's best word for the pool. The improver may cite it and propose
+the queue itself, as a stock between the cap and outside, judged like any change.

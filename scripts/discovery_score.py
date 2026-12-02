@@ -9,7 +9,7 @@ how it was read: docs/research/discovery-scoring.md. Run it in the container (th
 
 ``live``: a copy of examples/aws-sim with AI off and ``discover: true``, three of its feeds (world, rds, lb) with
 ``--metrics``, and the pools' printed neighbours declared as stocks (connections in use, requests queued and in flight,
-per service), each read from the labelled metrics by a PromQL sensor every 10 s, with an outside inflow and outflow
+per service, each service a system of its own: api-service, checkout-service), each read from the labelled metrics by a PromQL sensor every 10 s, with an outside inflow and outflow
 each and nothing between them; the world at ``--speed`` 6 (a simulated minute every 10 s, the sensors' step), a
 dependency-outage 25 minutes in (none with ``--control``), on a weekday at 10:00 UTC on the world's calendar, when
 the pools fill. The finder's own command is this file's ``search``, which runs the vendored search unchanged and keeps
