@@ -226,8 +226,9 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
                                   "goal": goal, "setpoint": lp.get("setpoint"), "status": lp.get("status")})
         if b["remote"]:
             remote_measures.mark(spec, b, reads)
-    from .modelquery.select import scoped_in
+    from .modelquery.select import shown, stuck_goals
     here = focus or ""
+    stuck = stuck_goals(loops)
     for b in boxes.values():                                 # every goal inside it, at any depth, by its state
         for k, lp in loops.items():
             if k in spec.goals and b["label"] in spec.chain(spec.goals[k].system):
@@ -235,7 +236,8 @@ def fold(g: dict, model, open_: set[str] | None, focus: str | None = None, reads
     for b in boxes.values():
         # its outline: the worst of the goals inside it that the view depends on (an edge brings them here: the
         # owner's decision of 2026-12-01); every other goal's state is its quiet "inside" line, never the parent failing
-        held = {w: [k for k in ks if here in scoped_in(spec, "goal", k)] for w, ks in (b.get("goals_inside") or {}).items()}
+        # (a goal the view has only by its needs: counted only while stuck, met goals never percolate)
+        held = {w: [k for k in ks if shown(spec, here, k, stuck)] for w, ks in (b.get("goals_inside") or {}).items()}
         b["status"] = next((w for w in WORST if held.get(w)), None)
         b["inside"] = inside_words(b.get("goals_inside") or {})
         b["ports"].sort(key=lambda p: (p["side"], p["label"]))

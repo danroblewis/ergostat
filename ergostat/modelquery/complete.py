@@ -142,7 +142,7 @@ def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
     store, the snapshot or the record. None when a step would need one (``item``, ``projection``, a ``where`` on a
     reading or a goal's state), or a variable has no value here."""
     from .answer import State, _goal_itself, _select, _start, _unfiltered_steps, _where
-    from .select import Binding, Selection, start_parts
+    from .select import Binding, Selection, start_parts, stuck_of
     try:
         g = graph_of(model)
         a = _GraphOnly(model)
@@ -150,7 +150,7 @@ def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
         start = _start(q, g, a, b)
         from .answer import _top
         top = _top(q, b, start)
-        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top), top=top))
+        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
         n = None
         for s in _unfiltered_steps(list(q.steps), b):
             if s.name in SELECT and n is None:

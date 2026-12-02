@@ -18,6 +18,10 @@ is written. What it *belongs to* is worked out here, and it may belong to many s
    flow crossing from intake to delivery are in both, as the flow is); an agent is in every system a block it fills
    is in. Never the other way: filling a role never changes the role (NOTES.md: agents fill roles; they are not
    roles), so a block is never brought into the system its agent is defined in.
+4. **Needed.** A system's ``needs:`` names goals inside it (at any depth) that its own idea of working depends on: each
+   is in that system, ancillary, and in no system between them. A goal reaches each ancestor that needs it, directly,
+   and no other: being needed by a system in between never carries it further up. One brought in by nothing else is
+   marked ``needed``: the view shows it only while it is stuck (``modelquery.select.shown``).
 
 Nothing is transitive beyond this: a thing in a system because an edge brought it there brings only its sensors
 (and what they count) and its agent with it, never what it is joined to. A QA subsystem's own projection stays in
@@ -53,7 +57,8 @@ def scope(spec: Spec) -> dict:
     read it, never change it)."""
     kept = spec.lookups().kept
     key = (id(spec.items), len(spec.items), id(spec.agents), len(spec.agents), id(spec.parameters),
-           len(spec.parameters), tuple(spec.systems), tuple(sorted(spec.within.items())))
+           len(spec.parameters), tuple(spec.systems), tuple(sorted(spec.within.items())),
+           tuple((k, tuple(v)) for k, v in (getattr(spec, "needs", None) or {}).items()))
     got = kept.get("scope")
     if got is None or got[0] != key:
         got = kept["scope"] = (key, _Scope(spec).work())
@@ -213,9 +218,27 @@ class _Scope:
                 if (me in self.got[system] or self.homes[me] == system) and self.homes[a] != system:
                     self.put(system, a, f"{self.said(a)} fills {self.said(me)}")
 
+    def needed(self) -> None:
+        """A system's ``needs:``: each goal inside it that its own idea of working depends on is in that system, and
+        only there: never in a system between them (one that does not need it keeps it to its child), never further up
+        (a grandparent has it only by needing it too). Marked ``needed`` when nothing else brought it there: the view
+        shows such a goal only while it is stuck (met goals never percolate)."""
+        self.only_needed: set[tuple] = set()
+        for system, goals in (getattr(self.s, "needs", None) or {}).items():
+            if system not in self.got:
+                continue
+            for g in goals:
+                node = ("goal", g)
+                if node not in self.homes or self.homes[node] == system:
+                    continue
+                if node not in self.got[system]:
+                    self.only_needed.add((system, node))
+                self.put(system, node, f"{system} needs {self.said(node)}")
+
     def work(self) -> dict:
         self.edges()
         self.carried()
+        self.needed()
         out = {}
         for system in self.systems:
             contains: dict[str, list] = {plural: [] for _, plural in KINDS}
@@ -223,11 +246,13 @@ class _Scope:
             rows += [(n, "ancillary", why) for n, why in self.got[system].items() if self.homes[n] != system]
             for n, status, why in sorted(rows, key=lambda r: self.order[r[0]]):
                 h = self.homes[n]
-                contains[PLURAL[n[0]]].append({"name": n[1], "status": status, "defined_in": h, "why": list(why)})
+                contains[PLURAL[n[0]]].append({"name": n[1], "status": status, "defined_in": h, "why": list(why),
+                                               **({"needed": True} if (system, n) in self.only_needed else {})})
             out[system] = {"within": None if system == TOP else (self.s.within.get(system) or TOP),
                            "systems": [x for x in self.systems if x != TOP and system ==
                                        (None if x == TOP else (self.s.within.get(x) or TOP))],
-                           "contains": {k: v for k, v in contains.items() if v}}
+                           "contains": {k: v for k, v in contains.items() if v},
+                           **({"needs": list(self.s.needs[system])} if (getattr(self.s, "needs", None) or {}).get(system) else {})}
         return out
 
 

@@ -240,8 +240,9 @@ def loop_rows(a, g, goals: list[str] | None, system: str | None, top: bool = Fal
     if spec is None:
         return []
     if not goals:
-        from .select import scoped_in
+        from .select import shown, stuck_of
         here = "" if top else system
+        stuck = stuck_of(a)          # (a goal there only because the system needs it: a row only while stuck)
         goals = [n for n in spec.goals if here is None or system in ("all", "*")
-                 or (here if spec.systems else "") in scoped_in(spec, "goal", n) or not spec.systems]
+                 or shown(spec, here if spec.systems else "", n, stuck) or not spec.systems]
     return [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]

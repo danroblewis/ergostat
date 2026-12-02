@@ -270,6 +270,10 @@ def check_yaml(args, path: Path) -> int:
             anc = sum(1 for r in rows if r["status"] == "ancillary")
             said_.append(f"{where(name)} {len(rows)}" + (f" ({anc} ancillary)" if anc else ""))
         print(c("What each system contains: " + "; ".join(said_) + " (ergostat explain --contains)", "dim"))
+        if spec.needs:                           # what each system's working depends on inside it (needs:, declared)
+            print(c("What each system needs: " + "; ".join(
+                f"{name} needs " + ", ".join(f"goal.{g} (in {spec.goals[g].system})" for g in gs if g in spec.goals)
+                for name, gs in spec.needs.items() if gs) + " (each a row of its goal table while stuck)", "dim"))
     notes = [p for p in findings if p.level == "note"]
     for p in findings:
         if p.level != "note":

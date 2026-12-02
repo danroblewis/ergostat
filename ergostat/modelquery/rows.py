@@ -986,6 +986,18 @@ def _inside(a: Asker, n: Node) -> str | None:
     return "inside: " + ", ".join(said) if said else None
 
 
+def elsewhere(spec, start: str | None, top: bool, system: str | None) -> str | None:
+    """The system a part of a system's view is defined in, when that is not the view's own (nor a child it is seen
+    through to): a goal the view depends on, by an edge or its ``needs:``, marked with where it is. None from ``all``."""
+    if spec is None or (start is None and not top):
+        return None
+    from ..spec.scope import seen_through, where
+    here = start or ""
+    if (system or "") in (here, *seen_through(spec, here or None)):
+        return None
+    return where(system or "")
+
+
 def _shows(a: Asker, n: Node) -> list[str]:
     """What it says represents it: its ``show:`` parts, else the parts its own goals hold (as its box shows them)."""
     spec = a.spec
@@ -1231,6 +1243,7 @@ READINGS: dict[str, dict[str, tuple]] = {
         a, (a.model.controllers[n.name].drives if n.name in a.model.controllers else ()))),
                    "holds": (LITERAL, "text", lambda a, n: n.props.get("holds"))},
     "goal": {"state": (COMPUTED, "text", lambda a, n: _loop(a, n).get("word") or "unmeasured"),
+             "from": (LITERAL, "text", lambda a, n: elsewhere(a.spec, a.start, getattr(a, "top", False), n.system)),
              "keeps": (LITERAL, "text", lambda a, n: _keeps(a, n)),
              "unit": (LITERAL, "text", _unit),
              "value": (COMPUTED, "number", lambda a, n: _loop(a, n).get("value")),
@@ -1373,6 +1386,8 @@ READINGS: dict[str, dict[str, tuple]] = {
                "goals inside": (COMPUTED, "text", goals_inside),
                "inside": (LITERAL, "text", _inside),
                "shows": (LITERAL, "list", _shows),
+               "needs": (LITERAL, "list", lambda a, n: [f"goal.{x}" for x in
+                                                        (getattr(a.spec, "needs", None) or {}).get(n.name, [])]),
                "description": (LITERAL, "text", lambda a, n: n.props.get("description") or "")},
     "projection": {"items now": (COMPILED, "number", _counted),
                    # (what it holds, approved 2026-11-29: its objects, those not finished, the events it took in the
@@ -4040,16 +4055,18 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     from ..spec.items import projections_of
     snap = a.snap
     got = stt.attention(snap, bool(running_pid(a.p)) and snap.get("live", True), a.model)
-    from .select import scoped_in, start_parts
-    whole = sel.parts == start_parts(g, a.spec, sel.start, getattr(sel, "top", False))      # a system's whole (or all), not parts chosen in it
+    from .select import scoped_in, shown, start_parts, stuck_goals
+    stuck_now = stuck_goals(snap.get("loops"))
+    whole = sel.parts == start_parts(g, a.spec, sel.start, getattr(sel, "top", False),
+                                     lambda: stuck_now)      # a system's whole (or all), not parts chosen in it
     top = whole and sel.start is None
     here = "" if getattr(sel, "top", False) else sel.start
 
     def mine(kind: str, name: str) -> bool:
         """Selected: chosen, or (a system's whole) contained by it (defined there, or ancillary, or in a child it is
         seen through to); never only below it: what a subsystem keeps to itself stays on its own pages."""
-        if whole:
-            return here in scoped_in(a.spec, kind, name)
+        if whole:            # (a goal there only because the system needs it: only while stuck)
+            return shown(a.spec, here, name, stuck_now) if kind == "goal" else here in scoped_in(a.spec, kind, name)
         return f"{kind}.{name}" in sel.parts
     out: dict[str, list[dict]] = {k: [] for k in ATTENTION_GROUPS}
     for x in got:
@@ -4083,7 +4100,9 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
                            "stops at": x.get("stuck"), "stops at link": stops,
                            "acting": x.get("acting"), "diagnosis in": x.get("diagnosis_in"),
                            "modelling": bool(x.get("modelling")),
-                           "system": (g.nodes[part].system or "") if part in g.nodes else None})
+                           "system": (g.nodes[part].system or "") if part in g.nodes else None,
+                           "from": elsewhere(a.spec, sel.start, getattr(sel, "top", False), g.nodes[part].system)
+                           if whole and part in g.nodes else None})
     for k in ("stuck", "correcting"):                    # (modelling's own goals after the system's)
         out[k].sort(key=lambda r: r["modelling"])
     rows = []
@@ -4097,7 +4116,7 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
             col("link", cls=COMPUTED), col("says", cls=COMPUTED), col("stops at", cls=COMPUTED),
             col("stops at link", cls=COMPUTED), col("acting", cls=COMPUTED),
             col("diagnosis in", "duration", cls=COMPUTED, unit="s"), col("modelling", "bool", cls=COMPUTED),
-            col("system", cls=COMPUTED)]
+            col("system", cls=COMPUTED), col("from", cls=COMPUTED)]
     return Rows("attention", cols, rows[:MOST_ROWS])
 
 

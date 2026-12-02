@@ -1590,6 +1590,7 @@ class Spec:
     purpose: str = ""                                             # what the whole model is for (SPEC §4a)
     within: dict[str, str] = field(default_factory=dict)         # a system → the system it is part of
     show: dict[str, list[Ref]] = field(default_factory=dict)     # a system → the measures its box shows (default: its goals')
+    needs: dict[str, list[str]] = field(default_factory=dict)    # a system → the goals inside it its working depends on
     named_loops: dict[str, NamedLoop] = field(default_factory=dict)   # loops: the feedback loops the model names (SPEC §12a)
     parameters: dict[str, Parameter] = field(default_factory=dict)    # the numbers equations name (SPEC §7b)
     improve: Improve = field(default_factory=Improve)                  # the judge block's policy (SPEC §12e)

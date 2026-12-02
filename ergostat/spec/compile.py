@@ -1565,13 +1565,17 @@ class Compiler:
             self.problems.append(Problem("finding", f"web: {', '.join(spec.web.names)} is public and read only, with no login "
                                          "(open: read): anyone who reaches it reads everything the page shows", None, "web-public"))
         for name, m, what in self.named("systems"):
-            self.keys(m, {"description", "within", "show"}, what)
+            self.keys(m, {"description", "within", "show", "needs"}, what)
             spec.systems[name] = self.text(m, "description")
             if m.get("within") is not None:
                 spec.within[name] = str(m["within"])
             if m.get("show") is not None:
                 spec.show[name] = [r for rs in self.refs(m, "show", what, ("stock", "flow", "auxiliary", "goal")).values()
                                    for r in rs]
+            if m.get("needs") is not None:
+                # (the goals inside it its own idea of working depends on: declared, never inferred)
+                spec.needs[name] = list(dict.fromkeys(
+                    r.name for rs in self.refs(m, "needs", what, ("goal",)).values() for r in rs))
         for name, parent in list(spec.within.items()):
             w = self.doc.defined[("systems", name)]
             if parent not in spec.systems:
@@ -2347,6 +2351,22 @@ class Compiler:
                              f"{'at the top level' if not spec.goals[r.name].system else 'in ' + spec.goals[r.name].system})"
                              ": a system shows its own goals", self.doc.defined.get(("systems", name)), "show-outside",
                              str(r))
+        for name, goals in spec.needs.items():
+            at = self.doc.defined.get(("systems", name))
+            for g in goals:
+                if (why := exists(Ref("goal", g))) is not None:
+                    self.err(f"system {name}.needs: {why}", at, "unknown-ref", f"goal.{g}")
+                    continue
+                home = spec.goals[g].system
+                if home == name:
+                    self.problems.append(Problem(
+                        "finding", f"system {name}.needs: goal {g} is {name}'s own, so needing it says nothing: a "
+                        "system's own goals are already its own (needs: names goals of the systems inside it)", at,
+                        "needs-own", f"goal.{g}"))
+                elif name not in spec.chain(home):
+                    self.err(f"system {name}.needs: goal {g} is not inside {name} (it is "
+                             f"{'at the top level' if not home else 'in ' + home}): a system needs goals of the "
+                             "systems inside it", at, "needs-outside", f"goal.{g}")
         from .dashboards import check as dashboards
         dashboards(self, spec, exists)                       # dashboards:, checked as show: is (SPEC §4f)
         for lp in spec.named_loops.values():

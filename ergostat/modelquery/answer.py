@@ -19,7 +19,7 @@ from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
 from .parse import EXPAND, ORDERED, SELECT, Query, QueryError, Step, parse
 from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, number_of, part_of, path,
-                     prop_of, start_parts, stubs, test, unbound, unfiltered)
+                     prop_of, start_parts, stubs, stuck_of, test, unbound, unfiltered)
 
 ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
             "document", "points", "response")
@@ -1101,7 +1101,8 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     start = _start(q, g, a, b)
     a.start = start
     top = _top(q, b, start)
-    st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top), top=top))
+    a.top = top                 # (the start is the top level's view: a part from elsewhere says where, rows.elsewhere)
+    st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
     steps = _unfiltered_steps(q.steps, b)
     i = 0
     while i < len(steps):
@@ -2350,5 +2351,5 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     if named:                                        # (as stat: the kind of panel the query named, to draw it with)
         got = {**got, "panel": named}
     return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": len(st.sel.parts),
-            "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top)),
+            "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a))),
             **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}

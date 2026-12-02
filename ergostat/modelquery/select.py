@@ -142,16 +142,23 @@ def part_of(g: ModelGraph, b: Binding, v: Val) -> str:
     raise QueryError(f"{t} is not a part of the model" + ("" if dot else f" (a part is KIND.NAME: stock.{t}?)"), v.at)
 
 
-def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False) -> set[str]:
+def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False, stuck=None) -> set[str]:
     """What a query's start selects (docs/proposals/hierarchical-views.md 3.1, phase 2): ``all`` every part; a system
     (``top``: the top level, ``$system`` there) its view: what it contains (spec/scope.py: defined there, or brought in
     by an edge, ancillary; through a system with nothing of its own to its lone child) and a ``system.C`` node for each
-    direct child, never what stays inside a child. "S and everything below it" is ``all | where in S``."""
+    direct child, never what stays inside a child. "S and everything below it" is ``all | where in S``. A goal there
+    only because the system needs it is in it only while stuck (``stuck``: a callable giving the stuck goals, asked
+    only when there is one; None: none is)."""
     if start is None and not top:
         return set(g.nodes)
     if spec is None or not hasattr(spec, "lookups"):
         return set(g.nodes)
-    return _view(g, spec, start or "")
+    out = _view(g, spec, start or "")
+    hide = needed_only(spec, start or "")
+    if hide:
+        hide = hide - (stuck() if stuck else set())
+        out = {nid for nid in out if not (g.nodes[nid].kind in ("goal", "controller") and g.nodes[nid].name in hide)}
+    return out
 
 
 def _view(g: ModelGraph, spec, system: str) -> set[str]:
@@ -419,6 +426,50 @@ def scoped_in(spec, kind: str, name: str) -> tuple[str, ...]:
                             held[(plural, r["name"])].append(s)
         index = kept["scoped_in"] = (got, {k: tuple(v) for k, v in held.items()})
     return index[1].get((SCOPED[kind], name), ())
+
+
+def needed_only(spec, system: str | None) -> frozenset[str]:
+    """The goals in a system's view only because it needs them (its ``needs:``, spec/scope.py 4; through a system with
+    nothing of its own, the child it is seen through to's): shown there only while stuck (``shown``). Nothing else
+    brought them in: a goal the view also has by an edge is shown whatever its state, as before."""
+    if spec is None or not (getattr(spec, "needs", None) or {}):
+        return frozenset()
+    from ..spec.scope import scope, seen_through
+    got = scope(spec)
+    kept = spec.lookups().kept
+    key = ("needed_only", system or "")
+    held = kept.get(key)
+    if held is not None and held[0] is got:
+        return held[1]
+    needed: set[str] = set()
+    other: set[str] = set()
+    for s in (system or "", *seen_through(spec, system or None)):
+        for r in ((got.get(s) or {}).get("contains") or {}).get("goals", []):
+            (needed if r.get("needed") else other).add(r["name"])
+    out = frozenset(needed - other)
+    kept[key] = (got, out)
+    return out
+
+
+def stuck_goals(loops: dict | None) -> set[str]:
+    """The goals stuck now, from the snapshot's loops (their words, fold.WORST)."""
+    return {k for k, lp in (loops or {}).items() if lp.get("word") == "stuck"}
+
+
+def stuck_of(a):
+    """The stuck goals of an asker's snapshot, as a callable: read only when a view has a goal it needs."""
+    return lambda: stuck_goals(a.snap.get("loops"))
+
+
+def shown(spec, system: str, goal: str, stuck) -> bool:
+    """A goal is in the view of ``system`` (``""`` the top level): contained by it (``scoped_in``), and, when it is there
+    only because the system needs it, stuck now (``stuck``: a set of goal names, or a callable giving one, asked only
+    then). Met goals never percolate (the owner's decision of 2026-12-01)."""
+    if system not in scoped_in(spec, "goal", goal):
+        return False
+    if goal not in needed_only(spec, system):
+        return True
+    return goal in (stuck() if callable(stuck) else (stuck or ()))
 
 
 def stubs(g: ModelGraph, sel: Selection) -> list[dict]:

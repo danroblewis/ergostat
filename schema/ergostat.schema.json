@@ -2508,6 +2508,13 @@
           },
           "description": "The measures its box shows: stock, flow or auxiliary references (a remote system's: the remote's own names)"
         },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          },
+          "description": "The goals inside it (goal.NAME, at any depth) its own idea of working depends on: each, while stuck, a row of its goal table and attention and its box's outline heavy (SPEC §4a)"
+        },
         "remote": {
           "description": "A system another ergostat runs, read here (SPEC §4c): it brings in the remote's model, every part of it in this system; the system's name is the remote's name here",
           "type": "object",

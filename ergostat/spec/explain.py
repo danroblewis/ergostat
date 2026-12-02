@@ -448,6 +448,9 @@ class Explainer:
         lines.append(f"  Size: {size_said(size(s, name))}.")
         if nearly_decomposable(s, name):
             lines.append(f"  It is {nearly_decomposable(s, name)}.")
+        if s.needs.get(name):                            # what its own idea of working depends on inside it (declared)
+            lines.append("  Needs: " + ", ".join(f"goal {g} (in {s.goals[g].system})" for g in s.needs[name]
+                                                 if g in s.goals) + ", shown here while it is stuck.")
         from .scope import lines as contains           # what it contains, worked out from the graph (SPEC §4a)
         got = contains(s, name, "    ")
         if got:

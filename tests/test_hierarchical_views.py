@@ -293,3 +293,107 @@ def test_the_model_may_declare_a_template_instances_system_to_give_it_show(tmp_p
     spec, problems = read(y)
     assert not [x for x in problems if x.level == "error"], problems
     assert [str(r) for r in spec.show["modelling"]] == ["goal.model-fits"] and spec.systems["modelling"] == "mine"
+
+
+# ---- needs: a system declares which goals inside it its own idea of working depends on (the owner, 2026-12-01)
+
+def shop(tmp_path, needs: str = "[goal.reviews-waiting-held]", stuck: bool = True):
+    """The fixture with ``sessions`` within a system ``shop`` of its own (a stock ``orders``), ``shop`` needing ``needs``
+    (review's goal: two levels down); its readings made (``stuck``: review's and sessions' goals stuck, else met)."""
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    text = y.read_text().replace("systems:\n  sessions:\n", "systems:\n  shop:\n    description: the shop\n"
+                                 f"    needs: {needs}\n  sessions:\n    within: shop\n", 1)
+    y.write_text(text.replace("stocks:\n", "stocks:\n  orders:\n    unit: orders\n    system: shop\n"
+                              "    description: orders open\n    sensor: {manual: true}\n", 1))
+    _, problems = read(y)
+    assert not [x for x in problems if x.level == "error"], problems
+    p = Project(mdl.load(d))
+    readings(p, stuck)
+    return p
+
+
+def status(p, system: str | None, box: str):
+    from ergostat.web.server import Live, api
+    g = api(Live(p), "graph", {"view": ["dynamics"], **({"system": [system]} if system else {})})
+    return next(n for n in g["nodes"] if n.get("kind") == "system" and n["label"] == box)["status"]
+
+
+ATT = "$system | attention | where group = stuck | show what, system, from | as table"
+
+
+def test_a_goal_a_system_needs_is_its_own_while_stuck_two_levels_down_and_nowhere_between(tmp_path):
+    p = shop(tmp_path)
+    goals = panel("overview", "goals")
+    # shop needs review's goal, two levels down: a row of its goal table, marked with where it is, and in its attention
+    rows = {r["name"]: r for r in table(ask(p, goals.replace("show name,", "show name, from,"), {"system": "shop"}))}
+    assert set(rows) == {"reviews-waiting-held"} and rows["reviews-waiting-held"]["from"] == "review"
+    assert [(r["what"], r["system"], r["from"]) for r in table(ask(p, ATT, {"system": "shop"}))] == [
+        ("goal reviews-waiting-held", "review", "review")]
+    assert len(table(ask(p, ATT, {"system": "shop"}))) == 1                   # its stuck count: this one
+    assert status(p, "shop", "sessions") == "stuck"                            # the box it is inside: heavy
+    # sessions, between them, does not need it: on its pages only its own (review's goal stays on review's)
+    assert sorted(names(p, goals, "sessions")) == ["sessions-failing-low", "sessions-running-held"]
+    assert [r["what"] for r in table(ask(p, ATT, {"system": "sessions"}))] == ["goal sessions-running-held"]
+    assert status(p, "sessions", "review") is None
+    # nor further up: the top level needs nothing, so shop's box there is quiet, never failing
+    assert names(p, goals) == ["backlog-low"] and table(ask(p, ATT, {"system": ""})) == []
+    assert status(p, None, "shop") is None
+    got = table(ask(p, "$system | where kind = system | show name, needs | as table", {"system": ""}))
+    assert {r["name"]: r["needs"] for r in got}["shop"] == ["goal.reviews-waiting-held"]
+
+
+def test_a_stuck_goal_inside_that_is_not_needed_stays_on_its_own_pages(tmp_path):
+    p = shop(tmp_path)
+    assert "sessions-running-held" not in names(p, panel("overview", "goals"), "shop")   # stuck, inside, not needed
+    assert "goal sessions-running-held" not in {r["what"] for r in table(ask(p, ATT, {"system": "shop"}))}
+
+
+def test_a_needed_goal_that_is_met_is_not_shown_up_there(tmp_path):
+    p = shop(tmp_path, stuck=False)
+    assert names(p, panel("overview", "goals"), "shop") == []
+    assert names(p, panel("overview", "goals"), "review") == ["reviews-waiting-held"]     # on its own pages, met
+    assert table(ask(p, ATT, {"system": "shop"})) == []
+    assert status(p, "shop", "sessions") is None
+    assert [r["goal"] for r in ask(p, "$system | as control", {"system": "shop"})["rows"]] == []
+
+
+def test_a_goal_reaches_each_ancestor_that_needs_it_directly(tmp_path):
+    p = shop(tmp_path, needs="[goal.reviews-waiting-held, goal.sessions-running-held]")
+    assert sorted(names(p, panel("overview", "goals"), "shop")) == ["reviews-waiting-held", "sessions-running-held"]
+    assert sorted(names(p, panel("overview", "goals"), "sessions")) == ["sessions-failing-low", "sessions-running-held"]
+
+
+def test_needs_names_goals_inside_the_system(tmp_path):
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    text = y.read_text()
+
+    def needing(goal: str) -> list:
+        y.write_text(text.replace("  review:\n    within: sessions\n",
+                                  f"  review:\n    within: sessions\n    needs: [goal.{goal}]\n"))
+        return read(y)[1]
+    bad = [x for x in needing("sessions-running-held") if x.code == "needs-outside"]
+    assert bad and bad[0].level == "error" and \
+        "goal sessions-running-held is not inside review (it is in sessions)" in bad[0].message
+    assert "(it is at the top level)" in next(x for x in needing("backlog-low") if x.code == "needs-outside").message
+    problems = needing("reviews-waiting-held")
+    own = [x for x in problems if x.code == "needs-own"]
+    assert own and own[0].level == "finding" and not [x for x in problems if x.level == "error"]
+    assert any(x.level == "error" and ".needs:" in x.message for x in needing("nope"))
+
+
+def test_check_and_explain_say_what_a_system_needs(tmp_path, capsys):
+    from ergostat.spec.explain import explain
+    from ergostat.spec.scope import lines
+    p = shop(tmp_path)
+    spec = p.model.spec
+    assert "  Needs: goal reviews-waiting-held (in review), shown here while it is stuck." in \
+        explain(spec, "system.shop", p).splitlines()
+    assert ("Ancillary goal reviews-waiting-held (defined in review): shop needs goal reviews-waiting-held (review)"
+            in "\n".join(lines(spec, "shop")))
+    from ergostat.cli.spec_cmds import check_yaml
+    import argparse
+    check_yaml(argparse.Namespace(json=False, no_coherence=True), tmp_path / "sim" / "ergostat.yaml")
+    assert "What each system needs: shop needs goal.reviews-waiting-held (in review)" in capsys.readouterr().out
