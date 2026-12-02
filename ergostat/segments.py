@@ -872,22 +872,25 @@ class Segments:
         return rows
 
     def get(self, id: str) -> dict | None:
-        exact = len(id) >= 32
-        if exact:                                      # a whole id: the head's own index, then the segments' filters
-            segs, hd, hn = self._hstate()
-            i = hd.by_id.get(id)
-            if i is not None and i < hn:
-                return _row(hd.evs[i], True)
-            for s in reversed(segs):
-                if not s.maybe(id):
-                    continue
-                try:
-                    r = self._rows_of_ids(s).get(id)
-                except FileNotFoundError:
-                    return self.get(id) if self._resync() else None
-                if r is not None:
-                    return _row(self._event(s, r))
+        """The event of this id: as a whole id first (the head's own index, then the segments' filters and their kept
+        ids), whatever its length (an id another system gave its events, a short one); else, shorter than a whole id,
+        the newest whose id begins with it (a person's typing). Each prefix read the head and every segment's ids."""
+        segs, hd, hn = self._hstate()
+        i = hd.by_id.get(id)
+        if i is not None and i < hn:
+            return _row(hd.evs[i], True)
+        for s in reversed(segs):
+            if not s.maybe(id):
+                continue
+            try:
+                r = self._rows_of_ids(s).get(id)
+            except FileNotFoundError:
+                return self.get(id) if self._resync() else None
+            if r is not None:
+                return _row(self._event(s, r))
+        if len(id) >= 32:
             return None
+        exact = False
         segs, head = self._state()
         for e in reversed(head):
             if e["id"] == id or e["id"].startswith(id):

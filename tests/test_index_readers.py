@@ -191,3 +191,22 @@ def test_what_names_an_item_is_read_by_the_links_index_not_every_projection_s_ta
     few = cost(10, "a")
     many = cost(2000, "b")
     assert many <= few * 2 + 50, (few, many)
+
+
+def test_a_short_whole_id_is_found_by_the_filters_never_by_reading_every_segment(tmp_path, monkeypatch):
+    """An id shorter than ergostat's own (another system's, given with its events) is looked up whole first, by the
+    head's index and the segments' filters, as a long one is: each such ``get`` read every sealed segment's ids
+    (a run's start, looked up for each lease's end as the index folds it)."""
+    from pathlib import Path
+
+    from ergostat.segments import Segments
+    sg = Segments(tmp_path / "seg", seal=50)
+    for i in range(420):
+        sg.add_many([{"id": f"ev-{i:05d}", "type": "x.made", "item": f"x/{i}", "at": 1000.0 + i}], new=True)
+    read = []
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (read.append(self.name) if self.suffix == ".ids"
+                                                                   else None) or real(self, *a, **k))
+    assert sg.get("ev-00007")["item"] == "x/7" and sg.get("ev-00415")["item"] == "x/415"
+    assert len(read) <= 2                                             # the one segment it is in, at most
+    assert sg.get("ev-0001")["id"].startswith("ev-0001")              # a prefix still finds the newest it begins
