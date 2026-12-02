@@ -1,0 +1,232 @@
+# A benchmark for projection inference
+
+This benchmark scores a method that infers projections from a raw event record. It checks whether the method finds the kinds
+of object, their keys, which events belong to each object, and each object's lifecycle. It is built so that a method
+is never scored on the data it was tuned on. It follows the owner's rule that field names are meaningless strings:
+every score is given twice, once with the names and once with every name replaced by a hash. Everything here is
+standard-library Python. Only the `modelling2` method needs ergostat installed, so run that one with `uv run`. Nothing
+in ergostat was changed.
+
+## What is in it
+
+| file | what it does |
+|---|---|
+| `gen.py` | the synthetic generators: seeded simulations, each written with its answer key |
+| `real.py` | the real datasets, made with the spike's own makers and answer keys (`../make_aws_data.py`, `../score.py`'s `aws_truth` and `dev_truth`, `../truth_dev.py`) |
+| `blind.py` | the name-blind transform for events and their answer key |
+| `scorer.py` | the method's output format, the matching rules, the metrics and the summary table |
+| `methods.py` | the methods: `modelling2` (ergostat's own inference, the baseline) and `blob` (a floor) |
+| `bench.py` | makes the datasets and runs a method on a suite |
+
+**A dataset** is a directory with three files:
+
+- `events.jsonl`: ergostat events (`id`, `time`, `type`, `source`, `item`, `causedby`, `data`).
+- `truth.jsonl`: one line per event, `{"id", "of": [[TYPE, OBJECT, STATE], ...]}`. It lists every object the event
+  is about and that object's state after the event. An event can be about several objects, and the list is empty for a
+  reading or for noise.
+- `key.json`: each object type's key paths for each kind of event, its states, its start and finished states, and its
+  attributes.
+
+**The synthetic cases** (`gen.py`). Every event also carries a `meta` block of things that are not objects: two
+constants, a unique id on every event, a host with a few values, and a float.
+
+| case | what it tests |
+|---|---|
+| `single` | An order with one string key. Every lifecycle step (created, paid, shipped, delivered, cancelled, refunded) is its own event type with its own fields. It also has queue-depth readings. |
+| `composite2` | A ticket keyed by (org, number). The number restarts in each org, so neither field alone is unique. |
+| `composite3` | A job keyed by (region, cluster, seq). No single field and no pair is unique. It also has node readings, and the node names also appear as values on the job events. |
+| `numeric` | An invoice with an integer id. The id sits under a different path on each of five event types (`invoice.id`, `doc_no`, `applies_to`, `ref[]`, `target.id`), next to amounts and payment numbers drawn from the same range. |
+| `longlife` | Subscriptions and documents that last the whole record, with dozens of events each, mixed in with many short sessions. |
+| `shared` | A CI run and its steps (1:N, a step keyed by run and step name). A rollout is named by its run's number, so it is another object with the same value. Issues and pull requests take numbers from one sequence. |
+| `overlap` | A dispatch event that is about an order, a courier and a vehicle at once. A transfer that is about two accounts (`from`, `to`). |
+| `logtext` | Every event has one type (`worker/log`). The job and user ids are inside log messages (`Job 4f2a1c started on w-3`). It also has readings and noise written as log lines. |
+| `mix` | All of the cases in one record. |
+
+**The real datasets**:
+
+- `aws`: every examples/aws-sim simulator run in batch mode. The answer key is the simulators' own checker. It holds
+  no key paths, so keys are scored by how events are grouped into objects.
+- `dev`: the factory project's own ergostat record, 30,209 events, scored against the projections ergostat folds it
+  into (by `item`). It is the owner's record. It is read from `~/.ergostat/ergostat-factory-*/events/head.jsonl` (or
+  `--record`) and is never committed.
+
+**Splits.** The `tuning` suite holds every synthetic case at seed 101 and aws-sim at seed 6. Tune a method on it
+as much as you like. The `heldout` suite holds the same generators at seed 202, aws-sim at seed 11, and the dev
+record, which is real data kept for scoring only. Do not look at the held-out suite while tuning. Every dataset is
+also scored two ways:
+
+- `all`: the method infers on the whole record and is scored on the whole record.
+- `time`: the method infers on the first 60% of the record and labels the last 40% with what it inferred. It is scored
+  on that 40% only.
+
+**Name-blind.** `blind.py` replaces every key under `data` with `f` plus 7 hex digits of a salted hash, keeping the
+nesting. The same name always gives the same hash. By default it also hashes the values of `type` and `source`, and
+the kind in an `item` (`--keep-types` turns this off). The answer key's paths and family names are mapped the same
+way. Values are never touched.
+
+**A method** is `f(events, apply_to=None) -> [projection]`. It infers from `events` only. It labels `apply_to`, or
+`events` when `apply_to` is None, with what it inferred. A projection is
+`{"name", "members": {event_id: {object_id: state_after}}, "finished": [...], "key": ..., "attributes": ...}`.
+Membership may overlap. You can pass any `module:function` to `--method`.
+
+**The metrics** (`scorer.py` docstring has the exact rules). Each true type is matched to the inferred projection
+with the best F1 of event membership. A true type counts as *found* at an F1 of 0.5 or more.
+
+| column | what it means |
+|---|---|
+| `T`, `P` | the number of true types, and the number of inferred projections that hold scored events |
+| `types R` | the share of true types found |
+| `types P` | the share of inferred projections whose events are at least half one true type's. The rest are spurious. |
+| `key` | true types whose objects are grouped right inside the matched projection: each true object in one inferred object, and each inferred object holding one true object (90% of objects both ways) |
+| `ev P/R/F1` | event membership over (event, true type) pairs. Each projection labels its events with the type it matches. |
+| `states` | found types whose inferred states tell the true states apart: purity and completeness of 0.8 or more. The state names do not need to match. |
+| `finish` | Of the true types whose scored events reach a finished state, the found ones whose inferred finished states map exactly onto the true ones. |
+| `splits`, `merges` | `splits`: true types whose events are spread over two or more projections. `merges`: projections that are the best match for two or more true types. |
+| `obj spl`, `obj mrg` | the share of true objects of the found types that are split, and of inferred objects that are merged |
+| `us/ev` | the method's wall time per event it read, including labelling |
+
+`selfcheck` gives the answer key itself to the scorer as a method. It must score 1.0 everywhere, and it does on all 84
+runs. It then scores `blob` as a floor (one projection per source and type, one object per event).
+
+## How to run it
+
+```sh
+cd research/projection-inference/bench
+python3 bench.py selfcheck                     # the scorer checked; makes the small datasets on the way
+uv run python bench.py run --suite tuning      # the baseline (modelling2) on the tuning suite, small sizes
+uv run python bench.py run --suite heldout --size medium --out heldout.json --detail
+uv run python bench.py run --suite tuning --only composite3,numeric --conditions blind --splits time
+python3 bench.py run --method mymethods:infer  # any method, without ergostat
+python3 gen.py composite3 /tmp/c3 --seed 7 --events 100000   # one dataset by hand
+```
+
+Sizes: `small` is 5k events per synthetic case, 20k for the mix, and 1 day of aws-sim (about 33k events). `medium` is
+50k per case, 200k for the mix, and 4 days of aws-sim (about 123k). `large` is 200k per case, 1M for the mix, and 8
+days of aws-sim. The dev record always has 30,209 events. Datasets are cached under `data/`, which git ignores. Delete
+a dataset's directory to make it again.
+
+## The baseline: modelling2
+
+These results are from `uv run python bench.py run --suite all --size small --detail` on 2026-12-02, run on this
+Mac while other sessions were running, so the timings are rough. The method is modelling2 as score2.py drives it: the
+events folded in chunks of 5,000, the key search, drafting and validation (fitness 0.95) run whenever a family is due,
+then the validated candidates compiled and the record folded through them. The rows for seed 101 and for aws-6 are
+the tuning suite. The rows for seed 202, aws-11 and dev are the held-out suite. The method was not tuned on either
+here: this is the baseline.
+
+What it says, in short:
+
+- **It does well on single-key lifecycles.** `single` is perfect under both conditions and both splits. On aws-sim it
+  finds 58 to 75% of the kinds, with event F1 of 0.62 to 0.74, and the key is right for 7 to 9 of them. That is close
+  to the spike's own result.
+- **It does not find composite keys.** `composite2` gives no projection. `composite3` is keyed by `meta.env`, a
+  constant, and holds 21% of the jobs' events.
+- **Ids inside free text are not found.** `logtext` gives nothing.
+- **The same id under different paths works only with the names.** `numeric` finds the invoice with the names, at
+  recall 0.69 because two of its five event types are left out. Name-blind it finds nothing. The method joins integers
+  by their field names, so it fails once the names are hashed.
+- **Long lifecycles are lost.** On `longlife`, documents (dozens of updates each) are taken whole but keyed by
+  `editor`: the objects are merged. Subscriptions are found at 15% recall. The short sessions are missed entirely
+  with the names and are perfect name-blind, so the method's name heuristics hurt here.
+- **Overlap.** Only one type in `overlap` is grouped right. The order, courier and vehicle in one dispatch event are
+  not all taken.
+- **Parent and child.** On `shared` with the names, steps are keyed by `meta.env` (a constant) and runs are missed.
+  The rollout named by its run's number is keyed right but has recall 0.44. Pull requests are right. Name-blind,
+  every type is found and 4 of 5 are keyed right.
+- **Finished states.** On the mix, the finished states are right for 2 to 4 of the 15 types that reach one.
+  modelling2's drafts declare no finished states. The ones scored here are what ergostat itself shows for a
+  projection that declares none (`finish_of`: the states no object left).
+- **The dev record with the names gives almost nothing.** modelling2 drops ergostat's own events (`unexplained.own`:
+  source `ergostat`, types `ergostat.*`) on purpose. Name-blind, the source and types are hashed, so it reads them, and
+  finds 4 to 6 of the 16 kinds.
+- **Speed.** About 50 to 700 µs per event. aws-sim is the slowest.
+
+Not run here: `medium` and `large` (up to a 1M-event mix: generating it takes 16 s and 0.7 GB). From score2's run,
+modelling2 takes about 2 minutes on 123k aws-sim events, so a full medium run takes hours.
+
+| dataset | names | split | events | T | P | types R | types P | key | ev P | ev R | ev F1 | states | finish | splits | merges | obj spl | obj mrg | us/ev |
+|---|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---|---|---:|---:|---|---|---:|
+| single-101 | names | all | 5002 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 181 |
+| single-101 | names | time | 2001 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 96 |
+| single-101 | blind | all | 5002 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 156 |
+| single-101 | blind | time | 2001 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 92 |
+| composite2-101 | names | all | 5000 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 87 |
+| composite2-101 | names | time | 2000 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 53 |
+| composite2-101 | blind | all | 5000 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 85 |
+| composite2-101 | blind | time | 2000 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 52 |
+| composite3-101 | names | all | 5003 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 103 |
+| composite3-101 | names | time | 2002 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.34 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 66 |
+| composite3-101 | blind | all | 5003 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 100 |
+| composite3-101 | blind | time | 2002 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.34 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 66 |
+| numeric-101 | names | all | 4629 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 0.69 | 0.82 | 1/1 | 0/1 | 0 | 0 | 0% | 0% | 147 |
+| numeric-101 | names | time | 1852 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 0.63 | 0.77 | 1/1 | 0/1 | 0 | 0 | 0% | 0% | 91 |
+| numeric-101 | blind | all | 4629 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 86 |
+| numeric-101 | blind | time | 1852 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 56 |
+| longlife-101 | names | all | 5001 | 3 | 3 | 0.33 | 1.00 | 0/3 | 1.00 | 0.17 | 0.29 | 0/3 | 0/3 | 0 | 0 | 100% | 91% | 45 |
+| longlife-101 | names | time | 2001 | 3 | 3 | 0.33 | 1.00 | 0/3 | 1.00 | 0.09 | 0.17 | 0/3 | 0/3 | 0 | 0 | 100% | 27% | 35 |
+| longlife-101 | blind | all | 5001 | 3 | 4 | 0.67 | 1.00 | 1/3 | 1.00 | 0.91 | 0.95 | 1/3 | 1/3 | 0 | 0 | 1% | 9% | 143 |
+| longlife-101 | blind | time | 2001 | 3 | 4 | 0.67 | 1.00 | 1/3 | 1.00 | 0.94 | 0.97 | 1/3 | 1/3 | 0 | 0 | 1% | 3% | 95 |
+| shared-101 | names | all | 5000 | 5 | 4 | 0.80 | 1.00 | 3/5 | 1.00 | 0.47 | 0.64 | 3/5 | 3/5 | 0 | 0 | 0% | 43% | 118 |
+| shared-101 | names | time | 2000 | 5 | 3 | 0.60 | 1.00 | 2/5 | 1.00 | 0.41 | 0.58 | 2/5 | 2/5 | 0 | 0 | 0% | 35% | 72 |
+| shared-101 | blind | all | 5000 | 5 | 5 | 1.00 | 1.00 | 4/5 | 0.86 | 0.86 | 0.86 | 3/5 | 3/5 | 1 | 1 | 0% | 29% | 181 |
+| shared-101 | blind | time | 2000 | 5 | 4 | 1.00 | 1.00 | 4/5 | 0.82 | 0.56 | 0.66 | 3/5 | 3/5 | 0 | 1 | 0% | 25% | 95 |
+| overlap-101 | names | all | 5000 | 4 | 3 | 0.50 | 1.00 | 1/4 | 1.00 | 0.30 | 0.46 | 2/4 | 1/2 | 0 | 1 | 1% | 0% | 114 |
+| overlap-101 | names | time | 2000 | 4 | 2 | 0.50 | 1.00 | 1/4 | 1.00 | 0.29 | 0.45 | 2/4 | 1/2 | 0 | 1 | 3% | 0% | 75 |
+| overlap-101 | blind | all | 5000 | 4 | 3 | 0.50 | 1.00 | 1/4 | 1.00 | 0.29 | 0.45 | 2/4 | 1/2 | 0 | 1 | 1% | 0% | 111 |
+| overlap-101 | blind | time | 2000 | 4 | 4 | 0.50 | 1.00 | 1/4 | 1.00 | 0.29 | 0.45 | 2/4 | 1/2 | 0 | 1 | 3% | 0% | 72 |
+| logtext-101 | names | all | 5003 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 47 |
+| logtext-101 | names | time | 2002 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 38 |
+| logtext-101 | blind | all | 5003 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 48 |
+| logtext-101 | blind | time | 2002 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 36 |
+| mix-101 | names | all | 19832 | 18 | 11 | 0.44 | 1.00 | 3/18 | 1.00 | 0.34 | 0.51 | 5/18 | 2/15 | 0 | 1 | 0% | 11% | 205 |
+| mix-101 | names | time | 7933 | 18 | 12 | 0.39 | 1.00 | 3/18 | 1.00 | 0.31 | 0.47 | 5/18 | 2/15 | 0 | 1 | 1% | 2% | 116 |
+| mix-101 | blind | all | 19832 | 18 | 14 | 0.56 | 1.00 | 5/18 | 0.95 | 0.37 | 0.54 | 6/18 | 4/15 | 1 | 2 | 0% | 10% | 220 |
+| mix-101 | blind | time | 7933 | 18 | 18 | 0.50 | 1.00 | 5/18 | 0.94 | 0.35 | 0.51 | 6/18 | 4/15 | 1 | 2 | 1% | 2% | 128 |
+| aws-6 | names | all | 32913 | 14 | 15 | 0.71 | 0.80 | 9/14 | 0.59 | 0.84 | 0.70 | 4/14 | 3/10 | 1 | 0 | 0% | 19% | 597 |
+| aws-6 | names | time | 13166 | 12 | 11 | 0.58 | 0.73 | 7/12 | 0.66 | 0.82 | 0.73 | 4/12 | 3/8 | 1 | 0 | 0% | 0% | 305 |
+| aws-6 | blind | all | 32913 | 14 | 15 | 0.71 | 0.80 | 9/14 | 0.65 | 0.84 | 0.73 | 5/14 | 3/10 | 1 | 0 | 0% | 19% | 719 |
+| aws-6 | blind | time | 13166 | 12 | 12 | 0.75 | 0.75 | 8/12 | 0.67 | 0.83 | 0.74 | 5/12 | 3/8 | 0 | 0 | 0% | 1% | 425 |
+| single-202 | names | all | 5000 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 167 |
+| single-202 | names | time | 2000 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 98 |
+| single-202 | blind | all | 5000 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 159 |
+| single-202 | blind | time | 2000 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 1.00 | 1.00 | 1/1 | 1/1 | 0 | 0 | 0% | 0% | 98 |
+| composite2-202 | names | all | 5003 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 87 |
+| composite2-202 | names | time | 2002 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 60 |
+| composite2-202 | blind | all | 5003 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 86 |
+| composite2-202 | blind | time | 2002 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 59 |
+| composite3-202 | names | all | 5000 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 106 |
+| composite3-202 | names | time | 2000 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 70 |
+| composite3-202 | blind | all | 5000 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 101 |
+| composite3-202 | blind | time | 2000 | 1 | 1 | 0.00 | 1.00 | 0/1 | 1.00 | 0.21 | 0.35 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 65 |
+| numeric-202 | names | all | 4604 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 0.69 | 0.82 | 1/1 | 0/1 | 0 | 0 | 0% | 0% | 151 |
+| numeric-202 | names | time | 1842 | 1 | 1 | 1.00 | 1.00 | 1/1 | 1.00 | 0.64 | 0.78 | 1/1 | 0/1 | 0 | 0 | 0% | 0% | 90 |
+| numeric-202 | blind | all | 4604 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 93 |
+| numeric-202 | blind | time | 1842 | 1 | 0 | 0.00 | 0.00 | 0/1 | 0.00 | 0.00 | 0.00 | 0/1 | 0/1 | 0 | 0 | 0% | 0% | 56 |
+| longlife-202 | names | all | 5000 | 3 | 4 | 0.33 | 1.00 | 0/3 | 1.00 | 0.21 | 0.34 | 0/3 | 0/3 | 0 | 0 | 100% | 95% | 51 |
+| longlife-202 | names | time | 2000 | 3 | 2 | 0.00 | 1.00 | 0/3 | 1.00 | 0.02 | 0.04 | 0/3 | 0/3 | 0 | 0 | 0% | 0% | 30 |
+| longlife-202 | blind | all | 5000 | 3 | 5 | 0.67 | 1.00 | 1/3 | 1.00 | 0.91 | 0.95 | 1/3 | 1/3 | 0 | 0 | 1% | 10% | 148 |
+| longlife-202 | blind | time | 2000 | 3 | 4 | 0.33 | 1.00 | 1/3 | 1.00 | 0.82 | 0.90 | 1/3 | 1/3 | 0 | 0 | 0% | 0% | 85 |
+| shared-202 | names | all | 5001 | 5 | 4 | 0.80 | 1.00 | 3/5 | 1.00 | 0.46 | 0.63 | 3/5 | 3/5 | 0 | 0 | 0% | 46% | 114 |
+| shared-202 | names | time | 2001 | 5 | 4 | 0.60 | 1.00 | 2/5 | 1.00 | 0.71 | 0.83 | 2/5 | 2/5 | 1 | 0 | 0% | 33% | 87 |
+| shared-202 | blind | all | 5001 | 5 | 4 | 1.00 | 1.00 | 4/5 | 0.80 | 0.55 | 0.65 | 3/5 | 3/5 | 0 | 1 | 0% | 33% | 154 |
+| shared-202 | blind | time | 2001 | 5 | 5 | 1.00 | 1.00 | 4/5 | 0.86 | 0.86 | 0.86 | 3/5 | 3/5 | 1 | 1 | 0% | 23% | 141 |
+| overlap-202 | names | all | 5000 | 4 | 3 | 0.50 | 1.00 | 1/4 | 1.00 | 0.30 | 0.46 | 2/4 | 1/2 | 0 | 1 | 1% | 0% | 119 |
+| overlap-202 | names | time | 2000 | 4 | 3 | 0.50 | 1.00 | 1/4 | 1.00 | 0.29 | 0.45 | 2/4 | 1/2 | 0 | 1 | 3% | 0% | 76 |
+| overlap-202 | blind | all | 5000 | 4 | 3 | 0.50 | 1.00 | 1/4 | 1.00 | 0.29 | 0.45 | 2/4 | 1/2 | 0 | 1 | 1% | 0% | 112 |
+| overlap-202 | blind | time | 2000 | 4 | 5 | 0.50 | 1.00 | 1/4 | 1.00 | 0.28 | 0.44 | 2/4 | 1/2 | 0 | 1 | 3% | 0% | 80 |
+| logtext-202 | names | all | 5001 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 52 |
+| logtext-202 | names | time | 2001 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 39 |
+| logtext-202 | blind | all | 5001 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 53 |
+| logtext-202 | blind | time | 2001 | 2 | 0 | 0.00 | 0.00 | 0/2 | 0.00 | 0.00 | 0.00 | 0/2 | 0/1 | 0 | 0 | 0% | 0% | 38 |
+| mix-202 | names | all | 19857 | 18 | 12 | 0.39 | 1.00 | 3/18 | 0.99 | 0.33 | 0.50 | 4/18 | 2/15 | 0 | 2 | 4% | 9% | 233 |
+| mix-202 | names | time | 7943 | 18 | 12 | 0.50 | 1.00 | 3/18 | 0.92 | 0.45 | 0.60 | 4/18 | 2/15 | 0 | 2 | 3% | 6% | 161 |
+| mix-202 | blind | all | 19857 | 18 | 17 | 0.56 | 1.00 | 5/18 | 0.95 | 0.37 | 0.54 | 7/18 | 3/15 | 1 | 2 | 0% | 10% | 302 |
+| mix-202 | blind | time | 7943 | 18 | 17 | 0.56 | 1.00 | 5/18 | 0.91 | 0.52 | 0.66 | 5/18 | 3/15 | 0 | 2 | 1% | 5% | 187 |
+| aws-11 | names | all | 33167 | 15 | 18 | 0.60 | 0.83 | 9/15 | 0.57 | 0.68 | 0.62 | 4/15 | 3/10 | 2 | 0 | 0% | 1% | 630 |
+| aws-11 | names | time | 13267 | 13 | 14 | 0.62 | 0.79 | 8/13 | 0.64 | 0.78 | 0.70 | 5/13 | 2/8 | 2 | 0 | 0% | 0% | 389 |
+| aws-11 | blind | all | 33167 | 15 | 17 | 0.60 | 0.82 | 9/15 | 0.60 | 0.68 | 0.64 | 4/15 | 3/10 | 2 | 0 | 0% | 1% | 638 |
+| aws-11 | blind | time | 13267 | 13 | 13 | 0.62 | 0.77 | 8/13 | 0.64 | 0.78 | 0.70 | 5/13 | 2/8 | 2 | 0 | 0% | 0% | 305 |
+| dev | names | all | 30209 | 16 | 1 | 0.06 | 1.00 | 1/16 | 1.00 | 0.00 | 0.00 | 1/16 | 0/1 | 0 | 0 | 0% | 0% | 7 |
+| dev | names | time | 12084 | 14 | 0 | 0.00 | 0.00 | 0/14 | 0.00 | 0.00 | 0.00 | 0/14 | 0/1 | 0 | 0 | 0% | 0% | 6 |
+| dev | blind | all | 30209 | 16 | 13 | 0.44 | 0.77 | 4/16 | 0.78 | 0.03 | 0.07 | 6/16 | 0/1 | 2 | 1 | 20% | 0% | 227 |
+| dev | blind | time | 12084 | 14 | 10 | 0.36 | 0.80 | 3/14 | 1.00 | 0.81 | 0.89 | 5/14 | 0/1 | 2 | 1 | 6% | 0% | 127 |
