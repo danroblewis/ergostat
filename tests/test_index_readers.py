@@ -142,3 +142,52 @@ def test_a_reader_opens_the_file_again_after_it_was_closed(p):
     p.events.add("flag.asked", item="flag/99", at=time.time())
     ix = itemindex.index_for(p.events, p.model.spec, False)
     assert len(_states(ix)) == 21
+
+
+def _steps_of(ix, fn) -> int:
+    """How many SQLite virtual-machine steps (in hundreds) ``fn`` costs on the index, on this thread's connection."""
+    n = [0]
+    with ix.snapshot():
+        c = ix.db
+        c.set_progress_handler(lambda: n.__setitem__(0, n[0] + 1) or 0, 100)
+        try:
+            fn()
+        finally:
+            c.set_progress_handler(None, 0)
+    return n[0]
+
+
+LINKED = MODEL + """
+  ticket:
+    query: key.startswith('ticket/')
+    fields:
+      state:
+        values: [open, done]
+    relations:
+      blocks: flag
+    events:
+      other:
+        when: true
+        '...': data
+"""
+
+
+def test_what_names_an_item_is_read_by_the_links_index_not_every_projection_s_table(tmp_path):
+    """``links_to`` (an item page's readers and neighbours) reads the links naming the item by their index on what they
+    name, then those rows' ids by their numbers: its cost does not grow with the items of every projection (joined to
+    ``items``, the UNION ALL of every projection's table, SQLite read every table whole: 10-110 ms a call, measured)."""
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(LINKED))
+    p = Project(mdl.load(tmp_path))
+    now = time.time()
+    p.events.add("ticket.opened", item="ticket/1", at=now - 10, data={"blocks": ["flag/1"]})
+
+    def cost(n_more: int, tag: str) -> int:
+        for i in range(n_more):
+            p.events.add("flag.asked", item=f"flag/{tag}{i}", at=now - 5)
+        ix = itemindex.index_for(p.events, p.model.spec, False)
+        got = ix.links_to(["flag/1"])
+        assert [(a, d) for a, _, d in got] == [("ticket/1", "flag/1")], got
+        return _steps_of(ix, lambda: ix.links_to(["flag/1"]))
+    few = cost(10, "a")
+    many = cost(2000, "b")
+    assert many <= few * 2 + 50, (few, many)

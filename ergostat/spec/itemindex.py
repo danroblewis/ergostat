@@ -1542,10 +1542,18 @@ class Index:
         ids, out = list(ids), []
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
-            out += [(a, self.name(r), d) for a, r, d in self.db.execute(
-                f"select distinct i.id, l.rel, l.dst from links l join items i on i.rid = l.rid "
-                f"where l.dst in ({','.join('?' * len(part))})",
-                part) if self.name(r) != ABOUT]
+            # (the links by their index on dst, then their rows' ids by rid: joined to ``items``, the UNION ALL of every
+            #  projection's table, SQLite read every table whole for each, 10-110 ms a call on a long run)
+            got = self.db.execute(f"select distinct rid, rel, dst from links where dst in ({','.join('?' * len(part))})",
+                                  part).fetchall()
+            rids = sorted({r for r, _, _ in got})
+            idof: dict[int, str] = {}
+            for j in range(0, len(rids), 500):
+                some = rids[j:j + 500]
+                idof.update(self.db.execute(f"select rid, id from items where rid in ({','.join('?' * len(some))})",
+                                            some).fetchall())
+            out += list(dict.fromkeys((idof[r], self.name(rel), d) for r, rel, d in got
+                                      if r in idof and self.name(rel) != ABOUT))
         return out
 
     @_reading
