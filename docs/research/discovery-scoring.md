@@ -11,6 +11,20 @@
 > budget (1 to 26 s, none cut off, against 3 of 5 cut off before), no flow pairs the two services, and the control's
 > false driver is gone. One false finding remains in the control: a flow from checkout's in-flight to its queued
 > requests, which conserves. The next step, the queue behind a cap, is section 8.
+>
+> **A fast loop, 2026-12-01 (section 9):** one outage run and one control run recorded once (every reading, and the
+> record), and scoring made a replay: the finder's searches rebuilt offline from the recording exactly as live (every
+> live request reproduced step for step), in parallel, scored against the world. **28 searches in 15 to 50 s**, not two
+> 56-minute live runs. On it: **still 0 of 2**. Our wrapping is not what loses the pool: sdlab's own entry point and
+> defaults find no hidden stock on the same levels either, and with all six stocks in one search (as sdlab takes a
+> system) they find 4 cross-service flows in the outage and 4 in the control. But the wrapping does lose hidden stocks
+> of the kind kalman_lna is good at: on a synthetic a → H → b, the boundary ergostat declares (A's outflow and B's
+> inflow to outside) blocks H in 4 of 4 seeds where sdlab's default finds it in 2. One more leak of the model's own
+> quantity as a free series was found and closed (the pool's idle connections "drove" its used ones: 7 false
+> findings, now 0). aws-sim emits no event that bears on the pool, so events cannot help here; for models whose flows
+> are counted from items, a mass balance now proposes the stock between two counted flows with its exact level. The
+> queue behind a cap (step 4) was probed, not built: the capped Little's law on printed series finds the api's queue's
+> timing with no false steps (r = 0.51 at 10 s steps; 0.98 on the world's minutes).
 
 ## 0. In short (before the changes)
 
@@ -265,3 +279,131 @@ below its cap, and by giving up". What it would take:
 
 Until then, a recorded `limit` on a stock is the finder's best word for the pool. The improver may cite it and propose
 the queue itself, as a stock between the cap and outside, judged like any change.
+
+## 9. A fast loop, and what the wrapping, the events and a cap each change (2026-12-01)
+
+### 9.1 Record once, replay in seconds
+
+`scripts/discovery_score.py live` now also records the run once it is over: every reading the project holds in
+VictoriaMetrics (`metrics.jsonl`: the stocks' series and the free series) and its record (`state/`: the events and
+the item index). `replay` builds, offline, every search one run of the finder would have made every `--every` seconds,
+from the recording, through ergostat's own `discovery.searches` and `findings` (the same requests, the same doubts),
+runs them in parallel and scores each finding against the world's truth. Recordings live in `.scoring/` (ignored).
+
+- **The recording**: the same world and model as section 7 (seed 4, the outage 25 minutes in, at 10:00 UTC; the
+  control without it), 60 minutes each, side by side in two containers: 507 series and 51,440 readings (outage), 408
+  and 49,323 (control).
+- **Fidelity**: replayed at the live searches' own times, all 12 live requests of the outage run were rebuilt exactly
+  (0 of 720 level steps differ in each, the same free series).
+- **Speed**: a finder run every 2 minutes from the first full window, 14 windows, 28 searches: **48 s** (outage) and
+  **14 s** (control) on the host, 12 at once; one search 1 to 33 s. Every result below is a replay.
+
+How a finding is judged (`judged`): **pool** (a stock nobody measures whose filtered level tracks that service's true
+waiting, r at least 0.5, or the pool's cap as a constant), **causal** (the database's latency driving a stock of a
+service on it: real, a request's database time is part of its time, but not the queue), **coupling** (queued
+requests moving into flight: real), **false** (structure the world lacks), and drifts apart.
+
+| Replay, finder every 2 min | Outage | Control |
+|---|---|---|
+| Hidden stock (recall, 2 pools) | 0 of 2 | (none to find) |
+| Before the fix below | 6 causal; **7 false**, every one a driver reading the pool's idle connections | 1 false |
+| After it | 6 causal; 2 false (limits `min(0.65 x connections, 0.17 x in flight)` and the same on queued: no cap the world has); 6 drifts | **1 false**: api's queued requests "driven by" the search service's 5xx count; 2 drifts |
+
+**Fixed (committed, with a test)**: the model reads `db_client_connections_usage{service="api",state="used"}`; the
+same metric with `state="idle"` (the pool's size less the stock itself) passed as a free series and "drove" the stock.
+A sample of a metric the model reads that agrees with one of its selectors on any of the selector's labels is now a
+part of that quantity, never a free series; one that agrees on none (another database's latency) stays free
+(`discovery._not_free`).
+
+### 9.2 Is our wrapping the problem?
+
+The vendored kalman_lna is byte for byte sdlab's current one (`diff -r` against the owner's sdlab checkout), so the
+question is how it is called. The same recorded levels, searched five ways:
+
+| Same windows (14), same levels | Outage: hidden | Outage: other findings | Control: false | Wall (outage / control) |
+|---|---|---|---|---|
+| ergostat (per system, declared boundary, free series) | 0 of 2 | 6 causal, 2 false | 1 | 48 / 14 s |
+| sdlab's own entry point and defaults, per system (no boundary, no free series) | 0 of 2 | 0 false, 3 drifts | 0 (1 coupling) | 8 / 13 s |
+| sdlab's way, all six stocks in one search (as sdlab takes a system) | 0 of 2 | **4 false** cross-service flows | **4 false** cross-service flows | 86 / 126 s (one search up to 125 s) |
+| ergostat, no declared boundary | 0 of 2 | 2 causal, 1 false | 0 (1 coupling) | 10 / 13 s |
+| ergostat, each same-unit pair's A → outside and outside → B left open (one search a pair) | 0 of 2: one hidden proposed, checkout connections → ? → in flight, its level r = 0.10 with checkout's waiting | 2 causal, 4 false | 0 | 34 / 29 s |
+
+Before ergostat's tests, sdlab's per-system answers held flows into queued requests (from connections and from
+requests in flight) that do not conserve; ergostat's tests drop them, as they should.
+
+**On aws-sim, no.** sdlab's own way finds no hidden stock on these levels either, and sdlab's way with the whole
+system in one search pairs the two services in the control as much as in the outage. What the original did well is
+not lost by our wrapping here; it was never there, because the pool's queue is not the shape it finds (section 4.1).
+
+**In general, yes, one thing.** On the synthetic a → H → b (section 3: counting noise, 240 steps, H's delay about 7
+steps), seeds 1 to 4, levels only:
+
+| Boundary given | Seeds where H is found |
+|---|---|
+| both sides of both stocks declared (what ergostat declares when the model has a → outside and outside → b) | **0 of 4** |
+| only the chain's own sides (outside → a, b → outside) | 2 of 4 (seeds 3 and 4: a direct a → b) |
+| none (sdlab's default) | 2 of 4 |
+
+A model that lacks H has exactly those two outside flows (what leaves a and what reaches b), and ergostat declares
+them; kalman_lna keeps every declared outside side (`boundary.py`, `kept_sides`), so the A → H → B that would replace
+them is never allowed. This is a real loss of our integration. Leaving each same-unit pair open (the last row of the
+table) recovers it on the synthetic, but on aws-sim it proposed one hidden stock that tracks nothing, recorded because
+a hidden stock is recorded with no price (`gain: None`). Not made the default.
+
+### 9.3 Events as evidence
+
+**aws-sim emits no event that bears on the pool.** The recorded feeds' events are `lb.access` (one request in 200,
+its fields), `aws.metricstream` and `lb.metrics` (minutes of metrics), `load.minute`, `app.metrics` (a service's
+metrics as an agent ships them: the pool's waiting is left out on purpose), `lb.target` (targets registering) and RDS
+instance events. No item kind of the world's: nothing moves between states. **What event would**: the pool's own
+moves, counted. Per query, an item that waits, is granted a connection, and finishes or gives up; or per pool per
+minute, the counts of queries that asked, were granted and gave up (OpenTelemetry's `db.client.connections.timeouts`
+and the pool's wait time). With arrivals and grants counted, the queue's level is their running difference: exact, no
+search needed.
+
+**Built for models whose flows are counted** (`discovery.counted`, `balances`; committed with tests). The flows a
+model counts from items (entering or leaving a state, read from the item index, never the event record) or from a
+valve's openings are read in each search's window, step by step. A stock nobody measures between two of them is
+proposed by mass balance: A's counted outflow to outside less B's counted inflow from outside, `H = H0 +
+cumsum(out_A - in_B)`, when B's arrivals follow it (`in_B = k H` a step before, past BIC's price over a constant), its
+start keeps it at or above 0, and it turns over at least 4 times in the window. It is a `hidden` finding with `how:
+counted`, the two flows, and its level. On items moving a → h → b with h counted by no stock (`tests/test_discovery.py`)
+it finds h, its movement exact (within 0.5 item of the truth's) and its start within 3; b's leavers against a's
+arrivals make none. On the synthetic a → H → b with its four flows counted, the running difference correlates with H
+at r = 1.000 (its start offset by H's first level). Inside the item world itself, a state no stock counts is already
+`check`'s (`projection-not-chained`), so this is for what the record counts on both sides and holds nowhere.
+
+**Not given to the search.** kalman_lna's declared `input` side takes whichever input prices best, and cannot be
+told which series is its own: given a stock's counted inflow and outflow (equal on average), it fixed the inflow at
+exactly 1 x the outflow's counts and kept no outflow (`tests/test_discovery_search.py`); on two stocks it took b's
+outflow as b's inflow. A side that names its own input is an sdlab change.
+
+### 9.4 The queue behind a cap (probed, not built)
+
+Recall is still 0 of 2, so section 8's hypothesis was probed offline (scratch scripts, not committed). Connections in
+use as `min(cap, c x offered rps x latency)`: Little's law under the pool's size, every series printed
+(`shop_offered_requests_per_second{service}`, `aws_rds_read_latency_average` and `_write_`, `db_client_connections_max`),
+c and the read/write mix fitted by least squares. The clipped excess `max(0, c rps lat - cap)` is the queue's inflow
+shape:
+
+| | api: excess > 0 on waiting steps / on other steps | api: r with the true waiting | checkout |
+|---|---|---|---|
+| The world's own minutes (read latency; c by the median) | 54 of 54 / 1 | **0.977** | r 0.55, 10 of 10 / 45 (its queries write; with a mix, r 0.87 but 3 of 10) |
+| The recording, 10 s steps (fitted) | 17 of 54 / **0** | 0.51 (0.68 a step shifted: the latency feed reports late) | 1 of 10 / 2 |
+
+It finds the api's queue's timing with no false step, and its shape on minutes. It needs a product of two free series
+(the load and the latency), which no flow form of kalman_lna has: its capacity search reads one series against a
+constant load (section 3: `min(48, ceil(read_ms / 2.39))`).
+
+### 9.5 Next
+
+1. **The boundary** (9.2): let a hidden stock replace a declared pair of outside flows of one unit (A's outflow, B's
+   inflow): an sdlab change to `kept_sides` (copied in again), or ergostat searching the pair open; either way only
+   once a hidden stock is **priced** before it is recorded (today it is recorded with `gain: None`; the pairs run
+   recorded one that tracks nothing).
+2. **The queue behind a cap** (9.4) as a hypothesis: a capped Little's law, `min(cap, load x time)`, with the load and
+   the time free series, the clipped excess a stock nobody measures, drained by giving up. On aws-sim's own minutes
+   it is the queue (r 0.98); at 10 s steps it needs the latency's reporting lag read (one step here).
+3. **Counted flows into the search** (9.3): an sdlab change, a declared side that names its input.
+4. **The control's one false driver** (api's queued requests ← the search service's 5xx count) holds in both halves of
+   its window: co-movement on the shared load. A driver from another service's series is the next precision question.

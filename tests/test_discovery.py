@@ -188,6 +188,13 @@ def test_a_series_a_sensors_query_reads_is_no_free_series(tmp_path):
     p = Project(mdl.load(tmp_path))
     skip = dv._not_free(p.model.spec)
     assert skip(LATENCY_LABELS) and not skip({**LATENCY_LABELS, "db": "users"}) and not skip(NOISE_LABELS)
+    # (another part of the same quantity: the idle connections of the pool whose used ones are the stock)
+    (tmp_path / "ergostat.yaml").write_text((tmp_path / "ergostat.yaml").read_text().replace(
+        "sum(rds_read_latency_ms{db=\"orders\"})", "sum(db_client_connections_usage{service=\"api\",state=\"used\"})"))
+    skip = dv._not_free(Project(mdl.load(tmp_path)).model.spec)
+    pool = {"__name__": "db_client_connections_usage", "service": "api", "pool": "api-db", "ergostat_sensor": "w"}
+    assert skip({**pool, "state": "idle"}) and skip({**pool, "state": "used"})
+    assert not skip({**pool, "service": "search", "state": "spare"})
 
 
 def test_with_no_free_series_it_searches_and_says_so_plainly(tmp_path, monkeypatch, capsys):

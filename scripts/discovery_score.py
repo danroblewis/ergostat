@@ -17,7 +17,24 @@ each request and answer, with the hidden stocks' filtered levels (``run.py`` dro
 
 ``score``: each kept search against the true waiting, replayed from the world's definition (the world is
 deterministic: ``World`` as the tests drive it); the truth is read only here, never given to the search.
-``research``: a kept request searched again with fewer stocks or other free series (the cheap changes)."""
+``research``: a kept request searched again with fewer stocks or other free series (the cheap changes).
+
+**Record once, then replay** (the fast loop): ``live`` also records the run, once it is over: every reading the
+project has in VictoriaMetrics (``metrics.jsonl``: its own series and the free series) and its record (``state/``:
+the events and the item index). ``replay`` then makes, offline and on the host, every search one run of the finder
+would have made every ``--every`` seconds, from the recording, exactly as ``discovery.searches`` and ``findings``
+make them live (the requests are the live run's own, step for step), runs them in parallel, and scores each finding
+against the world's truth. A replay of 28 searches takes 15 to 50 s:
+
+    scripts/in_container.sh uv run --extra discover python scripts/discovery_score.py live --label rec-outage --minutes 60
+    uv run --extra discover python scripts/discovery_score.py replay .scoring/rec-outage --every 120
+    uv run --extra discover python scripts/discovery_score.py replay .scoring/rec-outage --mode sdlab     # sdlab's way
+    uv run --extra discover python scripts/discovery_score.py replay .scoring/rec-outage --boundary pairs
+
+``--mode sdlab``: the same levels by sdlab's own entry point and defaults (``api.discover``, strategy kalman_lna, no
+declared boundary, no free series); ``sdlab-all``: that with every stock in one search. ``--boundary none``: ergostat's
+search without the model's boundary; ``pairs``: one search for each same-unit pair (A, B) with A's outside outflow and
+B's outside inflow left open, where an A -> H -> B could go."""
 
 from __future__ import annotations
 
@@ -489,19 +506,25 @@ def _replay_one(job: tuple[dict, dict, str]) -> tuple[dict, dict, float]:
 
 
 def judged(x: dict, rows: list[dict], label_control: bool) -> str:
-    """A recorded finding against the world's truth: ``true`` (the pool's queue or its cap, or the outage's latency
-    driving connections), ``false`` (structure the world lacks), or ``drift`` (an unexplained change, said apart)."""
+    """A recorded finding against the world's truth (world.py): ``pool`` (what stands for the hidden queue: a stock
+    nobody measures by connections in use, or their cap; in the control, where no pool fills, none is true), ``causal``
+    (the database's latency driving a stock of a service on it: real, a request's database time is part of its time,
+    but not the queue), ``coupling`` (queued requests moving into flight: real), ``other`` (a limit the world does
+    have, not the pool's: the accept queue's), ``drift`` (an unexplained change, said apart), or ``false`` (structure
+    the world lacks)."""
+    about = " ".join(x.get("about") or [])
     if x["what"] == "drift":
         return "drift"
     if x["what"] == "flow" and re.fullmatch(r"(\w+)-requests-queued → \1-requests-in-flight", x["title"]):
         return "coupling"                                        # (a request does wait, then run: real, not the queue)
-    if label_control:
+    if x["what"] == "driver" and all("aws_rds_" in s and "latency" in s for s in x.get("series") or ["-"]):
+        return "causal"
+    if x["what"] == "limit" and x.get("limit") is None:      # (a min of two proportional flows: no cap the world has)
         return "false"
-    about = " ".join(x.get("about") or [])
     if x["what"] in ("hidden", "limit") and "connections-used" in about:
-        return "true"
-    if x["what"] == "driver" and "connections-used" in about and any("latency" in s for s in x.get("series") or []):
-        return "true"
+        return "false" if label_control else "pool"
+    if x["what"] == "limit" and "requests-queued" in about and not label_control:
+        return "other"                                           # (the accept queue's cap, a constant: real, not the pool)
     return "false"
 
 
@@ -540,6 +563,18 @@ def replay(a) -> int:
             todo = [(r, {**i, "free": {}}) for r, i in todo]
         if a.boundary == "none":                                 # (sdlab's default: every outside flow a priced claim)
             todo = [({**r, "run": {k: v for k, v in r["run"].items() if k != "boundary"}}, i) for r, i in todo]
+        elif a.boundary == "pairs":       # each same-unit pair's A -> outside and outside -> B left open for A -> H -> B
+            more = []
+            for r, i in todo:
+                b, unit = r["run"].get("boundary") or {}, {s["id"]: s.get("unit") for s in r["stocks"]}
+                for x in b:
+                    for y in b:
+                        if x != y and unit[x] == unit[y] and "out" in b[x] and "in" in b[y]:
+                            nb = {s: {k: v for k, v in sides.items() if (s, k) not in ((x, "out"), (y, "in"))}
+                                  for s, sides in b.items()}
+                            more.append(({**r, "run": {**r["run"], "boundary": {s: v for s, v in nb.items() if v}}},
+                                         {**i, "pair": [x, y]}))
+            todo = more
         jobs += [({**req, "at": now}, info, a.mode) for req, info in todo]
     built = time.time() - began
     with ProcessPoolExecutor(max_workers=a.jobs) as ex:
@@ -550,21 +585,29 @@ def replay(a) -> int:
         doubted: list[str] = []
         found = [] if ans.get("error") else dv.findings(ans, info, spec, why=doubted)
         s = score_one(req, {**ans, "took": took}, rows)
-        s.update(minute=round((req["at"] - w["origin"]) / 60, 1), system=info.get("system"),
+        s.update(minute=round((req["at"] - w["origin"]) / 60, 1), system=info.get("system"), pair=info.get("pair"),
                  free=[x["name"] for x in info["free"].values()],
                  limits=[{k: c.get(k) for k in ("from", "to", "expr", "limit", "binds", "gain")} for c in ans.get("limits") or []],
                  found=[{"what": x["what"], "title": x["title"], "gain": x.get("gain"),
                          "judged": judged(x, rows, control)} for x in found], doubted=doubted,
                  raw=[f"{f.get('from')}->{f.get('to')}" for f in ans.get("flows") or [] if f.get("from") and f.get("to")],
                  sdlab_hidden=ans.get("sdlab_hidden"))
+        for x in s["found"]:            # a stock nobody measures is the pool's queue only when its level tracks it
+            if x["what"] == "hidden" and x["judged"] == "pool":
+                svc = x["title"].split("-")[0]
+                r = max([v[svc]["best"][0] for k, v in s["levels"].items()] or [0.0])
+                x["level_r"] = r
+                x["judged"] = "pool" if r >= 0.5 else "false"
         out.append(s)
         rec += [x for x in s["found"]]
-    pools = {svc: any(x["judged"] == "true" and x["what"] == "hidden" and svc in x["title"]
+    pools = {svc: any(x["judged"] == "pool" and x["what"] == "hidden" and x["title"].startswith(svc)
                       for s in out for x in s["found"]) for svc in ("api", "checkout")}
     summary = {"label": d.name, "control": control, "windows": len(nows), "searches": len(jobs),
                "errors": sum(1 for s in out if s["error"]), "took_max": max([s["took"] for s in out] or [0]),
                "hidden_recall": f"{sum(pools.values())} of 2",
-               "true": sorted({x["title"] for x in rec if x["judged"] == "true"}),
+               "pool": sorted({x["title"] for x in rec if x["judged"] == "pool"}),
+               "causal": sorted({x["title"] for x in rec if x["judged"] == "causal"}),
+               "other": sorted({x["title"] for x in rec if x["judged"] == "other"}),
                "false": sorted({x["title"] for x in rec if x["judged"] == "false"}),
                "drifts": sorted({x["title"] for x in rec if x["judged"] == "drift"}),
                "coupling": sorted({x["title"] for x in rec if x["judged"] == "coupling"}),
@@ -572,7 +615,7 @@ def replay(a) -> int:
                "built_s": round(built, 1), "wall_s": round(time.time() - began, 1)}
     (d.parent / f"replay-{d.name}{a.tag}.json").write_text(json.dumps({"summary": summary, "searches": out}, indent=1))
     for s in out:
-        print(f"{s['minute']:6.1f} {s['system'] or '-':17} {s['took']:6.1f}s free={len(s['free'])} "
+        print(f"{s['minute']:6.1f} {s['system'] or '-':17} {s['took']:6.1f}s free={len(s['free'])} " + (f"pair={s['pair']} " if s.get('pair') else '') + f""
               f"hidden={s['hidden']} limits={len(s['limits'])} between={s['raw']} "
               f"found={[(x['title'], x['judged']) for x in s['found']]}"
               + (f" ERROR {s['error'][:120]}" if s["error"] else ""))
@@ -619,8 +662,8 @@ def main() -> int:
     rp.add_argument("--jobs", type=int, default=6, help="searches run at once")
     rp.add_argument("--work", default=None)
     rp.add_argument("--tag", default="", help="a suffix for the replay's file")
-    rp.add_argument("--boundary", choices=("declared", "none"), default="declared",
-                    help="none: the model's boundary not declared to the search")
+    rp.add_argument("--boundary", choices=("declared", "none", "pairs"), default="declared",
+                    help="none: the model's boundary not declared to the search; pairs: each same-unit pair's A -> outside and outside -> B left open, one search each")
     rp.add_argument("--mode", choices=("ergostat", "sdlab", "sdlab-all"), default="ergostat",
                     help="ergostat: as discovery.py and run.py search; sdlab: the same stocks by sdlab's own entry "
                          "point and defaults; sdlab-all: that, every stock in one search")

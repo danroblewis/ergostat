@@ -150,7 +150,11 @@ FREE_MARKER = "ergostat_sensor"   # freemetrics.MARK: the label naming the senso
 def _not_free(spec):
     """Which labelled samples are no free series: ergostat's own (``ergostat_*``) and the projections' item metrics
     (``KIND_items`` and the rest, ``promnames.item_labels``), by their names: the model's projections' own, and any
-    name ending as an item metric does that carries an item metric's labels (a projection since taken out)."""
+    name ending as an item metric does that carries an item metric's labels (a projection since taken out). And what the
+    model's PromQL sensors read (``read_by_queries``): a sample of a metric one reads that agrees with its selector on
+    any of the selector's labels is a part of the same quantity (a stock read as ``m{service="api",state="used"}``: its
+    ``state="idle"`` is the pool's size less the stock itself, and in the scoring replay it "drove" the stock, 7 false
+    findings), never an outside driver; one that agrees on none (another database's latency) is free."""
     from ..promnames import _SUFFIXES, ENGINE, ITEM, word
     sfx = {*_SUFFIXES, *ITEM.values()}
     taken = {f"{word(k)}_{s}" for k in spec.items for s in sfx}
@@ -162,7 +166,7 @@ def _not_free(spec):
         name = str(m.get("__name__", ""))
         return (name.startswith(ENGINE) or name in taken
                 or (name.endswith(ends) and bool({"state", "from", "to", "field", "le"} & set(m)))
-                or any(all(m.get(k) == v for k, v in eq.items()) for eq in read.get(name, ())))
+                or any(not eq or any(m.get(k) == v for k, v in eq.items()) for eq in read.get(name, ())))
     return skip
 
 
