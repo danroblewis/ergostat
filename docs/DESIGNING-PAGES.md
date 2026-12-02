@@ -228,8 +228,12 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `end` (null: still open), `lanes` (their order, each drawn even with no span), `still_open` (outline, dashed),
   `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
 - **`graph`** (`as graph`, as `all | projection $projection | moves | as graph` answers): `layout` (right, down),
-  `node` (`{label, value, finished, faded}`: each a field), `edge` (`{label}`), `counts`, `select` (`link`, or
-  `{set: VARIABLE, from: id | label}`), `empty`.
+  `node` (`{label, value, finished, faded}`: each a field; `lines`: a box's lines of words under its name, each a
+  template over the node's fields), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
+  fields; `ends` (`{from: FIELD, to: FIELD}`): words at each end, the multiplicities; `dashed`: a field, true or the
+  word inferred, drawn dashed; `link`: a field holding the address its click follows), `group` (a field of the
+  nodes, or `group`, the answer's own: each group's nodes boxed together under its name), `counts`, `select`
+  (`link`, or `{set: VARIABLE, from: id | label}`), `empty`.
 - **`log`**: `fold`, `compact`, `empty`, `address` (the filter kept in the page's address, so a link opens the same
   view), `read` (the line saying how its query was read: how many match, from the index, how long), `filter` (the filter bar: any of query, unexplained, scope, runs, remotes),
   `changes` (each event's move and field changes: an item's history), `page` (N events a page, with Prev and Next),

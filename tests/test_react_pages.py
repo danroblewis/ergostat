@@ -145,7 +145,8 @@ def _only_panels(pg) -> list[str]:
 
 def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, site):
     """The Diagrams page draws only its dashboard: the diagram (its view's tabs and system its own controls), how to
-    read it, and the view's own list; Edit shows every panel it is made of, each movable and removable."""
+    read it, the view's own list, and how its projections relate (a graph, the same answer a table under it: approved
+    2026-12-02); Edit shows every panel it is made of, each movable and removable."""
     pg = opened(browser, site + "/diagrams")
     heading(pg, "#diagram-caption")
     pg.locator(".panel.panel-diagram-controls svg.canvas g.node").first.wait_for(timeout=WAIT)
@@ -154,6 +155,7 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     pg.locator("[data-panel='feedback-loops']").wait_for(timeout=WAIT)        # the Dynamics view's own list
     assert pg.locator("[data-panel='control-loops'], [data-panel='projections']").count() == 0
     assert _only_panels(pg) == []
+    pg.locator("[data-panel='relate']").wait_for(timeout=WAIT)              # how the projections relate
     pg.get_by_role("tab", name="Blocks").click()
     pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
     pg.locator("[data-panel='control-loops']").wait_for(timeout=WAIT)
@@ -172,7 +174,8 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
     removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
     assert removes.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == [
-        "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections"]
+        "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections", "Remove How they relate",
+        "Remove table"]
     pg.get_by_role("button", name="Cancel", exact=True).click()
     pg.wait_for_function("() => !document.querySelector(\"[data-panel='feedback-loops']\")", timeout=WAIT)
     assert settled(pg) == []
