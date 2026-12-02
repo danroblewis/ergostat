@@ -36,7 +36,8 @@ What is found (``findings``), each one item, the same item when found again (its
 
 Each carries its evidence: the log-likelihood the flow gains (``gain``: the one-step changes of its stocks with and
 without it, ``run.py``), its rate (``rate``: form and numbers, per step and per hour), the reporting lag and the
-search's likelihood, the window, and the run that found it. ``record`` moves them: ``ergostat.discovery.found`` (new, or found
+search's likelihood, the window, and the run that found it; a flow its gain on each stock (``ends``: it must conserve)
+and a driver its gains in each half of the window (``halves``: it must hold), ``doubt``. ``record`` moves them: ``ergostat.discovery.found`` (new, or found
 again after it had gone), ``ergostat.discovery.still-found`` (found by this run too: its evidence restated, ``runs`` one more),
 ``ergostat.discovery.gone`` (a completed search over its stocks did not find it). A search that failed or was cut off moves
 nothing."""
@@ -390,8 +391,9 @@ def _rate(f: dict, w: float) -> dict:
     return out
 
 
-def findings(answer: dict, info: dict, spec) -> list[dict]:
-    """The answer read against the model: each relationship the model lacks, with its evidence (the module's table)."""
+def findings(answer: dict, info: dict, spec, why: list[str] | None = None) -> list[dict]:
+    """The answer read against the model: each relationship the model lacks, with its evidence (the module's table);
+    what is found but not asked enough of (``doubt``) is not recorded, said in ``why`` when given."""
     w, chosen, alias = float(info["width"]), set(info["stocks"]), info.get("free") or {}
     gains = {(g.get("from"), g.get("to"), tuple(g.get("reads") or ())): g for g in answer.get("gains") or []}
     common = {"inferred": True, "strategy": answer.get("strategy") or "kalman_lna", "nll": answer.get("nll"),
@@ -404,9 +406,10 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
             continue
         reads = sorted({x for x in _reads(f) if x in alias})
         g = gains.get((a, b, tuple(reads)), {})
+        asked = {k: g[k] for k in ("ends", "halves") if g.get(k) is not None}
         if a in chosen and b in chosen:
             out.append({**common, "identity": f"flow:{a}->{b}", "what": "flow", "about": [f"stock.{a}", f"stock.{b}"],
-                        "title": f"{a} → {b}", "gain": g.get("gain"), "rate": _rate(f, w),
+                        "title": f"{a} → {b}", "gain": g.get("gain"), "rate": _rate(f, w), **asked,
                         "says": f"a flow from {a} to {b} the model lacks: {b} gains about what {a} loses"
                                 + (f" ({_rate(f, w).get('per_hour'):.4g} of {a} an hour)" if _rate(f, w).get("per_hour")
                                    is not None else "")})
@@ -415,7 +418,7 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
             names = [alias[x]["name"] for x in reads]
             out.append({**common, "identity": f"driver:{st}:{side}:{','.join(names)}", "what": "driver",
                         "about": [f"stock.{st}", *(x for x in names if x.startswith("auxiliary."))], "series": names, "title": f"{st} {side} ← {', '.join(names)}",
-                        "gain": g.get("gain"), "rate": _rate(f, w),
+                        "gain": g.get("gain"), "rate": _rate(f, w), **asked,
                         "says": f"{st}'s {side} moves with {', '.join(names)}, which none of its flows reads"
                                 + ("" if all(x.startswith("auxiliary.") for x in names) else
                                    " (a series no part of the model reads: a sensor for it first)")})
@@ -466,15 +469,60 @@ def findings(answer: dict, info: dict, spec) -> list[dict]:
                         "drift_per_hour": round(hr, 6), "wobble": u.get("wobble"),
                         "says": f"{n} changes by {hr:+.4g} an hour that neither the model's flows nor those found explain"})
     steps = int(info.get("steps") or 2)
-    return [x for x in out if duplicate(x, spec) is None          # (what the model already has, by structure: none)
-            and (x["what"] not in ("flow", "driver", "limit") or worth(x, steps))
-            and (x["what"] != "limit" or held(x))]
+    kept = []
+    for x in out:
+        if duplicate(x, spec) is not None:                 # (what the model already has, by structure: none)
+            continue
+        if (said := doubt(x, steps)) is None:
+            kept.append(x)
+        elif why is not None:
+            why.append(f"{x['title']}: {said}")
+    return kept
 
 
 def worth(x: dict, steps: int) -> bool:
     """Whether a flow or a driver found pays for itself: its log-likelihood gain at least BIC's price of the one number
     it adds (ln n / 2, n the search's steps); one that explains nothing (a measured run's gain 0.0) is no finding."""
     return x.get("gain") is None or x["gain"] >= math.log(max(steps, 2)) / 2
+
+
+MOVES = 0.25    # a half of the window the flow moves in: at least this share of its amounts' variance over the window
+SIZE = 4.0      # the same flow there: its size refitted within this factor of the size found
+
+
+def doubt(x: dict, steps: int) -> str | None:
+    """Why a finding is not recorded, or None. Beyond its gain (``worth``), a flow is asked what a flow is (the scoring
+    run's control, docs/research/discovery-scoring.md: with nothing disturbed it still found queued requests "driven
+    by" their own p95, and flows between two services up to a gain of 919):
+    - a flow between two stocks **conserves**: what one loses the other gains, within noise, so each of its stocks
+      gains past BIC's price on its own (``ends``); two that only move together on shared load fit one end and hurt
+      the other;
+    - a driver **holds**: in each half of the window its amounts move in (``halves``, at least ``MOVES`` of their
+      variance), the same flow (its size refitted there positive and within ``SIZE`` of the size found) gains past BIC's
+      price there; an effect read as a cause, or a co-movement in one stretch, does not. A half it does not move in (the
+      quiet before an outage) says nothing either way.
+    A search that gives no such evidence (another ``discover-search``) is asked its gain alone."""
+    price = math.log(max(steps, 2)) / 2
+    if x["what"] in ("flow", "driver", "limit") and not worth(x, steps):
+        return f"its gain {x.get('gain')} is under BIC's price of its number ({price:.3g})"
+    if x["what"] == "limit" and not held(x):
+        return "it binds on no step, or on every one"
+    if x["what"] == "flow" and x.get("ends") is not None:
+        lost = {s: v for s, v in x["ends"].items() if v < price}
+        if lost:
+            return ("it does not conserve: " + ", ".join(f"{s} gains {v:.3g}" for s, v in lost.items())
+                    + f" on its own (under {price:.3g}): what one loses the other does not gain")
+    if x["what"] == "driver" and x.get("halves") is not None:
+        moving = [(i, h) for i, h in enumerate(x["halves"]) if float(h.get("moves") or 0) >= MOVES]
+        if not moving:
+            return "it does not hold: its amounts move in neither half of the window"
+        for i, h in moving:
+            k, g, n = h.get("k"), float(h.get("gain") or 0), int(h.get("points") or 2)
+            if k is None or not 1 / SIZE <= float(k) <= SIZE or g < math.log(max(n, 2)) / 2:
+                return (f"it does not hold: in the {('first', 'second')[min(i, 1)]} half of the window, where it moves, "
+                        f"its size refitted is {k if k is None else f'{float(k):.3g}'} times the size found and it gains "
+                        f"{g:.3g}")
+    return None
 
 
 def limited(f: dict) -> bool:

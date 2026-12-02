@@ -9272,6 +9272,21 @@ a flow or a driver that explains nothing: one whose gain is under BIC's price of
 search's steps) is not recorded (`discovery.worth`; the first measured run on aws-sim found three stocks' inflows
 "moving with" a free series at a gain of 0.0).
 
+**More than its gain** (2026-12-01, the scoring run's control: with nothing disturbed it recorded the api's queued
+requests "driven by" their own p95, and its longer searches flows between two services at gains up to 919). A gain says
+the data fit a flow, not that it is one; so the search's process gives more evidence (`run.py`, `gains`), and a flow is
+recorded only when it also (`discovery.doubt`):
+- **conserves**, between two stocks: what one loses the other gains, within noise, so each of its stocks gains past
+  BIC's price on its own (`ends`); two stocks that only move together on shared load fit one end and hurt the other;
+- **holds**, a driver: in each half of the window its amounts move in (at least a quarter of their variance over the
+  window), the same flow, its size refitted there positive and within a factor of 4 of the size found, gains past
+  BIC's price there (`halves`). An effect read as a cause, or a co-movement in one stretch, does not (the p95's size was
+  15 times as large in one half and the other way in the other); a half it does not move in (the quiet before an
+  outage) says nothing either way, so a driver that is the disturbance itself (latency in an outage) still holds.
+
+A search that gives no such evidence (another `discover-search`) is asked its gain alone. The block's log says what was
+found but not recorded, and why ("not recorded: a → b: it does not conserve: a gains -26.5 on its own").
+
 **Drawn, inferred** (the owner: "a dashed outline is good before" there is confidence in it). The Dynamics view draws
 each standing flow and hidden stock the model lacks between two stocks it draws, as it draws a stock's residual
 (DESIGN.md §8.1; `graph.control`, `discovery:ID`): a flow a dashed pipe with a hollow bow tie between its stocks, a

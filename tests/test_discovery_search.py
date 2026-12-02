@@ -6,6 +6,7 @@ nothing installed at runtime); elsewhere it is skipped, saying why."""
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import sys
@@ -186,3 +187,60 @@ def test_a_flow_held_at_a_limit_is_said_with_its_evidence():
     assert list(value) == [1.0, 2.0] and read == ["a-b", "c"] and list(which) == [0, 1]
     assert run.evaluate("__import__('os').getcwd()", {"a": [1]}) is None     # only its names, min, max, ceil, abs
     assert run.evaluate("a.real", {"a": [1]}) is None and run.evaluate("min(a, zzz)", {"a": [1]}) is None
+
+
+def test_a_driver_must_hold_where_it_moves_the_control_runs_p95_does_not():
+    """The scoring run's two drivers (tests/fixtures/discovery_drivers.json, cut from its kept searches): in the control
+    run, with nothing disturbed, api-requests-queued's inflow "driven by" the api's own p95 (gain 15.6, past BIC's
+    price); in the outage run, api-connections-used's inflow driven by the database's read latency (gain 349). Asked to
+    hold in each half of the window it moves in, the p95's size flips sign between the halves (an effect read as a
+    cause), and it is not recorded; the latency does not move before the outage, and where it does the same flow gains
+    far past the price: recorded."""
+    from ergostat.numbers import discovery as dv
+    run = _run()
+    cases = json.loads((Path(__file__).parent / "fixtures" / "discovery_drivers.json").read_text())
+    said = {}
+    for name, c in cases.items():
+        (row,) = [g for g in run.gains(c["flows"], c["stocks"], c["run"], c["inputs"]) if g["reads"]]
+        x = {"what": "driver", "title": name, "gain": row["gain"], "halves": row["halves"], "ends": row["ends"]}
+        said[name] = (row, dv.doubt(x, len(c["run"]["t"])))
+    row, why = said["control"]
+    assert row["gain"] > math.log(240) / 2                       # its gain alone would have recorded it
+    assert why is not None and why.startswith("it does not hold: in the first half of the window, where it moves")
+    assert [h["moves"] >= 0.25 for h in row["halves"]] == [True, True]        # it moves in both
+    assert row["halves"][0]["k"] > 4 and row["halves"][1]["k"] < 0            # 15 times its size, then the other way
+    row, why = said["outage"]
+    assert why is None and row["halves"][0]["moves"] < 0.25 and row["halves"][1]["gain"] > 100
+
+
+def test_a_flow_between_two_stocks_must_conserve():
+    """b gains what a loses (a → b at 0.1 a step): each end gains on its own. c only moves with a (both rise and fall
+    on one shared load, nothing passes between them): a flow a → c fits c's rises and hurts a, and is not recorded."""
+    from ergostat.numbers import discovery as dv
+    run = _run()
+    rng, n = random.Random(4), 240
+    a, b, c, A, B, C = 50.0, 10.0, 10.0, [], [], []
+    for i in range(n):
+        A.append(a)
+        B.append(b)
+        C.append(c)
+        load = 6 + 4 * math.sin(i / 12)
+        moved = 0.1 * a
+        a += load - moved - 0.05 * a + rng.gauss(0, 0.5)
+        b += moved - 0.3 * b + rng.gauss(0, 0.5)
+        c += 0.5 * load - 0.2 * c + rng.gauss(0, 0.3)
+    stocks = [{"id": s} for s in "abc"]
+    lv = {"t": list(range(n)), "levels": {"a": A, "b": B, "c": C}}
+    flows = [{"from": None, "to": "a", "rate": {"form": "constant", "value": 6.0}},
+             {"from": "a", "to": None, "rate": {"form": "proportional", "stock": "a", "k": 0.05}},
+             {"from": "b", "to": None, "rate": {"form": "proportional", "stock": "b", "k": 0.3}},
+             {"from": "c", "to": None, "rate": {"form": "proportional", "stock": "c", "k": 0.2}}]
+    real = {"from": "a", "to": "b", "rate": {"form": "proportional", "stock": "a", "k": 0.1}}
+    false = {"from": "a", "to": "c", "rate": {"form": "proportional", "stock": "a", "k": 0.06}}
+
+    def asked(found: list[dict], f: dict) -> str | None:        # f in an answer whose other flows are right
+        (g,) = [g for g in run.gains([*found, f], stocks, lv, None) if (g["from"], g["to"]) == (f["from"], f["to"])]
+        return dv.doubt({"what": "flow", "title": "", "gain": g["gain"], "ends": g["ends"]}, n)
+    assert asked(flows, real) is None
+    said = asked([*flows, real], false)
+    assert said is not None and said.startswith("it does not conserve: a gains")

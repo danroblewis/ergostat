@@ -611,11 +611,13 @@ def discover(argv: list[str]) -> int:
                  f"{len(info['free'])} free series): {answer['error']}"[:600])
             continue
         done += 1
-        found = dv.findings(answer, info, p.model.spec)
+        doubted: list[str] = []
+        found = dv.findings(answer, info, p.model.spec, why=doubted)
         moved = dv.record(p, found, info, run=run, source=os.environ.get("ERGOSTAT_BLOCK") or dv.BLOCK, now=now())
         note(f"structure finder: {where}: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}); free series: "
              f"{info['free_said']}; {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} "
-             f"found ({moved['found']} new, {moved['still']} again, {moved['gone']} gone)")
+             f"found ({moved['found']} new, {moved['still']} again, {moved['gone']} gone)"
+             + (f"; not recorded: {'; '.join(doubted)}" if doubted else ""))
     with kept("modelling", "discovery") as mem:          # the sensor counts the readings since this run's window
         mem.update(at=until, run=run, last=last, searched=done, failed=failed)
     return 1 if failed and not done else 0

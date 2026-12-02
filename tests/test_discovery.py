@@ -466,6 +466,35 @@ def test_each_system_is_searched_on_its_own_leaves_first_within_the_budget(tmp_p
     assert sent == [(["e"], 100.0), (["a", "b"], 40.0)]               # taken up where the last run stopped
 
 
+def test_a_flow_that_does_not_conserve_or_a_driver_that_does_not_hold_is_not_recorded(tmp_path, monkeypatch, capsys):
+    """Beyond its gain: a flow between two stocks conserves (each gains on its own), a driver holds in each half of the
+    window it moves in (the control run's queued requests "driven by" their own p95: 15 times its size in one half, the
+    other way in the other). What fails is not recorded, and the block's log says which and why."""
+    p = project(tmp_path)
+    info = {"stocks": ["a", "b"], "width": W, "since": 0, "until": 1, "points": N, "steps": N,
+            "free": {"free1": {"name": LATENCY}}}
+    good = {**ANSWER, "gains": [
+        {"from": "a", "to": "b", "reads": [], "gain": 120.0, "ends": {"a": 50.0, "b": 70.0}},
+        {"from": "b", "to": None, "reads": ["free1"], "gain": 40.0, "ends": {"b": 40.0},
+         "halves": [{"moves": 0.0, "k": None, "gain": 0.0, "points": 59}, {"moves": 1.4, "k": 1.0, "gain": 38.0, "points": 60}]}]}
+    assert {x["what"] for x in dv.findings(good, info, p.model.spec)} == {"flow", "driver", "drift"}
+    bad = {**good, "gains": [
+        {**good["gains"][0], "ends": {"a": -26.5, "b": 183.0}},
+        {**good["gains"][1], "halves": [{"moves": 1.5, "k": 14.9, "gain": 4.6, "points": 59},
+                                        {"moves": 0.37, "k": -17.1, "gain": 4.7, "points": 60}]}]}
+    why: list[str] = []
+    assert {x["what"] for x in dv.findings(bad, info, p.model.spec, why=why)} == {"drift"}
+    assert why == ["a → b: it does not conserve: a gains -26.5 on its own (under 2.39): what one loses the other does "
+                   "not gain",
+                   f"b outflow ← {LATENCY}: it does not hold: in the first half of the window, where it moves, its size "
+                   f"refitted is 14.9 times the size found and it gains 4.6"]
+    readings(p, time.time())
+    (tmp_path / "answer.json").write_text(json.dumps(bad))
+    assert run_program(p, monkeypatch) == 0
+    log = capsys.readouterr().err
+    assert "1 found (1 new, 0 again, 0 gone); not recorded: a → b: it does not conserve" in log
+
+
 POOL = {**ANSWER, "flows": [{"from": None, "to": "a", "id": "capmin0", "rate": {
             "form": "expr", "expr": "max(0, min(48.0, ceil(free1 / 2.39)) - a)"}}],
         "gains": [], "unexplained": {},

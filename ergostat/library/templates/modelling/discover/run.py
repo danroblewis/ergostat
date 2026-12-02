@@ -98,7 +98,14 @@ def gains(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None)
     what it gains in log-likelihood: the one-step changes of the measured stocks it moves, Gaussian with one variance
     a stock, with every flow found against with every flow but it (``(n/2) log(SSE without / SSE with)`` summed over
     them). None at all when a flow reads a stock nobody measures (a hidden one): its levels are the filter's, not the
-    record's."""
+    record's.
+
+    With it, what ergostat asks of a flow beyond its gain (discovery.py, ``conserves`` and ``holds``): ``ends``, the
+    gain on each stock it moves on its own (a flow between two stocks conserves when each gains: what one loses the
+    other gains; two that only move together on shared load fit one end and hurt the other); and for an outside flow
+    reading an input, ``halves``: in each half of the window, how much of the flow's moves fall in it (``moves``: the
+    variance of its amounts there over the whole window's) and, with its size refitted there (``k``, 1 the size
+    found), what it gains there over a constant (``gain``, ``points``)."""
     import math
 
     import numpy as np
@@ -121,13 +128,49 @@ def gains(flows: list[dict], stocks: list[dict], run: dict, inputs: dict | None)
             reads = sorted(set(_reads(f)) & set(inputs or {}))
             if not (f.get("from") and f.get("to")) and not reads:
                 continue                                     # (an outside flow reading no input: the model's own side)
-            ends = {x for x in (f.get("from"), f.get("to")) if x in ids}
-            less, _ = sse(flows[:i] + flows[i + 1:])
-            g = sum(0.5 * n * math.log(max(less[k], 1e-12) / max(full[k], 1e-12)) for k in {ids.index(x) for x in ends})
-            out.append({"from": f.get("from"), "to": f.get("to"), "reads": reads, "gain": round(g, 3), "points": n})
+            ends = [x for x in (f.get("from"), f.get("to")) if x in ids]
+            others = flows[:i] + flows[i + 1:]
+            less, _ = sse(others)
+            each = {x: 0.5 * n * math.log(max(less[ids.index(x)], 1e-12) / max(full[ids.index(x)], 1e-12)) for x in ends}
+            row = {"from": f.get("from"), "to": f.get("to"), "reads": reads, "gain": round(sum(each.values()), 3),
+                   "points": n, "ends": {x: round(v, 3) for x, v in each.items()}}
+            if reads and not (f.get("from") and f.get("to")):
+                row["halves"] = halves(f, others, ends[0], ids, A, t, ins)
+            out.append(row)
         return out
     except (ValueError, KeyError, IndexError, FloatingPointError, np.linalg.LinAlgError):
         return []
+
+
+def halves(f: dict, others: list[dict], st: str, ids: list[str], A, t, ins: dict | None) -> list[dict]:
+    """In each half of the window, the outside flow ``f`` of ``st`` (reading an input) against what the other flows
+    leave of st's one-step changes: the share of the flow's moves there, its size refitted there, and what it gains
+    there over a constant (``gains``)."""
+    import math
+
+    import numpy as np
+    from sdlab.discovery.simulate import Model
+
+    k = ids.index(st)
+    left = A[k, 1:] - Model(others, ids, inputs=ins).step(A[:, :-1], t[1:])[k]
+    amount = Model([f], ids, inputs=ins).change(A[:, :-1], t[1:])[k]
+    ok = np.isfinite(left) & np.isfinite(amount)
+    left, amount = left[ok], amount[ok]
+    whole = float(amount.var()) if len(amount) > 2 else 0.0
+    out = []
+    for part in (slice(0, len(left) // 2), slice(len(left) // 2, len(left))):
+        e, a = left[part], amount[part]
+        n = len(e)
+        if n < 3 or whole <= 0:
+            out.append({"moves": 0.0, "k": None, "gain": 0.0, "points": n})
+            continue
+        sse0 = float(((e - e.mean()) ** 2).sum())
+        X = np.column_stack([np.ones(n), a])
+        b = np.linalg.lstsq(X, e, rcond=None)[0]
+        sse1 = float(((e - X @ b) ** 2).sum())
+        out.append({"moves": round(float(a.var()) / whole, 3), "k": round(float(b[1]), 4),
+                    "gain": round(0.5 * n * math.log(max(sse0, 1e-12) / max(sse1, 1e-12)), 3), "points": n})
+    return out
 
 
 NAME = r"[\w~.\-]"         # what a stock's or an input's name is made of (they hold '-', so an expression is not Python)
