@@ -161,8 +161,9 @@ def test_the_groupings_of_a_shop_like_aws_sim(tmp_path):
     assert sorted(sorted(lf["members"]) for lf in hd["leaves"]) in ([["organization"], ["ticket", "user"]],
                                                                     [["organization", "user"], ["ticket"]])
     assert all(not g["leaves"] for g in got["groups"] if len(g["members"]) <= 2)   # a leaf needs no parent
-    assert sd.stocks_of(p.model.spec, "pod") == 3 and sd.stocks_of(p.model.spec, "instance") == 3   # expected: its
-    iv = next(g for g in got["groups"] if set(g["members"]) == {"instance", "volume"})                   # waiting states
+    # a system's size is its stocks as they are: none expected of a projection no goal asks a chain of
+    assert sd.stocks_of(p.model.spec, "pod") == 0 and sd.stocks_of(p.model.spec, "instance") == 0
+    iv = next(g for g in got["groups"] if set(g["members"]) == {"instance", "volume"})
     assert iv["hub"] == "instance" and any(x["how"] == "key" and "instance_id" in x["says"] for x in iv["links"])
 
 

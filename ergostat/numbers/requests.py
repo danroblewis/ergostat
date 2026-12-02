@@ -46,7 +46,9 @@ RULE = {"no-unit", "projection-not-chained", "chain-without-goal", "projection-t
 RULE_OWN = {"projection-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
 ON_DRAFTED = {"arrival-not-modelled"}   # a coherence mismatch on a chain modelling drafted: the rule tier's alone too
 AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a chain, its goals) is looked at again after this
-TAKEN_NOTES = {"projection-not-chained"}   # coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py)
+# coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py); raised only for a projection a goal
+# reads (coherence.goal_read), so a chain follows a goal, never every projection (docs/proposals/associations.md 5)
+TAKEN_NOTES = {"projection-not-chained"}
 OWNER = {"queue-goal-tolerance": "a goal's setpoint and tolerance are what decides: the owner's to change",
          "process-not-identified": "a loop's process is the owner's to declare or take out"}   # held for the owner at once
 NOT_MODELLING = {              # said by check, but no change to the model answers it: the owner's
@@ -172,18 +174,8 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True, problem
                                "pair": f.get("pair"), "fix": f.get("fix") or None,
                                "tier": "rule" if f["code"] in RULE or own else "ai", **({"own": "rule"} if own else {}),
                                **({"facts": f["facts"]} if f.get("facts") else {})})
-    try:                                            # a chain modelling drafted, written: the goals worth holding on it
-        from . import chaindraft as cd
-        for k in cd.chained_by_modelling(spec):
-            x = rid(CHAIN, cd.GOALS, f"projections.{k}")
-            kd = spec.items.get(k)
-            out[x] = {"id": x, "source": CHAIN, "code": cd.GOALS, "about": f"projections.{k}", "level": "note",
-                      "where": _where(getattr(kd, "where", None)), "tier": "rule",
-                      "says": f"projection {k}: its chain of stocks and flows, drafted from its moves, is written with no "
-                              f"goal on it: what level of it is wanted is the owner's to say; the rule tier suggests "
-                              f"goals with setpoints from the record, each waiting for the owner"}
-    except Exception:                               # a record that cannot be read now raises nothing
-        pass
+    # (no goals are suggested on a chain of their own accord any more: a goal comes first, then the chain it needs, so
+    #  chain-without-goal is raised by nothing; docs/proposals/associations.md section 5)
     from . import systemdraft as sd                 # a projection at the top level beside others: grouped into systems
     ks = sd.mine(spec)
     for k in sd.top_level(spec):

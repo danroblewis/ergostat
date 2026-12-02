@@ -1579,8 +1579,10 @@ write the projections yourself:
    draft). A draft sent back returns to the drafter with the findings, and its next one is the second round; a group
    tried twice is held for you. `ergostat inbox --requests` lists the modelling requests waiting, held ones first, each
    with why.
-4. **Then the stocks and flows, drafted for you**: once a projection's items move (10 moves of 3 items in a day),
-   coherence notes it is not chained (`projection-not-chained`) and the rule tier, a program, drafts its chain from
+4. **Then the stocks and flows, drafted for you, once a goal asks**: once a goal reads a projection (a goal on a stock,
+   flow or auxiliary that counts or measures its items, or a goal's query naming it) and its items move (10 moves of 3
+   items in a day), coherence notes it is not chained (`projection-not-chained`); a projection no goal reads stays an
+   entity, never chained (docs/proposals/associations.md section 5) and the rule tier, a program, drafts its chain from
    the record (SPEC §12e, *The chain from a projection*): a stock per state where items wait (`instances-running`,
    unit `instances`), a flow per move they made (`instances-running-to-stopping`; the arrivals `instances-arrived`,
    from outside; the moves into a final or finished state outflows), each measured by its own move (`entering:`,

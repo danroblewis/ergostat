@@ -74,6 +74,28 @@ class Score:
 
 # ---- who moved an item
 
+
+def goal_read(spec) -> set[str]:
+    """The projections a goal reads: those whose items a sensor of a goal's part counts or measures (its stock, flow or
+    auxiliary, ``items: {kind: K}``). Only these are asked for a chain (``projection-not-chained``): a goal first, then
+    the chain it needs (docs/proposals/associations.md section 5)."""
+    out: set[str] = set()
+    for g in (getattr(spec, "goals", None) or {}).values():
+        kind, _, name = str(g.of).partition(".")
+        part = {"stock": getattr(spec, "stocks", {}), "flow": getattr(spec, "flows", {}),
+                "auxiliary": getattr(spec, "auxiliaries", {})}.get(kind, {}).get(name)
+        for x in (getattr(part, "sensors", None) or {}).values():
+            items = getattr(x, "items", None)
+            if isinstance(items, dict) and items.get("kind"):
+                out.add(str(items["kind"]))
+            q = getattr(x, "query", None)               # (a goal on a query: the projections its text names, by
+            text = str(q.get("sql") or q.get("promql") or "") if isinstance(q, dict) else str(q or "")   # name or view)
+            if text:
+                import re
+                out |= {k for k in (getattr(spec, "items", None) or {}) if not k.startswith("ergostat.")
+                        and re.search(rf"(?<![\w.-])({re.escape(k)}|{re.escape(k.replace('-', '_'))})(?![\w-])", text)}
+    return out
+
 def _who(spec, w, eid: str | None, looked: list[int]) -> tuple[str, str]:
     """What caused the event that moved an item: ``("block", NAME)`` (its run: the event's ``source``, or ``causedby``
     the run, up through events about no item), ``("collector", flow.SENSOR)`` (a sensor recording what it saw),
@@ -310,6 +332,7 @@ def compare(spec, events, since: float | None = None, until: float | None = None
         i = f"{code}@{about}"
         return [i] if i in have else []
 
+    read_by_goals = goal_read(spec)
     for k in sorted(set(built) | set(state_kinds), key=lambda x: list(spec.items).index(x) if x in spec.items else 99):
         sc = scores.setdefault(k, Score())
         n_moves = sum(window_moves.get(k, Counter()).values())          # arrivals too: each is a move from outside
@@ -329,6 +352,8 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                          "initial": sum(initial.get(k, Counter()).values()),
                          "moved": {f"{a or 'arrived'} -> {b}": n for (a, b), n in window_moves.get(k, Counter()).most_common(24)}}
         if k not in built:
+            if k not in read_by_goals:                  # a chain only where a goal reads it: an entity, never chained,
+                continue                                #  is sound (docs/proposals/associations.md section 5)
             stocked = sorted({s for st in spec.stocks.values() for x in st.sensors.values()
                               if x.items and x.items.get("kind") == k for s in (x.items.get("state") or [])})
             kd = spec.items.get(k)

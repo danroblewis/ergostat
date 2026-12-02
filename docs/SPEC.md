@@ -8720,7 +8720,11 @@ them, *Unexplained events* below, or the owner's) that fold them into items with
 projections into the model (`ergostat/numbers/chaindraft.py`), by the rule tier, a program (invariant 5):
 
 - **Raised.** Coherence's note `projection-not-chained` (§12l: a projection whose items move, and no two of its states
-  counted by stocks) is raised as a request (`requests.TAKEN_NOTES`), its tier `rule`.
+  counted by stocks) is raised as a request (`requests.TAKEN_NOTES`), its tier `rule`, only for a projection a goal
+  reads (`coherence.goal_read`: a sensor of a goal's stock, flow or auxiliary counts or measures its items, or a goal's
+  query names it). A goal first, then the chain it needs: a projection no goal reads is an entity on the diagram of
+  associations (story 9), never chained of modelling's own accord (docs/proposals/associations.md section 5). A state a
+  stock already counts (the goal's own) keeps that stock; the chain is drafted round it.
 - **The chain** (`chaindraft.draft`), from the item index: a **stock** for each state the record shows items reach
   that is not where they leave (every state but the projection's `final:`, `lost:` and finished ones, declared or
   inferred), counting them (`{projection: K, state: S}`), named `<items>-<state>` (`instances-running`: MODELLING-WELL
@@ -8745,8 +8749,10 @@ projections into the model (`ergostat/numbers/chaindraft.py`), by the rule tier,
   units, the times the record's), and with its evidence: the moves, the stays in each state (how many, mean, median,
   p90), the items there now and how each flow is measured. It is never sent back for lacking a mechanism beyond the
   projection's own states, or a goal: those are the owner's.
-- **The goals** (`chaindraft.goals`), once it is written: a chain whose stocks a model change added (`inferred:`) and
-  no goal holds raises `chain-without-goal` (source `chain`, about `projections.K`). The rule tier answers it with a
+- **The goals** (`chaindraft.goals`): no longer raised of modelling's own accord (the goal comes first now, so a
+  drafted chain already has one; chains drafted before stay as they are). What follows is what the rule tier answers
+  a `chain-without-goal` request with, should one be raised: a chain whose stocks a model change added (`inferred:`) and
+  no goal holds, `chain-without-goal` (source `chain`, about `projections.K`). The rule tier answers it with a
   few goals, each a change of its own (kind `control`) for the owner to accept, edit or deny: the stock where the items
   arrive (the backlog) at most what the record held 90% of the time (at its most, when it is empty most of the time),
   the oldest item's time in each of the two states most passed through (not the one items live in, where they stay

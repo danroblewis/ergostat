@@ -14,9 +14,9 @@ of its own (one alone needs no system), is a request (``requests.gather``, sourc
    newest ``SAMPLE`` items of each, never the record;
 3. the same source (the collector, ``source == 'k8s-feed'``) in their queries.
 
-**A system's size is its stocks** (``stocks_of``: those counting its projections, or the 3 or 4 a projection is
-expected to fan out into before its chain is drafted; the owner, 2026-12-01). A **leaf** holds ``LEAF`` projections and
-``LEAF_STOCKS`` stocks at most (``fits``).
+**A system's size is its projections and its stocks as they are** (``stocks_of``: those counting its projections;
+none for one no stock counts: a projection gets a chain only once a goal reads it, docs/proposals/associations.md
+section 5, so none is expected). A **leaf** holds ``LEAF`` projections and ``LEAF_STOCKS`` stocks at most (``fits``).
 
 **The rule** (``group``): a projection already in a system is never moved; one linked to it joins that leaf while it
 fits. The rest fall into **families**, the projections every link joins (a collector's all together). A family that
@@ -51,7 +51,6 @@ SOURCE = "systems"
 MOST = 5                   # projections the AI tier may put in one system, at most
 LEAF = 2                   # projections in a leaf system, at most (the owner, 2026-12-01: "most systems only need 1 or 2")
 LEAF_STOCKS = 10           # stocks in a leaf system, at most: past that, subsystems
-EXPECTED = 4               # stocks a projection fans out into before its chain is drafted, at most
 SAMPLE = 400               # items read of each projection for the shared keys (the newest)
 STRENGTH = {"relation": 4, "key": 3, "source": 1}
 GENERIC = {"state", "status", "name", "title", "description", "type", "kind", "time", "created", "updated", "at",
@@ -249,14 +248,9 @@ def chain_system(spec: Spec, k: str) -> str | None:
 
 
 def stocks_of(spec: Spec, k: str) -> int:
-    """A projection's size in stocks: the stocks that count it, or, before its chain is drafted, those it is expected to
-    fan out into (a stock for each state its items wait in, about 3 or 4: from 1 to ``EXPECTED``)."""
-    n = len(chain_parts(spec, k)["stocks"])
-    if n:
-        return n
-    kd = spec.items[k]
-    ends = set(kd.final) | set(kd.lost) | set(kd.finished)
-    return max(1, min(EXPECTED, len([s for s in kd.states if s not in ends])))
+    """A projection's size in stocks: the stocks that count it, as they are (none before a goal asks for its chain:
+    more projections are more entities and links, not more dynamics)."""
+    return len(chain_parts(spec, k)["stocks"])
 
 
 def fits(spec: Spec, members: list[str], plus: int = 0) -> bool:
@@ -951,7 +945,7 @@ def place(p, spec: Spec, name: str, body: str) -> dict | None:
         if not s:
             continue
         there = [x for x in mine(spec) if spec.items[x].system == s]
-        room = len(there) < LEAF and sum(stocks_of(spec, x) for x in there) + EXPECTED <= LEAF_STOCKS
+        room = len(there) < LEAF and sum(stocks_of(spec, x) for x in there) <= LEAF_STOCKS
         if not room and not spec.within.get(s):
             continue
         shared = sorted((fields | keys) & set(kd.declared or {}) - GENERIC)

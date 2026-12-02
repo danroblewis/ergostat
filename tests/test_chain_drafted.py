@@ -1,8 +1,10 @@
-"""Modelling turns a projection into the model (SPEC §12e, *The chain from a projection*): the rule tier drafts a
-projection's stocks and flows from its record (a stock per state where items wait, a flow per move they made, measured
-from the moves, first-order equations whose times are the record's stays), the judge passes it, the reviewer reads it
-with its evidence, the owner accepts it, the engine reads it, and the goals it suggests wait in the Inbox with their
-setpoints from the record. The record is the EC2 simulator's (tests/fixtures/ec2_stream.py), recorded as delivered."""
+"""Modelling turns a projection into the model (SPEC §12e, *The chain from a projection*) once a goal reads it
+(docs/proposals/associations.md section 5: a goal first, then the chain it needs; a projection no goal reads is a
+sound entity, never chained of modelling's own accord): the rule tier drafts a projection's stocks and flows from its
+record (a stock per state where items wait, a flow per move they made, measured from the moves, first-order equations
+whose times are the record's stays), the judge passes it, the reviewer reads it with its evidence, the owner accepts
+it and the engine reads it; no goals are suggested on it of modelling's own accord. The record is the EC2 simulator's
+(tests/fixtures/ec2_stream.py), recorded as delivered."""
 
 from __future__ import annotations
 
@@ -46,6 +48,18 @@ projections:
         account: data.account
         region: data.region
         instance_id: data.detail['instance-id']
+"""
+
+# the owner's goal on the instances (the oldest one pending), which asks for their chain
+GOAL = """\
+auxiliaries:
+  oldest-pending:
+    unit: hours
+    sensor: {projection: instance, state: pending, measure: oldest}
+goals:
+  pending-on-time:
+    auxiliary: oldest-pending
+    hold: <= 1h
 """
 
 MODELLING = """\
@@ -207,8 +221,17 @@ def rule_tier(p) -> list[str]:
 
 
 @pytest.mark.slow
-def test_modelling_drafts_the_chain_and_suggests_its_goals(tmp_path):
+def test_no_goal_reads_it_no_chain_is_asked_for(tmp_path):
+    """A projection whose items move, that no goal reads: an entity, never chained of modelling's own accord."""
     p = project(tmp_path / "m", INSTANCE + MODELLING)
+    fleet_record(p, days=0.5)
+    rq.sync(p)
+    assert not [r for r in rq.current(p) if r["code"] in ("projection-not-chained", "chain-without-goal")]
+
+
+@pytest.mark.slow
+def test_a_goal_asks_for_the_chain_and_modelling_drafts_it(tmp_path):
+    p = project(tmp_path / "m", INSTANCE + GOAL + MODELLING)
     fleet_record(p)
     rq.sync(p)
     (r,) = [r for r in rq.current(p) if r["code"] == "projection-not-chained"]
@@ -247,28 +270,9 @@ def test_modelling_drafts_the_chain_and_suggests_its_goals(tmp_path):
     assert rows and all(v is not None and err is None for _, v, _, _, err in rows), rows
     now = {s.of.name: v for s, v, *_ in rows if s.of.kind == "stock"}
     assert sum(now.values()) == sum(x["chain"]["now"].values())
-    # the goals: suggested from the record, each waiting for the owner
-    (g,) = [r for r in rq.current(p) if r["code"] == "chain-without-goal"]
-    ids = rule_tier(p)
-    xs = [pr.stored(p)[i] for i in ids]
-    assert xs and all(y["kind"] == "control" and y["goal"]["projection"] == "instance" for y in xs)
-    held = {y["goal"]["part"]: y for y in xs}
-    assert "stock.instances-pending" in held                               # the backlog, where they arrive
-    assert held["stock.instances-pending"]["goal"]["suggested"]["p90"] is not None
-    jd.run(p, "judge")
-    states = {i: pr.changes(p)[i][0] for i in ids}
-    assert set(states.values()) == {"passed"}, [(pr.stored(p)[i]["title"], pr.stored(p)[i]["verdict"]["why"]) for i in ids]
-    inbox = {e["id"] for e in ie.entries(p)}
-    assert all(f"change/{i}" in inbox for i in ids)
-    assert "goals:" not in p.model.path.read_text()
-    # the owner accepts one: written, the others carried to the model it leaves, still waiting
-    pr.accept(p, ids[0], {"at": time.time(), "window": 600})
-    assert "goals:" in p.model.path.read_text()
-    p = again(p)
-    pr.supersede(p, p.model.spec)
-    assert all(pr.changes(p)[i][0] == "passed" for i in ids[1:]), [pr.changes(p)[i][0] for i in ids[1:]]
-    rq.sync(p)
-    assert rq.stored(p)[g["id"]]["state"] == "answered"                    # a goal on the chain: nothing to ask
+    # no goals suggested on it of modelling's own accord: the goal came first
+    assert not [r for r in rq.current(p) if r["code"] == "chain-without-goal"]
+    assert rule_tier(p) == []
 
 
 @pytest.mark.slow
@@ -310,7 +314,7 @@ def readings(p, hours: float, every: float = 900.0) -> None:
 
 @pytest.mark.slow
 def test_with_accept_auto_the_drafted_chain_and_with_control_auto_its_goals_are_written_by_policy(tmp_path):
-    p = project(tmp_path / "m", INSTANCE + MODELLING + "      review: {when: off}\n"
+    p = project(tmp_path / "m", INSTANCE + GOAL + MODELLING + "      review: {when: off}\n"
                 "      accept: {structure: auto, control: auto}\n")
     fleet_record(p)
     rq.sync(p)
@@ -322,12 +326,8 @@ def test_with_accept_auto_the_drafted_chain_and_with_control_auto_its_goals_are_
     assert "  instances-running:" in p.model.path.read_text()
     p = again(p)
     rq.sync(p)
-    ids = rule_tier(p)
-    assert ids and all(pr.stored(p)[i]["kind"] == "control" for i in ids)
-    jd.run(p, "judge")                                                      # one written a pass, each measured alone
-    (y,) = [pr.stored(p)[i] for i in ids if pr.stored(p)[i]["state"] == "accepted"]
-    assert y["applied"]["policy"] == "by policy (accept: control: auto), written by judge"
-    assert "goals:" in p.model.path.read_text()
+    assert rule_tier(p) == []                                               # no goal of modelling's own accord
+    assert p.model.path.read_text().count("  pending-on-time:") == 1
 
 
 JOB = """\
@@ -353,7 +353,16 @@ def test_a_chain_of_one_waiting_state_is_drafted_once_never_again_under_free_nam
     """The owner (2026-12-01): sessions-running, sessions-running-2, -3 and -4, the same chain four times. A projection
     whose items wait in one state (running; ran is where they leave, never declared final) was still "not chained" with
     its one stock, so the rule tier drafted it again under free names and accept: all wrote each."""
-    p = project(tmp_path / "m", JOB + MODELLING)
+    p = project(tmp_path / "m", JOB + """\
+auxiliaries:
+  oldest-running:
+    unit: hours
+    sensor: {projection: job, state: running, measure: oldest}
+goals:
+  running-on-time:
+    auxiliary: oldest-running
+    hold: <= 1h
+""" + MODELLING)
     now = time.time()
     rows = []
     for n in range(40):

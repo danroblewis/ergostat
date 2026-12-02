@@ -274,11 +274,20 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
     one = word[:-1] if word.endswith("s") else word
     taken = _taken(spec)
     system = kd.system or _free(word, set(spec.items) | set(getattr(spec, "dashboards", None) or {}))
-    stock = {s: _free(f"{word}-{s}", taken) for s in waiting}
+    # a state a stock of the owner's counts already (the one a goal holds, which asked for this chain): that stock, never
+    # a copy of it under a free name (docs/proposals/associations.md section 5: a goal first, then the chain it needs)
+    have: dict[str, str] = {}
+    for name, st in spec.stocks.items():
+        for q in st.sensors.values():
+            if q.items and q.items.get("kind") == kind and len(q.items.get("state") or []) == 1:
+                have.setdefault(q.items["state"][0], name)
+    stock = {s: have.get(s) or _free(f"{word}-{s}", taken) for s in waiting}
     said: list[str] = []
     skipped: list[str] = []
     stocks, flows, params = [], [], []
     for s in waiting:
+        if s in have:
+            continue
         stocks.append([f"  {stock[s]}:", f"    unit: {word}", f"    system: {system}",
                        f"    description: {word} in {s}, counted from the record",
                        f"    sensor: {{projection: {kind}, state: {s}}}"])
@@ -376,8 +385,8 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
                 f"stock counts them: a stock for each state where they wait ({', '.join(waiting)}), a flow for each move "
                 f"they made ({len(flow_of)}), arrivals from outside, and outflows where they leave "
                 f"({', '.join(ends) or 'none'})")
-    parts = [f"stock.{x}" for x in stock.values()] + [f"flow.{x}" for x in flow_of.values()]
-    return {"kind": "structure", "title": f"The chain of {kind}: {len(stock)} stocks, {len(flow_of)} flows, from its moves",
+    parts = [f"stock.{x}" for s, x in stock.items() if s not in have] + [f"flow.{x}" for x in flow_of.values()]
+    return {"kind": "structure", "title": f"The chain of {kind}: {len(stock) - len(have)} stocks, {len(flow_of)} flows, from its moves",
             "parts": parts, "edit": {"files": files}, "confidence": 0.9, "chain": ev,
             "reasons": [{"says": said[0]}]}
 
