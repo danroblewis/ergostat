@@ -18,8 +18,8 @@ reading: |
   validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
   or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
   on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
-  fewest bits validated with its confidence (its posterior against the others and against leaving its events
-  unexplained), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
   is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
   takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
   as accept allows (marked inferred); the candidate is written when its change is. The drift checker holds the written

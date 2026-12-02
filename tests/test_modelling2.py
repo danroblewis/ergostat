@@ -757,6 +757,61 @@ def test_the_score_prefers_the_true_objects_to_a_merge_a_split_and_no_key():
     assert abs(got["a"] - 2 / 3) < 1e-9 and sc.best({"a": 10.0, "b": 11.0})[0] == "a"
 
 
+def test_the_evidence_of_objects_is_against_chance():
+    """score.evidence: an order's id shows a bounded life, its kinds of event in order, its customer determined by it
+    and the same in each window; a field of random values (an amount), a few hosts (a constant's like) and a customer
+    holding several orders show none of it or less, and the object-ness log-odds ranks them so."""
+    from ergostat.numbers.projinfer import score as sc
+    evs = _lifecycles()
+    for t, o, k, v in evs:
+        v["data.host"] = f"h{int(o[1:]) % 3}"
+
+    def ev(obj, keys):
+        return sc.evidence([(t, obj(o, v), k, None, v) for t, o, k, v in evs], set(keys))
+    truth = ev(lambda o, v: o, ["data.order"])
+    assert truth["life"] > 2 and truth["order"] > 0.5 and truth["fd"] >= 0.9 and truth["stab"] == 1.0, truth
+    amount = ev(lambda o, v: v["data.amount"], ["data.amount"])
+    host = ev(lambda o, v: v["data.host"], ["data.host"])
+    merged = ev(lambda o, v: v["data.customer"], ["data.customer"])
+    for name, e in (("amount", amount), ("host", host)):
+        assert abs(e["life"]) < 0.3 and abs(e["order"]) < 0.1 and e["fd"] < 0.1, (name, e)
+    assert merged["life"] < truth["life"] and merged["order"] < truth["order"] and merged["fd"] < truth["fd"], merged
+    bits = {n: sc.objectness(e, None)["bits"] for n, e in (("truth", truth), ("amount", amount), ("host", host),
+                                                           ("merged", merged))}
+    assert bits["truth"] > max(bits["amount"], bits["host"], bits["merged"]) + 5, bits
+    assert sc.evidence([(t, o, k, None, v) for t, o, k, v in evs], {"data.order"}) == truth      # (deterministic)
+
+
+def test_a_class_is_keyed_by_the_field_with_evidence_over_a_random_one():
+    """A document updated by many editors, each at random: the editor field holds more values, but its groups are no
+    more than chance; the document's id lives a while and is the same in each window. With the evidence on
+    (infer.KEY_EVIDENCE, on in use), the document is the key; off, the field of more values is (as before)."""
+    rng = random.Random(5)
+    rows, times = [], []
+    editors = [f"ed{k}" for k in range(150)]
+    t = 0.0
+    for d in range(12):
+        start = d * 3000.0
+        for k in range(40):
+            t = start + k * 90 + rng.random() * 30
+            rows.append(flat.flatten({"id": f"e{len(rows)}", "type": "doc.updated", "source": "docs",
+                                      "data": {"doc": f"D{d:03d}", "editor": rng.choice(editors),
+                                               "chars": rng.randrange(10, 9000)}}))
+            times.append(t)
+    order = sorted(range(len(rows)), key=lambda i: times[i])
+    got, was = {}, inf.KEY_EVIDENCE
+    for on in (None, 2.0):
+        inf.KEY_EVIDENCE = on
+        try:
+            res = inf.infer([times[i] for i in order], [rows[i] for i in order])
+        finally:
+            inf.KEY_EVIDENCE = was
+        (s,) = res["subjects"].values()
+        got[on] = s["key"]
+    assert got[2.0] == ["data.doc"], got
+    assert got[None] == ["data.editor"], got
+
+
 def test_a_state_field_is_chosen_by_what_it_predicts():
     """One kind of event whose status field moves each object through its life: it is the state, never a field drawn
     at random; and the score (infer.SCORE_STATE, off in use) chooses it too, coding the events shorter."""

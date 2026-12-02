@@ -442,4 +442,4 @@ def held_out(kind, evs, by_key, took, items, state_path=None, flat_of: dict | No
     return {"events": got["events"], "objects": got["objects"], "bits": round(got["bits"], 1),
             "raw": round(got["raw"], 1), "prior": round(pri, 1), "per_event": round(got["bits"] / n, 3),
             "saved": round((got["raw"] - got["bits"] - pri) / n, 3), "constraints": got["constraints"],
-            "parts": got["parts"]}
+            "parts": got["parts"], "evidence": sc.evidence(st, keys)}

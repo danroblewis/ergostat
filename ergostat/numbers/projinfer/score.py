@@ -355,3 +355,190 @@ def best(lengths: dict):
         return None, 0.0
     k = min(lengths, key=lambda x: (lengths[x], str(x)))
     return k, posterior(lengths)[k]
+
+
+# ---- evidence of object-ness (step 5b): what an object's id has that a random field of the same values does not
+
+PERMS = 3                  # shuffles of the events' objects the evidence is measured against (the null: a field whose
+                           # values fall on the events at random, each value on as many events as the object's id)
+EVIDENCE_EVENTS = 4000     # events read at most (whole objects, chosen by a hash of their id: never a cut lifecycle)
+STAB_WINDOWS = 4           # windows of time the evidence is measured on again (stability)
+
+
+def _h(x) -> int:
+    """A hash of a value that is the same in every process (Python's own is salted)."""
+    import zlib
+    return zlib.crc32(str(x).encode())
+
+
+def _terms(ts: list, kinds: list, vals: list, lab: list, fields: list, span: float, t0: float) -> dict:
+    """The object-ness statistics of one grouping of events (``lab[i]``: event i's object): how short the lives of
+    objects of two events or more are (``life``: minus the mean log2 of a life over the read's span), how well an
+    object's kind of event says its next (``order``: minus the conditional entropy of the next kind given the last,
+    a start and an end marker included), the share of objects (away from the read's start) born in a kind that starts
+    objects and never moving on from one that ends them (``cons``), and per field the share of objects of two values
+    or more holding one value (``fd``)."""
+    objs: dict = {}
+    for i, o in enumerate(lab):
+        objs.setdefault(o, []).append(i)
+    g = span / 1000.0 + 1e-9
+    lives = [math.log2((ts[ix[-1]] - ts[ix[0]] + g) / (span + g)) for ix in objs.values() if len(ix) >= 2]
+    tr: Counter = Counter()
+    cur: Counter = Counter()
+    first: Counter = Counter()
+    for ix in objs.values():
+        prev = "\x00start"
+        for i in ix:
+            tr[(prev, kinds[i])] += 1
+            cur[prev] += 1
+            prev = kinds[i]
+        tr[(prev, "\x00end")] += 1
+        cur[prev] += 1
+        first[kinds[ix[0]]] += 1
+    tot = sum(tr.values())
+    h = -sum(k / tot * math.log2(k / cur[a]) for (a, _), k in tr.items()) if tot else 0.0
+    # conservation: born where objects start (a kind first in half as many of them as the commonest first kind, or
+    # more), never moving on after a kind that ends them (nine in ten of its events an object's last, three at least)
+    occ: Counter = Counter(kinds[i] for ix in objs.values() for i in ix)
+    last: Counter = Counter(kinds[ix[-1]] for ix in objs.values())
+    top = max(first.values())
+    starts = {k for k, n in first.items() if n >= 0.5 * top}
+    ends = {k for k, n in last.items() if n >= 3 and n >= 0.9 * occ[k]}
+    edge = t0 + 0.02 * span
+    ok = n_ = 0
+    for ix in objs.values():
+        if ts[ix[0]] < edge:
+            continue
+        n_ += 1
+        ok += kinds[ix[0]] in starts and not any(kinds[i] in ends for i in ix[:-1])
+    fd = {}
+    for f in fields:
+        same = held = 0
+        for ix in objs.values():
+            v0 = None
+            n_v = 0
+            diff = False
+            for i in ix:
+                v = vals[i].get(f)
+                if v is None:
+                    continue
+                n_v += 1
+                if v0 is None:
+                    v0 = v
+                elif v != v0:
+                    diff = True
+                    break
+            if n_v >= 2:
+                held += 1
+                same += not diff
+        if held >= 3:
+            fd[f] = same / held
+    return {"life": -sum(lives) / len(lives) if lives else 0.0, "order": -h, "cons": ok / n_ if n_ else 1.0,
+            "fd": fd, "objects": len(objs), "multi": len(lives)}
+
+
+def _null(ts, kinds, vals, lab, fields, span, t0, perms: int, seed: int) -> list:
+    import random
+    rng = random.Random(seed)
+    out = []
+    for _ in range(perms):
+        sh = list(lab)
+        rng.shuffle(sh)
+        out.append(_terms(ts, kinds, vals, sh, fields, span, t0))
+    return out
+
+
+def _gain(real: dict, nulls: list) -> dict:
+    """Each statistic against its mean over the shuffles: positive is evidence of objects."""
+    k = max(1, len(nulls))
+    fd = 0.0
+    for f, r in real["fd"].items():
+        b = sum(n["fd"].get(f, 0.0) for n in nulls) / k
+        fd += max(0.0, r - b) if r >= 0.9 else 0.0       # (an attribute: constant in nine objects of ten or more)
+    return {"life": real["life"] - sum(n["life"] for n in nulls) / k,
+            "order": real["order"] - sum(n["order"] for n in nulls) / k,
+            "cons": real["cons"] - sum(n["cons"] for n in nulls) / k,
+            "fd": fd}
+
+
+# The weight of each term in the log-odds (natural log) that a candidate is a real kind of object, fitted by logistic
+# regression on the benchmark's tuning candidates (research/projection-inference/bench: seeds 101, 103, 104, 105 and
+# aws-sim 6 to 9, every candidate the validator held, labelled a true kind when half its events or more are one true
+# type's; never the held-out suite). Each term's weight times its value is its log Bayes factor of "an object" against
+# "not an object" (a naive-Bayes reading of the logistic fit); their sum, with the prior odds (``bias``), is the
+# posterior log-odds, so the confidence is calibrated where the fit is (checked on held-out: see the commit and SPEC).
+WEIGHTS = {"bias": -1.3117, "life": 1.871, "order": 4.33, "cons": 0.0, "fd": 4.655, "stab": 0.872, "per": 0.071,
+           "saved": -0.896, "lobj": 3.565}
+
+
+def features(ev: dict, saved: float | None) -> dict | None:
+    """The terms of the object-ness log-odds, each bounded (a term past its bound says nothing more): the evidence
+    (``evidence``) and the prediction (bits saved an event over leaving the events unexplained, held out)."""
+    if not ev or "life" not in ev:
+        return None
+    return {"life": max(-2.0, min(6.0, ev["life"])), "order": max(-1.0, min(3.0, ev["order"])), "cons": ev["cons"],
+            "fd": min(4.0, ev["fd"]), "stab": ev["stab"] if ev.get("stab") is not None else 0.5,
+            "per": min(6.0, ev["per"]), "saved": max(-4.0, min(8.0, saved if saved is not None else 0.0)),
+            "lobj": math.log2(1 + ev["objects"]) / 10}
+
+
+def objectness(ev: dict, saved: float | None, weights: dict | None = None) -> dict | None:
+    """One comparable quantity: the log-odds (in bits) that the candidate's objects are real objects, its evidence
+    against chance and its prediction held out together, each term's share (its log Bayes factor, in bits) and the
+    confidence (the probability the log-odds says)."""
+    x = features(ev, saved)
+    if x is None:
+        return None
+    w = weights or WEIGHTS
+    parts = {k: w.get(k, 0.0) * v / math.log(2) for k, v in x.items()}
+    z = w.get("bias", 0.0) / math.log(2) + sum(parts.values())
+    return {"bits": round(z, 3), "confidence": round(1 / (1 + 2.0 ** -max(-60.0, min(60.0, z))), 4),
+            "parts": {k: round(v, 3) for k, v in parts.items()}}
+
+
+def evidence(stream: list[tuple], key_fields=(), fields=None, perms: int = PERMS) -> dict:
+    """Evidence that the candidate's objects are objects, each statistic against the same events' objects shuffled
+    (``_terms``, ``_gain``): ``life`` (doublings shorter than chance an object of two events or more lives: a bounded
+    lifetime), ``order`` (bits an object's last kind of event says of its next beyond chance: several kinds of event in
+    a consistent order), ``cons`` (born = finished + in progress: the share of objects born in a start, never moving on
+    after an end, beyond chance), ``fd`` (attributes the id determines: per field constant within nine objects of ten,
+    its share beyond chance, summed), ``stab`` (the share of ``STAB_WINDOWS`` windows of time, of five objects of two
+    events at least, whose own evidence is positive: the same fit on consecutive windows), ``per`` (log2 of events an
+    object) and ``objects``. ``stream`` as ``code`` reads it; events with no object are left out."""
+    ev = sorted((x for x in stream if x[1] is not None), key=lambda x: (x[0], str(x[1]), str(x[2])))
+    objs = {x[1] for x in ev}
+    if len(ev) > EVIDENCE_EVENTS:            # whole objects, by a hash of their ids, until the events are enough
+        keep = set(sorted(objs, key=lambda o: (_h(o), str(o)))[: max(3, int(len(objs) * EVIDENCE_EVENTS / len(ev)))])
+        ev = [x for x in ev if x[1] in keep]
+        objs = keep
+    if len(ev) < 8 or len(objs) < 3:
+        return {"objects": len(objs), "events": len(ev)}
+    ts = [x[0] for x in ev]
+    kinds = [x[2] for x in ev]
+    vals = [x[4] for x in ev]
+    lab = [x[1] for x in ev]
+    if fields is None:
+        have = Counter(f for v in vals[:: max(1, len(vals) // 1000)] for f in v)
+        fields = [f for f, _ in sorted(have.items(), key=lambda x: (-x[1], x[0])) if f not in SKIP][:FIELDS]
+    fields = [f for f in fields if f not in SKIP and f not in set(key_fields)]
+    t0, span = ts[0], max(1e-9, ts[-1] - ts[0])
+    seed = len(ev) * 7919 + len(objs)
+    real = _terms(ts, kinds, vals, lab, fields, span, t0)
+    g = _gain(real, _null(ts, kinds, vals, lab, fields, span, t0, perms, seed))
+    # stability: the same evidence on each window of time alone (one shuffle each)
+    pos = n_w = 0
+    for w in range(STAB_WINDOWS):
+        a, b = t0 + w * span / STAB_WINDOWS, t0 + (w + 1) * span / STAB_WINDOWS
+        ix = [i for i, t in enumerate(ts) if a <= t < b or (w == STAB_WINDOWS - 1 and t == b)]
+        sub = [lab[i] for i in ix]
+        if sum(1 for k in Counter(sub).values() if k >= 2) < 5:
+            continue
+        sts, sk, sv = [ts[i] for i in ix], [kinds[i] for i in ix], [vals[i] for i in ix]
+        sspan = max(1e-9, sts[-1] - sts[0])
+        r = _terms(sts, sk, sv, sub, fields, sspan, sts[0])
+        gw = _gain(r, _null(sts, sk, sv, sub, fields, sspan, sts[0], 1, seed + w + 1))
+        n_w += 1
+        pos += (gw["life"] + gw["order"] + gw["cons"] + gw["fd"]) > 0.05
+    return {**{k: round(v, 4) for k, v in g.items()}, "stab": round(pos / n_w, 3) if n_w else None,
+            "per": round(math.log2(len(ev) / len(objs)), 4), "objects": len(objs), "events": len(ev),
+            "multi": real["multi"]}

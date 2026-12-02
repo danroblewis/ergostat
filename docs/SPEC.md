@@ -9388,7 +9388,13 @@ values shuffled, seeded), when its values recur elsewhere in the record while ea
 event of this kind; never a pass only because every group holds one row), when its values recur at a steady interval
 (a series' name), or when its values come and go within the record and recur (objects); a constant never passes. Of
 those that pass, the one of the most values (a pick by evidence instead, a field whose events show a life before the
-most values, was measured on the benchmark, 2026-12-02, and made aws-sim worse: left out); a coarser
+most values, was measured on the benchmark, 2026-12-02, and made aws-sim worse: left out; the pick by the **evidence of
+objects**, below, is built and off: `infer.KEY_EVIDENCE`, another field taken when it shows 2 bits more evidence while the
+one of the most values shows none, 1 bit or fewer, and most of its groups hold two events or more: a document's id over
+the editors who update it at random, a vehicle, its plate determined by it, over the courier who checks it out. Measured
+2026-12-02: keys right +3 to +4 on each tuning suite, event F1 unchanged or better; on held-out keys +1 and +2 but
+mix-202 name-blind lost overlap's vehicle into its courier, -1 kind, event F1 0.88 -> 0.85, and states -3 (documents,
+keyed right, validated as their main kind of event alone); so off); a coarser
 field whose values live as long as the record, into which the chosen one's (coming and going) fall, is chosen instead
 (the object, not its versions). **Keys of several fields** are searched level by level, pairs, then triples, at most
 four (`projinfer/keys.py`, as HyUCC and TANE search unique column combinations), when no single field names the
@@ -9486,7 +9492,34 @@ born twice, moved out of a finished state, or an attribute (constant in ten obje
 half the held-out objects breaking one, three at least, rejects the variant (a guard against a few objects' noise).
 A candidate that predicts its events no better than leaving them unexplained is still validated, at a low confidence
 (rejecting it was measured on the benchmark, 2026-12-02, and turned away true kinds whose events say little beyond
-their ids: accounts that transfers name at random). **Across candidates**, at once: of two validated candidates taking
+their ids: accounts that transfers name at random).
+
+**Evidence of objects** (`score.evidence`, `score.objectness`; step 5b). What an object's id has that a random field
+of the same values does not, each statistic measured on the candidate's held-out sample against the same events' objects
+shuffled (three times, seeded; a field whose values fall on the events at random, each on as many events): a **bounded
+life** (`life`: how many doublings shorter than chance an object of two events or more lives), **several kinds of event
+in a consistent order** (`order`: the bits an object's last kind of event says of its next, a start and an end marker
+included, beyond chance), **conservation** (`cons`: objects born where objects start and never moving on after a kind
+that ends them, beyond chance), **attributes the id determines** (`fd`: per field constant within nine objects of ten,
+its share over chance, summed) and **stability** (`stab`: the share of four windows of time whose own evidence is
+positive). With the prediction (bits saved an event over raw) and the size (events an object, objects), they make one
+quantity: the log-odds that the objects are objects, each term's weight times its value its log Bayes factor, in bits;
+its confidence is recorded on the candidate (`objectness`, `confidence`). The weights are fitted on the benchmark's
+tuning data only (seeds 101, 103 to 105, aws-sim 6 to 9): the evidence terms (`life`, `fd`, `stab`) by which of a
+class's key fields is a true key (a conditional logit over the classes whose chosen field could show evidence), the
+rest by which validated candidates are true kinds, the evidence weights held. Calibration (2026-12-02): of a class's
+key fields, the one of most evidence is a true key in 156 of 170 tuning classes where one is and one is not (the
+choice of the most values: 112); of validated candidates, those at confidence 0.9 or more are true kinds 91% of the
+time on tuning, against 83% under 0.5: the candidates the bench calls false are mostly real objects its answer key
+does not hold (Kubernetes replica sets, deployments), and its weakest true kinds live as long as the record (couriers),
+so the candidate's confidence orders them only weakly (held-out: 230 of 253 at 0.9 or more true, 26 of 33 under 0.5;
+of the key fields of 65 held-out classes where one is a true key and one is not, the one of most evidence is right in
+47, the one of the most values in 45). Used for: the candidate's recorded confidence. Built and off: a class's key
+(above). Measured and not used:
+rejecting a candidate under confidence 0.5 (tuning -2 and -9 kinds: couriers, which live as long as the record and show
+no bounded life, turned away), a family put apart from its lifecycle by its own evidence instead of `own_lifecycle`
+(-1 kind, -2 to -4 states), a state field chosen by the score with a conservation guard (`SCORE_STATE`: -1 kind, -3
+states, as without the guard). **Across candidates**, at once: of two validated candidates taking
 half the fewer's events with half the fewer's key values, the one saving fewer bits an event is the same projection
 again, and is rejected (two naming one id but taking other events, a CI run and the rollout named by it, are two).
 

@@ -180,6 +180,12 @@ STRICT = True              # a constant never a key, no pass by groups of one ro
 # pass was measured too, and was worse still (keys right 73 -> 67 of 98, aws-sim's worst): removed; the key search's
 # own tests against chance decide keys.
 SCORE_STATE = False
+KEY_EVIDENCE = None        # bits of object-ness evidence (score.objectness) a passing field needs over the chosen one
+                           # to be the class's key instead (None: off). Measured on the benchmark, 2026-12-02, at 2:
+                           # tuning keys right +3/+4 a suite, F1 unchanged or better; held-out keys +1/+2 but mix-202
+                           # name-blind lost a kind (overlap's vehicle merged into its courier) and 3 states: off
+KEY_CHANCE = 1.0           # ... only when the chosen one's own evidence is this many bits or fewer (no better than a
+                           # random field's)
 WINDOW: tuple | None = None   # the record read's first and last times (the store's span): its edges censor lives
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
@@ -408,6 +414,42 @@ def cadence(rows, times, idx, path, most=60) -> float:
     return steady / len(vals)
 
 
+def by_evidence(rows, times, idx, pool, s) -> dict:
+    """The field among those that passed whose values are objects by the most evidence against chance (score.evidence:
+    lives bounded, attributes determined, the same in each window; ``score.objectness``'s parts for them, in bits),
+    taken over the one chosen only by ``KEY_EVIDENCE`` bits or more (a Bayes factor of ``2 ** KEY_EVIDENCE``): a
+    random field holding more values (an editor of a document, a courier beside a vehicle) is not its key."""
+    from . import score as sc
+    opts = [c for c in pool if not c["once"] and not c.get("forced") and c["card"] >= 2]
+    if s not in opts or len(opts) < 2:
+        return s
+    vals = {}
+    bits = {}
+    for c in opts:
+        p = c["path"]
+        st = []
+        for i in idx:
+            v = rows[i].get(p)
+            if v is None:
+                continue
+            if i not in vals:
+                vals[i] = {k: str(x) for k, x in rows[i].items() if not isinstance(x, tuple)}
+            st.append((times[i], str(scalar(v)), "", None, vals[i]))
+        ev = sc.evidence(st, {p})
+        ob = sc.objectness(ev, None)
+        bits[p] = -math.inf if ob is None else sum(ob["parts"][k] for k in ("life", "fd", "stab"))
+        c["evidence_bits"] = None if ob is None else round(bits[p], 2)
+        if c is s and (ob is None or (ev.get("multi") or 0) < 0.5 * ev["objects"]):
+            return s       # (the chosen field's objects are mostly of one event here: it cannot show evidence, so none
+                           # against it; another field's groups of several would win only by being groups)
+    if bits[s["path"]] > KEY_CHANCE:
+        return s           # (the chosen field's objects show evidence of their own: objects, if not these)
+    best = max(opts, key=lambda c: (bits[c["path"]], c["card"], c["path"]))
+    if best is not s and bits[best["path"]] - bits[s["path"]] >= KEY_EVIDENCE:
+        return best
+    return s
+
+
 def pick(rows, times, idx, pool, tokens, prefer) -> dict:
     """The single field chosen among those that passed: the one its family's bigger kinds of event agreed on, else the
     most values (on a tie the value reaching more events, then the shallower path, then by its values, never its
@@ -423,6 +465,8 @@ def pick(rows, times, idx, pool, tokens, prefer) -> dict:
         if c["path"] in prefer and c["card"] >= 0.8 * s["card"]:
             s = c                        # the subject its bigger siblings agreed on
             break
+    if KEY_EVIDENCE is not None:
+        s = by_evidence(rows, times, idx, pool, s)
     # the lifetime test (the spike's improvement 2, its error 5): a coarser candidate whose values live as long as the
     # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
     if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)

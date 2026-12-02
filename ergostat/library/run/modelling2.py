@@ -685,9 +685,17 @@ def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dic
         post = sc.posterior(lengths)
         if NULL and lengths[None] < lengths[v]:
             v = None
+        ob = sc.objectness((kept[v]["score"] or {}).get("evidence"), kept[v]["score"].get("saved")) \
+            if v is not None else None
+        if v is not None and REJECT is not None and ob is not None and ob["confidence"] < REJECT:
+            return "rejected", {**kept[v], "objectness": ob, "confidence": ob["confidence"],
+                                "why": f"its objects are not objects beyond chance: confidence {ob['confidence']:.2f} "
+                                       f"({ob['bits']:+.1f} bits; " + ", ".join(
+                                           f"{k} {b:+.1f}" for k, b in ob["parts"].items() if abs(b) >= 0.5) + ")"}
         if v is not None:
-            return "validated", {**kept[v], "yaml": texts[v], "confidence": round(post[v], 4),
-                                 "posterior": {str(k): round(q, 4) for k, q in post.items()}}
+            return "validated", {**kept[v], "yaml": texts[v],
+                                 "confidence": ob["confidence"] if ob is not None else round(post[v], 4),
+                                 "objectness": ob, "posterior": {str(k): round(q, 4) for k, q in post.items()}}
         best = min(kept.values(), key=lambda g: g["score"]["prior"] + g["score"]["bits"])
         return "rejected", {**best, "why": f"it predicts its events no better than leaving them unexplained (held out: "
                                            f"{best['score']['per_event']} bits an event, "
@@ -704,6 +712,9 @@ def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dic
 
 
 TOLERANCE = 0.5              # the share of held-out objects breaking a constraint that breaks the candidate
+REJECT = None                # a candidate whose object-ness confidence (score.objectness) is under this rejected (off:
+                             # measured at 0.5, 2026-12-02, it turned away couriers, true kinds living as long as the
+                             # record with no bounded life: tuning -2 and -9 kinds)
 NULL = False                 # a candidate predicting its events no better than leaving them unexplained rejected (off:
                              # measured, it turned away true kinds whose events carry little beyond their ids, accounts)
 
@@ -745,7 +756,7 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
         s = got.get("score") or {}
         x.update(state=state, fitness=got.get("fitness"), violations=got.get("violations"), yaml=got.get("yaml"),
                  checked=time.time(), confidence=got.get("confidence"), score=s or None, variant=got.get("variant"),
-                 posterior=got.get("posterior"))
+                 posterior=got.get("posterior"), objectness=got.get("objectness"))
         why = None if state == "validated" else got.get("why") or (
             f"fitness {got.get('fitness')} under {fitness}" if (got.get("violations") or 0) == 0 else
             f"{got.get('violations')} violations ({', '.join(f'{k} {v}' for k, v in (got.get('by') or {}).items() if v)})"
@@ -755,6 +766,7 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
                                              "violations_by": got.get("by"), "variant": got.get("variant"),
                                              "objects": got.get("items"), "yaml": got.get("yaml"), "why": why,
                                              "confidence": got.get("confidence"),
+                                             "objectness": got.get("objectness"),
                                              "bits_per_event": s.get("per_event"), "saved_per_event": s.get("saved"),
                                              "held_out": {k: s.get(k) for k in ("events", "objects", "constraints")}
                                              if s else None})

@@ -220,6 +220,18 @@ held-out suite without getting worse elsewhere.
    score cannot tell one object from the next named by its id) and a state field chosen by it (-1 kind, -4 finished);
    these stay with the tests against chance. The score's weakness: an object whose events say little beyond its id
    (an account transfers name at random) compresses no better than leaving its events unexplained.
+   *5b, 2026-12-02: evidence of object-ness* (`score.evidence`, `score.objectness`): a bounded life, kinds of event in
+   a consistent order, conservation, attributes the id determines and stability over four windows, each against the
+   same events' objects shuffled, combined with the prediction into one log-odds (weights fitted on tuning data only:
+   the evidence terms by which of a class's fields is a true key, the rest by which candidates are true kinds). Its
+   confidence is recorded on each candidate. Calibration: at 0.9 or more, 91% true kinds on tuning and on held-out;
+   under 0.5, 83% and 79%: weak, because the bench's false candidates are mostly real objects its answer key lacks
+   (Kubernetes replica sets) and its weakest true kinds live as long as the record (couriers). Of a class's key fields,
+   the one of most evidence is a true key in 156 of 170 contested tuning classes (the most values: 112), but 47 of 65
+   held-out (45). Retried one at a time: rejecting under 0.5 (tuning -2/-9 kinds: couriers), a family split by its own
+   evidence (-1 kind, states -2 to -4), the state field by the score with a conservation guard (-1 kind, -3 states):
+   none kept. A class's key by the evidence: tuning keys +3/+4 a suite, F1 unchanged or better, but held-out mix-202
+   blind lost a kind (overlap's vehicle merged into its courier) and 3 states: built, off (`infer.KEY_EVIDENCE`).
 6. **Particles and moves:** shadow candidates folding live events, resampled by posterior.
 7. **Promotion by sequential test**, with the change-kind bars; versions beside old ones for breaking changes.
 8. **Template mining** for strings. *Expected:* logtext.
