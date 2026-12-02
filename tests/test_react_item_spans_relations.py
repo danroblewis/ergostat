@@ -1,7 +1,7 @@
-"""An item's page draws its relations and its states over time from the model query (``item $item | items |
-relations`` and ``spans``, through the presets item-relations and item-state-timeline; the kinds item-relations and
-item-state-timeline are deleted): each related item a link by its name, with its title, state and the relation's rule,
-"Waiting on X: not finished yet" said above them, and each span saying what moved it there."""
+"""An item's page draws its related items and its states over time from the model query (``item $item | items |
+associations`` and ``spans``): its one Related section a group an association (story 9 and the proposal's section 6:
+it replaced What it touched, Each neighbour and the folded Related of the preset item-relations), each related item a
+link with what it is and its state; and each span saying what moved it there."""
 
 from __future__ import annotations
 
@@ -39,14 +39,13 @@ def site(tmp_path_factory):
 
 def test_an_items_relations_and_states_over_time(browser, site):  # noqa: F811
     pg = opened(browser, site + "/ticket/2")
-    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (Related: folded, Story 5)
-    rel = pg.locator(".panel[data-panel=relations]")
-    rel.locator("td[data-col=other] a").first.wait_for(timeout=WAIT)
-    assert rel.locator("td[data-col=other] a").first.inner_text() == "ticket/1"
-    row = rel.locator("tbody tr").first.inner_text()
-    assert "blocked by" in row and "precedence" in row and "first" in row and "todo" in row
-    pg.wait_for_function("() => document.querySelector('.panel[data-panel=relations]')?.innerText"
-                         ".includes('Waiting on ticket/1: not finished yet.')", timeout=WAIT)
+    rel = pg.locator(".panel[data-panel=related]")
+    rel.locator("td[data-col=item] a").first.wait_for(timeout=WAIT)
+    assert rel.locator("td[data-col=item] a").first.inner_text() == "ticket/1"
+    assert "blocked by · ticket · 1 (field ticket.blocked_by)" in rel.inner_text()      # (its group: the association)
+    row = rel.locator("tbody tr:has(td[data-col=item] a)").first.inner_text()
+    assert "first" in row and "todo" in row
+    assert pg.locator(".panel[data-panel=relations]").count() == 0                     # (the folded Related: gone)
     span = pg.locator(".panel-kind-spans .item-timeline-span[data-state=doing]")
     span.wait_for(timeout=WAIT)
     assert "moved here by ticket-started (from alice): it is next" in (span.get_attribute("title") or "")

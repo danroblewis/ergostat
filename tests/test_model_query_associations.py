@@ -118,6 +118,40 @@ def test_a_line_s_click_lists_the_from_projection_with_each_item_s_links_counted
     assert all("iris-baseline" in str(r["experiment"]) for r in got)
 
 
+ITEM = "all | item $item | items | associations | as table"
+
+
+def test_one_item_s_links_grouped_by_association(lab):
+    got = rows(ask(lab, ITEM, {"item": "r-01"}))
+    heads = list(dict.fromkeys(r["association"] for r in got))
+    assert heads == ["evaluates · flower · 4 (N:M, event run.predicted)", "part of · experiment · 1 (field run.experiment)"]
+    f = [r for r in got if r["role"] == "evaluates"]
+    assert [r["item"] for r in f] == ["f-000", "f-001", "f-002", "f-003"]
+    assert f[0]["facts"] == "predicted versicolor" and f[0]["said"] == "setosa, sepal length 4.5"
+    e = next(r for r in got if r["role"] == "part of")
+    assert (e["item"], e["said"], e["state"], e["way"]) == ("iris-baseline", "k-NN against the tree", "running", "it names")
+
+
+def test_the_items_naming_it_read_by_the_inverse(lab):
+    got = rows(ask(lab, ITEM, {"item": "f-000"}))
+    assert {r["association"] for r in got} == {"runs · run · 3 (N:M, event run.predicted)"}
+    assert [r["item"] for r in got] == ["r-00", "r-01", "r-02"] and {r["way"] for r in got} == {"names it"}
+    got = rows(ask(lab, ITEM, {"item": "iris-baseline"}))
+    assert {r["association"] for r in got} == {"runs · run · 3 (field run.experiment)"}
+    assert rows(ask(lab, ITEM, {"item": "f-005"})) == []
+
+
+def test_an_association_past_the_most_shown_says_how_many_more(tmp_path):
+    iris.write(tmp_path)
+    p = Project(mdl.load(tmp_path))
+    iris.record(p.events, NOW - 2000, flowers=14, runs=1, evaluated=14)
+    got = rows(ask(p, ITEM, {"item": "r-00"}))
+    f = [r for r in got if r["role"] == "evaluates"]
+    assert len(f) == 11 and f[-1]["item"] is None and f[-1]["said"] == "3 more" and f[-1]["more"] == "all 13 →"
+    assert "follow%20flowers" in f[-1]["link"]
+    assert f[0]["association"].startswith("evaluates · flower · 13 ")
+
+
 def test_the_graph_s_new_words_are_checked():
     from ergostat.spec.dashboards import _graph_words
     ok = {"node": {"lines": ["{says}", "key {key}"]}, "group": "group",

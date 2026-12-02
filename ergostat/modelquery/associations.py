@@ -223,8 +223,146 @@ def fmt(v) -> str:
 __all__ = ["COLUMNS", "associations", "graph", "source_words", "COMPUTED"]
 
 
+
+
+# ---- one item's links, grouped by association (the item page's Related section: the proposal's section 6)
+
+MOST_SHOWN = 10          # an association's linked items listed on an item's page; the rest counted, with a link to all
+MOST_READ = 2000         # links of one item read at most
+ITEM_COLUMNS = ("association", "role", "projection", "way", "count", "cardinality", "source", "declared", "item",
+                "said", "state", "facts", "more", "link")
+
+
+def _facts_words(v) -> str | None:
+    """A link's own facts in words (``predicted setosa``): its event's fields it keeps."""
+    import json
+    if not v:
+        return None
+    try:
+        d = json.loads(v) if isinstance(v, str) else v
+    except ValueError:
+        return str(v)
+    if not isinstance(d, dict) or not d:
+        return None
+    return ", ".join(f"{k.replace('_', ' ')} {x}" for k, x in d.items())
+
+
+def _value(v) -> str:
+    return fmt(v) if isinstance(v, int | float) and not isinstance(v, bool) else str(v)
+
+
+def _said(a, ids: list[str]) -> dict[str, tuple[str | None, str | None, str | None]]:
+    """Each item's projection, state and what it is in a few words: its name, else its representative fields'
+    values (node.representative), read for those ids alone."""
+    from .node import describe, representative
+    got = describe(a, ids)
+    out: dict = {}
+    want: dict[str, list[str]] = {}
+    for i in ids:
+        x = got.get(i) or {}
+        out[i] = (x.get("projection"), x.get("state"), x.get("name"))
+        if not x.get("name") and x.get("projection"):
+            want.setdefault(x["projection"], []).append(i)
+    for k, mine in want.items():
+        fields, _ = representative(a, k)
+        fields = [f for f in fields if f not in ("id", k)][:2]
+        if not fields:
+            continue
+        ps = {"projection": k, **{f"s{j}": x for j, x in enumerate(mine)}, **{f"f{j}": f for j, f in enumerate(fields)}}
+        rows = a.sql("select id, field, value from item_fields where projection = :projection and id in ("
+                     + ", ".join(f":s{j}" for j in range(len(mine))) + ") and field in ("
+                     + ", ".join(f":f{j}" for j in range(len(fields))) + ")", ps)
+        by: dict[str, dict] = {}
+        for i, f, v in (rows[1] if rows else []):
+            by.setdefault(i, {})[f] = v
+        for i in mine:
+            parts = []
+            for j, f in enumerate(fields):
+                v = by.get(i, {}).get(f)
+                if v not in (None, ""):
+                    parts.append(_value(v) if j == 0 else f"{f.replace('_', ' ')} {_value(v)}")
+            p, st, _ = out[i]
+            out[i] = (p, st, ", ".join(parts) or None)
+    return out
+
+
+def _flipped(card: str) -> str:
+    """A cardinality read from the other end (N:1 is 1:N)."""
+    left, right = card.split(":")
+    many_l, many_r = left != "1", right != "1"
+    return _cardinality(many_r, many_l)
+
+
 def item_associations(a, prev: Rows, at) -> Rows:
-    """One item's links grouped by association (the item page's Related section): not yet answered."""
-    from .parse import QueryError
-    raise QueryError("associations of one item's row is not answered yet: $system | where kind = projection | "
-                     "associations", at)
+    """One item's links, a row a linked item, grouped by association (``association``: its role, the other kind, how
+    many this item has, its cardinality and source, the group's heading): those its relations name (``way`` it
+    names) and those naming it by another's (names it, the inverse's words); each item by its id, what it is in a few
+    words (``said``) and its state, the link's own facts (``facts``); at most ``MOST_SHOWN`` an association, then a row
+    saying how many more with ``link`` to them all (the Query page). Read from the item index's links (item_links, by
+    the item and by the id it names) and the model, never the record."""
+    from urllib.parse import quote as q
+
+    from .node import _one
+    cols = [col("association", role="dim", cls=COMPUTED), col("role", role="dim", cls=LITERAL),
+            col("projection", role="dim"), col("way", role="dim", cls=COMPUTED), col("count", "number", "measure"),
+            col("cardinality", cls=COMPUTED), col("source", cls=LITERAL), col("declared", role="dim", cls=LITERAL),
+            col("item", role="link"), col("said", cls=COMPUTED), col("state", role="dim"), col("facts", cls=COMPILED),
+            col("more", cls=COMPUTED), col("link", cls=COMPUTED)]
+    item = _one(a, prev, "associations", at)
+    k = prev.projection
+    if item is None or not k:
+        return Rows("associations", cols, [], projection=k)
+    items = (getattr(a.spec, "items", None) or {}) if a.spec is not None else {}
+    a.computed_reading(f"item.{item}", "associations")
+    out_ = a.sql(f"select relation, target, facts from item_links where projection = :projection and id = :item "
+                 f"limit {MOST_READ}", {"projection": k, "item": item})
+    in_ = a.sql(f"select projection, id, relation, facts from item_links where target = :item limit {MOST_READ}",
+                {"item": item})
+    groups: dict[tuple, dict] = {}
+    rels = getattr(items.get(k), "relations", None) or {}
+    for rel, target, facts in (out_[1] if out_ else []):
+        r = rels.get(rel)
+        if r is None or str(rel).startswith("@"):
+            continue
+        other = next((t for t in r.kinds if t in items), r.kinds[0] if r.kinds else "")
+        g = groups.setdefault(("it names", k, rel), {"r": r, "decl": k, "other": other, "links": {}})
+        g["links"][str(target)] = facts
+    for p, src, rel, facts in (in_[1] if in_ else []):
+        r = (getattr(items.get(p), "relations", None) or {}).get(rel)
+        if r is None or str(rel).startswith("@") or (p == k and str(src) == item):
+            continue
+        g = groups.setdefault(("names it", p, rel), {"r": r, "decl": p, "other": p, "links": {}})
+        g["links"][str(src)] = facts
+    if not groups:
+        return Rows("associations", cols, [], projection=k, of=[item])
+
+    def role_of(gk) -> str:
+        r = groups[gk]["r"]
+        return _words(r.role or r.name) if gk[0] == "it names" else _words(r.inverse)
+    order = sorted(groups, key=lambda gk: (gk[0] != "it names", role_of(gk), gk[1]))
+    shown = {gk: sorted(groups[gk]["links"].items())[:MOST_SHOWN] for gk in order}
+    said = _said(a, list(dict.fromkeys(i for gk in order for i, _ in shown[gk])))
+    rows = []
+    for gk in order:
+        g = groups[gk]
+        r, way = g["r"], gk[0]
+        role = role_of(gk)
+        n = len(g["links"])
+        card = r.cardinality or ""
+        if card and way == "names it":
+            card = _flipped(card)
+        src = source_words(g["decl"], r)
+        head = (f"{role} · {g['other']} · {fmt(n)} ({card + ', ' if card else ''}{src})"
+                + (" · inferred" if r.inferred else ""))
+        base = {"association": head, "role": role, "projection": g["other"], "way": way, "count": n,
+                "cardinality": card or None, "source": src, "declared": "inferred" if r.inferred else "declared"}
+        for i, facts in shown[gk]:
+            p, st, words = said.get(i, (None, None, None))
+            rows.append({**base, "item": i, "said": words, "state": st if p is not None else "not recorded",
+                         "facts": _facts_words(facts), "more": None, "link": None})
+        if n > len(shown[gk]):
+            follow = r.name if way == "it names" else r.inverse
+            text = f"all | item {item if ' ' not in item else repr(item)} | items | follow {follow} | as table"
+            rows.append({**base, "item": None, "said": f"{fmt(n - len(shown[gk]))} more", "state": None, "facts": None,
+                         "more": f"all {fmt(n)} →", "link": "/query?source=model&q=" + q(text, safe="")})
+    return Rows("associations", cols, rows, projection=k, of=[item])

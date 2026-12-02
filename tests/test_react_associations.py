@@ -76,6 +76,19 @@ def test_a_line_s_click_opens_the_from_projection_s_list_with_each_item_s_links(
     assert settled(pg) == []
 
 
+def test_an_item_s_page_has_one_related_section_grouped_by_association(browser, lab):
+    pg = opened(browser, lab + "/run/r-01")
+    rel = pg.locator(".panel[data-panel=related]")
+    rel.locator("td[data-col=item] a").first.wait_for(timeout=WAIT)
+    text = rel.inner_text()
+    assert "evaluates · flower · 4 (N:M, event run.predicted)" in text
+    assert "part of · experiment · 1 (field run.experiment) · inferred" in text
+    assert "predicted versicolor" in text and "k-NN against the tree" in text
+    for gone in ("neighbours-graph", "neighbours", "relations"):                 # (the three it replaced)
+        assert pg.locator(f".panel[data-panel={gone}]").count() == 0
+    assert settled(pg) == []
+
+
 def test_a_projection_s_page_has_a_table_of_its_own_associations(browser, lab):
     pg = opened(browser, lab + "/flower")
     panel = pg.locator("[data-panel=associations]")

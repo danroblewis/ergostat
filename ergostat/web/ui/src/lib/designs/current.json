@@ -3584,56 +3584,56 @@
      ]
     },
     {
-     "row": "Its neighbours",
+     "row": "Related",
      "panels": [
       {
-       "panel": "graph",
-       "id": "neighbours-graph",
-       "title": "What it touched",
-       "size": "m",
-       "fit": true,
-       "note": "what it is related to, what caused its events and what they caused; it in the middle",
-       "query": {
-        "model": "all | item $item | items | neighbours | as graph"
-       },
-       "draw": {
-        "layout": "right",
-        "empty": "Nothing related to it, and nothing caused it or was caused by it."
-       }
-      },
-      {
        "panel": "table",
-       "id": "neighbours",
-       "title": "Each neighbour",
-       "size": "m",
+       "id": "related",
+       "title": "Related",
+       "size": "full",
        "fit": true,
+       "note": "the things it is linked to, under each association: its role, the other kind, how many, its cardinality and where the links come from",
        "query": {
-        "model": "all | item $item | items | neighbours | as table"
+        "model": "all | item $item | items | associations | as table"
        },
        "draw": {
+        "group": [
+         "association"
+        ],
+        "group_head": "{association}",
         "columns": [
-         {
-          "name": "way"
-         },
-         {
-          "name": "how"
-         },
          {
           "name": "item",
           "format": "link",
           "to": "item",
-          "text": [
-           "{name}",
-           "{item}"
-          ]
+          "text": "{item}",
+          "none": ""
+         },
+         {
+          "name": "said",
+          "title": "what it is",
+          "none": ""
          },
          {
           "name": "state",
           "none": ""
+         },
+         {
+          "name": "facts",
+          "title": "the link says",
+          "none": ""
+         },
+         {
+          "name": "link",
+          "title": "",
+          "format": "link",
+          "to": "path",
+          "text": "{more}",
+          "none": ""
          }
         ],
-        "flex": "item",
-        "empty": "Nothing related to it, and nothing caused it or was caused by it."
+        "flex": "said",
+        "empty": "Nothing is linked to it: no relation of its kind names another, and nothing names it."
        }
       }
      ]
@@ -3749,21 +3749,6 @@
      "row": "More about it",
      "collapsed": true,
      "panels": [
-      {
-       "panel": "table",
-       "id": "relations",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "query": {
-        "preset": "item-relations"
-       },
-       "says": [
-        "Waiting on {waiting on}: not finished yet.",
-        "Nothing it waits on is unfinished ({waits on})."
-       ],
-       "title": "Related"
-      },
       {
        "panel": "bars",
        "id": "compare",

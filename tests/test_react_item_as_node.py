@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
     "app", "index.html").is_file(), reason="the React page is not built")
 
 ORDER = ["What it is", "Where it is", "Likely next", "Each field, and who set it", "What reads it now",
-         "What it touched", "Its timeline", "Its work log"]
+         "Related", "Its timeline", "Its work log"]
 
 
 def test_an_item_s_page_reads_it_as_a_node_in_four_graphs(browser, site):  # noqa: F811
@@ -29,7 +29,7 @@ def test_an_item_s_page_reads_it_as_a_node_in_four_graphs(browser, site):  # noq
     lineage.locator("tbody tr").first.wait_for(timeout=WAIT)
     reads = pg.locator('article.panel[aria-label="What reads it now"]')
     reads.get_by_text("tasks-running-held").first.wait_for(timeout=WAIT)
-    for row in ("Its life", "Who shapes it", "Who depends on it", "Its neighbours", "Over time"):
+    for row in ("Its life", "Who shapes it", "Who depends on it", "Related", "Over time"):
         assert pg.locator(f"section.dash-row[aria-label='{row}']").count() == 1
 
 
