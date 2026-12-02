@@ -5,9 +5,13 @@ drafts the projections that take it.
 
 **What counts.** An event is unexplained when no projection of the model takes it: none reads it (``unread``), or one
 reads it and no kind of event takes it (``remainder:P``, its residual's remainder), or a kind takes it and its key
-finds nothing (``no-key:P``). Left out, counted nowhere: ergostat's own events (``OWN``: its types, the record's
-bookkeeping, its runs, loops, sensors, leases, sessions and transcripts; any event whose source is ``ergostat``), and a
-projection's own published events (``source: projection:*``, SPEC §5a, *Emitted events*): they are not the world's.
+finds nothing (``no-key:P``). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
+its own (``own``): their source is ``ergostat``, or they are about one of its built-in items (``ergostat.KIND/ID``), or
+their type is one only ergostat may write (``runner.OWN_TYPES`` and ``block.``, ``person.``, ``sensor.``: refused from
+any agent, collector or tool), or the record's own bookkeeping (an item's snapshot); and a projection's own published
+events (``source: projection:*``, SPEC §5a, *Emitted events*): they are not the world's. Never a guess from a type's
+name: a user's ``run.started`` or ``session.opened`` is theirs (an AI session's own events are taken by the built-in
+``session`` projection, transcripts are never read here).
 
 **Groups.** Never one request an event: by source and type, and, for a type that tells nothing (``GENERIC``: ``log``,
 ``event``, ``message``, an empty one...), by the envelope's shape too (its top-level data keys). Each group is one
@@ -55,9 +59,7 @@ GROUPS_MOST = 500           # groups kept; past this, the rest are counted in on
 OVERFLOW = "~more"
 DAY = 86400.0
 JUDGE_MOST = 2000           # a group's newest events the judge counts before and after
-OWN = ("ergostat.", "model.", "agent.", "loop.", "controller.", "valve.", "sensor.", "block.", "person.", "trigger.",
-       "steptest.", "session.", "claude.", "auxiliary.", "variable.", "review.", "run.", "extractor.", "context.",
-       "lease.", "cost.")
+WRITTEN_ONLY_BY_ERGOSTAT = ("block.", "person.", "sensor.")   # with runner.OWN_TYPES: the types no agent may write
 GENERIC = {"", "event", "events", "log", "logs", "line", "lines", "message", "messages", "record", "records", "data",
            "raw", "entry", "entries", "item"}
 VERSION = 1
@@ -66,11 +68,16 @@ VERSION = 1
 # ---- what counts
 
 def own(e: dict) -> bool:
-    """Ergostat's own (its bookkeeping, runs, loops, sensors, sessions, transcripts) or a projection's published
-    event: never unexplained, counted nowhere."""
+    """Ergostat's own event, or a projection's published one: never unexplained, counted nowhere. Known by where
+    ergostat marks it as its own, never by guessing from a type's name: its source (``ergostat``, ``projection:*``),
+    an item of ergostat's built-in kinds (``ergostat.KIND/ID``), a type ergostat refuses from any agent, collector or
+    tool (``runner.OWN_TYPES``, ``WRITTEN_ONLY_BY_ERGOSTAT``), or an item's snapshot. A user's ``run.started`` is
+    theirs."""
+    from ..runner import OWN_TYPES
     from ..spec.items import SNAPSHOT
     t, s = str(e.get("type") or ""), str(e.get("source") or "")
-    return t == SNAPSHOT or t.startswith(OWN) or s == "ergostat" or s.startswith("projection:")
+    return (s == "ergostat" or s.startswith("projection:") or t == SNAPSHOT or t.startswith(OWN_TYPES)
+            or t.startswith(WRITTEN_ONLY_BY_ERGOSTAT) or str(e.get("item") or "").startswith("ergostat."))
 
 
 def why(spec, e: dict) -> str | None:

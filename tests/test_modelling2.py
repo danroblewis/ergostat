@@ -116,6 +116,29 @@ def test_the_fold_is_incremental_and_starts_from_the_record_end(tmp_path):
     assert st.fold(p, backfill=50)["read"] == 5               # only the new ones
 
 
+def test_a_users_run_and_session_events_are_theirs_and_ergostats_own_are_left_out(tmp_path):
+    """Ergostat's own events are known by where ergostat marks them (its source, its built-in items, the types only it
+    may write), never by a type's name: a user's ``run.started`` or ``session.opened`` is read."""
+    from ergostat.numbers import unexplained as ux
+    theirs = [{"type": "run.started", "source": "ci"}, {"type": "session.opened", "source": "web"},
+              {"type": "steptest.done", "source": "lab"}, {"type": "review.asked", "source": "git"},
+              {"type": "cost.posted", "source": "billing"}]
+    ours = [{"type": "run.refused", "source": "ergostat"}, {"type": "agent.ran", "source": "builder"},
+            {"type": "controller.decided", "source": "keep-x"}, {"type": "valve.opened", "source": "judge"},
+            {"type": "sensor.read", "source": "s"}, {"type": "steptest.approved", "source": "dan",
+                                                     "item": "ergostat.steptest/t1"},
+            {"type": "x.done", "source": "projection:orders"}]
+    assert [ux.own(e) for e in theirs] == [False] * len(theirs)
+    assert [ux.own(e) for e in ours] == [True] * len(ours)
+    evs = [{"id": f"e{i}", "seq": i + 1, "time": float(i), "data": {"run": f"r{i // 3}"}, **e}
+           for i, e in enumerate(theirs + ours)]
+    got = st.fold(None, events=evs, path=tmp_path / "db")
+    assert got["own"] == len(ours)
+    with st.opened(None, tmp_path / "db") as c:
+        kept = {json.loads(r[0])["type"] for r in c.execute("select ev from sample")}
+    assert kept == {e["type"] for e in theirs}
+
+
 def test_a_stream_becomes_a_written_projection_under_accept_all(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     orders(p, 40)
