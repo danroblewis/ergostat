@@ -22,8 +22,13 @@ reading: |
   and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
   is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
   takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
-  as accept allows (marked inferred); the candidate is written when its change is. The drift checker holds the written
-  ones against the newest sample every minute: one that falls short is drifting, and drafted again. Hysteresis
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
   everywhere: a decision is made again only when its evidence grew by a quarter.
   Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
   on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
@@ -123,6 +128,13 @@ stocks:
     sensor:
       run: ${lib} modelling2 violations
       every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
 auxiliaries:
   unexplained-share:
     unit: "1"
@@ -203,6 +215,14 @@ flows:
     to: violations
     description: violations found on the newest events (the stock's rises)
     sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
   drift-mended:
     from: violations
     function: check
@@ -293,7 +313,7 @@ blocks:
   drift-checker:
     type: program
     function: check
-    description: holds the written projections against the newest sampled events; one that falls short is drifting, and drafted again
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
     goal: no-drift
     run: ${lib} modelling2 drift --fitness ${fitness}
     every: 1m

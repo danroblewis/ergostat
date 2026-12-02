@@ -106,6 +106,18 @@ python3 bench.py run --method mymethods:infer  # any method, without ergostat
 python3 gen.py composite3 /tmp/c3 --seed 7 --events 100000   # one dataset by hand
 ```
 
+**Self-healing** (`heal.py`, modelling2 step 9): `gen.py --drift rename|rename-key|newkind|keyformat` changes a
+record upstream halfway (`gen.drift`: an attribute's field renamed, the key's field renamed, a new kind of event about
+the objects, the key's values in another format; the answer key says what changed, `key["drift"]`, and what each
+event is about is unchanged). `heal.py` infers and writes projections on the first 40% of the record, then reads 24
+windows to its end, each written projection re-scored, watched and repaired as ergostat's healer does
+(`ergostat/numbers/projinfer/heal.py`), every repair written at once:
+
+```sh
+uv run python heal.py --cases single,composite2,numeric,longlife,overlap --seeds 101,103,104,105   # tuning
+uv run python heal.py --seeds 202 --out heal-heldout.json                                         # held-out, once
+```
+
 Sizes: `small` is 5k events per synthetic case, 20k for the mix, and 1 day of aws-sim (about 33k events). `medium` is
 50k per case, 200k for the mix, and 4 days of aws-sim (about 123k). `large` is 200k per case, 1M for the mix, and 8
 days of aws-sim. The dev record always has 30,209 events. Datasets are cached under `data/`, which git ignores. Delete
@@ -236,3 +248,37 @@ modelling2 takes about 2 minutes on 123k aws-sim events, so a full medium run ta
 | dev | names | time | 12084 | 14 | 0 | 0.00 | 0.00 | 0/14 | 0.00 | 0.00 | 0.00 | 0/14 | 0/1 | 0 | 0 | 0% | 0% | 6 |
 | dev | blind | all | 30209 | 16 | 13 | 0.44 | 0.77 | 4/16 | 0.78 | 0.03 | 0.07 | 6/16 | 0/1 | 2 | 1 | 20% | 0% | 227 |
 | dev | blind | time | 12084 | 14 | 10 | 0.36 | 0.80 | 3/14 | 1.00 | 0.81 | 0.89 | 5/14 | 0/1 | 2 | 1 | 6% | 0% | 127 |
+
+## Self-healing (modelling2 step 9), 2026-12-02
+
+`heal.py`, small (5k events a case), PYTHONHASHSEED=0, cases single, composite2, numeric, longlife and overlap. A window
+is 1/40 of the record (24 after the projections are written); the change is in window 4. "delay" and "time to repair"
+are in windows after the change (medians); "false alarms" are alarms on projections other than the changed type's,
+most of them reading the changed events too (an organization's projection keyed by the renamed number, a second
+projection of the same subscriptions); "objects split" is the share of the changed type's objects held under two keys
+or more. keyformat is not run on integer keys (numeric: one format).
+
+Tuning (seeds 101, 103, 104, 105):
+
+| drift | runs | found drifting | delay (windows) | repaired | additive | breaking | time to repair | healed | false alarms | repairs | F1 written -> healed | objects split written -> healed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 20 | 0 | - | 0 | 0 | 0 | - | 0 | 0 | 0 | 0.964 -> 0.964 | 0.000 -> 0.000 |
+| rename | 20 | 15 | 0 | 15 | 15 | 0 | 0 | 15 | 0 | 15 | 0.964 -> 0.964 | 0.000 -> 0.000 |
+| rename-key | 20 | 20 | 0 | 20 | 20 | 0 | 0 | 20 | 1 | 21 | 0.151 -> 0.964 | 0.000 -> 0.000 |
+| newkind | 20 | 16 | 0 | 16 | 16 | 0 | 1 | 16 | 2 | 18 | 0.837 -> 0.938 | 0.000 -> 0.000 |
+| keyformat | 16 | 12 | 0 | 12 | 0 | 13 | 0 | 12 | 1 | 13 | 0.975 -> 0.975 | 0.263 -> 0.000 |
+
+Held-out (seed 202, run once, at the end):
+
+| drift | runs | found drifting | delay (windows) | repaired | additive | breaking | time to repair | healed | false alarms | repairs | F1 written -> healed | objects split written -> healed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 5 | 0 | - | 0 | 0 | 0 | - | 0 | 0 | 0 | 0.977 -> 0.977 | 0.000 -> 0.000 |
+| rename | 5 | 4 | 0 | 4 | 4 | 0 | 1 | 4 | 0 | 4 | 0.977 -> 0.977 | 0.000 -> 0.000 |
+| rename-key | 5 | 5 | 0 | 5 | 5 | 0 | 0 | 5 | 2 | 5 | 0.151 -> 0.977 | 0.000 -> 0.000 |
+| newkind | 5 | 4 | 1 | 4 | 4 | 0 | 1 | 4 | 1 | 5 | 0.846 -> 0.950 | 0.000 -> 0.000 |
+| keyformat | 4 | 3 | 0 | 3 | 0 | 3 | 0 | 3 | 0 | 3 | 0.992 -> 0.992 | 0.291 -> 0.000 |
+
+Not found or not repaired: a new kind of event about objects of a key of several fields (composite2: orphans are found
+by whole key values); a renamed attribute no event carries after the change (longlife: its subscriptions are created
+before it); a key's format changed in lives shorter than a window (overlap: no object is cut, nothing to repair). No
+additive drift was repaired by a breaking change, and with no drift nothing was repaired.

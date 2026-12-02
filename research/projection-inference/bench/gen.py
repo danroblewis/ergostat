@@ -30,7 +30,10 @@ The cases (``CASES``):
 Every event carries a ``meta`` block of things that are not objects: a constant (``schema``, ``env``), a per-event
 unique id (``request_id``), a few-valued host, a float.
 
-    python3 gen.py CASE OUT_DIR [--seed N] [--events N]
+    python3 gen.py CASE OUT_DIR [--seed N] [--events N] [--drift rename|rename-key|newkind|keyformat [--drift-at 0.5]]
+
+``--drift`` changes the record upstream from halfway on (``drift``): a field renamed, a new kind of event, a key's
+format; for the self-healing bench (heal.py).
 """
 
 from __future__ import annotations
@@ -516,6 +519,103 @@ def make(case: str, seed: int, events: int, days: float = 14.0) -> tuple[list, d
     return recs, key
 
 
+DRIFTS = ("rename", "rename-key", "newkind", "keyformat")
+
+
+def drift(recs: list, key: dict, how: str, seed: int, at: float = 0.5) -> tuple[list, dict]:
+    """The record changed upstream from ``at`` of its time on (the self-healing bench, modelling2 step 9), for the
+    first object type of the key; the answer key says what changed (``key["drift"]``), and what each event is about
+    is unchanged (an object stays itself, whatever its events now say):
+
+    - ``rename``: an attribute's field renamed (its last name part given another: ``customer`` -> ``customer_ref``);
+    - ``rename-key``: the key's field renamed alike, on every kind of event of the type;
+    - ``newkind``: a new kind of event about the type's objects (``<prefix>.noted``, the key under a field of its own,
+      ``ref``), after a third of their events, the object's state unchanged;
+    - ``keyformat``: the key's values written in another format (upper case, ``:`` for ``-``: ``ord-4f2a`` ->
+      ``ORD:4F2A``), the same objects."""
+    if how not in DRIFTS:
+        raise ValueError(f"drift: one of {', '.join(DRIFTS)}")
+    rng = random.Random(f"{seed}/drift/{how}")
+    tq = next(iter(key["types"]))
+    T = key["types"][tq]
+    cut = at * max(r[0] for r in recs)
+    paths = sorted({p for ps in T["keys"].values() for p in ps})
+    kpath = paths[0]
+    fams = set(T["keys"])
+
+    def mine(src, typ, of):
+        return f"{src}/{typ}" in fams and any(o[0] == tq for o in of)
+
+    def leaf_set(d: dict, path: str, fn):
+        parts = path.split(".")[1:]                       # (data.X.Y: under data)
+        cur = d
+        for x in parts[:-1]:
+            if not isinstance(cur.get(x), dict):
+                return d
+            cur[x] = dict(cur[x])
+            cur = cur[x]
+        if parts and parts[-1] in cur:
+            fn(cur, parts[-1])
+        return d
+
+    out = []
+    said = {"how": how, "at": round(cut, 3), "type": tq}
+    if how in ("rename", "rename-key"):
+        old = kpath if how == "rename-key" else next(p for p in T["attributes"] if p.startswith("data."))
+        new = old.rsplit(".", 1)[0] + "." + old.rsplit(".", 1)[1] + "_ref"
+        said.update(old=old, new=new)
+
+        def ren(cur, leaf):
+            cur[leaf + "_ref"] = cur.pop(leaf)
+        for t, src, typ, data, of in recs:
+            if t >= cut and mine(src, typ, of):
+                data = leaf_set(dict(data), old, ren)
+            out.append((t, src, typ, data, of))
+    elif how == "keyformat":
+        def val(data, path):
+            for x in path.split(".")[1:]:
+                data = data.get(x) if isinstance(data, dict) else None
+            return data
+        texts = [p for p in paths if any(isinstance(val(r[3], p), str) for r in recs[:2000] if mine(r[1], r[2], r[4]))]
+        if not texts:
+            raise ValueError("keyformat: the type's key holds no text (whole numbers have one format)")
+        kpath = texts[0]
+        said.update(field=kpath, format="upper case, ':' for '-'")
+
+        def fmt(cur, leaf):
+            v = cur[leaf]
+            if isinstance(v, str):
+                cur[leaf] = v.upper().replace("-", ":")
+        for t, src, typ, data, of in recs:
+            if t >= cut and mine(src, typ, of):
+                data = leaf_set(dict(data), kpath, fmt)
+            out.append((t, src, typ, data, of))
+    else:                                             # newkind
+        src0, typ0 = next(iter(fams)).split("/", 1)
+        newt = typ0.split(".")[0] + ".noted"
+        said.update(kind=f"{src0}/{newt}")
+        seen: dict = {}
+        for t, src, typ, data, of in recs:
+            out.append((t, src, typ, data, of))
+            if t < cut or not mine(src, typ, of):
+                continue
+            o = next(o for o in of if o[0] == tq)
+            seen[o[1]] = seen.get(o[1], 0) + 1
+            if rng.random() < 0.35:
+                kv = data
+                for x in kpath.split(".")[1:]:
+                    kv = kv.get(x) if isinstance(kv, dict) else None
+                if kv is None:
+                    continue
+                out.append((t + rng.uniform(1, 300), src0, newt,
+                            {"ref": kv, "note": rng.choice(["checked", "flagged", "audited"]),
+                             "by": f"agent{rng.randint(1, 9)}"}, [[tq, o[1], o[2]]]))
+        T["keys"][f"{src0}/{newt}"] = ["data.ref"]
+    out.sort(key=lambda r: r[0])
+    key = {**key, "drift": said}
+    return out, key
+
+
 def write(recs: list, key: dict, out: Path, seed: int, meta: bool = True) -> int:
     """events.jsonl, truth.jsonl and key.json under ``out``; each event given a ``meta`` block of non-objects."""
     out.mkdir(parents=True, exist_ok=True)
@@ -541,8 +641,12 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--events", type=int, default=20_000)
+    ap.add_argument("--drift", choices=DRIFTS, help="the record changed upstream halfway (the self-healing bench)")
+    ap.add_argument("--drift-at", type=float, default=0.5, help="the share of the record's time the drift starts at")
     a = ap.parse_args()
     recs, key = make(a.case, a.seed, a.events)
+    if a.drift:
+        recs, key = drift(recs, key, a.drift, a.seed, a.drift_at)
     n = write(recs, key, Path(a.out), a.seed)
     print(f"{a.case} seed {a.seed}: {n} events, {len(key['types'])} object types -> {a.out}")
 

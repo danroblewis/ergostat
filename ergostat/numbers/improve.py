@@ -67,6 +67,9 @@ RULES = {                   # the modelling rules a reason may cite, each with w
                      "(docs/MODELLING.md §9)",
     "first-order-drain": "Sterman ch. 8: an outflow is its stock over the time things stay",
     "moving-average-lag": "Sterman ch. 11.5: a moving average over L lags by L/2",
+    "projection-drift": "docs/proposals/modelling2-inference.md §6: a written projection whose score on the newest "
+                        "events fell (a change found against chance) is repaired by the cheapest compatible change; a "
+                        "breaking one is a new version beside the old",
 }
 URL = re.compile(r"^https?://\S+$")
 PATH_LINE = re.compile(r"^(?P<path>[^:\s][^:]*):(?P<a>\d+)(?:-(?P<b>\d+))?$")
@@ -305,6 +308,16 @@ class Evidence:
                                 if f.get("level") == "mismatch" or f.get("code") in rq.TAKEN_NOTES}
         return self._mismatches
 
+    def drifting(self, item: str) -> dict | None:
+        """A modelling2 candidate projection the healer found drifting (its newest event ``drifting``): ``{says,
+        projection, version}``; None when it is not drifting now."""
+        x = self.p.events.query(n=1, type="ergostat.candidate.*", item=item)
+        if not x or x[-1]["type"] != "ergostat.candidate.drifting":
+            return None
+        d = x[-1].get("data") or {}
+        return {"says": f"{item}: {d.get('why') or 'drifting'}", "projection": d.get("projection"),
+                "version": d.get("version")}
+
     def residuals(self) -> dict:
         if self._residuals is None:
             from .. import state
@@ -320,6 +333,11 @@ class Evidence:
             raise ProposeError("no evidence")
         ev = ev.strip()
         kind, _, what = ev.partition(":")
+        if kind == "drift":                              # modelling2's healer: a written projection found drifting
+            got = self.drifting(what)
+            if got is None:
+                raise ProposeError(f"{ev}: no candidate projection drifting by that item now")
+            return got["says"]
         if kind == "finding":
             got = self.findings()
             if what not in got:
@@ -393,6 +411,11 @@ class Evidence:
         ev = str(ev).strip()
         kind, _, what = ev.partition(":")
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
+        if kind == "drift":                              # the drifting projection itself, or its new version beside it
+            got = self.drifting(what) or {}
+            mine = {f"items.{got.get('projection')}", f"items.{got.get('version')}"} if got else set()
+            return None if mine & near else \
+                f"{ev}: about {got.get('projection')}, which the change does not touch (it touches {where})"
         if kind == "discovery":                          # about a stock the change touches, or one next to it
             from . import discovery as dv
             it = dv.cited(self.p, what, self.spec)
@@ -741,7 +764,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal", "grouping", "widens"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
+    for k in ("chain", "goal", "grouping", "widens", "heals"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]

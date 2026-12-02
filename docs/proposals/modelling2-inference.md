@@ -268,7 +268,30 @@ held-out suite without getting worse elsewhere.
    sample holds no autoscaler (four objects of ~1,450 events each, sampled by hash: aws-8 and aws-9 names, aws-11),
    nothing changes. Measured and not kept: the redraft on any change of the draft's kinds (held-out states -3/-5,
    mix-202 time).
-9. **Healing:** change-point detection and the cheapest compatible repair.
+9. **Healing:** change-point detection and the cheapest compatible repair. *Built 2026-12-02* (`projinfer/heal.py`;
+   `modelling2.heal_all`, run by the drift checker every minute). Each written projection is re-scored on the newest
+   window of the sample (fitness; each field still carried by the kinds of event reading it; events naming its objects
+   by value in a family that did not when it was written, the orphans; objects born mid-life, by a kind no object was
+   born by when written), one score, its level its score on the sample it was written on; a one-sided CUSUM finds a
+   drop (slack 0.05, alarm 0.15). Drifting, the cheapest repair that restores the score on the window is proposed
+   through the judge (evidence `drift:ergostat.candidate/ITEM`): additive in place (a new family keyed by the field
+   naming its objects; a field gone and a new one holding its values, by containment and shape, read `(old or new)`;
+   a state's new values), several together tried as one; only then breaking (a key whose format changed: read
+   lower-cased with its separators dropped) as a new version `NAME-v2` beside the old, the old one's candidate retired
+   once it is written. A breaking change is the owner's (`judge.owners`) while a stock, flow, auxiliary, goal,
+   dashboard or page reads the old one (`modelling2.dependents`), and under any policy short of `accept: all`.
+   Recorded on the candidate: `drifting` (score and parts), `healed` (what, kind, why, the score before and with it),
+   `written` again. Hysteresis: two windows at its level to be healthy again, three windows before another repair,
+   never a repair undone. No repair for two windows: drafted again in shadow, a new key a new version.
+   On the bench (`bench/heal.py`: `gen.py --drift` changes the record halfway: a field renamed, the key's field renamed,
+   a new kind of event about the objects, the key's format; projections inferred on the first 40% of the record and
+   written, then 24 windows to the end, every repair written as `accept: all` writes it; tuning seeds 101, 103-105,
+   held-out 202 run once at the end, five cases each): see the bench README for the tables. Every additive drift was
+   repaired additively (nothing breaking), in the window of the change or the next; the key-format drift was repaired
+   breaking (objects cut in two: 26% and 29% of them, then none); no drift, no repair. Not repaired: a new kind of
+   event about objects of a key of several fields (composite2; orphans are found by whole key values), a renamed
+   attribute no event carries after the change (longlife's subscriptions are created before it), a key whose format
+   changed in short lives (overlap's orders: no object is cut, nothing to repair); integer keys have one format.
 10. **The medium and large sizes** of the bench (up to 1M events), for speed: a batch of 1,000 events should cost well
     under a second.
 

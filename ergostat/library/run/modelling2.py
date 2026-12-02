@@ -602,6 +602,8 @@ def draft_candidates(p, path=None) -> dict:
     from ...numbers.projinfer import draft as dr
     for ident, d in drafts.items():
         old = cands.get(ident)
+        if old and old["state"] == "drifting" and not old.get("reinfer"):
+            continue                                       # the healer has it: the cheapest repair first
         if old and old["state"] in ("written", "validated") and not (
                 REDRAFT and old["state"] == "validated" and not old.get("change") and old.get("classes") is not None
                 and not set(old["classes"]) & set(d["classes"])):
@@ -619,8 +621,7 @@ def draft_candidates(p, path=None) -> dict:
                 old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected"):
             continue                                       # nothing new since it was drafted (or a quarter more)
         other = REDRAFT and bool(old and old["state"] not in ("written", "drifting") and not old.get("change")
-                                 and not old.get("was_written") and old.get("classes") is not None
-                                 and not set(old["classes"]) & set(d["classes"]))
+                     and not old.get("was_written") and old.get("classes") is not None and not set(old["classes"]) & set(d["classes"]))
         name = old["name"] if old and not other else d["name"]     # (another object under its id: named as drafted)
         if not old or other and name != old["name"]:
             names.discard(old["name"] if old else None)
@@ -871,6 +872,7 @@ def write_all(p, path=None) -> dict:
             s = ch.get("state")
             if s in ("accepted", "verified"):
                 x["state"] = "written"
+                x["written_key"], x["reinfer"] = x.get("key"), None
                 put(p, CANDIDATE, x["item"], "written", {"change": pr.item_of(x["change"]), "why": None})
                 out["written"] += 1
             elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
@@ -928,6 +930,10 @@ def write_all(p, path=None) -> dict:
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
+        if x.get("reinfer") and x.get("written_key") is not None and x.get("key") != x["written_key"] \
+                and not x.get("breaking_of"):
+            # drafted again in shadow after healing found no repair, with another key: breaking, a new version beside
+            x["breaking_of"], x["name"] = x["name"], _version(spec, x["name"])
         ready.append((x, mine))
     together = [r for r in ready if not r[0].get("alone")]
     groups = ([together] if len(together) > 1 else [[r] for r in together]) + [[r] for r in ready if r[0].get("alone")]
@@ -940,6 +946,13 @@ def write_all(p, path=None) -> dict:
                                            "says": f"a projection {x['name']} inferred by modelling2's programs (no "
                                                    f"AI): fitness {x.get('fitness')} on {x.get('events')} sampled "
                                                    f"events, no violation", "confidence": 0.7})
+            if x.get("breaking_of"):
+                deps = dependents(spec, x["breaking_of"])
+                owner = (f"{', '.join(deps[:5])} read {x['breaking_of']}'s shape" if deps else
+                         None if _accept_all(spec) else "a breaking change waits for the owner")
+                raw["heals"] = {"what": "re-inferred", "kind": "breaking", "projection": x["breaking_of"],
+                                "version": x["name"], "dependents": deps, "why": "no additive repair restored it",
+                                **({"owner": owner} if owner else {})}
         else:
             raw = several(p, [g[0] for g in group], sorted({i for g in group for i in g[1]}))
         got = im.submit(p, by, raw, run=os.environ.get("ERGOSTAT_RUN") or None)
@@ -1044,9 +1057,8 @@ def drift(argv: list[str]) -> int:
 
 
 def drift_all(p, fitness: float, path=None) -> dict:
-    """Each written candidate held against the newest sample, as the model has it now: drifting (back to the
-    validator, which drafts it again from the newest sample) when its fitness falls under ``fitness`` with hysteresis
-    (a tenth under), or it has violations."""
+    """Each written candidate held against the newest sample, as the model has it now (its violations, the sensor of
+    no-drift), then healed (``heal_all``): re-scored on the newest window, watched for a change, repaired."""
     from ...numbers.projinfer import draft as dr
     st = _store()
     spec = p.model.spec
@@ -1056,23 +1068,210 @@ def drift_all(p, fitness: float, path=None) -> dict:
         evs = st.sample_events(c)
     before = snapshot(cands)
     for x in cands.values():
-        if x["state"] != "written" or x["name"] not in (spec.items or {}):
+        if x["state"] not in ("written", "drifting") or x["name"] not in (spec.items or {}):
             continue
         mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
-        target = {e["id"] for e in mine}
-        got = dr.validate(spec.items[x["name"]], mine, target)
+        got = dr.validate(spec.items[x["name"]], mine, {e["id"] for e in mine})
         out["checked"] += 1
         out["violations"] += got["violations"]
         x["drift"] = got
-        if got["fitness"] < fitness - 0.1 or got["violations"] > 0:
-            x["state"], x["was_written"] = "drifting", True
-            put(p, CANDIDATE, x["item"], "drifting", {"fitness": got["fitness"], "violations": got["violations"],
-                                                      "why": "fell short on the newest events"})
-            out["drifting"] += 1
     saved(p, path, cands, before)
+    got = heal_all(p, path)
+    out["drifting"] = got["drifting"]
+    out["healing"] = got
     with st.opened(p, path) as c:
         st.set_meta(c, "violations", out["violations"])
     return out
+
+
+WINDOW_LEAST = 50            # new sampled events a healing window needs (fewer: it waits for more)
+REINFER = 2                  # windows drifting with no repair before the projection is drafted again (in shadow)
+
+
+def dependents(spec, name: str) -> list[str]:
+    """What reads projection ``name``'s shape: the stocks, flows and auxiliaries counting its items, the goals on them,
+    and the dashboards and pages naming it (and its own dashboards). A breaking change of it waits for the owner while
+    any does."""
+    out = []
+    parts = []
+    for kind, table in (("stock", spec.stocks), ("flow", spec.flows), ("auxiliary", spec.auxiliaries)):
+        for n, x in (table or {}).items():
+            if any(s.items and s.items.get("kind") == name for s in x.sensors.values()):
+                parts.append(f"{kind}.{n}")
+                out.append(f"{kind}.{n}")
+    for g, x in (spec.goals or {}).items():
+        if any(str(r) in parts or str(r).endswith(tuple("." + q.split(".", 1)[1] for q in parts))
+               for r in [getattr(x, "of", None)] if r is not None):
+            out.append(f"goal.{g}")
+    for what, table in (("dashboard", getattr(spec, "dashboards", None) or {}),
+                        ("page", getattr(spec, "pages", None) or {})):
+        for n, d in table.items():
+            if re.search(rf"\b{re.escape(name)}\b", repr(d)):
+                out.append(f"{what}.{n}")
+    k = (spec.items or {}).get(name)
+    if k is not None and getattr(k, "dashboards", None):
+        out.append(f"projection.{name}.dashboards")
+    return out
+
+
+def _version(spec, name: str) -> str:
+    base = re.sub(r"-v\d+$", "", name)
+    n = 2
+    while f"{base}-v{n}" in (spec.items or {}):
+        n += 1
+    return f"{base}-v{n}"
+
+
+def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
+    """The repair as a change to the projections, through the judge: an additive one written over the projection in
+    place (``widens`` it: judged on what it keeps explained); a breaking one a new version beside it, the old kept (and
+    retired later), waiting for the owner unless ``accept: all`` and nothing reads the old shape."""
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    name = x["name"]
+    if r["kind"] == "additive":
+        said = f"# inferred: {PENDING} (healed by modelling2's programs: {r['what']})\n"
+        edit, _, _ = trying.placed(p, spec, name, said + r["text"])
+        return {"kind": "structure", "parts": [f"items.{name}"],
+                "title": f"projection {name} healed ({r['what']})"[:200],
+                "edit": {"files": [edit.as_dict()]}, "drafted": {name: said + r["text"]}, "confidence": 0.7,
+                "widens": {"keep": name, "remove": []},
+                "heals": {"what": r["what"], "kind": "additive", "projection": name, "why": r["why"][:400]},
+                "reasons": [{"says": f"projection {name} drifted on the newest events (its score {r['before']} -> "
+                                     f"{r['after']} with this repair): {r['why']}"[:600], "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
+    new = _version(spec, name)
+    deps = dependents(spec, name)
+    said = (f"# inferred: {PENDING} (a new version of {name} by modelling2's programs: {r['what']}; {name} retired "
+            f"later)\n")
+    edit, _, _ = trying.placed(p, spec, new, said + r["text"])
+    owner = (f"{', '.join(deps[:5])} read{'s' if len(deps) == 1 else ''} {name}'s shape" if deps else
+             None if accept_all else "a breaking change waits for the owner")
+    return {"kind": "structure", "parts": [f"items.{new}"],
+            "title": f"projection {new}: a new version of {name} ({r['what']})"[:200],
+            "edit": {"files": [edit.as_dict()]}, "drafted": {new: said + r["text"]}, "confidence": 0.6,
+            "widens": {"keep": new, "remove": []},
+            "heals": {"what": r["what"], "kind": "breaking", "projection": name, "version": new,
+                      "why": r["why"][:400], "dependents": deps, **({"owner": owner} if owner else {})},
+            "reasons": [{"says": f"projection {name} drifted on the newest events and no additive repair restores it "
+                                 f"(score {r['before']} -> {r['after']} as {new}): {r['why']}"[:600],
+                         "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
+
+
+def heal_all(p, path=None) -> dict:
+    """Self-healing (projinfer/heal.py): each written projection re-scored on the newest window of the sample (the
+    events sampled since its last window), its score watched (a CUSUM, with hysteresis), and, drifting, the cheapest
+    compatible repair proposed through the judge: additive (a new kind of event, a renamed field, a new state) in
+    place; breaking (a key whose format changed) as a new version beside it. Each healing recorded on the candidate
+    (``healed``: what and why) when its change is written. Drifting with no repair for ``REINFER`` windows: drafted
+    again in shadow (``reinfer``)."""
+    import os
+
+    from ...numbers import improve as im
+    from ...numbers import proposals as pr
+    from ...numbers.projinfer import heal as hl
+    from ...spec import trying
+    st = _store()
+    spec = p.model.spec
+    out = {"windows": 0, "drifting": 0, "proposed": 0, "healed": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        mems = st.meta(c, "heal", {})
+        evs = st.sample_events(c)
+    before = snapshot(cands)
+    changes = pr.stored(p) if any((x.get("healing") or {}).get("change") for x in cands.values()) else {}
+    accept_all = _accept_all(spec)
+    for x in cands.values():
+        if x["state"] not in ("written", "drifting") or x["name"] not in (spec.items or {}):
+            continue
+        name = x["name"]
+        mem = mems.setdefault(x["id"], {})
+        hg = x.get("healing") or {}
+        if hg.get("change"):                                  # a repair with the judge: followed
+            s = (changes.get(hg["change"]) or {}).get("state")
+            if s in ("accepted", "verified"):
+                put(p, CANDIDATE, x["item"], "healed", {"what": hg["what"], "kind": hg["kind"], "why": hg["why"],
+                                                        "change": pr.item_of(hg["change"]),
+                                                        "version": hg.get("version"), "score": [hg.get("before"),
+                                                                                                hg.get("after")]})
+                if hg["kind"] == "additive":
+                    x["yaml"] = hg["text"]
+                    hl.adopt(mem, int(mem.get("t", 0)), hg, hg["text"], lambda t: None, [])
+                    x["state"] = "written"
+                    put(p, CANDIDATE, x["item"], "written", {"why": f"healed: {hg['what']}"})
+                else:                                         # its new version written beside it: this one retired
+                    x["state"] = "retired"
+                    put(p, CANDIDATE, x["item"], "retired", {"why": f"superseded by its new version "
+                                                                    f"{hg.get('version')} ({hg['what']})"})
+                x["healing"] = None
+                out["healed"] += 1
+            elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
+                x["healing"] = {**hg, "change": None, "refused": s}
+            continue
+        text = x.get("yaml")
+        if not text:
+            continue
+
+        def comp(t, name=name):
+            after, _, errors = trying.compiled(p, name, t)
+            return None if errors or after is None else after.items.get(name)
+        if "ref" not in mem:                                  # its reference: the sample as it was when written
+            hl.begin(mem, text, spec.items[name], evs)
+            mem["seq"] = max((int(e.get("seq") or 0) for e in evs), default=0)
+            continue
+        win = [e for e in evs if int(e.get("seq") or 0) > int(mem.get("seq") or 0)]
+        if len(win) < WINDOW_LEAST:
+            continue
+        mem["t"] = t = int(mem.get("t", 0)) + 1
+        mem["seq"] = max(int(e.get("seq") or 0) for e in win)
+        got = hl.step(mem, text, comp, win, t)
+        out["windows"] += 1
+        h = got["health"] or {}
+        if got["event"] == "drift":
+            x["state"] = "drifting"
+            put(p, CANDIDATE, x["item"], "drifting", {"why": "its score fell on the newest events (a change found: "
+                                                             f"CUSUM {mem['watch']['cusum']:.2f})",
+                                                      "score": h.get("score"), "parts": h.get("parts"),
+                                                      "projection": name})
+        elif got["event"] == "healed" and x["state"] == "drifting":
+            x["state"] = "written"
+            put(p, CANDIDATE, x["item"], "written", {"why": "back at its level on the newest events"})
+        if x["state"] == "drifting":
+            out["drifting"] += 1
+        r = got["repair"]
+        if r is None:
+            if x["state"] == "drifting" and t - int(mem["watch"].get("since") or t) >= REINFER:
+                x["reinfer"] = x["was_written"] = True        # no repair: drafted again in shadow
+            continue
+        try:
+            raw = _heal_change(p, spec, x, r, accept_all)
+            put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair found: {r['what']} ({r['kind']}): {r['why']}"[:500],
+                                                      "projection": name, "version": raw["heals"].get("version"),
+                                                      "score": [r["before"], r["after"]]})
+            got_ = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "drift-checker", raw,
+                             run=os.environ.get("ERGOSTAT_RUN") or None)
+        except Exception as e:                                # noqa: BLE001 - one that cannot be made is said
+            got_ = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
+        if got_["status"] == "not-proposed":
+            note(f"heal: {name}: {r['what']} not proposed: {got_['why']}")
+            continue
+        x["healing"] = {"change": got_["id"], "what": r["what"], "kind": r["kind"], "why": r["why"][:400],
+                        "text": r["text"] if r["kind"] == "additive" else None, "norm": r.get("norm"),
+                        "version": raw["heals"].get("version"), "before": r["before"], "after": r["after"],
+                        "owner": raw["heals"].get("owner")}
+        put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair proposed: {r['what']} ({r['kind']})",
+                                                  "change": pr.item_of(got_["id"]), "repair": r["why"][:400],
+                                                  "projection": name, "version": raw["heals"].get("version"),
+                                                  "for_owner": raw["heals"].get("owner")})
+        out["proposed"] += 1
+    saved(p, path, cands, before)
+    with st.opened(p, path) as c:
+        st.set_meta(c, "heal", mems)
+    return out
+
+
+def _accept_all(spec) -> bool:
+    """Whether the judge writes every change it passes (``accept: all``)."""
+    return bool(getattr(getattr(spec, "improve", None), "everything", False))
 
 
 # ---- the sensors of coverage

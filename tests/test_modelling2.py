@@ -1165,3 +1165,117 @@ def test_an_object_reporting_its_status_on_a_beat_is_not_a_metric_series():
     assert reads and all(v["reading"] for v in reads), reads
     st_ = inf.status_stats(rows, times, {k: ix for k, ix in hpa[0]["_item_rows"].items()}, v["key"])
     assert inf.reports_status(st_) and st_["state"] >= 1 and st_["attrs"] >= 1, st_
+
+
+def _drift_orders(p: Project, start: int, n: int, at: float, how: str) -> None:
+    """More orders after the change upstream: ``rename`` (customer -> customer_ref), ``newkind`` (an order.noted
+    event naming each order by ``ref``), ``keyformat`` (ORD:1000 for ord-1000)."""
+    rng = random.Random(start)
+    if how == "keyformat":                         # the orders under way when it changed: their next event in the new form
+        for i in range(start - n, start):
+            p.events.add("order.shipped", source="shop", at=at + start * 30 - 5 + rng.random(),
+                         data={"order_id": f"ORD:{1000 + i}", "status": "shipped", "total": round(10 + i * 1.5, 2),
+                               "customer": f"cust-{i % 7}"})
+    for i in range(start, start + n):
+        oid, cust = f"ord-{1000 + i}", f"cust-{i % 7}"
+        if how == "keyformat":
+            oid = oid.upper().replace("-", ":")
+        steps = ["created", "paid", "shipped"] if i % 9 else ["created", "cancelled"]
+        for k, s in enumerate(steps):
+            d = {"order_id": oid, "status": s, "total": round(10 + i * 1.5, 2)}
+            d["customer_ref" if how == "rename" else "customer"] = cust
+            p.events.add(f"order.{s}", source="shop", at=at + i * 30 + k * 7 + rng.random(), data=d)
+            if how == "newkind" and k == 1:
+                p.events.add("order.noted", source="shop", at=at + i * 30 + k * 7 + 3, data={"ref": oid, "note": "ok"})
+
+
+def _written_orders(tmp_path, monkeypatch, with_="{accept: all}") -> Project:
+    p = project(tmp_path, with_)
+    orders(p, 60, at=time.time() - 7200)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    p = again(p)
+    assert "order" in p.model.spec.items
+    assert m2.main(["drift"]) == 0                     # the healer's reference: the sample it was written on
+    return p
+
+
+def _heal(p: Project, how: str, rounds: int = 4) -> Project:
+    t = time.time() - 3600
+    for r in range(rounds):
+        _drift_orders(p, 60 + r * 30, 30, t, how)
+        assert m2.main(["fold"]) == 0 and m2.main(["drift"]) == 0
+        jd.run(p, "judge")
+        p = again(p)
+    assert m2.main(["drift"]) == 0
+    return again(p)
+
+
+def test_a_renamed_field_is_healed_in_place_by_its_values(tmp_path, monkeypatch):
+    """Upstream renames customer to customer_ref: the healer finds the order projection's score fell (the field no
+    longer carried), finds the new field by its values (the same customers), and writes (old or new) through the judge
+    under accept: all, additive: the projection keeps its name and its items, and the candidate says healed, what and
+    why."""
+    p = _written_orders(tmp_path, monkeypatch)
+    p = _heal(p, "rename")
+    text = (tmp_path / "ergostat.yaml").read_text()
+    assert "data.customer or data.customer_ref" in text, text
+    healed = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.healed")]
+    assert healed and healed[0]["what"] == "renamed-field" and healed[0]["kind"] == "additive", healed
+    assert "customer_ref" in healed[0]["why"]
+    assert not [n for n in p.model.spec.items if n.startswith("order-v")]    # nothing breaking
+    from ergostat.spec import workbench as wb
+    items, *_ = wb.fold_all(p.model.spec.items["order"], p.events.query(n=None, source="shop"))
+    late = [it for k, it in items.items() if int(str(k).split("-")[-1]) >= 1060]
+    assert late and all(it.fields.get("customer") for it in late)
+
+
+def test_a_new_kind_of_event_about_its_objects_is_added(tmp_path, monkeypatch):
+    p = _written_orders(tmp_path, monkeypatch)
+    p = _heal(p, "newkind")
+    healed = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.healed")]
+    assert healed and healed[0]["what"].startswith("new-kind"), healed
+    k = p.model.spec.items["order"]
+    e = next(x for x in p.events.query(n=None, type="order.noted"))
+    assert k.reads(e) and k.keys_of(e) == [e["data"]["ref"]]
+
+
+def test_a_key_format_change_is_a_new_version_beside_the_old_and_waits_while_a_goal_reads_it(tmp_path, monkeypatch):
+    """The key's format changes upstream (ORD:1000 for ord-1000): no additive repair restores the score (objects born
+    mid-life), so a breaking change is proposed, a new version beside the old; under accept: all it is written unless
+    something reads the old projection: with a stock counting its items, it waits for the owner."""
+    from ergostat.library.run import modelling2 as m2_
+    p = _written_orders(tmp_path, monkeypatch)
+    model = tmp_path / "ergostat.yaml"
+    model.write_text(model.read_text() + "stocks:\n  open-orders:\n    unit: orders\n    sensor:\n"
+                                         "      projection: order\n      state: created\n")
+    p = again(p)
+    assert m2_.dependents(p.model.spec, "order") == ["stock.open-orders"]
+    p = _heal(p, "keyformat")
+    made = [x for x in pr.stored(p).values() if (x.get("heals") or {}).get("kind") == "breaking"]
+    assert made, [x.get("title") for x in pr.stored(p).values()]
+    assert made[0]["heals"]["version"] == "order-v2" and made[0]["heals"]["owner"]
+    assert "order-v2" not in p.model.spec.items                  # the owner's: never written by policy
+    assert jd.owners(made[0], everything=True)
+
+
+def test_without_change_nothing_is_healed(tmp_path, monkeypatch):
+    p = _written_orders(tmp_path, monkeypatch)
+    t = time.time() - 3600
+    for r in range(4):
+        _drift_orders(p, 60 + r * 30, 30, t, "none")
+        assert m2.main(["fold"]) == 0 and m2.main(["drift"]) == 0
+    assert not p.events.query(n=None, type="ergostat.candidate.drifting")
+    assert not [x for x in pr.stored(p).values() if x.get("heals")]
+
+
+def test_a_key_format_change_with_nothing_reading_it_is_written_as_a_new_version_under_accept_all(tmp_path, monkeypatch):
+    p = _written_orders(tmp_path, monkeypatch)
+    p = _heal(p, "keyformat")
+    assert "order-v2" in p.model.spec.items and "order" in p.model.spec.items      # beside the old, not over it
+    k = p.model.spec.items["order-v2"]
+    e = p.events.query(n=None, source="shop")
+    assert {x for ev in e if k.reads(ev) for x in k.keys_of(ev)} >= {"ord1061"}  # ORD:1061 and ord-1061: one object
+    healed = [x["data"] for x in p.events.query(n=None, type="ergostat.candidate.healed")]
+    assert healed and healed[0]["kind"] == "breaking" and healed[0]["version"] == "order-v2"
+    assert p.events.query(n=1, type="ergostat.candidate.retired")

@@ -824,7 +824,11 @@ def owners(x: dict, accept: dict | None = None, everything: bool = False) -> boo
     so the record vouches for nothing). A drafted one (``drafted``) under an explicit ``auto`` for its kind (``accept``)
     is the policy's: a projection drafted (passed on structure alone or on the events it takes), a chain drafted of
     its own new stocks (``new_chain``), a goal suggested on it. A removal, or a rewiring of what the model already
-    chains, stays the owner's; unless ``everything`` (``accept: all``): then nothing is the owner's alone."""
+    chains, stays the owner's; unless ``everything`` (``accept: all``): then nothing is the owner's alone. A breaking
+    change modelling2's healer proposes (``heals``: a new version of a projection) while goals or pages read the old
+    shape (or under a policy short of ``all``) is the owner's, whatever the policy."""
+    if (x.get("heals") or {}).get("owner"):
+        return True
     if everything:
         return False
     if removes(x) or (x.get("kind") == REDESIGN and bool(x.get("control"))):

@@ -1,0 +1,585 @@
+"""Self-healing of written projections (modelling2 step 9; docs/proposals/modelling2-inference.md §6): a control loop
+on each written projection.
+
+- **Sensor** (``health``): the projection re-scored on the newest window of events: its *fitness* (the share of the
+  events it reads that it takes with a key), each declared field's *coverage* (the share of the objects born in the
+  window that have it, against the share it had when written), its *orphans* (events naming one of its objects, by
+  value in any field, that it does not take: a kind of event it does not know), and its *mid-life births* (objects
+  first seen in the window in a state no object was born in when it was written: one object cut in two, a broken key,
+  conservation broken). One number, ``score``, their product: 1 for a projection that holds.
+- **Detection** (``Watch``): a one-sided CUSUM on that score against its level when written (Page's: the sum of the
+  drops beyond a slack, ``SLACK``, reset at zero), an alarm past ``ALARM``. Hysteresis: a projection drifting is
+  healthy again only after ``SETTLE`` windows back at its level; one repaired is not repaired again for ``COOLDOWN``
+  windows; a repair is never undone (no flip-flop).
+- **Repair** (``repairs``), the cheapest compatible first, each additive (old items stay valid):
+  1. *a new kind of event*: orphans of one family (source and type) the projection does not read, nine in ten
+     naming its objects under one field: the family added to its ``query:`` and a kind of event for it, keyed by
+     that field;
+  2. *a renamed field*: a field the projection reads, gone from its kind's events, and a new field in its place whose
+     values are the old one's (containment of the values, the shape of the values): read as ``(old or new)``;
+  3. *a new state*: a state field's new values added to its states.
+  Only when none restores the score: a re-inference in shadow and a *breaking* change, proposed as a new version
+  beside the old (the old retired later): ``breaking`` (here, a key whose format changed, read through a
+  normalisation found by its values: the objects cut in two by the new format meet again).
+
+Names never decide: a field is found by its values, as everywhere in projinfer. Standard library only; the projection
+language is read through a compiled kind (``compile(text) -> kind or None``) and ``spec.workbench.fold_all``."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+
+import yaml
+
+from . import flat
+from . import infer as inf
+
+SLACK = 0.05          # a drop of the score a window under this is noise (CUSUM's k)
+ALARM = 0.15          # the CUSUM past this: a change (CUSUM's h)
+SETTLE = 2            # windows back at the level before a drifting projection is healthy again
+COOLDOWN = 3          # windows after a repair before the same projection is repaired again
+BASELINE = 2          # windows before the level is set
+LEAST = 5             # events of a window a decision needs
+KEEP = 20_000         # its objects' keys kept (the newest)
+VALUES = 2_000        # values kept of each field it reads, when written
+ORPHAN_FIELD = 0.9    # orphans of a family naming its objects under one field, at least
+CONTAIN = 0.3         # a new field's values found among the old field's (or its objects' keys), at least
+PATH = re.compile(r"\bdata(?:\.[A-Za-z_][A-Za-z0-9_]*|\[(?:'[^']*'|\"[^\"]*\")\])+")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The projection's text
+
+
+def body_of(text: str) -> dict:
+    b = yaml.safe_load(text) or {}
+    return b if isinstance(b, dict) else {}
+
+
+def dump(body: dict) -> str:
+    return yaml.safe_dump(body, sort_keys=False, width=200, allow_unicode=True)
+
+
+def key_fields(body: dict) -> list[str]:
+    k = body.get("key")
+    return [str(x) for x in k] if isinstance(k, list) else [str(k)] if k else []
+
+
+def paths_in(expr) -> list[str]:
+    """The flattened paths (``data.a.b``) an expression reads."""
+    out = []
+    for m in PATH.finditer(str(expr or "")):
+        s = re.sub(r"\[(?:'([^']*)'|\"([^\"]*)\")\]", lambda x: "." + (x.group(1) or x.group(2) or ""), m.group(0))
+        out.append(s)
+    return out
+
+
+def reads(body: dict) -> dict:
+    """``{kind of event: {field: [path, ...]}}``: the paths each of its kinds of event reads for each field."""
+    out = {}
+    for kn, ev in (body.get("events") or {}).items():
+        if isinstance(ev, dict):
+            out[kn] = {f: paths_in(e) for f, e in ev.items() if f != "when" and isinstance(e, str)}
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The sensor
+
+
+def _flat(e: dict, memo: dict) -> dict:
+    i = e.get("id")
+    if i not in memo:
+        memo[i] = {p: v for p, v in flat.flatten(e).items() if p.startswith("data.")}
+    return memo[i]
+
+
+def _scalars(v):
+    if isinstance(v, tuple):
+        return [x for x in v if isinstance(x, (str, int)) and not isinstance(x, bool)]
+    return [v] if isinstance(v, (str, int)) and not isinstance(v, bool) else []
+
+
+def fold(kind, evs: list[dict]):
+    from ...spec import workbench as wb
+    return wb.fold_all(kind, evs)
+
+
+def carried(body: dict, evs: list[dict], took: dict, memo: dict) -> dict:
+    """``{kind: {field: share}}``: the share of each kind of event's events carrying a path its field is read from."""
+    rd = reads(body)
+    n, have = Counter(), defaultdict(Counter)
+    for e in evs:
+        kn = took.get(e["id"])
+        if not kn or kn not in rd:
+            continue
+        row = _flat(e, memo)
+        n[kn] += 1
+        for f, ps in rd[kn].items():
+            if ps and any(row.get(p) is not None for p in ps):
+                have[kn][f] += 1
+    return {kn: {"n": n[kn], **{f: round(have[kn][f] / n[kn], 4) for f, ps in rd[kn].items() if ps}} for kn in n}
+
+
+def names(keys: set) -> set:
+    """Its objects' keys that can name them anywhere: an id (three characters or more, not a small number), of a
+    projection of ``LEAST`` objects or more. A projection of a few objects keyed by a host or a constant (``h1``,
+    ``3``) names nothing found by value elsewhere: none."""
+    if len(keys) < LEAST:
+        return set()
+    return {k for k in keys if len(k) >= 3 and not (k.isdigit() and len(k) < 4)}
+
+
+def firsts(by_key: dict, took: dict) -> dict:
+    """Each object's first kind of event (the one it was born by)."""
+    return {k: took.get(min(es, key=lambda e: (e.get("time") or 0.0, e.get("seq") or 0))["id"]) for k, es in by_key.items()
+            if es}
+
+
+def profile(body: dict, kind, evs: list[dict], memo: dict | None = None) -> dict:
+    """What the projection is like when written (its level's reference): each declared field's coverage of the objects
+    born, the states its objects are born in, each kind of event's fields (the paths most of its events carry), and
+    the values of each path it reads (``VALUES`` at most)."""
+    memo = {} if memo is None else memo
+    items, by_key, took, _, _ = fold(kind, evs)
+    cov = carried(body, evs, took, memo)
+    starts = sorted({str(firsts(by_key, took).get(k)) for k in items})
+    shape: dict = defaultdict(Counter)
+    n = Counter()
+    vals: dict = defaultdict(set)
+    want = {p for f in reads(body).values() for ps in f.values() for p in ps}
+    for e in evs:
+        kn = took.get(e["id"])
+        if not kn:
+            continue
+        row = _flat(e, memo)
+        n[kn] += 1
+        shape[kn].update(row.keys())
+        for p in want:
+            for x in _scalars(row.get(p)):
+                if len(vals[p]) < VALUES:
+                    vals[p].add(str(x))
+    mine = names({str(k) for k in items})
+    keyed = {e["id"] for es in by_key.values() for e in es}
+    naming = set()
+    for e in evs:
+        if e["id"] in keyed or (e.get("source"), e.get("type")) in naming:
+            continue
+        row = _flat(e, memo)
+        if any(str(x) in mine for v in row.values() for x in _scalars(v)):
+            naming.add((e.get("source"), e.get("type")))
+    return {"coverage": cov, "starts": starts, "naming": sorted([list(x) for x in naming], key=str),
+            "shape": {kn: sorted(p for p, k in c.items() if k >= 0.5 * n[kn]) for kn, c in shape.items()},
+            "values": {p: sorted(v) for p, v in vals.items()},
+            "keys": sorted(str(k) for k in items)[-KEEP:]}
+
+
+def health(body: dict, kind, evs: list[dict], ref: dict, known: set, memo: dict | None = None) -> dict:
+    """The projection on one window of events (``evs``: every event of the window, of any kind): ``score`` and its
+    parts, and what they rest on (the orphans by family, the kinds of event missing a field)."""
+    memo = {} if memo is None else memo
+    items, by_key, took, remainder, unkeyed = fold(kind, evs)
+    readn = len(took)
+    keyed = {e["id"] for es in by_key.values() for e in es}
+    fitness = len(keyed) / readn if readn else None
+    new = [it for k, it in items.items() if str(k) not in known]
+    now = carried(body, evs, took, memo)
+    cov = {}
+    for kn, fs in (ref.get("coverage") or {}).items():
+        x = now.get(kn) or {}
+        if (x.get("n") or 0) < LEAST:
+            continue
+        for f, was in fs.items():
+            if f != "n" and was >= 0.9:
+                cov[(kn, f)] = min(1.0, (x.get(f) or 0.0) / was)
+    starts = set(ref.get("starts") or [])
+    first = firsts(by_key, took)
+    mid = [it for k, it in items.items() if str(k) not in known and starts and str(first.get(k)) not in starts]
+    midlife = len(mid) / len(new) if len(new) >= LEAST and starts else None
+    mine = names(known | {str(k) for k in items})
+    orphans: dict = defaultdict(lambda: Counter())
+    on = Counter()
+    naming = {tuple(x) for x in ref.get("naming") or []}
+    for e in evs:
+        if e["id"] in keyed or not mine or (e.get("source"), e.get("type")) in naming:
+            continue                                  # (a family that named its objects when written: a link to them)
+        row = _flat(e, memo)
+        hit = [p for p, v in row.items() for x in _scalars(v) if str(x) in mine]
+        if hit:
+            fam = (e.get("source"), e.get("type"))
+            on[fam] += 1
+            for p in set(hit):
+                orphans[fam][p] += 1
+    nor = sum(on.values())
+    orphan = nor / (nor + len(keyed)) if nor + len(keyed) >= LEAST else None
+    parts = {"fitness": fitness, "coverage": min(cov.values()) if cov else None, "orphans": orphan,
+             "midlife": midlife}
+    score = 1.0
+    if fitness is not None and readn >= LEAST:
+        score *= fitness
+    if parts["coverage"] is not None:
+        score *= parts["coverage"]
+    if orphan is not None:
+        score *= 1 - orphan
+    if midlife is not None:
+        score *= 1 - midlife
+    return {"score": round(score, 4), "parts": {k: (None if v is None else round(v, 4)) for k, v in parts.items()},
+            "read": readn, "keyed": len(keyed), "objects": len(items), "new": len(new),
+            "orphans_by": {f"{s}\x1f{t}": {"n": on[(s, t)], "fields": dict(c)} for (s, t), c in orphans.items()},
+            "_items": items, "_took": took, "_mid": [str(it.id) for it in mid]}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Detection
+
+
+class Watch:
+    """The CUSUM of one projection's score, with its hysteresis, kept as a plain dict (``state``)."""
+
+    def __init__(self, state: dict | None = None):
+        self.s = state or {"n": 0, "level": None, "first": [], "cusum": 0.0, "mode": "healthy", "since": None,
+                           "good": 0, "repaired": None, "repairs": [], "series": []}
+
+    def see(self, t: int, score: float) -> str | None:
+        """One window's score: ``"drift"`` on a change found, ``"healed"`` once back at the level for ``SETTLE``
+        windows, else None."""
+        s = self.s
+        s["n"] += 1
+        s["series"] = (s["series"] + [round(score, 4)])[-200:]
+        if s["level"] is None:
+            s["first"].append(score)
+            if len(s["first"]) >= BASELINE:
+                s["level"] = sum(s["first"]) / len(s["first"])
+            return None
+        s["cusum"] = max(0.0, s["cusum"] + (s["level"] - score) - SLACK)
+        ok = score >= s["level"] - SLACK
+        if s["mode"] == "healthy":
+            if s["cusum"] > ALARM:
+                s.update(mode="drifting", since=t, good=0)
+                return "drift"
+            if ok:                                   # the level follows a projection that holds, slowly
+                s["level"] = 0.9 * s["level"] + 0.1 * score
+            return None
+        s["good"] = s["good"] + 1 if ok else 0
+        if s["good"] >= SETTLE:
+            s.update(mode="healthy", cusum=0.0, since=None, good=0)
+            return "healed"
+        return None
+
+    def may_repair(self, t: int) -> bool:
+        s = self.s
+        return s["mode"] == "drifting" and (s["repaired"] is None or t - s["repaired"] >= COOLDOWN)
+
+    def repaired(self, t: int, what: dict) -> None:
+        self.s["repaired"] = t
+        self.s["repairs"].append({"at": t, **{k: what[k] for k in ("what", "change", "why") if k in what}})
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Repairs
+
+
+def _expr(path: str) -> str | None:
+    from . import draft as dr
+    return dr.expr_of(path)
+
+
+def _lit(v) -> str:
+    from . import draft as dr
+    return dr.lit(v)
+
+
+def new_kind(body: dict, h: dict, known: set) -> dict | None:
+    """A family the projection does not read whose events name its objects under one field: added."""
+    keys = key_fields(body)
+    if len(keys) != 1:
+        return None
+    best = None
+    for fam, x in (h.get("orphans_by") or {}).items():
+        src, typ = fam.split("\x1f", 1)
+        if x["n"] < LEAST:
+            continue
+        p, k = max(x["fields"].items(), key=lambda kv: (kv[1], kv[0]))
+        if k < ORPHAN_FIELD * x["n"]:
+            continue
+        e = _expr(p)
+        if e is None or "each(" in e:
+            continue
+        if best is None or x["n"] > best[3]:
+            best = (src if src != "None" else None, typ if typ != "None" else None, e, x["n"], p)
+    if best is None:
+        return None
+    src, typ, e, n, p = best
+    cond = f"source == {_lit(src)} and type == {_lit(typ)}"
+    b = body_of(dump(body))
+    q = str(b.get("query") or "").strip()
+    if cond in q:
+        return None                                   # read already (taken by no kind: not this repair's)
+    b["query"] = f"({q}) or ({cond})" if q else f"({cond})"
+    evs = b.setdefault("events", {})
+    word = re.sub(r"[^a-z0-9]+", "-", str(typ or "event").rsplit(".", 1)[-1].lower()).strip("-") or "event"
+    kn, i = word, 2
+    while kn in evs:
+        kn, i = f"{word}-{i}", i + 1
+    from . import draft as dr
+    evs[kn] = {"when": cond, keys[0]: dr.texted(e) if any("str(" in str(v.get(keys[0], "")) for v in evs.values()
+                                                       if isinstance(v, dict)) else e}
+    return {"what": "new-kind", "kind": "additive", "text": dump(b),
+            "why": f"{n} events of {src} {typ} name its objects under {p} and it does not read them: a kind of event "
+                   f"its objects now have, added as {kn}"}
+
+
+def renamed(body: dict, h: dict, evs: list[dict], ref: dict, known: set, memo: dict) -> dict | None:
+    """A path a kind of event reads, gone from its events, and a new path in its place whose values are the old one's:
+    read as ``(old or new)``."""
+    took = h.get("_took") or {}
+    by: dict = defaultdict(list)
+    for e in evs:
+        if took.get(e["id"]):
+            by[took[e["id"]]].append(_flat(e, memo))
+    shape = ref.get("shape") or {}
+    vals = ref.get("values") or {}
+    # each path read, over the events of every kind of event reading it (a projection's kinds may be many and small)
+    readers: dict = defaultdict(set)
+    keyish: set = set()
+    for kn, fields in reads(body).items():
+        for f, ps in fields.items():
+            for p in ps:
+                readers[p].add(kn)
+                if f in key_fields(body):
+                    keyish.add(p)
+    found = {}
+    for p, kns in sorted(readers.items()):
+        rows = [r for kn in sorted(kns) for r in by.get(kn) or []]
+        had = set().union(*(set(shape.get(kn) or []) for kn in kns))
+        if len(rows) < LEAST or p not in had:
+            continue
+        now = Counter(q for r in rows for q in r)
+        if now[p] >= 0.5 * len(rows):
+            continue
+        old = set(vals.get(p) or [])
+        if p in keyish:
+            old |= known
+        best = None
+        for q in [q for q, k in now.items() if k >= 0.5 * len(rows) and q not in had]:
+            xs = [str(x) for r in rows for x in _scalars(r.get(q))]
+            if not xs:
+                continue
+            inside = sum(1 for x in xs if x in old) / len(xs)
+            same = Counter(inf.value_shape(x) for x in xs).most_common(1)[0][0] == \
+                Counter(inf.value_shape(x) for x in sorted(old)[:500]).most_common(1)[0][0] if old else False
+            # (a key's new objects carry new values: its shape is the evidence, and the repair is kept only if it
+            # restores the score)
+            if inside >= CONTAIN or (same and (inside > 0 or p in keyish)):
+                if best is None or (inside, q) > (best[0], best[1]):
+                    best = (inside, q)
+        if best is not None and _expr(best[1]):
+            found[p] = best
+    if not found:
+        return None
+    b = body_of(dump(body))
+    said = []
+    for p, (inside, q) in sorted(found.items()):
+        eo, en = _expr(p), _expr(q)
+        if eo is None or en is None:
+            continue
+        for ev in (b.get("events") or {}).values():
+            if not isinstance(ev, dict):
+                continue
+            for f, x in list(ev.items()):
+                if f == "when" or not isinstance(x, str) or eo not in x or en in x:
+                    continue
+                ev[f] = re.sub(r"(?<![\w.\]])" + re.escape(eo) + r"(?![\w.\[])", f"({eo} or {en})", x)
+        said.append(f"{p} -> {q} ({inside:.0%} of its values the old field's)")
+    if not said:
+        return None
+    return {"what": "renamed-field", "kind": "additive", "text": dump(b),
+            "why": "a field it reads renamed upstream, found by its values: " + "; ".join(said)}
+
+
+def new_states(body: dict, kind, h: dict) -> dict | None:
+    """A state field's values the projection does not declare, seen in the window: added to its states."""
+    st = (body.get("fields") or {}).get("state")
+    if not isinstance(st, dict) or not isinstance(st.get("values"), list):
+        return None
+    have = {str(v) for v in st["values"]}
+    seen = Counter()
+    for it in (h.get("_items") or {}).values():
+        for r in it.refused:
+            m = re.search(r"'([^']+)' is not (?:one of )?its states|state '([^']+)'", str(r.get("why") or ""))
+            if m:
+                seen[m.group(1) or m.group(2)] += 1
+        for m_ in it.moves:
+            if str(m_.get("to")) not in have and m_.get("to") is not None:
+                seen[str(m_["to"])] += 1
+    add = [v for v, k in seen.most_common() if k >= 3 and v not in have]
+    if not add:
+        return None
+    b = body_of(dump(body))
+    b["fields"]["state"]["values"] = list(st["values"]) + add
+    return {"what": "new-state", "kind": "additive", "text": dump(b),
+            "why": f"its objects now reach {', '.join(add)}, a state it did not have: added"}
+
+
+NORMS = [("lower", "str({e}).lower()"),
+         ("lower, no separators", "str({e}).lower().replace('-', '').replace(':', '').replace('_', '')")]
+
+
+def _norm(name: str, x: str) -> str:
+    x = str(x).lower()
+    if name == "lower":
+        return x
+    return x.replace("-", "").replace(":", "").replace("_", "")      # ('/' kept: it joins a key's fields)
+
+
+def key_format(body: dict, h: dict, known: set) -> dict | None:
+    """Objects born mid-life under keys of another format, each one of its objects already known once written the
+    same way (lower case, its separators dropped): the key read through that normalisation. Breaking (its items'
+    ids change): a new version beside the old."""
+    keys = key_fields(body)
+    mid = h.get("_mid") or []
+    if not keys or len(mid) < LEAST:
+        return None
+    for name, form in NORMS:
+        norm_known = {_norm(name, k) for k in known}
+        hit = sum(1 for k in mid if _norm(name, k) in norm_known)
+        if hit >= 0.8 * len(mid):
+            b = body_of(dump(body))
+            for ev in (b.get("events") or {}).values():         # (every field of a key of several: one form)
+                for kf in keys:
+                    if isinstance(ev, dict) and isinstance(ev.get(kf), str) and "each(" not in ev[kf]:
+                        e = ev[kf]
+                        e = e[4:-1] if e.startswith("str(") and e.endswith(")") else e
+                        ev[kf] = form.format(e=e)
+            return {"what": "key-format", "kind": "breaking", "text": dump(b), "norm": name,
+                    "why": f"{hit} of {len(mid)} objects born mid-life are objects it had, their key written in "
+                           f"another format ({name} makes them one): its key read so, a new version (items' ids change)"}
+    return None
+
+
+def repairs(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict) -> list[dict]:
+    """The repairs to try, the cheapest first: the additive ones, then the breaking."""
+    out = []
+    for fn in (lambda: new_kind(body, h, known), lambda: renamed(body, h, evs, ref, known, memo),
+               lambda: new_states(body, kind, h)):
+        r = fn()
+        if r is not None:
+            out.append(r)
+    r = key_format(body, h, known)
+    if r is not None:
+        out.append(r)
+    return out
+
+
+def combined(body: dict, rs: list[dict]) -> dict | None:
+    """The additive repairs found together, applied one over the other (each from the text the one before left)."""
+    adds = [r for r in rs if r["kind"] == "additive"]
+    if len(adds) < 2:
+        return None
+    text = dump(body)
+    whys, whats = [], []
+    for r in adds:
+        text = dump(_merge(body_of(text), body_of(r["text"]), body))
+        whys.append(r["why"])
+        whats.append(r["what"])
+    return {"what": "+".join(whats), "kind": "additive", "text": text, "why": "; ".join(whys)}
+
+
+def _merge(cur: dict, new: dict, base: dict) -> dict:
+    """``new`` (a repair of ``base``) over ``cur`` (another repair of it): what new changed from base, put on cur."""
+    out = body_of(dump(cur))
+    if new.get("query") != base.get("query"):
+        q_cur, q_base = str(out.get("query") or ""), str(base.get("query") or "")
+        add = str(new.get("query") or "")[len(f"({q_base}) or "):] if str(new.get("query") or "").startswith(f"({q_base}) or ") else ""
+        out["query"] = f"({q_cur}) or {add}" if add else new.get("query")
+    for kn, ev in (new.get("events") or {}).items():
+        b = (base.get("events") or {}).get(kn)
+        if b is None:
+            out.setdefault("events", {})[kn] = ev
+            continue
+        for f, x in (ev or {}).items():
+            if (b or {}).get(f) != x:
+                out["events"].setdefault(kn, {})[f] = x
+    nf, bf = new.get("fields") or {}, base.get("fields") or {}
+    if nf != bf:
+        for f, x in nf.items():
+            if bf.get(f) != x:
+                out.setdefault("fields", {})[f] = x
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# One window of the loop
+
+
+def begin(mem: dict, text: str, kind, evs: list[dict]) -> None:
+    """The projection's reference, from the events it was written on (its level's: what it reads, the kinds its
+    objects are born by, its objects' keys)."""
+    memo: dict = {}
+    mem["ref"] = profile(body_of(text), kind, evs, memo)
+    mem["keys"] = list(mem["ref"]["keys"])
+    # its level: its score on those events (fitness as written; what it reads, it carried), not the first windows'
+    # (which may already be after a change)
+    h = health(body_of(text), kind, evs, mem["ref"], set(), memo)
+    w = Watch(mem.get("watch"))
+    w.s["level"] = h["score"]
+    mem["watch"] = w.s
+
+
+def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: bool = True) -> dict:
+    """One window of one written projection: re-scored, watched, and when drifting the cheapest repair that restores
+    its score on this window (each tried on it, compiled; additive first, then breaking). ``mem``: its memory (a
+    plain dict, kept between windows: its reference profile, the keys of its objects, its watch). Returns
+    ``{"health", "event": drift|healed|None, "repair": None | {what, kind, text, why, before, after}}``; the caller
+    writes a repair (through the judge) and calls ``adopt`` with it once written."""
+    kind = compile_(text)
+    body = body_of(text)
+    memo: dict = {}
+    if kind is None:
+        return {"health": None, "event": None, "repair": None}
+    if "ref" not in mem:
+        begin(mem, text, kind, evs)
+    known = set(mem.get("keys") or [])
+    h = health(body, kind, evs, mem["ref"], known, memo)
+    w = Watch(mem.get("watch"))
+    ev = w.see(t, h["score"])
+    out = {"health": {k: v for k, v in h.items() if not k.startswith("_")}, "event": ev, "repair": None}
+    if w.may_repair(t) and h["score"] < (w.s["level"] or 1.0) - SLACK:
+        rs = repairs(body, kind, h, evs, mem["ref"], known, memo)
+        both = combined(body, rs)
+        level = w.s["level"] or 1.0
+        best = None
+        for group in (([both] if both else []) + [r for r in rs if r["kind"] == "additive"],
+                      [r for r in rs if r["kind"] == "breaking"] if try_breaking else []):
+            if best is not None and best["after"] >= level - SLACK:
+                break                                  # an additive one restores it: nothing breaking
+            for r in group:
+                k2 = compile_(r["text"])
+                out.setdefault("tried", []).append({"what": r["what"], "kind": r["kind"], "compiles": k2 is not None})
+                if k2 is None:
+                    continue
+                kn2 = {_norm(r["norm"], k) for k in known} if r.get("norm") else known
+                h2 = health(body_of(r["text"]), k2, evs, mem["ref"], kn2, {})
+                out["tried"][-1]["after"] = h2["score"]
+                if h2["score"] >= h["score"] + SLACK and (best is None or h2["score"] > best["after"] + SLACK):
+                    best = {**r, "before": h["score"], "after": h2["score"]}
+        out["repair"] = best
+    mem["watch"] = w.s
+    mem["keys"] = (list(known) + [str(k) for k in h["_items"] if str(k) not in known])[-KEEP:]
+    return out
+
+
+def adopt(mem: dict, t: int, repair: dict, text: str, compile_, evs: list[dict]) -> None:
+    """A repair written: the watch told (its cooldown starts), and, for a breaking one (its items' ids changed), the
+    reference profile and the objects' keys made again from the window under the new version."""
+    w = Watch(mem.get("watch"))
+    w.repaired(t, repair)
+    mem["watch"] = w.s
+    if repair.get("kind") == "breaking":
+        kind = compile_(text)
+        old = {_norm(repair["norm"], k) for k in mem.get("keys") or []} if repair.get("norm") else set()
+        if kind is not None:
+            ref = profile(body_of(text), kind, evs, {})
+            mem["keys"] = sorted(old | set(ref["keys"]))[-KEEP:]
+            mem["ref"]["keys"] = []

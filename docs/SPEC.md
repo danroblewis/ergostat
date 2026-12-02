@@ -9382,7 +9382,8 @@ types only it may write), never guessed from a type's name.
 **Built-in projections, only under the use** (invariant 12): `ergostat.field` (`new → profiled → identifier | value |
 constant`: events seen, distinct values, empty rate, value lifetime, event types), `ergostat.key` (`proposed → grouped
 → keyed | rejected`: groups, typical group size, consistency against chance, event types), `ergostat.candidate`
-(`suspected → keyed → folded → validated → written`, then `drifting` or `retired`; `rejected` from any step: key,
+(`suspected → keyed → folded → validated → written`, then `drifting`, `healed` and `written` again, or `retired`;
+`rejected` from any step: key,
 event types, states, fields, its confidence (its posterior on held-out time, below), fitness, violations, items, who
 drafted it and its rung, program, and why), and the same
 `ergostat.unexplained` as modelling's (the tally of `numbers/unexplained.py`). Only ergostat writes them, each on a
@@ -9397,7 +9398,7 @@ change alone (a decision made again only when its evidence grew by a quarter: hy
 | `events-covered` | `unexplained-share` ≤ `coverage` | `candidate-finder` | drafts each inferred projection as a candidate |
 | `candidates-checked` | `candidates-folded` ≤ 0 | `validator` | holds each against the sample |
 | `candidates-placed` | `candidates-validated` ≤ 0 | `candidate-writer` | proposes each to the judge |
-| `no-drift` | `violations` ≤ 0 | `drift-checker` (every minute) | holds the written ones against the newest sample |
+| `no-drift` | `violations` ≤ 0 | `drift-checker` (every minute) | holds the written ones against the newest sample, and heals them (below; the stock `projections-drifting`, the flow `projections-healed`) |
 
 and `judge`, ergostat's (`type: judge`, `accept: ${accept}`).
 
@@ -9572,9 +9573,30 @@ candidate not yet proposed whose newest draft (under the same family and key) ho
 another object: drafted again and named as drafted (`modelling2.REDRAFT`; an autoscaler keyed by its name early, the
 pods keyed by theirs later).
 
-**Drift.** Every minute the written candidates are held against the newest sample: one whose fitness falls a tenth
-under `fitness`, or that has violations, is `drifting`, drafted again from the newest sample, validated and proposed as
-a change to the projection it wrote.
+**Healing** (`projinfer/heal.py`, docs/proposals/modelling2-inference.md §6, step 9). Every minute the drift checker
+holds the written candidates against the newest sample (their violations, the stock `violations`) and heals each, a
+control loop of its own. *Sensor*: its score on the newest window (the events sampled since its last, fifty at
+least): its fitness (the share of the events it reads that it takes with a key), each field's coverage (the share of
+each kind of event's events carrying a path the field is read from, against the share when written), its orphans
+(events naming one of its objects by value, in a family that did not when it was written, that it does not take) and
+its objects born mid-life (first seen by a kind of event no object was born by when written); their product, 1 for a
+projection that holds. Its level is its score on the sample it was written on. *Detection*: a one-sided CUSUM of the
+drops beyond a slack of 0.05, a change past 0.15: `drifting` (said with the score and its parts). *Repair*, the
+cheapest that restores the score on the window, each tried compiled: additive first, in place (a family naming its
+objects under one field added as a kind of event; a field it reads gone from its kind's events, read as `(old or new)`
+where a new field holds the old one's values, by containment and shape, never by name; a state field's new values
+added), several found together tried as one; only if none restores it, breaking (a key whose format changed, the
+objects born mid-life each an object it had under its key lower-cased and its separators dropped: the key read so) as
+**a new version beside the old**, `NAME-v2`, the old one's candidate retired once it is written. A repair is a change
+through the judge (`improve.submit`, its evidence `drift:ergostat.candidate/ITEM`, the candidate drifting now;
+`widens` its projection: judged on what it keeps explained) and, once written, `healed` on the candidate (what, its
+kind, why, the score before and with it), then `written` again. A breaking one is the owner's whatever the policy
+(`judge.owners`, `heals.owner`) while a stock, flow or auxiliary counts the old one's items, a goal holds such a part,
+or a dashboard or page names it (`modelling2.dependents`), and under any policy short of `accept: all`. Hysteresis:
+back at its level for two windows a drifting one is `written` again; one repaired is not repaired again for three
+windows; a repair is never undone. Drifting with no repair for two windows, it is drafted again from the newest
+sample (in shadow, the validator's); a draft with another key is written as a new version beside the old, breaking,
+as above.
 
 **Inheriting through `causedby`.** An event with no `item` takes its cause's item when its cause is in the sample.
 

@@ -474,7 +474,8 @@ FIELD_STATES = ["new", "profiled", "identifier", "value", "constant"]
 KEY = "ergostat.key"
 KEY_STATES = ["proposed", "grouped", "keyed", "rejected"]
 CANDIDATE = "ergostat.candidate"
-CANDIDATE_STATES = ["suspected", "keyed", "folded", "validated", "written", "drifting", "retired", "rejected"]
+CANDIDATE_STATES = ["suspected", "keyed", "folded", "validated", "written", "drifting", "healed", "retired",
+                    "rejected"]
 
 
 def _inferred_kind(name: str, states: list[str], show: list[str], says: str, finished: list[str]) -> ItemKind:
@@ -502,8 +503,8 @@ def key_kind() -> ItemKind:
 
 
 def candidate_kind() -> ItemKind:
-    """A candidate projection inferred by modelling2: suspected, keyed, folded, validated, written, then drifting or
-    retired; rejected from any step."""
+    """A candidate projection inferred by modelling2: suspected, keyed, folded, validated, written, then drifting,
+    healed (a repair written: what and why) and written again, or retired; rejected from any step."""
     return _inferred_kind(CANDIDATE, CANDIDATE_STATES, ["key", "items", "events", "confidence", "fitness", "violations",
                                                         "why"],
                           "a candidate projection inferred from the record: its key, event types, states, fields, "
