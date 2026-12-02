@@ -45,15 +45,15 @@ def test_a_versions_fit_is_an_event_on_change_only(tmp_path):
 def test_the_fit_over_time_is_charted_from_its_events(tmp_path):
     p, snap = queue_project(tmp_path)
     _, _, got = ft.compute(p, snap)
-    t0 = snap["at"] - 3000
+    until = snap["at"] // 1200 * 1200              # (on the 1200 s buckets, whatever the clock says: never two in one)
+    t0 = until - 3600
     for i, x in enumerate((0.4, 0.2, 0.1)):
         g = copy.deepcopy(got)
         g["total"]["nmse"] = x
-        ft.record(p, g, 3600, now=t0 + 1000 * i + 500)                       # (each mid-window)
-    r = _ask(p, {"source": "items", "projection": FIT, "field": "nmse", "agg": "last"}, since=3000.0,
-             until=t0 + 3000, points=3)[0]
-    got = [x for x in _series(r)["nmse"] if x is not None]
-    assert [x for i, x in enumerate(got) if i == 0 or x != got[i - 1]] == pytest.approx([0.4, 0.2, 0.1])   # the fit then
+        ft.record(p, g, 3600, now=t0 + 1200 * i + 600)                       # (each mid-bucket)
+    r = _ask(p, {"source": "items", "projection": FIT, "field": "nmse", "agg": "last"}, since=3600.0,
+             until=until, points=3)[0]
+    assert r["step"] == 1200 and _series(r)["nmse"] == pytest.approx([0.4, 0.2, 0.1])   # the fit then
 
 
 def test_a_fit_history_kept_before_is_read_into_the_record_once(tmp_path):
