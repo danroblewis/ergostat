@@ -46,7 +46,7 @@ def test_a_row_an_association_with_its_ends_counted(lab):
     assert (f["cardinality"], f["source"], f["declared"], f["links"]) == ("N:M", "event run.predicted", "declared", 11)
     # a run evaluates 1..* flowers (every run evaluated some); a flower is evaluated by 0..* runs (two never were)
     assert (f["from end"], f["to end"], f["from linked"], f["to linked"], f["most"]) == ("0..*", "1..*", 3, 4, "4 · 3")
-    assert f["link"] == "/projections/run?with=flowers"
+    assert f["link"] == "/items/run?var-with=flowers"
     e = got["experiment"]
     # counted, not written: many runs to one experiment; an experiment with no run (iris-wide): 0..*
     assert (e["role"], e["cardinality"], e["source"], e["from end"], e["to end"]) == (
@@ -107,3 +107,23 @@ def test_subsystems_one_level_in_grouped_deeper_folded():
     assert _scope(None, "") == ("", None)
     assert _scope(None, "chat") == ("chat", None)
     assert _scope("all", "chat/incidents/pager") == ("chat", "chat/incidents")
+
+
+def test_a_line_s_click_lists_the_from_projection_with_each_item_s_links_counted(lab):
+    q = "all | projection run | items | show id, state, $with | sort id | as table"
+    got = rows(ask(lab, q, {"with": "flowers"}))
+    assert [(r["id"], r["flowers"]) for r in got] == [("r-00", 4), ("r-01", 4), ("r-02", 3)]
+    assert list(rows(ask(lab, q, {"with": ""}))[0]) == ["id", "state"]      # (none chosen: no column)
+    got = rows(ask(lab, q, {"with": "experiment"}))                         # (a field's: the key it holds)
+    assert all("iris-baseline" in str(r["experiment"]) for r in got)
+
+
+def test_the_graph_s_new_words_are_checked():
+    from ergostat.spec.dashboards import _graph_words
+    ok = {"node": {"lines": ["{says}", "key {key}"]}, "group": "group",
+          "edge": {"text": ["{role} >"], "ends": {"from": "from end", "to": "to end"}, "dashed": "declared", "link": "link"}}
+    assert _graph_words(ok) is None
+    assert "lines" in _graph_words({"node": {"lines": "{says}"}})
+    assert "ends" in _graph_words({"edge": {"ends": {"left": "x"}}})
+    assert "colour" in _graph_words({"edge": {"colour": "x"}})
+    assert "group" in _graph_words({"group": ""})

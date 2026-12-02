@@ -737,6 +737,100 @@
       "times": "median",
       "empty": "No projection is written here yet: nothing to map."
      }
+    },
+    {
+     "panel": "graph",
+     "id": "relate",
+     "title": "How they relate",
+     "size": "full",
+     "fit": true,
+     "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
+     "query": {
+      "model": "$system | where kind = projection | drop where internal | associations | as graph"
+     },
+     "draw": {
+      "layout": "right",
+      "counts": false,
+      "node": {
+       "lines": [
+        "{says}",
+        "key {key}"
+       ]
+      },
+      "edge": {
+       "text": [
+        "{role} ▸",
+        "{cardinality} · {source} · {links|number}"
+       ],
+       "ends": {
+        "from": "from end",
+        "to": "to end"
+       },
+       "dashed": "declared",
+       "link": "link"
+      },
+      "group": "group",
+      "empty": "No projection here: no kind of thing to relate."
+     }
+    },
+    {
+     "panel": "table",
+     "id": "associations",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "says": [
+      "{#rows} associations"
+     ],
+     "query": {
+      "model": "$system | where kind = projection | drop where internal | associations | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "from",
+        "format": "link",
+        "to": "projection"
+       },
+       {
+        "name": "link",
+        "title": "role ▸",
+        "format": "link",
+        "to": "path",
+        "text": "{role}"
+       },
+       {
+        "name": "to",
+        "format": "link",
+        "to": "projection"
+       },
+       {
+        "name": "cardinality"
+       },
+       {
+        "name": "from end",
+        "title": "ends",
+        "text": "{from end} · {to end}"
+       },
+       {
+        "name": "source"
+       },
+       {
+        "name": "links",
+        "format": "number"
+       },
+       {
+        "name": "from linked",
+        "title": "linked",
+        "text": "{from linked} · {to linked}"
+       },
+       {
+        "name": "declared"
+       }
+      ],
+      "sortable": true,
+      "empty": "No association between these kinds of thing: no projection declares a relation."
+     }
     }
    ]
   },
@@ -747,6 +841,10 @@
      "values": "none",
      "default": "none",
      "title": "state"
+    },
+    "with": {
+     "values": null,
+     "default": "none"
     }
    },
    "panels": [
@@ -773,7 +871,7 @@
      "fit": true,
      "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, entered, last | as table"
+      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, $with, entered, last | as table"
      },
      "draw": {
       "columns": [
@@ -973,6 +1071,63 @@
           "title": ""
          }
         ]
+       }
+      },
+      {
+       "panel": "table",
+       "id": "associations",
+       "title": "Its associations",
+       "size": "full",
+       "fit": true,
+       "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
+       "query": {
+        "model": "all | projection $projection | associations | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "from",
+          "format": "link",
+          "to": "projection"
+         },
+         {
+          "name": "link",
+          "title": "role ▸",
+          "format": "link",
+          "to": "path",
+          "text": "{role}"
+         },
+         {
+          "name": "to",
+          "format": "link",
+          "to": "projection"
+         },
+         {
+          "name": "cardinality"
+         },
+         {
+          "name": "from end",
+          "title": "ends",
+          "text": "{from end} · {to end}"
+         },
+         {
+          "name": "source"
+         },
+         {
+          "name": "links",
+          "format": "number"
+         },
+         {
+          "name": "from linked",
+          "title": "linked",
+          "text": "{from linked} · {to linked}"
+         },
+         {
+          "name": "declared"
+         }
+        ],
+        "sortable": true,
+        "empty": "No association: nothing it declares names another kind of thing, and nothing names it."
        }
       }
      ]

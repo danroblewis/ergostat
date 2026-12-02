@@ -4,7 +4,7 @@ import { apiPost } from "../lib/api";
 import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
-import { sayFirst } from "../lib/says";
+import { fill, sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { timeTicks } from "./charts/forms/plotMath";
@@ -1615,21 +1615,29 @@ export function TimeChartView(given: ChartProps) {
  *  `edges` (source and target, or from and to; n or count). */
 export interface GraphData {
   ids: string[]; labels: string[]; kinds: (string | null)[];
-  field: (name: string) => (number | null)[] | null;
-  edges: { from: string; to: string; n: number; fields: Record<string, number | null> }[];
+  /** a node field's values: numbers, or words (S5 `type: text`: an entity's key, its states) */
+  field: (name: string) => (number | string | null)[] | null;
+  /** the nodes' fields' names, in order */
+  fieldNames?: string[];
+  /** the nodes' groups (S5 `group`: a model graph's systems) */
+  groups?: (string | null)[];
+  edges: { from: string; to: string; n: number; fields: Record<string, number | string | null> }[];
   units: Record<string, string>; projection?: string; graphKind?: string;
+  /** what the answer says under the drawing (S5 `said`) */
+  said?: string[];
 }
 
 export function graphOf(results: Result[]): GraphData | null {
   const s5: any = results.find((r) => r.shape === "graph" && (r as any).nodes);
   if (s5) {
     const n = s5.nodes, e = s5.edges || { id: [] };
-    const fields = new Map<string, (number | null)[]>((n.fields || []).map((f: any) => [String(f.name), f.values]));
+    const fields = new Map<string, (number | string | null)[]>((n.fields || []).map((f: any) => [String(f.name), f.values]));
     const units: Record<string, string> = {};
     for (const f of [...(n.fields || []), ...(e.fields || [])]) if (f.unit) units[f.name] = f.unit;
     return {
       ids: n.id.map(String), labels: (n.label || n.id).map(String), kinds: n.type || n.id.map(() => null),
       field: (name) => fields.get(name) ?? null, units, projection: s5.projection, graphKind: s5.kind,
+      fieldNames: [...fields.keys()], groups: n.group, said: Array.isArray(s5.said) ? s5.said.map(String) : undefined,
       edges: (e.id || []).map((_: string, i: number) => ({
         from: String(e.source[i]), to: String(e.target[i]), n: Number(e.n?.[i] ?? 1),
         fields: Object.fromEntries((e.fields || []).map((f: any) => [f.name, f.values[i]])),
@@ -1657,11 +1665,29 @@ const partHref = (id: string): string | null => {
   return !name ? null : kind === "block" ? agentHref(name) : kind === "goal" ? goalHref(name) : kind === "projection" ? projectionHref(name) : null;
 };
 
+/** A line of words over a node's or an edge's fields: a template, or a list of them (the first that can be said). */
+type Words = string | string[];
+
 export interface GraphOptions {
   layout?: string; counts?: boolean; empty?: string;
-  node?: { label?: string; value?: string; finished?: string; faded?: string };
-  edge?: { label?: string };
+  node?: { label?: string; value?: string; finished?: string; faded?: string; lines?: Words[] };
+  edge?: { label?: string; text?: Words[]; ends?: { from?: string; to?: string }; dashed?: string; link?: string };
+  /** a field the nodes are boxed together by, each group under its name (a model graph's `system`) */
+  group?: string;
 }
+
+/** Each line of words filled from a row of fields (lib/says.ts), those that can be said. */
+const linesOf = (lines: Words[] | undefined, row: Record<string, unknown>): string[] =>
+  (lines || []).map((t) => (Array.isArray(t) ? sayFirst(t.map(String), row) : fill(String(t), row))).filter((x): x is string => !!x);
+
+/** A field's value read as "drawn dashed": true, 1, or the word inferred (invariant 11: inferred, not declared). */
+const dashedOf = (v: unknown) => v === true || v === 1 || v === "true" || v === "inferred";
+
+/** An address ergostat wrote for a projection's list (/items/NAME?...): the list's own, in its scope. */
+const listHref = (to: string): string => {
+  const m = /^\/items\/([^/?]+)(?:\?(.*))?$/.exec(to);
+  return m ? projectionHref(decodeURIComponent(m[1]), m[2] || "") : to;
+};
 
 /** C6: a graph laid out in layers (StateGraph's drawing: left to right in the order things pass, a move back under
  *  the boxes; or top to bottom), each node's measure in its box, a finished one boxed double, one not reached faded,
@@ -1681,7 +1707,7 @@ export function GraphView({ g, o, picked, pick, says }: {
   const counts = Object.fromEntries(g.ids.map((id, i) => [id, value ? Number(value[i] ?? 0) : 0]));
   const moves = [
     ...g.ids.flatMap((id, i) => (arrivals && Number(arrivals[i]) > 0 ? [{ from: null, to: id, n: Number(arrivals[i]) }] : [])),
-    ...g.edges.map((e) => ({ from: e.from, to: e.to, n: e.n })),
+    ...g.edges.map((e, i) => ({ from: e.from, to: e.to, n: e.n, i })),
   ];
   const k = { name: g.projection, states: g.ids, counts, moves, finished: g.ids.filter((_, i) => finished && Number(finished[i]) > 0) };
   const edgeField = o.edge?.label && o.edge.label !== "n" ? o.edge.label : null;
@@ -1690,12 +1716,37 @@ export function GraphView({ g, o, picked, pick, says }: {
     const v = g.edges.find((e) => e.from === from && e.to === to)?.fields[edgeField];
     return v == null ? "–" : unit === "s" ? dur(Number(v)) : fmt(Number(v));
   } : undefined;
-  const href = (id: string) => (g.projection ? projectionHref(g.projection, `state=${encodeURIComponent(id)}`) : partHref(id));
+  const nodeRow = (i: number): Record<string, unknown> => ({
+    id: g.ids[i], label: g.labels[i], ...Object.fromEntries((g.fieldNames || []).map((f) => [f, g.field(f)?.[i] ?? null])) });
+  const edgeRow = (i: number): Record<string, unknown> => ({ from: g.edges[i].from, to: g.edges[i].to, n: g.edges[i].n, ...g.edges[i].fields });
+  const linkOf = (id: string): string | null => {             // (a folded subsystem's own address: its diagrams)
+    const v = g.field("link")?.[at.get(id) ?? -1];
+    return typeof v === "string" && v.startsWith("/") ? listHref(v) : null;
+  };
+  const href = (id: string) => (g.projection ? projectionHref(g.projection, `state=${encodeURIComponent(id)}`) : partHref(id) ?? linkOf(id));
+  const groupOf = o.group ? (id: string) => {
+    const i = at.get(id) ?? -1;
+    const v = o.group === "group" ? g.groups?.[i] : g.field(o.group!)?.[i];
+    return v == null ? "" : String(v);
+  } : undefined;
+  const e = o.edge || {};
+  const edgeHref = e.link ? (i: number) => { const v = g.edges[i]?.fields[e.link!]; return typeof v === "string" && v.startsWith("/") ? listHref(v) : null; } : undefined;
   return (
     <div className="graph-view" data-graph={g.graphKind || "graph"} data-nodes={g.ids.length} data-edges={g.edges.length}>
       <StateGraph k={k} state={picked ?? null} onState={pick} counts={o.counts !== false}
         how={{ label: (id) => label[at.get(id) ?? 0] ?? id, href, down: o.layout === "down", edgeLabel, says,
-          reached: new Set(g.ids.filter((_, i) => !faded || Number(faded[i]) > 0)) }} />
+          reached: new Set(g.ids.filter((_, i) => !faded || Number(faded[i]) > 0)),
+          ...(o.node?.lines ? { lines: (id: string) => linesOf(o.node!.lines, nodeRow(at.get(id) ?? 0)) } : {}),
+          ...(e.text ? { edgeText: (i: number) => linesOf(e.text, edgeRow(i)) } : {}),
+          ...(e.ends ? { ends: (i: number) => {
+            const f = g.edges[i]?.fields || {};
+            return { from: e.ends!.from && f[e.ends!.from] != null ? String(f[e.ends!.from]) : undefined,
+              to: e.ends!.to && f[e.ends!.to] != null ? String(f[e.ends!.to]) : undefined };
+          } } : {}),
+          ...(e.dashed ? { dashed: (i: number) => dashedOf(g.edges[i]?.fields[e.dashed!]) } : {}),
+          ...(edgeHref ? { edgeHref } : {}),
+          ...(groupOf ? { group: groupOf } : {}) }} />
+      {g.said && g.said.length > 0 && <ul className="tc-said small">{g.said.map((x) => <li key={x} data-said>{x}</li>)}</ul>}
     </div>
   );
 }

@@ -114,7 +114,7 @@ def associations(a, g, parts: set[str], at) -> Rows:
                      "links": links, "from linked": c["from linked"] if c else 0, "to linked": c["to linked"] if c else 0,
                      "most": f"{c['from most']} · {c['to most']}" if c and links else None, "relation": r.name,
                      "system": (node.system if node is not None else None) or "",
-                     "link": f"/projections/{quote(name, safe='')}?with={quote(r.name, safe='')}"})
+                     "link": f"/items/{quote(name, safe='')}?var-with={quote(r.name, safe='')}"})
     return Rows("associations", cols, rows, of=kept)
 
 
@@ -185,7 +185,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
         many = "item" if o == 1 else "items"
         words["says"].append(f"{fmt(o)} {many}, " + ("no states" if not states else f"{fmt(op)} open")
                              if o is not None else ("no states" if not states else ""))
-        words["link"].append(f"/projections/{quote(p, safe='')}")
+        words["link"].append(f"/items/{quote(p, safe='')}")
     es = rows.rows
     eids = [f"{r['from']}.{r['relation']}->{r['to']}" for r in es]
     text = lambda name: {"name": name, "type": "text", "values": [r.get(name) for r in es]}    # noqa: E731

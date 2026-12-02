@@ -2893,8 +2893,18 @@ def item_fields(spec, k: str) -> tuple[dict[str, str | None], bool]:
         out[f] = FIELD_TYPES.get(getattr(d.type, "base", None) or "")
     for f in [*(kind.show or ()), *(kind.key or ())]:
         out.setdefault(str(f), None)
+    made = made_from_events(spec, k)
+    for f in (getattr(kind, "relations", None) or {}):   # (a relation: the ids its field holds; one its events
+        out.setdefault(f, "number" if f in made else None)   #  make, each item's links counted)
     out.pop("state", None)
     return out, not declared
+
+
+def made_from_events(spec, k: str) -> list[str]:
+    """A projection's relations made from events (``from:``): no field holds them; an item's column of one is how
+    many links it has (docs/stories/09, G3: a line's click, the list with each item's links counted)."""
+    kind = (getattr(spec, "items", None) or {}).get(k)
+    return [n for n, r in (getattr(kind, "relations", None) or {}).items() if getattr(r, "source", "")]
 
 
 def field_sql(name_param: str) -> str:

@@ -31,7 +31,7 @@ a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#
     cond       = conj { "or" conj } ;   conj = term { "and" term } ;
     term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ) value
                | "in" "(" value { "," value } ")" ] ;   (* < > <= >=: a number or a duration, 5, 1.5, 30s, 5m, 2h, 1d *)
-    part       = nodekind "." name | variable ;   column = word { word } ;   variable = "$" word ;
+    part       = nodekind "." name | variable ;   column = word { word } | variable ;   variable = "$" word ;
 
 A variable is a token of the parse, bound from the request's values when the query is answered, never spliced into
 the text: no value can change what a query means. Every error carries where it is (``at``: the first character and
@@ -249,6 +249,9 @@ class _Parser:
 
     def column(self) -> tuple[str, tuple[int, int]]:
         t0 = self.tok
+        if t0.kind == "var":                         # (a column the page names: $with, bound when answered; none
+            self.next()                              #  chosen, no column)
+            return "$" + t0.text, (t0.at, t0.end)
         words = []
         while self.tok.kind == "word":
             words.append(self.next().text)

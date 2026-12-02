@@ -18,7 +18,7 @@ from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
 from .parse import EXPAND, ORDERED, SELECT, Query, QueryError, Step, parse
-from .select import (Binding, Selection, around, connecting, feedback_loop, goal_loop, number_of, part_of, path,
+from .select import (ALL, Binding, Selection, around, connecting, feedback_loop, goal_loop, number_of, part_of, path,
                      prop_of, start_parts, stubs, stuck_of, test, unbound, unfiltered)
 
 ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
@@ -416,6 +416,10 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
                 else f":{_bound(params, 'now', a.until)}"
             expr[f] = f"({end} - l.arrived)"
             types["took"] = "duration"
+        elif f not in expr and f in R.made_from_events(a.spec, k):   # (its links that events make: counted)
+            expr[f] = ("(select count(*) from item_links x where x.projection = :projection and x.id = l.id "
+                       f"and x.relation = :{_bound(params, 'rel', f)})")
+            types[f] = "number"
         elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []
@@ -1096,6 +1100,19 @@ def _unfiltered_steps(steps: list[Step], b) -> list[Step]:
     ``where`` left with nothing to test is no step (select.unfiltered)."""
     out = []
     for s in steps:
+        if s.name == "show" and any(c.startswith("$") for c, _ in s.args["columns"]):
+            # (a column a variable names: its value, the page's; none chosen, all or empty, no column)
+            cols = []
+            for c, at in s.args["columns"]:
+                if c.startswith("$"):
+                    v = b.values.get(c[1:])
+                    if v is None or v is ALL or v == "":
+                        continue
+                    c = str(v)
+                cols.append((c, at))
+            if not cols:
+                continue
+            s = Step(s.name, s.at, {**s.args, "columns": cols})
         if s.name == "where":
             c = unfiltered(s.args["where"], b)
             if c.op == "true":

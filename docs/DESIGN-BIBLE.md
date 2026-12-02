@@ -545,7 +545,18 @@ The workhorse: most kinds become a table.
   node with its items now, a move an edge with its count and the median time before it, the arrivals); it replaced
   the `projection-states` kind (round 2 of phase 6). A projection's states as a map are drawn by C11 from
   `projection P | as process`.
-- **Built from:** components/StateGraph.tsx and items.tsx ProjectionGraph. Seen on a projection's page (Its states).
+- **Since story 9** (2026-12-02, docs/stories/09-how-do-my-kinds-of-things-relate.md; the owner: "every recommended
+  answer"): boxes and an edge's words, for an entity-relationship diagram of `$system | where kind = projection |
+  associations | as graph`: `node.lines` (a box: lines of words under its name, each a template over the node's
+  fields), `edge.text` (an edge's words, a line each, templates over its fields; drawn with counts off too),
+  `edge.ends` (`{from: FIELD, to: FIELD}`: words at each end, beside the node they count: the multiplicities),
+  `edge.dashed` (a field: true, or the word inferred, drawn dashed), `edge.link` (a field holding the address an
+  edge's click follows) and `group` (a field of the nodes, or `group`, the answer's own: each group's nodes boxed
+  together under its name). Boxes are joined square, each line leaving and entering a box's side at a place of its
+  own; an edge of a node to itself is a loop over its box. S5's fields may hold words (`type: text`). The answer's
+  `said` lines are drawn under it.
+- **Built from:** components/StateGraph.tsx and items.tsx ProjectionGraph. Seen on a projection's page (Its states),
+  and the Diagrams page (How they relate).
 
 ### C7. Log — takes S10
 

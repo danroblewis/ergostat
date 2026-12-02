@@ -327,8 +327,14 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                              "the boxes; down: layered top to bottom"),
         "node": ("data", "what each node says: {label: FIELD (none: its label), value: FIELD (a measure in its box: "
                          "none, items), finished: FIELD (true: boxed double; none, finished), faded: FIELD (false or 0: "
-                         "drawn faded, not reached; none, entered)}"),
-        "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count)}"),
+                         "drawn faded, not reached; none, entered), lines: [TEMPLATE, ...] (a box: lines of words under "
+                         "its name, each a template over its fields, or a list of them, the first that can be said)}"),
+        "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count), text: [TEMPLATE, ...] (its words, "
+                         "a line each, templates over its fields), ends: {from: FIELD, to: FIELD} (words at each end, "
+                         "beside the node they count: an association's multiplicities), dashed: FIELD (true, or the "
+                         "word inferred: drawn dashed), link: FIELD (an address its click follows)}"),
+        "group": ("text", "a field of the nodes (group: the answer's groups, a model graph's systems): each group's "
+                          "nodes boxed together under its name"),
         "counts": ("flag", "the numbers in the boxes and on the edges (none: shown; false: the graph alone)"),
         "select": ("data", "a node's click: {set: VARIABLE, from: id or label} (the panels reading it ask again; a "
                            "second click clears it), or link (a state's list, a part's page)"),
@@ -1853,6 +1859,9 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     if kind == "log" and "filter" in v and (not isinstance(v["filter"], list) or set(v["filter"]) - set(LOG_FILTER)):
         c.err(f"{what}.draw.filter: a list of {', '.join(LOG_FILTER)}", w, "bad-dashboard")
         return False
+    if kind == "graph" and (why := _graph_words(v)) is not None:
+        c.err(f"{what}.draw.{why}", w, "bad-dashboard")
+        return False
     if kind == "graph" and v.get("select") not in (None, "link") and not (
             isinstance(v["select"], dict) and isinstance(v["select"].get("set"), str)
             and v["select"].get("from", "id") in ("id", "label")):
@@ -1882,6 +1891,31 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
                 c.err(f"{what}.draw.columns: {col.get('name')!r}'s text: {why}", w, "bad-dashboard")
                 return False
     return True
+
+
+def _graph_words(v: dict) -> str | None:
+    """What is wrong with a graph's node and edge words (C6's lines, text, ends, dashed, link, group), said from its key;
+    None when they are as C6 reads them."""
+    node, edge = v.get("node") if isinstance(v.get("node"), dict) else {}, v.get("edge") if isinstance(v.get("edge"), dict) else {}
+    for where, m, keys in (("node", node, {"label", "value", "finished", "faded", "lines"}),
+                           ("edge", edge, {"label", "text", "ends", "dashed", "link"})):
+        if extra := sorted(set(m) - keys):
+            return f"{where}: {extra[0]!r} is not one of its words ({', '.join(sorted(keys))})"
+    for where, m, k in (("node", node, "lines"), ("edge", edge, "text")):
+        if k in m:
+            xs = m[k]
+            if not isinstance(xs, list) or not xs or any(
+                    (why := templates_problem(x)) is not None for x in xs):
+                return f"{where}.{k}: a list of lines, each a template or a list of them"
+    if "ends" in edge and (not isinstance(edge["ends"], dict) or set(edge["ends"]) - {"from", "to"}
+                           or not all(isinstance(x, str) and x for x in edge["ends"].values())):
+        return "edge.ends: {from: FIELD, to: FIELD}, a field of the edges at each end"
+    for k in ("dashed", "link"):
+        if k in edge and not (isinstance(edge[k], str) and edge[k]):
+            return f"edge.{k}: a field of the edges"
+    if "group" in v and not (isinstance(v["group"], str) and v["group"]):
+        return "group: a field of the nodes"
+    return None
 
 
 STAT_TO = ("item", "projection", "agent", "goal", "path", "dashboard")   # what a stat's href column names
