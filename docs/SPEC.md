@@ -9377,9 +9377,22 @@ object: shown as metrics, never items, unless the owner writes one; a quantity w
 name), **one object** (its key a constant of its events), **records** (one event an object), a key the expression language
 cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key), and too
 little evidence (fewer than 8 sampled events; drafted again once its events grow by a quarter). One-event objects whose
-ids other events name (a person, an organization) are kept. **Split**: an inferred projection whose families of event
-types share an id but differ in shape (under half their paths alike: a CI run and its rollout, named by the same run)
-is drafted as one candidate a family (the spike's improvement 3). A candidate the newest search no longer finds is
+ids other events name (a person, an organization) are kept. **Split**: an inferred projection's families of event
+types stay one projection, as steps of one lifecycle, unless a family is a 1:N relation (its events name objects of
+their own: a field, not the key, whose values recur and take more than one value a key) or has a multi-event lifecycle
+of its own (several events a key, a word changing state among them) in another family of types than the main one (a CI
+run and the rollout named by its run: ci.run, cd.rollout). How alike their fields are never decides (2026-12-02: the
+owner's flag.created and flag.done share few fields and were cut apart by it). **One lifecycle longer than the
+window**: within the events read, a flag created there is mostly not done and one done there was mostly created
+before, so each class sees its ids once; the key a family of types (flag.created, flag.updated, flag.done) shares is
+found across its classes (each class's field, held by its rows, id-shaped, mostly distinct, whose values another
+class's names, of one shape; numbers matched by their text whatever their fields are called), and the classes keyed
+by it are one lifecycle. **Across candidates**: one whose key values are mostly another written or validated
+candidate's (half the fewer's), not a sibling of one split, is turned away, the larger kept; one that takes what the
+model's projections take and more of one lifecycle **widens** them: written over the one of its name (or the largest),
+the others taken away, one change through the judge (`widens`: passed on what it keeps explained; a removal, the
+owner's unless `accept: all`). Named for the object: the key field's stem, else the family its types share (`flag`),
+never a state or an event type's word. A candidate the newest search no longer finds is
 `retired` (and drafted again if it is found again). Keys found inside a class split by state (one event an object
 there) never swap to a coarser field: the lifetime swap needs several events a value, values in turn (each one's
 events after the last of the one before) and no lifecycle of their own.

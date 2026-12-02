@@ -207,7 +207,8 @@ def test_several_validated_candidates_are_written_in_one_change(tmp_path, monkey
 FLAG_TYPES = ("flag.created", "flag.updated", "flag.done")
 
 
-def flags(p: Project, n: int = 300, days: float = 60.0, life: float = 20.0, noise: int = 6, key: str = "flag") -> None:
+def flags(p: Project, n: int = 300, days: float = 60.0, life: float = 20.0, noise: int = 6, key: str = "flag",
+          done_key: str | None = None, numeric: bool = False) -> None:
     """Feature flags, each created, updated now and then, and done about ``life`` days later, created evenly over
     ``days``; with other work's events between, so the newest events cover only the last stretch: the flags created
     there mostly not done yet, those done there mostly created before it."""
@@ -217,11 +218,12 @@ def flags(p: Project, n: int = 300, days: float = 60.0, life: float = 20.0, nois
     evs = []
     for i in range(n):
         born = start + days * 86400 * i / n + days * 86400 / n * rng.random()
-        fid = f"ff-{4000 + i}"
+        fid = 100000 + i if numeric else f"ff-{4000 + i}"
         evs.append((born, "flag.created", {key: fid, "owner": f"team-{i % 5}", "title": f"flag-{i}"}))
         for k in range(2):
             evs.append((born + life * 86400 * (k + 1) / 3, "flag.updated", {key: fid, "percent": 25 * (k + 1)}))
-        evs.append((born + life * 86400 * (0.9 + 0.2 * rng.random()), "flag.done", {key: fid, "owner": f"team-{i % 5}"}))
+        evs.append((born + life * 86400 * (0.9 + 0.2 * rng.random()), "flag.done",
+                    {done_key or key: fid, "by": f"team-{i % 5}"}))
     for j in range(n * noise):
         evs.append((start + days * 86400 * rng.random(), "build.finished", {"build": f"b{j}", "ms": 1000 + j % 97}))
     for t, typ, data in sorted(evs, key=lambda x: x[0]):
@@ -237,12 +239,16 @@ def takers(spec, types, source) -> dict:
 import pytest  # noqa: E402
 
 
-@pytest.mark.parametrize("key", ["flag", "name"])
-def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_object(tmp_path, monkeypatch, key):
-    """Named for its object: the key field's stem (flag), or, when the key is a generic word (name), the family its
-    types share (flag of flag.created), never a state (created)."""
+@pytest.mark.parametrize("key,done_key,numeric", [("flag", None, False), ("name", None, False),
+                                                 ("name", "flag", False), ("name", "flag_id", True)])
+def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_object(tmp_path, monkeypatch, key, done_key,
+                                                                                   numeric):
+    """The owner's flags (2026-12-02), as they were drafted apart: created and done events share few of their fields
+    (never a reason to split them), and may name the flag by other fields (name, flag; flag_id with numbers). One
+    projection, named for its object: the key field's stem (flag), or, when the key is a generic word (name), the
+    family its types share (flag of flag.created), never a state (created)."""
     p = project(tmp_path)
-    flags(p, key=key)
+    flags(p, key=key, done_key=done_key, numeric=numeric)
     total = p.events.last_seq()
     monkeypatch.chdir(tmp_path)
     assert m2.main(["fold", "--backfill", str(total // 5)]) == 0       # the newest fifth: about the last 12 days
@@ -297,3 +303,16 @@ def test_two_objects_sharing_an_id_stay_apart(tmp_path, monkeypatch):
     assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
     got = {n: t for n, t in takers(again(p).model.spec, ("ci.run", "cd.rollout"), "deploy").items() if t}
     assert sorted(map(tuple, got.values())) == [("cd.rollout",), ("ci.run",)], got
+
+
+def test_two_candidates_naming_the_same_objects_are_never_both_written():
+    """A check across candidates: one whose key values are mostly another's (not its sibling from a split) is turned
+    away, the larger kept."""
+    big = {"id": "a", "name": "flag", "state": "written", "keys": [str(i) for i in range(40)], "group": 1}
+    small = {"id": "b", "name": "created", "state": "validated", "keys": [str(i) for i in range(10, 30)], "group": 2}
+    sibling = {**small, "id": "c", "group": 1}
+    other = {**small, "id": "d", "keys": [f"x{i}" for i in range(20)]}
+    assert m2.alike(small, [big, small])["name"] == "flag"
+    assert m2.alike(sibling, [big, sibling]) is None          # (a CI run and its rollout share ids on purpose)
+    assert m2.alike(other, [big, other]) is None
+    assert m2.alike(big, [big, small]) is None                # the larger is kept

@@ -187,10 +187,16 @@ def onward(p, fitness: float, path=None) -> dict:
     said["candidates"] = draft_candidates(p, path)
     said["validated"] = validate_all(p, fitness, most=50, path=path)
     said["write"] = write_all(p, path)
-    if said["write"]["proposed"]:
+    proposed = said["write"]["proposed"]
+    for n in range(3):                                # judged at once; a change of several that failed, each alone
+        if not proposed:
+            break
         from ...numbers import judge as jd
-        said["judge"] = {k: v for k, v in jd.run(p, "judge").items() if k in ("passed", "failed", "accepted")}
-        said["written"] = write_all(p, path)
+        said[f"judge{n or ''}"] = {k: v for k, v in jd.run(p, "judge").items() if k in ("passed", "failed", "accepted")}
+        if path is None:
+            p = project()                             # the model as the judge left it: what is proposed next is
+        said[f"written{n or ''}"] = got = write_all(p, path)   # made against it
+        proposed = got["proposed"]
     note("onward: " + "; ".join(f"{k} {v}" for k, v in said.items()) + f" ({time.perf_counter() - t:.1f}s)")
     return said
 
@@ -236,7 +242,7 @@ def search(p, path=None) -> dict:
     drafts = {}
     pres = dr.presence(rows, inf.cls_of_row)
     allc = list(res["classes"])
-    parts = [x for pj in res["projections"] for x in split(pj, rows)]
+    parts = [{**x, "_group": g} for g, pj in enumerate(res["projections"]) for x in split(pj, rows)]
     for n, pj in enumerate(parts):
         target = {evs[i]["id"] for ix in pj["_item_rows"].values() for i in ix
                   if not pj["classes"].get(inf.cls_of_row[i], {}).get("reading")}
@@ -275,7 +281,8 @@ def search(p, path=None) -> dict:
         drafts[ident] = {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                          "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                          "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
-                         "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20]}
+                         "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
+                         "group": pj["_group"], "keys": sorted({str(k[0]).split("=", 1)[-1] for k in pj["_item_rows"]})[:3000]}
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -307,9 +314,13 @@ def measured(pj: dict, rows: list[dict]) -> bool:
 
 
 def split(pj: dict, rows: list[dict]) -> list[dict]:
-    """One inferred projection, or one for each family of its event types when two families share an id but differ
-    in shape (the spike's improvement 3: a CI run and its rollout, named by the same run): each family with enough
-    lifecycle events, and the shapes of their events alike in under half their paths."""
+    """One inferred projection, or its families of event types apart where they are other objects named by one id (the
+    spike's improvement 3: a CI run and the rollout named by its run). Families are kept together as steps of one
+    lifecycle (flag.created, then flag.done, whatever fields each carries): a family is put apart only when it is a
+    1:N relation (its events name several objects of their own a key: an id of theirs, recurring, more than one a
+    key) or has a multi-event lifecycle of its own (several events a key, a word changing state among them) in another
+    family of types than the projection's main one. How alike their fields are never decides (2026-12-02: created and
+    done events share few fields, and were cut apart by it)."""
     from ...numbers.projinfer import infer as inf
     by: dict[str, list[str]] = {}
     for c, v in pj["classes"].items():
@@ -317,28 +328,62 @@ def split(pj: dict, rows: list[dict]) -> list[dict]:
             by.setdefault(inf.LABELS.get(c, (c,))[0], []).append(c)
     if len(by) < 2:
         return [pj]
-    shape, size = {}, {}
+    keys = {k for v in pj["classes"].values() for k in v["key"]}
+    rows_of, size = {}, {}
     for fam, cs in by.items():
         cset = set(cs)
-        ix = [i for v in pj["_item_rows"].values() for i in v if inf.cls_of_row[i] in cset]
-        size[fam] = len(ix)
-        shape[fam] = set().union(*(rows[i].keys() for i in ix[:200])) if ix else set()
-    fams = [f for f in by if size[f] >= LEAST]
-    kin = {f: (str(inf.FAM_ST.get(f, ("", ""))[0]), str(inf.FAM_ST.get(f, ("", ""))[1]).rsplit(".", 1)[0]) for f in by}
-    if len({kin[f] for f in fams}) < 2:
-        return [pj]                                  # one source's one family of types: one lifecycle, never split
-    if len(fams) < 2 or any(len(shape[a] & shape[b]) / max(1, len(shape[a] | shape[b])) >= 0.5
-                            for a in fams for b in fams if a < b):
+        rows_of[fam] = {k: [i for i in v if inf.cls_of_row[i] in cset] for k, v in pj["_item_rows"].items()}
+        rows_of[fam] = {k: v for k, v in rows_of[fam].items() if v}
+        size[fam] = sum(len(v) for v in rows_of[fam].values())
+    main = max(size, key=size.get)
+    tfam = lambda f: (str(inf.FAM_ST.get(f, ("", ""))[0]), str(inf.FAM_ST.get(f, ("", ""))[1]).rsplit(".", 1)[0])  # noqa: E731
+    apart = [f for f in by if f != main and size[f] >= LEAST
+             and (relation(rows_of[f], rows, keys) or (tfam(f) != tfam(main) and own_lifecycle(rows_of[f], rows, keys)))]
+    if not apart:
         return [pj]
     out = []
-    for fam in sorted(by, key=lambda f: -size[f]):
-        cset = set(by[fam]) | ({c for c, v in pj["classes"].items() if v["reading"]} if fam == max(size, key=size.get)
-                               else set())
+    for group in [[f for f in by if f not in apart], *[[f] for f in apart]]:
+        cset = {c for f in group for c in by[f]} | ({c for c, v in pj["classes"].items() if v["reading"]}
+                                                    if main in group else set())
         items = {k: [i for i in v if inf.cls_of_row[i] in cset] for k, v in pj["_item_rows"].items()}
         items = {k: v for k, v in items.items() if v}
         out.append({**pj, "classes": {c: v for c, v in pj["classes"].items() if c in cset}, "_item_rows": items,
                     "items": len(items)})
     return out
+
+
+def own_lifecycle(items: dict, rows: list[dict], keys: set) -> bool:
+    """Several events a key, and a word among their fields changing within most keys that have several (a state)."""
+    multi = [v for v in items.values() if len(v) >= 2]
+    if not items or sum(len(v) for v in items.values()) < 1.5 * len(items) or not multi:
+        return False
+    from ...numbers.projinfer import infer as inf
+    paths = {p_ for v in multi[:50] for i in v for p_, x in rows[i].items()
+             if p_.startswith("data.") and p_ not in keys and isinstance(x, str) and inf.token_like(x)}
+    for p_ in paths:
+        if sum(1 for v in multi if len({str(rows[i].get(p_)) for i in v}) > 1) >= 0.5 * len(multi):
+            return True
+    return False
+
+
+def relation(items: dict, rows: list[dict], keys: set) -> bool:
+    """A 1:N relation: the family's events name objects of their own, by a field (not the key) whose values recur and
+    take more than one value a key, on average half again as many as the keys."""
+    from collections import Counter
+
+    from ...numbers.projinfer import infer as inf
+    n = len(items)
+    if n < 3:
+        return False
+    for p_ in {p_ for v in list(items.values())[:50] for i in v for p_ in rows[i] if p_.startswith("data.")
+               and p_ not in keys and "[" not in p_ and not p_.endswith("~last")}:
+        vals = Counter(str(inf.scalar(rows[i].get(p_))) for v in items.values() for i in v if rows[i].get(p_) is not None)
+        if not vals or not all(inf.keyable(x) for x in list(vals)[:100]) or all(inf.NUM_RE.match(x) for x in vals):
+            continue
+        per = sum(len({str(rows[i].get(p_)) for i in v}) for v in items.values()) / n
+        if per >= 1.5 and sum(1 for k in vals.values() if k >= 2) >= 0.5 * len(vals) and len(vals) >= 1.5 * n:
+            return True
+    return False
 
 
 def inherit(evs: list[dict]) -> list[dict]:
@@ -494,6 +539,7 @@ def draft_candidates(p, path=None) -> dict:
         put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
+                        "keys": d.get("keys") or [], "group": d.get("group"),
                         "was_written": bool(old and old.get("was_written"))}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
         if ident not in drafts and x["state"] in ("suspected", "keyed", "folded", "rejected") or \
@@ -614,12 +660,11 @@ def write_all(p, path=None) -> dict:
     for x in cands.values():
         if x["state"] != "validated":
             continue
+        ch = changes.get(x["change"]) or {} if x.get("change") else {}
+        if x.get("change") and ch.get("state") in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
+            x.update(change=None, alone=True, batch=None)      # a change of several that failed: each tried alone, now
         if x.get("change"):                                   # proposed: follow its change
-            ch = changes.get(x["change"]) or {}
             s = ch.get("state")
-            if s in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
-                x.update(change=None, alone=True, batch=None)  # a change of several that failed: each tried alone
-                continue
             if s in ("accepted", "verified"):
                 x["state"] = "written"
                 put(p, CANDIDATE, x["item"], "written", {"change": pr.item_of(x["change"]), "why": None})
@@ -672,6 +717,13 @@ def write_all(p, path=None) -> dict:
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
+        same = alike(x, cands.values())
+        if same is not None:                               # one object's ids under two candidates: never two projections
+            x.update(state="rejected", why=f"its objects are candidate {same['name']}'s: {same['_overlap']:.0%} of the "
+                                           f"fewer's key values are both's (one projection, not two)")
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["rejected"] += 1
+            continue
         ready.append((x, mine))
     together = [r for r in ready if not r[0].get("alone")]
     groups = ([together] if len(together) > 1 else [[r] for r in together]) + [[r] for r in ready if r[0].get("alone")]
@@ -701,6 +753,27 @@ def write_all(p, path=None) -> dict:
             out["proposed"] += 1
     saved(p, path, cands, before)
     return out
+
+
+def alike(x: dict, cands) -> dict | None:
+    """Another candidate, written or validated, whose key values are mostly this one's (half of the fewer's, five at
+    least), and not its sibling from one search's split (a CI run and its rollout share ids on purpose): the larger
+    is kept, so this one is turned away only when the other holds as many objects or more."""
+    mine = set(x.get("keys") or [])
+    if len(mine) < 5:
+        return None
+    for y in cands:
+        if y is x or y["state"] not in ("validated", "written") or y.get("id") == x.get("id"):
+            continue
+        if y.get("group") is not None and y.get("group") == x.get("group"):
+            continue
+        theirs = set(y.get("keys") or [])
+        if len(theirs) < 5:
+            continue
+        both = len(mine & theirs) / min(len(mine), len(theirs))
+        if both >= 0.5 and (len(theirs) > len(mine) or (len(theirs) == len(mine) and y["state"] == "written")):
+            return {**y, "_overlap": both}
+    return None
 
 
 def several(p, xs: list[dict], ids: list[str]) -> dict:

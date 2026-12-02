@@ -206,7 +206,7 @@ def vkey(p: str, x) -> str:
             leaf = parts[-2]
         elif leaf.endswith("_id") or leaf.endswith("Id"):
             leaf = leaf[:-3] if leaf.endswith("_id") else leaf[:-2]
-        return leaf.lower() + "=" + x
+        return ALIAS.get(p, leaf).lower() + "=" + x
     return x
 
 
@@ -615,11 +615,12 @@ def keyval(row, key):
 
 
 def family_keys(rows, cls) -> dict:
-    """The key each family of types shares (the owner's feature flags, 2026-12-02: flag.created, flag.updated and
-    flag.done, each keyed by ``flag``), found across its classes rather than within one, where a lifecycle longer than
-    the record read leaves each id seen once: a field every class of the family holds (90% of its rows), id-shaped and
-    of one shape across them, most of each class's values distinct, and some of its values named by two of its
-    classes (the same objects: an event's own id never recurs so)."""
+    """Each class's key, found across its family of types rather than within one class (the owner's feature flags,
+    2026-12-02: flag.created keyed by ``name``, flag.done by ``flag_id``, the same ids), where a lifecycle longer than
+    the record read leaves each id seen once in each class: ``{class: path}``. For each class of a family of two types
+    or more, the field (held by 90% of its rows, id-shaped, not a measure, mostly distinct within the class) whose values
+    another class's such field names most often, of one shape, at least two and a twentieth of the fewer (an event's
+    own id never recurs so; numbers are matched by their text, whatever their fields are called)."""
     by = defaultdict(list)
     for c in cls:
         f = type_family(c)
@@ -630,34 +631,43 @@ def family_keys(rows, cls) -> dict:
         types = {FAM_ST.get(LABELS.get(c, (c,))[0], (None, None))[1] for c in cs}
         if len(types) < 2:
             continue
-        common = None
+        cand = {}
         for c in cs:
             ix = cls[c]
             have = Counter(p for i in ix for p in rows[i])
-            here = {p for p, k in have.items() if k >= 0.9 * len(ix) and p.startswith("data.") and "[" not in p
-                    and not p.endswith("~last")}
-            common = here if common is None else common & here
-        best = None
-        for p in sorted(common or ()):
-            vals = {c: {str(scalar(rows[i].get(p))) for i in cls[c]} for c in cs}
-            if not all(v and all(keyable(x) for x in list(v)[:200]) for v in vals.values()):
-                continue
-            if any(all(NUM_RE.match(x) for x in v) for v in vals.values()):
-                continue
-            if any(len(v) < 0.5 * len(cls[c]) for c, v in vals.items()):
-                continue
-            shapes = {Counter(value_shape(x) for x in list(v)[:300]).most_common(1)[0][0] for v in vals.values()}
-            if len(shapes) != 1:
-                continue
-            shared = sum(1 for a in cs for b in cs if a < b and len(vals[a] & vals[b]) >= 2)
-            if not shared:
-                continue
-            n = sum(len(v) for v in vals.values())
-            if best is None or n > best[0]:
-                best = (n, p)
-        if best:
-            out[f] = best[1]
+            for p, k in have.items():
+                if k < 0.9 * len(ix) or not p.startswith("data.") or "[" in p or p.endswith("~last"):
+                    continue
+                vals = {str(scalar(rows[i].get(p))) for i in ix}
+                if not vals or not all(keyable(x) for x in list(vals)[:200]) or len(vals) < max(2, 0.5 * len(ix)):
+                    continue
+                if all(NUM_RE.match(x) for x in vals) and (MEASURE_RE.search(p.rsplit(".", 1)[-1]) or
+                                                           sorted(len(x) for x in vals)[len(vals) // 2] < 3):
+                    continue
+                cand[(c, p)] = vals
+        score: dict = defaultdict(float)
+        for (ca, pa), va in cand.items():
+            sa = Counter(value_shape(x) for x in list(va)[:300]).most_common(1)[0][0]
+            for (cb, pb), vb in cand.items():
+                if cb == ca or FAM_ST.get(LABELS.get(cb, (cb,))[0]) == FAM_ST.get(LABELS.get(ca, (ca,))[0]):
+                    continue
+                n = len(va & vb)
+                if n < max(2, 0.05 * min(len(va), len(vb))):
+                    continue
+                if Counter(value_shape(x) for x in list(vb)[:300]).most_common(1)[0][0] != sa:
+                    continue
+                score[(ca, pa)] += n / min(len(va), len(vb))
+        for c in cs:
+            mine = [(v, p) for (c_, p), v in score.items() if c_ == c]
+            if mine:
+                out[c] = max(mine)[1]
+    for c, p in out.items():                       # its numbers named as the family's (flag=100003 under any field)
+        ALIAS[p] = type_family(c)[1].rsplit(".", 1)[-1]
     return out
+
+
+FAMILY_KEYED: dict = {}    # class -> its family's key (family_keys), while a search runs
+ALIAS: dict = {}           # a family key's path -> the name its numbers are indexed under (vkey)
 
 
 def type_family(c: str) -> tuple[str, str] | None:
@@ -679,6 +689,9 @@ def lifecycle_kin(a: str, b: str, subj: dict, core: dict) -> bool:
     """Two classes of one object's lifecycle: one source and one family of types, other types, keyed by the same
     field, their values of one shape (the most common shape of each, the same)."""
     fa, fb = type_family(a), type_family(b)
+    if fa is not None and fa == fb and a in FAMILY_KEYED and b in FAMILY_KEYED and subj[a]["key"][0] == FAMILY_KEYED[a] \
+            and subj[b]["key"][0] == FAMILY_KEYED[b]:
+        return True                                # keyed by their family's key, found across them
     if fa is None or fa != fb or LABELS.get(a, (a,))[0] == LABELS.get(b, (b,))[0]:
         return False
     if subj[a]["key"][0] != subj[b]["key"][0] or len(core[a]) < 2 or len(core[b]) < 2:
@@ -972,14 +985,17 @@ def infer(times: list[float], rows: list[dict], vc=None) -> dict:
         have = Counter(p for ix in ixs for p in set().union(*(rows[i].keys() for i in ix[:50])))
         envelope |= {p for p, k in have.items() if k >= 0.5 * len(ixs)}
     subj = {}
+    ALIAS.clear()
     fam_keys = family_keys(rows, cls)
+    FAMILY_KEYED.clear()
+    FAMILY_KEYED.update(fam_keys)
     votes = defaultdict(Counter)          # (source, type) -> subject paths chosen, by rows
     for c, ix in sorted(cls.items(), key=lambda kv: -len(kv[1])):
         fam = c.split("[")[0]
         src = "@" + c.split("/")[0]               # and its source's: a small type keyed as its source's others are
         s = subject(rows, times, ix, vc, frozenset(envelope),
                     [p for p, _ in votes[fam].most_common()] + [p for p, _ in votes[src].most_common()],
-                    fam_keys.get(type_family(c)))
+                    fam_keys.get(c))
         if s:
             subj[c] = s
             votes[fam][s["key"][0]] += len(ix)
