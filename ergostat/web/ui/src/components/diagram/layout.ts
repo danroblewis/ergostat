@@ -6,6 +6,7 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import { textWidth, wrapWords, CH } from "./geom";
 import { layoutChain } from "./chain";
+import { dur } from "../../lib/format";
 
 const elk = new (ELK as any)();
 
@@ -295,7 +296,8 @@ export function bdSize(n: any): [number, number] {
   if (n.kind === "sum") return [BD.SUM, BD.SUM];
   const sideN = Math.max(n.ins?.length || 0, n.outs?.length || 0);
   if (n.kind === "mux" || n.kind === "demux") return [7, Math.max(34, (n.n || 2) * 18)];
-  if (n.kind === "input" || n.kind === "output") return [Math.max(26, textWidth(symText(n.fn)) * 0.9 + 14, textWidth(n.fn?.value) + 10), n.fn?.value ? 42 : 22];
+  if (n.kind === "input" || n.kind === "output") return [Math.max(26, textWidth(symText(n.fn)) * 0.9 + 14, textWidth(n.fn?.value) + 10,
+    n.valued ? BD_SIG.VAL : 0), n.fn?.value || n.valued ? 42 : 22];
   if (n.kind === "port") return [Math.max(40, textWidth(symText(n.fn)) + 22), 22];
   if (n.kind === "sampler") return [36, 24];
   if (n.role === "sensor" || n.role === "collector") {
@@ -315,7 +317,8 @@ export function bdSize(n: any): [number, number] {
 }
 const SIDE: Record<string, string> = { W: "WEST", E: "EAST", N: "NORTH", S: "SOUTH" };
 
-export async function layoutBlocks(g: any): Promise<Layout> {
+export async function layoutBlocks(g0: any, values = false): Promise<Layout> {
+  const g = values ? withValues(g0) : g0;
   const ids = new Set(g.nodes.map((n: any) => n.id));
   const children = g.nodes.map((n: any) => {
     const [w, h] = bdSize(n);
@@ -327,15 +330,73 @@ export async function layoutBlocks(g: any): Promise<Layout> {
   const named = bdNamedWires(g);
   const edges = g.edges.filter((e: any) => ids.has(e.source) && ids.has(e.target)).map((e: any) => {
     const sig = e.signal || {};
+    const w = Math.round(BD_SIG.SYM + textWidth(sig.sub) * BD_SIG.SUB + 4);
+    // with values: room for the value under the symbol, at least BD_SIG.VAL wide (a value that grows keeps its place)
     return { id: e.id, sources: [e.sourcePort || e.source], targets: [e.targetPort || e.target],
-      labels: named.has(e.id) && symText(sig) ? [{ id: e.id + ":label", text: symText(sig), width: Math.round(BD_SIG.SYM + textWidth(sig.sub) * BD_SIG.SUB + 4), height: 16 }] : [] };
+      labels: named.has(e.id) && symText(sig) ? [{ id: e.id + ":label", text: symText(sig), height: values ? 34 : 16,
+        width: values ? Math.max(w, BD_SIG.VAL, Math.round(textWidth(sigValue(sig)?.text) * 0.9) + 6) : w }] : [] };
   });
   return run({ id: "root", layoutOptions: { ...BASE, "elk.layered.spacing.nodeNodeBetweenLayers": "64", "elk.spacing.nodeNode": "36",
     "elk.edgeLabels.placement": "CENTER", "elk.layered.edgeLabels.sideSelection": "ALWAYS_UP", "elk.spacing.edgeLabel": "4", "elk.layered.spacing.edgeNodeBetweenLayers": "14" }, children, edges }, { ...g, open: [] });
 }
 
 /** A signal's label's sizes: its symbol's width (12px), and its subscript's (9px) against the 6.7px a character. */
-export const BD_SIG = { SYM: 9, SUB: 0.8 };
+export const BD_SIG = { SYM: 9, SUB: 0.8, VAL: 48 };
+
+/* ---- the Blocks diagram's values (on unless the panel's `values: none` or the viewer's Values says off;
+   DiagramCanvas): each named wire's value now, from the answer's own signal.now (blockdiagram.py `_Diagram.reading`),
+   small and grey under its symbol, as the loop strip (Blocks.tsx LoopRow) writes it: r the setpoint, e = r − yₘ, y a
+   level with its unit, yₘ the last reading (when it was read in its tooltip), u runs going or the rate moved, d a rate.
+   A value not known says nothing. */
+
+/** A reading as the row says it: 9,136; −0.07; none yet. */
+export function rowNum(v: unknown, signed = false): string {
+  if (v == null || v === "") return "none yet";
+  if (typeof v !== "number") return String(v);
+  const a = Math.abs(v);
+  const s = a >= 100 ? Math.round(a).toLocaleString("en-US") : Number(a.toPrecision(3)).toLocaleString("en-US");
+  return v < 0 ? `−${s}` : `${signed && v > 0 ? "+" : ""}${s}`;
+}
+const PER_WORD: Record<string, string> = { hour: "/h", minute: "/min", second: "/s", day: "/d" };
+const HOURS = ["h", "hour", "hours", "hr", "hrs"];
+
+/** A wire's value now, written (its text) and said in full (its title); null when not known. */
+export function sigValue(sig: any, now: number = Date.now() / 1000): { text: string; title: string } | null {
+  const r = sig?.now;
+  if (!r || r.value == null || r.value === "") return null;
+  const v = r.value, unit = String(r.unit || "").trim();
+  const timed = HOURS.includes(unit.toLowerCase());
+  const num = (x: unknown) => (timed && typeof x === "number"
+    ? (Math.abs(x) * 3600 < 0.5 ? "0" : `${x < 0 ? "−" : ""}${dur(Math.abs(x) * 3600)}`) : rowNum(x));
+  const text = typeof v !== "number" ? String(v)
+    : r.per ? `${rowNum(v)} ${PER_WORD[r.per] || `/${r.per}`}`
+    : sig.what === "error" ? num(v)
+    : `${num(v)}${unit && unit !== "1" && !timed ? ` ${unit}` : ""}`;
+  const name = `${sig.sym || ""}${sig.sub ? `_${sig.sub}` : ""}`;
+  const read = typeof r.at === "number" ? `, read ${dur(Math.max(0, now - r.at))} ago` : "";
+  return { text, title: `${name}: ${text}${read}${r.estimated ? ", estimated from its stock" : ""}` };
+}
+
+/** The value a disturbance's input or an output writes under its symbol: its one wire's. Not a reference's: its
+ *  setpoint is written there already. */
+export function endValue(g: any, n: any): { text: string; title: string } | null {
+  if (n.kind === "input" && n.role !== "reference") {
+    const e = g.edges.find((x: any) => x.source === n.id);
+    return e ? sigValue(e.signal) : null;
+  }
+  if (n.kind === "output") {
+    const e = g.edges.find((x: any) => x.target === n.id);
+    return e ? sigValue(e.signal) : null;
+  }
+  return null;
+}
+
+/** The graph laid out with room for its values: a disturbance's input and an output each a line under its symbol. */
+export function withValues(g: any): any {
+  if (!g?.nodes) return g;
+  return { ...g, nodes: g.nodes.map((n: any) => ((n.kind === "input" && n.role !== "reference") || n.kind === "output"
+    ? { ...n, valued: true } : n)) };
+}
 
 /** The wires whose signal is written on them: each signal once. Not a wire from an input (its open end names it) or
  *  into an output (named there), nor a branch of a signal named elsewhere: of the wires leaving one port, only the

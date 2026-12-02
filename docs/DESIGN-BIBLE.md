@@ -650,7 +650,13 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
 - **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
   row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry
   for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each
-  signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone), `live` (a block working now
+  signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone. A loop row's default is none. The
+  whole diagram's (owner, 2026-12-02: like the stocks diagram) is live: each named wire's value now small and grey
+  under its symbol, a disturbance's and an output's under theirs, the layout leaving room (r the setpoint, e = r − yₘ,
+  y a level with its unit, yₘ the last reading with its age on hover, u a block's runs going or the rate it moves, d a
+  rate; a value not known says nothing), read from the answer's own `signal.now` (blockdiagram.py `reading`); the
+  canvas's Values button, beside Fit, turns them off or on for that diagram (`aria-pressed`), kept in the viewer's
+  browser over the panel's default; off is the textbook drawing alone, as before), `live` (a block working now
   drawn heavier), `mark` (the current step of a stuck or correcting loop, heavier with its word: `true`, where its
   steps say, `{part, says}`, or `{stops: off}`), `notes: stuck` (one line under the loop: where it is stuck or what it
   is doing); `compact` draws the sums, actuators and stock alone. A goal nothing acts for has a dashed controller,

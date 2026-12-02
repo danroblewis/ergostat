@@ -20,6 +20,8 @@ export interface DynamicsDraw {
   "per-row"?: number;
   per?: "min" | "h" | "day";
   spark?: "level";
+  /** the Blocks view's: each signal's value now under its symbol (live, the default), or the symbols alone (none) */
+  values?: "live" | "none";
 }
 
 const PER_HOUR = { min: 1 / 60, h: 1, day: 24 } as const;

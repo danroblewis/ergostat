@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath } from "./geom";
-import { bdCaption, sensorLines, UPKEEP, type Layout } from "./layout";
+import { bdCaption, endValue, rowNum, sensorLines, sigValue, UPKEEP, type Layout } from "./layout";
 import type { Acts } from "./Dynamics";
 
 /* The Blocks view: the control system as a block diagram (blocks.js's bdNode, simplified: no fractions, sketches,
@@ -31,7 +31,7 @@ function AlarmMark({ n }: { n: any }) {
   );
 }
 
-function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
+function BlockBody({ n, w, h, val }: { n: any; w: number; h: number; val?: { text: string; title: string } | null }) {
   const fn = n.fn || {};
   if (n.role === "sensor" || n.role === "collector") {
     const reads = sensorLines(n);    // wrapped as bdSize sized it: a box near a golden rectangle
@@ -47,12 +47,15 @@ function BlockBody({ n, w, h }: { n: any; w: number; h: number }) {
   if (n.kind === "mux" || n.kind === "demux") return <rect className="hit bd-bar" width={w} height={h} />;
   if (n.kind === "input" || n.kind === "output") {
     const inp = n.kind === "input";
+    // (with values: a disturbance's input or an output its wire's value under its symbol, its room laid: n.valued)
+    const value = fn.value || (val ? val.text : null);
     return (
       <g>
         <rect className="hit bd-ghost" width={w} height={h} />
         {/* with its value: the name above the wire (at the middle), the value under it */}
-        <Sym fn={fn} x={inp ? w - 4 : 4} y={fn.value ? h / 2 - 7 : h / 2 + 4} anchor={inp ? "end" : "start"} />
-        {fn.value && <text x={inp ? w - 4 : 4} y={h / 2 + 15} className="bd-note" textAnchor={inp ? "end" : "start"}>{fn.value}</text>}
+        <Sym fn={fn} x={inp ? w - 4 : 4} y={fn.value || n.valued ? h / 2 - 7 : h / 2 + 4} anchor={inp ? "end" : "start"} />
+        {value && <text x={inp ? w - 4 : 4} y={h / 2 + 15} className={`bd-note${fn.value ? "" : " bd-val"}`} data-sig-value={fn.value ? undefined : symOf(fn)}
+          textAnchor={inp ? "end" : "start"}>{!fn.value && val && <title>{val.title}</title>}{value}</text>}
       </g>
     );
   }
@@ -93,7 +96,9 @@ function SumSign({ pts, sign }: { pts: { x: number; y: number }[]; sign: string 
   return <text x={x} y={y} textAnchor="middle" className="lr-sign bd-sum-sign" data-sign={sign}>{sign === "-" ? "−" : sign}</text>;
 }
 
-export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Acts }) {
+const symOf = (s: any) => `${s?.sym || ""}${s?.sub ? `_${s.sub}` : ""}`;
+
+export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: Layout; acts: Acts; values?: boolean }) {
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
   const edgeById: Record<string, any> = Object.fromEntries(g.edges.map((e: any) => [e.id, e]));
   return (
@@ -103,8 +108,10 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
           const e = edgeById[le.id], pts = edgePoints(le);
           if (!e || pts.length < 2) return null;
           const sig = e.signal || {}, lb = le.labels?.[0];
-          // its signal named once, where the layout made room for it (bdNamedWires: not on a branch named elsewhere)
-          const at = lb ? { x: lb.x + lb.width / 2, y: lb.y + lb.height - 4 } : null;
+          // its signal named once, where the layout made room for it (bdNamedWires: not on a branch named elsewhere);
+          // with values, its value now under the symbol, in the room the layout left for it
+          const at = lb ? { x: lb.x + lb.width / 2, y: lb.y + (values ? 12 : lb.height - 4) } : null;
+          const val = values && at ? sigValue(sig) : null;
           return (
             <g key={le.id} className="edge bd-edge" data-id={e.id} data-nodes={`${e.source} ${e.target}`}>
               <path d={roundedPath(pts, 4)} className="bd-wire" />
@@ -116,6 +123,8 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
                   {sig.sub && <tspan className="bd-subs" baselineShift="sub" fontSize={9}>{sig.sub}</tspan>}
                 </text>
               )}
+              {val && at && <text x={at.x} y={at.y + 19} textAnchor="middle" className="bd-note bd-val" data-sig-value={symOf(sig)}>
+                <title>{val.title}</title>{val.text}</text>}
               <path d={roundedPath(pts, 4)} className="edge-hit" />
             </g>
           );
@@ -130,7 +139,8 @@ export function BlocksDrawing({ g, lay, acts }: { g: any; lay: Layout; acts: Act
               transform={`translate(${c.x},${c.y})`} data-id={n.id} onClick={() => acts.pick(n)}
               onDoubleClick={() => { if (n.role === "subsystem") acts.toggleSystem(n.system || n.label); }}>
               <title>{n.says || n.label}</title>
-              <BlockBody n={n} w={c.width} h={c.height} />
+              <BlockBody n={values ? { ...n, valued: (n.kind === "input" && n.role !== "reference") || n.kind === "output" } : n}
+                w={c.width} h={c.height} val={values ? endValue(g, n) : null} />
             </g>
           );
         })}
@@ -161,14 +171,7 @@ function rungWords(c: any): string {
   return also.length ? `${said}, then ${also.join(", ")}` : said;
 }
 
-/** A reading as the row says it: 9,136; −0.07; none yet. */
-export function rowNum(v: unknown, signed = false): string {
-  if (v == null || v === "") return "none yet";
-  if (typeof v !== "number") return String(v);
-  const a = Math.abs(v);
-  const s = a >= 100 ? Math.round(a).toLocaleString("en-US") : Number(a.toPrecision(3)).toLocaleString("en-US");
-  return v < 0 ? `−${s}` : `${signed && v > 0 ? "+" : ""}${s}`;
-}
+export { rowNum };
 const clock = (t: unknown) => (typeof t === "number" ? new Date(t * 1000).toTimeString().slice(0, 5) : "");
 
 function Go({ to, children, className }: { to: string; children: ReactNode; className?: string }) {

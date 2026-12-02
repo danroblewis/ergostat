@@ -417,6 +417,44 @@ class _Diagram:
         v = (self.snap.get("stocks") or {}).get(name, {}).get("value")
         return _num(v) if v is not None else ""
 
+    def reading(self, key: str, what: str | None = None) -> dict | None:
+        """A signal's value now, from the snapshot, as the Blocks diagram's ``values: live`` writes it under its symbol
+        (the loop strip's: modelquery/control.py loop_row): r the goal's setpoint, e = r − y_m (the loop's error), y a
+        stock's level with its unit, y_m the sensor's last reading and when it was read, u a block's runs going (of its
+        pool) or the rate of the flow it moves, d the rate of a flow no valve sets. None: not known (nothing said)."""
+        snap = self.snap
+        stocks, flows, loops = snap.get("stocks") or {}, snap.get("flows") or {}, snap.get("loops") or {}
+        parts = key.split(".")
+        if key.startswith("goal.") and len(parts) == 3 and parts[1] in self.s.goals:
+            g = self.s.goals[parts[1]]
+            if parts[2] == "r":
+                return {"value": _hold(g)}
+            err = (loops.get(g.name) or {}).get("error")
+            unit = (stocks.get(g.of.name) or {}).get("unit") or "" if g.of.kind == "stock" else ""
+            return {"value": err, "unit": unit} if err is not None else None
+        if key.startswith("cmd.") and parts[1] in self.s.blocks:
+            ag = (snap.get("agents") or {}).get(parts[1])
+            if ag is None:
+                return None
+            pool = getattr(self.s.blocks[parts[1]], "pool", 1) or 1
+            return {"value": f"1 of {pool}" if ag.get("running_since") else "0"}
+        if key.startswith("meas."):                       # (its sensor's last reading: the variable's, as read)
+            key = f"{parts[1]}.{parts[2]}"
+        kind, _, name = key.partition(".")
+        if kind in ("stock", "auxiliary"):
+            st = stocks.get(name) if kind == "stock" else None
+            if st is None:                                # (an auxiliary: what the loop that holds it last read)
+                lp = next((x for x in loops.values() if x.get("stock") == name and x.get("value") is not None), None)
+                st = {"value": lp["value"], "at": lp.get("last_read"), "unit": ""} if lp else {}
+            return {"value": st["value"], "unit": st.get("unit") or "", "at": st.get("at")} \
+                if st.get("value") is not None else None
+        if kind == "flow":
+            f = flows.get(name) or {}
+            if f.get("rate") is None:
+                return None
+            return {"value": f["rate"], "per": f.get("per") or "hour", **({"estimated": True} if f.get("estimated") else {})}
+        return None
+
     # -- building it
 
     def build(self) -> None:
@@ -1489,6 +1527,8 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
         e["signal"] = {k: sg[k] for k in ("sym", "sub", "what", "n") if k in sg}
         if not sg.get("sym") and e["key"].startswith("rec:") and (e["source"] in boxes or e["target"] in boxes):
             e["signal"] = {"sym": "y", "sub": e["key"][4:].split("~")[0].rsplit(".", 1)[0], "what": "record"}  # between systems
+        if (now := _reading(d, e, out)) is not None:      # its value now (the diagram's values: live draws it)
+            e["signal"]["now"] = now
     # what each subsystem block computes, now that its inputs and outputs are known
     for b in boxes.values():
         name = b["system_name"]
@@ -1550,6 +1590,22 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
             "open": sorted(open_), "focus": focus, **({"rows": rows, "caption": ROWS_CAPTION} if rows else {}),
             "tree": {s: {"within": spec.within.get(s), "description": desc, **({"modelling": True} if s in modelling_systems(spec) else {})}
                      for s, desc in spec.systems.items()}}
+
+
+def _reading(d: _Diagram, e: dict, nodes: dict) -> dict | None:
+    """A wire's value now (``_Diagram.reading``): of its own signal, or, on a folded loop's wire (``top:``), of the one
+    signal it carries (a vector of several: none, its values are its parts')."""
+    key = e["key"]
+    if not d.snap:                                        # (no snapshot, no moment: the model's drawing alone)
+        return None
+    if not key.startswith("top:"):
+        return d.reading(key) if not key.startswith(("psum:", "vec", "rec:", "jsum:")) else None
+    k, keys = key.split(":")[1], e.get("keys") or []
+    if k == "e":                                          # (from its sum, whose loops are its goals)
+        keys = (nodes.get(e["source"]) or {}).get("loops") or []
+    if len(keys) != 1:
+        return None
+    return d.reading(f"goal.{keys[0]}.{k}" if k in ("r", "e") else keys[0])
 
 
 def _coupled(boxes: dict, edges: list[dict]) -> list[tuple[str, str]]:

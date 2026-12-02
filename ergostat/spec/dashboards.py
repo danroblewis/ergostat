@@ -487,7 +487,9 @@ DRAW["diagram"] = {
                        "one row left to right, wrapped at the width, side chains under it), or snake: the same in "
                        "rows of per-row stocks, each row turning back at the edge, a flow that skips stocks "
                        "dropping between the rows"),
-    "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone"),
+    "values": ("text", "live: each signal's value under its wire (r, e, u, v, d, y, yₘ); none: the symbols alone. The "
+                       "whole Blocks diagram's default is live, and its Values button lets a viewer turn them off (kept "
+                       "in their browser); a loop row's (layout: row) is none"),
     "live": ("flag", "a block working now drawn heavier (status by weight, never colour)"),
     "mark": ("data", "the current step of a stuck or correcting loop, drawn heavier with its word: true (where its "
                      "steps say it is), {part, says} (a block's name, process, sensor or valve, and the word), or "

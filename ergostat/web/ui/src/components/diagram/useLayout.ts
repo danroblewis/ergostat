@@ -21,15 +21,16 @@ export function emptyText(g: any, view: ViewKey): string | null {
 
 /** The graph laid out (ELK, off the main thread's way): made again only when its structure changes, so new values
  *  are drawn where the parts already are. ``key`` changes with each new layout. */
-export function useDiagramLayout(g: any, view: ViewKey, show = "", snake?: { perRow: number }): { lay: Layout | null; key: string; error: string | null } {
+export function useDiagramLayout(g: any, view: ViewKey, show = "", snake?: { perRow: number }, values = false): { lay: Layout | null; key: string; error: string | null } {
   const key = useMemo(() => (g ? structureKey(g) + (view === "process" ? JSON.stringify([show, g.nodes.map((n: any) => n.count)]) : "")
-    + (view === "dynamics" && snake ? ` snake ${snake.perRow}` : "") : ""), [g, view, show, snake?.perRow]); // eslint-disable-line react-hooks/exhaustive-deps
+    + (view === "dynamics" && snake ? ` snake ${snake.perRow}` : "") + (view === "blocks" && values ? " values" : "") : ""),
+  [g, view, show, snake?.perRow, values]); // eslint-disable-line react-hooks/exhaustive-deps
   const [laid, setLaid] = useState<{ key: string; lay: Layout } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!g || !key || laid?.key === key) return;
     let gone = false;
-    const run = view === "blocks" ? layoutBlocks(g) : view === "process" ? layoutProcess(g, (e) => pmLabel(e, show)) : layoutDynamics(g, snake);
+    const run = view === "blocks" ? layoutBlocks(g, values) : view === "process" ? layoutProcess(g, (e) => pmLabel(e, show)) : layoutDynamics(g, snake);
     run.then((lay) => { if (!gone) { setLaid({ key, lay }); setError(null); } })
       .catch((e) => { if (!gone) setError(String(e?.message || e)); });
     return () => { gone = true; };

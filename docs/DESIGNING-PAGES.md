@@ -255,7 +255,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   above the name that has a link (that list, else the system). A page whose panels hold a head draws no title of its
   own.
 - **`diagram`**: by the view its model query answers.
-  - Blocks (`as control`): `layout` (row, system), `values` (live, none), `live`, `mark` (true, `{part, says}`, or
+  - Blocks (`as control`): `layout` (row, system), `values` (live, none: the whole diagram's default live, with a
+    Values button beside Fit for the viewer; a loop row's none), `live`, `mark` (true, `{part, says}`, or
     `{stops: off}`: where a stuck loop stops, its word for what stopped in red, "stops here: failed", a quiet step's
     in amber, "waiting for you"; that one part only, the rest ink: the owner, 2026-11-30), `notes: stuck`.
   - Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops` (names, tags or goals, or `all`),

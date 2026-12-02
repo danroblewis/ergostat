@@ -91,7 +91,7 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
     <figure className={`diagram-embed${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`} style={grow ? undefined : { height }}>
       <DiagramCanvas grow={grow} g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`}
         labelledBy={title ? captionId : undefined}
-        acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
+        acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" || view === "blocks" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
         waiting={error ? error : "Loading…"}>
         {((!reduced && !unlinked) || title || system !== system0) && (
           <div className="toolbar">

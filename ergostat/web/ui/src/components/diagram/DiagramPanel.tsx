@@ -72,7 +72,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
         : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
-            reduced={!!def.compact} draw={view === "process" ? def.draw : view === "dynamics" ? drawOf(draw) : null} gridActs={acts}
+            reduced={!!def.compact} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
       {draw.legend === true && (
         <div className="diagram-legend" data-legend={read}>

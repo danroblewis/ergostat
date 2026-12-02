@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { keptGet, keptSet } from "../../lib/kept";
 import { BlocksDrawing } from "./Blocks";
 import { DynamicsDrawing, type Acts } from "./Dynamics";
 import { withSparks, type DynamicsDraw } from "./dynamicsDraw";
@@ -29,7 +30,7 @@ export interface DiagramCanvasProps {
   onBackground?: () => void;
   className?: string;
   children?: ReactNode;
-  /** the Dynamics view's drawing options (dynamicsDraw.ts: loops, layout, per-row) */
+  /** the drawing options (dynamicsDraw.ts: loops, layout, per-row; the Blocks view's values, live unless none) */
   draw?: DynamicsDraw;
   /** sized to the drawing, not fitted into its box: the canvas as tall as the drawing at the scale it is drawn (full
    *  size, or as small as the width needs but never below FLOOR), at most this many pixels (then panned) */
@@ -58,10 +59,20 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Where a viewer's Values (on or off) is kept for a diagram: by what it draws. */
+export const valuesKey = (scope: string) => `ergostat:blocks-values:${scope}`;
+
 export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow }: DiagramCanvasProps) {
   const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
   const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
-  const laid = useDiagramLayout(g, view, show, snake);
+  // the Blocks view's values (owner, 2026-12-02: on, like the stocks diagram, and a toggle): the panel's `values` its
+  // default (live unless none), the viewer's Values overriding it, kept for this diagram in this browser (kept.ts:
+  // nothing kept, nothing breaks); off, the textbook drawing alone, as it was
+  const [chosen, setChosen] = useState<boolean | null>(() => keptGet<boolean>(valuesKey(scope)));
+  useEffect(() => { setChosen(keptGet<boolean>(valuesKey(scope))); }, [scope]);
+  const values = view === "blocks" && (chosen ?? draw?.values !== "none");
+  const toggleValues = () => { setChosen(!values); keptSet(valuesKey(scope), !values); };
+  const laid = useDiagramLayout(g, view, show, snake, values);
   const { key, error } = laid;
   const sparks = view === "dynamics" && draw?.spark === "level";
   // (spark: level: each stock's level under the drawing, its room laid under the layout so Fit takes it in)
@@ -104,7 +115,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
       <svg ref={svgRef} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
-          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} />
+          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} />
             : view === "process" ? <ProcessDrawing g={g} lay={lay} acts={acts} show={show} />
               : <DynamicsDrawing g={g} lay={lay} acts={acts} draw={draw} />)}
         </g>
@@ -114,6 +125,13 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
         <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => pz.zoomBy(1 / 1.2)}>−</button>
         <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
         <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => pz.zoomBy(1.2)}>+</button>
+        {view === "blocks" && (
+          <>
+            <span className="sep" />
+            <button type="button" className="diagram-values" aria-pressed={values} onClick={toggleValues}
+              title={values ? "Hide each signal's value now: the symbols alone" : "Show each signal's value now under its symbol"}>Values</button>
+          </>
+        )}
         {file && (
           <>
             <span className="sep" />
