@@ -290,12 +290,20 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     .sort((x, y) => (at.get(x.to)!.rank - at.get(x.from)!.rank) - (at.get(y.to)!.rank - at.get(y.from)!.rank)
       || at.get(x.from)!.rank - at.get(y.from)!.rank);
   const lane = new Map<object, number>(), lanes: [number, number][][] = [];
+  // boxes: a skipping line goes over them only where nothing stands above either end in its column; else under them,
+  // where nothing stands below either end (never through a box)
+  const clear = (n: { st: string; rank: number; y: number }, up: boolean) =>
+    !L.nodes.some((m) => m.rank === n.rank && m.st !== n.st && (up ? m.y < n.y : m.y > n.y));
+  const under = new Map<object, number>(), unders: [number, number][][] = [];
   for (const e of skipping) {
-    const r0 = at.get(e.from)!.rank, r1 = at.get(e.to)!.rank;
-    let i = lanes.findIndex((l) => l.every(([s, t]) => r1 <= s || t <= r0));
-    if (i < 0) { i = lanes.length; lanes.push([]); }
-    lanes[i].push([r0, r1]);
-    lane.set(e, i);
+    const a = at.get(e.from)!, b = at.get(e.to)!;
+    const r0 = a.rank, r1 = b.rank;
+    const below = boxed && !(clear(a, true) && clear(b, true)) && clear(a, false) && clear(b, false);
+    const ls = below ? unders : lanes;
+    let i = ls.findIndex((l) => l.every(([s, t]) => r1 <= s || t <= r0));
+    if (i < 0) { i = ls.length; ls.push([]); }
+    ls[i].push([r0, r1]);
+    (below ? under : lane).set(e, i);
   }
   const outs = new Map<string, number>(), ins = new Map<string, number>();
   const nth = (m: Map<string, number>, k: string) => { const n = m.get(k) || 0; m.set(k, n + 1); return n; };
@@ -334,6 +342,12 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
       const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + H, y2 = b.y + H;
       d = `M${x1},${y1} C${x1},${bottom} ${x2},${bottom} ${x2},${y2 + 1}`;
       lx = (x1 + x2) / 2; ly = bottom - 2;
+      [fx, fy, tx, ty] = [x1 + 4, y1 + 13, x2 + 4, y2 + 13]; ta = "start";
+    } else if (under.has(e)) {                  // under the boxes, on its lane there
+      const x1 = a.x + a.w * 0.55 + nth(outs, e.from) * 7, x2 = b.x + b.w * 0.45 - nth(ins, e.to) * 7;
+      const yl = L.height + 22 + under.get(e)! * 2 * LANE, y1 = a.y + H, y2 = b.y + H + 1, r = 4;
+      d = `M${x1},${y1} V${yl - r} Q${x1},${yl} ${x1 + r},${yl} H${x2 - r} Q${x2},${yl} ${x2},${yl - r} V${y2}`;
+      lx = (x1 + x2) / 2; ly = yl - 3;
       [fx, fy, tx, ty] = [x1 + 4, y1 + 13, x2 + 4, y2 + 13]; ta = "start";
     } else if (lane.has(e)) {                   // over the chips, on its lane
       const x1 = a.x + a.w * 0.55 + nth(outs, e.from) * 7, x2 = b.x + b.w * 0.45 - nth(ins, e.to) * 7;
