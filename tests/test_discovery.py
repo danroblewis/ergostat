@@ -137,7 +137,7 @@ def test_off_by_default_and_its_parts_when_on(tmp_path):
     from ergostat.cli.spec_cmds import discovery_line
     assert discovery_line(off).startswith("structure discovery: off")
     said = discovery_line(spec)
-    assert "at most 8 of the model's stocks and 4 free series over the last 120 steps, after 30 new readings" in said
+    assert "at most 4 of the model's stocks and 4 free series a search over the last 120 steps, after 30 new readings" in said
     assert "inferred" in said
 
 
@@ -392,3 +392,75 @@ def test_a_hidden_stock_named_otherwise_is_found_between_the_stocks_its_flows_jo
     assert [(x["about"], x["delay_s"]) for x in hid] == [(["stock.a", "stock.b"], 40.0)]     # 10 s / 0.25
     alone = {**other, "flows": [f for f in other["flows"] if f.get("to") != "H1"]}          # fed from outside: no ends
     assert not [x for x in dv.findings(alone, info, p.model.spec) if x["what"] == "hidden"]
+
+
+SYSTEMS = """
+name: shop
+systems:
+  shop: {{description: the shop}}
+  api: {{description: the api service, within: shop}}
+  checkout: {{description: the checkout service, within: shop}}
+stocks:
+  a: {{unit: items, system: api, sensor: {{run: echo 1, every: 10s}}}}
+  b: {{unit: items, system: api, sensor: {{run: echo 1, every: 10s}}}}
+  c: {{unit: items, system: checkout, sensor: {{run: echo 1, every: 10s}}}}
+  d: {{unit: items, system: checkout, sensor: {{run: echo 1, every: 10s}}}}
+  e: {{unit: items, system: shop, sensor: {{run: echo 1, every: 10s}}}}
+flows:
+  fill: {{to: a, system: api}}
+  handed-over: {{from: b, to: c}}
+  drain: {{from: d, system: checkout}}
+uses:
+  modelling:
+    use: modelling
+    with:
+      discover: true
+      discover-points: 120
+      discover-search: {python} {fake} {seen} {answer}
+"""
+
+
+def test_each_system_is_searched_on_its_own_leaves_first_within_the_budget(tmp_path, monkeypatch):
+    """Two services that only move together on shared load are never searched together, so never paired as a flow
+    between them: each system's stocks are a search of their own (at most four: kalman_lna's filter runs), the leaves
+    (api, checkout) before the system they are within (shop); a crossing the model declares (b → c) is an outside side
+    of each. One run makes them in turn within its budget; what the budget leaves is the next run's first."""
+    from ergostat.library.run import modelling
+    (tmp_path / "fake.py").write_text(FAKE)
+    (tmp_path / "answer.json").write_text(json.dumps({**ANSWER, "flows": [], "gains": [], "unexplained": {}}))
+    (tmp_path / "ergostat.yaml").write_text(SYSTEMS.format(python=sys.executable, fake=tmp_path / "fake.py",
+                                                           seen=tmp_path / "seen.json", answer=tmp_path / "answer.json"))
+    m = mdl.load(tmp_path)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    p = Project(m)
+    now = time.time()
+    p.measurements.add_many([(f"sensor/{s}.main", now - (N - i) * W + 1, 10.0 + (i * (j + 1)) % 7)
+                             for i in range(N) for j, s in enumerate("abcde")])
+    assert dv.groups(p.model.spec, ["e", "d", "c", "b", "a"]) == [("api", ["b", "a"]), ("checkout", ["d", "c"]),
+                                                                   ("shop", ["e"])]
+    todo, why = dv.searches(p, points=N, now=now)
+    assert why == [] and [(i["system"], sorted(i["stocks"])) for _, i in todo] == \
+        [("api", ["a", "b"]), ("checkout", ["c", "d"]), ("shop", ["e"])]
+    bounds = {i["system"]: r["run"]["boundary"] for r, i in todo}
+    assert bounds["api"] == {"a": {"in": ["estimate"]}, "b": {"out": ["estimate"]}}       # b → c crosses: outside
+    assert bounds["checkout"] == {"c": {"in": ["estimate"]}, "d": {"out": ["estimate"]}}
+    assert [sorted(i["stocks"]) for _, i in dv.searches(p, points=N, most=1, now=now)[0]] == \
+        [["a"], ["b"], ["c"], ["d"], ["e"]]
+
+    clock, sent = [now], []
+
+    def search(req, cmd=None):                 # each search takes 60 s of the run's 100
+        sent.append((sorted(req["run"]["levels"]), req["budget"]))
+        clock[0] += 60
+        return {**ANSWER, "flows": [], "gains": [], "unexplained": {}}
+    monkeypatch.setattr(dv, "search", search)
+    monkeypatch.setattr(modelling, "now", lambda: clock[0])
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ERGOSTAT_STATE_DIR", str(p.dir))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert modelling.main(["discover", "--points", str(N), "--budget", "100"]) == 0
+    assert sent == [(["a", "b"], 100.0), (["c", "d"], 40.0)]          # the third waits: under a quarter is left
+    sent.clear()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert modelling.main(["discover", "--points", str(N), "--budget", "100"]) == 0
+    assert sent == [(["e"], 100.0), (["a", "b"], 40.0)]               # taken up where the last run stopped

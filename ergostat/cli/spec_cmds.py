@@ -183,8 +183,11 @@ def discovery_line(spec) -> str | None:
     g = spec.goals.get("structure-searched")
     after = f"{g.hold.value:g}" if g is not None else "?"
     every = f"{(b.every or 0) / 60:g} min" if b.every else "its schedule"
-    return (f"structure discovery: on: the structure finder searches at most {words.get('most', '?')} of the model's "
-            f"stocks and {words.get('free', '?')} free series over the last {words.get('points', '?')} steps, after "
+    systems = {spec.stocks[n].system for n in dv.stocks_of(spec)}
+    each = (f"each of {len(systems)} systems on its own (leaves first), " if len(systems) > 1 else "")
+    return (f"structure discovery: on: the structure finder searches {each}at most {words.get('most', '?')} of the "
+            f"model's stocks and {words.get('free', '?')} free series a search over the last {words.get('points', '?')} "
+            f"steps, after "
             f"{after} new readings a stock and at most every {every}; what it finds is inferred (the projection "
             f"ergostat.discovery), a hint for the improver, never written but through a judged change.")
 

@@ -4,9 +4,12 @@ items of the built-in projection ``ergostat.discovery`` (present with ``discover
 data, worth checking, never part of the model. It reaches the model only as any change does: the improver proposes it
 (citing ``discovery:<item id>``), ergostat checks it, the judge replays it, and ``accept`` (or the owner) writes it.
 
-The request (``request``): the model's own measured stocks (none a template made: modelling's bookkeeping is not the
-world), at most ``most`` of them, those the model explains worst first (their one-step residuals against their
-changes, ``residuals.py``); their levels on a grid of ``points`` steps at the slowest of their sensors' intervals,
+The searches (``searches``): the model's own measured stocks (none a template made: modelling's bookkeeping is not the
+world) by the system each is in, each system on its own (``groups``: leaves first, the top level last), never two
+systems' stocks in one search; a system's at most ``most`` (``FILTER``, 4: kalman_lna's filter runs) a search, those the
+model explains worst first (their one-step residuals against their changes, ``residuals.py``). One run of the finder
+makes them in turn within its budget (``library/run/modelling.py``, ``turn``). Each request (``_one``): its stocks'
+levels on a grid of ``points`` steps at the slowest of their sensors' intervals,
 ending now (a bounded window, never the whole record); the model's **boundary** declared (each stock's outside sides,
 where the model has a flow from or to outside it or a stock not searched), so kalman_lna puts an outside flow only
 where the model has one and what it finds between the stocks is what the model lacks; and up to ``free`` **free
@@ -223,24 +226,46 @@ def read_on(s) -> bool:
     return bool(s.measured or (s.daemon and s.push))
 
 
-def request(p, points: int = 240, most: int = 8, free: int = 4, budget: float = 100.0,
-            now: float | None = None) -> tuple[dict | None, dict]:
-    """The search's request and what it was made of (``info``: the stocks, the window, the free series by their
-    aliases); ``(None, {"why": ...})`` when there is too little to learn from."""
+FILTER = 4                       # kalman_lna's filter, and with it its hidden stocks, runs on four stocks or fewer
+
+
+def height(spec, system: str | None) -> int:
+    """How many levels of systems are within ``system``: 0 for a leaf."""
+    subs = spec.subsystems(system) if system is not None else []
+    return 1 + max(height(spec, s) for s in subs) if subs else 0
+
+
+def groups(spec, names: list[str]) -> list[tuple[str | None, list[str]]]:
+    """The stocks by the system each is in (its own, the innermost), leaves first, then the systems they are within,
+    the top level last: each system is searched on its own, never two systems' stocks in one search (two services
+    that only move together on shared load are never paired as a flow between them)."""
+    by: dict[str | None, list[str]] = {}
+    for n in names:
+        by.setdefault(spec.stocks[n].system, []).append(n)
+    order = sorted(by, key=lambda s: (s is None, height(spec, s) if s is not None else 0, s or ""))
+    return [(s, by[s]) for s in order]
+
+
+def searches(p, points: int = 240, most: int = FILTER, free: int = 4, budget: float = 100.0,
+             now: float | None = None) -> tuple[list[tuple[dict, dict]], list[str]]:
+    """Every search one run of the finder may make, in order (``groups``: each system's stocks on their own, leaves
+    first, the top level last; a system with more than ``most`` read stocks in searches of ``most``, those the model
+    explains worst first), each ``(request, info)``; and why a system has none (too little read). Stocks of different
+    systems are related only through a free series (each search chooses its own, by its stocks' residuals) or a
+    crossing the model declares (a flow between them: an outside side each search's boundary declares)."""
     from . import observe as ob
     from . import residuals as rs
     spec = p.model.spec
     now = now or time.time()
     names = stocks_of(spec)
     if not names:
-        return None, {"why": "the model has no measured stock of its own to search"}
+        return [], ["the model has no measured stock of its own to search"]
     w = width(spec, names)
     g = ob.Grid(now - points * w, now, points)
     data = ob.measured(p, g, spec)
     read = [n for n in names if sum(v is not None for v in data.values.get(f"stock.{n}") or []) >= COVERED * points]
     if not read:
-        return None, {"why": f"no stock of the model's own is read in {COVERED:.0%} of the last {points} steps of "
-                             f"{w:g} s"}
+        return [], [f"no stock of the model's own is read in {COVERED:.0%} of the last {points} steps of {w:g} s"]
     try:
         run = rs.residual_run(spec, data)
         resid = {n: rs.residuals(spec, data, run, n) for n in read}
@@ -256,7 +281,43 @@ def request(p, points: int = 240, most: int = 8, free: int = 4, budget: float = 
         y = [v for v in data.values[f"stock.{n}"] if v is not None]
         moved = sum(abs(b - a) for a, b in zip(y, y[1:], strict=False))
         return sum(e) / moved if moved > 0 else 0.0
-    chosen = sorted(read, key=lambda n: (-unexplained(n), n))[:most]
+    out, why = [], []
+    most = max(1, int(most))
+    for system, group in groups(spec, read):
+        worst = sorted(group, key=lambda n: (-unexplained(n), n))
+        for k in range(0, len(worst), most):
+            chosen = worst[k:k + most]
+            req, info = _one(p, spec, g, w, points, data, resid, chosen, free, budget)
+            if req is None:
+                why.append(f"{f'system {system}' if system else 'the top level'} ({', '.join(chosen)}): {info['why']}")
+                continue
+            info.update(system=system, key=f"{system or ''}:{','.join(sorted(chosen))}")
+            out.append((req, info))
+    return out, why
+
+
+def request(p, points: int = 240, most: int = FILTER, free: int = 4, budget: float = 100.0,
+            now: float | None = None) -> tuple[dict | None, dict]:
+    """The first search's request and what it was made of (``searches``); ``(None, {"why": ...})`` when there is
+    none."""
+    got, why = searches(p, points, most, free, budget, now)
+    return got[0] if got else (None, {"why": "; ".join(why) or "nothing to search"})
+
+
+def turn(todo: list[tuple[dict, dict]], after: str | None) -> list[tuple[dict, dict]]:
+    """The searches in the order this run makes them: from the one after ``after`` (the key of the last one the
+    previous run made) round to it, so that a run its budget stopped short is taken up where it stopped."""
+    keys = [i["key"] for _, i in todo]
+    if after not in keys:
+        return list(todo)
+    k = keys.index(after) + 1
+    return todo[k:] + todo[:k]
+
+
+def _one(p, spec, g, w: float, points: int, data, resid: dict, chosen: list[str], free: int,
+         budget: float) -> tuple[dict | None, dict]:
+    """One search's request and what it was made of (``info``: the stocks, the window, the free series by their
+    aliases); ``(None, {"why": ...})`` when there is too little to learn from."""
     levels = {n: data.values[f"stock.{n}"] for n in chosen}
     full = sum(all(levels[n][i] is not None for n in chosen) for i in range(points))
     if full < MIN_POINTS:

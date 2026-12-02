@@ -43,8 +43,8 @@ reading: |
   With discover: true, a fourth (off by default, no AI, no money): the model's own stocks' readings since the last
   search are a stock, new-readings, held at or under discover-after by the goal structure-searched; while it is off,
   at most every discover-every, the structure finder (a program running sdlab's kalman_lna, vendored, with the discover extra) searches
-  the stocks' last discover-points steps and up to discover-free free series (metric series no part of the model
-  reads) for what the model lacks: a flow between two stocks, a stock nobody measures, a stock's outside flow moving
+  the stocks' last discover-points steps, each system's stocks on their own (leaves first, at most discover-most a
+  search), with up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures, a stock's outside flow moving
   with a free series, a persistent drift. Each is an item of the projection ergostat.discovery (found, still-found, gone),
   inferred: the improver reads the standing ones in its input and may cite one (discovery:ID), and what it proposes
   is judged like any change; nothing the finder finds is written of itself.
@@ -256,10 +256,10 @@ params:
     description: the steps of the window a search reads, each the slowest of the searched stocks' sensors' intervals, ending now (never the whole record)
   discover-most:
     type: integer
-    default: 8
+    default: 4
     min: 1
     max: 32
-    description: the stocks one search reads, at most (those the model explains worst first)
+    description: "the stocks one search reads, at most: each system's stocks are searched on their own (leaves first, the top level last), a system with more in several searches, those the model explains worst first. Four or fewer, kalman_lna's filter runs, and with it its search for a stock nobody measures"
   discover-free:
     type: integer
     default: 4
@@ -269,7 +269,7 @@ params:
   discover-budget:
     type: duration
     default: 100s
-    description: "how long one search may take (kalman_lna's own budget: past it the search stops and records nothing); its process is stopped 30 s after. Keep it under timeout"
+    description: "how long one run of the structure finder may take, its searches together: they run in turn, each given what is left (kalman_lna's own budget: past it a search stops and records nothing), a later one only with a quarter of it left, the rest waiting for the next run, which starts where this one stopped; the last search's process is stopped 30 s after. Keep it under timeout"
   discover-search:
     type: command
     default: ""

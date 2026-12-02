@@ -113,15 +113,18 @@ def model(minutes: float, every: str, points: int, most: int, free: int) -> str:
     for n, run in feeds.items():
         y += [f"  {n}:", f"    run: python3 {run} --every 5 --seed {SEED} --speed {SPEED:g} --metrics"]
     y += ["blocks:"] + [f"  {n}: {{type: program, daemon: {n}, metrics: true}}" for n in feeds]
+    y += ["systems:", "  api-service: {description: the api service and its database pools}",
+          "  checkout-service: {description: the checkout service and its database pools}"]
     y += ["stocks:"]
     for n, q in STOCKS.items():
         unit = next(u for k, u in UNITS.items() if n.endswith(k))
-        y += [f"  {n}:", f"    unit: {unit}",
+        y += [f"  {n}:", f"    unit: {unit}", f"    system: {n.split('-')[0]}-service",
               f"    sensor: {{query: {{source: promql, promql: '{q}'}}, every: {STEP:g}s}}"]
     y += ["flows:"]
     for n in STOCKS:
         unit = next(u for k, u in UNITS.items() if n.endswith(k))
-        y += [f"  {n}-in: {{to: {n}, unit: {unit}}}", f"  {n}-out: {{from: {n}, unit: {unit}}}"]
+        sy = n.split("-")[0] + "-service"
+        y += [f"  {n}-in: {{to: {n}, unit: {unit}, system: {sy}}}", f"  {n}-out: {{from: {n}, unit: {unit}, system: {sy}}}"]
     return "\n".join(y) + "\n"
 
 
@@ -347,7 +350,7 @@ def main() -> int:
     lv.add_argument("--port", type=int, default=8799)
     lv.add_argument("--every", default="5m", help="discover-every")
     lv.add_argument("--points", type=int, default=240, help="discover-points")
-    lv.add_argument("--most", type=int, default=8, help="discover-most")
+    lv.add_argument("--most", type=int, default=4, help="discover-most")
     lv.add_argument("--free", type=int, default=4, help="discover-free")
     s = sub.add_parser("search")
     s.add_argument("--save", required=True)

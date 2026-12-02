@@ -9201,7 +9201,22 @@ add nothing to learn from. Too little: fewer than 50 steps where every searched 
 needs 12, its base strategy 20, its output-error refit 50), or no stock read in 80% of the steps; then nothing is
 searched, and the block's log says why.
 
-**The request.** At most `discover-most` (8) of the model's measured stocks (none a template made), those the model
+**Each system on its own** (2026-12-01, after the scoring run, docs/research/discovery-scoring.md). The model's
+measured stocks are searched by the system each is in (its own, the innermost), never two systems' stocks in one
+search: the leaves first, then the systems they are within, the top level last; a system with more than
+`discover-most` (4) read stocks in several searches of that many, those the model explains worst first. Four or fewer,
+so that kalman_lna's filter runs, and with it its search for a stock nobody measures, and a search fits its budget (six
+stocks over an outage took 143 to 229 s). Stocks of different systems are related only
+through a free series (each search chooses its own) or a crossing the model declares (a flow from one system's stock to
+another's: an outside side of each search's boundary): two services that only move together on shared load are never
+paired as a flow between them, which the scoring run's longer searches did at gains up to 919 in a run with no
+disturbance at all. **Scheduled** within one run of the finder (at most every `discover-every`): the searches in that
+order, from the one after the last the previous run made, round; `discover-budget` is the run's, its searches
+together: each is given what is left of it, a later one starts only with a quarter of it left, and the rest wait for the
+next run, which starts where this one stopped (`modelling discover`, `discovery.turn`). The block's log says each
+search's system, stocks and what it found, and which waited.
+
+**The request** (each search's). At most `discover-most` (4) of one system's measured stocks (none a template made), those the model
 explains worst first (their one-step residuals against their change; a stock whose flows the model cannot say, all of
 its change); their levels on `discover-points` (240) steps at the slowest of their sensors' intervals, ending now; the
 model's **boundary** declared (each stock's outside sides: where the model has a flow from or to outside it, or a stock
@@ -9211,7 +9226,8 @@ measured auxiliaries (named `auxiliary.NAME`) and the series in the metrics stor
 sensor writes under names and labels of their own, the owner's decision of 2026-12-01; ergostat's own `ergostat_*` and the projections' item metrics left out; listed by one PromQL query of each series' last time over the window, the 64 written last read, named as PromQL writes them, `name{label="v"}`; the block's log says plainly what it looked at, and when there are none), those whose value a step before moves most with a searched
 stock's residual (|r| past 2.576/√n). A free series goes as an `input` (a driver a rate may read, on a side the model declares, which
 may then be "measured" as well as "estimate"), never as a stock: a latency, a share or a load is nothing conserved
-that flows move. The search's budget is `discover-budget` (100s; its process stopped 30 s after).
+that flows move. The search's budget is what is left of the run's `discover-budget` (100s; its process stopped 30 s
+after).
 
 **What it finds** is kept as items of the built-in projection `ergostat.discovery` (`ergostat.discovery/<hash of what it relates>`,
 the same item each time it is found), every one `inferred: true`:

@@ -567,9 +567,9 @@ def discover(argv: list[str]) -> int:
     import os
     ap = argparse.ArgumentParser(prog="modelling discover")
     ap.add_argument("--points", type=_between(int, 12, 5000), default=240, help="the steps of the window searched")
-    ap.add_argument("--most", type=_between(int, 1, 32), default=8, help="the stocks searched, at most")
+    ap.add_argument("--most", type=_between(int, 1, 32), default=4, help="the stocks one search reads, at most")
     ap.add_argument("--free", type=_between(int, 0, 16), default=4, help="the free series given, at most")
-    ap.add_argument("--budget", type=_between(float, 1, 3600), default=100.0, help="the search's seconds")
+    ap.add_argument("--budget", type=_between(float, 1, 3600), default=100.0, help="the seconds of one run's searches")
     ap.add_argument("--search", nargs=argparse.REMAINDER, default=[], help="the search's command (last; else the vendored one)")
     a = ap.parse_args(argv)
     sys.stdin.read()
@@ -579,27 +579,46 @@ def discover(argv: list[str]) -> int:
     if search is None and (said := dv.needs_extra()):     # the vendored search lacks its extra: said, nothing installed
         note(f"structure finder: not run: {said}")
         return 1
-    req, info = dv.request(p, a.points, a.most, a.free, a.budget, now=now())
-    if req is None:
-        note(f"structure finder: nothing searched: {info['why']}")
+    todo, why = dv.searches(p, a.points, a.most, a.free, a.budget, now=now())
+    for x in why:
+        note(f"structure finder: not searched: {x}")
+    if not todo:
+        note("structure finder: nothing searched" + ("" if why else ": nothing to search"))
         return 0
-    began = now()
-    answer = dv.search(req, search)
-    took = round(now() - began, 1)
-    if answer.get("error"):
-        note(f"structure finder: the search failed after {took} s ({len(info['stocks'])} stocks, "
-             f"{len(info['free'])} free series): {answer['error']}"[:600])
-        return 1
-    found = dv.findings(answer, info, p.model.spec)
+    with kept("modelling", "discovery") as mem:
+        after = mem.get("last")
     run = os.environ.get("ERGOSTAT_RUN") or None
-    moved = dv.record(p, found, info, run=run, source=os.environ.get("ERGOSTAT_BLOCK") or dv.BLOCK, now=now())
-    with kept("modelling", "discovery") as mem:          # the sensor counts the readings since this search's window
-        mem.update(at=info["until"], run=run, took=took, stocks=info["stocks"],
-                   free=sorted(x["name"] for x in info["free"].values()))
-    note(f"structure finder: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}); free series: {info['free_said']}"
-         f"; {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} found "
-         f"({moved['found']} new, {moved['still']} again, {moved['gone']} gone)")
-    return 0
+    # One run makes the searches in turn (each system on its own, leaves first), from the one after the last the
+    # previous run made, all within the run's budget: each search is given what is left of it; a later one starts
+    # only with a quarter of the budget left, else it waits for the next run (at most every discover-every).
+    deadline, done, failed, last, until = now() + a.budget, 0, 0, after, None
+    order = dv.turn(todo, after)
+    for n, (req, info) in enumerate(order):
+        left = deadline - now()
+        if n and left < a.budget / 4:
+            note(f"structure finder: {len(order) - n} search(es) wait for the next run (the budget's "
+                 f"{a.budget:g} s is spent): {', '.join(i['key'] for _, i in order[n:])}")
+            break
+        req["budget"] = round(max(1.0, left), 1)
+        where = f"system {info['system']}" if info.get("system") else "the top level"
+        began = now()
+        answer = dv.search(req, search)
+        took = round(now() - began, 1)
+        last, until = info["key"], info["until"]
+        if answer.get("error"):
+            failed += 1
+            note(f"structure finder: {where}: the search failed after {took} s ({len(info['stocks'])} stocks, "
+                 f"{len(info['free'])} free series): {answer['error']}"[:600])
+            continue
+        done += 1
+        found = dv.findings(answer, info, p.model.spec)
+        moved = dv.record(p, found, info, run=run, source=os.environ.get("ERGOSTAT_BLOCK") or dv.BLOCK, now=now())
+        note(f"structure finder: {where}: {len(info['stocks'])} stocks ({', '.join(info['stocks'])}); free series: "
+             f"{info['free_said']}; {info['steps']} steps of {info['width']:g} s, searched in {took} s: {len(found)} "
+             f"found ({moved['found']} new, {moved['still']} again, {moved['gone']} gone)")
+    with kept("modelling", "discovery") as mem:          # the sensor counts the readings since this run's window
+        mem.update(at=until, run=run, last=last, searched=done, failed=failed)
+    return 1 if failed and not done else 0
 
 
 def main(argv: list[str]) -> int:
