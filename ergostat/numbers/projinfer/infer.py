@@ -248,17 +248,31 @@ def lifetime(rows, times, idx, path, span) -> float | None:
     return lives[len(lives) // 2] if lives else None
 
 
-times_of: list = []         # the rows' times, while a composite key is searched
 
 
-def repeats(rows, idx, key, tokens) -> float:
+def sequential(rows, times, idx, coarse, fine) -> float:
+    """The share of the coarse field's groups whose fine values follow one another in time (each one's events after
+    the last of the one before: versions in turn), rather than live at once (several objects)."""
+    spans = defaultdict(dict)
+    for i in idx:
+        g, v = str(scalar(rows[i].get(coarse))), str(scalar(rows[i].get(fine)))
+        a = spans[g].get(v)
+        spans[g][v] = (times[i], times[i]) if a is None else (min(a[0], times[i]), max(a[1], times[i]))
+    multi = [sorted(vs.values()) for vs in spans.values() if len(vs) >= 2]
+    if not multi:
+        return 0.0
+    ok = sum(1 for vs in multi if all(b[0] >= a[1] for a, b in zip(vs, vs[1:])))
+    return ok / len(multi)
+
+
+def repeats(rows, idx, key, tokens, times=None) -> float:
     """The share of key's groups (of two rows or more) in which some token field, in time order, comes back to a
     value it left: one object passes through a state once, so states that return in a group say it holds several
     objects interleaved."""
     groups = defaultdict(list)
     for i in idx:
         groups[tuple(str(scalar(rows[i].get(p))) for p in key)].append(i)
-    multi = [sorted(g, key=lambda i: (times_of[i] if times_of else 0, i)) for g in groups.values() if len(g) >= 2]
+    multi = [sorted(g, key=lambda i: (times[i] if times else 0, i)) for g in groups.values() if len(g) >= 2]
     if not multi or not tokens:
         return 0.0
     best = 0.0
@@ -268,6 +282,13 @@ def repeats(rows, idx, key, tokens) -> float:
         r = sum(1 for g in multi if not runs_no_return([str(rows[i].get(t)) for i in g])) / len(multi)
         best = max(best, r)
     return best
+
+
+def groups_of(rows, idx, key) -> dict:
+    out = defaultdict(list)
+    for i in idx:
+        out[tuple(str(scalar(rows[i].get(p))) for p in key)].append(i)
+    return out
 
 
 def fd_multi_k(rows, idx, key, f) -> float:
@@ -288,9 +309,7 @@ def composite(rows, times, idx, key, cands, tokens, most: int = 3) -> list | Non
     """The key's composite (up to ``most`` fields): each field added when it takes the repeated states out of the
     groups (they repeat in half the key's groups or more, in under half as many of the finer ones, and the finer
     groups still hold 1.5 rows each); None when the key alone names the objects."""
-    global times_of
-    times_of = times
-    r0 = repeats(rows, idx, key, tokens)
+    r0 = repeats(rows, idx, key, tokens, times)
     if r0 < 0.5:
         return None
     got = list(key)
@@ -298,13 +317,19 @@ def composite(rows, times, idx, key, cands, tokens, most: int = 3) -> list | Non
         best = None
         others = [p for p in {q for i in idx[:200] for q in rows[i]} if p not in ("source", "type", "id")]
         for c in sorted(cands, key=lambda c: (c["card"], c["path"])):
-            if c["path"] in got:
+            if c["path"] in got or c.get("boolean"):
+                continue
+            # a value most of the key's groups pass through is a state's, never a key part's (the spike's rule)
+            occ = Counter(v for g in groups_of(rows, idx, got).values() for v in {str(rows[i].get(c["path"])) for i in g})
+            ng = max(1, len(groups_of(rows, idx, got)))
+            wide = {v for v, k_ in occ.items() if k_ > 0.3 * ng}
+            if ng >= 3 and sum(1 for i in idx if str(rows[i].get(c["path"])) in wide) > 0.3 * len(idx):
                 continue
             k = got + [c["path"]]
             nk = len({tuple(str(scalar(rows[i].get(p))) for p in k) for i in idx})
             if len(idx) / max(1, nk) < 1.5:
                 continue
-            r = repeats(rows, idx, k, tokens)
+            r = repeats(rows, idx, k, tokens, times)
             if r > 0.5 * r0:
                 continue
             # what an object is stays the same within it: the finer groups that keep more fields constant are objects
@@ -410,6 +435,7 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
             continue          # the event's own id: seen once, it names no object
         cands.append({"path": p, "card": len(distinct), "rec": rec, "once": rec < 0.5,
                       "numeric": all(NUM_RE.match(v) for v in distinct),
+                      "boolean": distinct <= {"true", "false"},
                       "reach": sum(vc[vkey(p, v)] for v in distinct) / len(distinct)})
     if not cands:
         return None
@@ -472,11 +498,13 @@ def subject(rows, times, idx, vc, envelope=frozenset(), prefer=()) -> dict | Non
             break
     # the lifetime test (the spike's improvement 2, its error 5): a coarser candidate whose values live as long as the
     # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
-    if s["lifetime"] is not None and s["lifetime"] < 0.5:
+    if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)
         for c in pool:
             if c is s or c["card"] < 2 or c["card"] >= s["card"] or c["once"] or c["lifetime"] is None:
                 continue
-            if c["lifetime"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99:
+            if c["lifetime"] >= 0.8 and fd_strength(rows, idx, [s["path"]], c["path"]) > 0.99 \
+                    and sequential(rows, times, idx, c["path"], s["path"]) >= 0.8 \
+                    and not lifecycle(rows, idx, s["path"], tokens):   # versions in turn, with no life of their own
                 s = c
                 break
     equivalent = [c["path"] for c in pool[1:] if c["card"] == s["card"]
@@ -640,7 +668,19 @@ def is_reading(rows, times, idx_by_item) -> bool:
         per.append(len(ix))
         ts = sorted(times[i] for i in ix)
         gaps += [b - a for a, b in zip(ts, ts[1:]) if b > a]
-    if not gaps or sorted(per)[len(per) // 2] < 8:
+    if not gaps:
+        return False
+    # per value (the spike's improvement 4): most objects' events recur at a steady interval, each object's own
+    steady = []
+    for ix in idx_by_item.values():
+        ts = sorted({times[i] for i in ix})
+        if len(ts) >= 5:
+            g = sorted(b - a for a, b in zip(ts, ts[1:]))
+            med = g[len(g) // 2]
+            steady.append(med > 0 and (g[3 * len(g) // 4] - g[len(g) // 4]) / med < 0.5)
+    if len(steady) >= 3 and sum(steady) >= 0.6 * len(steady):
+        return True
+    if sorted(per)[len(per) // 2] < 8:
         return False
     gaps.sort()
     med = gaps[len(gaps) // 2]

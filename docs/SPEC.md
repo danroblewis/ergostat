@@ -9373,7 +9373,14 @@ element), `fields:` the state (a word field the events carry, or the kind of eve
 discriminators. Its finished states are left to the record (declared, `check`'s `wait-unexplained` would ask why its
 items wait in its first state). Rejected at once: **readings** (every class a series at a steady interval: shown as
 metrics, never items, unless the owner writes one), **records** (one event an object), a key the expression language
-cannot say, and a **duplicate** (a projection of the model already takes half its sampled events with a key).
+cannot say, a **duplicate** (a projection of the model already takes half its sampled events with a key), and too
+little evidence (fewer than 8 sampled events; drafted again once its events grow by a quarter). One-event objects whose
+ids other events name (a person, an organization) are kept. **Split**: an inferred projection whose families of event
+types share an id but differ in shape (under half their paths alike: a CI run and its rollout, named by the same run)
+is drafted as one candidate a family (the spike's improvement 3). A candidate the newest search no longer finds is
+`retired` (and drafted again if it is found again). Keys found inside a class split by state (one event an object
+there) never swap to a coarser field: the lifetime swap needs several events a value, values in turn (each one's
+events after the last of the one before) and no lifecycle of their own.
 
 **Validation.** The draft compiled with the model (`trying.compiled`), its sampled events folded as the workbench folds
 them (`workbench.fold_all`, `residual`): `fitness` the share of its events it takes with a key, `violations` its events

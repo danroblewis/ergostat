@@ -113,21 +113,37 @@ def class_word(c: str) -> str:
     return slug(str(typ).rsplit(".", 1)[-1].rsplit("/", 1)[-1]) or "event"
 
 
+def kind_word(cls: list[str]) -> str | None:
+    """What the class's discriminators say its objects are (a Kubernetes kind: kind=Pod), when one says so."""
+    for c in cls:
+        for path, v in inf.LABELS.get(c, (c, ()))[1]:
+            if path.rsplit(".", 1)[-1].lower() in ("kind", "objecttype", "resourcetype", "entity") and v != "(other)":
+                return str(v)
+    return None
+
+
 def name_of(p: dict, key_path: str, cls: list[str]) -> str:
     parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in key_path.split(".")]
     parts = [x for x in parts if x and x not in ("data", "detail", "object", "metadata")]
     leaf = parts[-1] if parts else "object"
     w = re.sub(r"(?i)[-_]?(id|name|key|uid|arn)$", "", leaf)
     if not w or leaf.lower() in LEAF_GENERIC:
-        w = parts[-2] if len(parts) >= 2 else (class_word(cls[0]) if cls else "object")
+        w = parts[-2] if len(parts) >= 2 else (kind_word(cls) or (class_word(cls[0]) if cls else "object"))
         if w in ("event", "other", "involvedObject"):
-            w = class_word(cls[0]) if cls else "object"
+            w = kind_word(cls) or (class_word(cls[0]) if cls else "object")
     s = slug(w) or "object"
     return s if s[0].isalpha() else "p-" + s
 
 
-def _conditions(c: str, all_classes: list[str]) -> list[str] | None:
+def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) -> list[str] | None:
+    """The class's when: its source and type, and its discriminators but those that are an attribute of the object
+    (a ticket's priority, a run's author: one kind of event, split by what the object is)."""
     fam, label = inf.LABELS.get(c, (c, ()))
+    keep = [(p, v) for p, v in label if p not in attrs]
+    if len(keep) < len(label):
+        if any(v == "(other)" for _, v in keep):
+            keep = list(label)
+        label = tuple(keep)
     src, typ = inf.FAM_ST.get(fam, (None, None))
     if src is None and typ is None:
         return None
@@ -173,7 +189,8 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``nostate`` (no state field), or
     ``main`` (its largest class alone)): ``{name, yaml, body, key, families, kinds, ...}``; None when it cannot be
     said."""
-    classes = {c: v for c, v in p["classes"].items() if not v["reading"] and not v["mention"]}
+    classes = {c: v for c, v in p["classes"].items()          # (a class mentioning others, most of it its own)
+               if not v["reading"] and (not v["mention"] or v["rows"] >= 0.5 * max(1, v["of"]))}
     if not classes:
         return None
     order = sorted(classes, key=lambda c: -classes[c]["rows"])
@@ -200,9 +217,12 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         if len(attrs) >= FIELDS_MOST:
             break
     states_used: dict[str, str] = {}
+    whens: set = set()
     for c in sorted(order, key=lambda c: (-len(inf.LABELS.get(c, (c, ()))[1]),
                                           any(v == "(other)" for _, v in inf.LABELS.get(c, (c, ()))[1]))):
-        cond = _conditions(c, all_classes)
+        cond = _conditions(c, all_classes, frozenset(p["attributes"]))
+        if cond is not None and " and ".join(cond) in whens:
+            continue                                     # (one kind already: split only by an attribute)
         if cond is None:
             SKIPPED.append((c, "its when: cannot be said", inf.LABELS.get(c)))
             continue
@@ -216,6 +236,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             kn, i = f"{w}-{i}", i + 1
         taken_names.add(kn)
         entry = {"when": " and ".join(cond)}
+        whens.add(entry["when"])
         for f, x in zip(key_fields, kexpr):
             entry[f] = x
         if sf:
@@ -234,7 +255,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             used_fams.append(fam)
     if not kinds:
         return None
-    fields: dict = {f: "text" for f in key_fields}
+    fields: dict = {f: None for f in key_fields}          # (any type: an id may be a number or a text)
     values = None
     if st is not None:
         if sf:

@@ -156,12 +156,12 @@ def _composite(seed: int = 5):
     rows, times = [], []
     t = 0.0
     for obj in range(60):
-        ns, name = f"ns-{obj % 3}", f"svc-{obj // 3}"
+        ns, name = f"ns-{(obj * 7) % 20}", f"svc-{obj // 3}"         # a name in three of twenty namespaces
         for k, s in enumerate(["created", "ready", "deleted"]):
             t += rng.random()
             rows.append(flat.flatten({"id": f"e{len(rows)}", "type": "thing.changed", "source": "cluster",
                                       "data": {"namespace": ns, "name": name, "phase": s,
-                                               "owner": f"team-{(obj * 7) % 11}", "seen": k}}))
+                                               "owner": f"team-{(obj // 3) % 4}", "seen": k}}))
             times.append(t)
     order = sorted(range(len(rows)), key=lambda i: rng.random())    # interleaved, as a stream delivers them
     return [times[i] for i in sorted(order)], [rows[i] for i in sorted(order)]

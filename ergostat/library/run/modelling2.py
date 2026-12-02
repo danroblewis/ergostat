@@ -45,6 +45,8 @@ import time
 
 from .common import note, project
 
+LEAST = 8                   # sampled events a candidate needs before it is validated
+GROW = 1.25                 # its evidence grown by a quarter: a rejected one drafted again
 FIELD = "ergostat.field"
 KEY = "ergostat.key"
 CANDIDATE = "ergostat.candidate"
@@ -214,15 +216,17 @@ def search(p, path=None) -> dict:
     drafts = {}
     pres = dr.presence(rows, inf.cls_of_row)
     allc = list(res["classes"])
-    for n, pj in enumerate(res["projections"]):
+    parts = [x for pj in res["projections"] for x in split(pj, rows)]
+    for n, pj in enumerate(parts):
         target = {evs[i]["id"] for ix in pj["_item_rows"].values() for i in ix
                   if not pj["classes"].get(inf.cls_of_row[i], {}).get("reading")}
         life = [c for c, v in pj["classes"].items() if not v["reading"]]
         why = None
+        named = sum(1 for k in pj["_item_rows"] if vc.get(k[0], 0) >= 2) / max(1, len(pj["_item_rows"]))
         if not life:
             why = "readings: a metric series (its events recur at a steady interval), not objects with a lifecycle"
-        elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)):
-            why = "one event each: records, not objects that change"
+        elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)) and named < 0.5:
+            why = "one event each, named nowhere else: records, not objects"
         d = None
         for v in ("full", "nostate", "main"):
             d = dr.candidate(pj, rows, pres, allc, v)
@@ -238,6 +242,11 @@ def search(p, path=None) -> dict:
             if x is not None:
                 variants[v] = x["yaml"]
         fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
+        if ident in drafts:                                # two of one family keyed alike: the larger keeps the name
+            if drafts[ident]["events"] >= len(target):
+                ident = hid(ident, n)
+            else:
+                drafts[hid(ident, "was")] = {**drafts.pop(ident), "id": hid(ident, "was")}
         drafts[ident] = {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                          "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                          "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
@@ -250,6 +259,38 @@ def search(p, path=None) -> dict:
         c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
     return {"classes": len(res["classes"]), "keys": wrote, "drafts": len(drafts),
             "seconds": time.perf_counter() - t0, "result": res}
+
+
+def split(pj: dict, rows: list[dict]) -> list[dict]:
+    """One inferred projection, or one for each family of its event types when two families share an id but differ
+    in shape (the spike's improvement 3: a CI run and its rollout, named by the same run): each family with enough
+    lifecycle events, and the shapes of their events alike in under half their paths."""
+    from ...numbers.projinfer import infer as inf
+    by: dict[str, list[str]] = {}
+    for c, v in pj["classes"].items():
+        if not v["reading"]:
+            by.setdefault(inf.LABELS.get(c, (c,))[0], []).append(c)
+    if len(by) < 2:
+        return [pj]
+    shape, size = {}, {}
+    for fam, cs in by.items():
+        cset = set(cs)
+        ix = [i for v in pj["_item_rows"].values() for i in v if inf.cls_of_row[i] in cset]
+        size[fam] = len(ix)
+        shape[fam] = set().union(*(rows[i].keys() for i in ix[:200])) if ix else set()
+    fams = [f for f in by if size[f] >= LEAST]
+    if len(fams) < 2 or any(len(shape[a] & shape[b]) / max(1, len(shape[a] | shape[b])) >= 0.5
+                            for a in fams for b in fams if a < b):
+        return [pj]
+    out = []
+    for fam in sorted(by, key=lambda f: -size[f]):
+        cset = set(by[fam]) | ({c for c, v in pj["classes"].items() if v["reading"]} if fam == max(size, key=size.get)
+                               else set())
+        items = {k: [i for i in v if inf.cls_of_row[i] in cset] for k, v in pj["_item_rows"].items()}
+        items = {k: v for k, v in items.items() if v}
+        out.append({**pj, "classes": {c: v for c, v in pj["classes"].items() if c in cset}, "_item_rows": items,
+                    "items": len(items)})
+    return out
 
 
 def inherit(evs: list[dict]) -> list[dict]:
@@ -309,15 +350,18 @@ def draft_candidates(p, path=None) -> dict:
         old = cands.get(ident)
         if old and old["state"] in ("written", "validated"):
             continue                                       # the writer and the drift checker have it
-        if old and old.get("variants") == d["variants"] and old.get("why") == d["why"]:
-            continue                                       # nothing new since it was drafted
+        if old and old.get("variants") == d["variants"] and old.get("why") == d["why"] and \
+                old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected"):
+            continue                                       # nothing new since it was drafted (or a quarter more)
         name = old["name"] if old else d["name"]
         if not old:
             base, i = name, 2
             while name in names or name in (spec.items or {}):
                 name, i = f"{base}-{i}", i + 1
             names.add(name)
-        why = d["why"] or (f"duplicates projection {dup}: it takes {ident}'s events with a key already"
+        why = d["why"] or (f"too little evidence yet: {d['events']} of its events sampled (it needs {LEAST})"
+                           if d["events"] < LEAST else None) or (
+                           f"duplicates projection {dup}: it takes {ident}'s events with a key already"
                            if (dup := _model_overlap(p, spec, evs, set(d["target"]),
                                                      old["name"] if old and old.get("was_written") else None)) else None)
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
@@ -338,6 +382,12 @@ def draft_candidates(p, path=None) -> dict:
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
                         "was_written": bool(old and old.get("was_written"))}
+    for ident, x in cands.items():                          # what the newest search no longer finds: retired
+        if ident not in drafts and x["state"] in ("suspected", "keyed", "folded", "rejected") or \
+                ident not in drafts and x["state"] == "validated" and not x.get("change"):
+            x["state"] = "retired"
+            put(p, CANDIDATE, x["item"], "retired", {"why": "the newest search over the sample no longer finds it"})
+            out["retired"] = out.get("retired", 0) + 1
     with st.opened(p, path) as c:
         st.set_meta(c, "candidates", cands)
     return out
