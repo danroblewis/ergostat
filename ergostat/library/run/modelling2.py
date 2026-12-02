@@ -225,6 +225,11 @@ def search(p, path=None) -> dict:
         named = sum(1 for k in pj["_item_rows"] if vc.get(k[0], 0) >= 2) / max(1, len(pj["_item_rows"]))
         if not life:
             why = "readings: a metric series (its events recur at a steady interval), not objects with a lifecycle"
+        elif pj["items"] < 2:
+            why = "one object only: its key is a constant of these events, not an object's identity"
+        elif measured(pj, rows):
+            why = ("readings: its events carry measurements (most of their values numbers) and nothing that changes "
+                   "state: a metric series, not objects with a lifecycle")
         elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)) and named < 0.5:
             why = "one event each, named nowhere else: records, not objects"
         d = None
@@ -259,6 +264,25 @@ def search(p, path=None) -> dict:
         c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
     return {"classes": len(res["classes"]), "keys": wrote, "drafts": len(drafts),
             "seconds": time.perf_counter() - t0, "result": res}
+
+
+def measured(pj: dict, rows: list[dict]) -> bool:
+    """A projection whose events are measurements (the spike's improvement 4, as a live record shows it before any
+    cadence can): most of their values numbers (a count, a CPU share, a latency), no word field changing within an
+    object, and several events an object."""
+    from ...numbers.projinfer import infer as inf
+    keys = {k for v in pj["classes"].values() for k in v["key"]}
+    ix = [i for v in pj["_item_rows"].values() for i in v][:2000]
+    if not ix or len(ix) < 2 * max(1, pj["items"]):
+        return False
+    share = []
+    for i in ix:
+        vals = [x for p_, x in rows[i].items() if p_ not in keys and p_.startswith("data.") and not p_.endswith("~last")]
+        if vals:
+            share.append(sum(1 for x in vals if inf.numeric(x) and not isinstance(x, bool)) / len(vals))
+    if not share or sum(share) / len(share) < 0.4:
+        return False
+    return not pj.get("state_field")
 
 
 def split(pj: dict, rows: list[dict]) -> list[dict]:
@@ -345,6 +369,7 @@ def draft_candidates(p, path=None) -> dict:
         drafts = st.meta(c, "drafts", {})
         cands = st.meta(c, "candidates", {})
         evs = st.sample_events(c)
+    before = snapshot(cands)
     names = {x["name"] for x in cands.values()}
     for ident, d in drafts.items():
         old = cands.get(ident)
@@ -388,9 +413,24 @@ def draft_candidates(p, path=None) -> dict:
             x["state"] = "retired"
             put(p, CANDIDATE, x["item"], "retired", {"why": "the newest search over the sample no longer finds it"})
             out["retired"] = out.get("retired", 0) + 1
-    with st.opened(p, path) as c:
-        st.set_meta(c, "candidates", cands)
+    saved(p, path, cands, before)
     return out
+
+
+def snapshot(cands: dict) -> dict:
+    return {k: json.dumps(x, sort_keys=True, default=str) for k, x in cands.items()}
+
+
+def saved(p, path, cands: dict, before: dict) -> None:
+    """The candidates this step changed written back over the state as it is now: the steps run at once (each a block
+    of its own), and one never writes back another's change it read before it was made."""
+    st = _store()
+    with st.opened(p, path) as c:
+        cur = st.meta(c, "candidates", {})
+        for k, x in cands.items():
+            if before.get(k) != json.dumps(x, sort_keys=True, default=str):
+                cur[k] = x
+        st.set_meta(c, "candidates", cur)
 
 
 # ---- quality, writing, drift
@@ -479,6 +519,7 @@ def write_all(p, path=None) -> dict:
     with st.opened(p, path) as c:
         cands = st.meta(c, "candidates", {})
         evs = st.sample_events(c)
+    before = snapshot(cands)
     changes = pr.stored(p) if any(x.get("change") for x in cands.values()) else {}
     reqs = None
     for x in cands.values():
@@ -530,12 +571,7 @@ def write_all(p, path=None) -> dict:
         x["change"] = got["id"]
         put(p, CANDIDATE, x["item"], "validated", {"change": pr.item_of(got["id"]), "why": "with the judge"})
         out["proposed"] += 1
-    with st.opened(p, path) as c:
-        cur = st.meta(c, "candidates", {})
-        for k, x in cands.items():
-            if k in cur:
-                cur[k] = x
-        st.set_meta(c, "candidates", cur)
+    saved(p, path, cands, before)
     return out
 
 
@@ -561,6 +597,7 @@ def drift_all(p, fitness: float, path=None) -> dict:
     with st.opened(p, path) as c:
         cands = st.meta(c, "candidates", {})
         evs = st.sample_events(c)
+    before = snapshot(cands)
     for x in cands.values():
         if x["state"] != "written" or x["name"] not in (spec.items or {}):
             continue
@@ -575,12 +612,8 @@ def drift_all(p, fitness: float, path=None) -> dict:
             put(p, CANDIDATE, x["item"], "drifting", {"fitness": got["fitness"], "violations": got["violations"],
                                                       "why": "fell short on the newest events"})
             out["drifting"] += 1
+    saved(p, path, cands, before)
     with st.opened(p, path) as c:
-        cur = st.meta(c, "candidates", {})
-        for k, x in cands.items():
-            if k in cur:
-                cur[k] = x
-        st.set_meta(c, "candidates", cur)
         st.set_meta(c, "violations", out["violations"])
     return out
 

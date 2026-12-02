@@ -127,6 +127,7 @@ def score(cands: dict, evs: list, truth: list, out: Path) -> None:
               f"fitness {x.get('fitness')} viol {x.get('violations')}  {(x.get('why') or '')[:90]}")
     body = "name: score2\nprojections:\n" + "".join(
         f"  {x['name']}:\n" + textwrap.indent(x["yaml"], "    ") for x in ok)
+    out.mkdir(parents=True, exist_ok=True)
     (out / "ergostat.yaml").write_text(body)
     m = mdl.load(out)
     errs = [str(e) for e in m.problems if e.level == "error"]

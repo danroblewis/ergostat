@@ -188,6 +188,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
         set_meta(c, "own", int(meta(c, "own", 0)) + own_n)
         took = time.perf_counter() - t0
         set_meta(c, "last_fold", {"at": time.time(), "events": len(evs), "own": own_n, "seconds": round(took, 4)})
+        set_meta(c, "folds", (meta(c, "folds", []) + [{"events": len(evs), "seconds": round(took, 4)}])[-200:])
         waiting = fields_waiting(c)
     return {"read": len(evs), "own": own_n, "seconds": took, "fields_waiting": waiting}
 

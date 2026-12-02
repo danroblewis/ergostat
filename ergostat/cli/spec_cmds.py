@@ -135,6 +135,11 @@ PAGES_LEFT = ("pages: ask drafts a page only when you ask; pages: auto (or all) 
               "pages-daily a day: written by policy under accept: all, else proposed to you.")
 
 
+def modelling2(spec) -> bool:
+    """Whether the model uses modelling2 (SPEC §12e2), whose judge writes inferred projections and nothing else."""
+    return any(isinstance(u, dict) and u.get("template") == "modelling2" for u in (getattr(spec, "uses", None) or {}).values())
+
+
 def accept_line(spec) -> str | None:
     """The one line ``check`` says about the judge's policy (the owner, 2026-11-30: "I don't want to approve anything"):
     which ``accept`` and ``pages`` this model has, and what auto and all leave for the owner (2026-12-01: "Can I do
@@ -147,13 +152,17 @@ def accept_line(spec) -> str | None:
     theirs = ("all" if pol.everything else
               "owner" if set(vals.values()) <= {"owner"} else
               "auto" if all(v == ("owner" if k in NAMED_ONLY else "auto") for k, v in vals.items()) else "by kind")
+    if modelling2(spec):
+        return (f"yours is accept: {theirs} (modelling2: the projections it infers, each written when the judge passes "
+                f"it{'' if theirs in ('all', 'auto') else ', once you accept it in the Inbox'}; accept: all writes them "
+                f"at once).")
     pages = "auto" if "page-designer" in spec.blocks else "ask" if "page-rule" in spec.blocks else "off"
     return f"yours is accept: {theirs}, pages: {pages}. {ACCEPT_LEFT} {PAGES_LEFT}"
 
 
 def use_line(spec) -> str | None:
     """The one line ``check`` says about recording the page's use (``understanding.py``), when modelling is used."""
-    if not any(b.type == "judge" for b in spec.blocks.values()):
+    if not any(b.type == "judge" for b in spec.blocks.values()) or modelling2(spec):
         return None
     from ..understanding import on
     if not on(spec):
@@ -166,7 +175,7 @@ def use_line(spec) -> str | None:
 def discovery_line(spec) -> str | None:
     """The one line ``check`` says about structure discovery (``numbers/discovery.py``), when modelling is used: on, how
     often and on what, and that what it finds is inferred; or off, and how to turn it on."""
-    if not any(b.type == "judge" for b in spec.blocks.values()):
+    if not any(b.type == "judge" for b in spec.blocks.values()) or modelling2(spec):
         return None
     from ..numbers import discovery as dv
     if not dv.on(spec):

@@ -33,6 +33,7 @@ from .flat import values
 
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
 NUM_RE = re.compile(r"^-?\d+(\.\d+)?$")
+QTY_RE = re.compile(r"^-?\d+(\.\d+)?(n|u|m|k|Ki|Mi|Gi|Ti|K|M|G|T|ms|s|%)$")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -53,6 +54,8 @@ def keyable(v) -> bool:
         return False
     if NUM_RE.match(v) and "." in v:
         return False
+    if QTY_RE.match(v):
+        return False                    # a quantity with its unit (128Mi, 250m, 12ms): a measurement, never a name
     return True
 
 
