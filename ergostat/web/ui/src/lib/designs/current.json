@@ -26,7 +26,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, from, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -34,7 +34,9 @@
         "name": "name",
         "title": "goal",
         "format": "link",
-        "to": "goal"
+        "to": "goal",
+        "text": "{name}",
+        "aside": "in {from}"
        },
        {
         "name": "open loop",
@@ -772,7 +774,8 @@
         "title": "what",
         "format": "link",
         "to": "path",
-        "text": "{what}"
+        "text": "{what}",
+        "aside": "in {from}"
        },
        {
         "name": "says",
@@ -846,7 +849,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$system | where kind = goal | show name, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
+      "model": "$system | where kind = goal | show name, from, open loop, state, why, keeps, value, how far, off since, time off, back in, slowest back, times off, answers in, y over window, allowed lo, allowed hi, behaviour, acted, urgency, unit | sort urgency, name | as table"
      },
      "draw": {
       "columns": [
@@ -854,7 +857,9 @@
         "name": "name",
         "title": "goal",
         "format": "link",
-        "to": "goal"
+        "to": "goal",
+        "text": "{name}",
+        "aside": "in {from}"
        },
        {
         "name": "open loop",

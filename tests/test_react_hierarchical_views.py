@@ -55,3 +55,26 @@ def test_the_top_levels_overview_draws_each_subsystem_as_a_box_that_says_how_it_
     assert goals.count() == 1 and "backlog-low" in goals.first.inner_text()
     inside = pg.locator(".panel[aria-label='Inside'] tbody tr").all_inner_texts()
     assert len(inside) == 2 and any("sessions" in r and "2 goals stuck inside" in r for r in inside)
+
+
+def test_a_goal_a_system_needs_is_a_row_of_its_goals_marked_with_where_it_is_and_its_box_heavy(browser, tmp_path):
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp()
+    d = build(tmp_path / "sim")
+    y = d / "ergostat.yaml"
+    y.write_text(y.read_text().replace("systems:\n  sessions:\n",
+                                       "systems:\n  sessions:\n    needs: [goal.reviews-waiting-held]\n", 1))
+    p = Project(mdl.load(d))
+    readings(p)
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, f"{url}/sessions/overview")
+        rows = pg.locator(".panel[aria-label='Goals'] tbody tr")
+        rows.first.wait_for(timeout=WAIT)
+        said = rows.all_inner_texts()
+        assert any("reviews-waiting-held" in r and "in review" in r for r in said)          # marked with where it is
+        assert any("sessions-running-held" in r and "in " not in r.split("\t")[0] for r in said)   # its own: unmarked
+        pg.locator(f"{DYNAMICS} rect.sd-module").first.wait_for(timeout=WAIT)
+        assert pg.locator(f"{DYNAMICS} rect.sd-module.sys-off").count() == 1                # review's box: heavy
+    finally:
+        server.shutdown()
+        server.server_close()
