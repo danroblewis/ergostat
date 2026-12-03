@@ -14,6 +14,7 @@ params:
   each:    {type: event-kind, description: "steps once per event of this type (default: once per reading of the goal's measure)"}
   leak:    {type: number, description: "while the goal is within its tolerance, each step moves the setting this share of the way back to base (0 to 1)"}
   base:    {type: number, description: "where the leak returns it (default: start)"}
+  resolution: {type: number, description: "the step the setting is rounded to (1: a whole number); steps smaller than it add up, and the setting moves (setting.stepped) only when its rounded value does"}
 one-of: [[setting], [sets]]
 needs: measure
 adds:
@@ -33,6 +34,7 @@ adds:
       each: ${each}
       leak: ${leak}
       base: ${base}
+      resolution: ${resolution}
       out: {if: "${setting}", value: "flow.${setting}-steps", else: "${sets}"}
       description: "goal ${goal}'s adapt: integral action, a step of gain x error each time"
 reading: |

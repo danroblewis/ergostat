@@ -545,6 +545,16 @@ class Integral(Builtin):
     restored: float | None = None
     seen: float | None = None          # the trigger's count at its last look
     last_error: float | None = None
+    raw: float | None = None           # (resolution:) the setting before it is rounded: steps smaller than one add up
+
+    def rounded(self, v: float) -> float:
+        """``v`` rounded to its ``resolution`` (none: as it is), kept within its ``limits``."""
+        res = self.p.get("resolution")
+        if not res:
+            return v
+        q = round(round(v / float(res)) * float(res), 12)
+        lim = self.p.get("limits")
+        return min(max(q, float(lim[0])), float(lim[1])) if lim else q
 
     def keeps(self):
         return True
@@ -562,7 +572,15 @@ class Integral(Builtin):
 
     def compute(self, get, now):
         if self.out is None:
-            self.out = float(self.restored) if self.restored is not None else self.start_value()
+            self.out = self.rounded(float(self.restored) if self.restored is not None else self.start_value())
+        v = self.stepped(get)
+        if v is None or v == (self.raw if self.raw is not None else self.out):
+            return self.out
+        self.raw = v
+        return self.rounded(v)
+
+    def stepped(self, get) -> float | None:
+        """The setting after the steps due now, unrounded; None when no step is due."""
         each = self.p.get("each")
         if isinstance(each, Ref):
             n = get(each)
@@ -572,26 +590,26 @@ class Integral(Builtin):
             key = trigger_key(self.b, self.spec)
             n = get(Ref(*key.split(".", 1))) if key else None
         if n is None or n == self.seen:
-            return self.out
+            return None
         was, self.seen = self.seen, n
         if was is None:                    # what was counted before it first looked (a restart): never a step
-            return self.out
+            return None
         if isinstance(each, Ref) and each.kind != "each":   # {rise: SIGNAL}: a step each time it turns on
             if not n or was:
-                return self.out
+                return None
             steps = 1
         else:
             steps = max(1, min(int(n - was), 100))   # several events since it last looked: a step each
         e = get(Ref("goal", self.b.goal, "error"))
         if e is None:
-            return self.out
+            return None
         self.last_error = e
         g = self.spec.goals.get(self.b.goal)
         band = self.p.get("deadband")
         band = float(band) if band is not None else (g.tolerance if g else 0.0)
         log = self.p.get("scale") == "log"
         lim = self.p.get("limits")
-        v = self.out
+        v = self.raw if self.raw is not None else self.out
         for _ in range(steps):
             u = math.log(max(v, 1e-300)) if log else v
             if abs(e) <= band:

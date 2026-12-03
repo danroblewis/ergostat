@@ -144,7 +144,7 @@ TYPE_KEYS = {
     "filter": {"each", "last", "alpha"},
     "difference": {"each", "lag"},
     "sample": {"each"},
-    "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband"},
+    "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband", "resolution"},
     "anneal": {"goal", "cool", "reheat", "reheat-on", "each", "start", "limits"},
     "cusum": {"goal", "slack", "threshold", "least", "each"},
 }
@@ -283,15 +283,20 @@ class Compiler:
 
     def integral_block(self, m: Map, what: str, params: dict) -> None:
         """An integral block's keys (SPEC §9.2, ``integral``): ``scale`` linear or log, ``leak`` 0 to 1, ``start`` and
-        ``base`` numbers (over 0 on a log scale), ``each`` an event type, ``limits`` as a machine block's."""
+        ``base`` numbers (over 0 on a log scale), ``resolution`` over 0, ``each`` an event type, ``limits`` as a
+        machine block's."""
         if m.get("scale", "linear") not in ("linear", "log"):
             self.err(f"{what}.scale: linear (steps the setting) or log (steps its logarithm)", m.at("scale"), "bad-scale")
-        for k in ("start", "base", "leak"):
+        for k in ("start", "base", "leak", "resolution"):
             if m.get(k) is not None:
                 v = self.number(m, k, what)
                 if v is None:
                     continue
-                if k == "leak" and not 0 < v <= 1:
+                if k == "resolution" and v <= 0:
+                    self.err(f"{what}.resolution: more than 0, the step the setting is rounded to (1: a whole number)",
+                             m.at(k), "bad-number")
+                    params.pop("resolution", None)
+                elif k == "leak" and not 0 < v <= 1:
                     self.err(f"{what}.leak: more than 0 and at most 1, the share of the way back to its base a step in "
                              f"band moves it", m.at(k), "bad-number")
                 elif k != "leak" and m.get("scale") == "log" and v <= 0:

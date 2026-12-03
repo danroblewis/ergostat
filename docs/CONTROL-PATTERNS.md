@@ -372,6 +372,8 @@ blocks:
   itself; `log` steps its logarithm, for a size that must stay above 0 and move by factors.
 - `leak: 0.1` with `base: 0.5` returns the setting a tenth of the way to its base each step while the goal holds
   (return to base in band), as a genetic algorithm's mutation size or a cross-entropy width should.
+- `resolution: 1` keeps a whole-number setting (a pool size, a batch) whole: the steps add up inside the block, and
+  the setting moves (`setting.stepped`) only when its rounded value does.
 - `sets: goal.OTHER` in place of `setting:` steps another goal's setpoint: the [cascade](#cascade-loops) said on the
   outer goal.
 - `mean: P.FIELD` and `variance: P.FIELD` are the other measures of items (a genetic algorithm holds its diversity

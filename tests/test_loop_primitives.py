@@ -46,6 +46,8 @@ def problems(tmp_path, text):
 
 def step(e: Engine, stock: str, y: float, now: float | None = None):
     e.signals[f"stock.{stock}"] = y
+    key = f"stock.{stock}.#readings"
+    e.signals[key] = e.signals.get(key, 0.0) + 1
     for s in e.spec.stocks[stock].sensors.values():
         e.seen[s.series] = time.time()
     out: list = []
@@ -279,3 +281,28 @@ def test_an_adapt_blocks_steps_are_its_settings_steps(tmp_path):
     r = snap["residuals"].get("sigma")
     assert r is None or not r["significant"], r
     assert snap["flows"]["sigma-steps"]["rate"] and "g-adapt" in snap["flows"]["sigma-steps"]["how"], snap["flows"]["sigma-steps"]
+
+
+def test_an_adapt_resolution_rounds_its_setting_and_steps_only_on_a_real_change(tmp_path):
+    text = ADAPT.replace("adapt: {setting: sigma, start: 1, gain: 0.1, limits: [0, 10]}",
+                         "adapt: {setting: workers, start: 4, gain: -0.3, limits: [1, 20], leak: 0.2, base: 2, "
+                         "resolution: 1}\n    tolerance: 1")
+    spec, errs = problems(tmp_path, text)
+    assert not errs, errs
+    assert spec.blocks["g-adapt"].params["resolution"] == 1
+    e = Engine(project(tmp_path, text), say=lambda s: None)
+    try:
+        stepped, seen = [], []
+        for y in (9, 9, 9, *[5.5] * 14):
+            out = step(e, "score", y)
+            stepped += [x for x in out if x["type"] == "setting.stepped"]
+            seen.append(e.signals.get("block.g-adapt"))
+        assert all(v == int(v) for v in seen if v is not None), seen
+        assert seen[1] == 5 and seen[2] == 6                    # 4 + 1.2, 5.2 + 1.2: whole numbers, the rest kept
+        assert len(stepped) < len(seen) - 2, (stepped, seen)    # within its tolerance it leaks to 2 a step at a time
+        assert all(x["data"]["value"] != x["data"]["was"] for x in stepped)
+        assert seen[-1] == 2, seen
+    finally:
+        e.close()
+    _, errs = problems(tmp_path, text.replace("resolution: 1", "resolution: 0"))
+    assert any("resolution" in x.message for x in errs), errs

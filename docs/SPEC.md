@@ -5189,8 +5189,8 @@ the owner's own (its file is in the owner's folder), held to the same rules as a
 **`adapt`** (the first built-in type) holds the goal's measure at its setpoint by stepping a setting: it adds the
 setting (`setting: NAME`: a stock and its flow `NAME-steps`, with `unit:`) and an `integral` block `GOAL-adapt`
 (section 9.2) with its `gain`, `scale` (`linear` or `log`), `start`, `limits`, `each` (an event type; else once per
-reading of the goal's measure), `leak` and `base` (return to base while in band); the goal's `tolerance` is its
-deadband. `sets: goal.OTHER` (or `sets: OTHER`) in place of `setting:` steps another goal's setpoint instead: the outer
+reading of the goal's measure), `leak` and `base` (return to base while in band), `resolution` (the step the setting
+is rounded to); the goal's `tolerance` is its deadband. `sets: goal.OTHER` (or `sets: OTHER`) in place of `setting:` steps another goal's setpoint instead: the outer
 loop moves the inner loop's target, a cascade. One type, many outer loops: the (1+1)-ES's 1/5 rule (`share:`, `scale:
 log`), a genetic algorithm's mutation size against its diversity (`variance:`), a bold driver's learning rate, an AI
 block's batch size against `share: run.ok`, a poll interval against a queue's age. A block whose work moves the goal's
@@ -5961,7 +5961,7 @@ A first set, kept small:
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
-| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
+| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 | `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
 | `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least`, `each` |
 
@@ -5987,6 +5987,9 @@ goal's error, setpoint − value), or with `scale: log`, `ln setting += gain × 
 poll interval: kept above 0 and moved by a factor). It does not step while |error| is within its `deadband` (its
 goal's `tolerance` when it has none); with `leak` (0 to 1) each step in band moves it that share of the way back to
 `base` (its `start` when none is written): return to base while the goal holds. `limits: [least, most]` clamps it.
+With `resolution: R` its output is rounded to a multiple of R (1: a whole number of workers), the steps kept
+unrounded inside it so that steps smaller than R add up; it moves, and records a step, only when the rounded value
+does (a leak below 1 on a whole number is no event a reading).
 Several events since its last look are a step each. It starts at `start` (a cascade's: the setpoint written), and
 after a restart from the value it last had (its `block/NAME` series); events of its `each:` kind recorded while no
 engine ran are not stepped on. Its output, a level that holds between steps, goes to one `out:`: a two-way flow
