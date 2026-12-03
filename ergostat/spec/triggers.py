@@ -36,7 +36,7 @@ from .emit import types_of
 from .ir import Trigger
 from .items import matches
 
-TRIGGER_KEYS = {"event", "where", "emits", "max-age", "most"}
+TRIGGER_KEYS = {"event", "where", "emits", "max-age", "most", "missed"}
 TYPE = re.compile(r"^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*(\.\*)?$")
 OWN = (*OWN_TYPES, "block.", "person.")   # ergostat's own record: no block says these, none starts one
 DEPTH = 8              # the most triggered runs in a row, each caused by the one before
@@ -61,6 +61,16 @@ def compile_on(c, m, what: str) -> Trigger | None:
         return None
     else:
         c.keys(raw, TRIGGER_KEYS, f"{what}.on")
+    missed = raw.get("missed")
+    if missed is not None:                       # a goal's miss (its loop.off): an emit block's (spec/emitblock.py)
+        if raw.get("event") is not None or not isinstance(missed, str):
+            c.err(f"{what}.on.missed: a goal's name, in place of event: (started by each of its misses)", m.at("on"),
+                  "bad-trigger")
+            return None
+        raw = {**raw, "event": "loop.off"}
+    em = m.get("emit")
+    if raw.get("emits") is None and isinstance(em, dict) and isinstance(em.get("event"), str):
+        raw = {**raw, "emits": [em["event"]]}    # an emit block says its one type: its emits, unwritten
     types, emits = _types(raw.get("event")), _types(raw.get("emits", []), empty=True)
     if types is None or emits is None:
         c.err(f"{what}.on.{'event' if types is None else 'emits'}: an event type (lowercase words joined by dots: "
@@ -71,9 +81,9 @@ def compile_on(c, m, what: str) -> Trigger | None:
         c.err(f"{what}.on.where: a map of field: value (or a list of values), matched against the event's data",
               m.at("on"), "not-a-map")
         where = {}
-    if where and hasattr(raw, "at"):
+    if where and hasattr(m.get("on"), "at"):
         c.where_values(where, raw["where"], f"{what}.on", what.replace(" ", ".", 1))
-    age = c.duration(raw, "max-age", f"{what}.on", MAX_AGE) if hasattr(raw, "at") else MAX_AGE
+    age = c.duration(m.get("on"), "max-age", f"{what}.on", MAX_AGE) if hasattr(m.get("on"), "at") else MAX_AGE
     most = raw.get("most", MOST)
     if not isinstance(most, int) or isinstance(most, bool) or most < 1:
         c.err(f"{what}.on.most: how many runs a minute trip its breaker (a whole number, 1 or more)", m.at("on"),
@@ -83,7 +93,7 @@ def compile_on(c, m, what: str) -> Trigger | None:
         from .load import Problem
         c.problems.append(Problem("finding", f"{what}.on: no emits: (the event types its runs say), so every event line "
                                   f"it prints is refused; list them", m.at("on"), "trigger-no-emits"))
-    return Trigger(types, dict(where), emits, age, most)
+    return Trigger(types, dict(where), emits, age, most, goal=missed)
 
 
 def _types(v, empty: bool = False) -> list[str] | None:
@@ -116,7 +126,14 @@ def check(c, spec) -> None:
         elif b.every or b.cron or b.takes:
             c.err(f"{what}: a block started by an event is started by it alone, not also by "
                   f"{'takes:' if b.takes else 'every: or cron:'}", b.where, "bad-trigger")
-        elif own := [t for t in b.on.events + b.on.emits if any(overlap(t, x + "*") for x in OWN)]:
+        elif b.on.goal is not None and b.params.get("emit") is None:
+            c.err(f"{what}.missed: only a block that says an event (emit:) is started by a goal's miss; a program or "
+                  f"an ai block names the goal (goal: {b.on.goal}) and runs while it is missed", b.where, "bad-trigger")
+        elif b.on.goal is not None and b.on.goal not in spec.goals:
+            c.err(f"{what}.missed: {b.on.goal!r} is not a goal" + c.suggest(b.on.goal, spec.goals), b.where,
+                  "unknown-ref")
+        elif own := [t for t in (b.on.events if b.on.goal is None else []) + b.on.emits
+                     if any(overlap(t, x + "*") for x in OWN)]:
             c.err(f"{what}: {', '.join(own)} is ergostat's own record ({', '.join(x + '*' for x in OWN)}): no block says "
                   f"it, so none is started by it (start it on an event a block says, named in that block's emits:)", b.where,
                   "bad-trigger")
@@ -238,7 +255,8 @@ class Triggers:
                 self.top = -1                    # running, or gated off: its events wait for the next look
                 continue
             end, old, now, n = min(top, at + WINDOW), [], time.time(), 0
-            for ev in e.p.events.query(n=None, type=",".join(b.on.events), after_seq=at, before_seq=end + 1):
+            for ev in e.p.events.query(n=None, type=",".join(b.on.events), item=b.on.goal, after_seq=at,
+                                       before_seq=end + 1):
                 if not matches(SimpleNamespace(fields=ev.get("data") or {}), b.on.where):
                     continue
                 n += 1

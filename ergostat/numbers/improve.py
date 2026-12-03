@@ -897,6 +897,8 @@ def _rung(spec: Spec, by: str) -> str | None:
         return None
     if b.agent in spec.agents and spec.agents[b.agent].kind:
         return spec.agents[b.agent].kind
+    if b.ruled:
+        return b.builtin_rung
     return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
 
 

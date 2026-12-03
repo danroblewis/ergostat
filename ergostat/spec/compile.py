@@ -120,7 +120,7 @@ AI_TIMEOUT = 3600.0    # an ai block's timeout when none is written: a real sess
 MACHINE_COMMON = {"agent", "max", "min", "timeout", "every", "cron", "mode", "takes", "pool", "lease", "on", "runs-on"}
 LAW_KEYS = {"gain", "integral-time", "deadband", "resolution", "limits"}   # a machine block's law, when it says it (its params)
 TYPE_KEYS = {
-    "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
+    "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "emit", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
                                             "read-only", "network"},
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
                                        "workdir", "workspace", "read", "tools", "actions", "read-only", "network"},
@@ -2384,7 +2384,7 @@ class Compiler:
             else:
                 self.keys(_one(m, k), allowed, what)
         for k in NEEDS.get(t, []):
-            if m.get(k) is None and not (k == "run" and m.get("daemon") is not None):
+            if m.get(k) is None and not (k == "run" and (m.get("daemon") is not None or m.get("emit") is not None)):
                 self.err(f"{what}: a {t} block needs {k}:", m.where, "missing-key")
         if t == "compare" and m.get("above") is None and m.get("below") is None:
             self.err(f"{what}: a compare block needs above: or below:", m.where, "missing-key")
@@ -2548,6 +2548,9 @@ class Compiler:
         lease_keys = {"takes": leases.takes(self, m, what), **dict(zip(("pool", "pool_now", "pool_exact"), leases.pool(self, m, what), strict=True)),
                       "lease": leases.terms(self, m, "lease", what), "on": triggers.compile_on(self, m, what)} \
             if t in MACHINE else {}
+        if t == "program" and m.get("emit") is not None:   # says one event, no process (spec/emitblock.py)
+            from . import emitblock
+            lease_keys["emitter"] = emitblock.compile_block(self, m, what)
         from ..compute import compile as compute
         from ..ladder import spec as ladder_spec
         if t in MACHINE and (on := compute.runs_on(self, name, m, what, t)) is not None:

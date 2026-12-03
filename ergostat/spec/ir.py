@@ -1162,6 +1162,9 @@ class Block:
     # a projection folds, data an SQL sensor reads): the loop through it closes (SPEC §9.1, *Affects*). Left out of its
     # plain form while empty.
     affects: list = field(default_factory=list, metadata={"unset": []})
+    # ``emit:`` compiled (spec/emitblock.py): a program block that says one event, no process. Its raw map is in params
+    # (what it is); this is a cache of it, out of its equality and plain form.
+    emitter: object | None = field(default=None, compare=False, repr=False)
 
     @property
     def builtin(self) -> bool:
@@ -1175,6 +1178,12 @@ class Block:
     def judge_mode(self) -> str | None:
         """A judge's: ``model`` (changes to the model, SPEC §12e) or ``intent`` (finished work, §12i); else None."""
         return str(self.params.get("judge") or "model") if self.type == "judge" else None
+
+    @property
+    def ruled(self) -> bool:
+        """Computed by ergostat from the model alone, a rule's rung: a built-in, or a block that only says an event
+        (``emit:``, SPEC §9.3)."""
+        return self.builtin or (self.type == "program" and self.params.get("emit") is not None)
 
     @property
     def builtin_rung(self) -> str:
@@ -1271,6 +1280,7 @@ class Trigger:
     emits: list[str] = field(default_factory=list)
     max_age: float = 3600.0         # seconds: older events, when looked at, are passed over (trigger.skipped)
     most: int = 60                  # triggered runs a minute that trip its breaker (trigger.tripped)
+    goal: str | None = field(default=None, metadata={"unset": None})   # ``missed: G``: G's misses (its loop.off) only
 
 
 @dataclass

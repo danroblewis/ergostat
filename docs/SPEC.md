@@ -6136,6 +6136,43 @@ blocks:
   `budget.*`, `loop.*`, `ergostat.*`, ...: which no block may say) (`check`: `bad-trigger`); a block that works items one by one,
   each needing doing until done, takes them (section 9.5) instead.
 
+**Saying an event** (`emit:`, in place of `run:`; F11, 2026-12-02). A `program` block that only reads what started it
+and says one event needs no program: `emit:` says it, worked out in ergostat's own process (no process starts), and
+recorded as if a program had printed `{"event": TYPE, "item": ..., "data": {...}}`. Everything else is a program
+block's: its run (`agent.started`, `agent.ran`), its lease on an item it takes, its cause, its trigger's budget, its
+`goal:` gate. Its rung is a **rule** (written in the model, run by ergostat), unless its agent says otherwise.
+
+```yaml
+blocks:
+  weigh:
+    type: program
+    takes: {projection: sample, at: new, to: [weighed]}   # or on: {event: TYPE}, or on: {missed: GOAL}
+    emit:
+      event: sample.weighed            # the type it says (not one of ergostat's own: model.*, loop.*, ...)
+      item: key                        # optional: an expression; default the item it took, or the event's item
+      when: data.delta != null         # optional: says nothing (and the run ends well) while this is false
+      data:
+        by: "'emit'"                   # a value is an expression, or a literal ('text', set('text'), 3, [a, b])
+        "[data.feature]": data.delta   # a field named by a value
+        weights[data.feature]: data.delta   # a field of a map field, named by a value: fold it with merge(data.weights)
+        scaled: data.delta * param.factor
+    out: flow.weighing
+```
+
+- **What its expressions read.** `data` (a taken item's fields; the data of the event that started it), `key` (the
+  item it took, or the event's item: the goal, for a miss), `state` (a taken item's), `type`, `time` and `source` (the
+  event's), `goals` and `inputs` (as a program's input has them), and the model's numbers (`param.NAME`,
+  `goal.NAME.setpoint`). A fold function (`add()`, `merge()`) is refused: it says a value, it folds nothing.
+- **A field named by a value.** A key is a name, a dotted path (`a.b`: a map field), or has parts in brackets, each an
+  expression whose value (a text or a number) is the name: `"[data.feature]"` a field of the event's data,
+  `weights[data.feature]` one in its map field `weights` (the projection folds it in with `merge(data.weights)`).
+- **Started by a goal's miss.** `on: {missed: GOAL}` (an emit block's only) starts it at each of the goal's misses (its
+  `loop.off`), the miss's `data` its `data` (`value`, `setpoint`, `error`). A miss names no item, so `item:` is
+  needed (`bad-emit`). Its `emits:` is its one type, unwritten.
+- **Refused by `check`** (`bad-emit`): no `event:`, a type of ergostat's own record, `run:` or `daemon:` beside it, a key
+  that is not a name or path, an expression that does not parse or folds. At run time a key or item that cannot be
+  worked out (null, not a text) fails the run, saying which; a taken item is given back, as for any failed run.
+
 **How a commanded block runs.** While its command is nonzero it runs, once per fresh reading:
 after each run it waits for a new reading of the system before running again, so it never
 outruns its sensors. `every` on a commanded block paces it: it runs at most that often while

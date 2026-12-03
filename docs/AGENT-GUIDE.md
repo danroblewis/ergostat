@@ -1766,6 +1766,23 @@ the goal; never declare them yourself (a clash is an error). `sets: goal.inner` 
 (a cascade); `leak:`/`base:` return the setting to its base while the goal holds. A pattern of the owner's own can be a
 goal type too: a file declared under `goal-types:`.
 
+### A block that only says an event: `emit:`, no program
+
+A program that only reads the item it took (or the event that started it, or a goal's miss) and prints one event made
+from its fields is a rule, not a program: write `emit:` in place of `run:` (SPEC §9.3, *Saying an event*). No process
+starts; its run, lease and trigger are a program block's; its rung is shown as a rule.
+
+```yaml
+blocks:
+  escalate:
+    type: program
+    on: {missed: accuracy-good}           # or takes: {...}, or on: {event: TYPE}
+    emit:
+      event: clf.escalated                # never a type of ergostat's own (model.*, loop.*, agent.*, ...)
+      item: "'clf/current'"               # needed for a miss; else the item taken or the event's item
+      data: {error: data.error, "[data.feature]": data.delta}   # [expr]: a field named by a value
+```
+
 ## 4. Common mistakes
 
 | Looks like | What went wrong | Fix |

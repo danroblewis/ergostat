@@ -1443,6 +1443,17 @@ class Engine:
         try:
             if rl is None:                                       # (no log of its own: not started)
                 pass
+            elif b.emitter is not None and not refused:          # says one event, in this process (spec/emitblock.py)
+                from . import emitblock
+                try:
+                    got = emitblock.line(b.emitter, ctx, time.time())
+                except Exception as e:                           # a key or item it could not work out: a failed run
+                    code, note = 1, f"emit: {e}"
+                    lf.write(f"emit: {e}\n")
+                else:
+                    lf.write("".join(f"{x}\n" for x in got) or "emit: when: was false; it said nothing\n")
+                    take(got)
+                    code = 0
             elif b.params.get("daemon") and not refused:            # handed to its daemon (SPEC §9.7): wall time only
                 code, note, back, resources = self.daemons.run_item(b, begun["id"], ctx, env, take, b.timeout, item,
                                                                      fence)

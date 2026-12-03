@@ -49,8 +49,10 @@ def to_model(spec: Spec, problems) -> mdl.Model:
                                                                and not s.measured and not s.manual)
     for b in spec.blocks.values():
         kind = spec.agents[b.agent].kind if b.agent in spec.agents and spec.agents[b.agent].kind else \
-            b.builtin_rung if b.builtin else KIND[b.type]
+            b.builtin_rung if b.ruled else KIND[b.type]
         command = b.params.get("run") or (f"daemon {b.params['daemon']}" if b.params.get("daemon") else "")
+        if not command and isinstance(b.params.get("emit"), dict):     # says one event, no process (emitblock.py)
+            command = f"emit {b.params['emit'].get('event')}"
         if b.type == "ai" and not command:
             command = f"(prompt: {str(b.params.get('prompt', ''))[:60]})"
         if b.type == "person":

@@ -1088,7 +1088,7 @@ class _Diagram:
         a = self.s.agents.get(b.agent or "")
         if a is not None and a.kind:
             return a.kind
-        if b.builtin:
+        if b.ruled:                                       # (an emit: block too: a rule)
             return b.builtin_rung
         return None if b.type == "external" else KIND_OF_TYPE.get(b.type)
 
