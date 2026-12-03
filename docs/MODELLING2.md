@@ -122,7 +122,10 @@ synthetic case at both seeds, with names and name-blind, each case's true struct
 one known mistake): before, 64 of 184 mistakes scored better than the truth (a key of few values, a constant, records,
 a run merged with its rollout, issues merged with pull requests, a ticket keyed by a number that restarts, a lifecycle
 cut, a field left uncoded by calling it a key); now none does. modelling2's own choices do not use this score, and its
-benchmark results are the same as before, row for row.
+benchmark results are the same as before, row for row. Three strategies run on the benchmark before and after (seed
+101, names, whole record; event F1): annealing on the CI case 0.86 to 0.98 (it no longer merges a run with its
+rollout) and on the overlap case 0.85 to 0.83; (1+1) on the overlap case 0.83 to 0.85; cross-entropy unchanged (1.00),
+at about twice the time a run (it now codes every event of a structure together, where it cached each kind's code).
 
 ## Going back
 

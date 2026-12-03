@@ -686,7 +686,8 @@ def judge(entries: list[tuple], prior_bits: float = 0.0, ref: dict | None = None
             "predict": round(predict_saved / predict_n, 3) if predict_n else None,
             "parts": {w: v for w, v in parts.items() if v}, "kinds": kinds,
             "constraints": got.get("constraints") or {}, "objects": got.get("objects", 0), "events": bl["events"],
-            "scored": got.get("events", 0)}
+            "scored": len({i for (i, _), _, _, _ in got.get("scored") or ()})}   # (events, not entries: an event
+    # about several objects is one event)
 
 
 _NULLS: dict = {}          # the null of a set of events (each scored event's bits left raw), by the events and fields
