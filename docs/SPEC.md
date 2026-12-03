@@ -5123,7 +5123,7 @@ goals:
 | `per` | `item`, or a field | none | On a stock counted from items (a `projection:` sensor): held by each item (`item`, by its own measure: its hours in its state for `measure: oldest`, since first seen for `age`), or by each group of the items by what a field holds (a relation such as `parent`: each id it names; an item with nothing there is in no group): each group's count, oldest or age. Below |
 | `on-stale` | `act`, `hold` or `off` | none (not watched) | Watched for staleness, and what it does while its reading is stale (section 9.6): worked out from the stale value as if it were current; its `.error` and `.off` kept as they were, so what it commands is kept; or counted as off (`.off` is 1, its error the last one). Its status shows `stale` under each |
 | `on-delay` | duration | measured (below) | How long it may miss its setpoint (stuck or correcting) before that is a bad event: its on-delay, the persistence an alarm's condition must hold before it is raised (ISA-18.2; the owner's "delay"). Past it, `goal.delayed` is recorded once a spell (*Its on-delay*, below) |
-| `stall` | `{by: E, within: N}`, `{by: E, within: 30m}` or `{by: E, within: {runs: N, time: 30m}}` | none | Its no-progress detector (*Stalled*, below): missed, and its error not better by `E` (its unit; default 0, any improvement) in `N` runs of the blocks it gates or acts through, or over the time, it reads stuck and closes its gates until its reading moves |
+| `stall` | `{by: E, within: N}`, `{by: E, within: 30m}` or `{by: E, within: {runs: N, time: 30m}}` | none | Its no-progress detector (*Stalled*, below): acted on (missed, or met with a gate still open to its `until:`), and its reading not better by `E` (its unit; default 0, any improvement) in `N` runs of the blocks it gates or acts through, or over the time, it reads stuck and closes its gates until its reading moves |
 | `while-missed` | a goal's name, or a list | none | A conditional goal: judged only while one of these is missed; otherwise it reads met (its `.off` is 0) and gates nothing |
 | `share`, `mean` or `variance` | `PROJECTION.FIELD` | none (in place of `stock:` ...) | The goal measures items itself (*Measured from items*, below) |
 | `over` | `{last: N, within: DURATION}` | every item | With `share`, `mean` or `variance`: the N items that moved last, of those that moved within the time |
@@ -5283,16 +5283,19 @@ a span of the goal's object (`ergostat.goal/G`) is `bad` from its `goal.delayed`
 
 **Stalled** (`stall:`; F5 of the Iris builders' requests, 2026-12-02). A goal that cannot be reached (8 mislabelled
 flowers make 5% wrong impossible) otherwise keeps its loop running for ever: integral windup against an infeasible
-setpoint. With `stall: {by: E, within: N}`, the engine keeps, while the goal is missed, the best |error| since it last
-made progress. A reading whose |error| is at least `E` better than that best is progress (with `E` 0, any improvement),
-and starts the count again. Without progress in `N` runs of the blocks it gates or acts through (counted as each run
+setpoint. With `stall: {by: E, within: N}`, the engine keeps, while the goal is acted on, the best reading since it last
+made progress (how far it is behind, toward the side the setpoint wants). Acted on is missed, or met with a gate on it
+still open: a gate's `until:` holds it on past the setpoint, so a `hold: "<= 5"` with `until: "<= 4.2"` is still acted
+on at 4.6, and a training that cannot get under 4.2 there is stuck all the same. A reading at least `E` better than that
+best is progress (with `E` 0, any improvement), and starts the count again. Without progress in `N` runs of the blocks it gates or acts through (counted as each run
 ends; judged on a reading that came after the last of them, so a run's own effect is seen first), or over the time
-written (judged by the clock too), it reads **stuck**: `goal.stuck` is recorded about it with `why` ("missed, and its
+written (judged by the clock too; the engine's monotonic clock, so a suspended host's sleep is not counted, and a gap
+between two judgings counts at most three of its measure's read intervals, ten minutes at least), it reads **stuck**: `goal.stuck` is recorded about it with `why` ("missed, and its
 error has not improved by 1 in 3 runs (stall: within 3)"), `value`, `setpoint`, `error`, `best`, `runs` and `since`,
 and its signal `goal.NAME.stuck` is 1. While it is stuck, every gate on it is closed: an `onoff` on it (written or
 implied by a machine block's `goal:`) outputs 0 at once, whatever its `min-on`, and a `proportional` on it outputs 0.
 It stays stuck until its data changes: its reading moves by at least `E` from where it stuck (anything, with `E` 0),
-its setpoint moves, or it is met; `goal.unstuck` is then recorded with why, and the count starts again. Its status
+its setpoint moves, or nothing acts on it any more (it is met and its gates are shut); `goal.unstuck` is then recorded with why, and the count starts again. Its status
 (met, missed) is unchanged: a stuck goal is still missed, and says so. The detector's memory is the engine's: a restart
 counts again from its first reading. A block may read `goal.NAME.stuck` like `.off` and `.error` (an alarm on it, an
 `expr` gate).

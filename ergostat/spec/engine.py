@@ -430,7 +430,8 @@ class Engine:
                     sig[k] = v
                     changed.add(k)
             if g.stall:
-                stuck = self._stall(g, y, e, r, now_s == "off" and policy == "act", now, out)
+                acting = policy == "act" and (now_s == "off" or any(sig.get(f"block.{n}") for n in self._gates_on(name)))
+                stuck = self._stall(g, y, e, r, acting, now, out, off=now_s == "off")
                 if sig.get(f"goal.{name}.stuck", MISSING) != stuck:
                     sig[f"goal.{name}.stuck"] = stuck
                     changed.add(f"goal.{name}.stuck")
@@ -450,44 +451,71 @@ class Engine:
                 changed |= self.goals(now, causes, crossed, only=again, out=out, _again=True)
         return changed
 
-    def _stall(self, g, y: float, e: float, r: float, off: bool, now: float, out: list | None) -> float:
-        """A goal's no-progress detector (``stall:``, SPEC §8): 1.0 while it reads stuck, else 0.0. Missed, its error's
-        best since it last made progress is kept; not better by ``by`` in ``runs`` runs of its blocks (judged once a
-        reading came after the last of them) or over ``seconds``, it is stuck (``goal.stuck``, with why), and stays so
-        until its reading moves by ``by`` (anything, when ``by`` is 0), its setpoint moves, or it is met
+    def _gates_on(self, name: str) -> list[str]:
+        """The ``onoff`` blocks (written, or implied by a block's ``goal:``) open while goal ``name`` is missed: what acts
+        on it while one of them is on, met or not (an ``until:`` holds one open past the setpoint). Once a model."""
+        kept = self.spec.lookups().kept
+        got = kept.get("engine.gates_on")
+        if got is None:
+            got = {}
+            for n, b in self.spec.blocks.items():
+                if b.type == "onoff" and b.goal and b.params.get("when") != "met":
+                    got.setdefault(b.goal, []).append(n)
+            kept["engine.gates_on"] = got
+        return got.get(name, [])
+
+    def _clock(self) -> float:
+        """The clock a stall's ``within: {time: ...}`` counts by: monotonic, so a suspended host's sleep is not counted."""
+        return time.monotonic()
+
+    def _stall(self, g, y: float, e: float, r: float, acting: bool, now: float, out: list | None,
+               off: bool = True) -> float:
+        """A goal's no-progress detector (``stall:``, SPEC §8): 1.0 while it reads stuck, else 0.0. While it is acted on
+        (missed, or met with a gate on it still open: an ``until:`` past the setpoint), its reading's best since it last
+        made progress is kept (how far it is behind, toward the side the setpoint wants); not better by ``by`` in ``runs``
+        runs of its blocks (judged once a reading came after the last of them) or over ``seconds`` of the engine running
+        (a suspended host, or a gap in its readings, not counted), it is stuck (``goal.stuck``, with why), and stays so
+        until its reading moves by ``by`` (anything, when ``by`` is 0), its setpoint moves, or nothing acts on it
         (``goal.unstuck``)."""
         st, name = g.stall, g.name
         by, runs = st["by"], self.goal_runs.get(name, 0)
         k = self.stalls.get(name)
-        if not off:
+        op = g.hold.op
+        behind = y - r if op in ("<=", "<") else r - y if op in (">=", ">") else abs(y - r)
+        mono = self._clock()
+        if not acting:
             if k and k.get("stuck"):
                 self._event(out, "goal.unstuck", item=name, source=SOURCE,
                             data={"value": y, "error": e, "why": "it is met" if not g.judged_while else
                                   "it is met, or not judged now"})
             self.stalls.pop(name, None)
             return 0.0
-        if k is None:
-            self.stalls[name] = {"best": abs(e), "at": now, "runs": runs}
+        if k is None or (r != k.get("r0", r) and not k.get("stuck")):
+            self.stalls[name] = {"best": behind, "at": now, "runs": runs, "r0": r, "mono": mono, "spent": 0.0}
             return 0.0
         if k.get("stuck"):
             moved = abs(y - k["y"]) >= by if by > 0 else y != k["y"]
             if moved or r != k["r"]:
                 why = (f"its setpoint moved to {r:g}" if r != k["r"] else f"its reading moved from {k['y']:g} to {y:g}")
                 self._event(out, "goal.unstuck", item=name, source=SOURCE, data={"value": y, "error": e, "why": why})
-                self.stalls[name] = {"best": abs(e), "at": now, "runs": runs}
+                self.stalls[name] = {"best": behind, "at": now, "runs": runs, "r0": r, "mono": mono, "spent": 0.0}
                 return 0.0
             return 1.0
-        if (abs(e) <= k["best"] - by) if by > 0 else abs(e) < k["best"]:
-            k.update(best=abs(e), at=now, runs=runs)
+        k["spent"] = k.get("spent", 0.0) + self._counted_time(g, k, mono, now)
+        k["mono"] = mono
+        if (behind <= k["best"] - by) if by > 0 else behind < k["best"]:
+            k.update(best=behind, at=now, runs=runs, spent=0.0)
             return 0.0
         n, secs = st.get("runs"), st.get("seconds")
         read_after = self._read_at(g) >= self.goal_run_at.get(name, 0.0)
+        state = "missed" if off else "met but still acted on (a gate holds open past its setpoint, to its until:)"
+        what = "its error" if off else "its reading"
         why = None
         if n and runs - k["runs"] >= n and read_after:
-            why = f"missed, and its error has not improved by {by:g} in {runs - k['runs']} runs (stall: within {n})"
-        elif secs and now - k["at"] >= secs:
+            why = f"{state}, and {what} has not improved by {by:g} in {runs - k['runs']} runs (stall: within {n})"
+        elif secs and k["spent"] >= secs:
             from ..durations import human
-            why = f"missed, and its error has not improved by {by:g} in {human(now - k['at'])} (stall: within {human(secs)})"
+            why = f"{state}, and {what} has not improved by {by:g} in {human(k['spent'])} (stall: within {human(secs)})"
         if why is None:
             return 0.0
         k.update(stuck=True, y=y, r=r, why=why)
@@ -496,6 +524,17 @@ class Engine:
                           "runs": runs - k["runs"], "since": k["at"]})
         self.say(f"goal {name}: stuck: {why}; its gates close until its reading moves")
         return 1.0
+
+    def _counted_time(self, g, k: dict, mono: float, now: float) -> float:
+        """The time since a stall was last judged that counts toward its ``within: {time: ...}``: the engine's monotonic
+        clock (a suspended host's sleep not counted), and no more than a few of its measure's read intervals (a gap in
+        its readings far longer than they is time nothing was read: not counted past that)."""
+        dt = max(0.0, mono - k.get("mono", mono))
+        t = self.spec.measured(g.of.kind).get(g.of.name)
+        every = [x.every for x in (t.sensors.values() if t else ()) if x.every]
+        if every:
+            dt = min(dt, max(3 * max(every), 600.0))
+        return dt
 
     def _read_at(self, g) -> float:
         """When what a goal is about was last read (0: never)."""

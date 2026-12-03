@@ -578,8 +578,8 @@ blocks:
 
 `on-delay:` and an alarm say a loop has stalled; `stall:` on the goal also stops it. A goal that cannot be reached (8
 mislabelled flowers make "at most 5 wrong" impossible) otherwise keeps its training running for ever: integral windup
-against an infeasible setpoint. With `stall:`, a missed goal whose error has not improved by `by` in `within` runs of
-the blocks it gates (or over a time) reads **stuck**: `goal.stuck` is recorded with why, and every gate on it closes.
+against an infeasible setpoint. With `stall:`, a goal acted on (missed, or met with a gate still open to its `until:`)
+whose reading has not improved by `by` in `within` runs of the blocks it gates (or over a time) reads **stuck**: `goal.stuck` is recorded with why, and every gate on it closes.
 It opens again only when its data changes: its reading moves by `by` (new flowers arrive, a label is fixed), its
 setpoint moves, or it is met (`goal.unstuck`, with why).
 
@@ -606,7 +606,8 @@ blocks:
     out: flow.flowers-corrected
 ```
 
-- `within:` is a number of runs (`5`), a time (`2h`), or both (`{runs: 5, time: 2h}`, whichever comes first). Runs
+- `within:` is a number of runs (`5`), a time (`2h`), or both (`{runs: 5, time: 2h}`, whichever comes first). A time
+  is the engine's running time: a host asleep is not counted, nor a gap in the readings past three read intervals. Runs
   are counted as each ends, and judged on a reading that came after the last of them, so a run's own effect is seen
   before it counts against the goal.
 - `by:` is in the goal's unit: the least improvement that counts as progress, and the least move of the reading that
