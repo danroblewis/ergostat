@@ -565,6 +565,21 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 out[verdict] += 1
                 out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
                 continue
+            if x.get("loop") and x["state"] in ("checked", "testing"):  # an observed loop modelling3 drafted: its own
+                from . import loopjudge as lj                             # claim held out (loopjudge.judged)
+                verdict, why, ev = lj.judged(p, x, spec)
+                if x["state"] == "checked":
+                    pr.event(p, x["id"], "testing", {"testing": now, "judged_by": by})
+                    out["testing"] += 1
+                if verdict is None:
+                    out["waiting"].append({"id": x["id"], "held": now - (x.get("made") or now), "needs": 0.0, "why": why})
+                    continue
+                pr.event(p, x["id"], verdict, {"verdict": {"verdict": verdict, "why": why, "at": now, "by": by,
+                                                           "on": "loop", "evidence": ev}})
+                _review_next(p, spec, x, verdict)
+                out[verdict] += 1
+                out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
+                continue
             if (x.get("chain") or x.get("goal")) and x["state"] in ("checked", "testing"):   # drafted from a projection's
                 from . import chaindraft as cd                                               # record: judged on what
                 try:                                                                         # it is (chaindraft.judged)
@@ -892,7 +907,7 @@ def owners(x: dict, accept: dict | None = None, everything: bool = False) -> boo
     chains, stays the owner's; unless ``everything`` (``accept: all``): then nothing is the owner's alone. A breaking
     change modelling2's healer proposes (``heals``: a new version of a projection) while goals or pages read the old
     shape (or under a policy short of ``all``) is the owner's, whatever the policy."""
-    if (x.get("heals") or {}).get("owner") or (x.get("reverts") or {}).get("owner"):
+    if (x.get("heals") or {}).get("owner") or (x.get("reverts") or {}).get("owner") or (x.get("loop") or {}).get("owner"):
         return True                                  # (an undoing of what the owner declared: the owner's, §12e3)
     if everything:
         return False
@@ -913,9 +928,9 @@ def drafted(x: dict) -> bool:
     """A change drafted by modelling from the record, of a kind auto may write once passed: a projection
     (``unexplained.proposal_of``), a chain (``chaindraft.draft``) or a projection's stocks and flows (``dynamics``:
     modelling's stage 2, judged against persistence, ``baseline``), structure; a goal suggested on a chain
-    (``chaindraft.goals``), control."""
+    (``chaindraft.goals``), or an observed loop (``loop``: modelling3's, ``loopjudge``), control."""
     return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain") or x.get("grouping") or x.get("dynamics"))) or \
-        (x.get("kind") == "control" and bool(x.get("goal")))
+        (x.get("kind") == "control" and bool(x.get("goal") or x.get("loop")))
 
 
 def policy(by: str, kind: str, everything: bool = False) -> str:

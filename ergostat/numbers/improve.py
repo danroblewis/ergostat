@@ -346,6 +346,15 @@ class Evidence:
                         f"against {d.get('persistence_nrmse')})")
         return None
 
+    def structure(self, item: str) -> str | None:
+        """What modelling3 found (``ergostat.structure``, its newest event of that item): said when it was found and
+        not since turned down or found unexpressed; None otherwise."""
+        for e in reversed(self.p.events.query(n=10, type="ergostat.structure.*", item=item) or []):
+            if str(e.get("type")).rsplit(".", 1)[-1] in ("found", "waiting", "proposed"):
+                return f"{item}: inferred by modelling3 from the record (dyninfer): {(e.get('data') or {}).get('says')}"
+            return None
+        return None
+
     def residuals(self) -> dict:
         if self._residuals is None:
             from .. import state
@@ -377,6 +386,11 @@ class Evidence:
             if y is None or y["state"] != "regressed":
                 raise ProposeError(f"{ev}: no change by that id regressed")
             return f"{pr_.item_of(y['id'])} regressed: {y.get('why') or y.get('title')}"
+        if kind == "structure":                          # modelling3 (dyndraft.py): structure dyninfer found, standing
+            got = self.structure(what)
+            if got is None:
+                raise ProposeError(f"{ev}: no structure modelling3 found by that item stands now")
+            return got
         if kind == "dynamics":                           # modelling's stage 2 (lsqdynamics): a candidate's fitted
             got = self.dynamics(what)                    # stocks and flows, better than persistence on held-out time
             if got is None:
@@ -442,7 +456,7 @@ class Evidence:
                            f"(coherence:CODE@PART), a fit statistic "
                            f"(fit:total.nmse), a residual (residual:stock.NAME), a document or code line (path:LINE), a URL, "
                            f"a modelling rule (rule:NAME), a finding of the structure finder (discovery:ID), or a candidate's fitted "
-                           f"dynamics (dynamics:ITEM)")
+                           f"dynamics (dynamics:ITEM), or structure modelling3 found (structure:ITEM)")
 
     def supports(self, ev, near: set[str], answered: set[str], fit_after: dict | None) -> str | None:
         """Whether checked evidence supports the change, not only exists: None when it does, else why not. A finding
@@ -457,8 +471,9 @@ class Evidence:
         ev = str(ev).strip()
         kind, _, what = ev.partition(":")
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
-        if kind == "dynamics":                           # checked: its fitted dynamics beat persistence held out; the
+        if kind in ("dynamics", "structure"):            # checked: its fitted dynamics beat persistence held out; the
             return None                                  # judge replays them against persistence on the record after
+            #                                              (structure: modelling3's, judged by the replay or loopjudge)
         if kind == "cleanup":                            # a projection the cleanup found, which the change touches
             got = self.cleanup(what) or {}
             mine = {f"items.{n}" for n in got.get("projections") or []}
@@ -825,7 +840,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup", "reverts"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
+    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup", "reverts", "loop"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]
@@ -851,10 +866,15 @@ def _renamed_id(fid: str, renames: dict[str, str]) -> str:
 
 
 def _new_named(before: Spec, after: Spec) -> list[tuple[str, str]]:
-    """``(section, name)`` of each stock, flow, auxiliary and parameter a change adds and does not mark inferred."""
+    """``(section, name)`` of each stock, flow, auxiliary, parameter, goal, block and agent a change adds and does not
+    mark inferred (a goal, a block or an agent: an observed loop modelling3 drafted, SPEC §12e3a)."""
     out = []
     for sec, a, b in (("stocks", before.stocks, after.stocks), ("flows", before.flows, after.flows),
-                      ("auxiliaries", before.auxiliaries, after.auxiliaries), ("parameters", before.parameters, after.parameters)):
+                      ("auxiliaries", before.auxiliaries, after.auxiliaries), ("parameters", before.parameters, after.parameters),
+                      ("goals", before.goals, after.goals),
+                      ("blocks", {n: x for n, x in before.blocks.items() if not x.implied},
+                       {n: x for n, x in after.blocks.items() if not x.implied}),
+                      ("agents", before.agents, after.agents)):
         out += [(sec, n) for n in sorted(set(b) - set(a)) if not getattr(b[n], "inferred", None)]
     return out
 
@@ -960,7 +980,7 @@ def _rung(spec: Spec, by: str) -> str | None:
 
 BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection
 BATCH_MOST = 4              # changes batched into one, at most
-CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics", "cleanup")   # what only one of the changes batched may carry
+CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics", "cleanup", "loop")   # what only one of the changes batched may carry
 
 
 def _projections_of(x: dict) -> set[str]:
@@ -1064,7 +1084,8 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
                 raise ProposeError(x["review_held"])
             same = next((y for y in pr.stored(p).values() if y["id"] not in (pid, overrules)
                          and y.get("version") == made["version"] and
-                         unstamped((y.get("edit") or {}).get("diff")) == unstamped(x["edit"]["diff"])
+                         unstamped((y.get("edit") if isinstance(y.get("edit"), dict) else {}).get("diff")) ==
+                         unstamped(x["edit"]["diff"])
                          and (y["state"] not in ("refused", "sent-back") or y.get("write_refused"))), None)
             if same is not None and same.get("write_refused"):     # it would break the model: never made again as is
                 raise ProposeError(f"the same change was refused when it was to be written: {pr.item_of(same['id'])} "

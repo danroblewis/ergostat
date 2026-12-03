@@ -260,35 +260,55 @@ def _id(name: str, s: str) -> str:
     return stock_id(name, s)
 
 
-def proposal(name: str, dyn: dict, spec, item: str) -> dict | None:
+def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_squares", gated: bool = True,
+             said: str | None = None, evidence: str | None = None) -> dict | None:
     """The fitted stocks and flows as a structure change for the judge (modelling_least_squares stage 2): each state's
     stock the model lacks (measured from the projection), each kept flow the model lacks, an outflow with its fitted law
     as its equation (per hour) and every flow measured as the objects entering its target state; arrivals from outside
     stay measured inputs (no equation). The judge replays it on the record after it against persistence
     (``judge.baseline``). None when its held-out skill is not above 0 (no better than persistence) or the model has it
-    all already. ``item``: the candidate's item, its evidence (``dynamics:ITEM``)."""
+    all already. ``item``: the candidate's item, its evidence (``dynamics:ITEM``).
+
+    modelling3 (``numbers/dyndraft.py``) drafts dyninfer's stocks and flows through it too, with ``by`` its name, and a
+    flow may then say more: ``to`` None with ``into`` the finished state it enters (an outflow into a cloud, measured as
+    the objects entering that state), ``sum`` a field its objects carry (a quantity's flow: the field summed over the
+    objects moving, ``sum:``), ``measured_from`` the state it leaves where its target has several sources (its sensor's
+    ``from:``), ``description``, and ``k_per_hour`` keyed by ``stock.NAME`` (a law reading another projection's stock).
+    ``gated`` False drafts the structure whatever its skill: its flows measured where no law beat persistence (what
+    conserves is judged by the replay, against persistence, as any draft's), ``said`` is the reason given and
+    ``evidence`` what it cites (``structure:ITEM``, modelling3's object) in place of ``dynamics:ITEM``."""
     skill = (dyn.get("held_out") or {}).get("skill")
-    if not isinstance(skill, int | float) or skill <= 0:
+    if gated and (not isinstance(skill, int | float) or skill <= 0):
         return None
     stocks = [{"name": _id(name, s), "set": {
-        "unit": "objects", "description": f"{name}'s objects in {s} (inferred by modelling_least_squares from the "
-                                          f"projection's states over time)",
+        "unit": dyn.get("unit") or "objects",
+        "description": f"{name}'s objects in {s} (inferred by {by} from the projection's states over time)",
         "sensor": {"projection": name, "state": s}}} for s in dyn["states"] if _id(name, s) not in spec.stocks]
+
+    def term(s, v):
+        return f"{v:g} * {s}" if str(s).startswith("stock.") else f"{v:g} * stock.{_id(name, s)}"
     flows = []
     for f in dyn["flows"]:
-        nm = _id(name, f"{f['from'] or 'new'}-to-{f['to']}")
-        if nm in spec.flows:
+        into = f["to"] if f["to"] is not None else f.get("into")
+        nm = _id(name, f"{f['from'] or 'new'}-to-{into}")
+        if nm in spec.flows or into is None:
             continue
-        body = {"to": _id(name, f["to"]), "description": (
-            f"{name}'s objects moving from {f['from']} to {f['to']}" if f["from"] else
-            f"{name}'s objects arriving in {f['to']} (from outside: measured, a disturbance)"),
-            "sensor": {"projection": name, "entering": f["to"], "over": "1h"}}
+        sensor = {"projection": name, "entering": into, "over": "1h"}
+        if f.get("measured_from"):
+            sensor["from"] = f["measured_from"]
+        if f.get("sum"):
+            sensor["sum"] = f["sum"]
+        body = {**({"to": _id(name, f["to"])} if f["to"] is not None else {}), "description": f.get("description") or (
+            f"{name}'s objects moving from {f['from']} to {into}" if f["from"] else
+            f"{name}'s objects arriving in {into} (from outside: measured, a disturbance)"),
+            "sensor": sensor}
         if f["from"]:
             body["from"] = _id(name, f["from"])
-            terms = [f"{v:g} * stock.{_id(name, s)}" for s, v in f["k_per_hour"].items() if v]
-            if f["per_hour"]:
+            terms = [term(s, v) for s, v in (f.get("k_per_hour") or {}).items() if v]
+            if f.get("per_hour"):
                 terms.insert(0, f"{f['per_hour']:g}")
-            body["equation"] = " + ".join(terms) or "0"
+            if terms or not f.get("measured"):
+                body["equation"] = " + ".join(terms) or "0"
         flows.append({"name": nm, "set": body})
     if not flows:
         return None
@@ -297,11 +317,14 @@ def proposal(name: str, dyn: dict, spec, item: str) -> dict | None:
         edit.append({"add": "stocks", **stocks[0], **({"more": stocks[1:]} if stocks[1:] else {})})
     edit.append({"add": "flows", **flows[0], **({"more": flows[1:]} if flows[1:] else {})})
     parts = [f"stock.{_id(name, s)}" for s in dyn["states"]]
-    return {"kind": "structure", "parts": parts, "title": f"{name}'s stocks and flows, fitted by least squares",
-            "edit": edit, "reasons": [{"says": f"{name}'s states as stocks and its transitions as flows, each outflow's "
-                                               f"law fitted by least squares, predict held-out time better than "
-                                               f"persistence (skill {skill:g})", "evidence": f"dynamics:{item}"}],
-            "confidence": 0.5, "dynamics": {"by": "modelling_least_squares", "projection": name, "skill": skill}}
+    fitted = "fitted by least squares" if by == "modelling_least_squares" else f"inferred by {by}"
+    return {"kind": "structure", "parts": parts, "title": f"{name}'s stocks and flows, {fitted}",
+            "edit": edit, "reasons": [{"says": said if said is not None else (
+                f"{name}'s states as stocks and its transitions as flows, each outflow's law fitted by least squares, "
+                f"predict held-out time better than persistence (skill {skill:g})" if isinstance(skill, int | float)
+                else f"{name}'s states as stocks and its transitions as flows that conserve them, measured"),
+                                       "evidence": evidence or f"dynamics:{item}"}],
+            "confidence": 0.5, "dynamics": {"by": by, "projection": name, "skill": skill}}
 
 
 def yaml_of(name: str, dyn: dict) -> str:

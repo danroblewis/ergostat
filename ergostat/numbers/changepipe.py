@@ -77,8 +77,8 @@ def settings(spec) -> dict | None:
 def applies(spec, x: dict) -> bool:
     """A change the pipeline carries: a structure change not made by the owner, nor an undoing of the pipeline's own
     (an undoing restores what was verified before: it is never held back), under a modelling2-family use."""
-    if settings(spec) is None or x.get("kind") != "structure":
-        return False
+    if settings(spec) is None or (x.get("kind") != "structure" and not (x.get("kind") == "control" and x.get("loop"))):
+        return False                                 # (an observed loop modelling3 drafted: carried, verified by loopjudge)
     if x.get("made_by") in (None, "owner") or x.get("reverts"):
         return False
     return True
@@ -353,7 +353,7 @@ def declared(without, texts: dict[str, str], spec, x: dict) -> list[str]:
             if not _stamped(text or "", n, getattr(w, "line", None)):
                 out.append(f"projection {n}")
         return out
-    for sec in ("stocks", "flows", "auxiliaries"):
+    for sec in ("stocks", "flows", "auxiliaries", "goals", "blocks", "agents"):
         b, a = getattr(without, sec, {}) or {}, getattr(spec, sec, {}) or {}
         for n in b:
             if (n not in a or repr(a[n]) != repr(b[n])) and not getattr(b[n], "inferred", None):
@@ -385,7 +385,15 @@ def verify(p, spec, x: dict, led: dict, now: float, cfg: dict) -> tuple[str, dic
         put(p, x["id"], "written", data, at=now)
         return "written", data
     ch = ps.projection_change(without, spec)
-    if ch is not None:
+    if x.get("loop"):                                    # an observed loop: its decisions held out since it was written
+        from . import loopjudge as lj
+        verdict, why = lj.verify(p, spec, x, at, now)
+        if verdict is None:
+            data = {**led, "unjudged": why}
+            put(p, x["id"], "written", data, at=now)
+            return "written", data
+        why = ("since it was written, " + why)
+    elif ch is not None:
         v, why, ev = ps.judged(p, {}, without, spec, ch, at, now, w, int(cfg["verify-windows"]) * w * 7)
         if v is None:
             return "written", led

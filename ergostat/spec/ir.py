@@ -535,6 +535,23 @@ def pipeline_change_kind() -> ItemKind:
     return k
 
 
+STRUCTURE = "ergostat.structure"   # the built-in under use: modelling3: what dyninfer found (numbers/dyndraft.py, §12e3a)
+STRUCTURE_STATES = ["found", "waiting", "proposed", "written", "turned-down", "unexpressed"]
+
+
+def structure_kind() -> ItemKind:
+    """One piece of structure modelling3 inferred from the record (a projection's stocks and flows, a quantity, an
+    observed loop): found, waiting for what it stands on, proposed to the judge, written or turned down; or
+    unexpressed (the model cannot say it yet, and why)."""
+    k = _inferred_kind(STRUCTURE, STRUCTURE_STATES, ["what", "says", "why", "change"],
+                       "a piece of structure inferred from the record by modelling3 (dyninfer): a projection's stocks "
+                       "and flows, a quantity, or an observed control loop (its controller, sensor, setpoint, valves "
+                       "and rung); proposed through the judge as accept allows, or unexpressed with why",
+                       ["written", "unexpressed"])
+    k.relations = {"change": Relation("change", [MODEL_CHANGE])}
+    return k
+
+
 PROTOTYPE = "ergostat.prototype"   # the built-in under use: modelling_knn, modelling_lvq, modelling_nearest_centroid
 PROTOTYPE_STATES = ["seeded", "stored", "absorbed", "edited", "suspect", "quarantined", "retired"]
 
@@ -1121,6 +1138,10 @@ class Goal:
     # ``while-missed: [G, ...]``: judged only while one of these goals is missed; else it reads met (SPEC §8). Left out
     # of its plain form while empty.
     judged_while: list = field(default_factory=list, metadata={"unset": []})
+    # ``inferred:``: added by ergostat, the model change that added it (SPEC §12e, *Inferred and declared*): a goal a
+    # drafted loop holds (modelling3, an observed controller's implied setpoint). Not what it is: out of its equality,
+    # its plain form and the model's version, as on a stock.
+    inferred: str | None = field(default=None, compare=False, metadata={"unset": None})
 
     def status(self, y: float, was_off: bool, r: float | None = None) -> str:
         """Off past the setpoint by more than the tolerance; once off, holding again only back
@@ -1185,6 +1206,9 @@ class Block:
     # ``emit:`` compiled (spec/emitblock.py): a program block that says one event, no process. Its raw map is in params
     # (what it is); this is a cache of it, out of its equality and plain form.
     emitter: object | None = field(default=None, compare=False, repr=False)
+    # ``inferred:``: added by ergostat, the model change that added it (SPEC §12e): an observed controller modelling3
+    # drafted from the record (an external block). Out of its equality, plain form and version, as on a stock.
+    inferred: str | None = field(default=None, compare=False, metadata={"unset": None})
 
     @property
     def builtin(self) -> bool:
@@ -1424,6 +1448,9 @@ class Agent:
     # the system it is defined in (its ``system:``, or its file's ``defaults:``); None: the top level. Left out of its
     # plain form while None, so a model that names none hashes as it did before the key existed (numbers/version._plain)
     system: str | None = field(default=None, metadata={"unset": None})
+    # ``inferred:``: added by ergostat, the model change that added it (SPEC §12e): an agent seen acting in the record
+    # (modelling3's observed controller, its rung inferred from how it acts). Out of its equality and version.
+    inferred: str | None = field(default=None, compare=False, metadata={"unset": None})
 
 
 @dataclass

@@ -1,0 +1,121 @@
+"""A drafted observed loop judged on held-out time (SPEC §12e3a; docs/proposals/joint-structure-search.md §14, item 5):
+the judge's replay cannot judge a loop (a controller ergostat does not run has no law in the replay), so its own claim
+is tested instead, on the record after the change was made: that the controller's decisions follow the stock it senses
+as its fit said.
+
+The change carries ``loop`` (``dyndraft.loop_drafts``): the controller's family (its records), its valves' kinds of
+event and each one's effect on what it senses, the sensed stock, its lag, and the line its decisions followed before
+the change was made, ``action = a + b·level``. On each of its records since (at most ``MOST``): the level the stock's
+own sensor read at the lag before it, and its action, the valve events within ``WINDOW`` after it, signed. The fit is
+then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
+level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
+with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
+its action the setpoint it hands on) is judged by its records' handed value against the level likewise when its fit
+was kept, else it waits for the owner.
+
+The change pipeline verifies a written loop the same way on the record since it was written (``verify``), so a loop
+whose decisions stopped following its stock regresses and is reverted by policy (``changepipe.verify``)."""
+
+from __future__ import annotations
+
+from bisect import bisect_left, bisect_right
+
+WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds (dyninfer's)
+LEAST = 12             # held-out decisions before a verdict
+GIVE_UP = 48           # ... and before a failure
+PASS = 0.1             # the held-out skill a loop passes at
+MOST = 2000            # records read at most
+
+
+def _series(spec, stock: str) -> str | None:
+    st = spec.stocks.get(stock)
+    if st is None or not st.sensors:
+        return None
+    return next(iter(st.sensors.values())).series
+
+
+def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
+    """The loop's decisions on ``[since, until]``, its fit's held-out skill on them: ``{n, skill, slope, why}``."""
+    fam = loop.get("decides")
+    fit = loop.get("fit")
+    if not isinstance(fam, list) or len(fam) != 2 or not fit:
+        return {"n": 0, "skill": None, "why": "its fit was not kept (an outer loop, or too few decisions before)"}
+    a, b = float(fit[0]), float(fit[1])
+    ser = _series(spec, str(loop.get("sensor")))
+    if ser is None:
+        return {"n": 0, "skill": None, "why": f"stock {loop.get('sensor')} has no sensor in the model"}
+    lag = float(loop.get("lag_s") or 0.0)
+    recs = p.events.query(n=MOST, source=fam[0], type=fam[1], since=since, until=until) or []
+    marks = []
+    for (f, sign) in loop.get("valve_types") or []:
+        for e in p.events.query(n=MOST * 4, source=f[0], type=f[1], since=since, until=until + WINDOW) or []:
+            marks.append((float(e["time"]), float(sign)))
+    marks.sort()
+    ts = [t for t, _ in marks]
+    pts = p.measurements.range(ser, since - lag - 3600.0, until) or []
+    pts = sorted(pts)
+    pt = [t for t, _ in pts]
+    xs, ys = [], []
+    for e in recs:
+        t = float(e["time"])
+        i = bisect_right(pt, t - lag)
+        if not i:
+            continue
+        lo, hi = bisect_left(ts, t), bisect_right(ts, t + WINDOW)
+        xs.append(pts[i - 1][1])
+        ys.append(sum(s for _, s in marks[lo:hi]))
+    n = len(xs)
+    if n < 2:
+        return {"n": n, "skill": None, "why": f"{n} decisions held out"}
+    my = sum(ys) / n
+    sst = sum((y - my) ** 2 for y in ys)
+    sse = sum((y - (a + b * x)) ** 2 for x, y in zip(xs, ys))
+    mx = sum(xs) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
+    skill = 1 - sse / sst if sst > 0 else None
+    return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
+            "fitted_slope": round(b, 4), "why": None}
+
+
+def verdict(got: dict, fit_slope: float | None) -> tuple[str | None, str]:
+    n, sk = got.get("n") or 0, got.get("skill")
+    if sk is None:
+        return (None, got.get("why") or "no variation held out yet") if n < GIVE_UP else \
+            ("inconclusive", f"{n} decisions held out, and the level it senses did not vary: nothing to judge by")
+    same = fit_slope is None or got.get("slope", 0.0) * fit_slope > 0
+    said = (f"its decisions on the record held out ({n}) follow the level it senses with skill {sk:g} against a "
+            f"controller that ignores it (the slope {got.get('slope')} held out, {fit_slope} before)")
+    if n >= LEAST and sk >= PASS and same:
+        return "passed", said
+    if n >= GIVE_UP and (sk <= 0 or not same):
+        return "failed", said
+    return None, said + f"; it needs {LEAST if n < LEAST else GIVE_UP} decisions"
+
+
+def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
+    """A drafted loop judged on the record since it was made: ``(verdict or None to wait, why, evidence)``."""
+    import time
+    from . import trial as tr
+    loop = x.get("loop") or {}
+    new = [f for f in (x.get("findings") or {}).get("new") or [] if not f.startswith(("size-unknown", "external-"))]
+    if new:
+        return "failed", f"check finds what it did not before: {', '.join(new[:4])}", {"new_findings": new}
+    try:
+        tr.spec_after(p, tr.edits_of(x))
+    except tr.TrialError as e:
+        return "failed", f"its edit no longer applies ({e})", {}
+    since = float(x.get("made") or x.get("created") or time.time())
+    got = held_out(p, spec, loop, since, time.time())
+    v, why = verdict(got, (loop.get("fit") or [None, None])[1])
+    if v is None and loop.get("outer") and not loop.get("fit"):
+        return None, "an outer loop: its decisions hand on a setpoint, judged by its inner loop's; it waits for you", got
+    return v, why, got
+
+
+def verify(p, spec, x: dict, since: float, until: float) -> tuple[str | None, str]:
+    """A written loop on the record since it was written (the change pipeline's verify): verified, regressed or None."""
+    loop = x.get("loop") or {}
+    got = held_out(p, spec, loop, since, until)
+    v, why = verdict(got, (loop.get("fit") or [None, None])[1])
+    return {"passed": "verified", "failed": "regressed"}.get(v or "", None), why

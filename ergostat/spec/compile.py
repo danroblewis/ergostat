@@ -90,6 +90,7 @@ GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source
                       "owner", "process", "per", "on-stale", "on-delay", "stall", "while-missed"}
 GOAL_KEYS |= {"share", "mean", "variance", "over"}   # the goal measuring items itself (SPEC §8, *Measured from items*)
 GOAL_KEYS |= {"driven-by", "exogenous"}             # (its own measure's: a query:, share:, mean: or variance:)
+GOAL_KEYS |= {"inferred"}                           # added by ergostat: the model change that added it (SPEC §12e)
 ITEM_MEASURES = ("share", "mean", "variance")
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
@@ -98,7 +99,7 @@ DRIVERS = ("flow", "stock", "auxiliary")             # what a driven-by may name
 INFERRED = re.compile(r"^ergostat\.model-change/[0-9a-z-]+$")   # inferred: the model change that added a part
 WORD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")       # a field a SQL view names as a column
 STAGES_MOST = 32                                     # stage names a pipeline declares (its histograms' labels)
-AGENT_KEYS = COMMON | {"kind", "external", "at-once", "model", "cost", "host"}
+AGENT_KEYS = COMMON | {"kind", "external", "at-once", "model", "cost", "host", "inferred"}
 AGENT_KINDS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
 SOURCE_TYPES = {"prometheus": {"type", "url"}, "command": {"type"}, "ergostat": {"type", "url", "token-file", "tls"}}
 DASHBOARD_SOURCES = ("sql", "model", "analysis", "promql")   # once declared for panels: now ergostat's own, never declared
@@ -106,7 +107,7 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
-BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted", "affects"}
+BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted", "affects", "inferred"}
 DRAFTED_BY = re.compile(r"^[a-z][a-z0-9-]{0,63}$")   # a block's drafted: who drafted it (the role drafter)
 FUNCTION_WORD = re.compile(r"^[a-z][a-z/-]{0,11}$")   # a block's function: one short word, lower case (on/off, re-run)
 def spend_fails_closed(part) -> str | None:
@@ -1929,6 +1930,9 @@ class Compiler:
             spec.items[CANDIDATE] = candidate_kind()
             from .ir import PIPELINE_CHANGE, pipeline_change_kind
             spec.items[PIPELINE_CHANGE] = pipeline_change_kind()   # each change's way through the pipeline (§12e3)
+            if any(u.get("template") == "modelling3" for u in d.uses.values()):
+                from .ir import STRUCTURE, structure_kind
+                spec.items[STRUCTURE] = structure_kind()      # modelling3's structure drafts (numbers/dyndraft.py)
             if "flow-finder" in self.doc.sections.get("blocks", {}):   # (modelling_kalman's stage 2: its findings)
                 from .ir import DISCOVERY, discovery_kind
                 spec.items[DISCOVERY] = discovery_kind()
@@ -2061,7 +2065,8 @@ class Compiler:
                                         on_stale=self.on_stale(m, what) or spend_fails_closed(part),
                                         timed=bool(timed) or unit in HOUR_WORDS,
                                         on_delay=self.duration(m, "on-delay", what),
-                                        stall=gates.stall(self, m, what), judged_while=gates.judged_while(self, m, what))
+                                        stall=gates.stall(self, m, what), judged_while=gates.judged_while(self, m, what),
+                                        inferred=self.inferred(m, what))
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")
@@ -2074,7 +2079,8 @@ class Compiler:
                 n = 1
             spec.agents[name] = Agent(name, kind, bool(m.get("external")), n, m.get("model") and str(m["model"]),
                                       m.get("cost") and str(m["cost"]), m.get("host") and str(m["host"]),
-                                      self.text(m, "description"), m.where, system=self.system("agents", name, m))
+                                      self.text(m, "description"), m.where, system=self.system("agents", name, m),
+                                      inferred=self.inferred(m, what))
         from ..recipes import compile as recipes
         recipes.contexts(self, spec)                         # contexts: the context recipes (SPEC §12j)
         for name, m, what in self.named("blocks"):
@@ -2627,7 +2633,8 @@ class Compiler:
                      timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
                      on_stale=self.on_stale(m, what), law=known, function=self.function(m, what),
-                     moving=ladder_spec.parse(self, m, what), drafted=self.drafted_by(m, what), affects=affects)
+                     moving=ladder_spec.parse(self, m, what), drafted=self.drafted_by(m, what), affects=affects,
+                     inferred=self.inferred(m, what))
 
     def references(self, spec: Spec) -> None:
         """Every reference resolves, to the right kind of thing; one actuator per flow; no algebraic

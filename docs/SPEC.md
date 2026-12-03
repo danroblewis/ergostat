@@ -7398,6 +7398,7 @@ agents:
 |---|---|---|---|
 | `kind` | `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` | from its blocks | Its rung on the ladder, when it adds something to the blocks' types. A narrow AI's page shows each of its blocks' contract (§9.3, §12k); a decision's shows its program and, for item work, its `takes.to` states against what it decided; for a controller, what it said and which of its commands were carried out (it has no closed answer set). Each block's rung is kept with each recorded version (`model.changed`'s `rungs`), so a page lists its rung per span of versions, each span counted apart: the list is the span now (said "since vN" when there is more than one), each earlier span's counts below it, and versions recorded before rungs were kept are a span `not recorded` of their own, never read as the rung now |
 | `external` | bool | false | ergostat never runs it; it only observes what its blocks do |
+| `inferred` | model-change id, or `true` | none (declared) | Added by ergostat (§12e): an agent seen acting in the record, its `kind:` inferred from how it acts (modelling3, §12e3a). Goals and blocks take the same key |
 | `at-once` | integer | 1 | How many of its blocks may run at the same time |
 | `model` | string | none | For an AI machine: which model |
 | `cost` | string | none | What a run costs, for budgets counted across its blocks |
@@ -8930,7 +8931,7 @@ parameters:
 | | |
 |---|---|
 | The value | *Decided* (2026-11-18): the change's item id, `ergostat.model-change/<id>`, one key that says both that it was inferred and where from (not `inferred: true` with a `from:` beside it). `true` is accepted where the change is not known (a part copied from another model); `false`, or no key, is declared. Anything else is an error (**bad-inferred**) |
-| Who writes it | ergostat's own finders (a stock between two rates, an outflow and its time to stay, a converting auxiliary and its link, an equation's parameters), and the check of a block's proposal, on each stock, flow, auxiliary and parameter its edit adds (written under the line the part's name is on; a part written in the short form, `k: 0.45`, is left as written). The id is the change's own: its edit is made with a placeholder, the change's id worked out from it, and the placeholder made that id, so the same change found again is the same change. A link a block adds to a declared part is not yet marked |
+| Who writes it | ergostat's own finders (a stock between two rates, an outflow and its time to stay, a converting auxiliary and its link, an equation's parameters), and the check of a block's proposal, on each stock, flow, auxiliary, parameter, goal, block and agent its edit adds (a goal, a block and an agent since 2026-12-03: an observed loop modelling3 drafted, §12e3a; on them too it is out of the model's version and control hash) (written under the line the part's name is on; a part written in the short form, `k: 0.45`, is left as written). The id is the change's own: its edit is made with a placeholder, the change's id worked out from it, and the placeholder made that id, so the same change found again is the same change. A link a block adds to a declared part is not yet marked |
 | Accepted or edited | It **stays**: a part the owner accepts, or edits afterwards (its equation, its value, its description), is still inferred, and still names the change that added it, until the owner takes the key away. Taking it away is how the owner declares the part as their own |
 | What reads it | The structural rules (§12b): only an inferred part (or link) that explains nothing or duplicates another may be proposed for removal, and that always waits for the owner; a declared part never is. The gate refuses a block's removal of a declared part the record has not exercised. The side panel of the Dynamics and Blocks views says, quietly, "added by ergostat, from model change X" (X a link to its item), and a parameter's "from" column the same |
 | What it is not | Not part of the model's structure or version: adding or taking away the key changes neither, so it never supersedes a change waiting. The description is the owner's and ergostat's words, never read for provenance (before 2026-11-18 the phrase `proposed by ergostat` in a description marked an inferred part, and the equation proposer's parameters, marked only by a YAML comment, counted as declared) |
@@ -10260,6 +10261,62 @@ dynamics draft proposes.
 verification and the revert). Settings: `churn`, `churn-costs`, `shadow-windows`, `shadow-additive`,
 `verify-windows`. A pass reads only the changes passed now and the newest 500 steps of the pipeline, one change's
 events at a time, a window's newest events (`projsim.EVENTS` at most) and the day's written ones: never the record.
+
+## 12e3a. Structure inferred by programs: modelling3
+
+`use: modelling3` (2026-12-03; docs/MODELLING3.md; `ergostat/library/run/modelling3.py`, `numbers/dyndraft.py`,
+`numbers/loopjudge.py`) is modelling2 (§12e2, every step unchanged, on its own state, `<state>/modelling3/infer.db`)
+and then the record's **dynamics** on the projections: `numbers/dyninfer` (stage 1 of the joint structure search,
+docs/proposals/joint-structure-search.md §14) infers stocks, flows, control loops and cascades, and what the model
+can express is drafted into it through the judge and the change pipeline (§12e3), as `accept:` allows. It is used
+instead of modelling2, never beside it (`two-modellings`); it takes modelling2's settings and `dynamics-events`.
+
+**What it reads.** The record's newest `dynamics-events` events (50,000; ergostat's own left out), never the whole
+record, and not modelling2's sample (whole objects kept by a hash of their ids: a stock counted on it is a fraction,
+and a controller's records, with no object's id in them, no longer line up with its valves). The model's own
+projections (declared or inferred, of two states or more) are folded over them as the item index folds; dyninfer
+learns from the first three quarters of their span and is observed over all of it. **When**: the sensor
+`dynamics-due` (`${lib} modelling3 dynamics-due`) reads 1 when it never ran, the model's projections or structure
+changed since (a draft written), or the record grew by `regrow` since; the goal `dynamics-current` holds it at 0 and
+gates the `structure-finder` (fresh).
+
+**What it drafts.** Each thing found is an object of the built-in projection `ergostat.structure` (present under
+`use: modelling3`; states `found`, `waiting`, `proposed`, `written`, `turned-down`, `unexpressed`; fields `what`,
+`says`, `why`, `change`):
+
+| dyninfer found | the change | judged |
+|---|---|---|
+| a projection's states its objects leave | a stock each, sensed `{projection, state}`; a flow each transition, sensed as its objects entering the state (`from:` where the state has several sources); a finished state a cloud (its flow has no `to:`); a dormant stock kept and said so | replayed against persistence on the record after it (`judge.baseline`, its `dynamics`), as stage 2's |
+| an outflow's law | its `equation:`, `c + k·stock.X` (any projection's stock, per hour), only when the law reads levels alone and its forecast beat persistence held out; a law reading its time of day, its own recent count or a sensor at a lag is drafted measured, the law said in its description | with the stocks |
+| a quantity a projection's objects carry | a stock sensed by SQL over the projection's view (the field summed over its objects in the states that hold it), its flows `sum: FIELD` | replayed |
+| a quantity read off a gauge | `unexpressed`: no sensor sums a field of raw events (docs/proposals/inferred-dynamics-forms.md §2); its terms, the share they explain and its residual are said on the object | |
+| a loop | an `external` block (ergostat never runs it) on an agent `external: true` whose `kind:` is the rung the record shows (`program` when it decides on a schedule, `person` when not; invariant 4), `in: goal.G`, `out:` its valves' flows (invariant 2), `identify:` its law from the stock it senses and its first valve (§12d); the goal on the sensed stock at the setpoint it implies (a constant its records carry; else where its action crosses 0, `a + b·level = 0`, within the levels seen), `>=` when it fills toward it and `<=` when it drains, its tolerance a tenth of the setpoint (at least 1); each valve `driven-by` the sensed stock with the balancing sign | its own claim held out (below) |
+| a cascade | the outer controller's external block sets the inner goal's setpoint (`out: goal.INNER`, §13 *Cascade*); the inner goal's setpoint written as the median of the value handed | the inner loop by its valves; the outer waits for the owner |
+
+A loop waits (`waiting`) until the stock it senses and its valves' flows are in the model (the stocks' change
+written first). Every part a change adds is marked `inferred:` (§12e: now on goals, blocks and agents too), each
+change cites `structure:ergostat.structure/ID` (checked: the object found and standing), and the owner's declared
+parts are never changed by policy (§12e3).
+
+**A loop judged on held-out time** (`numbers/loopjudge.py`). The judge's replay cannot judge a loop (a controller
+ergostat does not run has no law in it), so the change carries `loop`: the controller's family, its valves' kinds of
+event and their effect on what it senses, the sensed stock, its lag and the line its decisions followed before the
+change was made. On each of its records since: the level the stock's sensor read at the lag before, and its action
+(the valve events within 10 s after, signed). It passes with 12 decisions or more and a held-out skill of 0.1 or more
+(`1 - SSE/SST` against a controller that ignores the level) and the slope's sign as fitted; it fails with 48 and a
+skill of 0 or less, or the sign reversed; else it waits. The change pipeline carries a loop's change (a control
+change with `loop`) as a structure change's, and verifies it the same way on the record since it was written: one
+whose decisions stopped following its stock regresses, and is reverted by policy under `accept: all`.
+
+**The template's parts** (beside modelling2's): the stocks `dynamics-due`, `structures-found`, `structures-proposed`
+and `structures-written` (cumulative); the flows `record-grew`, `dynamics-inferred`, `structures-drafted`,
+`structures-sent`, `structures-landed` and `structures-turned-down`; the goals `dynamics-current`,
+`structures-placed` and `structures-decided` (stalled after 30 runs with none decided: the judge waits on record);
+the blocks `structure-finder` (`${lib} modelling3 dynamics`, every minute while due) and `structure-writer`
+(`${lib} modelling3 propose`: each found draft through `improve.submit`, then followed to written or turned down; a
+change superseded by another written first is drafted again on the model as it is). A draft turned down is found
+again only once the record grew by `regrow`. **Cost**: linear in the events read (`dynamics-events` at most), the
+state bounded (dyninfer's).
 
 ## 12f. Verifying the improver
 

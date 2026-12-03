@@ -1,0 +1,549 @@
+"""modelling3's drafting: what ``numbers/dyninfer`` infers from the model's projections and the event record (stocks,
+flows, control loops and cascades, docs/proposals/joint-structure-search.md §14), as changes the model can express,
+for ergostat's judge and the change pipeline (SPEC §12e3a). dyninfer's inference and score are called, never changed.
+
+**What it reads.** The record's newest ``MOST`` events (ergostat's own left out), never the whole record, and never
+modelling2's sample: the sample keeps whole objects by a hash of their ids, so a stock counted on it is a fraction of
+the stock, and a controller's records (no object's id in them) are a reservoir of them, so its decisions no longer line
+up with its valves. The model's own projections (declared or inferred, ergostat's built-ins left out) are folded over
+those events (``workbench.fold_all``, as the item index folds) and handed to ``dyninfer.infer``, which learns from the
+first ``1 - HOLD_OUT`` of the span and is observed over all of it.
+
+**What it drafts** (``drafts``), each a draft with its key (an object of ``ergostat.structure``), what it says, and
+either a change for ``improve.submit`` or why the model cannot say it yet (``unexpressed``):
+
+- **a projection's stocks and flows** (``stocks:P``): each state its objects leave a stock (sensed ``{projection,
+  state}``), each transition a flow (sensed as the objects entering its state, ``from:`` where its state has several
+  sources), a finished state a cloud (the flow into it has no ``to:``); through ``lsqdynamics.proposal`` (its names,
+  its ``dynamics`` marker, so the judge replays it against persistence, ``judge.baseline``). An outflow's law is its
+  equation when dyninfer's law reads only levels of stocks (``c + k·stock``, any projection's) and its held-out
+  forecast beat persistence; a law that also reads its time of day, its own recent count or a sensor at a lag has no
+  equation form in the model (docs/proposals/inferred-dynamics-forms.md): the flow is drafted measured, and its law
+  said in its description.
+- **a carried quantity** (``quantity:P:FIELD``): a numeric field a projection's objects carry, its units in the states
+  that hold them: a stock sensed by SQL over the projection's view (the field summed over its objects in those
+  states), its flows sensed with ``sum: FIELD``.
+- **a quantity read off a gauge** (sums of fields of events no projection takes): unexpressed (no sensor sums a field
+  of raw events: the proposal's section 2). Its finding is kept, with its residual.
+- **an observed loop** (``loop:CONTROLLER``): a controller ergostat observes but does not run, as the model's existing
+  parts (invariants 2, 3, 4): an ``external`` block on an agent whose rung the record shows (``program`` when it decides
+  on a regular period, ``person`` when not), commanded by a goal on the stock it senses at the setpoint it implies,
+  acting through its valves' flows (``out:``), with ``identify:`` so ergostat identifies its law from the record, and
+  each valve ``driven-by`` the sensed stock with the loop's sign (a balancing loop on the Dynamics view); everything
+  marked ``inferred:``. A **cascade**: the outer controller's block sets the inner goal's setpoint (``out:
+  goal.INNER``). The change carries ``loop`` (its decisions' fit, before it was made), judged by ``loopjudge``.
+  A loop waits (``found``) until its sensed stock and its valves' flows are in the model.
+
+Everything said is marked inferred, with its evidence (invariant 11); a residual stays evidence (invariant 7): a
+stock's conservation residual and a gauge's unexplained share are said on the draft. Cost: linear in the events read
+(``MOST`` at most), state bounded (dyninfer's own bounds)."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+import statistics
+
+MOST = 50_000            # the newest events of the record read, at most
+HOLD_OUT = 0.25          # the newest share of their span held out from what dyninfer learns
+HORIZON = 6              # steps ahead the held-out skill is scored at
+REGULAR = 0.8            # a controller deciding within a tenth of its period this share of the time: a program
+STRUCTURE = "ergostat.structure"
+
+
+def name_of(*parts) -> str:
+    """A model name (``^[a-z][a-z0-9-]*$``) from words."""
+    s = re.sub(r"[^a-z0-9-]+", "-", "-".join(str(p) for p in parts if p not in (None, "")).lower()).strip("-")
+    s = re.sub(r"-{2,}", "-", s)
+    return s if re.match(r"^[a-z]", s) else f"x-{s}"
+
+
+def key_of(*parts) -> str:
+    """An object's id in ``ergostat.structure``: its words, short, and a hash of them."""
+    words = name_of(*parts)[:48]
+    return f"{words}-{hashlib.sha1('|'.join(map(str, parts)).encode()).hexdigest()[:6]}"
+
+
+# ---- reading
+
+def newest(p, most: int = MOST) -> list[dict]:
+    """The record's newest ``most`` events, oldest first, ergostat's own left out."""
+    from ..spec import trying
+    from .unexplained import own
+    evs = [e for e in (p.events.query(n=max(1, int(most)), skip=trying.SKIP) or []) if not own(e)]
+    evs.sort(key=lambda e: (float(e.get("time") or 0.0), e.get("seq") or 0))
+    return evs
+
+
+def theirs(spec) -> dict:
+    """The model's own projections of two states or more (declared or inferred; ergostat's built-ins left out)."""
+    return {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.") and len(k.states or []) >= 2
+            and not getattr(k, "sealed", False)}
+
+
+def projections(spec, evs: list[dict]) -> list[dict]:
+    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}}``."""
+    from ..spec import workbench as wb
+    out = []
+    for name, kind in theirs(spec).items():
+        try:
+            items, by_key, *_ = wb.fold_all(kind, evs, history=False)
+        except Exception:                                   # noqa: BLE001  (one that cannot fold is left out)
+            continue
+        members: dict = {}
+        for k, es in by_key.items():
+            it = items.get(k)
+            moved = {m.get("event"): m.get("to") for m in (it.moves if it is not None else [])}
+            state = None
+            for e in es:
+                if e["id"] in moved:
+                    state = moved[e["id"]]
+                members.setdefault(e["id"], {})[str(k)] = state
+        out.append({"name": name, "members": members})
+    return out
+
+
+def signature(spec) -> str:
+    """What the inference stands on in the model: its projections (their ids, states and events) and the structure."""
+    from . import version as ver
+    return hashlib.sha1(f"{ver.items(spec)}|{ver.version(spec)}|{ver.control(spec)}".encode()).hexdigest()[:16]
+
+
+def infer(p, spec, most: int = MOST, evs: list[dict] | None = None) -> tuple[dict | None, list[dict]]:
+    """dyninfer's model of the newest events over the model's projections, learnt from all but the newest
+    ``HOLD_OUT`` of their span; None when there is too little to read."""
+    from . import dyninfer
+    evs = newest(p, most) if evs is None else evs
+    if len(evs) < 50:
+        return None, evs
+    projs = projections(spec, evs)
+    t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
+    m = dyninfer.infer(evs, projs, t0 + (1 - HOLD_OUT) * (t1 - t0))
+    return m, evs
+
+
+# ---- the laws, as the model can write them
+
+def laws(m: dict) -> tuple[dict, float]:
+    """dyninfer's laws at its scoring grid's step, and the step (s)."""
+    from .dyninfer import bits, laws as lw
+    rec = m["record"]
+    step = bits.step_for(rec)
+    try:
+        pr = lw.Predictor(rec, m, step)
+    except Exception:                                       # noqa: BLE001  (too little record: no laws)
+        return {}, step
+    return pr.laws, step
+
+
+def law_terms(law, step: float, names: dict) -> tuple[float, dict, list[str]]:
+    """A law as ``per hour`` and ``{stock ref: k per hour}``, with what it reads the model cannot write."""
+    per = 3600.0 / step
+    c, ks, lost = law.w[0] * per if law.w else 0.0, {}, []
+    for f, w in zip(law.feats, law.w[1:]):
+        if f.startswith("level:") and f[6:] in names:
+            ks[f"stock.{names[f[6:]]}"] = ks.get(f"stock.{names[f[6:]]}", 0.0) + w * per
+        elif f.startswith("sensor:"):
+            lost.append("its loop's sensor at a lag")
+        elif f in ("own", "own4"):
+            lost.append("its own recent count")
+        elif f == "daily":
+            lost.append("its time of day")
+        else:
+            lost.append(f)
+    return c, ks, lost
+
+
+def held_out_skill(m: dict, stocks: list[str], h: int = HORIZON) -> float | None:
+    """``1 - SSE/SSE(persistence)`` of dyninfer's forecast ``h`` steps ahead over the held-out span, for these stocks
+    (None with too little held out)."""
+    from .dyninfer import bits
+    rec = m["record"]
+    step = bits.step_for(rec)
+    t, end = rec.cut, rec.t1 - h * step
+    if end <= t or not stocks:
+        return None
+    sse = sse0 = 0.0
+    n = 0
+    while t <= end and n < 400:
+        got = m["predict"](t, h, step)
+        for s in stocks:
+            ser = m["stocks"][s]["series"]
+            now = ser.at(t)
+            real = ser.at(t + h * step)
+            sse += (got[s][h - 1] - real) ** 2
+            sse0 += (now - real) ** 2
+        t += step
+        n += 1
+    return round(1 - sse / sse0, 4) if sse0 > 0 else None
+
+
+# ---- the drafts
+
+def _existing(spec) -> dict:
+    """``(projection, state) -> stock name`` of the model's stocks sensed so."""
+    out = {}
+    for n, st in spec.stocks.items():
+        for s in st.sensors.values():
+            it = getattr(s, "items", None) or {}
+            st_ = it.get("state") or []
+            if it.get("kind") and len(st_) == 1 and not it.get("where") and (it.get("measure") or "count") == "count":
+                out[(it["kind"], st_[0])] = n
+    return out
+
+
+def stock_names(m: dict, spec) -> dict:
+    """dyninfer's count stocks by the name each has (or would have) in the model."""
+    from .projflows import stock_id
+    have = _existing(spec)
+    out = {}
+    for n, s in m["stocks"].items():
+        of = s.get("of") or {}
+        if s.get("kind") == "count" and of.get("projection") and len(of.get("states") or []) == 1:
+            st = of["states"][0]
+            out[n] = have.get((of["projection"], st)) or stock_id(of["projection"], st)
+    return out
+
+
+def flow_name(proj: str, a: str | None, into: str) -> str:
+    from .projflows import stock_id
+    return stock_id(proj, f"{a or 'new'}-to-{into}")
+
+
+def _state(n: str | None, proj: str) -> str | None:
+    return n.split(":", 1)[1] if n and n.startswith(f"{proj}:") else None
+
+
+def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
+    from . import lsqdynamics as ld
+    names = stock_names(m, spec)
+    by_proj: dict[str, list] = {}
+    for n, s in m["stocks"].items():
+        if n in names:
+            by_proj.setdefault(s["of"]["projection"], []).append(n)
+    out = []
+    for proj, sts in sorted(by_proj.items()):
+        states = [_state(n, proj) for n in sts]
+        fl = [(n, f) for n, f in m["flows"].items() if f.get("projection") == proj and f.get("kind") == "count"]
+        into: dict[str, int] = {}
+        for _, f in fl:
+            z = _state(f["to"], proj) or f.get("sink")
+            into[z] = into.get(z, 0) + 1
+        skill = held_out_skill(m, sts)
+        lawful = isinstance(skill, int | float) and skill > 0
+        flows, said_laws = [], []
+        for n, f in fl:
+            a, z = _state(f["from"], proj), _state(f["to"], proj)
+            sink = f.get("sink") if z is None else None
+            if z is None and sink is None:
+                continue
+            body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
+            if a is not None and into.get(z or sink, 0) > 1:
+                body["measured_from"] = a
+            law = laws_.get(n)
+            words = []
+            if a is not None and law is not None:
+                c, ks, lost = law_terms(law, step, names)
+                if lawful and not lost and ks:
+                    body.update(per_hour=round(c, 4), k_per_hour={k: round(v, 4) for k, v in ks.items()}, measured=False)
+                    said_laws.append(n)
+                elif lost:
+                    words.append(f"its law reads {', '.join(sorted(set(lost)))}, which the model cannot write yet "
+                                  f"(docs/proposals/inferred-dynamics-forms.md): measured")
+            dz = m["stocks"].get(f["to"] or "", {})
+            valve = (f.get("valve") or {}).get("by")
+            what = (f"{proj}'s objects moving from {a} to {z or sink}" if a else
+                    f"{proj}'s objects arriving in {z} from outside" +
+                    ("" if valve else " (measured, a disturbance: no controller's records lead it)"))
+            if valve:
+                what += f"; a valve of {valve} (its events follow its records)"
+            if dz.get("dormant"):
+                what += "; dormant (it moves only when something fails): kept"
+            body["description"] = what + (f"; {'; '.join(words)}" if words else "") + " (inferred by modelling3)"
+            flows.append(body)
+        dormant = [n for n in sts if m["stocks"][n].get("dormant")]
+        dyn = {"states": states, "flows": flows, "held_out": {"skill": skill}, "unit": "objects"}
+        says = (f"{proj}'s states its objects leave as stocks ({', '.join(states)}), its transitions as flows that "
+                f"conserve them (the finished states clouds)" +
+                (f"; {len(said_laws)} outflow law(s) from stock levels, the forecast beating persistence held out "
+                 f"(skill {skill:g})" if said_laws else "; flows measured") +
+                (f"; dormant, kept: {', '.join(_state(n, proj) for n in dormant)}" if dormant else ""))
+        key = key_of("stocks", proj)
+        raw = ld.proposal(proj, dyn, spec, f"{STRUCTURE}/{key}", by="modelling3", gated=False, said=says,
+                          evidence=f"structure:{STRUCTURE}/{key}")
+        out.append({"key": key, "what": "stocks", "projection": proj, "says": says, "skill": skill, "raw": raw,
+                    "stocks": [names[n] for n in sts], "flows": [flow_name(proj, f["from"], f["to"] or f["into"])
+                                                                 for f in flows],
+                    "unexpressed": None if raw is not None else "the model has these stocks and flows already"})
+    return out
+
+
+def quantity_drafts(m: dict, spec) -> list[dict]:
+    """A carried quantity as a SQL-sensed stock and ``sum:`` flows; a gauged one unexpressed."""
+    out = []
+    for n, s in m["stocks"].items():
+        if s.get("kind") != "quantity":
+            continue
+        of = s.get("of") or {}
+        if of.get("projection"):
+            proj, field, states = of["projection"], of.get("sum"), list(of.get("states") or [])
+            if not field or not re.match(r"^[a-z_][a-z0-9_]*$", str(field)) or not re.match(r"^[a-z][a-z0-9_]*$",
+                                                                                              proj.replace("-", "_")):
+                continue
+            sname = name_of(proj, field, "held")
+            key = key_of("quantity", proj, field)
+            if sname in spec.stocks:
+                out.append({"key": key, "what": "quantity", "says": f"{proj}'s {field} held", "raw": None,
+                            "unexpressed": "the model has this stock already"})
+                continue
+            view = proj.replace("-", "_")
+            sql = (f"SELECT COALESCE(SUM({field}), 0) FROM {view} WHERE state IN "
+                   f"({', '.join(repr(str(x)) for x in states)})")
+            flows = []
+            for fn, f in m["flows"].items():
+                if f.get("kind") != "quantity" or n not in (f.get("from"), f.get("to")):
+                    continue
+                into = next((st for st in states), None) if f.get("to") == n else None
+                if into is None:
+                    continue
+                flows.append({"name": name_of(proj, field, "in"), "set": {
+                    "to": sname, "description": f"{field} arriving on {proj}'s objects as they enter {into} "
+                                                f"(inferred by modelling3)",
+                    "sensor": {"projection": proj, "entering": into, "from": "outside", "sum": field, "over": "1h"}}})
+            says = (f"the {field} {proj}'s objects carry while in {', '.join(states)}: a quantity (units, not objects), "
+                    f"its arrivals summed")
+            edit = [{"add": "stocks", "name": sname, "set": {
+                "unit": str(field), "description": f"{says} (inferred by modelling3)",
+                "sensor": {"query": {"source": "sql", "sql": sql}, "every": "1m"}}}]
+            if flows:
+                edit.append({"add": "flows", **flows[0], **({"more": flows[1:]} if flows[1:] else {})})
+            raw = {"kind": "structure", "parts": [f"stock.{sname}"], "title": f"{proj}'s {field}, a quantity stock",
+                   "edit": edit, "confidence": 0.5,
+                   "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
+                   "dynamics": {"by": "modelling3", "projection": proj, "quantity": field}}
+            out.append({"key": key, "what": "quantity", "says": says, "raw": raw, "unexpressed": None,
+                        "stocks": [sname]})
+        elif of.get("reading"):
+            ev = s.get("evidence") or {}
+            terms = ", ".join(f"{'+' if t['sign'] > 0 else '-'}{'/'.join(map(str, t['fam']))}:{t['path']}"
+                              for t in of.get("terms") or [])
+            says = (f"the gauge {of['reading']} is a quantity: its change explained ({ev.get('explained')}) by signed "
+                    f"sums of other events' fields ({terms}); its residual {ev.get('residual_share')} of its change, kept")
+            out.append({"key": key_of("gauge", of["reading"]), "what": "quantity", "says": says, "raw": None,
+                        "unexpressed": "a flow that sums a field over events no projection takes has no sensor in the "
+                                       "model yet (docs/proposals/inferred-dynamics-forms.md, section 2)"})
+    return out
+
+
+# ---- loops
+
+def regular(rec, fam: tuple, period: float) -> bool:
+    """A controller deciding on a schedule (a program's): most gaps between its records within a tenth of a whole
+    number of its periods (one that records only when it acts skips periods, never shifts them)."""
+    ts = sorted(rec.when[e] for e in rec.by_fam.get(fam, []))
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b > a]
+    if len(gaps) < 5 or period <= 0:
+        return False
+    on = sum(1 for g in gaps if g >= 0.9 * period and abs(g / period - round(g / period)) <= 0.1)
+    return on >= REGULAR * len(gaps)
+
+
+def _fam(decides: str, rec) -> tuple | None:
+    return next((f for f in rec.by_fam if "/".join(str(x) for x in f if x) == decides), None)
+
+
+def valve_signs(m: dict, lp: dict) -> dict:
+    """Each valve's effect on what the loop senses: +1 it fills toward it, -1 it takes from it."""
+    out = {}
+    for v in lp.get("valves") or []:
+        f = m["flows"].get(v) or {}
+        out[v] = -1 if f.get("from") == lp["sensor"] else 1
+    return out
+
+
+def decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
+    """Each decision of the loop's controller: ``(time, its sensed level at its lag before, its signed action)``, the
+    action the valve events within ``loops.WINDOW`` after it, each by its effect on what is sensed."""
+    from bisect import bisect_left, bisect_right
+
+    from .dyninfer.loops import WINDOW
+    rec = m["record"]
+    fam = _fam(lp["decides"], rec)
+    if fam is None:
+        return []
+    signs = valve_signs(m, lp)
+    marks = sorted((t, signs[v]) for v in signs for t in m["flows"][v]["times"])
+    ts = [t for t, _ in marks]
+    ser = m["stocks"][lp["sensor"]]["series"] if lp["sensor"] in m["stocks"] else None
+    if ser is None:
+        return []
+    lag = float(lp.get("sensor_lag") or 0.0)
+    out = []
+    for eid in rec.by_fam[fam]:
+        t = rec.when[eid]
+        a, b = bisect_left(ts, t), bisect_right(ts, t + WINDOW)
+        out.append((t, ser.at(t - lag), float(sum(s for _, s in marks[a:b]))))
+    out.sort()
+    return out
+
+
+def fit_line(pts: list[tuple[float, float, float]]) -> tuple[float, float] | None:
+    xs, ys = [p[1] for p in pts], [p[2] for p in pts]
+    if len(xs) < 8:
+        return None
+    mx, my = statistics.fmean(xs), statistics.fmean(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx <= 0:
+        return None
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    return my - b * mx, b
+
+
+def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
+    """The setpoint a loop holds, and how it was found: a constant its records carry (the setting it names); the value
+    handed to it (a cascade: its median, the outer loop moves it); else implied by its decisions, where its action
+    crosses 0 (``a + b·level = 0``), within the levels seen."""
+    rec = m["record"]
+    ctl = (m.get("controllers") or {}).get(lp["decides"]) or {}
+    consts = ctl.get("consts") or {}
+    if len(consts) == 1:
+        (k, v), = consts.items()
+        return float(v), f"the constant its records carry ({k} {v:g})"
+    hand = next((src for dst, src in (m.get("handed") or {}).items() if dst.startswith(f"{lp['decides']}:")), None)
+    if hand is not None:
+        fam = _fam(hand.rsplit(":", 1)[0], rec)
+        path = hand.rsplit(":", 1)[1]
+        vals = [v for _, v in rec.field(fam, path)] if fam else []
+        if vals:
+            return float(statistics.median(vals)), f"handed by {hand.rsplit(':', 1)[0]} (a cascade: its median, moved by it)"
+    pts = decisions(m, lp)
+    got = fit_line(pts)
+    if got is None or abs(got[1]) < 1e-9:
+        return None, "none the record shows"
+    a, b = got
+    sp = -a / b
+    lo, hi = min(p[1] for p in pts), max(p[1] for p in pts)
+    if not lo <= sp <= hi + (hi - lo):
+        return None, f"none within the levels seen (its action crosses 0 at {sp:.3g})"
+    return round(sp, 3), f"implied by its decisions (its action crosses 0 at {sp:.3g}: {a:.3g} {b:+.3g}·level)"
+
+
+def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
+    from .structural import PENDING  # noqa: F401  (the mark mark_new writes)
+    rec = m["record"]
+    names = stock_names(m, spec)
+    flow_names = {}
+    for n, f in m["flows"].items():
+        proj = f.get("projection")
+        if proj and f.get("kind") == "count":
+            a, z = _state(f["from"], proj), _state(f["to"], proj)
+            flow_names[n] = flow_name(proj, a, z or f.get("sink"))
+    loops = m.get("loops") or {}
+    goal_of = {ln: name_of(names.get(lp["sensor"], lp["sensor"]), "held") for ln, lp in loops.items()}
+    out = []
+    for ln, lp in loops.items():
+        decides = lp["decides"]
+        fam = _fam(decides, rec)
+        ctl = (m.get("controllers") or {}).get(decides) or {}
+        period = float(lp.get("period_s") or ctl.get("period") or 0.0)
+        rung = "program" if fam is not None and regular(rec, fam, period) else "person"
+        agent = name_of(decides.split("/")[-1], "controller")
+        block = name_of("observed", decides.split("/")[-1])
+        sensor = names.get(lp["sensor"])
+        goal = goal_of[ln]
+        sp, how = setpoint(m, lp)
+        valves = [flow_names[v] for v in lp.get("valves") or [] if v in flow_names]
+        outer_of = (lp.get("setpoint") or {}).get("loop") if isinstance(lp.get("setpoint"), dict) else None
+        inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
+        key = key_of("loop", decides)
+        ev = lp.get("evidence") or {}
+        says = (f"{decides} acts as a controller: its decisions follow {sensor or lp['sensor']} "
+                f"(sign {lp['sign']:+d}, out of sample R² {ev.get('r2')}, the same sign in both halves), lag "
+                f"{lp.get('lag_s', 0):.0f}s, every {period:.0f}s; setpoint {how}; a {rung} by how regularly it decides")
+        d = {"key": key, "what": "loop", "decides": decides, "says": says, "raw": None, "unexpressed": None,
+             "block": block, "goal": goal, "agent": agent, "rung": rung, "sensor": sensor, "valves": valves,
+             "setpoint": sp, "outer": outer_of, "inner": inner}
+        waits = [f"stock.{sensor}"] if sensor is None or sensor not in spec.stocks else []
+        waits += [f"flow.{v}" for v in valves if v not in spec.flows]
+        if inner:
+            waits += [f"goal.{goal_of[x]}" for x in inner if goal_of[x] not in spec.goals]
+        if not valves and not inner:
+            d["unexpressed"] = "it acts through no flow the projections hold (its valves' objects are in no projection)"
+            out.append(d)
+            continue
+        if sp is None:
+            d["unexpressed"] = f"no setpoint: {how}"
+            out.append(d)
+            continue
+        if waits:
+            d["waits"] = waits
+            out.append(d)
+            continue
+        if block in spec.blocks or goal in spec.goals:
+            d["unexpressed"] = "the model has this loop already"
+            out.append(d)
+            continue
+        hold = ">=" if lp["sign"] < 0 else "<="
+        tol = max(1.0, round(abs(sp) * 0.1, 3))
+        g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
+             "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions"}
+        b = {"type": "external", "agent": agent,
+             "description": f"{decides}, observed: ergostat never runs or sets it; its decisions follow "
+                            f"{sensor} at a lag of {lp.get('lag_s', 0):.0f}s (inferred by modelling3)",
+             "in": f"goal.{goal}"}
+        if inner:
+            b["out"] = f"goal.{goal_of[inner[0]]}" if len(inner) == 1 else [f"goal.{goal_of[x]}" for x in inner]
+        else:
+            b["out"] = [f"flow.{v}" for v in valves] if len(valves) > 1 else f"flow.{valves[0]}"
+            b["identify"] = {"input": f"stock.{sensor}", "output": f"flow.{valves[0]}"}
+        a = {"kind": rung, "external": True,
+             "description": f"what decides in {decides}'s records: a {rung} (it decides "
+                            f"{'on a regular period' if rung == 'program' else 'at irregular times'})"}
+        edit = [{"add": "goals", "name": goal, "set": g}, {"add": "agents", "name": agent, "set": a},
+                {"add": "blocks", "name": block, "set": b}]
+        signs = valve_signs(m, lp)
+        for v in lp.get("valves") or []:
+            if v in flow_names and not inner:
+                link = -signs[v]                          # a balancing loop: less sensed, more filled toward it
+                edit.append({"part": f"flow.{flow_names[v]}",
+                             "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
+        pts = decisions(m, lp) if not inner else []
+        fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
+        fm = (m.get("controllers") or {}).get(decides) or {}
+        raw = {"kind": "control", "parts": [f"stock.{sensor}", *(f"flow.{v}" for v in valves)],
+               "title": f"{decides}: an observed loop on {sensor}" + (" (the outer loop of a cascade)" if inner else ""),
+               "edit": edit, "confidence": 0.5,
+               "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
+               "loop": {"by": "modelling3", "decides": list(fam) if fam else decides, "sensor": sensor,
+                        "valves": {flow_names[v]: signs[v] for v in lp.get("valves") or [] if v in flow_names},
+                        "valve_types": [[list(k), signs[v]] for v in lp.get("valves") or [] if v in flow_names
+                                        for k in (m["flows"][v].get("fams") or {})],
+                        "lag_s": float(lp.get("sensor_lag") or 0.0), "sign": lp["sign"], "period_s": period,
+                        "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
+                        "records": fm.get("records")}}
+        d["raw"] = raw
+        out.append(d)
+    return out
+
+
+def drafts(m: dict, spec) -> list[dict]:
+    """Everything dyninfer found, as drafts (see the module's words): stocks first, quantities, then loops."""
+    laws_, step = laws(m)
+    st = stock_drafts(m, spec, laws_, step)
+    return st + quantity_drafts(m, spec) + loop_drafts(m, spec, st)
+
+
+def summary(m: dict) -> dict:
+    """What dyninfer found, as numbers (said on the inference's event): plain data."""
+    b = m.get("bits") or {}
+    return {"stocks": len(m["stocks"]), "flows": len(m["flows"]), "loops": len(m.get("loops") or {}),
+            "cascades": sum(1 for x in (m.get("loops") or {}).values() if isinstance(x.get("setpoint"), dict)),
+            "dormant": sum(1 for x in m["stocks"].values() if x.get("dormant")),
+            "bits": b.get("total"), "bits_by_layer": b.get("by_layer"),
+            "residuals": {n: (s.get("evidence") or {}).get("residual_share") for n, s in m["stocks"].items()
+                          if (s.get("evidence") or {}).get("residual_share") is not None}}
+
+
+def finite(x):
+    return x if isinstance(x, int | float) and math.isfinite(x) else None
