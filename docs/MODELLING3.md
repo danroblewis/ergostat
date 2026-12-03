@@ -10,6 +10,13 @@ its parts: [SPEC §12e3a](SPEC.md); the inference: `ergostat/numbers/dyninfer` (
 [docs/proposals/joint-structure-search.md](proposals/joint-structure-search.md) §14); what the model still cannot say:
 [docs/proposals/inferred-dynamics-forms.md](proposals/inferred-dynamics-forms.md).
 
+## Try it
+
+`examples/modelling3-farm/` is a render farm simulated live and a model with nothing in it but `use: modelling3`:
+`cd examples/modelling3-farm && ergostat run --foreground`, open the page, and watch it find the projection, the stocks
+and flows and the dispatcher's loop (its README says what to expect, when, and where to look; `truth.json` is the
+answer).
+
 ## Switching
 
 ```yaml
@@ -51,8 +58,26 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
      senses as they did before (12 decisions at least, a skill of 0.1 against a controller that ignores the level).
    Both then go through the change pipeline (dry run, churn budget, verified later, reverted by policy if they regress).
 
+## How long it takes
+
+- **Projections**: within minutes of enough events (modelling2's steps, each judged on the events it takes).
+- **Stocks and flows**: proposed as soon as the projections are written, **written no sooner than ten minutes later**:
+  the judge holds each out on the record after it (`improve.hold-out`, 10 minutes). While the stocks barely move in
+  that time it says "it waits for record in which it moves" and waits up to three hold-outs, then calls it
+  inconclusive; it is found again once the record has grown by a quarter. A quiet system (versions that change once an
+  hour) can take an hour or more, or never: nothing in its record says the stocks are right.
+- **Loops**: proposed once their stocks and flows are written, and **written after 12 of the controller's decisions**
+  follow the stock as their fit said (12 minutes for a controller deciding every minute, an hour for one deciding every
+  five).
+
+Waiting for the judge is not stuck: `structures-proposed` counts what waits, and no goal reads off for it.
+
 ## What it drafts
 
+- **Only lifecycles**: a projection whose "state" is only the kind of its last event (an organisation created, then
+  updated again and again: most of its events leave the state as it was), or whose objects mostly never leave their
+  first state, gets no stocks: it is `unexpressed` with why, and its objects are counted by the projection itself.
+  ergostat's own projections (`ergostat.*`) and the template's own parts are never read.
 - **Stocks and flows of a projection**: each state its objects leave is a stock (`{projection, state}`), each move a
   flow (the objects entering a state); a finished state is a cloud. A dormant stock (one that fills only when
   something fails) is kept, and said so. An outflow gets an equation (`c + k·stock.X`, per hour) only where dyninfer's
@@ -98,8 +123,8 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
 - **The Dynamics and Blocks views**: the written stocks, flows and loops, drawn as you would draw them; the side panel
   says "added by ergostat, from model change X" on an inferred stock or flow.
 - **The template's own parts** under the modelling system: `dynamics-due`, `structures-found`, `structures-proposed`,
-  `structures-written`, the goals `dynamics-current`, `structures-placed`, `structures-decided`, the blocks
-  `structure-finder` and `structure-writer`.
+  `structures-written`, the goals `dynamics-current` and `structures-placed`, the blocks `structure-finder` and
+  `structure-writer`.
 
 ## What it does not do yet
 

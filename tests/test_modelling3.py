@@ -84,7 +84,9 @@ def test_it_loads_brings_its_parts_and_never_sits_beside_modelling2(tmp_path):
     assert not [b for b in spec.blocks.values() if b.type == "ai"]
     for n in ("profiler", "key-finder", "validator", "candidate-writer", "structure-finder", "structure-writer"):
         assert spec.blocks[n].type == "program" and "modelling3" in str(spec.blocks[n].params.get("run")), n
-    assert {"dynamics-current", "structures-placed", "structures-decided", "events-covered"} <= set(spec.goals)
+    assert {"dynamics-current", "structures-placed", "events-covered"} <= set(spec.goals)
+    assert "structures-decided" not in spec.goals         # waiting on the judge's held-out record is no one's stall
+    assert "modelling3 follow" in str(spec.stocks["structures-proposed"].sensors["main"].run)
     f = tmp_path / "two" / "ergostat.yaml"
     f.parent.mkdir()
     f.write_text("name: t\nuses:\n  a: {use: modelling2}\n  b: {use: modelling3}\n")
@@ -242,3 +244,26 @@ def test_a_loop_held_out_reads_its_stock_and_its_valves_from_the_record(tmp_path
     assert good["n"] == 30 and good["skill"] > 0.5 and lj.verdict(good, -1.0)[0] == "passed"
     bad = lj.held_out(p, p.model.spec, loop, t0 + 30 * 300 - 10, t0 + 60 * 300)
     assert bad["n"] == 30 and bad["skill"] < 0
+
+
+def test_a_projection_whose_states_are_its_last_event_gets_no_stocks(tmp_path):
+    """An attribute log (an organisation created, then updated again and again: its "state" the kind of its last
+    event) is no lifecycle: its stocks are not drafted, and why is said; ergostat's own projections are never read."""
+    org = JOBS.replace("job", "org").replace("submitted", "created").replace("started", "updated") \
+        .replace("finished", "deleted").replace("source == 'farm'", "source == 'crm'")
+    p = project(tmp_path, org)
+    assert "ergostat.structure" in p.model.spec.items and "ergostat.structure" not in dd.theirs(p.model.spec)
+    rng = random.Random(2)
+    evs, t = [], 1.7e9
+    for i in range(80):
+        evs.append({"id": f"c{i}", "time": t + i * 60, "source": "crm", "type": "org.created", "data": {"org": f"o{i}"}})
+        for k in range(rng.randint(3, 12)):
+            evs.append({"id": f"u{i}-{k}", "time": t + i * 60 + 600 + rng.random() * 1800 + k * 400, "source": "crm",
+                        "type": "org.updated", "data": {"org": f"o{i}"}})
+    evs.sort(key=lambda e: e["time"])
+    m, _ = dd.infer(None, p.model.spec, evs=evs)
+    got = [d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks"]
+    assert got and all(d["raw"] is None and "attribute log" in d["unexpressed"] for d in got), got
+    (tmp_path / "f").mkdir()
+    m2_, _ = dd.infer(None, project(tmp_path / "f", JOBS).model.spec, evs=farm())
+    assert dd.lifecycle(m2_, "job")[0]                               # a render job's states are its lifecycle

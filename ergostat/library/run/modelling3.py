@@ -12,8 +12,10 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
         (why the model cannot say it yet); one already proposed or written is left as it is, one turned down found
         again only once the record grew by R since
     modelling3 propose
-        the structure writer: each found draft proposed to the judge (improve.submit), then followed: written when its
-        change is, turned down when the judge, the pipeline or the owner turned it down
+        the structure writer: each found draft proposed to the judge (improve.submit)
+    modelling3 follow
+        the sensor of structures-proposed: each proposed draft followed, written when its change is, turned down when
+        the judge, the pipeline or the owner turned it down; prints how many are still proposed
     modelling3 fold | profile | keys-due | keys | candidates | validate | write | drift | health | unexplained |
               coverage | violations | changes | churn
         modelling2's, on this template's state
@@ -131,8 +133,17 @@ def find(p, most: int, regrow: float) -> dict:
     return out
 
 
-def propose(p) -> dict:
-    """The structure writer: each found draft proposed; each proposed followed to written or turned down."""
+def follow(p) -> int:
+    """The sensor of structures-proposed: each proposed draft followed to written or turned down as its change is (the
+    judge's verdict, read: never a decision); prints how many are still proposed."""
+    propose(p, submit=False)
+    drafts, _ = _read(p)
+    return sum(1 for d in drafts.values() if d.get("state") == "proposed")
+
+
+def propose(p, submit: bool = True) -> dict:
+    """The structure writer: each found draft proposed (with ``submit``); each proposed followed to written or turned
+    down."""
     from ...numbers import improve as im
     from ...numbers import proposals as pr
     drafts, _ = _read(p)
@@ -157,7 +168,7 @@ def propose(p) -> dict:
                 d["state"] = "turned-down"
                 out["turned-down"] += 1
             continue
-        if d.get("state") != "found" or not d.get("raw"):
+        if not submit or d.get("state") != "found" or not d.get("raw"):
             continue
         got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "structure-writer", d["raw"],
                         run=os.environ.get("ERGOSTAT_RUN") or None)
@@ -177,7 +188,7 @@ def propose(p) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    mine = ("dynamics-due", "dynamics", "propose")
+    mine = ("dynamics-due", "dynamics", "propose", "follow")
     if argv and argv[0] in mine:
         ap = argparse.ArgumentParser(prog="modelling3")
         ap.add_argument("command", choices=mine)
@@ -188,6 +199,8 @@ def main(argv: list[str]) -> int:
             p = project()
             if a.command == "dynamics-due":
                 print(due(p, a.regrow))
+            elif a.command == "follow":
+                print(follow(p))
             elif a.command == "dynamics":
                 got = find(p, max(1000, min(a.events, 500_000)), a.regrow)
                 note("dynamics: " + ", ".join(f"{k} {v}" for k, v in got.items()))

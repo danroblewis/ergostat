@@ -10366,12 +10366,23 @@ gates the `structure-finder` (fresh).
 
 | dyninfer found | the change | judged |
 |---|---|---|
-| a projection's states its objects leave | a stock each, sensed `{projection, state}`; a flow each transition, sensed as its objects entering the state (`from:` where the state has several sources); a finished state a cloud (its flow has no `to:`); a dormant stock kept and said so | replayed against persistence on the record after it (`judge.baseline`, its `dynamics`), as stage 2's |
+| a projection's states its objects leave, when they are a lifecycle (below) | a stock each, sensed `{projection, state}`; a flow each transition, sensed as its objects entering the state (`from:` where the state has several sources); a finished state a cloud (its flow has no `to:`); a dormant stock kept and said so | replayed against persistence on the record after it (`judge.baseline`, its `dynamics`), as stage 2's |
 | an outflow's law | its `equation:`, `c + k·stock.X` (any projection's stock, per hour), only when the law reads levels alone and its forecast beat persistence held out; a law reading its time of day, its own recent count or a sensor at a lag is drafted measured, the law said in its description | with the stocks |
 | a quantity a projection's objects carry | a stock sensed by SQL over the projection's view (the field summed over its objects in the states that hold it), its flows `sum: FIELD` | replayed |
 | a quantity read off a gauge | `unexpressed`: no sensor sums a field of raw events (docs/proposals/inferred-dynamics-forms.md §2); its terms, the share they explain and its residual are said on the object | |
 | a loop | an `external` block (ergostat never runs it) on an agent `external: true` whose `kind:` is the rung the record shows (`program` when it decides on a schedule, `person` when not; invariant 4), `in: goal.G`, `out:` its valves' flows (invariant 2), `identify:` its law from the stock it senses and its first valve (§12d); the goal on the sensed stock at the setpoint it implies (a constant its records carry; else where its action crosses 0, `a + b·level = 0`, within the levels seen), `>=` when it fills toward it and `<=` when it drains, its tolerance a tenth of the setpoint (at least 1); each valve `driven-by` the sensed stock with the balancing sign | its own claim held out (below) |
 | a cascade | the outer controller's external block sets the inner goal's setpoint (`out: goal.INNER`, §13 *Cascade*); the inner goal's setpoint written as the median of the value handed | the inner loop by its valves; the outer passes once 12 of its records came after it, and is always the owner's to write (the Inbox) |
+
+**A lifecycle, not an attribute log.** A projection whose events mostly leave its objects' state as it was (an
+organisation created, then updated again and again: its "state" is the kind of its last event), under half of its
+objects' later events moving them on, or under a fifth of its objects ever leaving their first state, gets no stocks:
+`unexpressed`, saying so (its objects are counted by the projection itself). ergostat's own projections
+(`ergostat.*`) and the template's own parts are never read.
+
+**How long.** The first stocks are written no sooner than ten minutes after they are proposed (the judge's hold-out,
+`improve.hold-out`), and later while the stocks barely move in that time ("it waits for record in which it moves", up
+to three hold-outs, then inconclusive and found again once the record grew); a loop is proposed once its stocks are
+written and passes after 12 of its controller's decisions (12 minutes for a controller deciding every minute).
 
 A loop waits (`waiting`) until the stock it senses and its valves' flows are in the model (the stocks' change
 written first). Every part a change adds is marked `inferred:` (§12e: now on goals, blocks and agents too), each
@@ -10391,10 +10402,13 @@ whose decisions stopped following its stock regresses, and is reverted by policy
 **The template's parts** (beside modelling2's): the stocks `dynamics-due`, `structures-found`, `structures-proposed`
 and `structures-written` (cumulative); the flows `record-grew`, `dynamics-inferred`, `structures-drafted`,
 `structures-sent`, `structures-landed` and `structures-turned-down`; the goals `dynamics-current`,
-`structures-placed` and `structures-decided` (no stall: the judge waiting on record held out is not stuck);
-the blocks `structure-finder` (`${lib} modelling3 dynamics`, every minute while due) and `structure-writer`
-(`${lib} modelling3 propose`: each found draft through `improve.submit`, then followed to written or turned down; a
-change superseded by another written first is drafted again on the model as it is). A draft turned down is found
+`structures-placed`; the blocks `structure-finder` (`${lib} modelling3 dynamics`, every minute while due) and
+`structure-writer` (`${lib} modelling3 propose`: each found draft through `improve.submit`). `structures-proposed` is
+read by `${lib} modelling3 follow`, which follows each proposed draft to written or turned down as the judge decides
+(reading a verdict, deciding nothing): waiting on the judge's held-out record is no block's work, so no goal is off
+and nothing reads stuck while it waits. A change superseded by another written first is drafted again on the model as
+it is. The template also carries modelling2's drift recovery as a flow (`projections-recovered`, drifting back to
+written), a move the copied template had no flow for. A draft turned down is found
 again only once the record grew by `regrow`. **Cost**: linear in the events read (`dynamics-events` at most), the
 state bounded (dyninfer's).
 
