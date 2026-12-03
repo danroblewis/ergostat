@@ -54,6 +54,7 @@ LIB_DATA_FLAGS = frozenset({
     "--threshold", "--side", "--json", "--system", "--investigate", "--fitness", "--eta", "--seed", "--margin",
     "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
     "--ridge", "--screen", "--audit",   # (modelling_least_squares)
+    "--explore", "--goal", "--aggressiveness", "--epochs",   # (modelling_perceptron, modelling_passive_aggressive)
 })
 LIB_DATA_FLAGS |= {"--teach", "--rate", "--plateau", "--trees", "--depth"}   # (ensembles.py's: modelling_adaboost, modelling_random_forest)
 LIB_DATA_FLAGS |= {"--seed", "--t0", "--cooling", "--t-min", "--reheat", "--unexplained", "--violation"}   # modelling_annealing

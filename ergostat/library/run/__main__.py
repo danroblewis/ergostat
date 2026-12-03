@@ -12,6 +12,8 @@ def main(argv: list[str]) -> int:
              "standin": None}
     from . import modelling_adaboost, modelling_random_forest
     progs.update({"modelling_adaboost": modelling_adaboost.main, "modelling_random_forest": modelling_random_forest.main})
+    from . import modelling_passive_aggressive, modelling_perceptron
+    progs.update(modelling_perceptron=modelling_perceptron.main, modelling_passive_aggressive=modelling_passive_aggressive.main)
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2

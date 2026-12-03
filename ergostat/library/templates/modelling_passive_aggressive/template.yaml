@@ -1,0 +1,449 @@
+template: modelling_passive_aggressive
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: modelling2 with a passive-aggressive (PA-I) classifier steering its validator - projections inferred from the raw event record by programs alone (no AI, no money); the validator's verdicts are the classifier's labels, it orders the candidates the validator checks (the most doubtful first) and turns away the ones it is sure of; many small, fast, frequent steps, each a loop with a goal - the record's fields profiled, keys found and tested against chance, candidate projections drafted, validated on a sample, written through ergostat's judge as accept allows, and re-checked for drift. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  modelling2's loop (below), its validator steered by a passive-aggressive (PA-I) classifier (numbers/linear.py): the validator's own
+  verdicts (validated, rejected) are its labels, each candidate a point of features (its size and shape as
+  drafted; its key fields' value profiles: how distinct, keyable, numeric, recurring, long-lived), standardised
+  by a running mean and variance. Each time the validator rules, the classifier is checked against it first
+  (a mistake when its sign was wrong) and then updated by its rule, PA-I: with the hinge loss max(0, 1 - y w.x), the weights move by tau y x, tau = min(C, loss / |x|^2): passive while a verdict is right by a margin of 1, aggressive enough to correct it otherwise, never by more than C (aggressiveness, the gain limit); it is unsure inside the margin of 1.
+  It orders the folded candidates the validator takes (the most doubtful first, at most checks a run), and
+  once trusted (12 verdicts of both kinds kept, its error on them at or under mistakes) turns away a
+  candidate it is sure the validator would reject, sparing the check (explore of those still checked; one
+  turned away is drafted again when its evidence grows by a quarter). Its verdicts are kept, at most 400:
+  verdicts-kept; verdicts-wrong, those it decides wrong now; classifier-error, their share, held at or under
+  mistakes by the trainer, a program passing over them (epochs passes a run, in an order seeded by seed) while
+  the goal is off: a seventh balancing loop. Deterministic given its seed.
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling or modelling2 (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_passive_aggressive
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+        # seed: 0                     # the classifier's draws and orders
+        # mistakes: 0.15              # the classifier's error on its kept verdicts that is enough
+        # aggressiveness: 0.1         # C, the cap on each passive-aggressive step
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling_passive_aggressive drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000000
+    description: 'the seed of the classifier''s draws (which confident candidates still go to the check) and of its orders (ties, the trainer''s passes): the same seed and record, the same steps'
+  mistakes:
+    type: number
+    default: 0.15
+    min: 0
+    max: 1
+    description: 'the classifier''s error on its kept verdicts that is enough: the goal classifier-good holds classifier-error at or under it, and the classifier turns candidates away itself only while it holds'
+  explore:
+    type: number
+    default: 0.2
+    min: 0
+    max: 1
+    description: the share of the candidates the classifier is sure of that still go to the validator's check, so its labels never come only from where it already agrees with itself (at 1 every one is checked, and the classifier only orders them)
+  checks:
+    type: integer
+    default: 6
+    min: 1
+    max: 1000
+    description: the validator's expensive checks a run at most (the most doubtful first); the key finder's pass back to back takes up to 50
+  epochs:
+    type: integer
+    default: 1
+    min: 1
+    max: 100
+    description: the trainer's passes over the kept verdicts a run, while classifier-error is over mistakes
+  aggressiveness:
+    type: number
+    default: 0.1
+    min: 0.001
+    max: 100
+    description: 'C, the passive-aggressive step''s cap (PA-I: tau = min(C, loss / |x|^2)): small, each verdict moves the weights little and noise little; large, each mistake corrected at once (PA, C infinite)'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_passive_aggressive fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_passive_aggressive keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_passive_aggressive unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_passive_aggressive violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  verdicts-kept:
+    unit: verdicts
+    description: the validator's verdicts the classifier keeps as its labelled examples (its dataset, at most 400, the oldest dropped)
+    sensor:
+      run: ${lib} modelling_passive_aggressive examples
+      every: ${every}
+  verdicts-wrong:
+    unit: verdicts
+    description: kept verdicts the classifier decides wrong now (its mistakes still to learn)
+    sensor:
+      run: ${lib} modelling_passive_aggressive wrong
+      every: ${every}
+  checks-spared:
+    unit: candidates
+    cumulative: true
+    description: candidates the classifier turned away itself, sure the validator would reject them, sparing its check (a running total)
+    sensor:
+      run: ${lib} modelling_passive_aggressive spared
+      every: ${every}
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_passive_aggressive coverage
+      every: 1m
+  classifier-error:
+    unit: "1"
+    description: the share of the kept verdicts the classifier decides wrong now
+    driven-by: [+stock.verdicts-wrong]
+    sensor:
+      run: ${lib} modelling_passive_aggressive error
+      every: ${every}
+  hinge-loss:
+    unit: "1"
+    description: the classifier's mean hinge loss a check, max(0, 1 - y w.x) on each verdict as it came (0 while every verdict is right by its margin of 1)
+    driven-by: [+stock.verdicts-wrong]
+    sensor:
+      run: ${lib} modelling_passive_aggressive loss
+      every: 1m
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  verdicts-labelled:
+    to: verdicts-kept
+    function: validate
+    description: the validator's verdicts kept as the classifier's labels (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  verdicts-dropped:
+    from: verdicts-kept
+    description: the oldest verdicts dropped past 400, or one replaced by a candidate's newer verdict (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  mistakes-found:
+    to: verdicts-wrong
+    description: kept verdicts the classifier decides wrong, as verdicts arrive (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  mistakes-learned:
+    from: verdicts-wrong
+    function: learn
+    description: kept verdicts the classifier decides right after the trainer's passes (the stock's falls)
+    driven-by: +stock.verdicts-wrong
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  checks-skipped:
+    to: checks-spared
+    function: validate
+    description: candidates the classifier turned away without the check (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  classifier-good:
+    auxiliary: classifier-error
+    hold: "<= ${mistakes}"
+    description: the classifier decides at most ${mistakes} of its kept verdicts wrong
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_passive_aggressive profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_passive_aggressive keys --fitness ${fitness} --seed ${seed} --explore ${explore} --goal ${mistakes} --aggressiveness ${aggressiveness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_passive_aggressive candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: takes the drafted candidates in the passive-aggressive classifier's order (the most doubtful first, at most checks a run), turns away those it is sure of once it is trusted, and holds each other against the sample - the expensive check, its verdict the passive-aggressive classifier's label, learned from at once; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_passive_aggressive validate --fitness ${fitness} --most ${checks} --seed ${seed} --explore ${explore} --goal ${mistakes} --aggressiveness ${aggressiveness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_passive_aggressive write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_passive_aggressive drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  trainer:
+    type: program
+    function: learn
+    description: passes over the kept verdicts (epochs a run, in a seeded order) updating the passive-aggressive classifier on each it gets wrong, while its error on them is over mistakes
+    goal: classifier-good
+    run: ${lib} modelling_passive_aggressive learn --seed ${seed} --epochs ${epochs} --goal ${mistakes} --aggressiveness ${aggressiveness}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.classifier-error
+    out: flow.mistakes-learned
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

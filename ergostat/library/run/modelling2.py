@@ -180,7 +180,7 @@ def keys(argv: list[str]) -> int:
     return 0
 
 
-def onward(p, fitness: float, path=None) -> dict:
+def onward(p, fitness: float, path=None, validate=None) -> dict:
     """The steps that hand work to each other run back to back in one pass (the owner, 2026-12-02: "It takes a
     while"): what the key search drafted is made candidates, validated, proposed, judged and written now, not each a
     sensor's reading and a block's start later. Each step's own block still runs on its goal, for what this pass
@@ -188,7 +188,7 @@ def onward(p, fitness: float, path=None) -> dict:
     t = time.perf_counter()
     said = {}
     said["candidates"] = draft_candidates(p, path)
-    said["validated"] = validate_all(p, fitness, most=50, path=path)
+    said["validated"] = (validate or validate_all)(p, fitness, most=50, path=path)
     said["write"] = write_all(p, path)
     proposed = said["write"]["proposed"]
     for n in range(3):                                # judged at once; a change of several that failed, each alone
@@ -809,24 +809,36 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
     todo = [x for x in cands.values() if x["state"] in ("folded",)][:most]
     for x in todo:
         state, got = _validate_one(p, x, evs, fitness)
-        s = got.get("score") or {}
-        x.update(state=state, fitness=got.get("fitness"), violations=got.get("violations"), yaml=got.get("yaml"),
-                 checked=time.time(), confidence=got.get("confidence"), score=s or None, variant=got.get("variant"),
-                 posterior=got.get("posterior"), objectness=got.get("objectness"))
-        why = None if state == "validated" else got.get("why") or (
-            f"fitness {got.get('fitness')} under {fitness}" if (got.get("violations") or 0) == 0 else
-            f"{got.get('violations')} violations ({', '.join(f'{k} {v}' for k, v in (got.get('by') or {}).items() if v)})"
-            if got.get("violations") is not None else "it does not compile: " + "; ".join(got.get("errors") or []))
-        x["why"] = why
-        put(p, CANDIDATE, x["item"], state, {"fitness": got.get("fitness"), "violations": got.get("violations"),
-                                             "violations_by": got.get("by"), "variant": got.get("variant"),
-                                             "objects": got.get("items"), "yaml": got.get("yaml"), "why": why,
-                                             "confidence": got.get("confidence"),
-                                             "objectness": got.get("objectness"),
-                                             "bits_per_event": s.get("per_event"), "saved_per_event": s.get("saved"),
-                                             "held_out": {k: s.get(k) for k in ("events", "objects", "constraints")}
-                                             if s else None})
+        verdict(p, x, state, got, fitness)
         out[state] += 1
+    settle(p, path, todo, cands, out)
+    return out
+
+
+def verdict(p, x: dict, state: str, got: dict, fitness: float, extra: dict | None = None) -> None:
+    """The validator's verdict on one candidate kept on it and said as its event (``extra``: more for the event)."""
+    s = got.get("score") or {}
+    x.update(state=state, fitness=got.get("fitness"), violations=got.get("violations"), yaml=got.get("yaml"),
+             checked=time.time(), confidence=got.get("confidence"), score=s or None, variant=got.get("variant"),
+             posterior=got.get("posterior"), objectness=got.get("objectness"))
+    why = None if state == "validated" else got.get("why") or (
+        f"fitness {got.get('fitness')} under {fitness}" if (got.get("violations") or 0) == 0 else
+        f"{got.get('violations')} violations ({', '.join(f'{k} {v}' for k, v in (got.get('by') or {}).items() if v)})"
+        if got.get("violations") is not None else "it does not compile: " + "; ".join(got.get("errors") or []))
+    x["why"] = why
+    put(p, CANDIDATE, x["item"], state, {"fitness": got.get("fitness"), "violations": got.get("violations"),
+                                         "violations_by": got.get("by"), "variant": got.get("variant"),
+                                         "objects": got.get("items"), "yaml": got.get("yaml"), "why": why,
+                                         "confidence": got.get("confidence"),
+                                         "objectness": got.get("objectness"),
+                                         "bits_per_event": s.get("per_event"), "saved_per_event": s.get("saved"),
+                                         "held_out": {k: s.get(k) for k in ("events", "objects", "constraints")}
+                                         if s else None, **(extra or {})})
+
+
+def settle(p, path, todo: list[dict], cands: dict, out: dict) -> None:
+    """The cross-candidate check over the candidates just judged (``todo``), and they kept over the state as it is now."""
+    st = _store()
     # the cross-candidate check: two validated candidates taking the same events with the same keys are one projection
     # (``duplicate``): the one predicting its held-out events less well turned away
     for x in todo:
@@ -844,7 +856,6 @@ def validate_all(p, fitness: float, most: int = 6, path=None) -> dict:
         for x in todo:
             cur[x["id"]] = x
         st.set_meta(c, "candidates", cur)
-    return out
 
 
 def write(argv: list[str]) -> int:
