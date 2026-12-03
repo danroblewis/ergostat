@@ -1698,6 +1698,35 @@ has states: most entities (a team, a flower, an experiment) stay boxes on **How 
 With modelling on, it drafts associations too (references, parents, events naming two kinds), each stamped `inferred:`
 and waiting in the Inbox like its other drafts.
 
+### Write a number once: parameters and setpoints everywhere
+
+A threshold, a learning rate, a target: write it once, as a parameter or as a goal's setpoint, and read it by name
+everywhere else (SPEC §7b, *The model's numbers everywhere*). Never copy "5%" into a computed field, a SQL sensor and a
+program's flag.
+
+```yaml
+parameters:
+  lr: 0.1
+goals:
+  accurate: {auxiliary: error-rate, hold: "<= 0.05", tolerance: 0.01}
+projections:
+  epoch:
+    fields:
+      good: {type: boolean, from: "error <= goal.accurate.setpoint"}   # declared numbers in a fold
+blocks:
+  trainer:
+    type: program
+    run: "python3 train.py --lr ${aux.lr-now} --target ${goal.accurate.setpoint}"   # live, as the run starts
+    takes: {projection: epoch, at: ready, where: {round: "${aux.round}"}}           # live, at each look
+stocks:
+  good-share:
+    sensor: {query: {source: sql, sql: "select avg(value <= :goal_accurate_setpoint) from item_numbers where field = 'error'"}}
+```
+
+A projection reads only declared numbers (`param.*`, `goal.*.setpoint/.band`): a fold must give the same object on
+every rebuild, so `stock.x` there is refused. A gain an outer loop moves is an auxiliary a block sets, read by `${aux.x}`
+in a `run:`, a `where:` or SQL.
+
 ## 4. Common mistakes
 
 | Looks like | What went wrong | Fix |

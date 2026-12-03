@@ -151,6 +151,7 @@ KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external
 CLOCK = {"s", "sec", "second", "min", "minute", "d", "day", "week", "wk"}     # times other than the model's hour
 
 
+SQL_MODEL_BIND = re.compile(r"(?<![:\w]):((?:param|goal|stock|flow|aux)_\w+)")   # a SQL query's :param_k (modelvalues)
 HOLD_DURATION = re.compile(r"^\s*(<=|>=|==|<|>)\s*(\d+(?:\.\d+)?\s*(?:ms|s|m|h|d|w))\s*$")   # a goal's time: "<= 55s"
 HOUR_WORDS = ("h", "hour", "hours", "hr", "hrs")
 
@@ -175,10 +176,11 @@ def sql_columns(spec: Spec, text: str) -> str | None:
     from ..datasources import _itemviews
     from ..datasources.sql import uncommented
     from ..query.parse import PARAMS
+    from .modelvalues import sql_binds_for
     why: list = []
     try:
         _itemviews.check(spec, _time.monotonic() + 2.0, uncommented(text),
-                         {**dict.fromkeys(PARAMS), "since": 0.0, "until": 0.0, "step": 60.0}, why)
+                         {**sql_binds_for(spec), **dict.fromkeys(PARAMS), "since": 0.0, "until": 0.0, "step": 60.0}, why)
     except sqlite3.Error:
         return next((w for k, w in why if w.startswith("no column ")), None)
     except Exception:
@@ -1554,6 +1556,77 @@ class Compiler:
         return m.get("system") or self.doc.defaults.get((section, name), {}).get("system")
 
     def run(self) -> Spec:
+        """The model compiled, with the declared numbers (``param.NAME``, ``goal.NAME.setpoint``) bound into its
+        projections' expressions (spec/modelvalues.py), and what they read kept for the item index's key."""
+        from .modelvalues import BINDING, Binding, declared_from_doc
+        binding = Binding(declared_from_doc(self.doc.sections))
+        token = BINDING.set(binding)
+        try:
+            spec = self._run()
+        finally:
+            BINDING.reset(token)
+        spec.model_reads = dict(binding.reads)
+        spec.model_reads_hash = binding.digest()
+        if spec.model_reads_hash:                    # an emitting projection's version: of the numbers it read too
+            from . import emit as em
+            for k in spec.items.values():
+                if getattr(k, "emit", None):
+                    k.emit_version = em.version(k, spec.functions_hash + spec.model_reads_hash)
+        self.model_refs(spec)
+        return spec
+
+    def model_refs(self, spec: Spec) -> None:
+        """Every place the model writes one of its own numbers outside a projection (spec/modelvalues.py): ``${REF}`` in
+        a block's ``run:``, ``prompt:`` and ``expr:``, a sensor's command, a ``where:`` value; ``:param_NAME``... in a
+        SQL query. Each must name what there is (``unknown-ref``); each is kept in ``spec.model_refs`` (a parameter read
+        so is used)."""
+        from .modelvalues import NotAValue, canonical, known, refs_in, sql_binds_for
+        def place(text, what, w):
+            for raw in refs_in(text):
+                try:
+                    ref = canonical(raw)
+                except NotAValue as e:
+                    self.err(f"{what}: ${{{raw}}}: {e}", w, "unknown-ref")
+                    continue
+                if (why := known(spec, ref)) is not None:
+                    self.err(f"{what}: {why}", w, "unknown-ref", ref)
+                    continue
+                spec.model_refs.setdefault(ref, what)
+        binds = None
+        def sql(text, what, w):
+            nonlocal binds
+            for word in SQL_MODEL_BIND.findall(text or ""):
+                binds = sql_binds_for(spec) if binds is None else binds
+                if word not in binds:
+                    self.err(f"{what}: :{word} is none of the model's numbers (:param_NAME, :goal_NAME_setpoint, "
+                             f":goal_NAME_band, :stock_NAME, :flow_NAME, :aux_NAME; a hyphen written _)", w, "unknown-ref")
+                else:
+                    spec.model_refs.setdefault(word, what)
+        def where(wh, what, w):
+            for v in (wh or {}).values():
+                for x in (v if isinstance(v, list) else [v]):
+                    if isinstance(x, str):
+                        place(x, what, w)
+        for b in spec.blocks.values():
+            what = f"block {b.name}"
+            for key in ("run", "prompt", "expr"):
+                if isinstance(b.params.get(key), str):
+                    place(b.params[key], f"{what}.{key}", b.where)
+            if b.takes is not None:
+                where(b.takes.where, f"{what}.takes.where", b.where)
+            if b.on is not None:
+                where(getattr(b.on, "where", None), f"{what}.on.where", b.where)
+        for s in spec.sensors():
+            what = f"sensor {s.of.name}.{s.name}"
+            if s.run:
+                place(s.run, f"{what}.run", s.where)
+            if s.items and any("${" in str(v) for v in (s.items.get("where") or {}).values()):
+                self.err(f"{what}.where: a sensor counts items as they fold, by what its where: says; "
+                         f"${{REF}} is read live in a block's takes: where:", s.where, "bad-where")
+            if s.query and isinstance(s.query.get("sql"), str):
+                sql(s.query["sql"], f"{what}.sql", s.where)
+
+    def _run(self) -> Spec:
         d = self.doc
         spec = Spec(d.name, d.root, d.files, purpose=d.purpose)
         spec.uses = dict(d.uses)
@@ -2277,8 +2350,9 @@ class Compiler:
             params["metrics"] = self.metrics(m, what)
         if t == "expr" and m.get("expr") is not None:
             from .blocks import ExprError, compile_expr
+            from .modelvalues import expr_places
             try:
-                compile_expr(str(m["expr"]))
+                compile_expr(expr_places(str(m["expr"]))[0])
             except ExprError as e:
                 self.err(f"{what}.expr: {e}", m.at("expr"), "bad-expr")
             if m.get("in") is not None and not isinstance(m["in"], dict):

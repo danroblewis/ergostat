@@ -1698,6 +1698,9 @@ class Spec:
     items: dict[str, ItemKind] = field(default_factory=dict)
     functions: dict = field(default_factory=dict, repr=False, compare=False)   # the model's fold functions (handlers.py)
     functions_hash: str = ""                # of their files' text: in the item index's cache key
+    model_reads: dict = field(default_factory=dict)   # the declared numbers the projections read (spec/modelvalues.py)
+    model_reads_hash: str = ""              # of them: in the item index's cache key, so a change folds the record again
+    model_refs: dict = field(default_factory=dict)    # every ${REF} and :param_ bind the model writes: ref → where
     auxiliaries: dict[str, Auxiliary] = field(default_factory=dict)
     systems: dict[str, str] = field(default_factory=dict)        # name → description
     purpose: str = ""                                             # what the whole model is for (SPEC §4a)

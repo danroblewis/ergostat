@@ -71,7 +71,9 @@ def signs(spec: Spec, x) -> dict[str, set[int]]:
 
 
 def findings(spec: Spec, say) -> None:
-    used: set[str] = set()
+    from .modelvalues import sql_name
+    read = {*getattr(spec, "model_reads", {}), *getattr(spec, "model_refs", {})}   # param.k in a fold, ${param.k}, :param_k
+    used: set[str] = {n for n in spec.parameters if f"param.{n}" in read or sql_name(f"param.{n}") in read}
     for kind, table in (("flow", spec.flows), ("auxiliary", spec.auxiliaries)):
         for x in table.values():
             e = x.equation
@@ -135,7 +137,7 @@ def findings(spec: Spec, say) -> None:
                 f"{p.range[1]:g}), so what it is believed to be and what it might be disagree. Widen the range, or "
                 f"correct the value", p.where, f"parameter.{p.name}")
         if p.name not in used:
-            say("parameter-unused", f"parameter {p.name}: no equation uses it", p.where, f"parameter.{p.name}")
+            say("parameter-unused", f"parameter {p.name}: no equation, expression or query uses it", p.where, f"parameter.{p.name}")
         elif p.value is None and not p.table and not p.estimate:
             say("parameter-unknown", f"parameter {p.name}: it has no value, and is not to be estimated, so every equation "
                 f"using it is left out of the replay: give it a value: (what you believe), or estimate: true (fitted from the "

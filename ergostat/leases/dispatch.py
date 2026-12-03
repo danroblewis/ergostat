@@ -348,11 +348,17 @@ class Dispatcher:
         return poolnow.now(b, v)
 
     def ready(self, b, every, now: float) -> list:
-        """The items a block may take now, in the order it takes them: oldest in its first state first."""
+        """The items a block may take now, in the order it takes them: oldest in its first state first. A ``where:``
+        value ``${REF}`` is the model's number now (spec/modelvalues.py: ``round: ${aux.round}``), looked at again at
+        each look, so a value a block or a person changes changes what is ready."""
+        from ..spec.modelvalues import where_now
         busy = self.going_items()
+        where = b.takes.where
+        if where and any("${" in str(v) for v in where.values()):
+            where = where_now(where, self.e.model_values())
         got = []
         for i in every:
-            if i.state not in b.takes.at or held(i.fields) or i.id in busy or not its.matches(i, b.takes.where):
+            if i.state not in b.takes.at or held(i.fields) or i.id in busy or not its.matches(i, where):
                 continue
             after = float((i.fields.get("lease") or {}).get("not_before") or 0)
             if after > now and i.id not in self.due_now:   # put off: looked at again when it falls due

@@ -1025,17 +1025,47 @@ class Engine:
             kept["engine.served"] = by
         return set(by.get(b.name, ()))
 
+    def model_values(self, spec: Spec | None = None) -> dict:
+        """The model's numbers now (spec/modelvalues.py): declared, and each part's and goal's setpoint as last worked
+        out."""
+        from .modelvalues import live
+        return live(spec or self.spec, getattr(self, "signals", None))
+
+    def filled(self, b: Block, text: str, spec: Spec, quote=None) -> tuple[str, dict]:
+        """``text`` (a run:, a prompt) with each ``${REF}`` the model's number now, and the numbers it named; a place not
+        known now is said and left as written."""
+        from .modelvalues import NotAValue, canonical, refs_in, substitute
+        if "${" not in text:
+            return text, {}
+        values = self.model_values(spec)
+        out, missing = substitute(text, values, quote)
+        if missing:
+            self.say(f"{b.name}: {', '.join('${' + m + '}' for m in missing)}: no value now")
+        named = {}
+        for raw in refs_in(text):
+            try:
+                ref = canonical(raw)
+            except NotAValue:
+                continue
+            named[ref] = values.get(ref)
+        return out, named
+
     def program(self, b: Block, ctx: dict, spec: Spec | None = None) -> tuple[str, str]:
-        """The command to run and what to give it on standard input."""
+        """The command to run and what to give it on standard input. ``${param.k}``, ``${goal.g.setpoint}``,
+        ``${aux.gain}`` in its ``run:`` and ``prompt:`` are the model's numbers now (spec/modelvalues.py), and the
+        numbers it named are in its input under ``values``."""
         spec = spec or self.spec
-        payload = json.dumps(ctx)
+        run, named = self.filled(b, str(b.params.get("run") or ""), spec, shlex.quote)
         if b.type != "ai":
-            return str(b.params.get("run") or ""), payload    # (a daemon's block has none: SPEC §9.7)
+            return run, json.dumps({**ctx, "values": named} if named else ctx)   # (a daemon's block has none: SPEC §9.7)
         prompt = str(b.params["prompt"])
         path = spec.root / prompt
         if "\n" not in prompt and path.is_file():
             prompt = path.read_text(encoding="utf-8")
-        cmd = str(b.params.get("run") or AI_COMMAND)
+        prompt, more = self.filled(b, prompt, spec)
+        named.update(more)
+        payload = json.dumps({**ctx, "values": named} if named else ctx)
+        cmd = run or AI_COMMAND
         model = b.params.get("model") or (spec.agents[b.agent].model if b.agent in spec.agents else None)
         if model and "run" not in b.params and "--model" not in cmd:
             cmd += f" --model {model}"
@@ -1682,7 +1712,8 @@ class Engine:
         """One reading on a thread of its own, then a pass: for an engine whose loop is not running."""
         try:
             v, why = read_sensor(self.spec, s, self.p.events, self._observer(sensor_name(s.of.name, s.name)), self.p.measurements,
-                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s))
+                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s),
+                                   values=Engine.model_values(self))
             if v is None and isinstance(why, Unmeasurable):
                 self.unmeasurable(s, why)
             elif v is None:
@@ -1720,7 +1751,8 @@ class Engine:
                 out[s.series] = (*out[s.series][:2], time.monotonic())
         try:
             v, why = read_sensor(self.spec, s, self.p.events, self._observer(sensor_name(s.of.name, s.name)), self.p.measurements,
-                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s))
+                                   env=callback_env(self.spec, self.p.dir, self.socket), metrics=Engine.metrics_of(self, s),
+                                   values=Engine.model_values(self))
             got = (s, v, why, time.time(), None)
         except Exception as e:
             got = (s, None, "", time.time(), e)
@@ -2836,11 +2868,16 @@ def samples_out(text: str, s: Sensor, metrics) -> str:
 
 
 def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=None, counts=None,
-                env: dict[str, str] | None = None, metrics=None) -> tuple[float | None, str]:
+                env: dict[str, str] | None = None, metrics=None, values: dict | None = None) -> tuple[float | None, str]:
     """One reading: the number, or None and why not. Counting items needs the record (or ``counts``, what the
     engine keeps of it as it folds: counts.py), and a flow read from its stock's changes the measurements. A
     command's observations (event lines about items) go to ``observe``, when given, even with no number. A command
-    runs with ``env`` (``callback_env``: how to call ergostat back), else with the project's own worked out."""
+    runs with ``env`` (``callback_env``: how to call ergostat back), else with the project's own worked out.
+    ``values``: the model's numbers now (spec/modelvalues.py; the declared ones when not given), for ``${REF}`` in a
+    command or a ``where:`` and ``:param_k`` in a SQL query."""
+    from . import modelvalues
+    if values is None and (s.query or (s.run and "${" in s.run) or (s.items and s.items.get("where"))):
+        values = modelvalues.declared(spec)
     if s.changes is not None:
         if measurements is None:
             return None, "a flow read from its stock's changes needs the stock's readings, and there are none here"
@@ -2867,7 +2904,8 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
             if events is None:
                 return None, "a SQL query reads the project's item index, and there is no record here"
             from ..datasources.sql import reading
-            return reading(spec, events, str(s.query.get("sql", "")), s.timeout)
+            return reading(spec, events, str(s.query.get("sql", "")), s.timeout,
+                           binds={**modelvalues.sql_binds_for(spec), **modelvalues.sql_binds(values or {})})
         if src.type == "prometheus":
             return prometheus(src.url, str(s.query.get("promql", "")), s.timeout)
         if src.type == "ergostat":                           # a remote ergostat's reading (SPEC §4c)
@@ -2891,7 +2929,12 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
         return number_in(out, s.parse)
     try:
         env = {**env, "ERGOSTAT_SENSOR": sensor_name(s.of.name, s.name)}      # who a mirror cites as (mirror.py)
-        p = subprocess.run(s.run, shell=True, cwd=spec.root, capture_output=True, text=True, timeout=s.timeout,
+        cmd = s.run
+        if "${" in cmd:                                  # ${param.k}, ${goal.g.setpoint}: the model's numbers now
+            cmd, missing = modelvalues.substitute(cmd, values or {}, shlex.quote)
+            if missing:
+                return None, f"{', '.join(missing)}: no value now"
+        p = subprocess.run(cmd, shell=True, cwd=spec.root, capture_output=True, text=True, timeout=s.timeout,
                            start_new_session=True, env=env)
     except subprocess.TimeoutExpired:
         return None, f"no answer within {s.timeout:g}s"

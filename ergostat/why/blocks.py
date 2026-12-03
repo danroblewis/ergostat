@@ -196,7 +196,8 @@ def _asked(spec, it):
 
 def _block(ctx, b, it) -> dict | None:
     now = ctx.now
-    where = b.takes.where or {}
+    from ..spec.modelvalues import declared, where_now    # (${REF} in where:: the declared numbers here)
+    where = where_now(b.takes.where or {}, declared(ctx.spec))
     off = {k: v for k, v in where.items() if not its.matches(it, {k: v})}
     if off:
         have = ", ".join(f"{k} is {its.field_at(it.fields, k)!r} (it takes {v!r})" for k, v in off.items())
@@ -329,7 +330,8 @@ def _factors(ctx, c) -> tuple[list, str]:
     from ..spec.blocks import compile_expr, eval_expr, expr_names
     if c.type != "expr":
         return [], "gate"
-    tree = compile_expr(str(c.params.get("expr")))
+    from ..spec.modelvalues import expr_places
+    tree = compile_expr(expr_places(str(c.params.get("expr")))[0])
     terms, todo = [], [tree.body]
     while todo:
         n = todo.pop()

@@ -537,6 +537,62 @@ class _Bind(ast.NodeTransformer):
                                  else ast.Constant(v), n)
 
 
+class _ModelRefs(ast.NodeTransformer):
+    """``param.NAME``, ``param['a-b']``, ``goal.NAME.setpoint`` / ``.band`` made the constant the model declares
+    (spec/modelvalues.py), recorded as read; a part's value now (``stock.x``, ``aux.x``) refused, since a fold gives the
+    same object on every rebuild. A root that is one of the expression's own names (a field named ``goal``) is left."""
+
+    def __init__(self, binding, names):
+        from .modelvalues import ROOTS
+        self.binding, self.roots = binding, {r for r in ROOTS if r not in names}
+
+    @staticmethod
+    def _step(n):
+        if isinstance(n, ast.Attribute):
+            return n.value, n.attr
+        if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str):
+            return n.value, n.slice.value
+        return None, None
+
+    def _match(self, n):
+        inner, last = self._step(n)
+        if inner is None:
+            return None
+        if isinstance(inner, ast.Name) and inner.id in self.roots:
+            return inner.id, last, None
+        root, name = self._step(inner)
+        if isinstance(root, ast.Name) and root.id in self.roots:
+            return root.id, name, last
+        return None
+
+    def _visit(self, n):
+        m = self._match(n)
+        if m is None:
+            return self.generic_visit(n)
+        from .modelvalues import LIVE, NotAValue, canonical
+        text = f"{m[0]}.{m[1]}" + (f".{m[2]}" if m[2] else "")
+        try:
+            ref = canonical(text)
+        except NotAValue as e:
+            raise BadExpr(str(e)) from None
+        if ref.split(".")[0] in LIVE:
+            raise BadExpr(f"{text} is a part's value now, which moves as ergostat runs, and a fold gives the same object "
+                          f"on every rebuild: a projection reads the model's declared numbers (param.NAME, "
+                          f"goal.NAME.setpoint, goal.NAME.band); read {text} in a block (${{{text}}} in run:, a takes "
+                          f"where:) or a SQL sensor (:{text.replace('.', '_').replace('-', '_')})", "live-in-fold")
+        if ref not in self.binding.values:
+            kind = ref.split(".")[0]
+            have = sorted({k.split(".")[1] for k in self.binding.values if k.startswith(kind + ".")})
+            raise BadExpr(f"{text}: {m[1]} is not a {'parameter with a value' if kind == 'param' else 'goal'} of the model"
+                          + (f" (there are: {', '.join(have[:12])})" if have else ""), "unknown-ref")
+        v = self.binding.values[ref]
+        self.binding.reads[ref] = v
+        return ast.copy_location(ast.Constant(v), n)
+
+    visit_Attribute = _visit
+    visit_Subscript = _visit
+
+
 def compile_value(raw, functions: dict | None = None, names=NAMES, bound: dict | None = None) -> Value:
     """A handler's value (or a key part): text is an expression; any other YAML value (a number, a boolean, null, a
     list, a map) a constant. BadExpr for an expression that does not parse or uses what is not allowed. ``bound``:
@@ -552,6 +608,9 @@ def compile_value(raw, functions: dict | None = None, names=NAMES, bound: dict |
     _hyphened(tree, f"(\n{src}\n)" if "\n" in src else src)
     if bound:
         tree = _Bind(bound).visit(tree)
+    from .modelvalues import BINDING
+    if (binding := BINDING.get()) is not None:      # param.NAME, goal.NAME.setpoint: the declared numbers (modelvalues)
+        tree = _ModelRefs(binding, names).visit(tree)
     fns = {**BUILTINS, **(functions or {})}
     _check(tree, fns, names, top=True)
     return Value(raw, tree=tree)

@@ -446,7 +446,9 @@ def leased_by(events, spec, flow: str, until: float) -> list[dict]:
     for b in (spec.blocks.values() if spec else ()):
         if b.takes and Ref("flow", flow) in b.targets():
             x = ItemSet(b.takes.kind, taken=b.name)
-            _, _, at = its.in_states(events, spec, x.kind, b.takes.at, b.takes.where or {}, until=until, items=True)
+            from .modelvalues import declared, where_now    # (${REF} in where:: the declared numbers here)
+            wh = where_now(b.takes.where or {}, declared(spec))
+            _, _, at = its.in_states(events, spec, x.kind, b.takes.at, wh, until=until, items=True)
             out.append({"block": b.name, "agent": b.agent, "projection": x.kind, "taken": len(taken_by(events, spec, x, until)),
                         "waiting": sum(1 for i in at if not held(i.fields)), "at": list(b.takes.at), "set": x.params()})
     return out

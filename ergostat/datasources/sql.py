@@ -218,10 +218,13 @@ def unreadable(text: str) -> str | None:
     return None
 
 
-def reading(spec, events, text: str, seconds: float, now: float | None = None) -> tuple[float | None, str]:
+def reading(spec, events, text: str, seconds: float, now: float | None = None,
+            binds: dict | None = None) -> tuple[float | None, str]:
     """A sensor's reading of a SQL query (``query: {source: sql, sql: ...}``) over this project's item views, as any
     SQL query is asked (checked, bounded): ``:since`` an hour before now, ``:until`` now, ``:step`` a minute, the page's
-    words null (a sensor has no page); the number ``one_number`` reads from it, or None and why not."""
+    words null (a sensor has no page), and the model's numbers (``:param_k``, ``:goal_g_setpoint``, ``:stock_s``:
+    ``binds``, spec/modelvalues.py; the declared ones when not given); the number ``one_number`` reads from it, or
+    None and why not."""
     why = unreadable(text)
     if why:
         return None, why
@@ -232,7 +235,10 @@ def reading(spec, events, text: str, seconds: float, now: float | None = None) -
         pass
     p = _Asking()
     p.events = events
-    params = {**dict.fromkeys(PARAMS), "since": now - READING_WINDOW, "until": now, "step": READING_STEP}
+    if binds is None:
+        from ..spec.modelvalues import sql_binds_for
+        binds = sql_binds_for(spec)
+    params = {**binds, **dict.fromkeys(PARAMS), "since": now - READING_WINDOW, "until": now, "step": READING_STEP}
     try:
         cols, got = rows(p, spec, text, params, max(0.5, min(seconds, 10.0)))
     except SourceError as e:
@@ -260,8 +266,10 @@ def _bound(w) -> dict:
     words (query/parse.py PARAMS: null when not asked with it) and the dashboard's variables (``_bound_vars``: a
     variable named as one of the page's words takes its place), never written into its text."""
     from ..query.parse import PARAMS
-    return {**dict.fromkeys(PARAMS), **(w.params or {}), **_bound_vars(getattr(w, "vars", None) or {}),
-            "since": w.since, "until": w.until, "step": w.step}
+    from ..spec.modelvalues import sql_binds_for
+    _, spec = _project()
+    return {**sql_binds_for(spec), **dict.fromkeys(PARAMS), **(w.params or {}),   # :param_k, :goal_g_setpoint (declared)
+            **_bound_vars(getattr(w, "vars", None) or {}), "since": w.since, "until": w.until, "step": w.step}
 
 
 def query(src, text: str, w) -> dict:

@@ -2578,7 +2578,8 @@ kept in the item's history like any field's, and the workbench counts them as a 
 **Computed fields** (2026-11-28, the owner's design: "projections can determine their state based on some expression
 of the other fields they have"). A field's `from:` is an expression (the same allow-listed evaluator, *Expressions*,
 below; a block of several lines is one expression) over the object's **other fields**: the names in scope are its
-declared fields (`state` among them) and `key`, never the event (`data`, `time`, `type`, `source`, `current`). After
+declared fields (`state` among them), `key` and the model's declared numbers (`param.NAME`, `goal.NAME.setpoint`,
+`goal.NAME.band`: section 7b, *The model's numbers everywhere*), never the event (`data`, `time`, `type`, `source`, `current`). After
 each event is folded into an object (in the fold's order: by event time when the projection names `time:`, an event
 delivered twice once), the computed fields are worked out again, in dependency order (one may read another), and each
 result is the field's value, typed: checked against its `type:` or `values:` (one with neither takes any value). A
@@ -2766,7 +2767,8 @@ expression in Python's syntax, parsed with `ast` and walked against an allow-lis
 parts `data`, `time`, `type`, `key`, `source`, and in a value `current` (the field's value now), `item` (the
 item's fields, its `state` and its `id`, as they were before this event: `step: item.gain * data.error`) and `id` (the
 object the event folds into: with `each(...)` or `every()`, the one this fold is for, so `w: data.grad[id]` gives each
-its own value); dotted access into
+its own value); the model's declared numbers `param.NAME` and `goal.NAME.setpoint` / `.band` (section 7b, *The model's
+numbers everywhere*); dotted access into
 nested data (`data.detail.state`) and subscripts for names that are not identifiers (`data["aws-region"]`,
 `data.list[0]`, `data.x[-1]`); a missing field reads as null, never an error; quoted text, numbers, `true`/`false`/`null`
 (and `True`/`False`/`None`), lists of values (`x in ['a', 'b']`); arithmetic (`+ - * / // % **`), comparisons (`== !=
@@ -5001,9 +5003,43 @@ once with no stock or delay between (an algebraic loop); a lookup used as a numb
   draws no connector for it and no loop runs through it;
 - **parameter-unknown**: a parameter with no value that is not to be estimated; equations using it
   are left out of the replay (their parts are taken as measured);
-- **parameter-unused**: a parameter no equation uses;
+- **parameter-unused**: a parameter no equation, expression or query uses (*The model's numbers everywhere*, below);
 - **parameter-range**: a parameter whose value is outside its `range`;
 - **extreme-conditions**: the model's equations pushed to the extreme do what the world cannot (section 12c).
+
+**The model's numbers everywhere** (2026-12-02, F1; `spec/modelvalues.py`). A number is written once, as a parameter or
+as a goal's setpoint, and every other place reads it by name, so "5%" lives in one place and an outer loop (a block
+setting an auxiliary or a goal's setpoint) can move a gain or a threshold that the rest reads:
+
+| Name | What it is |
+|---|---|
+| `param.NAME` (`parameter.NAME`; `param['a-b']` in a projection's expression, where a hyphen reads as a minus) | the parameter's declared value (a duration in hours) |
+| `goal.NAME.setpoint`, `goal.NAME.band` (`.tolerance`) | the goal's setpoint (as declared; live, as a block set it, where live values are read) and its tolerance |
+| `stock.NAME`, `flow.NAME` (per hour), `aux.NAME` (`auxiliary.NAME`) | the part's value now, as the engine last worked it out |
+
+Where each is read:
+
+- **A projection's expressions** (`query:`, `when:`, an event kind's values, a computed field's `from:`, `emit:`): the
+  declared numbers only, `param.*` and `goal.*.setpoint`/`.band`, bound into the expression when the model is
+  compiled (`good: {type: boolean, from: "error <= goal.accurate.setpoint"}`). The numbers read are in the item index's
+  key and in an emitting projection's version, so a changed parameter or setpoint folds the record again. A part's
+  value now (`stock.x`, `aux.x`) is refused there (`live-in-fold`): a fold gives the same object on every rebuild.
+  A root that is one of the expression's own fields (a field named `goal`) is the field.
+- **A block's `run:` and `prompt:`, and a command sensor's `run:`**: `${REF}`, worked out as the run starts
+  (`run: "python3 train.py --lr ${aux.lr} --target ${goal.accurate.setpoint}"`), each number written as a command
+  reads it (`0.05`, `3`); the numbers named are in the run's input under `values`. One not known yet is said and left
+  as written (a sensor's reading is then none, with why).
+- **A `takes: where:` value**: `${REF}`, worked out at each look of the queue (`where: {round: "${aux.round}"}`: the
+  items of the round now), so a value a block or a person changes changes what is ready within a second. One not known
+  yet matches nothing. (A sensor's `where:` counts items as they fold and does not read them: `bad-where`.)
+- **An `expr` block's `expr:`**: `${REF}`, read each step (`expr: q * ${param.gain}`); a part it reads is better one of
+  its `in:`, so the diagram draws it.
+- **SQL** (a sensor's, a goal's `query:`, a panel's): bound parameters `:param_NAME`, `:goal_NAME_setpoint`,
+  `:goal_NAME_band`, `:stock_NAME`, `:flow_NAME`, `:aux_NAME` (a hyphen written `_`): live in a sensor's reading,
+  declared on a page; one not known is null.
+
+`check`: a reference to what there is not (`unknown-ref`, in a projection, a `${...}` or a `:param_`), and a goal named
+without `.setpoint` or `.band`. A parameter read by any of these is used (no **parameter-unused**).
 
 ## 8. Goals
 

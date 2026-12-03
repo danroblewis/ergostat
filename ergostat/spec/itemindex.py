@@ -285,7 +285,8 @@ def kinds_key(spec) -> tuple:
                   *((("if-unchanged", tuple(k.if_unchanged)),) if getattr(k, "if_unchanged", None) else ()),
                   *((("final", tuple(sorted(k.final))),) if getattr(k, "final", None) else ()),
                   *((("bounds", tuple(sorted(k.bounds.items()))),) if getattr(k, "bounds", None) else ()),
-                  *((("handlers", repr(k.definition()), getattr(spec, "functions_hash", "")),)
+                  *((("handlers", repr(k.definition()), getattr(spec, "functions_hash", ""),
+                      *((spec.model_reads_hash,) if getattr(spec, "model_reads_hash", "") else ())),)
                     if getattr(k, "handlers", None) is not None else ()))
                  for k in (getattr(spec, "items", None) or {}).values())
 

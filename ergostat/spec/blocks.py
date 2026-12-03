@@ -304,10 +304,19 @@ class Select(Builtin):
 class Expr(Builtin):
     def __init__(self, block, spec):
         super().__init__(block, spec)
-        self.tree = compile_expr(str(self.p["expr"]))
+        from .modelvalues import expr_places
+        text, self.model = expr_places(str(self.p["expr"]))   # ${param.k}, ${aux.gain}: the model's numbers (§7b)
+        self.tree = compile_expr(text)
 
     def compute(self, get, now):
         env = {}
+        if self.model:
+            from .modelvalues import value_of
+            for name, ref in self.model.items():
+                v = value_of(self.spec, ref, get)
+                if v is None:
+                    return None
+                env[name] = v
         for port, r in self.b.inputs.items():
             v = get(r)
             if v is None:
