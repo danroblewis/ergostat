@@ -61,6 +61,7 @@ LIB_DATA_FLAGS |= {"--seed", "--t0", "--cooling", "--t-min", "--reheat", "--unex
 LIB_DATA_FLAGS |= {"--seed", "--settle", "--evals", "--setpoint", "--deadband", "--gain"}   # modelling_genetic
 LIB_DATA_FLAGS |= {"--pairs", "--sigma", "--alpha", "--patience", "--informative", "--thresholds"}   # modelling_evolution_strategies
 LIB_DATA_FLAGS |= {"--samples", "--step", "--momentum", "--sign-z", "--patience", "--thresholds"}   # modelling_adaptive_gain
+LIB_DATA_FLAGS |= {"--process-noise", "--measurement-noise", "--gate", "--drift-after", "--settle"}  # modelling_kalman
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({

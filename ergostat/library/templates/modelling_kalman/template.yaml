@@ -1,0 +1,374 @@
+template: modelling_kalman
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, each candidate decided by a Kalman filter - its structural parameters (fitness, violations, whole lifecycles, bits saved) a state estimated with its uncertainty trace(P) on every batch of new events, an outlier batch gated out, a sustained innovation followed as drift, written once its uncertainty is under a goal. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  System dynamics: as modelling2's (docs/MODELLING2.md), on a store of its own (<state>/modelling_kalman): the record's
+  new events folded into counters and a bounded sample (fields-waiting), fields profiled, families' keys searched
+  (keys-due), candidates drafted while too much is unexplained (unexplained-share), validated candidates written
+  through the judge, the written ones healed. The difference is the validator: here the estimator, a Kalman filter.
+  Each folded candidate carries a state of four structural parameters (fit: the share of the events it reads taken
+  with a key; clean: one less its violation share; whole: one less the share of its objects breaking a lifecycle
+  constraint; saved: the bits an event it saves on held-out time) and their variances P. On every batch of newly
+  sampled events of its families (20 at least) its projection is folded over the batch and the four measured, the
+  measurement's noise from the batch's size times measurement-noise; predict adds process-noise to P (a random walk,
+  so the estimate follows slow drift), update moves the estimate by the gain P/(P+R) times the innovation. The
+  innovation is gated: its normalised square over the gate's chi-square quantile is an outlier batch, not learned
+  from; drift-after outliers in a row is a sustained innovation (drift): P reset to the prior and the batch learned
+  from. uncertainty is the stock of trace(P) over the candidates being estimated: process noise and each new candidate
+  fill it, each batch's evidence drains it. A candidate is decided when its own trace(P) is at or under the
+  uncertainty goal: validated when its estimate passes (fit at least fitness, clean at least 0.99, whole over a half),
+  else rejected. The written ones are tracked the same way by the drift checker: a settled estimate that stops passing
+  is drifting, repaired through the judge by modelling2's healer. innovation is the mean normalised innovation squared
+  a degree of the newest updates: near 1 while the filter's model fits, large while the record drifts.
+  Control: six balancing loops, each an on-off controller whose actuator is a program on the program rung: profile
+  the waiting fields, search the due families' keys, draft candidates while too much is unexplained, estimate the
+  drafted until settled, propose the validated, track and heal the written. The estimator
+  rests when every candidate's uncertainty is under the goal and its innovations are white, and wakes on new events.
+  The judge is the one valve onto the model's files, writing only what accept allows.
+example: |
+  uses:
+    modelling:
+      use: modelling_kalman
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # uncertainty: 0.01           # trace(P) a candidate's estimate must be under before it is decided
+        # process-noise: 0.0001       # Q: the variance a share may drift a batch
+        # measurement-noise: 1        # R's scale over a batch's binomial variance
+        # gate: 0.999                 # the innovation gate's chi-square probability
+        # drift-after: 3              # outlier batches in a row that are drift, not outliers
+        # fitness: 0.95               # the least estimated share of its events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling_kalman drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  uncertainty:
+    type: number
+    default: 0.01
+    min: 0.0001
+    max: 1
+    description: the trace of a candidate's covariance P (over its three shares) at or under which its estimate is settled and it is decided (validated or rejected); smaller waits for more evidence
+  process-noise:
+    type: number
+    default: 0.0001
+    min: 0
+    max: 0.1
+    description: 'Q: the variance a share may drift between batches (the bits sixteen times it); larger follows drift faster and settles less'
+  measurement-noise:
+    type: number
+    default: 1
+    min: 0.01
+    max: 100
+    description: "R's scale over a batch's binomial variance (Jeffreys-smoothed): larger trusts each batch less"
+  gate:
+    type: number
+    default: 0.999
+    min: 0.5
+    max: 0.999999
+    description: the innovation gate, as the chi-square probability an honest batch passes; a batch past it is an outlier, not learned from
+  drift-after:
+    type: integer
+    default: 3
+    min: 1
+    max: 50
+    description: outlier batches in a row that are a sustained innovation (drift), re-acquired with P reset to the prior
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_kalman fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_kalman keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_kalman unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_kalman violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  uncertainty:
+    unit: "1"
+    description: the sum of trace(P) over the candidates being estimated (each new one at its prior); process noise and new candidates fill it, each batch's evidence drains it
+    sensor:
+      run: ${lib} modelling_kalman uncertainty
+      every: ${every}
+auxiliaries:
+  innovation:
+    unit: "1"
+    description: the mean normalised innovation squared a degree of the estimator's newest updates (near 1 while the filter's model fits the record; large while it drifts)
+    driven-by: [+stock.uncertainty]
+    sensor:
+      run: ${lib} modelling_kalman innovation
+      every: ${every}
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_kalman coverage
+      every: 1m
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the estimator validated (settled and passing)
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  uncertainty-added:
+    to: uncertainty
+    description: uncertainty added by process noise and by newly drafted candidates (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  evidence-learned:
+    from: uncertainty
+    function: estimate
+    description: uncertainty drained by each batch's evidence, and by candidates decided (the stock's falls)
+    driven-by: +stock.uncertainty
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is estimated until settled, then validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_kalman profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_kalman keys --fitness ${fitness} --process-noise ${process-noise} --measurement-noise ${measurement-noise} --gate ${gate} --drift-after ${drift-after} --settle ${uncertainty}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_kalman candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  estimator:
+    type: program
+    function: estimate
+    description: the Kalman filter - each folded candidate's structural parameters (fit, clean, whole, bits saved) updated on its newest batch of sampled events, an outlier batch gated out, a sustained innovation re-acquired; decided once its trace(P) is under the uncertainty goal (validated when its estimate passes, else rejected)
+    goal: candidates-checked
+    run: ${lib} modelling_kalman estimate --fitness ${fitness} --process-noise ${process-noise} --measurement-noise ${measurement-noise} --gate ${gate} --drift-after ${drift-after} --settle ${uncertainty}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_kalman write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the Kalman filter on the written projections (a settled estimate that stops passing is drifting), then the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_kalman drift --fitness ${fitness} --process-noise ${process-noise} --measurement-noise ${measurement-noise} --gate ${gate} --drift-after ${drift-after} --settle ${uncertainty}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

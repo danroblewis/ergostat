@@ -132,13 +132,18 @@ def profile(argv: list[str]) -> int:
     ap.add_argument("--most", type=int, default=2000)
     a = ap.parse_args(argv)
     drain()
+    profile_all(project(), a.most)
+    return 0
+
+
+def profile_all(p, most: int = 2000, path=None) -> dict:
+    """The profiler's pass over the fields with new evidence (``path``: the store's file, modelling2's by default)."""
     st = _store()
-    p = project()
     wrote = 0
-    with st.opened(p) as c:
+    with st.opened(p, path) as c:
         c.row_factory = __import__("sqlite3").Row
         rows = c.execute("select * from field where n >= ? and (profiled = 0 or n >= ? * profiled) limit ?",
-                         (st.FIELD_MIN, st.GROW, a.most)).fetchall()
+                         (st.FIELD_MIN, st.GROW, most)).fetchall()
         for r in rows:
             state, prof = classify(dict(r))
             fam_n = 0
@@ -153,7 +158,7 @@ def profile(argv: list[str]) -> int:
                 wrote += 1
             c.execute("update field set profiled = ?, state = ? where path = ?", (r["n"], state, r["path"]))
     note(f"profile: {len(rows)} fields profiled, {wrote} written")
-    return 0
+    return {"profiled": len(rows), "written": wrote}
 
 
 # ---- keys and candidates
