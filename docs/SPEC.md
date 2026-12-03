@@ -5140,6 +5140,7 @@ goals:
 | `while-missed` | a goal's name, or a list | none | A conditional goal: judged only while one of these is missed; otherwise it reads met (its `.off` is 0) and gates nothing |
 | `share`, `mean` or `variance` | `PROJECTION.FIELD` | none (in place of `stock:` ...) | The goal measures items itself (*Measured from items*, below) |
 | `over` | `{last: N, within: DURATION}` | every item | With `share`, `mean` or `variance`: the N items that moved last, of those that moved within the time |
+| `driven-by`, `exogenous` | as an auxiliary's | none | With `query`, `share`, `mean` or `variance`: what drives the auxiliary its measure makes (`driven-by: [-stock.weights]`), or that nothing in the model does; else `check` says `auxiliary-without-causes` of it |
 | a goal type's name (`adapt`, or the owner's own) | map | none | How it is held: one section a goal, the type's parameters (*Goal types*, below) |
 | `system`, `description` | | | |
 
@@ -5149,7 +5150,9 @@ trial.loss` its variance (population: the mean square less the square of the mea
 is set; `over: {last: 20, within: 5m}` takes only the 20 items that moved last (their latest event), of those that moved
 within 5 minutes (either alone, or both). It is made the goal's `query:` (SQL over `item_fields` and `item_list`,
 read every `every:`, a minute by default), so the goal's measure is an auxiliary named for the goal, drawn and read like
-any other. It replaces the windowed SQL auxiliary a model wrote by hand.
+any other. It replaces the windowed SQL auxiliary a model wrote by hand. Its causes are the goal's to say:
+`driven-by:` (or `exogenous: true`) on the goal is the auxiliary's (2026-12-03); on a goal about a stock, a flow or an
+auxiliary they belong on that part, and are refused (`goal-driven-by`).
 
 **Goal types** (2026-12-02, the owner's decision; docs/proposals/goal-types.md; `spec/goaltypes.py`). A goal may carry
 **one** nested section named by a goal type, which says how the goal is held; the goal's own keys still say what is

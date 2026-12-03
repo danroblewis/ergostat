@@ -454,3 +454,51 @@ def test_a_list_field_folds_variance_in_a_projection(tmp_path):
     got = {i.id: i for i in its.project(p.events, p.model.spec, None)}
     one = next(iter(got.values()))
     assert one.fields["spread"] == [4.0, 28.0], one.fields
+
+
+MEAN = """
+projections:
+  flower:
+    query: type == 'flower.scored'
+    key: id
+    fields:
+      id: {type: text}
+      wrong: {type: number}
+    events:
+      scored:
+        when: "true"
+        id: data.id
+        wrong: data.wrong
+stocks:
+  weights:
+    sensor: {run: "cat w.txt", every: 1h}
+flows:
+  updated: {to: weights, two-way: true}
+goals:
+  model-good:
+    mean: flower.wrong
+    hold: "<= 0.05"
+    driven-by: [-stock.weights]
+blocks:
+  update:
+    type: program
+    run: "echo 1"
+    goal: model-good
+    out: flow.updated
+"""
+
+
+def test_a_goal_measured_from_items_says_what_drives_its_measure(tmp_path):
+    spec, errs = problems(tmp_path, MEAN)
+    assert not errs, errs
+    a = spec.auxiliaries["model-good"]
+    assert [str(r) for r in a.driven_by] == ["stock.weights"] and a.polarity == {"stock.weights": -1}
+    _, got = read(tmp_path / "ergostat.yaml")
+    assert not [p for p in got if p.code == "auxiliary-without-causes"], [str(p) for p in got]
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(MEAN.replace("    driven-by: [-stock.weights]\n", "")))
+    _, got = read(tmp_path / "ergostat.yaml")
+    assert [p for p in got if p.code == "auxiliary-without-causes"]
+    spec, errs = problems(tmp_path, MEAN.replace("    driven-by: [-stock.weights]\n", "    exogenous: true\n"))
+    assert not errs and spec.auxiliaries["model-good"].exogenous
+    _, errs = problems(tmp_path, MEAN.replace("    mean: flower.wrong\n", "    stock: weights\n"))
+    assert any(e.code == "goal-driven-by" for e in errs), errs

@@ -89,6 +89,7 @@ FLOW_KEYS = COMMON | {"from", "to", "unit", "rate", "sensors", "sensor", "driven
 GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source", "unit", "every", "hold", "tolerance", "critical",
                       "owner", "process", "per", "on-stale", "on-delay", "stall", "while-missed"}
 GOAL_KEYS |= {"share", "mean", "variance", "over"}   # the goal measuring items itself (SPEC §8, *Measured from items*)
+GOAL_KEYS |= {"driven-by", "exogenous"}             # (its own measure's: a query:, share:, mean: or variance:)
 ITEM_MEASURES = ("share", "mean", "variance")
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
@@ -2019,6 +2020,20 @@ class Compiler:
                     self.err(f"{what}.{key}: {target!r} is not a{'n' if k[0] == 'a' else ''} {k}" + self.suggest(target, known),
                              m.at(key), "unknown-ref", f"{k}.{target}")
                 of = Ref(k, target)
+            if m.get("driven-by") is not None or m.get("exogenous") is not None:
+                aux = spec.auxiliaries.get(of.name) if of is not None and len(has) == 1 and \
+                    has[0] in ("query", *ITEM_MEASURES) else None
+                if aux is None:
+                    if len(has) == 1:
+                        self.err(f"{what}: driven-by: and exogenous: are for the auxiliary a goal's own measure makes "
+                                 f"(query:, share:, mean:, variance:); write them on its {has[0]} {m[has[0]]}",
+                                 m.at("driven-by") or m.at("exogenous"), "goal-driven-by")
+                else:
+                    aux.driven_by, aux.polarity, aux.instant, aux.inferred_links = self.driven(m, what)
+                    aux.exogenous = self.flag(m, "exogenous", what)
+                    if aux.exogenous and aux.driven_by:
+                        self.err(f"{what}: exogenous (an input from outside the model) and driven-by something in it: one "
+                                 f"or the other", m.at("exogenous"), "exogenous-driven")
             if m.get("over") is not None and not (len(has) == 1 and has[0] in ITEM_MEASURES):
                 self.err(f"{what}.over: the items a share:, mean: or variance: is taken over", m.at("over"), "bad-over")
             hold = Setpoint.parse(m.get("hold"))
